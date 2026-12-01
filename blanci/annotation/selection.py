@@ -621,6 +621,24 @@ def cluster_status(
     return pd.DataFrame(rows)
 
 
+def cluster_proposals(
+    con: sqlite3.Connection, cfg: dict, encoder_id: str, min_checked: int = 10
+) -> pd.DataFrame:
+    """Groupes à proposer pour l'étiquetage en bloc : homogènes (`cluster_status`) et qui ont
+    encore des fenêtres sans aucun label (`n_todo`, celles que `label_cluster` étiquetterait).
+    Rien ne s'écrit ici : l'annotateur décide, groupe par groupe."""
+    status = cluster_status(con, cfg, encoder_id, min_checked)
+    ready = status[status["homogeneous"]]
+    if ready.empty:
+        return ready.assign(n_todo=pd.Series(dtype=int))
+    assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
+    members = assignments[assignments["cluster"].isin(ready["cluster"])]
+    todo = members.loc[~annotation_status(con, members)["heard"].to_numpy(), "cluster"]
+    counts = todo.value_counts()
+    ready = ready.assign(n_todo=[int(counts.get(c, 0)) for c in ready["cluster"]])
+    return ready[ready["n_todo"] > 0].reset_index(drop=True)
+
+
 def label_cluster(
     con: sqlite3.Connection,
     cfg: dict,

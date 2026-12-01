@@ -941,38 +941,57 @@ def local_times(start_utc: pd.Series, utc_offset_h: float) -> list[str]:
 
 
 def agreement(
-    con: sqlite3.Connection, first: str, second: str
+    con: sqlite3.Connection,
+    first: str,
+    second: str,
+    window_s: float = 3.0,
+    hop_s: float = 1.5,
 ) -> tuple[dict[str, Any], pd.DataFrame]:
-    """Accord de deux annotateurs sur les fenêtres qu'ils ont tous deux écoutées (§5).
+    """Accord de deux annotateurs sur ce qu'ils ont tous deux écouté dans le poste (§5).
 
-    Dernière réponse de chacun. Rapporte l'accord brut sur le label, l'accord sur la question
+    Les fenêtres tracées par chacun sont projetées sur la grille d'encodage (`window_s`,
+    `hop_s` : la grille w3), avec la règle de l'entraînement (`interval_labels`, dernier envoi
+    de chacun) ; on compare les fenêtres de la grille que les deux ont écoutées. Celles qui ne
+    font qu'effleurer une fenêtre tracée par l'un ou l'autre (`edge`) sont mises de côté et
+    comptées (`n_edge`). Rapporte l'accord brut sur le label, l'accord sur la question
     « A. blanci ou non » (un « A. blanci ? » compte comme non) et l'accord sur les positifs,
     2a / (2a + b + c), qui ne se laisse pas gonfler par les nombreux négatifs faciles. Renvoie
     aussi le tableau croisé des labels.
     """
+    from blanci.inputs.dataset import interval_labels, load_spans
     from blanci.inputs.labels import POSITIVE_LABELS
 
-    def latest(name: str) -> pd.Series:
-        rows = con.execute(
-            "SELECT window_id, label FROM labels WHERE label_id IN "
-            "(SELECT MAX(label_id) FROM labels WHERE annotator = ? GROUP BY window_id)",
-            (name,),
-        ).fetchall()
-        return pd.Series(dict(rows), dtype=object)
+    heard = [load_spans(con, [name]) for name in (first, second)]
+    both = set(heard[0][0]["recording_id"]) & set(heard[1][0]["recording_id"])
+    rows = []
+    for rid, duration in con.execute("SELECT recording_id, duration_s FROM recordings"):
+        if rid in both:
+            for offset, dur in window_grid(duration or window_s, window_s, hop_s):
+                rows.append((window_id_for(rid, offset, dur), rid, offset, dur))
+    grid = pd.DataFrame(rows, columns=["window_id", "recording_id", "offset_s", "dur_s"])
 
-    a, b = latest(first), latest(second)
+    def labels(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.Series:
+        derived = interval_labels(spans, intervals, grid)
+        return pd.Series(dict(zip(derived["window_id"], derived["label"], strict=True)))
+
+    a, b = (labels(*h) for h in heard)
     shared = a.index.intersection(b.index)
-    a, b = a.loc[shared], b.loc[shared]
+    a, b = a.loc[shared].astype(object), b.loc[shared].astype(object)
+    edge = (a == "edge") | (b == "edge")
+    a, b = a[~edge], b[~edge]
     pos_a, pos_b = a.isin(POSITIVE_LABELS), b.isin(POSITIVE_LABELS)
-    both, only = int((pos_a & pos_b).sum()), int((pos_a ^ pos_b).sum())
-    n = len(shared)
+    n_both, only = int((pos_a & pos_b).sum()), int((pos_a ^ pos_b).sum())
+    n = len(a)
     summary = {
         "first": first,
         "second": second,
         "n_windows": n,
+        "n_edge": int(edge.sum()),
         "label_agreement": float((a == b).mean()) if n else float("nan"),
         "blanci_agreement": float((pos_a == pos_b).mean()) if n else float("nan"),
-        "positive_agreement": 2 * both / (2 * both + only) if (both + only) else float("nan"),
+        "positive_agreement": (
+            2 * n_both / (2 * n_both + only) if (n_both + only) else float("nan")
+        ),
         "n_blanci_first": int(pos_a.sum()),
         "n_blanci_second": int(pos_b.sum()),
     }

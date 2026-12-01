@@ -49,7 +49,8 @@ choisit les boutons affichés ; tout se garde dans `annotations/`.
   aucun raccourci clavier) : la réponse est ajoutée (jamais écrasée), copiée dans le dossier des
   annotations validées, et l'extrait suivant s'affiche.
 - **Groupes** : une file tirée par groupes montre, groupe par groupe, ce qui a été entendu ; un
-  groupe homogène s'étiquette en entier d'un clic (source « bulk »).
+  groupe homogène est proposé dans un encadré, et ses fenêtres pas encore écoutées ne
+  s'étiquettent en bloc (source « bulk ») que d'un clic sur son bouton.
 - **Habillage** : celui du tableau de bord (`style.py`, bandeau dans `bandeau.py`), clair ou
   sombre selon le système ; les thèmes de Streamlit sont passés par `blanci annotate`, la
   feuille de style est injectée ici. Le mode d'emploi est en tête du panneau de gauche et
@@ -390,34 +391,40 @@ def _map_page(cfg, con, encoder: str | None, config: Path | None) -> None:
 
 
 def _cluster_panel(cfg, con, queue) -> None:
-    from blanci.annotation.selection import cluster_status, label_cluster
+    """Groupes de la file : un encadré propose chaque groupe homogène qui a encore des
+    fenêtres sans label ; l'étiquetage en bloc ne part que d'un clic sur son bouton."""
+    from blanci.annotation.selection import cluster_proposals, cluster_status, label_cluster
 
     encoder = str(queue["encoder_id"].dropna().iloc[0])
     min_checked = int(cfg.get("selection", {}).get("cluster_min_checked", 10))
-    with st.expander("Groupes : étiquetage en bloc", expanded=False):
-        status = cluster_status(con, cfg, encoder, min_checked)
-        st.dataframe(status, hide_index=True, use_container_width=True)
-        ready = status[status["homogeneous"]]
-        if ready.empty:
-            st.caption(
-                f"Un groupe s'étiquette en bloc après {min_checked} écoutes d'un même label."
-            )
-            return
-        group = st.selectbox(
-            "Groupe homogène",
-            ready["cluster"].tolist(),
-            format_func=lambda g: f"{g} : {ready.set_index('cluster').loc[g, 'label']}",
+    for row in cluster_proposals(con, cfg, encoder, min_checked).itertuples():
+        name = NAMES.get(row.label, row.label)
+        st.info(
+            f"Groupe {row.cluster} : {row.n_listened} écoutes, toutes « {name} ». "
+            f"Étiqueter en bloc ses {row.n_todo} fenêtres de 3 s pas encore écoutées ?"
         )
-        if st.button("Étiqueter tout le groupe"):
+        if st.button(
+            f"Étiqueter le groupe {row.cluster} « {name} »", key=f"bulk::{encoder}::{row.cluster}"
+        ):
             written = label_cluster(
                 con,
                 cfg,
                 encoder,
-                int(group),
+                int(row.cluster),
                 annotator=st.session_state.get("annotator") or None,
                 min_checked=min_checked,
             )
-            st.success(f"{written} fenêtres étiquetées en bloc.")
+            st.success(f"{written} fenêtres étiquetées en bloc (source « bulk »).")
+    with st.expander("Groupes : écoutes et étiquetage en bloc", expanded=False):
+        st.dataframe(
+            cluster_status(con, cfg, encoder, min_checked),
+            hide_index=True,
+            use_container_width=True,
+        )
+        st.caption(
+            f"Un groupe est proposé à l'étiquetage en bloc après {min_checked} écoutes d'un même "
+            "label ; rien ne s'étiquette sans un clic sur son bouton."
+        )
 
 
 # --- Écoute et réponse ---------------------------------------------------------------------------
