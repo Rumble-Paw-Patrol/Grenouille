@@ -36,7 +36,7 @@ from blanci.inputs.dataset import local_minutes, recordings_table
 from blanci.inputs.labels import (
     TARGET_CODES,
     TARGET_INTERVAL_LABELS,
-    TARGET_NAMES,
+    TARGETS,
     TARGETS_TEXT,
     comment_fields,
     target_of,
@@ -69,7 +69,7 @@ ANSWERS = (
     # Chaque cible du détecteur : son chant, plusieurs individus, douteux (`config/cible.yaml`).
     *(
         answer
-        for code, name in zip(TARGET_CODES, TARGET_NAMES, strict=True)
+        for code, name in ((t["code"], t["nom_court"]) for t in TARGETS)
         for answer in (
             (code, name),
             (f"{code}_chorus", f"{name}, plusieurs"),

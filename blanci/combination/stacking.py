@@ -62,8 +62,9 @@ from blanci.heads.signal_processing import (
     recording_persistence,
     window_rhythm,
 )
-from blanci.inputs.dataset import embedded_training_set, folds_for, pairing_options
+from blanci.inputs.dataset import embedded_training_set, folds_for, pairing_options, target_y
 from blanci.inputs.frozen import frozen_recordings
+from blanci.inputs.labels import resolve_target
 
 SEQ_POSITIONS = ("upstream", "parallel", "downstream")
 PERSISTENCE_THRESHOLD = 0.0  # frontière de décision de la tête logistique
@@ -175,8 +176,11 @@ def build_level1(
     encoder_id: str,
     sources: list[str] | tuple[str, ...] = (),
     require_onsets: bool = False,
+    target: str | None = None,
 ) -> Level1:
-    """Entrées de niveau 1 de l'encodeur principal (voir le module)."""
+    """Entrées de niveau 1 de l'encodeur principal (voir le module), pour une cible du
+    détecteur (`target`, facultative s'il n'y en a qu'une : `labels.resolve_target`)."""
+    cible = resolve_target(target)
     head_cfg, bench = cfg["head"], cfg["benchmark"]
     enc = encoder_params(con, encoder_id)
     data, X = embedded_training_set(
@@ -189,7 +193,7 @@ def build_level1(
         exclude_recordings=frozen_recordings(cfg),
     )
     data = data.assign(dur_s=enc["window_s"])
-    y, groups = data["y"].to_numpy(), data["point"].to_numpy()
+    y, groups = target_y(data, cible), data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
     onsets = load_onsets(con, set(recordings))
     if require_onsets and not onsets:
@@ -228,7 +232,7 @@ def build_level1(
     extra = pd.DataFrame(index=data.index)
     for source in sources:
         _, eid = _source_kind(source)
-        extra[f"head:{eid}"] = _secondary_head_oof(con, cfg, eid, data, assignment)
+        extra[f"head:{eid}"] = _secondary_head_oof(con, cfg, eid, data, assignment, cible)
     return Level1(
         encoder_id,
         data,
@@ -250,6 +254,7 @@ def _secondary_head_oof(
     encoder_id: str,
     target: pd.DataFrame,
     assignment: dict[str, int],
+    cible: str | None = None,
 ) -> np.ndarray:
     """Score hors-fold d'un autre encodeur sur les fenêtres cibles : pour chaque fold commun, une
     tête apprise sur ses fenêtres des autres micros score toutes ses fenêtres des
@@ -266,7 +271,7 @@ def _secondary_head_oof(
         seed=head_cfg["seed"],
         exclude_recordings=frozen_recordings(cfg),
     )
-    y, points = data["y"].to_numpy(), data["point"].astype(str).to_numpy()
+    y, points = target_y(data, resolve_target(cible)), data["point"].astype(str).to_numpy()
     fold_of = np.array([assignment.get(p, -1) for p in points])
     target_fold = target["point"].astype(str).map(assignment).fillna(-1).to_numpy()
     meta_all, emb_all = store_rows(store, set(target["recording_id"]))

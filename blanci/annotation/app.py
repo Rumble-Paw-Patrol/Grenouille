@@ -137,6 +137,7 @@ from blanci.core.config import (
 )
 from blanci.core.db import connect
 from blanci.core.locate import locate, remember_root, remembered_roots, variants
+from blanci.inputs.labels import TARGETS
 from blanci.service import annotation_tables, answers_json, write_answers
 
 NAMES = dict(ANSWERS) | {"edge": "bord d'une fenêtre (écarté)"}
@@ -156,6 +157,8 @@ MODES = {
     "gaps": "Trous dans un chant (faux négatifs suspects)",
 }
 ENCODER_MODES = (*NEEDS_ENCODER, MAP)  # la carte lit aussi un stock d'embeddings
+# Modes qui lisent les scores d'une tête (une par cible du détecteur).
+HEAD_MODES = ("active", "negative_mining", "suspects", "gaps")
 
 
 def _config_file() -> Path | None:
@@ -349,6 +352,16 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
             options["site"], options["sites"] = site, [site]
     if mode == "phenology":
         options["whole"] = st.checkbox("Enregistrements entiers")
+    # Files qui lisent les scores d'une tête : celle d'une cible du détecteur (une tête par
+    # cible) ; s'il y en a plusieurs, on dit laquelle.
+    if mode in HEAD_MODES and len(TARGETS) > 1:
+        options["target"] = st.selectbox(
+            "Cible du détecteur",
+            [t["code"] for t in TARGETS],
+            format_func={t["code"]: t["nom_court"] for t in TARGETS}.get,
+            key=f"target::{mode}",
+            help="La file se tire sur les scores de la tête de cette cible.",
+        )
     if st.button("Générer la file", type="primary", use_container_width=True):
         try:
             queue = select_candidates(con, cfg, mode, encoder, **options)

@@ -92,6 +92,19 @@ def target_of(label) -> str | None:
     return _TARGET_OF.get(str(label)) if label is not None else None
 
 
+def resolve_target(target: str | None = None) -> str:
+    """La cible visée : `target`, ou la seule cible du détecteur s'il n'en a qu'une. ValueError
+    si `target` n'est pas une cible, ou si le détecteur en a plusieurs et qu'aucune n'est dite
+    (jamais de cible choisie à la place de l'utilisateur)."""
+    if target is None:
+        if len(TARGET_CODES) == 1:
+            return TARGET_CODES[0]
+        raise ValueError(f"plusieurs cibles ({', '.join(TARGET_CODES)}) : préciser laquelle")
+    if target not in TARGET_CODES:
+        raise ValueError(f"cible inconnue : {target} (cibles : {', '.join(TARGET_CODES)})")
+    return target
+
+
 def edges_of(label) -> tuple[float, float]:
     """Zones tampons (début, fin) de l'apprentissage pour un intervalle de cette étiquette :
     celles de sa cible, celles par défaut hors cibles."""

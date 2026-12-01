@@ -110,11 +110,15 @@ def _finish(
     return out[CANDIDATE_COLUMNS + extra].reset_index(drop=True)
 
 
-def _head_model(con: sqlite3.Connection, encoder_id: str, version: str) -> tuple[str, dict]:
+def _head_model(
+    con: sqlite3.Connection, encoder_id: str, version: str, target: str | None = None
+) -> tuple[str, dict]:
+    """(identifiant, paramètres) de la tête d'une cible du détecteur (`target`, facultative
+    s'il n'y en a qu'une) : ses scores sont rangés sous cet identifiant."""
     from blanci.service import head_id, load_head
 
-    _, params = load_head(con, encoder_id, version)
-    return head_id(encoder_id, params["version"]), params
+    _, params = load_head(con, encoder_id, version, target)
+    return head_id(encoder_id, params["version"], params["target"]), params
 
 
 def _best_windows(con: sqlite3.Connection, model_id: str, recording_ids) -> pd.DataFrame:
@@ -194,14 +198,22 @@ def _stratified_sample(pool: pd.DataFrame, n: int, rng: np.random.Generator) -> 
 
 
 def active_candidates(
-    con, cfg, encoder_id, n=None, mix=None, version="default", **_
+    con, cfg, encoder_id, n=None, mix=None, version="default", target=None, **_
 ) -> pd.DataFrame:
     """File 60-20-20 (proportions `mix`, défaut `active.mix`), unité l'enregistrement ; on
     écoute sa fenêtre de score maximal."""
     from blanci.service import make_queue
 
-    model_id, params = _head_model(con, encoder_id, version)
-    queue = make_queue(con, encoder_id, cfg, n, params["version"], tuple(mix) if mix else None)
+    model_id, params = _head_model(con, encoder_id, version, target)
+    queue = make_queue(
+        con,
+        encoder_id,
+        cfg,
+        n,
+        params["version"],
+        tuple(mix) if mix else None,
+        params["target"],
+    )
     best = _best_windows(con, model_id, queue["recording_id"])
     out = queue[["recording_id", "reason"]].merge(best, on="recording_id", how="inner")
     return _finish(con, out, "active_" + out["reason"], "active")
@@ -303,7 +315,7 @@ def random_window_candidates(con, cfg, n=20, sites=None, peak_hours=True, seed=0
 
 
 def negative_mining_candidates(
-    con, cfg, encoder_id, n=50, mode="unlikely", version="default", **_
+    con, cfg, encoder_id, n=50, mode="unlikely", version="default", target=None, **_
 ) -> pd.DataFrame:
     """Négatifs durs probables, à écouter puis réinjecter.
 
@@ -314,7 +326,7 @@ def negative_mining_candidates(
       insectes…) et loin des positifs (recherche par similarité, requêtes négatives).
     """
     if mode == "unlikely":
-        model_id, _ = _head_model(con, encoder_id, version)
+        model_id, _ = _head_model(con, encoder_id, version, target)
         scores = pd.read_sql_query(
             "SELECT w.recording_id, w.offset_s, w.dur_s, s.score FROM scores s "
             "JOIN windows w USING (window_id) WHERE s.model_id = ?",
@@ -414,15 +426,23 @@ def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -
     return _finish(con, chosen, "phenology_" + chosen["stratum"], "phenology")
 
 
-def suspect_candidates(con, cfg, encoder_id, n=50, version="default", **_) -> pd.DataFrame:
-    """Enregistrements « suspect » (détection isolée, §1) des décisions de la tête : la fenêtre
-    qui a déclenché. Faux positif probable, ou chant ponctuel (à demander au tuteur)."""
-    model_id, params = _head_model(con, encoder_id, version)
+def suspect_candidates(
+    con, cfg, encoder_id, n=50, version="default", target=None, **_
+) -> pd.DataFrame:
+    """Enregistrements « suspect » (détection isolée, §1) des décisions de la tête d'une cible :
+    la fenêtre qui a déclenché. Faux positif probable, ou chant ponctuel (à demander au
+    tuteur)."""
+    from blanci.service import _target_part
+
+    model_id, params = _head_model(con, encoder_id, version, target)
+    # Plusieurs cibles : les décisions de celle-ci (son seuil porte son nom), tête ou fusion.
+    part = _target_part(params["target"])
+    pattern = f"%{part}:p%" if part else "%"
     rows = pd.read_sql_query(
         "SELECT DISTINCT recording_id FROM decisions WHERE encoder_id = ? AND head_version = ? "
-        "AND status = 'suspect'",
+        "AND status = 'suspect' AND threshold_id LIKE ?",
         con,
-        params=(encoder_id, params["version"]),
+        params=(encoder_id, params["version"], pattern),
     )
     if rows.empty:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
@@ -431,7 +451,7 @@ def suspect_candidates(con, cfg, encoder_id, n=50, version="default", **_) -> pd
 
 
 def gap_candidates(
-    con, cfg, encoder_id=None, n=50, mode="scores", version="default", **_
+    con, cfg, encoder_id=None, n=50, mode="scores", version="default", target=None, **_
 ) -> pd.DataFrame:
     """Faux négatifs suspects : fenêtres négatives encadrées de positives à moins de
     `signal_processing.gap_radius_s` (le miroir des détections isolées, DECISIONS n° 102).
@@ -486,7 +506,7 @@ def gap_candidates(
         raise ValueError(f"mode inconnu : {mode!r} (scores ou labels)")
     if not encoder_id:
         raise ValueError("gaps, mode scores : un encodeur (stock scoré par sa tête) est nécessaire")
-    model_id, params = _head_model(con, encoder_id, version)
+    model_id, params = _head_model(con, encoder_id, version, target)
     scores = pd.read_sql_query(
         "SELECT w.recording_id, w.offset_s, w.dur_s, s.score FROM scores s "
         "JOIN windows w USING (window_id) WHERE s.model_id = ?",

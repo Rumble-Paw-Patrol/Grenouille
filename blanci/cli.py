@@ -49,7 +49,7 @@ from blanci.inputs.dataset import (
 from blanci.inputs.frozen import freeze as freeze_recordings
 from blanci.inputs.ingest import apply_clock_corrections
 from blanci.inputs.ingest import ingest as run_ingest
-from blanci.inputs.labels import POSITIVE_LABELS, TARGETS_TEXT
+from blanci.inputs.labels import POSITIVE_LABELS, TARGET_CODES, TARGETS_TEXT
 from blanci.inputs.qc import (
     AUDIO_FLAGS,
     EXCLUDING_FLAGS,
@@ -925,14 +925,16 @@ def train(
     ] = None,
     site: Annotated[str | None, typer.Option(help="N'entraîner que sur un site.")] = None,
 ) -> None:
-    """Entraîne la tête logistique et calibre son seuil sur les scores hors-fold."""
+    """Entraîne une tête logistique par cible du détecteur (config/cible.yaml) et calibre son
+    seuil sur les scores hors-fold."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     result = train_and_register(
         con, encoder, cfg, filters={"site": site} if site else None, min_precision=min_precision
     )
     typer.echo(result.summary())
-    typer.echo(f"tête enregistrée : {result.directory}")
+    for r in [result, *result.others]:
+        typer.echo(f"tête enregistrée : {r.directory}")
 
 
 @app.command()
@@ -951,26 +953,33 @@ def score(
     fusion: Annotated[
         bool, typer.Option(help="Décider avec la fusion (tête + rythme + persistance).")
     ] = False,
+    cible: Annotated[
+        str | None,
+        typer.Option(help="Une seule cible du détecteur (config/cible.yaml) ; défaut : toutes."),
+    ] = None,
 ) -> None:
-    """Score toutes les fenêtres du stock, puis décide par enregistrement (§1)."""
+    """Score toutes les fenêtres du stock, puis décide par enregistrement (§1) : un score et des
+    décisions par cible du détecteur."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     filters = {k: v for k, v in (("site", site), ("dataset", dataset)) if v}
     result = score_and_decide(
-        con, encoder, cfg, version=head, filters=filters or None, fusion=fusion
+        con, encoder, cfg, version=head, filters=filters or None, fusion=fusion, target=cible
     )
     typer.echo(result.summary())
-    points = ranked_points(con, encoder, result.version, result.threshold_id)
-    _write_csv(
-        points,
-        config_path(cfg, "reports") / f"points_{encoder}_{result.version}.csv",
-        "points classés",
-    )
-    for r in points.head(10).itertuples():
-        typer.echo(
-            f"  {r.site}/{r.mic_id:<6} {r.status:<18} {r.n_positive} positifs "
-            f"sur {r.n_recordings} enregistrements, {r.n_days_positive} jours"
+    for res in [result, *result.others]:
+        points = ranked_points(con, encoder, res.version, res.threshold_id)
+        which = f"_{res.target}" if len(TARGET_CODES) > 1 else ""
+        _write_csv(
+            points,
+            config_path(cfg, "reports") / f"points_{encoder}_{res.version}{which}.csv",
+            "points classés" + (f" ({res.target})" if which else ""),
         )
+        for r in points.head(10).itertuples():
+            typer.echo(
+                f"  {r.site}/{r.mic_id:<6} {r.status:<18} {r.n_positive} positifs "
+                f"sur {r.n_recordings} enregistrements, {r.n_days_positive} jours"
+            )
 
 
 @app.command()
@@ -994,12 +1003,17 @@ def retrain(
         f"nouvelle tête {out['new_version']} (tête adoptée avant : {out['previous_version']})"
     )
     for key, name in (("new", "nouvelle"), ("previous", "adoptée")):
-        m = out.get(key)
-        if m:
+        found = out.get(key)
+        # Une cible : un résumé ; plusieurs : {cible : résumé}.
+        by_target = {"": found} if found and "head_version" in found else dict(found or {})
+        for target, m in by_target.items():
+            if not m:
+                continue
+            which = f" ({target})" if target else ""
             typer.echo(
-                f"  {name} {m['head_version']} sur le jeu gelé : AP {m['ap_recording']:.3f} "
-                f"[{m['ap_lo']:.3f} ; {m['ap_hi']:.3f}], rappel au seuil "
-                f"{m['recall_at_threshold']:.2f}, {m['false_alarms_per_hour']:.1f} fausses "
+                f"  {name} {m['head_version']}{which} sur le jeu gelé : AP "
+                f"{m['ap_recording']:.3f} [{m['ap_lo']:.3f} ; {m['ap_hi']:.3f}], rappel au "
+                f"seuil {m['recall_at_threshold']:.2f}, {m['false_alarms_per_hour']:.1f} fausses "
                 "alarmes par heure"
             )
     if "previous_not_judged" in out:
@@ -1029,9 +1043,16 @@ def activity(
     suspects_detected: Annotated[
         bool, typer.Option(help="Compter les enregistrements « suspect » comme détectés.")
     ] = False,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
-    """Courbes d'activité journalières et saisonnières, confrontées aux patrons de Courtois
-    et al. 2025 (§6 niveau 3, M4). Demande les décisions de `blanci score`."""
+    """Courbes d'activité journalières et saisonnières d'une cible du détecteur, confrontées
+    aux patrons de Courtois et al. 2025 (§6 niveau 3, M4). Demande les décisions de
+    `blanci score`."""
     if by not in ("site", "mic_id"):
         raise typer.BadParameter("--by attend site ou mic_id")
     cfg = _cfg(ctx)
@@ -1042,9 +1063,11 @@ def activity(
         if path is not None
     }
     out = activity_curves(
-        con, encoder, cfg, head, fusion, dataset, by, reference or None, suspects_detected
-    )
-    stem = f"activite_{encoder}_{out['head_version']}" + (f"_{dataset}" if dataset else "")
+        con, encoder, cfg, head, fusion, dataset, by, reference or None, suspects_detected,
+        target=cible,
+    )  # fmt: skip
+    which = f"_{out['target']}" if len(TARGET_CODES) > 1 else ""
+    stem = f"activite_{encoder}_{out['head_version']}{which}" + (f"_{dataset}" if dataset else "")
     paths = write_activity_report(
         config_path(cfg, "reports"),
         stem,
@@ -1076,6 +1099,12 @@ def evaluate(
         str | None,
         typer.Option(help="Juger la dernière tête sur un jeu gelé (version, ou « last »)."),
     ] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
     """Évalue sur des sites tenus à l'écart, ou en folds groupés par micro si aucun n'est donné.
 
@@ -1087,10 +1116,12 @@ def evaluate(
     con = connect(config_path(cfg, "db"))
     if frozen:
         result = evaluate_frozen(
-            con, encoder, cfg, frozen_version=None if frozen == "last" else frozen
+            con, encoder, cfg, frozen_version=None if frozen == "last" else frozen, target=cible
         )
+        which = f" ({result['target']})" if len(TARGET_CODES) > 1 else ""
         typer.echo(
-            f"{encoder} tête {result['head_version']} — jeu gelé {result['frozen_version']} "
+            f"{encoder} tête {result['head_version']}{which} — jeu gelé "
+            f"{result['frozen_version']} "
             f"({result['n_recordings']} enregistrements écoutés en entier)"
         )
         for lvl in ("recording", "window"):
@@ -1202,11 +1233,18 @@ def fusion(
             "sinon la plus récente."
         ),
     ] = "default",
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
-    """Fusion (§3) : évaluée hors-fold contre la tête seule, puis enregistrée pour `score`."""
+    """Fusion (§3) de la tête d'une cible : évaluée hors-fold contre la tête seule, puis
+    enregistrée pour `score`."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    result = train_fusion(con, encoder, cfg, head)
+    result = train_fusion(con, encoder, cfg, head, target=cible)
     typer.echo(
         f"{result['model_id']} : {result['n_windows']} fenêtres, "
         f"{result['n_with_onsets']} avec débuts de notes"
@@ -1493,6 +1531,13 @@ def select(
         bool,
         typer.Option(help="similarity : retrancher la similarité aux négatifs appariés (§3)."),
     ] = True,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="active, negative_mining, suspects, gaps : la cible dont on lit les scores ; "
+            "facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
     """Outil de sélection (DECISIONS n° 99) : une méthode, une file files/<nom>/ (candidats.csv,
     LISEZMOI.md) pour le poste d'annotation. Remplace `queue` (`--method active`) et `search`
@@ -1510,6 +1555,8 @@ def select(
             raise typer.BadParameter("--mix attend trois proportions, par exemple 0.6,0.2,0.2")
     if head:
         options["version"] = head
+    if cible:
+        options["target"] = cible
     if dataset:
         options["dataset"] = dataset
     if not paired_negatives:

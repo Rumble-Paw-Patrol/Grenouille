@@ -80,6 +80,20 @@ INTERVAL_START_S, INTERVAL_END_S = DEFAULT_EDGES_S
 PAIRING_STRATEGIES = ("nearest", "other_day", "same_day", "mixed")
 
 
+def target_y(data: pd.DataFrame, target: str) -> np.ndarray:
+    """y d'une cible du détecteur (un contre les autres) : 1 pour les fenêtres positives dont le
+    label dit cette cible (`labels.target_of`), 0 pour les autres, positives d'une autre cible
+    comprises. Une seule cible : le `y` du jeu tel quel (un positif sans cible dite, ancien
+    label de fenêtre, lui revient)."""
+    y = data["y"].to_numpy().astype(int)
+    if len(TARGET_CODES) == 1:
+        return y
+    targets = data["label"].map(target_of).to_numpy() if "label" in data else None
+    if targets is None:
+        raise ValueError("jeu sans label : impossible de séparer les cibles")
+    return ((y == 1) & (targets == target)).astype(int)
+
+
 def pairing_options(cfg: dict) -> dict:
     """Réglages des négatifs appariés lus dans la config, à passer tels quels (**) à
     `paired_negatives`, `training_set`, `embedded_training_set` et `benchmark_recordings`."""

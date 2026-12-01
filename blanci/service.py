@@ -9,6 +9,7 @@ dire de quel modèle vient un « à vérifier » remonté six mois plus tôt (§
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import re
@@ -70,6 +71,7 @@ from blanci.inputs.dataset import (
     pairing_options,
     reannotations,
     recordings_table,
+    target_y,
     training_set,
 )
 from blanci.inputs.frozen import frozen_recordings, frozen_versions
@@ -78,8 +80,10 @@ from blanci.inputs.labels import (
     POSITIVE_LABELS,
     QUALITIES,
     SOURCES,
+    TARGET_CODES,
     TARGET_INTERVAL_LABELS,
     comment_fields,
+    resolve_target,
 )
 from blanci.inputs.qc import apply_annotation_flags, is_excluded
 from blanci.results.activity import (
@@ -92,16 +96,25 @@ from blanci.results.activity import (
 from blanci.results.aggregate import aggregate_recording, rank_points
 
 
-def head_id(encoder_id: str, version: str) -> str:
-    return f"{encoder_id}:head:{version}"
+# Une tête par cible du détecteur, toutes sous la même version (`train_and_register`). Une
+# seule cible : les identifiants d'avant, sans cible ; plusieurs : « :<cible> » au bout.
+def _target_part(target: str | None, sep: str = ":") -> str:
+    return "" if len(TARGET_CODES) == 1 else f"{sep}{resolve_target(target)}"
 
 
-def threshold_id(encoder_id: str, version: str, min_precision: float) -> str:
-    return f"{encoder_id}:head:{version}:p{min_precision}"
+def head_id(encoder_id: str, version: str, target: str | None = None) -> str:
+    return f"{encoder_id}:head:{version}{_target_part(target)}"
 
 
-def head_directory(cfg: dict, encoder_id: str, version: str) -> Path:
-    return config_path(cfg, "models") / "head" / f"{encoder_id}-{version}"
+def threshold_id(
+    encoder_id: str, version: str, min_precision: float, target: str | None = None
+) -> str:
+    return f"{head_id(encoder_id, version, target)}:p{min_precision}"
+
+
+def head_directory(cfg: dict, encoder_id: str, version: str, target: str | None = None) -> Path:
+    name = f"{encoder_id}-{version}{_target_part(target, '-')}"
+    return config_path(cfg, "models") / "head" / name
 
 
 def store_for(cfg: dict, encoder_id: str) -> EmbeddingStore:
@@ -113,6 +126,9 @@ def store_for(cfg: dict, encoder_id: str) -> EmbeddingStore:
 
 @dataclass
 class TrainResult:
+    """Tête d'une cible ; `others` : celles des autres cibles, entraînées sous la même version
+    (détecteur à plusieurs cibles)."""
+
     encoder_id: str
     version: str
     model_id: str
@@ -122,10 +138,16 @@ class TrainResult:
     recall_at_threshold: float
     directory: Path
     metrics: dict[str, Any] = field(default_factory=dict)
+    target: str = ""
+    others: list[TrainResult] = field(default_factory=list)
 
     def summary(self) -> str:
+        return "\n".join(r._one() for r in [self, *self.others])
+
+    def _one(self) -> str:
+        which = f" (cible {self.target})" if len(TARGET_CODES) > 1 else ""
         text = (
-            f"tête {self.encoder_id} {self.version} : "
+            f"tête {self.encoder_id} {self.version}{which} : "
             f"{self.metrics.get('n_pos', 0)} positifs, {self.metrics.get('n_neg', 0)} négatifs, "
             f"AP {self.metrics.get('ap', float('nan')):.3f} (enregistrements) ; "
             f"seuil {self.threshold:.3f} à précision ≥ {self.min_precision} "
@@ -147,7 +169,9 @@ def train_and_register(
     filters: dict | None = None,
     min_precision: float | None = None,
 ) -> TrainResult:
-    """Entraîne la tête sur tous les labels, calibre le seuil, enregistre le tout.
+    """Entraîne une tête par cible du détecteur (`config/cible.yaml`, un contre les autres) sur
+    tous les labels, calibre le seuil de chacune, enregistre le tout sous une même version.
+    Renvoie la tête de la première cible, les autres dans `others`.
 
     Le seuil est calculé sur les scores **hors-fold** : un seuil calibré sur des scores en-fold
     serait optimiste, la tête ayant vu chacun de ses exemples (§6).
@@ -166,9 +190,32 @@ def train_and_register(
         filters=filters,
         exclude_recordings=frozen_recordings(cfg),
     )
-    y = data["y"].to_numpy()
-    if len(np.unique(y)) < 2:
-        raise ValueError(f"{encoder_id} : une seule classe dans le jeu étiqueté")
+    for target in TARGET_CODES:
+        if len(np.unique(target_y(data, target))) < 2:
+            which = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
+            raise ValueError(f"{encoder_id}{which} : une seule classe dans le jeu étiqueté")
+    version = next_version(con, "head", encoder_id)
+    results = [
+        _train_target(con, cfg, encoder_id, version, target, data, X, min_precision)
+        for target in TARGET_CODES
+    ]
+    return dataclasses.replace(results[0], others=results[1:])
+
+
+def _train_target(
+    con: sqlite3.Connection,
+    cfg: dict,
+    encoder_id: str,
+    version: str,
+    target: str,
+    data: pd.DataFrame,
+    X: np.ndarray,
+    min_precision: float,
+) -> TrainResult:
+    """Tête d'une cible (`train_and_register`) : scores hors-fold, seuil, tête finale,
+    enregistrement."""
+    bench, head_cfg = cfg["benchmark"], cfg["head"]
+    y = target_y(data, target)
     groups = data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
 
@@ -206,11 +253,12 @@ def train_and_register(
     )
 
     head = train_head(X, y, groups, head_cfg["C_grid"], seed=head_cfg["seed"], gated=gated)
-    version = next_version(con, "head", encoder_id)
-    tid = threshold_id(encoder_id, version, min_precision)
+    tid = threshold_id(encoder_id, version, min_precision, target)
+    model_id = head_id(encoder_id, version, target)
     head.meta |= {
         "encoder_id": encoder_id,
         "version": version,
+        "target": target,
         "threshold": threshold,
         "threshold_id": tid,
         "min_precision": min_precision,
@@ -228,12 +276,12 @@ def train_and_register(
         # Jeux gelés exclus à l'entraînement : seuls eux peuvent juger cette tête (§6).
         "frozen_excluded": sorted(frozen_versions(cfg)),
     }
-    directory = head_directory(cfg, encoder_id, version)
+    directory = head_directory(cfg, encoder_id, version, target)
     head.save(directory)
 
     register_model(
         con,
-        head_id(encoder_id, version),
+        model_id,
         "head",
         encoder_id,
         version,
@@ -246,18 +294,20 @@ def train_and_register(
         encoder_id,
         version,
         {
-            "head_model_id": head_id(encoder_id, version),
+            "head_model_id": model_id,
+            "target": target,
             "threshold": threshold,
             "min_precision": min_precision,
             "recall_at_threshold": recall,
         },
     )
-    write_regularization_path(cfg, head, f"chemin_C_{encoder_id}_{version}")
-    write_operating_curve(cfg, y, oof.values, head.meta, f"seuils_{encoder_id}_{version}")
+    stem = f"{encoder_id}_{version}{_target_part(target, '_')}"
+    write_regularization_path(cfg, head, f"chemin_C_{stem}")
+    write_operating_curve(cfg, y, oof.values, head.meta, f"seuils_{stem}")
     return TrainResult(
         encoder_id,
         version,
-        head_id(encoder_id, version),
+        model_id,
         threshold,
         tid,
         min_precision,
@@ -265,6 +315,7 @@ def train_and_register(
         directory,
         metrics
         | {"crossfit_recall": crossfit["recall"], "crossfit_precision": crossfit["precision"]},
+        target,
     )
 
 
@@ -403,10 +454,14 @@ def write_regularization_path(cfg: dict, head: Head, stem: str) -> Path:
     return csv
 
 
-def load_head(con: sqlite3.Connection, encoder_id: str, version: str) -> tuple[Head, dict]:
+def load_head(
+    con: sqlite3.Connection, encoder_id: str, version: str, target: str | None = None
+) -> tuple[Head, dict]:
     """Tête sauvegardée + sa ligne de registre. `version` : v1, v2…, « latest » (la plus
     récente), « adopted » (celle qu'a retenue `blanci retrain`), « default » (l'adoptée s'il
-    y en a une, sinon la plus récente)."""
+    y en a une, sinon la plus récente). `target` : la cible dont on veut la tête
+    (`labels.resolve_target` : facultative s'il n'y en a qu'une)."""
+    target = resolve_target(target)
     if version in ("adopted", "default"):
         adopted = adopted_version(con, encoder_id)
         if adopted is None and version == "adopted":
@@ -421,8 +476,8 @@ def load_head(con: sqlite3.Connection, encoder_id: str, version: str) -> tuple[H
         if row is None:
             raise ValueError(f"aucune tête entraînée pour {encoder_id} (lancer `blanci train`)")
         version = row["version"]
-    params = model_params(con, head_id(encoder_id, version), kind="head")
-    return Head.load(Path(params["path"])), params
+    params = model_params(con, head_id(encoder_id, version, target), kind="head")
+    return Head.load(Path(params["path"])), {"target": target, **params}
 
 
 # --- Score et décisions -----------------------------------------------------------------------
@@ -430,17 +485,28 @@ def load_head(con: sqlite3.Connection, encoder_id: str, version: str) -> tuple[H
 
 @dataclass
 class ScoreResult:
+    """Décisions d'une cible ; `others` : celles des autres cibles (même version de tête)."""
+
     encoder_id: str
     version: str
     threshold: float
     windows: int
     decisions: pd.DataFrame
     threshold_id: str = ""
+    target: str = ""
+    others: list[ScoreResult] = field(default_factory=list)
 
     def summary(self) -> str:
+        return "\n".join(r._one() for r in [self, *self.others])
+
+    def _one(self) -> str:
         counts = self.decisions["status"].value_counts().to_dict()
         detail = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
-        return f"{self.windows} fenêtres scorées, {len(self.decisions)} enregistrements : {detail}"
+        which = f"cible {self.target} : " if len(TARGET_CODES) > 1 else ""
+        return (
+            f"{which}{self.windows} fenêtres scorées, {len(self.decisions)} enregistrements : "
+            f"{detail}"
+        )
 
 
 def score_and_decide(
@@ -450,8 +516,11 @@ def score_and_decide(
     version: str = "default",
     filters: dict | None = None,
     fusion: bool = False,
+    target: str | None = None,
 ) -> ScoreResult:
-    """Score toutes les fenêtres du stock, puis décide par enregistrement (§1).
+    """Score toutes les fenêtres du stock, puis décide par enregistrement (§1), pour chaque
+    cible du détecteur (un score et des décisions par cible), ou pour `target` seule. Renvoie
+    les décisions de la première, les autres dans `others`.
 
     Avec `fusion`, le score de décision est celui de la fusion enregistrée pour cette tête
     (`blanci fusion`) : tête + rythme + persistance, à son propre seuil.
@@ -460,41 +529,59 @@ def score_and_decide(
     sites en place) : elles sont reproductibles, contrairement aux labels qui ne s'écrasent
     jamais (§13.7).
     """
-    head, params = load_head(con, encoder_id, version)
-    version = params["version"]
-    threshold, tid = params["threshold"], params["threshold_id"]
+    targets = [resolve_target(target)] if target is not None else list(TARGET_CODES)
+    heads = {t: load_head(con, encoder_id, version, t) for t in targets}
     store = store_for(cfg, encoder_id)
-    model_id = head_id(encoder_id, version)
-    agg = cfg["aggregate"]
-
-    frames, total = [], 0
+    frames: dict[str, list] = {t: [] for t in targets}
+    total = 0
     for path in store.fragments(filters):
         meta, emb = store.read(path)
-        scores = apply_gate(head.decision(emb), ~gated_mask(meta))
-        con.executemany(
-            "INSERT INTO scores (window_id, model_id, score) VALUES (?, ?, ?) "
-            "ON CONFLICT(window_id, model_id) DO UPDATE SET score = excluded.score",
-            [(w, model_id, float(s)) for w, s in zip(meta["window_id"], scores, strict=True)],
-        )
-        total += len(scores)
-        frames.append(meta.assign(score=scores))
+        for t, (head, params) in heads.items():
+            scores = apply_gate(head.decision(emb), ~gated_mask(meta))
+            model_id = head_id(encoder_id, params["version"], t)
+            con.executemany(
+                "INSERT INTO scores (window_id, model_id, score) VALUES (?, ?, ?) "
+                "ON CONFLICT(window_id, model_id) DO UPDATE SET score = excluded.score",
+                [(w, model_id, float(s)) for w, s in zip(meta["window_id"], scores, strict=True)],
+            )
+            frames[t].append(meta.assign(score=scores))
+        total += len(meta)
     con.commit()
-    if not frames:
+    if not total:
         raise ValueError(f"aucun embedding pour {encoder_id} (filtres : {filters})")
+    results = [
+        _decide(con, cfg, encoder_id, t, heads[t][1], pd.concat(frames[t], ignore_index=True),
+                fusion, total)
+        for t in targets
+    ]  # fmt: skip
+    return dataclasses.replace(results[0], others=results[1:])
 
-    scored = pd.concat(frames, ignore_index=True)
+
+def _decide(
+    con: sqlite3.Connection,
+    cfg: dict,
+    encoder_id: str,
+    target: str,
+    params: dict,
+    scored: pd.DataFrame,
+    fusion: bool,
+    total: int,
+) -> ScoreResult:
+    """Décisions d'une cible (`score_and_decide`) à partir des scores de sa tête, ou de sa
+    fusion."""
+    version = params["version"]
+    threshold, tid = params["threshold"], params["threshold_id"]
+    agg = cfg["aggregate"]
     if fusion:
-        fusion_params = model_params(con, fusion_id(encoder_id, version), kind="fusion")
+        fid = fusion_id(encoder_id, version, target)
+        fusion_params = model_params(con, fid, kind="fusion")
         window_s = encoder_params(con, encoder_id)["window_s"]
         scored["score"] = fused_scores(con, cfg, fusion_params, scored, window_s)
         threshold, tid = fusion_params["threshold"], fusion_params["threshold_id"]
         con.executemany(
             "INSERT INTO scores (window_id, model_id, score) VALUES (?, ?, ?) "
             "ON CONFLICT(window_id, model_id) DO UPDATE SET score = excluded.score",
-            [
-                (w, fusion_id(encoder_id, version), float(s))
-                for w, s in zip(scored["window_id"], scored["score"], strict=True)
-            ],
+            [(w, fid, float(s)) for w, s in zip(scored["window_id"], scored["score"], strict=True)],
         )
     rows = []
     for recording_id, group in scored.groupby("recording_id"):
@@ -531,7 +618,7 @@ def score_and_decide(
         ],
     )
     con.commit()
-    return ScoreResult(encoder_id, version, threshold, total, decisions, tid)
+    return ScoreResult(encoder_id, version, threshold, total, decisions, tid, target)
 
 
 def ranked_points(
@@ -575,15 +662,17 @@ def make_queue(
     n: int | None = None,
     version: str = "default",
     mix: tuple[float, float, float] | None = None,
+    target: str | None = None,
 ) -> pd.DataFrame:
-    """File d'apprentissage actif : 60 % incertains, 20 % meilleurs, 20 % aléatoire (§5).
+    """File d'apprentissage actif : 60 % incertains, 20 % meilleurs, 20 % aléatoire (§5), sur
+    les scores d'une cible (`target`, facultative s'il n'y en a qu'une).
 
     Unité : l'enregistrement. Son score est le maximum de ses fenêtres, comme pour l'AP.
     """
     from blanci.annotation.selection import build_queue  # selection importe ce module
 
-    head, params = load_head(con, encoder_id, version)
-    model_id = head_id(encoder_id, params["version"])
+    head, params = load_head(con, encoder_id, version, target)
+    model_id = head_id(encoder_id, params["version"], params["target"])
     n = n or cfg["active"]["batch_recordings"]
     mix = tuple(mix or cfg["active"]["mix"])
 
@@ -1373,14 +1462,17 @@ def evaluate_frozen(
     cfg: dict,
     version: str = "latest",
     frozen_version: str | None = None,
+    target: str | None = None,
 ) -> dict[str, Any]:
-    """Juge une tête enregistrée sur un jeu gelé qu'elle n'a jamais vu.
+    """Juge la tête d'une cible (`target`, facultative s'il n'y en a qu'une) sur un jeu gelé
+    qu'elle n'a jamais vu.
 
     Refuse une tête entraînée avant le gel (le jeu gelé aurait servi à l'entraîner). Le seuil
     est celui de la tête : on mesure l'outil tel qu'il serait livré. Les enregistrements gelés
     sont écoutés en entier : les fausses alarmes par heure y ont un sens.
     """
-    head, params = load_head(con, encoder_id, version)
+    head, params = load_head(con, encoder_id, version, target)
+    target = params["target"]
     frozen = frozen_versions(cfg)
     if not frozen:
         raise ValueError("aucun jeu gelé (blanci freeze)")
@@ -1404,17 +1496,18 @@ def evaluate_frozen(
         meta[keep].reset_index(drop=True).assign(dur_s=encoder_params(con, encoder_id)["window_s"])
     )
     data = training_set(con, grid, per_positive=0)
-    if data.empty or data["y"].nunique() < 2:
+    if data.empty or len(np.unique(target_y(data, target))) < 2:
         raise ValueError(f"jeu gelé {frozen_version} : labels absents ou d'une seule classe")
     rows = data["row"].to_numpy()
     scores = apply_gate(
         head.decision(emb[keep][rows].astype(np.float32)), ~gated_mask(meta[keep])[rows]
     )
-    y = data["y"].to_numpy()
+    y = target_y(data, target)
     recordings = data["recording_id"].to_numpy()
     bench = cfg["benchmark"]
     out: dict[str, Any] = {
         "encoder_id": encoder_id,
+        "target": target,
         "head_version": params["version"],
         "frozen_version": frozen_version,
         "n_recordings": int(len(set(recordings))),
@@ -1452,12 +1545,16 @@ def evaluate_frozen(
 PERSISTENCE_THRESHOLD = 0.0
 
 
-def fusion_id(encoder_id: str, head_version: str) -> str:
-    return f"{encoder_id}:fusion:{head_version}"
+def fusion_id(encoder_id: str, head_version: str, target: str | None = None) -> str:
+    return f"{encoder_id}:fusion:{head_version}{_target_part(target)}"
 
 
 def train_fusion(
-    con: sqlite3.Connection, encoder_id: str, cfg: dict, version: str = "default"
+    con: sqlite3.Connection,
+    encoder_id: str,
+    cfg: dict,
+    version: str = "default",
+    target: str | None = None,
 ) -> dict[str, Any]:
     """Évalue puis enregistre la fusion (stacking, §3) au-dessus d'une tête enregistrée.
 
@@ -1473,8 +1570,8 @@ def train_fusion(
     """
     from blanci.combination.stacking import build_level1, final_model, fused_oof, positions_from
 
-    _, params = load_head(con, encoder_id, version)
-    version = params["version"]
+    _, params = load_head(con, encoder_id, version, target)
+    version, target = params["version"], params["target"]
     bench, head_cfg, fcfg = cfg["benchmark"], cfg["head"], cfg["fusion"]
     method = fcfg.get("method", "logistic")
     position = positions_from(
@@ -1487,6 +1584,7 @@ def train_fusion(
         encoder_id,
         sources,
         require_onsets=bool(set(position) & {"upstream", "parallel"}),
+        target=target,
     )
     fused, columns = fused_oof(level1, method, position, cfg, sources)
     if len(columns) == 1:
@@ -1521,7 +1619,7 @@ def train_fusion(
     )
 
     final = final_model(level1, method, position, cfg, sources)
-    model_id = fusion_id(encoder_id, version)
+    model_id = fusion_id(encoder_id, version, target)
     register_model(
         con,
         model_id,
@@ -1538,7 +1636,8 @@ def train_fusion(
             "min_precision": floor,
             "recall_at_threshold": recall,
             "persistence_threshold": PERSISTENCE_THRESHOLD,
-            "head_model_id": head_id(encoder_id, version),
+            "head_model_id": head_id(encoder_id, version, target),
+            "target": target,
             "frozen_excluded": sorted(frozen_versions(cfg)),
             "ap_recording": {
                 "head": comparison["head_recording"]["ap"],
@@ -1603,7 +1702,7 @@ def fused_scores(
             parts.append(features[column].to_numpy(dtype=float))
         elif column.startswith("head:"):
             other = column.split(":", 1)[1]
-            other_head, _ = load_head(con, other, "default")
+            other_head, _ = load_head(con, other, "default", fusion_params.get("target"))
             meta, emb = store_rows(store_for(cfg, other), set(scored["recording_id"]))
             source = meta.assign(
                 score=apply_gate(other_head.decision(emb), ~gated_mask(meta)),
@@ -1686,8 +1785,10 @@ def adopted_version(con: sqlite3.Connection, encoder_id: str) -> str | None:
 def adopt_head(
     con: sqlite3.Connection, encoder_id: str, version: str, reason: str, evidence: dict
 ) -> str:
-    """Inscrit l'adoption d'une tête (historique gardé : une ligne par adoption)."""
-    load_head(con, encoder_id, version)  # la tête doit exister
+    """Inscrit l'adoption d'une version de tête, toutes cibles ensemble (historique gardé :
+    une ligne par adoption)."""
+    for target in TARGET_CODES:  # la tête de chaque cible doit exister
+        load_head(con, encoder_id, version, target)
     n = con.execute(
         "SELECT COUNT(*) FROM models WHERE kind = 'adoption' AND name = ?", (encoder_id,)
     ).fetchone()[0]
@@ -1724,7 +1825,8 @@ def retrain(
     tolerance: float | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Réentraîne la tête et ne l'adopte que si elle n'est pas moins bonne (ONF, §4).
+    """Réentraîne les têtes et ne les adopte que si elles ne sont pas moins bonnes (ONF, §4) :
+    une version de tête par cible, adoptée si aucune cible n'y perd.
 
     1. drapeaux posés à l'écoute recalculés (labels ajoutés depuis le dernier passage) ;
     2. nouvelle tête sur tous les labels hors jeu gelé, seuil calibré hors-fold
@@ -1755,22 +1857,31 @@ def retrain(
             adopt_head(con, encoder_id, new_version, "forcée, sans jeu gelé", {})
         return out
 
-    new = _frozen_summary(evaluate_frozen(con, encoder_id, cfg, new_version, frozen_version))
-    out["new"] = new
-    old = None
+    def judge(version: str, target: str) -> dict:
+        return _frozen_summary(
+            evaluate_frozen(con, encoder_id, cfg, version, frozen_version, target)
+        )
+
+    news = {t: judge(new_version, t) for t in TARGET_CODES}
+    olds: dict[str, dict | None] = {t: None for t in TARGET_CODES}
     if previous is not None:
         try:
-            old = _frozen_summary(evaluate_frozen(con, encoder_id, cfg, previous, frozen_version))
+            olds = {t: judge(previous, t) for t in TARGET_CODES}
         except ValueError as exc:  # tête adoptée entraînée avant le gel : pas jugeable dessus
             out["previous_not_judged"] = str(exc)
-    out["previous"] = old
+    # Une cible : les résumés tels quels ; plusieurs : un par cible.
+    single = len(TARGET_CODES) == 1
+    new = news[TARGET_CODES[0]] if single else news
+    old = olds[TARGET_CODES[0]] if single else (olds if any(olds.values()) else None)
+    out["new"], out["previous"] = new, old
     if old is None:
         adopted, reason = True, "aucune tête adoptée jugeable sur ce jeu gelé"
     else:
         worse = [
-            key
+            key if single else f"{key} ({t})"
+            for t in TARGET_CODES
             for key in ("ap_recording", "recall_at_threshold")
-            if new[key] < old[key] - tolerance
+            if olds[t] is not None and news[t][key] < olds[t][key] - tolerance
         ]
         adopted = not worse or force
         reason = (
@@ -1800,15 +1911,17 @@ def activity_curves(
     by: str = "site",
     reference: dict[str, pd.DataFrame] | None = None,
     include_suspect: bool = False,
+    target: str | None = None,
 ) -> dict[str, Any]:
-    """Courbes journalières et saisonnières des décisions d'une tête (ou de sa fusion),
-    confrontées aux patrons publiés et, si fournies, à des courbes de référence numérisées
-    (`reference` : {"hour": ..., "month": ...})."""
-    _, params = load_head(con, encoder_id, version)
-    version = params["version"]
+    """Courbes journalières et saisonnières des décisions de la tête d'une cible (`target`,
+    facultative s'il n'y en a qu'une), ou de sa fusion, confrontées aux patrons publiés et, si
+    fournies, à des courbes de référence numérisées (`reference` : {"hour": ..., "month": ...})."""
+    _, params = load_head(con, encoder_id, version, target)
+    version, target = params["version"], params["target"]
     tid = params["threshold_id"]
     if fusion:
-        tid = model_params(con, fusion_id(encoder_id, version), kind="fusion")["threshold_id"]
+        fid = fusion_id(encoder_id, version, target)
+        tid = model_params(con, fid, kind="fusion")["threshold_id"]
     detections = detections_table(
         con,
         encoder_id,
@@ -1834,6 +1947,7 @@ def activity_curves(
         correlations = pd.concat([p for p in parts if p is not None], ignore_index=True)
     return {
         "encoder_id": encoder_id,
+        "target": target,
         "head_version": version,
         "threshold_id": tid,
         "detections": detections,
