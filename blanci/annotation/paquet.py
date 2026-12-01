@@ -117,7 +117,7 @@ def build_package(
         read_annotators,
     )
     from blanci.core.config import config_path
-    from blanci.inputs.labels import QUALITIES
+    from blanci.inputs.labels import QUALITIES, TARGET_INTERVAL_LABELS, target_of
 
     folder = out_root / name
     if folder.exists():
@@ -192,6 +192,8 @@ def build_package(
         "annotateurs": read_annotators(),
         "labels": [list(a) for a in INTERVAL_ANSWERS],
         "qualities": list(QUALITIES),
+        # Cibles du détecteur : {étiquette : code de sa cible}, pour les colonnes n_<code>.
+        "cibles": {label: target_of(label) for label in TARGET_INTERVAL_LABELS},
         "channels": [CHANNELS[c] for c in sorted(CHANNELS)],
         "channel": int(cfg["audio"]["channel"] == 1),
         "band": [float(f) for f in cfg["signal"]["band_hz"]],

@@ -17,7 +17,7 @@ Le paquet Python s'appelle `blanci`, la commande aussi : `uv run blanci --help`.
 ```
 Grenouille/
 ├── blanci/               -> le code : un dossier par étape de la chaîne (voir ci-dessous)
-├── config/               -> les réglages et chemins d’accès aux données (default.yaml) ; l'espèce cible du détecteur (cible.yaml : espèce, code des étiquettes, zones tampons), seul fichier à changer avec la base annotée pour une autre espèce
+├── config/               -> les réglages et chemins d’accès aux données (default.yaml) ; les cibles du détecteur (cible.yaml : une ou plusieurs espèces ou taxons, code des étiquettes, zones tampons de chacune), seul fichier à changer avec la base annotée pour en étudier d'autres
 ├── annotations/          -> mes annotations réalisées et les files d'écoute correspondantes (tout au format csv)
 ├── scripts/              -> essentiellement les scripts de copie du dataset sur disques durs de l'ONF et scripts d'encodage
 ├── anuraset/             -> tout ce qui concerne le pré-benchmark AnuraSet

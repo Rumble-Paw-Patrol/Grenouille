@@ -36,7 +36,7 @@ from blanci.annotation.habillage import (
     declarations,
     palette,
 )
-from blanci.inputs.labels import CHORUS_LABEL, TARGET_CODE, UNCERTAIN_LABEL
+from blanci.inputs.labels import TARGET_CODES
 
 # Couleurs du tableau de bord, thème sombre puis thème clair.
 BG = "#050B0A"
@@ -102,10 +102,24 @@ THEME_LIGHT = {
 # Étiquettes des intervalles (boutons, intervalles et pastilles du visualiseur, carte des
 # embeddings) : A. blanci en vert, plusieurs en bleu, incertaine en jaune orangé, faux ami en
 # rouge.
+# Chaque cible du détecteur : (chant, plusieurs, douteux) ; la première garde les couleurs
+# d'origine, les suivantes prennent les teintes d'après.
+TARGET_PALETTE = (
+    ("#3FC57D", "#5AA2F0", "#F5B547"),
+    ("#B08CF2", "#4FD8C0", "#E8A0C8"),
+    ("#9BD45A", "#7FA8FF", "#F2D06B"),
+    ("#F08A4B", "#62C6E8", "#D9B98C"),
+)
 LABEL_COLORS = {
-    TARGET_CODE: "#3FC57D",
-    CHORUS_LABEL: "#5AA2F0",
-    UNCERTAIN_LABEL: "#F5B547",
+    **{
+        label: color
+        for k, code in enumerate(TARGET_CODES)
+        for label, color in zip(
+            (code, f"{code}_chorus", f"{code}_uncertain"),
+            TARGET_PALETTE[k % len(TARGET_PALETTE)],
+            strict=True,
+        )
+    },
     "false_friend": "#F06A5B",
 }
 # Les autres classes sur la carte des embeddings ; les fenêtres jamais écoutées restent grises.

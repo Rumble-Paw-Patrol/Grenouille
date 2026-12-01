@@ -63,9 +63,10 @@ fenêtres déjà posées la gardent ; le **+** la repropose) |
 au-dessus du spectrogramme |
 | Ajuster une fenêtre | **Tirer son bord** (curseur ↔ en temps, ↕ en fréquence) |
 | Voir les zones tampons | Bouton **Zones tampons** (🧰) ; sa flèche **▼** règle chacune à part, \
-cochée ou non, largeur libre : début et fin en temps (au départ 0,07 s et 0,2 s, celles de \
-l'apprentissage), bas et haut en fréquence (± 100 Hz autour des bornes d'une fenêtre \
-temps-fréquence). Réglage de chacun, le même dans tous les projets ; affichage seulement |
+cochée ou non, largeur libre : début et fin en temps, bas et haut en fréquence (± 100 Hz \
+autour des bornes d'une fenêtre temps-fréquence). Au départ, chaque fenêtre en temps a les \
+tampons de l'apprentissage de sa cible (`config/cible.yaml`) ; une largeur tapée vaut pour \
+toutes. Réglage de chacun, le même dans tous les projets ; affichage seulement |
 | Deux notes dans la même fenêtre ? | Bouton **±3 s** (🧰) : deux pointillés gris de part et \
 d'autre du curseur, à la durée d'une fenêtre d'encodeur ; sa flèche **▼** choisit la durée : celle \
 d'un encodeur du projet (BirdNET : 3 s), ou une autre. Préréglage du projet |
@@ -428,12 +429,16 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
           dans tous les projets ; il ne change que le dessin.</span>
         <h4>En temps</h4>
         <div class="edge"><label><input type="checkbox" id="edge-start"> Début</label>
-          <span><input type="number" id="edge-start-w" min="0" max="10" step="0.01"> s</span></div>
+          <span><input type="number" id="edge-start-w" min="0" max="10" step="0.01"
+            placeholder="appr."> s</span></div>
         <div class="edge"><label><input type="checkbox" id="edge-end"> Fin</label>
-          <span><input type="number" id="edge-end-w" min="0" max="10" step="0.01"> s</span></div>
-        <div class="row"><span class="hint">Apprentissage : __EDGE_TXT__.</span>
-          <button id="edge-train" class="mini" title="Reprendre les largeurs de l'apprentissage
- (une fenêtre d'entraînement qui ne couvre que ce bord est écartée)">Reprendre</button></div>
+          <span><input type="number" id="edge-end-w" min="0" max="10" step="0.01"
+            placeholder="appr."> s</span></div>
+        <div class="row"><span class="hint">Vide (« appr. ») : ceux de l'apprentissage, propres
+          à la cible de chaque fenêtre. __EDGE_TXT__.</span>
+          <button id="edge-train" class="mini" title="Reprendre les largeurs de l'apprentissage,
+ cible par cible (une fenêtre d'entraînement qui ne couvre que ce bord est écartée)"
+            >Reprendre</button></div>
         <h4>En fréquence (fenêtres temps-fréquence)</h4>
         <div class="edge"><label><input type="checkbox" id="edge-lo"> Borne basse ±</label>
           <span><input type="number" id="edge-lo-w" min="0" max="5000" step="10"> Hz</span></div>
@@ -456,9 +461,11 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
 <div id="notes"></div>
 <script>
 const MAGMA = __MAGMA__;
-// Zones tampons d'un intervalle (dataset.INTERVAL_START_S / INTERVAL_END_S) : une fenêtre
-// d'apprentissage dont la part commune avec l'intervalle est plus courte est un « bord », écartée.
-const EDGE_START = __EDGE_START__, EDGE_END = __EDGE_END__;
+// Zones tampons de l'apprentissage (`labels.edges_of`) : une fenêtre d'apprentissage dont la
+// part commune avec l'intervalle est plus courte est un « bord », écartée. Celles de chaque
+// cible du détecteur (`config/cible.yaml`), par étiquette ; celles par défaut hors cibles.
+const EDGE_DEFAULT = __EDGE_DEFAULT__, EDGE_OF = __EDGE_OF__;
+const trainEdges = label => EDGE_OF[label] || EDGE_DEFAULT;
 let hoverT = null;
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
@@ -610,24 +617,33 @@ const fmeOn = () => tool("fme") && !!S.fme;
 const edgesOn = () => tool("edges") && S.edges !== false;
 // Zones tampons, chacune à part (début, fin en temps ; borne basse, haute en fréquence) :
 // {on, w}, largeur en s ou en Hz. Réglage de chacun, gardé dans le navigateur avec la bande et
-// le volume, le même dans tous les projets. Départ : celles de l'apprentissage, ± 100 Hz.
+// le volume, le même dans tous les projets. Départ : en temps, w nul = ceux de l'apprentissage,
+// propres à la cible de chaque fenêtre (`trainEdges`) ; en fréquence, ± 100 Hz.
 const EDGE_IDS = ["start", "end", "lo", "hi"];
 const EDGE_MAX = {start: 10, end: 10, lo: 5000, hi: 5000};
 function edgeZones() {
   if (!S.edgeZones) {  // réglage d'avant : en temps, en fréquence, une largeur commune
     const t = S.edgesT !== false, f = S.edgesF !== false;
     const hz = Number.isFinite(S.edgesHz) ? S.edgesHz : 100;
-    S.edgeZones = {start: {on: t, w: EDGE_START}, end: {on: t, w: EDGE_END},
+    S.edgeZones = {start: {on: t, w: null}, end: {on: t, w: null},
                    lo: {on: f, w: hz}, hi: {on: f, w: hz}};
     delete S.edgesT; delete S.edgesF; delete S.edgesHz;
   }
+  if (!S.edgeZonesV) {  // largeurs d'avant, celles d'A. blanci recopiées : celles des cibles
+    ["start", "end"].forEach((z, k) => {
+      if (S.edgeZones[z].w === [0.07, 0.2][k]) S.edgeZones[z].w = null;
+    });
+    S.edgeZonesV = 2;
+  }
   return S.edgeZones;
 }
-// La zone `z` à tracer ({on, w}), ou null.
+// La zone `z` à tracer ({on, w}), ou null ; en temps, w nul : ceux de l'apprentissage.
 const edge = z => {
   const e = edgesOn() && edgeZones()[z];
-  return e && e.on && e.w > 0 ? e : null;
+  return e && e.on && (e.w > 0 || (e.w == null && (z === "start" || z === "end"))) ? e : null;
 };
+// Largeur d'une zone en temps pour une fenêtre : celle tapée, sinon celle de sa cible.
+const edgeWidth = (e, iv, k) => e.w == null ? trainEdges(iv.label)[k] : e.w;
 // Étiquette des prochaines fenêtres : une de celles affichées ; aucune affichée, celle de
 // l'espèce du projet (sinon la première de la liste).
 function fixNewLabel() {
@@ -756,6 +772,10 @@ EDGE_IDS.forEach(z => {
   cb.onchange = () => { edgeZones()[z].on = cb.checked; edgesChanged(); };
   // Une largeur tapée se voit aussitôt ; elle allume sa zone (et seulement elle).
   num.oninput = () => {
+    if (String(num.value).trim() === "" && (z === "start" || z === "end")) {
+      Object.assign(edgeZones()[z], {w: null, on: true});  // vide : ceux de l'apprentissage
+      cb.checked = true; edgesChanged(false); return;
+    }
     const v = parseFloat(String(num.value).replace(",", "."));
     if (!Number.isFinite(v) || v < 0) return;
     Object.assign(edgeZones()[z], {w: Math.min(v, EDGE_MAX[z]), on: v > 0});
@@ -765,8 +785,8 @@ EDGE_IDS.forEach(z => {
 });
 $("edge-train").onclick = () => {
   const zones = edgeZones();
-  Object.assign(zones.start, {w: EDGE_START, on: true});
-  Object.assign(zones.end, {w: EDGE_END, on: true});
+  Object.assign(zones.start, {w: null, on: true});
+  Object.assign(zones.end, {w: null, on: true});
   edgesChanged();
 };
 function edgesChanged(refill = true) {
@@ -812,7 +832,10 @@ function showSettings() {
   showGap();
   EDGE_IDS.forEach(z => {
     const e = edgeZones()[z];
-    $(`edge-${z}`).checked = !!e.on; $(`edge-${z}-w`).value = String(e.w);
+    $(`edge-${z}`).checked = !!e.on;
+    if (document.activeElement !== $(`edge-${z}-w`)) {
+      $(`edge-${z}-w`).value = e.w == null ? "" : String(e.w);
+    }
   });
   [...$("mics").children].forEach((card, i) => {
     const m = mic(i), q = c => card.querySelector(c);
@@ -1818,8 +1841,8 @@ function draw() {
     shown.forEach(iv => {
       const a0 = Math.min(iv.t0, iv.t1), a1 = Math.max(iv.t0, iv.t1);
       const half = (a1 - a0) / 2, y0 = ivTop(iv), y1 = ivBot(iv), zones = [];
-      if (eStart) zones.push([a0, a0 + Math.min(eStart.w, half)]);
-      if (eEnd) zones.push([a1 - Math.min(eEnd.w, half), a1]);
+      if (eStart) zones.push([a0, a0 + Math.min(edgeWidth(eStart, iv, 0), half)]);
+      if (eEnd) zones.push([a1 - Math.min(edgeWidth(eEnd, iv, 1), half), a1]);
       zones.forEach(([a, b]) => {
           const xa = xOf(a), xb = xOf(b);
           ctx.fillStyle = "rgba(200, 200, 200, 0.18)"; ctx.fillRect(xa, y0, xb - xa, y1 - y0);
@@ -2519,21 +2542,41 @@ send("streamlit:componentReady", {apiVersion: 1});
 def _page() -> str:
     from matplotlib import colormaps
 
-    from blanci.inputs.dataset import INTERVAL_END_S, INTERVAL_START_S
+    from blanci.inputs.labels import (
+        DEFAULT_EDGES_S,
+        TARGET_EDGES_S,
+        TARGET_INTERVAL_LABELS,
+        TARGETS,
+        edges_of,
+    )
 
     magma = [[round(255 * c) for c in colormaps["magma"](i / 255)[:3]] for i in range(256)]
     colors = {k: [int(v[i : i + 2], 16) for i in (1, 3, 5)] for k, v in LABEL_COLORS.items()}
     return (
         INDEX.replace("__MAGMA__", json.dumps(magma))
         .replace("__COLORS__", json.dumps(colors))
-        .replace("__EDGE_START__", json.dumps(INTERVAL_START_S))
-        .replace("__EDGE_END__", json.dumps(INTERVAL_END_S))
+        .replace("__EDGE_DEFAULT__", json.dumps(list(DEFAULT_EDGES_S)))
         .replace(
-            "__EDGE_TXT__",
-            f"{INTERVAL_START_S:g} s au début, {INTERVAL_END_S:g} s à la fin".replace(".", ","),
+            "__EDGE_OF__", json.dumps({lab: list(edges_of(lab)) for lab in TARGET_INTERVAL_LABELS})
         )
+        .replace("__EDGE_TXT__", _edges_text(TARGETS, TARGET_EDGES_S, DEFAULT_EDGES_S))
         .replace("__FONTS__", FONTS)
     )
+
+
+def _edges_text(targets: list[dict], edges: dict, default: tuple[float, float]) -> str:
+    """« A. blanci : 0,07 s au début, 0,2 s à la fin ; hors cibles : … » (libellés à trous)."""
+
+    def one(name: str, pair: tuple[float, float]) -> str:
+        first, last = (f"{x:g}".replace(".", ",") for x in pair)  # virgule : les nombres seuls
+        return EDGES_TEXT.format(nom=name, debut=first, fin=last)
+
+    parts = [one(t["nom_court"], edges[t["code"]]) for t in targets]
+    return " ; ".join([*parts, one("hors cibles", default)])
+
+
+# Tampons de l'apprentissage d'une cible, dans l'aide des zones tampons.
+EDGES_TEXT = "{nom} : {debut} s au début, {fin} s à la fin"
 
 
 def _prepare() -> Path:

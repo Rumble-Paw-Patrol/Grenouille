@@ -1,16 +1,25 @@
-# Espèce cible du détecteur. Pour détecter une autre espèce, on change ce fichier et la base
-# annotée, pas le code (`blanci/inputs/labels.py` le lit au démarrage).
+# Cibles du détecteur : une ou plusieurs espèces, ou taxons (un genre, une famille…). Pour en
+# étudier d'autres, on change ce fichier et la base annotée, pas le code
+# (`blanci/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
+# cibles y chante ; l'export compte les fenêtres tracées de chacune (`n_<code>`).
 #
-# code : préfixe des étiquettes en base. Le détecteur en tire <code> (chant), <code>_chorus
-# (plusieurs individus), <code>_solo (ancien label de fenêtre), positifs tous trois, et
-# <code>_uncertain (douteux, écarté de l'apprentissage). Le changer sur une base déjà annotée
-# rendrait ses étiquettes inconnues : il se choisit au début d'un projet.
-espece: Anomaloglossus blanci
-code: blanci
-nom_court: A. blanci
+# code : préfixe des étiquettes de la cible en base. Le détecteur en tire <code> (chant),
+# <code>_chorus (plusieurs individus), <code>_solo (ancien label de fenêtre), positifs tous
+# trois, et <code>_uncertain (douteux, écarté de l'apprentissage). Changer le code d'une cible
+# déjà annotée rendrait ses étiquettes inconnues : il se choisit au début.
+# espece : son nom (espèce ou taxon) ; nom_court : dans les libellés (déduit du nom : genre
+# abrégé, s'il manque).
+
 # Zones tampons de l'apprentissage, au bord de chaque intervalle annoté : une fenêtre qui ne
-# couvre qu'un bord plus court que ceci est écartée (« edge »). Début : l'attaque d'une note
-# (0,07 s chez A. blanci) ; fin : sa traîne (0,2 s). Le poste les montre comme zones tampons.
+# couvre qu'un bord plus court que ceci est écartée (« edge »). Début : l'attaque d'une note ;
+# fin : sa traîne. Valeurs par défaut, pour toute cible qui ne donne pas les siennes et pour
+# les étiquettes hors cibles (faux amis, autres taxons).
 tampons_s:
   debut: 0.07
   fin: 0.2
+
+cibles:
+  - espece: Anomaloglossus blanci
+    code: blanci
+    nom_court: A. blanci
+    tampons_s: {debut: 0.07, fin: 0.2}   # attaque nette, traîne de 0,2 s

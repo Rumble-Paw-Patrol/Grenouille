@@ -428,8 +428,11 @@ const cell = v => {
 };
 const line = row => row.map(cell).join(",") + "\n";
 function csvs() {  // comme `service.export_annotations`
+  // Une colonne par cible du détecteur (n_blanci…), comme `dataset.annotated_spans`.
+  const targetOf = P.cibles || {};
+  const codes = [...new Set(Object.values(targetOf))];
   const head1 = ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s",
-    "n_positifs", "intervalles", "other_label", "classes", "multiclass", "quality", "species",
+    ...codes.map(c => `n_${c}`), "intervalles", "other_label", "classes", "multiclass", "quality", "species",
     "comment", "annotator", "source", "created_at", "recording_id", "channel"];
   const head2 = ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "label",
     "quality", "valable", "annotator", "channel", "f_min_hz", "f_max_hz", "fme_hz", "comment"];
@@ -440,7 +443,7 @@ function csvs() {  // comme `service.export_annotations`
       const t0 = it.offset_s, t1 = it.offset_s + it.dur_s;
       const labels = [...new Set(s.intervals.map(iv => iv[2]))];
       a += line([id, it.path, it.site, it.mic_id, it.start_utc, t0, t1,
-        s.intervals.filter(iv => iv[2] !== "false_friend").length,
+        ...codes.map(c => s.intervals.filter(iv => targetOf[iv[2]] === c).length),
         s.intervals.map(([x, y, l, q]) => `${x.toFixed(2)}-${y.toFixed(2)} ${l}` +
           (q ? ` (${q})` : "")).join("; "),
         "background", labels.length ? labels.join(", ") : "background", "False", "",

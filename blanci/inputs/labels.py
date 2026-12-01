@@ -1,9 +1,9 @@
 """Schéma de labels (§5) et analyse des commentaires libres.
 
-L'espèce cible du détecteur vient de `config/cible.yaml` (espèce, code, nom court, zones
-tampons de l'apprentissage) : les labels qui la disent (`POSITIVE_LABELS`, `CHORUS_LABEL`,
-`UNCERTAIN_LABEL`) en dérivent. Pour une autre espèce, on change ce fichier et la base annotée,
-pas le code.
+Les cibles du détecteur (une ou plusieurs espèces, ou taxons) viennent de `config/cible.yaml` :
+code, nom, nom court et zones tampons de l'apprentissage de chacune. Les labels qui les disent
+en dérivent (`POSITIVE_LABELS`, `CHORUS_LABELS`, `UNCERTAIN_LABELS`, `target_of`). Pour en
+étudier d'autres, on change ce fichier et la base annotée, pas le code.
 """
 
 from __future__ import annotations
@@ -15,51 +15,105 @@ from pathlib import Path
 from typing import Any
 
 TARGET_FILE = Path(__file__).resolve().parents[2] / "config" / "cible.yaml"
-_TARGET_DEFAULT = {
-    "espece": "Anomaloglossus blanci",
-    "code": "blanci",
-    "nom_court": "A. blanci",
-    "tampons_s": {"debut": 0.07, "fin": 0.2},
-}
+# Sans fichier : la cible de ce dépôt, A. blanci, et ses zones tampons.
+_EDGES_DEFAULT = {"debut": 0.07, "fin": 0.2}
+_TARGETS_DEFAULT = [{"espece": "Anomaloglossus blanci", "code": "blanci", "nom_court": "A. blanci"}]
 
 
-def read_target(path: Path | None = None) -> dict:
-    """L'espèce cible (`config/cible.yaml`), complétée par les valeurs d'A. blanci pour une
-    clé absente (fichier manquant : tout A. blanci)."""
+def _short(name: str) -> str:
+    """« Anomaloglossus blanci » → « A. blanci » ; un nom d'un mot (un genre) reste tel quel."""
+    words = str(name).split()
+    return f"{words[0][0]}. {' '.join(words[1:])}" if len(words) > 1 else str(name).strip()
+
+
+def _default_targets(edges: dict) -> list[dict]:
+    return [{**t, "tampons_s": dict(edges)} for t in _TARGETS_DEFAULT]
+
+
+def read_targets(path: Path | None = None) -> dict:
+    """Les cibles du détecteur (`config/cible.yaml`) : {"tampons_s" : par défaut, "cibles" :
+    [{espece, code, nom_court, tampons_s}, …]}, chaque cible complétée (nom : son code ; nom
+    court : tiré du nom ; tampons : ceux par défaut). Fichier manquant ou sans cible : A.
+    blanci. L'ancien format, une seule cible à la racine (`code`, `espece`…), est relu."""
     import yaml
 
     try:
         data = yaml.safe_load((path or TARGET_FILE).read_text(encoding="utf-8")) or {}
     except OSError:
         data = {}
-    out = {**_TARGET_DEFAULT, **{k: v for k, v in data.items() if v is not None}}
-    out["tampons_s"] = {**_TARGET_DEFAULT["tampons_s"], **(data.get("tampons_s") or {})}
-    out["code"] = str(out["code"]).strip()
-    return out
+    edges = {**_EDGES_DEFAULT, **(data.get("tampons_s") or {})}
+    items = data.get("cibles")
+    if items is None and data.get("code"):
+        items = [data]
+    targets = []
+    for item in items or _TARGETS_DEFAULT:
+        code = str(item.get("code") or "").strip()
+        if not code or code in {t["code"] for t in targets}:
+            continue
+        name = str(item.get("espece") or code).strip()
+        targets.append(
+            {
+                "code": code,
+                "espece": name,
+                "nom_court": str(item.get("nom_court") or _short(name)).strip(),
+                "tampons_s": {**edges, **(item.get("tampons_s") or {})},
+            }
+        )
+    return {"tampons_s": edges, "cibles": targets or _default_targets(edges)}
 
 
-TARGET = read_target()
-TARGET_CODE = TARGET["code"]  # « blanci » : le chant de l'espèce cible
-TARGET_SPECIES = str(TARGET["espece"])
-TARGET_SHORT = str(TARGET["nom_court"])
-CHORUS_LABEL = f"{TARGET_CODE}_chorus"  # plusieurs individus
-UNCERTAIN_LABEL = f"{TARGET_CODE}_uncertain"  # douteux : écarté de l'apprentissage
-POSITIVE_LABELS = (TARGET_CODE, f"{TARGET_CODE}_solo", CHORUS_LABEL)
-# Intervalles qui disent où l'espèce cible a été entendue (les faux amis non).
-TARGET_INTERVAL_LABELS = (TARGET_CODE, CHORUS_LABEL, UNCERTAIN_LABEL)
-LABELS = POSITIVE_LABELS + (
-    UNCERTAIN_LABEL,
-    "bird",
-    "amphibian",
-    "orthoptera",
-    "amphibian_contact_call",
-    "false_friend",
-    "rain",
-    "artefact_muffled",
-    "artefact_in_bag",  # ancien nom de artefact_muffled (n° 203), encore lu
-    "background",
-    "other",
-    "uncertain",
+TARGETS_FILE = read_targets()
+TARGETS = TARGETS_FILE["cibles"]
+TARGET_CODES = tuple(t["code"] for t in TARGETS)  # (« blanci », …) : le chant de chaque cible
+TARGET_NAMES = tuple(t["nom_court"] for t in TARGETS)  # (« A. blanci », …)
+# Les cibles en un texte, pour les libellés : « A. blanci », « A. blanci, Kwata »…
+TARGETS_TEXT = ", ".join(TARGET_NAMES)
+CHORUS_LABELS = tuple(f"{c}_chorus" for c in TARGET_CODES)  # plusieurs individus
+UNCERTAIN_LABELS = tuple(f"{c}_uncertain" for c in TARGET_CODES)  # douteux : écartés
+POSITIVE_LABELS = tuple(x for c in TARGET_CODES for x in (c, f"{c}_solo", f"{c}_chorus"))
+# Intervalles qui disent où une cible a été entendue (les faux amis et autres taxons non).
+TARGET_INTERVAL_LABELS = tuple(
+    x for c in TARGET_CODES for x in (c, f"{c}_chorus", f"{c}_uncertain")
+)
+# Zones tampons de l'apprentissage : par défaut, et celles de chaque cible (début, fin), en s.
+DEFAULT_EDGES_S = (
+    float(TARGETS_FILE["tampons_s"]["debut"]),
+    float(TARGETS_FILE["tampons_s"]["fin"]),
+)
+TARGET_EDGES_S = {
+    t["code"]: (float(t["tampons_s"]["debut"]), float(t["tampons_s"]["fin"])) for t in TARGETS
+}
+_TARGET_OF = {x: c for c in TARGET_CODES for x in (c, f"{c}_solo", f"{c}_chorus", f"{c}_uncertain")}
+
+
+def target_of(label) -> str | None:
+    """Code de la cible qu'une étiquette dit (« blanci_chorus » → « blanci »), None pour une
+    étiquette hors cibles (faux ami, autre taxon, fond…)."""
+    return _TARGET_OF.get(str(label)) if label is not None else None
+
+
+def edges_of(label) -> tuple[float, float]:
+    """Zones tampons (début, fin) de l'apprentissage pour un intervalle de cette étiquette :
+    celles de sa cible, celles par défaut hors cibles."""
+    return TARGET_EDGES_S.get(target_of(label), DEFAULT_EDGES_S)
+
+
+LABELS = (
+    POSITIVE_LABELS
+    + UNCERTAIN_LABELS
+    + (
+        "bird",
+        "amphibian",
+        "orthoptera",
+        "amphibian_contact_call",
+        "false_friend",
+        "rain",
+        "artefact_muffled",
+        "artefact_in_bag",  # ancien nom de artefact_muffled (n° 203), encore lu
+        "background",
+        "other",
+        "uncertain",
+    )
 )
 QUALITIES = ("A", "B", "C")
 # Origine d'un label = méthode de sélection qui a proposé la fenêtre (DECISIONS n° 99) : les

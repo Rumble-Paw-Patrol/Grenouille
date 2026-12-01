@@ -447,7 +447,7 @@ def gap_candidates(
     radius = float(cfg.get("signal_processing", {}).get("gap_radius_s", GAP_RADIUS_S))
     if mode == "labels":
         from blanci.inputs.dataset import current_intervals, load_spans, positive_annotations
-        from blanci.inputs.labels import POSITIVE_LABELS, UNCERTAIN_LABEL
+        from blanci.inputs.labels import POSITIVE_LABELS, UNCERTAIN_LABELS
 
         labels = current_labels(con)
         valid = current_intervals(*load_spans(con))
@@ -467,7 +467,9 @@ def gap_candidates(
             ],
             ignore_index=True,
         )
-        negatives = labels[~labels["label"].isin(POSITIVE_LABELS + (UNCERTAIN_LABEL, "uncertain"))]
+        negatives = labels[
+            ~labels["label"].isin((*POSITIVE_LABELS, *UNCERTAIN_LABELS, "uncertain"))
+        ]
         negatives = negatives[~annotation_status(con, negatives)["positive"].to_numpy()]
         rows = []
         for rid, part in negatives.groupby("recording_id"):

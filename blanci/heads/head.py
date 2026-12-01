@@ -29,7 +29,6 @@ from blanci.heads.regularization import (
     nearest_similarity,
 )
 from blanci.heads.signal_processing import GATED_SCORE
-from blanci.inputs.labels import TARGET_CODE
 
 
 @dataclass(frozen=True)
@@ -414,16 +413,22 @@ class MulticlassHead:
         return softmax(z, axis=1)
 
     def decision(self, X: np.ndarray) -> np.ndarray:
-        """logit P(A. blanci) = z_blanci − log Σ exp(z_autres), en float64 et sans passer par
-        la probabilité : arrondie à 1 en float32 dès un logit de ~17, elle donnait +inf, et
-        l'AP refusait les scores."""
+        """logit P(une cible) = log Σ exp(z_cibles) − log Σ exp(z_autres), en float64 et sans
+        passer par la probabilité : arrondie à 1 en float32 dès un logit de ~17, elle donnait
+        +inf, et l'AP refusait les scores. Cibles : les classes de `POSITIVE_CLASSES` (une par
+        cible du détecteur)."""
         from scipy.special import logsumexp
 
+        from blanci.heads.regularization import POSITIVE_CLASSES
+
         z = self._logits(X)
-        k = self.classes.index(TARGET_CODE)
+        pos = [i for i, c in enumerate(self.classes) if c in POSITIVE_CLASSES]
+        if not pos:
+            raise ValueError(f"aucune classe cible parmi {self.classes}")
         if len(self.classes) == 2:  # scikit-learn : z est le logit de la seconde classe
-            return z[:, 0] if k == 1 else -z[:, 0]
-        return z[:, k] - logsumexp(np.delete(z, k, axis=1), axis=1)
+            return z[:, 0] if pos[0] == 1 else -z[:, 0]
+        rest = [i for i in range(len(self.classes)) if i not in pos]
+        return logsumexp(z[:, pos], axis=1) - logsumexp(z[:, rest], axis=1)
 
 
 def fit_multiclass(

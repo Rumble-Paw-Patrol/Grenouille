@@ -36,8 +36,8 @@ from blanci.embedding.store import EmbeddingStore
 from blanci.evaluation.benchmark import compare_encoders, probe_table
 from blanci.evaluation.evaluate import with_holm
 from blanci.heads.head import calibration_options
+from blanci.heads.regularization import ANY_TARGET
 from blanci.inputs.ingest import ingest
-from blanci.inputs.labels import TARGET_CODE
 
 DATASET = "anuraset"
 QUALITIES = {"L": "low", "M": "medium", "H": "high"}
@@ -398,7 +398,7 @@ def run_anuraset_heads(
             groups,
             domain=domain,
             domain_rows=None if domain is None else domain.rows(groups),
-            classes=np.where(y == 1, TARGET_CODE, "fond").astype(object),
+            classes=np.where(y == 1, ANY_TARGET, "fond").astype(object),
         )
         if needs_pool(methods):  # R81 : les fenêtres que ce tirage n'a pas retenues
             size = int(((cfg.get("regularization") or {}).get("R81") or {}).get("pool", 20000))

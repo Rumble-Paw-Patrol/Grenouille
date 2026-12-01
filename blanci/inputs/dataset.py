@@ -8,8 +8,9 @@ Labels courants, transfert vers la grille, négatifs appariés.
 - Intervalles (§5.6, DECISIONS n° 182, 183, 201) : sur un extrait écouté (span), une fenêtre
   est **positive si sa durée commune avec un intervalle atteint le plus petit de : la moitié
   de l'intervalle (`MIN_INTERVAL_OVERLAP`), la moitié de la fenêtre, et un seuil de bord :
-  `INTERVAL_START_S` (0,07 s, l'attaque) si elle coupe le début de l'intervalle,
-  `INTERVAL_END_S` (0,2 s) si elle en coupe la fin**. Un cri court doit donc être à moitié
+  le tampon de début de la cible de l'intervalle (0,07 s pour A. blanci, l'attaque) si elle
+  coupe le début de l'intervalle, son tampon de fin (0,2 s) si elle en coupe la fin
+  (`labels.edges_of`, `config/cible.yaml`)**. Un cri court doit donc être à moitié
   dans la fenêtre ; d'un long chant, la fenêtre doit tenir sa première note (le début, tracé
   au ras de l'attaque, est sûr) ou les 0,2 s de sa dernière (la fin, tracée dans la
   décroissance de la note, l'est bien moins). **« Bord »** si elle ne fait qu'effleurer
@@ -56,25 +57,26 @@ import pandas as pd
 from blanci.embedding.store import EmbeddingStore, gated_mask
 from blanci.heads.signal_processing import GAP_RADIUS_S, surrounded_by_positives
 from blanci.inputs.labels import (
-    CHORUS_LABEL,
+    DEFAULT_EDGES_S,
     POSITIVE_LABELS,
-    TARGET,
-    TARGET_CODE,
-    UNCERTAIN_LABEL,
+    TARGET_CODES,
+    UNCERTAIN_LABELS,
+    edges_of,
+    target_of,
 )
 from blanci.inputs.qc import EXCLUDING_FLAGS, is_excluded
 
 # « edge » : fenêtre qui ne fait qu'effleurer un intervalle annoté (jamais rangé dans labels).
-EXCLUDED_LABELS = (UNCERTAIN_LABEL, "uncertain", "edge")
+EXCLUDED_LABELS = (*UNCERTAIN_LABELS, "uncertain", "edge")
 # Recouvrement minimal d'un intervalle pour qu'une fenêtre soit positive : la moitié de
 # l'intervalle ou de la fenêtre, plafonnée au seuil du bord coupé (n° 201). La moitié
 # garantit, avec des fenêtres recouvrantes de moitié, au moins une fenêtre positive par
 # intervalle ; les plafonds suivent la précision du tracé : le début d'un intervalle est posé
 # sur l'attaque d'une note (0,07 s : l'attaque, qui porte l'essentiel), la fin dans sa
-# décroissance, bien moins nette (0,2 s). Propres à l'espèce : `config/cible.yaml`.
+# décroissance, bien moins nette (0,2 s). Propres à chaque cible (`config/cible.yaml`,
+# `labels.edges_of`) ; ceux-ci, par défaut, valent pour les étiquettes hors cibles.
 MIN_INTERVAL_OVERLAP = 0.5
-INTERVAL_START_S = float(TARGET["tampons_s"]["debut"])
-INTERVAL_END_S = float(TARGET["tampons_s"]["fin"])
+INTERVAL_START_S, INTERVAL_END_S = DEFAULT_EDGES_S
 PAIRING_STRATEGIES = ("nearest", "other_day", "same_day", "mixed")
 
 
@@ -195,14 +197,19 @@ def annotated_spans(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame
         + quality.map(lambda q: f" ({q})" if q else "")
     )
     summary = text.groupby(intervals["span_id"]).agg("; ".join)
-    counts = intervals[intervals["label"] != "false_friend"].groupby("span_id").size()
-    spans["n_positifs"] = spans["span_id"].map(counts).fillna(0).astype(int)
+    # Une colonne par cible du détecteur (`n_blanci`…) : ses fenêtres tracées sur l'extrait,
+    # douteuses comprises.
+    target = intervals["label"].map(target_of)
+    for code in TARGET_CODES:
+        counts = intervals[target == code].groupby("span_id").size()
+        spans[f"n_{code}"] = spans["span_id"].map(counts).fillna(0).astype(int)
     spans["intervalles"] = spans["span_id"].map(summary).fillna("")
     extracts = spans.drop(columns="conditions").merge(rec, on="recording_id", how="left")
     extracts = extracts[
-        ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "n_positifs",
-         "intervalles", "other_label", "classes", "multiclass", "quality", "species",
-         "comment", "annotator", "source", "created_at", "recording_id", "channel"]
+        ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s",
+         *(f"n_{code}" for code in TARGET_CODES), "intervalles", "other_label", "classes",
+         "multiclass", "quality", "species", "comment", "annotator", "source", "created_at",
+         "recording_id", "channel"]
     ]  # fmt: skip
     intervals = intervals.merge(rec, on="recording_id", how="left")[
         ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "label",
@@ -265,7 +272,8 @@ def reannotations(extracts: pd.DataFrame) -> pd.DataFrame:
     columns = [
         "path", "site", "mic_id", "start_utc", "start_s", "end_s", "annotator", "n_versions",
         "span_avant", "span_apres", "date_avant", "date_apres", "classes_avant", "classes_apres",
-        "n_positifs_avant", "n_positifs_apres", "intervalles_avant", "intervalles_apres",
+        *(f"n_{c}_{w}" for c in TARGET_CODES for w in ("avant", "apres")),
+        "intervalles_avant", "intervalles_apres",
         "commentaire_avant", "commentaire_apres", "recording_id",
     ]  # fmt: skip
     again = extracts[extracts["n_versions"] > 1].sort_values("span_id")
@@ -286,8 +294,8 @@ def reannotations(extracts: pd.DataFrame) -> pd.DataFrame:
                 "date_apres": last["created_at"],
                 "classes_avant": first["classes"],
                 "classes_apres": last["classes"],
-                "n_positifs_avant": first["n_positifs"],
-                "n_positifs_apres": last["n_positifs"],
+                **{f"n_{c}_avant": first[f"n_{c}"] for c in TARGET_CODES},
+                **{f"n_{c}_apres": last[f"n_{c}"] for c in TARGET_CODES},
                 "intervalles_avant": first["intervalles"],
                 "intervalles_apres": last["intervalles"],
                 "commentaire_avant": first["comment"],
@@ -343,21 +351,31 @@ def _within_union(
     return out
 
 
+def _latest_index(mask: np.ndarray, ids: np.ndarray) -> int:
+    """Rang du premier intervalle de l'extrait le plus récent parmi `mask`."""
+    at = np.flatnonzero(mask)
+    return int(at[ids[at] == ids[at].max()][0])
+
+
 def interval_labels(
     spans: pd.DataFrame,
     intervals: pd.DataFrame,
     grid: pd.DataFrame,
     min_overlap: float = MIN_INTERVAL_OVERLAP,
-    start_s: float = INTERVAL_START_S,
-    end_s: float = INTERVAL_END_S,
+    start_s: float | None = None,
+    end_s: float | None = None,
     eps: float = 1e-6,
 ) -> pd.DataFrame:
     """Labels des fenêtres de grille déduits des intervalles (règle en tête du module).
 
     grid : window_id, recording_id, offset_s, dur_s. Renvoie window_id, recording_id,
     offset_s, label, y, quality, comment ; les fenêtres incertaines et les bords y sont
-    (labels `blanci_uncertain`, `edge`, y = 0) : à écarter pour l'entraînement
-    (`EXCLUDED_LABELS`)."""
+    (labels `<cible>_uncertain`, `edge`, y = 0) : à écarter pour l'entraînement
+    (`EXCLUDED_LABELS`). Positive : une des cibles (`labels.TARGET_CODES`) y chante, label
+    de la cible de l'intervalle le plus récent (`<cible>_chorus` si cette cible y est notée
+    en chœur) ; une étiquette hors cibles (faux ami, autre taxon) ne la rend jamais positive
+    et lui donne son label. Tampons : `start_s`, `end_s` pour tous les intervalles, sinon ceux
+    de la cible de chacun (`labels.edges_of`)."""
     columns = ["window_id", "recording_id", "offset_s", "label", "y", "quality", "comment"]
     if spans.empty or grid.empty:
         return pd.DataFrame(columns=columns)
@@ -395,12 +413,17 @@ def interval_labels(
         shorter = np.minimum((w1 - w0)[:, None], (i1 - i0)[None, :])
         # Seuil du bord coupé : le début de l'intervalle si la fenêtre commence avant lui, sa
         # fin sinon (une fenêtre qui contient l'intervalle ou y est contenue passe toujours).
-        cut = np.where(w0[:, None] <= i0[None, :] + eps, start_s, end_s)
+        labels = iv["label"].to_numpy()
+        edges = np.array([edges_of(lab) for lab in labels], dtype=float).reshape(-1, 2)
+        first = edges[:, 0] if start_s is None else np.full(len(labels), start_s)
+        last = edges[:, 1] if end_s is None else np.full(len(labels), end_s)
+        cut = np.where(w0[:, None] <= i0[None, :] + eps, first[None, :], last[None, :])
         needed = np.minimum(min_overlap * shorter, cut)
         enough = touch & (common >= needed - eps)
-        labels = iv["label"].to_numpy()
-        friend = labels == "false_friend"
-        certain = ~friend & (labels != UNCERTAIN_LABEL)
+        targets = np.array([target_of(lab) for lab in labels], dtype=object)
+        # Hors cibles (faux amis, autres taxons) : jamais positifs, ils gardent leur label.
+        friend = np.array([t is None for t in targets], dtype=bool)
+        certain = ~friend & ~np.isin(labels, UNCERTAIN_LABELS)
         ids = iv["span_id"].to_numpy()
         own = iv["quality"].to_numpy(dtype=object) if "quality" in iv else np.full(len(iv), None)
 
@@ -417,16 +440,19 @@ def interval_labels(
             hits = touch[j] & ~friend
             if (enough[j] & certain).any():
                 k = enough[j] & certain
-                label = CHORUS_LABEL if (labels[k] == CHORUS_LABEL).any() else TARGET_CODE
+                code = targets[_latest_index(k, ids)]
+                chorus = f"{code}_chorus"
+                label = chorus if (labels[k] == chorus).any() else code
                 (info, quality), y = latest(k), 1
             elif (hits & ~certain).any():
-                label, y = UNCERTAIN_LABEL, 0
+                code = targets[_latest_index(hits & ~certain, ids)]
+                label, y = f"{code}_uncertain", 0
                 info, quality = latest(hits & ~certain)
             elif hits.any():
                 label, y = "edge", 0
                 info, quality = latest(hits)
             elif (enough[j] & friend).any():
-                label, y = "false_friend", 0
+                label, y = labels[_latest_index(enough[j] & friend, ids)], 0
                 info, quality = latest(enough[j] & friend)
             elif covered[j]:
                 span_ids = sp["span_id"].to_numpy()

@@ -4,7 +4,7 @@
     uv run blanci annotate   (les enregistrements sont cherchés sur les disques branchés)
 
 Le poste sert à n'importe quel projet d'écoute : l'en-tête (titre, espèces, chant de chacune et
-sa bande ; « ➕ Ajouter une espèce » pour en reconnaître plusieurs, chacune devient une
+sa bande ; « ➕ Ajouter un taxon » pour en reconnaître plusieurs, chacun devient une
 étiquette) se règle dans la fenêtre « Nouveau projet… » ou « Modifier ce projet… » du menu
 « Projet » ; les étiquettes et les qualités dans le visualiseur, dont la boîte à outils (🧰)
 choisit les boutons affichés ; tout se garde dans `annotations/`.
@@ -1254,7 +1254,9 @@ def _species_fields(kind: str, block: int, n: int) -> dict:
         )
         cols = st.columns(2)
         species = cols[0].text_input(
-            "Espèce", key=k("species"), placeholder="Anomaloglossus degranvillei"
+            "Espèce ou taxon (genre, famille…)",
+            key=k("species"),
+            placeholder="Anomaloglossus degranvillei",
         )
         legend = cols[1].text_input(
             "Légende du chant (lieu, date…)", key=k("legend"), placeholder="facultatif"
@@ -1315,7 +1317,7 @@ def _reference_row(ref: dict, n: int, folder) -> None:
 def _project_fields(kind: str, active: str) -> None:
     """Contenu de la fenêtre « Nouveau projet » ou « Modifier le projet » : nom, titre de
     l'en-tête, puis les espèces du projet. L'espèce 1 est celle de l'en-tête (chant, bande
-    d'écoute, légende : `bandeau.save_header`) ; « ➕ Ajouter une espèce » en ajoute d'autres
+    d'écoute, légende : `bandeau.save_header`) ; « ➕ Ajouter un taxon » en ajoute d'autres
     (chant ou spectrogramme de référence : `bandeau.add_reference`), montrées sous celle de
     l'en-tête. Chaque espèce nouvelle devient aussi une étiquette du projet
     (`etiquettes.add_species`). Sans espèce ni chant, un nouveau projet garde l'en-tête
@@ -1336,10 +1338,10 @@ def _project_fields(kind: str, active: str) -> None:
     title = st.text_input("Titre de l'en-tête", value=base["title"], key=_proj_key(kind, "title"))
     subtitle = base["subtitle"]  # plus affiché dans l'en-tête
     with st.container(border=True):
-        st.markdown("**Espèce 1** (celle de l'en-tête)")
+        st.markdown("**Taxon 1** (le premier de l'en-tête)")
         cols = st.columns(2)
         species = cols[0].text_input(
-            "Espèce",
+            "Espèce ou taxon (genre, famille…)",
             value="" if new else base["species"],
             placeholder="Anomaloglossus blanci",
             key=_proj_key(kind, "species"),
@@ -1369,12 +1371,13 @@ def _project_fields(kind: str, active: str) -> None:
     blocks = _extra_blocks(kind)
     extras = [_species_fields(kind, b, n) for n, b in enumerate(blocks, len(refs) + 2)]
     st.button(
-        "➕ Ajouter une espèce",
+        "➕ Ajouter un taxon",
         on_click=_add_block,
         args=(kind,),
         disabled=len(refs) + len(blocks) >= MAX_REFERENCES,
-        help="Une autre espèce à reconnaître : son chant (ou un spectrogramme de référence) est "
-        "montré dans l'en-tête, sous celui de l'espèce 1, et elle devient une étiquette du projet.",
+        help="Un autre taxon à reconnaître (espèce, genre…) : son chant, ou un spectrogramme de "
+        "référence, est montré dans l'en-tête avec les autres, et il devient une étiquette du "
+        "projet.",
         use_container_width=True,
     )
     encoders = _encoders(_setup(_config_file())[1])
@@ -1702,11 +1705,11 @@ def main() -> None:
     default_label = species_code(species)
     if default_label not in {e["code"] for e in label_set["labels"]}:
         default_label = None
-    # Espèces du projet (en-tête et références) : le filtre de contenu les nomme toutes, et un
-    # extrait est positif dès que l'une d'elles y a été entendue.
-    project_species = list(dict.fromkeys([species, *(r["species"] for r in read_references())]))
-    content_names = content_filter_names(project_species)
-    positives = species_positives(project_species) or None
+    # Taxons de l'en-tête du projet (espèces, genres…, tous ceux qu'il montre) : le filtre de
+    # contenu les nomme tous, et un extrait est positif dès que l'un d'eux y a été entendu.
+    project_taxa = list(dict.fromkeys([species, *(r["species"] for r in read_references())]))
+    content_names = content_filter_names(project_taxa)
+    positives = species_positives(project_taxa) or None
 
     with st.sidebar:
         # Marque, puis le mode d'emploi juste dessous (sa fenêtre s'ouvre en haut de la page).

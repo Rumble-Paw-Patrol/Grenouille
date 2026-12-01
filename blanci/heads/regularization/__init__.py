@@ -132,8 +132,9 @@ from blanci.heads.regularization.assembly import (
     regularizer_for,
 )
 from blanci.heads.regularization.classes import (
+    ANY_TARGET,
     CLASS_OF_LABEL,
-    POSITIVE_CLASS,
+    POSITIVE_CLASSES,
     merge_rare_classes,
     window_classes,
 )
@@ -304,7 +305,8 @@ __all__ = [
     "PENALIZED_HEADS",
     "pick",
     "platt",
-    "POSITIVE_CLASS",
+    "ANY_TARGET",
+    "POSITIVE_CLASSES",
     "precision_at_prevalence",
     "prior_shift",
     "PSEUDO_HEADS",

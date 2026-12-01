@@ -34,12 +34,12 @@ from blanci.embedding.embed import select_recordings
 from blanci.embedding.grid import window_grid
 from blanci.inputs.dataset import local_minutes, recordings_table
 from blanci.inputs.labels import (
-    CHORUS_LABEL,
-    TARGET_CODE,
+    TARGET_CODES,
     TARGET_INTERVAL_LABELS,
-    TARGET_SHORT,
-    UNCERTAIN_LABEL,
+    TARGET_NAMES,
+    TARGETS_TEXT,
     comment_fields,
+    target_of,
 )
 from blanci.service import INTERVAL_LABELS, append_span
 
@@ -56,11 +56,26 @@ CANDIDATE_COLUMNS = [
     "source",
 ]
 
+
+def _uncertain_of(*labels) -> str:
+    """Label douteux de la cible que disent ces labels (le premier qui en dit une) ; celui de
+    la première cible du détecteur si aucun n'en dit."""
+    code = next((t for t in map(target_of, labels) if t), TARGET_CODES[0])
+    return f"{code}_uncertain"
+
+
 # Réponses proposées à l'écoute : labels du schéma (§5), dans l'ordre des boutons.
 ANSWERS = (
-    (TARGET_CODE, TARGET_SHORT),
-    (CHORUS_LABEL, f"{TARGET_SHORT}, plusieurs"),
-    (UNCERTAIN_LABEL, f"{TARGET_SHORT} ?"),
+    # Chaque cible du détecteur : son chant, plusieurs individus, douteux (`config/cible.yaml`).
+    *(
+        answer
+        for code, name in zip(TARGET_CODES, TARGET_NAMES, strict=True)
+        for answer in (
+            (code, name),
+            (f"{code}_chorus", f"{name}, plusieurs"),
+            (f"{code}_uncertain", f"{name} ?"),
+        )
+    ),
     ("false_friend", "faux ami"),
     ("amphibian", "autre amphibien"),
     ("amphibian_contact_call", "cri de contact"),
@@ -271,7 +286,10 @@ def annotation_status(
         return (mine in POSITIVE_LABELS) != (y.get(i) == 1)
 
     conflict = [clash(i) for i in ids]
-    label = [UNCERTAIN_LABEL if c else lab for c, lab in zip(conflict, label, strict=True)]
+    label = [
+        _uncertain_of(own.get(i), spans.get(i)) if c else lab
+        for i, c, lab in zip(ids, conflict, label, strict=True)
+    ]
     return pd.DataFrame(
         {
             "window_id": ids,
@@ -463,23 +481,24 @@ def progress(
 
 
 # Filtre « Ce qui y a été entendu » de la navigation (`queue_mask`) : code → nom affiché.
-# Libellés à trou : {especes} = les espèces du projet, en noms courts (« A. blanci, A.
-# femoralis ») ; un libellé entier par choix, jamais assemblé en morceaux (traduction).
+# Libellés à trou : {taxons} = les taxons de l'en-tête du projet (espèces, genres…), en noms
+# courts (« A. blanci, A. femoralis ») ; un libellé entier par choix, jamais assemblé en
+# morceaux (traduction).
 CONTENT_FILTERS = {
     "any": "Peu importe",
-    "positive": "Une espèce du projet entendue ({especes})",
-    "negative": "Aucune espèce du projet entendue ({especes})",
+    "positive": "Un taxon du projet entendu ({taxons})",
+    "negative": "Aucun taxon du projet entendu ({taxons})",
     "commented": "Un commentaire (extrait ou fenêtre)",
-    "disagree": "Des avis différents (une espèce du projet contre rien)",
+    "disagree": "Des avis différents (un taxon du projet contre rien)",
 }
 
 
-def content_filter_names(species: list[str]) -> dict[str, str]:
-    """`CONTENT_FILTERS` avec les espèces du projet (noms courts) à leur place."""
+def content_filter_names(taxa: list[str]) -> dict[str, str]:
+    """`CONTENT_FILTERS` avec les taxons du projet (noms courts) à leur place."""
     from blanci.annotation.etiquettes import short_name
 
-    names = ", ".join(dict.fromkeys(short_name(s) for s in species if s.strip())) or "aucune"
-    return {k: v.format(especes=names) for k, v in CONTENT_FILTERS.items()}
+    names = ", ".join(dict.fromkeys(short_name(s) for s in taxa if s.strip())) or "aucun"
+    return {k: v.format(taxons=names) for k, v in CONTENT_FILTERS.items()}
 
 
 def commented(
@@ -525,8 +544,9 @@ def queue_mask(
     - `keep_each` : ne garder que ceux que chaque groupe a écoutés (un groupe : des annotateurs
       dont l'un suffit, même codage ; « déjà écoutés par X et par Y » : [[X], [Y]]) ;
     - `content` (`CONTENT_FILTERS`) : ne garder que ceux où les réponses de `content_who`
-      (None : tout le monde) disent une des espèces du projet (l'un au moins ; `positives` :
-      leurs étiquettes, `etiquettes.species_positives`, défaut : celles de l'espèce cible),
+      (None : tout le monde) disent un des taxons du projet (l'un au moins ; `positives` :
+      leurs étiquettes, `etiquettes.species_positives`, défaut : celles des cibles du
+      détecteur),
       aucune, un commentaire, ou des avis différents (l'un positif, un autre négatif).
       Chacun compte par sa dernière réponse ; `everyone` : les noms à comparer, ceux de la
       base par défaut.
@@ -771,7 +791,9 @@ def save_span(
     été cherchées (`conditions.multiclass` = false) ; « rien » veut alors dire « pas d'A. blanci ».
     """
     if set(TARGET_INTERVAL_LABELS) & set(classes) and not intervals:
-        raise ValueError(f"{TARGET_SHORT} coché sans fenêtre : tracer où il chante")
+        raise ValueError(
+            f"Cible du détecteur cochée sans fenêtre ({TARGETS_TEXT}) : tracer où elle chante"
+        )
     heard = list(dict.fromkeys([*classes, *(i[2] for i in intervals)]))
     # Les faux amis ont leurs intervalles : ils ne donnent pas leur label au reste de l'extrait.
     other, _ = ordered_classes([c for c in classes if c not in INTERVAL_LABELS])
