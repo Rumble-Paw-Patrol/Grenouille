@@ -431,7 +431,7 @@ Des calculs seulement. Tests : `tests/heads/test_new_heads.py`.
 
 - Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L143), à chaque `blanci heads` et `blanci heads-curve`, que la tête `multiclass` soit demandée ou non.
 - Renvoie : la classe de chaque fenêtre : `blanci` pour un positif ; `fond` pour un négatif présumé ou sans label ; sinon la classe de son label d'après `CLASS_OF_LABEL` ; `autre` pour un label inconnu.
-- `CLASS_OF_LABEL` ([classes.py:11](classes.py#L11)) : `bird` → oiseau ; `amphibian`, `amphibian_contact_call` → amphibien ; `false_friend` → faux ami ; `orthoptera` → orthoptère ; `rain` → pluie ; `background` → fond ; `artefact_muffled`, `artefact_in_bag` → artefact ; `other` → autre. `POSITIVE_CLASS` ([classes.py:23](classes.py#L23)) = `blanci`.
+- `CLASS_OF_LABEL` ([classes.py:11](classes.py#L11)) : `bird` → oiseau ; `amphibian`, `amphibian_contact_call` → amphibien ; `false_friend` → faux ami ; `orthoptera` → orthoptère ; `rain` → pluie ; `background` → fond ; `artefact_muffled`, `artefact_in_bag` → artefact ; `other` → autre. `POSITIVE_CLASS` ([classes.py:25](classes.py#L25)) = le code de l'espèce cible (`labels.TARGET_CODE`, `config/cible.yaml`), `blanci` aujourd'hui.
 - Pourquoi (commentaire) : les négatifs présumés rejoignent le fond, aucun événement n'y ayant été noté (n° 124) ; `artefact_in_bag` est l'ancien nom, d'avant le n° 203.
 
 #### `merge_rare_classes(classes, min_count=10)` — [classes.py:44](classes.py#L44)

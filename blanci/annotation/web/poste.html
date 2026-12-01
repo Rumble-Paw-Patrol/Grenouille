@@ -429,7 +429,7 @@ const cell = v => {
 const line = row => row.map(cell).join(",") + "\n";
 function csvs() {  // comme `service.export_annotations`
   const head1 = ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s",
-    "n_blanci", "intervalles", "other_label", "classes", "multiclass", "quality", "species",
+    "n_positifs", "intervalles", "other_label", "classes", "multiclass", "quality", "species",
     "comment", "annotator", "source", "created_at", "recording_id", "channel"];
   const head2 = ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "label",
     "quality", "valable", "annotator", "channel", "f_min_hz", "f_max_hz", "fme_hz", "comment"];

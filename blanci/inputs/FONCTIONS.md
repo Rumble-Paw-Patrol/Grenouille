@@ -201,9 +201,11 @@ Les clés que ce code écrit dans `qc_flags` :
 
 Des listes de référence et des fonctions de lecture de texte. Ne lit pas la base, n'écrit rien. Utilisé par `service.py` (contrôle de ce qu'on enregistre), le poste d'annotation, `qc.py`, `dataset.py`.
 
-#### `POSITIVE_LABELS`, `LABELS`, `QUALITIES`, `SOURCES` — [labels.py:14](labels.py#L14)
+#### `read_target`, `TARGET_CODE`, `POSITIVE_LABELS`, `LABELS`, `QUALITIES`, `SOURCES` — [labels.py:27](labels.py#L27)
 
-- `POSITIVE_LABELS` : `blanci`, `blanci_solo`, `blanci_chorus`. C'est la définition de « positif » pour tout le projet (19 fonctions hors tests y font référence).
+- `read_target(path)` ([labels.py:27](labels.py#L27)) : l'espèce cible du détecteur, lue au démarrage dans `config/cible.yaml` (espèce, code, nom court, zones tampons de l'apprentissage) ; une clé absente, ou le fichier manquant, reprend A. blanci. Pourquoi (docstring) : pour une autre espèce, on change ce fichier et la base annotée, pas le code.
+- Dérivés du code (`TARGET_CODE`, `blanci` aujourd'hui) : `CHORUS_LABEL` (`blanci_chorus`), `UNCERTAIN_LABEL` (`blanci_uncertain`), `TARGET_INTERVAL_LABELS` (les trois, intervalles qui disent l'espèce : `service.INTERVAL_LABELS`, `channels.HEARD_LABELS`), `TARGET_SHORT` (`A. blanci`, dans les libellés). `dataset.INTERVAL_START_S` et `INTERVAL_END_S` viennent des `tampons_s` du même fichier.
+- `POSITIVE_LABELS` : `blanci`, `blanci_solo`, `blanci_chorus`, tirés du code. C'est la définition de « positif » pour tout le projet (19 fonctions hors tests y font référence) ; le filtre de contenu du poste prend, lui, les espèces du projet (`etiquettes.species_positives`).
 - `LABELS` : les 15 labels acceptés. `service.append_span` et `append_labels_bulk` s'en servent pour vérifier ce qu'ils reçoivent ; les labels de fenêtre d'avant le poste (table `labels`) sont lus avec les mêmes. `artefact_in_bag` est l'ancien nom de `artefact_muffled`, encore lu.
 - `QUALITIES` : `A`, `B`, `C`. `SOURCES` : les 14 origines possibles d'un label, c'est-à-dire la méthode qui a proposé la fenêtre (DECISIONS n° 99). Le commentaire explique les moins évidentes : `bulk`, `gap`, `flag`, `external`, `plan`.
 

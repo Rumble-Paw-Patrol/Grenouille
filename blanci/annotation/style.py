@@ -36,6 +36,7 @@ from blanci.annotation.habillage import (
     declarations,
     palette,
 )
+from blanci.inputs.labels import CHORUS_LABEL, TARGET_CODE, UNCERTAIN_LABEL
 
 # Couleurs du tableau de bord, thème sombre puis thème clair.
 BG = "#050B0A"
@@ -102,9 +103,9 @@ THEME_LIGHT = {
 # embeddings) : A. blanci en vert, plusieurs en bleu, incertaine en jaune orangé, faux ami en
 # rouge.
 LABEL_COLORS = {
-    "blanci": "#3FC57D",
-    "blanci_chorus": "#5AA2F0",
-    "blanci_uncertain": "#F5B547",
+    TARGET_CODE: "#3FC57D",
+    CHORUS_LABEL: "#5AA2F0",
+    UNCERTAIN_LABEL: "#F5B547",
     "false_friend": "#F06A5B",
 }
 # Les autres classes sur la carte des embeddings ; les fenêtres jamais écoutées restent grises.

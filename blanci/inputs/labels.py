@@ -1,15 +1,54 @@
-"""Schéma de labels (§5) et analyse des commentaires libres."""
+"""Schéma de labels (§5) et analyse des commentaires libres.
+
+L'espèce cible du détecteur vient de `config/cible.yaml` (espèce, code, nom court, zones
+tampons de l'apprentissage) : les labels qui la disent (`POSITIVE_LABELS`, `CHORUS_LABEL`,
+`UNCERTAIN_LABEL`) en dérivent. Pour une autre espèce, on change ce fichier et la base annotée,
+pas le code.
+"""
 
 from __future__ import annotations
 
 import re
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-POSITIVE_LABELS = ("blanci", "blanci_solo", "blanci_chorus")
+TARGET_FILE = Path(__file__).resolve().parents[2] / "config" / "cible.yaml"
+_TARGET_DEFAULT = {
+    "espece": "Anomaloglossus blanci",
+    "code": "blanci",
+    "nom_court": "A. blanci",
+    "tampons_s": {"debut": 0.07, "fin": 0.2},
+}
+
+
+def read_target(path: Path | None = None) -> dict:
+    """L'espèce cible (`config/cible.yaml`), complétée par les valeurs d'A. blanci pour une
+    clé absente (fichier manquant : tout A. blanci)."""
+    import yaml
+
+    try:
+        data = yaml.safe_load((path or TARGET_FILE).read_text(encoding="utf-8")) or {}
+    except OSError:
+        data = {}
+    out = {**_TARGET_DEFAULT, **{k: v for k, v in data.items() if v is not None}}
+    out["tampons_s"] = {**_TARGET_DEFAULT["tampons_s"], **(data.get("tampons_s") or {})}
+    out["code"] = str(out["code"]).strip()
+    return out
+
+
+TARGET = read_target()
+TARGET_CODE = TARGET["code"]  # « blanci » : le chant de l'espèce cible
+TARGET_SPECIES = str(TARGET["espece"])
+TARGET_SHORT = str(TARGET["nom_court"])
+CHORUS_LABEL = f"{TARGET_CODE}_chorus"  # plusieurs individus
+UNCERTAIN_LABEL = f"{TARGET_CODE}_uncertain"  # douteux : écarté de l'apprentissage
+POSITIVE_LABELS = (TARGET_CODE, f"{TARGET_CODE}_solo", CHORUS_LABEL)
+# Intervalles qui disent où l'espèce cible a été entendue (les faux amis non).
+TARGET_INTERVAL_LABELS = (TARGET_CODE, CHORUS_LABEL, UNCERTAIN_LABEL)
 LABELS = POSITIVE_LABELS + (
-    "blanci_uncertain",
+    UNCERTAIN_LABEL,
     "bird",
     "amphibian",
     "orthoptera",

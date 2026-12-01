@@ -1,0 +1,37 @@
+{
+  "etiquettes": [
+    {
+      "code": "blanci",
+      "nom": "A. blanci",
+      "couleur": "#3FC57D"
+    },
+    {
+      "code": "blanci_chorus",
+      "nom": "A. blanci, plusieurs",
+      "couleur": "#5AA2F0"
+    },
+    {
+      "code": "blanci_uncertain",
+      "nom": "A. blanci ?",
+      "couleur": "#F5B547"
+    },
+    {
+      "code": "false_friend",
+      "nom": "faux ami",
+      "couleur": "#F06A5B"
+    }
+  ],
+  "retirees": [
+    {
+      "code": "custom_saramaka",
+      "nom": "saramaka",
+      "couleur": "#B08CF2"
+    }
+  ],
+  "qualites": [
+    "A",
+    "B",
+    "C"
+  ],
+  "qualites_retirees": []
+}

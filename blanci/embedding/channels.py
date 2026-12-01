@@ -33,6 +33,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from blanci.embedding.store import PART_MARK, WRITE_OPTIONS, EmbeddingStore
+from blanci.inputs.labels import TARGET_INTERVAL_LABELS
 from blanci.inputs.qc import parse_flags
 
 # Piste 0 étouffée et piste 1 valable (`muffled_0` sans `muffled_1`, DECISIONS n° 203) :
@@ -228,7 +229,7 @@ def legacy_channels(
 
 
 # Intervalles qui disent où A. blanci a été entendu (les faux amis et étiquettes ajoutées non).
-HEARD_LABELS = ("blanci", "blanci_chorus", "blanci_uncertain")
+HEARD_LABELS = TARGET_INTERVAL_LABELS  # `config/cible.yaml`
 
 
 # Piste dite dans un commentaire (texte normalisé, `labels.normalize`) : « piste 1 », ou

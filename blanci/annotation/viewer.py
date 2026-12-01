@@ -66,8 +66,9 @@ au-dessus du spectrogramme |
 cochée ou non, largeur libre : début et fin en temps (au départ 0,07 s et 0,2 s, celles de \
 l'apprentissage), bas et haut en fréquence (± 100 Hz autour des bornes d'une fenêtre \
 temps-fréquence). Réglage de chacun, le même dans tous les projets ; affichage seulement |
-| Deux notes dans le même train ? | Bouton **±3 s** (🧰) : deux pointillés gris à 3 s de part et \
-d'autre du curseur |
+| Deux notes dans la même fenêtre ? | Bouton **±3 s** (🧰) : deux pointillés gris de part et \
+d'autre du curseur, à la durée d'une fenêtre d'encodeur ; sa flèche **▼** choisit la durée : celle \
+d'un encodeur du projet (BirdNET : 3 s), ou une autre. Préréglage du projet |
 | Sélectionner une fenêtre | **Clic** dessus, ou sur sa pastille sous le spectrogramme : une bulle \
 s'ouvre en haut à droite de la fenêtre (temps, fréquences, FME) ; sa croix la ferme |
 | Commenter une fenêtre | Dans sa bulle : la zone de texte (positif, doute, faux ami, autre \
@@ -148,10 +149,11 @@ INDEX = r"""<!doctype html>
                           font-size: 10px; }
   .split > button.caret.on { border-color: var(--accent); color: var(--accent); }
   #edgespop { top: calc(100% + 6px); right: 0; width: 300px; }
-  #edgespop .edge { display: grid; grid-template-columns: 1fr auto; gap: 6px;
-                    align-items: center; }
-  #edgespop .edge span { display: inline-flex; gap: 4px; align-items: center;
-                         color: var(--muted); }
+  #gappop { top: calc(100% + 6px); left: 0; width: 280px; }
+  .popup .edge { display: grid; grid-template-columns: 1fr auto; gap: 6px;
+                 align-items: center; }
+  .popup .edge span { display: inline-flex; gap: 4px; align-items: center;
+                      color: var(--muted); }
   button, select, input { background: var(--champ); color: var(--ink); border-radius: 8px;
                           border: 1px solid var(--line-fort); padding: 3px 9px; font: inherit;
                           transition: color .2s, border-color .2s, box-shadow .2s; }
@@ -393,10 +395,18 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
     <button id="home" title="Tout l'extrait, 0 à 10 kHz (double-clic)">Vue de base</button>
     <button id="follow" class="toggle" aria-pressed="false"
             title="La vue suit la tête de lecture pendant l'écoute">Suivre</button>
-    <button id="gap3" class="toggle" aria-pressed="false"
-            title="Allumé : deux pointillés gris à 3 s de part et d'autre du curseur. Deux notes
- à moins de 3 s : même fenêtre ; à plus de 3 s : on la clôt puis on en ouvre une autre"
-            >±3 s</button>
+    <span class="split" id="gapgrp"><button id="gap3" class="toggle" aria-pressed="false"
+            title="Allumé : deux pointillés gris de part et d'autre du curseur, à la durée d'une
+ fenêtre d'encodeur. Deux notes plus proches : même fenêtre ; plus loin : on la clôt puis on en
+ ouvre une autre">±3 s</button><button id="gapmenu" class="caret" aria-expanded="false"
+      title="Choisir l'écart des pointillés">▼</button>
+      <div class="popup" id="gappop" hidden>
+        <h4>Pointillés autour du curseur</h4>
+        <div id="gapchoices"></div>
+        <div class="edge"><label><input type="radio" name="gapsel" id="gap-free"> Autre</label>
+          <span>± <input type="number" id="gap-w" min="0.1" max="60" step="0.1"> s</span></div>
+        <span class="hint" id="gaphint"></span>
+      </div></span>
     <span class="seg" id="boxbar" title="Sorte des prochaines fenêtres (Alt + glisser : l'autre)">
       <button id="boxt" value="t" title="Fenêtre en temps : toute la hauteur du spectrogramme"
         >Temps</button><button id="boxtf" value="tf"
@@ -448,7 +458,7 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
 const MAGMA = __MAGMA__;
 // Zones tampons d'un intervalle (dataset.INTERVAL_START_S / INTERVAL_END_S) : une fenêtre
 // d'apprentissage dont la part commune avec l'intervalle est plus courte est un « bord », écartée.
-const EDGE_START = __EDGE_START__, EDGE_END = __EDGE_END__, GAP_S = 3;
+const EDGE_START = __EDGE_START__, EDGE_END = __EDGE_END__;
 let hoverT = null;
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
@@ -516,6 +526,7 @@ function takeToolbox() {
   toolboxSeen = sig;
   if (D.toolbox) {
     S.tools = Object.assign({}, D.toolbox.tools); S.labelsOn = [...D.toolbox.labelsOn];
+    if (Number.isFinite(D.toolbox.gapS)) S.gapS = D.toolbox.gapS; else delete S.gapS;
     saveSettings();
   } else if (D.project != null) {
     toolboxChanged();  // projet qui n'en a pas encore : celle du navigateur devient la sienne
@@ -524,9 +535,52 @@ function takeToolbox() {
 function toolboxChanged() {
   saveSettings();
   if (D && D.project != null) {
-    action("toolbox", {tools: S.tools || {}, labelsOn: S.labelsOn || []});
+    const box = {tools: S.tools || {}, labelsOn: S.labelsOn || []};
+    if (Number.isFinite(S.gapS)) box.gapS = S.gapS;
+    action("toolbox", box);
   }
 }
+// --- Pointillés autour du curseur : à la durée d'une fenêtre d'encodeur ----------------------
+// Choix : la fenêtre de chaque encodeur du projet (`D.gap_choices` : [libellé, s]), ou une
+// durée libre (projet sans encodeur : annotation seule). Retenue avec la boîte à outils, comme
+// préréglage du projet. Sans choix : la plus courte des fenêtres du projet, sinon 3 s (BirdNET).
+const gapS = () => Number.isFinite(S.gapS) && S.gapS > 0 ? S.gapS
+  : (D && D.gap_choices && D.gap_choices.length ? D.gap_choices[0][1] : 3);
+const secText = s => String(Math.round(s * 100) / 100).replace(".", ",");
+function showGapMenu(on) {
+  $("gappop").hidden = !on; $("gapmenu").classList.toggle("on", on);
+  $("gapmenu").setAttribute("aria-expanded", String(on));
+}
+function setGap(s) {
+  if (!(s > 0)) return;
+  S.gapS = Math.min(s, 60); toolboxChanged(); showGap();
+  if (D && view) draw();
+}
+function showGap() {
+  const s = gapS(), choices = (D && D.gap_choices) || [];
+  $("gap3").textContent = `±${secText(s)} s`;
+  const box = $("gapchoices"), sig = JSON.stringify(choices);
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig; box.innerHTML = "";
+    choices.forEach(([name, w]) => {
+      const lab = document.createElement("label"), rb = document.createElement("input");
+      rb.type = "radio"; rb.name = "gapsel"; rb.value = String(w);
+      rb.onchange = () => setGap(w);
+      lab.append(rb, `${secText(w)} s : ${name}`); box.append(lab);
+    });
+  }
+  const known = [...box.querySelectorAll("input")];
+  known.forEach(rb => { rb.checked = Math.abs(+rb.value - s) < 1e-6; });
+  $("gap-free").checked = !known.some(rb => rb.checked);
+  if (document.activeElement !== $("gap-w")) $("gap-w").value = String(s);
+  $("gaphint").textContent = choices.length
+    ? "La durée d'une fenêtre d'un encodeur du projet : deux notes plus proches tombent dans la"
+      + " même fenêtre."
+    : "Projet sans encodeur : la durée se choisit librement.";
+}
+$("gapmenu").onclick = () => showGapMenu($("gappop").hidden);
+$("gap-free").onchange = () => setGap(parseFloat(String($("gap-w").value).replace(",", ".")));
+$("gap-w").oninput = () => setGap(parseFloat(String($("gap-w").value).replace(",", ".")));
 // Par défaut, l'essentiel seulement ; ce qui est propre à un projet ou rarement utile se
 // rajoute ici. Un outil caché ne joue plus : Suivre, ±3 s, FME et zones tampons éteints,
 // fenêtres tracées en temps-fréquence, qualité non dite. Étiquettes : aucune affichée au départ,
@@ -541,7 +595,7 @@ const TOOLS = [
   ]],
   ["Fenêtres", [
     ["boxbar", "Temps / temps-fréquence (caché : tout en temps-fréquence)", false],
-    ["gap3", "±3 s autour du curseur", false],
+    ["gap3", "Pointillés ± une fenêtre d'encodeur autour du curseur", false],
     ["fme", "FME sur le spectrogramme (toujours enregistrée)", false],
     ["edges", "Zones tampons", false],
     ["quality", "Qualité (A, B, C…)", false],
@@ -591,7 +645,8 @@ function applyTools() {
   $("bandonly").hidden = !tool("bandonly");
   $("home").hidden = !tool("home");
   $("follow").hidden = !tool("follow");
-  $("gap3").hidden = !tool("gap3");
+  $("gapgrp").hidden = !tool("gap3");
+  if ($("gapgrp").hidden) showGapMenu(false);
   $("boxbar").hidden = !tool("boxbar");
   $("fmebtn").hidden = !tool("fme");
   $("edgesgrp").hidden = !tool("edges");
@@ -727,6 +782,7 @@ document.addEventListener("mousedown", e => {
     showToolbox(false);
   }
   if (!$("edgespop").hidden && !$("edgesgrp").contains(e.target)) showEdgesMenu(false);
+  if (!$("gappop").hidden && !$("gapgrp").contains(e.target)) showGapMenu(false);
 });
 // Étiquette proposée d'ici : affichée dès qu'elle arrive dans la liste (par son code, ou son nom).
 const pendingShow = new Set();
@@ -753,6 +809,7 @@ function showSettings() {
   ["boxt", "boxtf"].forEach(id => $(id).classList.toggle("on", $(id).value === boxKind()));
   $("fmebtn").classList.toggle("on", !!S.fme);
   $("fmebtn").setAttribute("aria-pressed", String(!!S.fme));
+  showGap();
   EDGE_IDS.forEach(z => {
     const e = edgeZones()[z];
     $(`edge-${z}`).checked = !!e.on; $(`edge-${z}-w`).value = String(e.w);
@@ -1794,7 +1851,7 @@ function draw() {
   }
   if (gapOn() && hoverT !== null) {
     ctx.setLineDash([2, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(225, 225, 225, 0.9)";
-    [hoverT - GAP_S, hoverT + GAP_S].forEach(t => {
+    [hoverT - gapS(), hoverT + gapS()].forEach(t => {
       const x = xOf(t);
       ctx.beginPath(); ctx.moveTo(x, M.t); ctx.lineTo(x, M.t + PH()); ctx.stroke();
     });
@@ -2591,6 +2648,7 @@ def viewer_args(
     default_label: str | None = None,
     project: str | None = None,
     toolbox: dict | None = None,
+    gap_choices: list[tuple[str, float]] | None = None,
 ) -> dict:
     """Arguments du composant. `audios` : (nom, chemin rendu par `asset`, début en s dans
     l'enregistrement), couvrant [t0, t1] ; `candidate` : (début, fin) du candidat de la file,
@@ -2622,7 +2680,9 @@ def viewer_args(
     aucune n'est affichée (boîte à outils), celle de l'espèce du projet (défaut : la première
     de `labels`) ; `project` : nom du projet affiché dans la boîte à outils, dont le poste
     enregistre la boîte (action « toolbox ») ; `toolbox` : celle retenue pour lui
-    (`projets.read_toolbox`, None s'il n'en a pas encore) ; `comment_reset` : compteur de
+    (`projets.read_toolbox`, None s'il n'en a pas encore) ; `gap_choices` : (libellé, s) des
+    fenêtres des encodeurs du projet, proposées pour les pointillés autour du curseur (vide :
+    durée libre, 3 s au départ) ; `comment_reset` : compteur de
     validations, qui
     affiche la zone de commentaire facultatif sous le spectrogramme (absent : pas de zone) et la
     vide quand il change ; la valeur renvoyée porte `comment` et ce `reset`."""
@@ -2670,6 +2730,7 @@ def viewer_args(
         "default_label": None if default_label is None else str(default_label),
         "project": None if project is None else str(project),
         "toolbox": toolbox,
+        "gap_choices": [[str(n), float(s)] for n, s in gap_choices or []],
         "height": int(height),
         "next": [
             [{"name": name, "src": src, "start": float(start)} for name, src, start in audios]

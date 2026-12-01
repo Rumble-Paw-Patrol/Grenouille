@@ -99,6 +99,7 @@ from blanci.annotation.etiquettes import (
     remove_label,
     remove_quality,
     species_code,
+    species_positives,
     suggestions,
 )
 from blanci.annotation.habillage import confirm_off, confirm_on, read_prefs, write_prefs
@@ -107,8 +108,8 @@ from blanci.annotation.style import BRAND, CHART_COLORS, LABEL_COLORS, UNHEARD_C
 from blanci.annotation.viewer import HELP, asset, asset_src, viewer, viewer_args
 from blanci.annotation.workbench import (
     ANSWERS,
-    CONTENT_FILTERS,
     add_annotator,
+    content_filter_names,
     extract_comments,
     extract_history,
     extract_intervals,
@@ -222,16 +223,60 @@ def _apply_pending_queue() -> None:
 # --- Panneau de gauche : sélection -------------------------------------------------------------
 
 
-def _selection_panel(cfg, con) -> tuple[str, Path | None, str | None]:
-    """(mode, file choisie ou None, encodeur ou None)."""
+def _project_encoders(con, project: str) -> list[str]:
+    """Encodeurs du projet déjà encodés dans la base : ceux qu'il a choisis
+    (`projets.read_encoders`), tous ceux encodés s'il n'a rien dit ; aucun pour un projet
+    d'annotation seule."""
+    chosen = projets.read_encoders(project)
+    found = _encoders(con)
+    return found if chosen is None else [e for e in found if e in chosen]
+
+
+def _encoder_windows(con, encoders: list[str]) -> list[tuple[str, float]]:
+    """(libellé, durée) des fenêtres des encodeurs, une par durée, la plus courte d'abord :
+    (« birdnet, birdnet_v3 », 3.0) ; tirées des paramètres rangés à l'encodage."""
+    import json
+
+    by: dict[float, list[str]] = {}
+    for model_id, params in con.execute(
+        "SELECT model_id, params_json FROM models WHERE kind = 'encoder' ORDER BY model_id"
+    ):
+        if model_id not in encoders:
+            continue
+        try:
+            window = float(json.loads(params or "{}").get("window_s"))
+        except (TypeError, ValueError):
+            continue
+        if window > 0:
+            by.setdefault(round(window, 2), []).append(model_id)
+    return [(", ".join(ids), w) for w, ids in sorted(by.items())]
+
+
+def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | None]:
+    """(mode, file choisie ou None, encodeur ou None). Les modes qui lisent des embeddings ne
+    sont proposés qu'à un projet qui a des encodeurs (« Modifier le projet ») : un projet
+    d'annotation seule tire ses files sans apprentissage automatique."""
     from blanci.annotation.selection import select_candidates, write_queue
 
     st.header("File d'écoute")
-    mode = st.selectbox("Mode de sélection", list(MODES), format_func=MODES.get, key="mode")
+    encoders = _project_encoders(con, project)
+    pure = projets.read_encoders(project) == []
+    modes = [m for m in MODES if not (pure and m in ENCODER_MODES)]
+    if st.session_state.get("mode") not in modes:
+        st.session_state.pop("mode", None)
+    mode = st.selectbox(
+        "Mode de sélection",
+        modes,
+        format_func=MODES.get,
+        key="mode",
+        help="Projet d'annotation seule : les files qui demandent un encodeur (similarité, "
+        "60-20-20, carte…) apparaissent quand le projet en a un (« Modifier le projet »)."
+        if pure
+        else None,
+    )
     encoder = None
-    encoders = _encoders(con)
     if mode in ENCODER_MODES and not encoders:
-        st.info("Aucun encodeur encodé : `blanci embed` d'abord.")
+        st.info("Aucun encodeur du projet encodé : `blanci embed` d'abord.")
         return mode, None, None
     if (mode in ENCODER_MODES or mode == "gaps") and encoders:
         encoder = st.selectbox("Encodeur", encoders, key="encoder")
@@ -498,30 +543,43 @@ def _heard_by_each(con, me: str, picked: list[str], names: list[str]) -> list[li
     return [_who_one(con, me, p, names) for p in picked]
 
 
-def _nav_filters(unheard, heard_each, content: str, shown) -> tuple:
+def _nav_filters(unheard, heard_each, content: str, shown, positives=None) -> tuple:
     """(sauter, groupes qui doivent avoir écouté, contenu, réponses lues par le filtre de
-    contenu) pour `queue_mask`. Le contenu se lit dans les réponses des personnes de « Déjà
-    écoutés par » quand il y en a, sinon dans celles de tous ceux qui ne sont pas masqués."""
+    contenu, étiquettes positives) pour `queue_mask`. Le contenu se lit dans les réponses des
+    personnes de « Déjà écoutés par » quand il y en a, sinon dans celles de tous ceux qui ne
+    sont pas masqués ; un positif est une des espèces du projet (`positives`)."""
     if heard_each is False:
-        return unheard, False, content, shown
+        return unheard, False, content, shown, positives
     who = list(dict.fromkeys(a for group in heard_each for a in group))
-    return unheard, heard_each, content, who
+    return unheard, heard_each, content, who, positives
 
 
-def _filters_label() -> str:
+# Libellés du bouton des filtres, à trous ({noms}, {filtres}) : jamais assemblés en morceaux.
+FILTER_TEXTS = {
+    "button": "🔎 Filtres : {filtres}",
+    "none": "🔎 Filtres : aucun",
+    "skip": "pas encore écoutés par {noms}",
+    "keep": "déjà écoutés par {noms}",
+}
+
+
+def _filters_label(content_names: dict[str, str]) -> str:
     """Bouton du menu des filtres de la navigation : ceux qui jouent, d'après l'état de session
-    (lu avant d'afficher les menus, qui sont dedans)."""
+    (lu avant d'afficher les menus, qui sont dedans). `content_names` : libellés du filtre de
+    contenu avec les espèces du projet (`content_filter_names`)."""
     skip = st.session_state.get("skip_pick", [ME])
     keep = st.session_state.get("keep_pick", [])
     content = st.session_state.get("content_pick", "any")
     parts = []
     if skip:
-        parts.append("pas encore écoutés par " + ", ".join(skip))
+        parts.append(FILTER_TEXTS["skip"].format(noms=", ".join(skip)))
     if keep:
-        parts.append("déjà écoutés par " + " et ".join(keep))
+        parts.append(FILTER_TEXTS["keep"].format(noms=", ".join(keep)))
     if content != "any":
-        parts.append(CONTENT_FILTERS.get(content, content).lower())
-    return "🔎 Filtres : " + (" · ".join(parts) if parts else "aucun")
+        parts.append(content_names.get(content, content).lower())
+    if not parts:
+        return FILTER_TEXTS["none"]
+    return FILTER_TEXTS["button"].format(filtres=" · ".join(parts))
 
 
 def _to_skip(con, queue, nav: tuple):
@@ -531,11 +589,20 @@ def _to_skip(con, queue, nav: tuple):
     import numpy as np
     import pandas as pd
 
-    skip, keep_each, content, content_who = nav
+    skip, keep_each, content, content_who, positives = nav
     filtering = skip is not False or keep_each is not False or content != "any"
     if not filtering:
         return False, pd.Series([None] * len(queue), index=queue.index, dtype=object)
-    mask = queue_mask(con, queue, skip, False, content, content_who, keep_each=keep_each or None)
+    mask = queue_mask(
+        con,
+        queue,
+        skip,
+        False,
+        content,
+        content_who,
+        keep_each=keep_each or None,
+        positives=positives,
+    )
     return True, pd.Series(np.where(mask.to_numpy(), None, "x"), index=queue.index, dtype=object)
 
 
@@ -1310,6 +1377,21 @@ def _project_fields(kind: str, active: str) -> None:
         "montré dans l'en-tête, sous celui de l'espèce 1, et elle devient une étiquette du projet.",
         use_container_width=True,
     )
+    encoders = _encoders(_setup(_config_file())[1])
+    if encoders:
+        known = projets.read_encoders(active) if not new else []
+        picked = st.multiselect(
+            "Encodeurs du projet (apprentissage automatique)",
+            encoders,
+            default=[e for e in (encoders if known is None else known) if e in encoders],
+            placeholder="Aucun : annotation seule",
+            help="Ceux dont le projet se sert pour tirer ses files (similarité, 60-20-20, "
+            "carte…) ; leurs fenêtres règlent les pointillés autour du curseur. Aucun : le poste "
+            "sert à annoter, sans apprentissage automatique derrière.",
+            key=_proj_key(kind, "encoders"),
+        )
+    else:
+        picked = []
     sent = st.button(
         "Créer le projet" if new else "Enregistrer", type="primary", use_container_width=True
     )
@@ -1384,6 +1466,7 @@ def _project_fields(kind: str, active: str) -> None:
             add_species(sp, projets.labels_file(target))
         except ValueError:  # nom sans lettre ni chiffre : pas d'étiquette, l'en-tête suffit
             pass
+    projets.save_encoders(target, picked)
     write_prefs(projet=target)
     st.session_state.pop("project_pick", None)
     _forget_project_form(kind)
@@ -1619,6 +1702,11 @@ def main() -> None:
     default_label = species_code(species)
     if default_label not in {e["code"] for e in label_set["labels"]}:
         default_label = None
+    # Espèces du projet (en-tête et références) : le filtre de contenu les nomme toutes, et un
+    # extrait est positif dès que l'une d'elles y a été entendue.
+    project_species = list(dict.fromkeys([species, *(r["species"] for r in read_references())]))
+    content_names = content_filter_names(project_species)
+    positives = species_positives(project_species) or None
 
     with st.sidebar:
         # Marque, puis le mode d'emploi juste dessous (sa fenêtre s'ouvre en haut de la page).
@@ -1633,7 +1721,7 @@ def main() -> None:
             annotator = _annotator_input(names)
         with project_col:
             _project_input()
-        mode, chosen, encoder = _selection_panel(cfg, con)
+        mode, chosen, encoder = _selection_panel(cfg, con, project)
         candidate_slot = st.container()
         st.header("Navigation")
         # Soi-même n'y est que sous « Moi » : son nom en plus ferait un doublon.
@@ -1646,7 +1734,7 @@ def main() -> None:
             st.session_state[pick_key] = [p for p in picked if p in options]
         # Les trois filtres de la file dans un seul menu, dont le bouton dit ceux qui jouent.
         with st.popover(
-            _filters_label(),
+            _filters_label(content_names),
             key="nav_filters",
             use_container_width=True,
             help="Ce que ◀ ▶ et la validation sautent : les trois filtres se cumulent.",
@@ -1670,8 +1758,8 @@ def main() -> None:
             )
             content_pick = st.selectbox(
                 "Ce qui y a été entendu",
-                list(CONTENT_FILTERS),
-                format_func=CONTENT_FILTERS.get,
+                list(content_names),
+                format_func=content_names.get,
                 key="content_pick",
                 help="D'après les réponses des personnes de « Déjà écoutés par » (sinon de tous "
                 "ceux qui ne sont pas masqués). Un extrait jamais écouté n'a pas de contenu : il "
@@ -1712,6 +1800,7 @@ def main() -> None:
         _heard_by_each(con, me, keep_pick, names),
         content_pick,
         shown,
+        positives,
     )
     skipping, nav = _to_skip(con, queue, nav_args)
     only_skip = nav_args[1] is False and content_pick == "any"
@@ -1916,6 +2005,7 @@ def main() -> None:
                 default_label=default_label,
                 project=projets.label(project),
                 toolbox=projets.toolbox_for(project),
+                gap_choices=_encoder_windows(con, _project_encoders(con, project)),
             ),
             extract,
             ikey,

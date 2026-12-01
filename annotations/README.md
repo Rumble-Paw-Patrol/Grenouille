@@ -3,6 +3,15 @@
 `files_ecoute/` : les files d'écoute.
 `annotateurs.txt` : les annotateurs du projet. Sert à s'identifier sur le poste d'annotation streamlit.
 
+**Réglages des projets du poste**, partagés par tous leurs annotateurs (committés ici, ils suivent le dépôt d'une machine à l'autre) :
+
+- `etiquettes.json` : les étiquettes et qualités proposées (le « + » et le « − » du visualiseur) ;
+- `boite_a_outils.json` : la boîte à outils (🧰) du visualiseur, boutons et étiquettes affichés et écart des pointillés autour du curseur ; la dernière en service est celle qui revient à l'ouverture du projet ;
+- `projet.json` : les encodeurs du projet (« Modifier le projet »), absent tant qu'on ne les a pas choisis (tous ceux encodés) ; une liste vide fait un projet d'annotation seule ;
+- `projets/<nom>/` : un autre projet, avec les mêmes fichiers, son en-tête (`entete/`) et ses files d'écoute (`files_ecoute/`). Le committer pour le partager ; un projet d'essai peut rester hors du dépôt.
+
+Les réglages d'oreille (bande d'écoute, volume, zones tampons) restent à chacun, dans son navigateur.
+
 Mes annotations sont exportées par `blanci export-labels` qui écrit les CSV directement dans ce dossier. À faire après chaque séance d'annotation.
 
 - `extraits_annotes.csv` : une ligne par extrait annoté dans le poste d'annotation (files `lot1`, `lot2`…) ;

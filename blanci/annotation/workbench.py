@@ -34,6 +34,11 @@ from blanci.embedding.embed import select_recordings
 from blanci.embedding.grid import window_grid
 from blanci.inputs.dataset import local_minutes, recordings_table
 from blanci.inputs.labels import (
+    CHORUS_LABEL,
+    TARGET_CODE,
+    TARGET_INTERVAL_LABELS,
+    TARGET_SHORT,
+    UNCERTAIN_LABEL,
     comment_fields,
 )
 from blanci.service import INTERVAL_LABELS, append_span
@@ -53,9 +58,9 @@ CANDIDATE_COLUMNS = [
 
 # Réponses proposées à l'écoute : labels du schéma (§5), dans l'ordre des boutons.
 ANSWERS = (
-    ("blanci", "A. blanci"),
-    ("blanci_chorus", "A. blanci, plusieurs"),
-    ("blanci_uncertain", "A. blanci ?"),
+    (TARGET_CODE, TARGET_SHORT),
+    (CHORUS_LABEL, f"{TARGET_SHORT}, plusieurs"),
+    (UNCERTAIN_LABEL, f"{TARGET_SHORT} ?"),
     ("false_friend", "faux ami"),
     ("amphibian", "autre amphibien"),
     ("amphibian_contact_call", "cri de contact"),
@@ -266,7 +271,7 @@ def annotation_status(
         return (mine in POSITIVE_LABELS) != (y.get(i) == 1)
 
     conflict = [clash(i) for i in ids]
-    label = ["blanci_uncertain" if c else lab for c, lab in zip(conflict, label, strict=True)]
+    label = [UNCERTAIN_LABEL if c else lab for c, lab in zip(conflict, label, strict=True)]
     return pd.DataFrame(
         {
             "window_id": ids,
@@ -458,13 +463,23 @@ def progress(
 
 
 # Filtre « Ce qui y a été entendu » de la navigation (`queue_mask`) : code → nom affiché.
+# Libellés à trou : {especes} = les espèces du projet, en noms courts (« A. blanci, A.
+# femoralis ») ; un libellé entier par choix, jamais assemblé en morceaux (traduction).
 CONTENT_FILTERS = {
     "any": "Peu importe",
-    "positive": "A. blanci entendu (positif)",
-    "negative": "Rien d'A. blanci (négatif)",
+    "positive": "Une espèce du projet entendue ({especes})",
+    "negative": "Aucune espèce du projet entendue ({especes})",
     "commented": "Un commentaire (extrait ou fenêtre)",
-    "disagree": "Des avis différents (positif contre négatif)",
+    "disagree": "Des avis différents (une espèce du projet contre rien)",
 }
+
+
+def content_filter_names(species: list[str]) -> dict[str, str]:
+    """`CONTENT_FILTERS` avec les espèces du projet (noms courts) à leur place."""
+    from blanci.annotation.etiquettes import short_name
+
+    names = ", ".join(dict.fromkeys(short_name(s) for s in species if s.strip())) or "aucune"
+    return {k: v.format(especes=names) for k, v in CONTENT_FILTERS.items()}
 
 
 def commented(
@@ -499,6 +514,7 @@ def queue_mask(
     content_who: list[str | None] | None = None,
     everyone: list[str] | None = None,
     keep_each: list[list[str | None] | None] | None = None,
+    positives: tuple[str, ...] | None = None,
 ) -> pd.Series:
     """Extraits de la file à écouter (vrai) selon les filtres de la navigation, combinés :
 
@@ -509,9 +525,11 @@ def queue_mask(
     - `keep_each` : ne garder que ceux que chaque groupe a écoutés (un groupe : des annotateurs
       dont l'un suffit, même codage ; « déjà écoutés par X et par Y » : [[X], [Y]]) ;
     - `content` (`CONTENT_FILTERS`) : ne garder que ceux où les réponses de `content_who`
-      (None : tout le monde) disent A. blanci (l'un au moins), rien (aucun), un commentaire,
-      ou des avis différents (l'un positif, un autre négatif). Chacun compte par sa dernière
-      réponse ; `everyone` : les noms à comparer, ceux de la base par défaut.
+      (None : tout le monde) disent une des espèces du projet (l'un au moins ; `positives` :
+      leurs étiquettes, `etiquettes.species_positives`, défaut : celles de l'espèce cible),
+      aucune, un commentaire, ou des avis différents (l'un positif, un autre négatif).
+      Chacun compte par sa dernière réponse ; `everyone` : les noms à comparer, ceux de la
+      base par défaut.
     Un extrait jamais écouté n'a pas de contenu : tout filtre de contenu l'écarte."""
     from blanci.inputs.labels import POSITIVE_LABELS
 
@@ -540,7 +558,7 @@ def queue_mask(
     neg = pd.Series(False, index=queue.index)
     for name in dict.fromkeys(names):
         heard = progress(con, queue, [name])
-        positive = heard.isin(POSITIVE_LABELS)
+        positive = heard.isin(POSITIVE_LABELS if positives is None else positives)
         pos |= positive
         neg |= heard.notna() & ~positive
     if content == "positive":
@@ -752,9 +770,8 @@ def save_span(
     `multiclass` faux (par défaut) : seule A. blanci a été notée, les autres classes n'ont pas
     été cherchées (`conditions.multiclass` = false) ; « rien » veut alors dire « pas d'A. blanci ».
     """
-    blanci = {"blanci", "blanci_chorus", "blanci_uncertain"}
-    if blanci & set(classes) and not intervals:
-        raise ValueError("A. blanci coché sans fenêtre : tracer où il chante")
+    if set(TARGET_INTERVAL_LABELS) & set(classes) and not intervals:
+        raise ValueError(f"{TARGET_SHORT} coché sans fenêtre : tracer où il chante")
     heard = list(dict.fromkeys([*classes, *(i[2] for i in intervals)]))
     # Les faux amis ont leurs intervalles : ils ne donnent pas leur label au reste de l'extrait.
     other, _ = ordered_classes([c for c in classes if c not in INTERVAL_LABELS])
@@ -976,10 +993,10 @@ def agreement(
         "second": second,
         "n_windows": n,
         "label_agreement": float((a == b).mean()) if n else float("nan"),
-        "blanci_agreement": float((pos_a == pos_b).mean()) if n else float("nan"),
+        "target_agreement": float((pos_a == pos_b).mean()) if n else float("nan"),
         "positive_agreement": 2 * both / (2 * both + only) if (both + only) else float("nan"),
-        "n_blanci_first": int(pos_a.sum()),
-        "n_blanci_second": int(pos_b.sum()),
+        "n_positive_first": int(pos_a.sum()),
+        "n_positive_second": int(pos_b.sum()),
     }
     table = pd.crosstab(a.rename(first), b.rename(second), dropna=False) if n else pd.DataFrame()
     return summary, table

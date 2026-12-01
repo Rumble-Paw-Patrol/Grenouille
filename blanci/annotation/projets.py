@@ -26,10 +26,12 @@ from blanci.annotation.habillage import DEFAULT_PROJECT
 from blanci.core.config import project_path
 
 PROJECTS_DIR = project_path("annotations/projets")
-DEFAULT_LABEL = "Anomaloglossus blanci"
 QUEUES_NAME = "files_ecoute"
 TOOLBOX_NAME = "boite_a_outils.json"
 DEFAULT_TOOLBOX = project_path("annotations") / TOOLBOX_NAME
+# Réglages du projet hors en-tête et étiquettes : ses encodeurs (apprentissage automatique).
+SETTINGS_NAME = "projet.json"
+DEFAULT_SETTINGS = project_path("annotations") / SETTINGS_NAME
 
 # Fichiers du projet de départ, à remettre quand on y revient.
 _default_files: dict[str, Path] = {}
@@ -51,7 +53,12 @@ def list_projects() -> list[str]:
 
 
 def label(name: str) -> str:
-    return DEFAULT_LABEL if name == DEFAULT_PROJECT else name
+    """Nom affiché du projet ; le projet de départ prend celui de l'espèce de son en-tête."""
+    if name != DEFAULT_PROJECT:
+        return name
+    from blanci.annotation.bandeau import DEFAULT_HEADER, read_header
+
+    return (read_header(header_dir(name)) or DEFAULT_HEADER)["species"]
 
 
 def _valid_name(name: str, keep: str | None = None) -> str:
@@ -65,7 +72,7 @@ def _valid_name(name: str, keep: str | None = None) -> str:
             'Nom de projet impossible : éviter / \\ : * ? " < > | et le point initial.'
         )
     taken = [p.casefold() for p in list_projects() if p != keep]
-    if name.casefold() in taken or name == DEFAULT_LABEL:
+    if name.casefold() in taken or name.casefold() == label(DEFAULT_PROJECT).casefold():
         raise ValueError(f"Le projet « {name} » existe déjà.")
     return name
 
@@ -139,14 +146,22 @@ def toolbox_file(name: str) -> Path:
 
 
 def _clean_toolbox(data) -> dict:
-    """{tools : {outil : affiché}, labelsOn : [codes]} ; le reste est ignoré."""
+    """{tools : {outil : affiché}, labelsOn : [codes]}, et gapS (écart des pointillés autour
+    du curseur, en s, s'il a été choisi) ; le reste est ignoré."""
     data = data if isinstance(data, dict) else {}
     tools = data.get("tools") if isinstance(data.get("tools"), dict) else {}
     labels = data.get("labelsOn") if isinstance(data.get("labelsOn"), list) else []
-    return {
+    out = {
         "tools": {str(k): bool(v) for k, v in tools.items()},
         "labelsOn": list(dict.fromkeys(str(c) for c in labels)),
     }
+    try:
+        gap = float(data.get("gapS"))
+    except (TypeError, ValueError):
+        gap = 0.0
+    if 0 < gap <= 60:
+        out["gapS"] = gap
+    return out
 
 
 def read_toolbox(name: str) -> dict | None:
@@ -167,6 +182,40 @@ def toolbox_for(name: str) -> dict | None:
     if found is None and project_dir(name) is not None:
         return _clean_toolbox({})
     return found
+
+
+def settings_file(name: str) -> Path:
+    """Fichier des réglages du projet `name` (`annotations/` pour le projet de départ)."""
+    folder = project_dir(name)
+    return DEFAULT_SETTINGS if folder is None else folder / SETTINGS_NAME
+
+
+def read_encoders(name: str) -> list[str] | None:
+    """Encodeurs liés au projet `name` (ceux dont il se sert pour tirer ses files, et dont les
+    fenêtres règlent les pointillés autour du curseur) ; [] : annotation seule, sans apprentissage
+    automatique ; None : pas dit (projet d'avant ce réglage), tous ceux encodés."""
+    try:
+        data = json.loads(settings_file(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    found = data.get("encodeurs") if isinstance(data, dict) else None
+    return None if not isinstance(found, list) else list(dict.fromkeys(str(e) for e in found))
+
+
+def save_encoders(name: str, encoders: list[str] | None) -> None:
+    """Enregistre les encodeurs du projet `name` (None : retire le réglage, tous ceux encodés)."""
+    path = settings_file(name)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    if encoders is None:
+        data.pop("encodeurs", None)
+    else:
+        data["encodeurs"] = list(dict.fromkeys(encoders))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def save_toolbox(name: str, data) -> dict:

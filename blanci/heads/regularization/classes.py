@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from blanci.inputs.labels import TARGET_CODE
+
 # --- R67 : classes des sons ----------------------------------------------------------------------
 
 # Labels d'annotation → classe de la tête multi-classes. Les négatifs présumés (sans label)
@@ -20,7 +22,7 @@ CLASS_OF_LABEL = {
     "artefact_in_bag": "artefact",  # ancien nom (avant le n° 203)
     "other": "autre",
 }
-POSITIVE_CLASS = "blanci"
+POSITIVE_CLASS = TARGET_CODE  # `config/cible.yaml`
 
 
 def window_classes(

@@ -29,6 +29,9 @@ from blanci.inputs.dataset import EXCLUDED_LABELS, interval_labels, load_spans
 from blanci.inputs.labels import POSITIVE_LABELS
 from blanci.inputs.qc import cusum_settings, muffled_cusum, qc_flags, qc_indices
 
+# Groupe des fenêtres où chante l'espèce cible (enregistrements « à protéger »).
+SPECIES_GROUP = "cible"
+
 # (drapeau, indice, sens) : le drapeau se lève quand l'indice est sous (« below ») ou
 # au-dessus (« above ») du seuil. Clé de config du seuil.
 FLAGS = {
@@ -44,7 +47,7 @@ def _group(label: pd.Series, tags: pd.Series) -> np.ndarray:
             (label == "rain") | tags.map(lambda t: "rain" in t),
             label.isin(POSITIVE_LABELS),
         ],
-        ["muffled", "rain", "blanci"],
+        ["muffled", "rain", SPECIES_GROUP],
         default="other",
     )
 
@@ -254,7 +257,7 @@ def suggest_thresholds(indices: pd.DataFrame, thresholds: dict[str, Any]) -> pd.
     )
     rows = []
     bagged = bagged_recordings(indices, thresholds)
-    has_blanci = recordings["groups"].map(lambda g: "blanci" in g)
+    has_blanci = recordings["groups"].map(lambda g: SPECIES_GROUP in g)
     for flag, (index, direction, key) in FLAGS.items():
         column = f"r_{index}"
         protected = recordings.loc[has_blanci, column]
@@ -275,8 +278,8 @@ def suggest_thresholds(indices: pd.DataFrame, thresholds: dict[str, Any]) -> pd.
                 "current": current,
                 "targets": len(targets),
                 "targets_flagged_now": _flagged_now(targets, current, direction, flag, bagged),
-                "blanci_recordings": len(protected),
-                "blanci_flagged_now": _flagged_now(protected, current, direction, flag, bagged),
+                "species_recordings": len(protected),
+                "species_flagged_now": _flagged_now(protected, current, direction, flag, bagged),
                 "suggested": suggestion,
                 "targets_flagged_suggested": _flagged_suggested(
                     targets, suggestion, direction, flag, indices, thresholds, key

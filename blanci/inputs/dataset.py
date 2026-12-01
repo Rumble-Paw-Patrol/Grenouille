@@ -55,20 +55,26 @@ import pandas as pd
 
 from blanci.embedding.store import EmbeddingStore, gated_mask
 from blanci.heads.signal_processing import GAP_RADIUS_S, surrounded_by_positives
-from blanci.inputs.labels import POSITIVE_LABELS
+from blanci.inputs.labels import (
+    CHORUS_LABEL,
+    POSITIVE_LABELS,
+    TARGET,
+    TARGET_CODE,
+    UNCERTAIN_LABEL,
+)
 from blanci.inputs.qc import EXCLUDING_FLAGS, is_excluded
 
 # « edge » : fenêtre qui ne fait qu'effleurer un intervalle annoté (jamais rangé dans labels).
-EXCLUDED_LABELS = ("blanci_uncertain", "uncertain", "edge")
+EXCLUDED_LABELS = (UNCERTAIN_LABEL, "uncertain", "edge")
 # Recouvrement minimal d'un intervalle pour qu'une fenêtre soit positive : la moitié de
 # l'intervalle ou de la fenêtre, plafonnée au seuil du bord coupé (n° 201). La moitié
 # garantit, avec des fenêtres recouvrantes de moitié, au moins une fenêtre positive par
 # intervalle ; les plafonds suivent la précision du tracé : le début d'un intervalle est posé
 # sur l'attaque d'une note (0,07 s : l'attaque, qui porte l'essentiel), la fin dans sa
-# décroissance, bien moins nette (0,2 s).
+# décroissance, bien moins nette (0,2 s). Propres à l'espèce : `config/cible.yaml`.
 MIN_INTERVAL_OVERLAP = 0.5
-INTERVAL_START_S = 0.07
-INTERVAL_END_S = 0.2
+INTERVAL_START_S = float(TARGET["tampons_s"]["debut"])
+INTERVAL_END_S = float(TARGET["tampons_s"]["fin"])
 PAIRING_STRATEGIES = ("nearest", "other_day", "same_day", "mixed")
 
 
@@ -190,11 +196,11 @@ def annotated_spans(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame
     )
     summary = text.groupby(intervals["span_id"]).agg("; ".join)
     counts = intervals[intervals["label"] != "false_friend"].groupby("span_id").size()
-    spans["n_blanci"] = spans["span_id"].map(counts).fillna(0).astype(int)
+    spans["n_positifs"] = spans["span_id"].map(counts).fillna(0).astype(int)
     spans["intervalles"] = spans["span_id"].map(summary).fillna("")
     extracts = spans.drop(columns="conditions").merge(rec, on="recording_id", how="left")
     extracts = extracts[
-        ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "n_blanci",
+        ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "n_positifs",
          "intervalles", "other_label", "classes", "multiclass", "quality", "species",
          "comment", "annotator", "source", "created_at", "recording_id", "channel"]
     ]  # fmt: skip
@@ -259,7 +265,7 @@ def reannotations(extracts: pd.DataFrame) -> pd.DataFrame:
     columns = [
         "path", "site", "mic_id", "start_utc", "start_s", "end_s", "annotator", "n_versions",
         "span_avant", "span_apres", "date_avant", "date_apres", "classes_avant", "classes_apres",
-        "n_blanci_avant", "n_blanci_apres", "intervalles_avant", "intervalles_apres",
+        "n_positifs_avant", "n_positifs_apres", "intervalles_avant", "intervalles_apres",
         "commentaire_avant", "commentaire_apres", "recording_id",
     ]  # fmt: skip
     again = extracts[extracts["n_versions"] > 1].sort_values("span_id")
@@ -280,8 +286,8 @@ def reannotations(extracts: pd.DataFrame) -> pd.DataFrame:
                 "date_apres": last["created_at"],
                 "classes_avant": first["classes"],
                 "classes_apres": last["classes"],
-                "n_blanci_avant": first["n_blanci"],
-                "n_blanci_apres": last["n_blanci"],
+                "n_positifs_avant": first["n_positifs"],
+                "n_positifs_apres": last["n_positifs"],
                 "intervalles_avant": first["intervalles"],
                 "intervalles_apres": last["intervalles"],
                 "commentaire_avant": first["comment"],
@@ -394,7 +400,7 @@ def interval_labels(
         enough = touch & (common >= needed - eps)
         labels = iv["label"].to_numpy()
         friend = labels == "false_friend"
-        certain = ~friend & (labels != "blanci_uncertain")
+        certain = ~friend & (labels != UNCERTAIN_LABEL)
         ids = iv["span_id"].to_numpy()
         own = iv["quality"].to_numpy(dtype=object) if "quality" in iv else np.full(len(iv), None)
 
@@ -411,10 +417,10 @@ def interval_labels(
             hits = touch[j] & ~friend
             if (enough[j] & certain).any():
                 k = enough[j] & certain
-                label = "blanci_chorus" if (labels[k] == "blanci_chorus").any() else "blanci"
+                label = CHORUS_LABEL if (labels[k] == CHORUS_LABEL).any() else TARGET_CODE
                 (info, quality), y = latest(k), 1
             elif (hits & ~certain).any():
-                label, y = "blanci_uncertain", 0
+                label, y = UNCERTAIN_LABEL, 0
                 info, quality = latest(hits & ~certain)
             elif hits.any():
                 label, y = "edge", 0

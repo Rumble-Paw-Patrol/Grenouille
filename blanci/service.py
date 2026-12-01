@@ -73,7 +73,14 @@ from blanci.inputs.dataset import (
     training_set,
 )
 from blanci.inputs.frozen import frozen_recordings, frozen_versions
-from blanci.inputs.labels import LABELS, POSITIVE_LABELS, QUALITIES, SOURCES, comment_fields
+from blanci.inputs.labels import (
+    LABELS,
+    POSITIVE_LABELS,
+    QUALITIES,
+    SOURCES,
+    TARGET_INTERVAL_LABELS,
+    comment_fields,
+)
 from blanci.inputs.qc import apply_annotation_flags, is_excluded
 from blanci.results.activity import (
     curve_correlation,
@@ -636,7 +643,7 @@ def _in_chunks(con: sqlite3.Connection, sql: str, ids: list[str], size: int = 50
 
 
 # « false_friend » : un son qui ressemble à A. blanci (négatif dur localisé, DECISIONS n° 186).
-INTERVAL_LABELS = ("blanci", "blanci_chorus", "blanci_uncertain", "false_friend")
+INTERVAL_LABELS = (*TARGET_INTERVAL_LABELS, "false_friend")
 # Étiquettes d'intervalle ajoutées à la main (`annotation/etiquettes.py`) : stockées telles
 # quelles dans `intervals.label`, hors du schéma des labels de fenêtres.
 CUSTOM_PREFIX = "custom_"

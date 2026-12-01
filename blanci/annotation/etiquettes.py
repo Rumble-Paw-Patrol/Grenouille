@@ -191,6 +191,14 @@ def species_code(species: str, path: Path | None = None) -> str | None:
     return found["code"] if found else None
 
 
+def species_positives(species: list[str], path: Path | None = None) -> tuple[str, ...]:
+    """Étiquettes qui disent qu'une des espèces du projet a été entendue : pour chacune, son
+    code (`species_code`), et ses variantes « plusieurs » et « solo » (`<code>_chorus`,
+    `<code>_solo`) ; pas les douteuses. Une espèce sans étiquette n'en donne aucune."""
+    codes = [c for c in (species_code(s, path) for s in species) if c]
+    return tuple(dict.fromkeys(x for c in codes for x in (c, f"{c}_solo", f"{c}_chorus")))
+
+
 def add_species(species: str, path: Path | None = None) -> str:
     """Propose l'étiquette d'une espèce du projet (`add_label`) : celle déjà connue sous ce nom
     ou son nom abrégé (`species_code`), sinon une nouvelle, au nom complet. Renvoie son code."""

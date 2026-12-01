@@ -49,7 +49,7 @@ from blanci.inputs.dataset import (
 from blanci.inputs.frozen import freeze as freeze_recordings
 from blanci.inputs.ingest import apply_clock_corrections
 from blanci.inputs.ingest import ingest as run_ingest
-from blanci.inputs.labels import POSITIVE_LABELS
+from blanci.inputs.labels import POSITIVE_LABELS, TARGET_SHORT
 from blanci.inputs.qc import (
     AUDIO_FLAGS,
     EXCLUDING_FLAGS,
@@ -1631,7 +1631,7 @@ def qc_calibrate(ctx: typer.Context) -> None:
         typer.echo(
             f"  {r['flag']:<10} {r['index']} {r['direction']} {r['current']:g} : "
             f"cibles signalées {r['targets_flagged_now']}/{r['targets']}, enregistrements à "
-            f"A. blanci signalés {r['blanci_flagged_now']}/{r['blanci_recordings']} ; "
+            f"{TARGET_SHORT} signalés {r['species_flagged_now']}/{r['species_recordings']} ; "
             f"proposé {r['suggested']:.4g} → cibles {r['targets_flagged_suggested']}/"
             f"{r['targets']} ({r['reason']})"
         )
@@ -1966,9 +1966,9 @@ def agreement(
         raise typer.Exit(1)
     typer.echo(
         f"{summary['n_windows']} fenêtres communes : même label {summary['label_agreement']:.0%}, "
-        f"même réponse blanci/non {summary['blanci_agreement']:.0%}, accord sur les positifs "
-        f"{summary['positive_agreement']:.2f} ({summary['n_blanci_first']} contre "
-        f"{summary['n_blanci_second']} positifs)"
+        f"même réponse {TARGET_SHORT} ou non {summary['target_agreement']:.0%}, accord sur "
+        f"les positifs {summary['positive_agreement']:.2f} ({summary['n_positive_first']} "
+        f"contre {summary['n_positive_second']} positifs)"
     )
     _write_csv(
         table.reset_index(),

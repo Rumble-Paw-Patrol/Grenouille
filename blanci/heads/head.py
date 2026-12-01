@@ -29,6 +29,7 @@ from blanci.heads.regularization import (
     nearest_similarity,
 )
 from blanci.heads.signal_processing import GATED_SCORE
+from blanci.inputs.labels import TARGET_CODE
 
 
 @dataclass(frozen=True)
@@ -419,7 +420,7 @@ class MulticlassHead:
         from scipy.special import logsumexp
 
         z = self._logits(X)
-        k = self.classes.index("blanci")
+        k = self.classes.index(TARGET_CODE)
         if len(self.classes) == 2:  # scikit-learn : z est le logit de la seconde classe
             return z[:, 0] if k == 1 else -z[:, 0]
         return z[:, k] - logsumexp(np.delete(z, k, axis=1), axis=1)
