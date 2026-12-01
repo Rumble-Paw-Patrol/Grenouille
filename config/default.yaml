@@ -568,7 +568,7 @@ active:
 
 # Outil de sélection (`blanci select`, DECISIONS n° 99) : réglages des méthodes.
 selection:
-  cluster_min_checked: 10          # écoutes, toutes du même label, avant l'étiquetage en bloc
+  cluster_min_checked: 10          # écoutes, toutes du même label, pour dire un groupe homogène
   # Gabarit d'échantillonnage phénologique (à affiner avec Courtois et al. 2025) : strates
   # priorité (heures × mois forts), secondaire (heures × mois secondaires), hors strates.
   phenology:
@@ -577,6 +577,3 @@ selection:
     secondary_months: [11, 12]
     site_hours: {Molokoi: [[7, 17]]}   # probabilité de détection ≈ 1 de 7 à 17 h (§5)
     shares: {priority: 0.6, secondary: 0.2, outside: 0.2}
-  # Passerelle vers un outil externe (`clips-export`, `clips-import`) : traduction de ses
-  # étiquettes vers le schéma de labels (à compléter au premier fichier réel).
-  clip_label_map: {}

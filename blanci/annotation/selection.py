@@ -13,8 +13,7 @@ méthode a trouvé quoi.
   faciles, amorcer un nouveau site ;
 - `coverage` : les fenêtres les plus éloignées de tout ce qui est déjà annoté (k-centres) ;
   YAPAT fait maison, version automatique : écouter ce qu'on n'a jamais entendu ;
-- `cluster` : une dizaine de fenêtres par groupe HDBSCAN ; `label_cluster` étiquette ensuite
-  le groupe entier s'il est homogène (négatifs en volume, positifs si un groupe est pur) ;
+- `cluster` : une dizaine de fenêtres par groupe HDBSCAN ;
 - `audit` : enregistrements entiers tirés au hasard (micro × heure) ; seule mesure du rappel
   indépendante de tout détecteur ;
 - `random` : fenêtres au hasard (site × micro, heures de pic) ; faux négatifs confiants ;
@@ -29,8 +28,9 @@ méthode a trouvé quoi.
 
 La carte des embeddings (projection 2-D, `embedding_map`) sert au poste d'annotation : on y
 choisit à la main une zone à écouter (YAPAT fait maison, sélection interactive). YAPAT lui-même
-(Docker, PostgreSQL, embeddings BirdNET, licence non commerciale) reste un outil externe :
-`export_clips` lui prépare les extraits, `import_clip_labels` relit ses réponses.
+(Docker, PostgreSQL, embeddings BirdNET, licence non commerciale) reste un outil externe ;
+`export_clips` prépare des extraits à écouter dans un autre logiciel. On n'annote que dans le
+poste, en y traçant des fenêtres temps-fréquence.
 """
 
 from __future__ import annotations
@@ -261,7 +261,7 @@ def cluster_candidates(
     con, cfg, encoder_id, n=10, pool=None, site=None, seed=None, **_
 ) -> pd.DataFrame:
     """Une dizaine de fenêtres (`n`) par groupe HDBSCAN d'un échantillon du stock. Les groupes
-    sont gardés (`paths.reports/clusters/<encodeur>.parquet`) pour `label_cluster`."""
+    sont gardés (`paths.reports/clusters/<encodeur>.parquet`) pour `cluster_status`."""
     from blanci.heads.cluster import NOISE, cluster_embeddings
 
     ccfg = cfg["cluster"]
@@ -584,7 +584,7 @@ def _queue_readme(candidates: pd.DataFrame, name: str, about: dict | None) -> st
     return "\n".join(lines)
 
 
-# --- Étiquetage en bloc par groupe (§5 bis, C2) ---------------------------------------------------
+# --- Groupes (§5 bis, C2) : ce qui a été entendu dans chacun ------------------------------------
 
 
 def cluster_path(cfg: dict, encoder_id: str) -> Path:
@@ -595,7 +595,7 @@ def cluster_status(
     con: sqlite3.Connection, cfg: dict, encoder_id: str, min_checked: int = 10
 ) -> pd.DataFrame:
     """Par groupe : taille, fenêtres écoutées, labels entendus, homogène (assez d'écoutes, un
-    seul label) — c'est ce qui autorise l'étiquetage en bloc."""
+    seul label)."""
     path = cluster_path(cfg, encoder_id)
     if not path.exists():
         raise ValueError(f"aucun groupe pour {encoder_id} (blanci select --method cluster)")
@@ -618,59 +618,6 @@ def cluster_status(
             }
         )
     return pd.DataFrame(rows)
-
-
-def label_cluster(
-    con: sqlite3.Connection,
-    cfg: dict,
-    encoder_id: str,
-    cluster: int,
-    label: str | None = None,
-    annotator: str | None = None,
-    min_checked: int = 10,
-    force: bool = False,
-) -> int:
-    """Étiquette en bloc toutes les fenêtres non écoutées d'un groupe homogène (§5 bis, C2).
-
-    Refusé si le groupe n'a pas `min_checked` fenêtres écoutées toutes du même label (sauf
-    `force`), ou si `label` contredit ce qu'on a entendu. Source « bulk » : ces labels se
-    distinguent toujours des labels écoutés un par un."""
-    from blanci.heads.cluster import NOISE
-    from blanci.service import append_labels_bulk
-
-    if cluster == NOISE:
-        raise ValueError("le bruit HDBSCAN (−1) n'est pas un groupe")
-    status = cluster_status(con, cfg, encoder_id, min_checked).set_index("cluster")
-    if cluster not in status.index:
-        raise ValueError(f"groupe inconnu : {cluster}")
-    row = status.loc[cluster]
-    heard = row["label"]
-    if not row["homogeneous"] and not force:
-        raise ValueError(
-            f"groupe {cluster} non homogène ou trop peu écouté ({row['n_listened']} écoutes, "
-            f"labels {row['labels']}) : écouter encore, ou --force"
-        )
-    label = label or heard
-    if label is None:
-        raise ValueError("label à donner : le groupe n'a pas de label unique")
-    if heard is not None and label != heard and not force:
-        raise ValueError(f"le groupe {cluster} a été entendu « {heard} », pas « {label} »")
-    assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
-    members = assignments.loc[assignments["cluster"] == cluster]
-    todo = members.loc[~annotation_status(con, members)["heard"], "window_id"].tolist()
-    return append_labels_bulk(
-        con,
-        todo,
-        label,
-        "bulk",
-        {
-            "propagated_from_cluster": int(cluster),
-            "encoder_id": encoder_id,
-            "checked": int(row["n_listened"]),
-            "forced": bool(force and not row["homogeneous"]),
-        },
-        annotator,
-    )
 
 
 # --- Carte des embeddings (YAPAT fait maison, sélection à la main) --------------------------------
@@ -765,66 +712,3 @@ def export_clips(
     manifest = directory / "manifest.csv"
     pd.DataFrame(rows).to_csv(manifest, index=False)
     return manifest
-
-
-def import_clip_labels(
-    con: sqlite3.Connection,
-    manifest: Path,
-    answers: Path,
-    label_map: dict[str, str] | None = None,
-    annotator: str | None = None,
-) -> int:
-    """Relit les réponses d'un outil externe sur des extraits exportés : une colonne nommant
-    l'extrait (fichier), une colonne de label (valeurs du schéma, ou traduites par
-    `label_map`), un commentaire éventuel. Chaque réponse devient un label (source « external »).
-
-    Le format d'export de YAPAT n'est pas documenté : colonnes reconnues comme à l'import des
-    annotations, à vérifier au premier fichier réel."""
-    from blanci.annotation.workbench import save_answer
-    from blanci.inputs.labels import LABELS, detect_columns, read_annotation_table
-
-    clips = pd.read_csv(manifest).set_index("clip")
-    table = read_annotation_table(Path(answers))
-    columns = detect_columns(
-        table,
-        {
-            "file": ["clip", "file", "fichier", "filename", "audio", "nom"],
-            "label": ["label", "etiquette", "classe", "class", "annotation"],
-            "comment": ["commentaire", "comment", "notes", "remarque"],
-        },
-    )
-    for needed in ("file", "label"):
-        if needed not in columns:
-            raise ValueError(f"colonne {needed!r} introuvable dans {Path(answers).name}")
-    label_map = label_map or {}
-    written, unknown = 0, set()
-    for record in table.to_dict("records"):
-        clip = Path(str(record[columns["file"]])).name
-        raw = str(record[columns["label"]]).strip()
-        label = label_map.get(raw, raw)
-        if clip not in clips.index:
-            continue
-        if label not in LABELS:
-            unknown.add(raw)
-            continue
-        c = clips.loc[clip]
-        comment = record.get(columns.get("comment", ""), None)
-        save_answer(
-            con,
-            {
-                "recording_id": c["recording_id"],
-                "offset_s": float(c["offset_s"]),
-                "dur_s": float(c["dur_s"]),
-                "reason": c.get("reason"),
-                "source": "external",
-            },
-            label,
-            annotator or "external",
-            comment=None if comment is None or pd.isna(comment) else str(comment),
-        )
-        written += 1
-    if unknown:
-        raise ValueError(
-            f"{written} labels écrits ; valeurs sans correspondance (label_map) : {sorted(unknown)}"
-        )
-    return written

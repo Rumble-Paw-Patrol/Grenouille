@@ -9,8 +9,9 @@ Candidats = une file CSV (recording_id, offset_s, dur_s, reason, source, score�
 - les files de l'outil de sélection (`selection.py`, `blanci select`) et du tirage par plan
   (`plan.py`, `blanci candidates --plan`).
 
-Chaque réponse est un label en ajout seul (`service.append_label`) ; la fenêtre est créée si
-elle n'existe pas. L'audio n'est que lu.
+Chaque réponse est un extrait écouté et les fenêtres qu'on y a tracées, bornées en temps et
+au besoin en fréquence (`save_span` → `service.append_span`), en ajout seul. L'audio n'est que
+lu.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ from blanci.inputs.dataset import local_minutes, recordings_table
 from blanci.inputs.labels import (
     comment_fields,
 )
-from blanci.service import INTERVAL_LABELS, append_label, append_span
+from blanci.service import INTERVAL_LABELS, append_span
 
 CANDIDATE_COLUMNS = [
     "recording_id",
@@ -337,7 +338,7 @@ def _queue_recordings(con: sqlite3.Connection, ids: pd.Series, chunk: int = 500)
 def load_candidates(path: Path, con: sqlite3.Connection) -> pd.DataFrame:
     """Relit une file CSV (celles-ci, ou `blanci select`) et la complète depuis la
     base : chemin, site, micro. Une file sans `offset_s` (unité : l'enregistrement) démarre
-    à 0 s ; sans `dur_s`, la fenêtre fait 3 s."""
+    à 0 s ; sans `dur_s`, le candidat fait 3 s."""
     queue = pd.read_csv(path)
     if "recording_id" not in queue.columns:
         raise ValueError(f"{Path(path).name} : colonne recording_id absente")
@@ -416,7 +417,7 @@ def visible_annotators(
     """Annotateurs dont le poste montre les réponses, tels qu'écrits dans la base : tous sauf
     `hidden` (sans tenir compte de la casse), aucun si `everyone`, et `keep` dans tous les cas.
     None : personne de masqué, tout compte, y compris les lignes sans annotateur (import).
-    Pour `annotator_filter` (`latest_labels`, `progress`, `extract_intervals`)."""
+    Pour `annotator_filter` (`progress`, `extract_intervals`)."""
     if not everyone and not hidden:
         return None
     masked = {h.casefold() for h in hidden}
@@ -427,33 +428,8 @@ def visible_annotators(
             return True
         return not everyone and (name is None or name.casefold() not in masked)
 
-    stored = con.execute(
-        "SELECT DISTINCT annotator FROM labels UNION SELECT DISTINCT annotator FROM spans"
-    )
+    stored = con.execute("SELECT DISTINCT annotator FROM spans")
     return [a for (a,) in stored if shown(a)] + list(keep)  # `keep` : même s'il n'a rien écrit
-
-
-def latest_labels(
-    con: sqlite3.Connection,
-    window_ids: list[str],
-    annotator: str | list[str | None] | None = None,
-) -> dict[str, str]:
-    """Dernier label de chacune de ces fenêtres déjà écoutées (les autres sont absentes).
-
-    Avec `annotator` (un nom ou une liste, `visible_annotators`), seules leurs réponses
-    comptent : on écoute la même file sans voir ce que les annotateurs masqués ont répondu (§5).
-    """
-    from blanci.inputs.dataset import annotator_filter
-
-    condition, params = annotator_filter(annotator)
-    rows = con.execute(
-        "SELECT window_id, label FROM labels WHERE label_id IN "
-        f"(SELECT MAX(label_id) FROM labels {'WHERE ' + condition if condition else ''} "
-        "GROUP BY window_id)",
-        params,
-    )
-    wanted = set(window_ids)
-    return {wid: label for wid, label in rows if wid in wanted}
 
 
 def progress(
@@ -461,13 +437,13 @@ def progress(
     queue: pd.DataFrame,
     annotator: str | list[str | None] | None = None,
 ) -> pd.Series:
-    """Pour chaque candidat : son label s'il a déjà été écouté, sinon None (`annotator` : voir
-    `latest_labels`). Un candidat entièrement dans un extrait annoté par intervalles prend le
-    label qui s'en déduit (A. blanci s'il touche un intervalle), avant son label de fenêtre."""
+    """Pour chaque candidat : le label qui se déduit des extraits écoutés qui le couvrent
+    (A. blanci s'il touche une fenêtre tracée, `interval_labels`), sinon None. Avec `annotator`
+    (un nom ou une liste, `visible_annotators`), seuls leurs envois comptent : on écoute la même
+    file sans voir ce que les annotateurs masqués ont répondu (§5)."""
     from blanci.inputs.dataset import interval_labels, load_spans
 
     ids = _window_ids(queue)
-    latest = latest_labels(con, ids, annotator)
     grid = pd.DataFrame(
         {
             "window_id": ids,
@@ -477,7 +453,7 @@ def progress(
         }
     ).drop_duplicates("window_id")
     derived = interval_labels(*load_spans(con, annotator), grid)
-    latest |= dict(zip(derived["window_id"], derived["label"], strict=True))
+    latest = dict(zip(derived["window_id"], derived["label"], strict=True))
     return pd.Series([latest.get(i) for i in ids], index=queue.index, dtype=object)
 
 
@@ -495,8 +471,7 @@ def commented(
     con: sqlite3.Connection, queue: pd.DataFrame, annotator: list[str | None] | None = None
 ) -> pd.Series:
     """Pour chaque candidat : vrai si un envoi de ces annotateurs (`annotator_filter`) qui le
-    recouvre porte un commentaire, sur l'extrait ou sur une fenêtre qui le touche ; aussi un
-    commentaire laissé sur la fenêtre elle-même (annotation par fenêtres)."""
+    recouvre porte un commentaire, sur l'extrait ou sur une fenêtre qui le touche."""
     from blanci.inputs.dataset import load_spans
 
     spans, intervals = load_spans(con, annotator)
@@ -508,37 +483,11 @@ def commented(
     noted = intervals[intervals["comment"].notna() & (intervals["comment"].astype(str) != "")]
     for rid, a, b in noted[["recording_id", "start_s", "end_s"]].itertuples(index=False):
         marks.setdefault(rid, []).append((float(a), float(b)))
-    ids = _window_ids(queue)
-    window_notes = {wid for wid, _ in latest_comments(con, ids, annotator).items()}
     out = []
-    for wid, rid, o, d in zip(
-        ids, queue["recording_id"], queue["offset_s"], queue["dur_s"], strict=True
-    ):
+    for rid, o, d in zip(queue["recording_id"], queue["offset_s"], queue["dur_s"], strict=True):
         o, e = float(o), float(o) + float(d)
-        out.append(wid in window_notes or any(a < e and b > o for a, b in marks.get(rid, ())))
+        out.append(any(a < e and b > o for a, b in marks.get(rid, ())))
     return pd.Series(out, index=queue.index, dtype=bool)
-
-
-def latest_comments(
-    con: sqlite3.Connection, window_ids: list[str], annotator: list[str | None] | None = None
-) -> dict[str, str]:
-    """Commentaire des labels de fenêtre (annotation par fenêtres) de ces fenêtres : {window_id :
-    texte}, le plus récent de chacune."""
-    from blanci.inputs.dataset import annotator_filter
-
-    condition, params = annotator_filter(annotator)
-    wanted, found = set(window_ids), {}
-    rows = con.execute(
-        "SELECT window_id, conditions FROM labels WHERE conditions LIKE '%\"comment\"%'"
-        + (f" AND {condition}" if condition else "")
-        + " ORDER BY label_id",
-        params,
-    )
-    for wid, conditions in rows:
-        text = (json.loads(conditions or "{}").get("comment") or "").strip()
-        if wid in wanted and text:
-            found[wid] = text
-    return found
 
 
 def queue_mask(
@@ -578,12 +527,7 @@ def queue_mask(
     # réécouté depuis sans rien entendre (c'est alors aussi un avis différent).
     names = everyone
     if names is None:
-        names = [
-            a
-            for (a,) in con.execute(
-                "SELECT DISTINCT annotator FROM spans UNION SELECT DISTINCT annotator FROM labels"
-            )
-        ]
+        names = [a for (a,) in con.execute("SELECT DISTINCT annotator FROM spans")]
     if content_who is not None:
         allowed = {(n or "").casefold() for n in content_who}
         names = [n for n in names if (n or "").casefold() in allowed]
@@ -620,25 +564,11 @@ def next_position(
     return pos
 
 
-def split_windows(start_s: float, stop_s: float, anchor_s: float, length_s: float) -> list[float]:
-    """Débuts des fenêtres de `length_s` qui découpent [start_s, stop_s], calées sur `anchor_s`
-    (le début du candidat, qui reste donc une des fenêtres) ; les bouts plus courts sont
-    laissés de côté."""
-    if length_s <= 0:
-        raise ValueError("longueur de fenêtre nulle")
-    k = int(np.ceil((start_s - anchor_s) / length_s - 1e-6))
-    offsets = []
-    while anchor_s + k * length_s + length_s <= stop_s + 1e-6:
-        offsets.append(round(anchor_s + k * length_s, 2))
-        k += 1
-    return offsets
-
-
 def ordered_classes(classes: list[str]) -> tuple[str, list[str]]:
-    """(label, autres classes) d'une réponse à plusieurs classes : le label rangé dans
-    `labels.label` est la première dans l'ordre de `ANSWERS` (A. blanci d'abord), les autres
-    vont dans `conditions.extra_labels`. Rien de coché : « rien » ; « rien » coché avec une
-    autre classe est ignoré."""
+    """(label, autres classes) d'une réponse à plusieurs classes : le label retenu (celui du
+    reste de l'extrait, `spans.other_label`) est la première dans l'ordre de `ANSWERS`
+    (A. blanci d'abord). Rien de coché : « rien » ; « rien » coché avec une autre classe est
+    ignoré."""
     order = [label for label, _ in ANSWERS]
     chosen = sorted(dict.fromkeys(classes), key=lambda c: order.index(c) if c in order else 99)
     if len(chosen) > 1:
@@ -762,64 +692,6 @@ def with_peak_frequencies(
 # --- Réponses -------------------------------------------------------------------------------------
 
 
-def ensure_window(con: sqlite3.Connection, recording_id: str, offset_s: float, dur_s: float) -> str:
-    """Identifiant de la fenêtre, créée si besoin (même règle que l'import)."""
-    wid = window_id_for(recording_id, offset_s, dur_s)
-    con.execute(
-        "INSERT OR IGNORE INTO windows (window_id, recording_id, offset_s, dur_s) "
-        "VALUES (?, ?, ?, ?)",
-        (wid, recording_id, round(float(offset_s), 2), float(dur_s)),
-    )
-    return wid
-
-
-def save_answer(
-    con: sqlite3.Connection,
-    candidate: dict[str, Any],
-    label: str,
-    annotator: str,
-    quality: str | None = None,
-    comment: str | None = None,
-    channel: int | None = None,
-    species: str | None = None,
-    extra_labels: list[str] | None = None,
-) -> int:
-    """Enregistre la réponse de l'annotateur (label en ajout seul) ; renvoie label_id.
-
-    `species` : espèce entendue (faux ami, congénère), rangée dans `labels.species`.
-    `extra_labels` : autres classes entendues dans la même fenêtre (`ordered_classes`),
-    rangées dans `conditions.extra_labels`."""
-    from blanci.inputs.labels import LABELS
-
-    unknown = [c for c in extra_labels or () if c not in LABELS]
-    if unknown:
-        raise ValueError(f"classe inconnue : {', '.join(unknown)}")
-    wid = ensure_window(con, candidate["recording_id"], candidate["offset_s"], candidate["dur_s"])
-    conditions: dict[str, Any] = {"candidate_reason": candidate.get("reason") or None}
-    if comment:
-        # Le commentaire est gardé tel quel, et lu comme à l'import : « pluie » écrit ici
-        # pose le drapeau pluie de l'enregistrement, une espèce citée est retrouvée.
-        conditions |= comment_fields(comment) | {"comment": comment}
-    if extra_labels:
-        conditions["extra_labels"] = list(extra_labels)
-    if channel is not None:
-        conditions["channel_listened"] = channel
-    score = candidate.get("score")
-    if score is not None and not pd.isna(score):
-        conditions["previous_model_score"] = float(score)
-    conditions = {k: v for k, v in conditions.items() if v is not None}
-    return append_label(
-        con,
-        wid,
-        label,
-        source=candidate.get("source") or "active",
-        quality=quality,
-        species=species or None,
-        conditions=conditions,
-        annotator=annotator,
-    )
-
-
 INTERVAL_ANSWERS = tuple((label, name) for label, name in ANSWERS if label in INTERVAL_LABELS)
 # Les deux micros d'un enregistreur, sous ces noms quand le fichier ne dit pas leur gain.
 CHANNELS = {0: "micro 1", 1: "micro 2"}
@@ -866,18 +738,18 @@ def save_span(
     species: str | None = None,
     multiclass: bool = False,
 ) -> int:
-    """Enregistre un extrait écouté et ses intervalles d'A. blanci ; renvoie span_id.
+    """Enregistre un extrait écouté et les fenêtres qu'on y a tracées ; renvoie span_id.
 
-    `classes` : classes entendues dans l'extrait ; celles des intervalles (A. blanci, faux ami,
-    étiquettes ajoutées) s'ajoutent d'elles-mêmes. A. blanci coché sans aucun intervalle
-    est refusé : toutes les fenêtres de l'extrait deviendraient négatives. Les fenêtres hors
-    intervalles prennent la première des autres classes (`ordered_classes`), « rien » sinon.
+    `classes` : classes entendues dans l'extrait ; celles des fenêtres (A. blanci, faux ami,
+    étiquettes ajoutées) s'ajoutent d'elles-mêmes. A. blanci coché sans aucune fenêtre tracée
+    est refusé : tout l'extrait deviendrait négatif. Le reste de l'extrait, hors des fenêtres,
+    prend la première des autres classes (`ordered_classes`), « rien » sinon.
     `multiclass` faux (par défaut) : seule A. blanci a été notée, les autres classes n'ont pas
     été cherchées (`conditions.multiclass` = false) ; « rien » veut alors dire « pas d'A. blanci ».
     """
     blanci = {"blanci", "blanci_chorus", "blanci_uncertain"}
     if blanci & set(classes) and not intervals:
-        raise ValueError("A. blanci coché sans intervalle : tracer où il chante")
+        raise ValueError("A. blanci coché sans fenêtre : tracer où il chante")
     heard = list(dict.fromkeys([*classes, *(i[2] for i in intervals)]))
     # Les faux amis ont leurs intervalles : ils ne donnent pas leur label au reste de l'extrait.
     other, _ = ordered_classes([c for c in classes if c not in INTERVAL_LABELS])
@@ -1010,8 +882,8 @@ def extract_comments(
     """Commentaires laissés sur l'extrait [start_s, end_s], du plus ancien au plus récent :
     {who, date, text, start_s, end_s}. Ceux des extraits écoutés qui le recouvrent d'au moins
     `SAME_EXTRACT_OVERLAP` du plus court (toutes versions : un réenvoi sans commentaire n'efface
-    pas l'ancien), ceux des fenêtres qui le touchent (annotation par fenêtres), et ceux des
-    fenêtres tracées dans les envois qui le touchent (`window` : vrai). Un même texte
+    pas l'ancien), et ceux des fenêtres tracées dans les envois qui le touchent (`window` :
+    vrai). Un même texte
     du même annotateur n'est gardé qu'une fois, à sa dernière date. `annotator` : comme
     `extract_intervals`."""
     from blanci.inputs.dataset import SAME_EXTRACT_OVERLAP, annotator_filter
@@ -1024,14 +896,6 @@ def extract_comments(
         " AND MIN(end_s, ?) - MAX(start_s, ?) >= ? * MAX(MIN(end_s - start_s, ?), 1e-9)" + extra,
         (recording_id, end_s, start_s, SAME_EXTRACT_OVERLAP, end_s - start_s, *params),
     ).fetchall()
-    condition, params = annotator_filter(annotator, "l.annotator")
-    windows = con.execute(
-        "SELECT l.annotator, l.created_at, l.conditions, w.offset_s, w.offset_s + w.dur_s "
-        "FROM labels l JOIN windows w USING (window_id) WHERE w.recording_id = ? "
-        "AND l.conditions LIKE '%\"comment\"%' AND w.offset_s < ? AND w.offset_s + w.dur_s > ?"
-        + (f" AND {condition}" if condition else ""),
-        (recording_id, end_s, start_s, *params),
-    ).fetchall()
     # Commentaires des fenêtres tracées (migration 8) : ceux des envois qui touchent l'extrait.
     condition, params = annotator_filter(annotator, "s.annotator")
     boxes = con.execute(
@@ -1040,7 +904,7 @@ def extract_comments(
         "AND i.start_s < ? AND i.end_s > ?" + (f" AND {condition}" if condition else ""),
         (recording_id, end_s, start_s, *params),
     ).fetchall()
-    rows = [(*r, False) for r in [*spans, *windows]] + [(*r, True) for r in boxes]
+    rows = [(*r, False) for r in spans] + [(*r, True) for r in boxes]
     kept: dict[tuple, dict[str, Any]] = {}
     for who, date, conditions, a, b, box in sorted(rows, key=lambda r: r[1] or ""):
         text = (conditions if box else json.loads(conditions or "{}").get("comment") or "").strip()

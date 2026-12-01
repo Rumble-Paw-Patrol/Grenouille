@@ -38,16 +38,13 @@ les étiquettes et les qualités dans le visualiseur ; tout se garde dans `annot
 - **Étiquettes et qualités** : celles du projet (`annotations/etiquettes.json`,
   `etiquettes.py`) ; « + » en propose une (celles déjà connues d'abord : retirées, ou vues dans
   les annotations ; ou un nom nouveau), « − » en retire de la liste sans l'oublier.
-- **Découpage** : l'extrait se découpe en fenêtres de longueur choisie, calées sur le
-  candidat ; on les annote une à une sans quitter l'enregistrement (suspendu).
-- **Qualité** : en intervalles, chaque intervalle a la sienne (barre au-dessus du
-  spectrogramme) ; en fenêtres, une qualité pour la fenêtre.
+- **Fenêtres** : on annote en traçant des fenêtres sur le spectrogramme, bornées en temps et,
+  au besoin, en fréquence ; chacune a son étiquette, sa qualité (barre au-dessus du
+  spectrogramme) et son commentaire. C'est la seule façon d'annoter.
 - **Validation** : commentaire facultatif (zone de texte sous le spectrogramme, dans l'encadré
   du visualiseur), puis « Valider » (le bouton à droite du spectrogramme, seul moyen d'envoyer :
   aucun raccourci clavier) : la réponse est ajoutée (jamais écrasée), copiée dans le dossier des
   annotations validées, et l'extrait suivant s'affiche.
-- **Groupes** : une file tirée par groupes montre, groupe par groupe, ce qui a été entendu ; un
-  groupe homogène s'étiquette en entier d'un clic (source « bulk »).
 - **Habillage** : celui du tableau de bord (`style.py`, bandeau dans `bandeau.py`), clair ou
   sombre selon le système ; les thèmes de Streamlit sont passés par `blanci annotate`, la
   feuille de style est injectée ici. Le mode d'emploi est en tête du panneau de gauche et
@@ -100,26 +97,21 @@ from blanci.annotation.viewer import HELP, asset, asset_src, viewer, viewer_args
 from blanci.annotation.workbench import (
     ANSWERS,
     CONTENT_FILTERS,
-    INTERVAL_ANSWERS,
     add_annotator,
     extract_comments,
     extract_history,
     extract_intervals,
-    latest_labels,
     load_candidates,
     local_time,
     local_times,
     mic_names,
     next_position,
-    ordered_classes,
     progress,
     queue_mask,
     queue_track,
     read_annotators,
     read_channels,
-    save_answer,
     save_span,
-    split_windows,
     visible_annotators,
     wav_bytes,
     with_peak_frequencies,
@@ -131,12 +123,11 @@ from blanci.core.config import (
     load_config,
     project_path,
 )
-from blanci.core.db import connect, window_id_for
+from blanci.core.db import connect
 from blanci.core.locate import locate, remember_root, remembered_roots, variants
 from blanci.service import export_annotations
 
 NAMES = dict(ANSWERS) | {"edge": "bord d'une fenêtre (écarté)"}
-SHOW_METHOD = False  # rubrique « Méthode » du bandeau latéral (annotation par fenêtres)
 EXISTING, MAP = "existing", "map"
 MODES = {
     EXISTING: "File d'écoute déjà prête",
@@ -144,9 +135,9 @@ MODES = {
     "similarity": "Récolte par similarité",
     "coverage": "Couverture (YAPAT maison, automatique)",
     MAP: "Carte des embeddings (YAPAT maison, à la main)",
-    "cluster": "Groupes, puis étiquetage en bloc",
+    "cluster": "Groupes (quelques extraits par groupe)",
     "audit": "Audit aléatoire (enregistrements entiers)",
-    "random": "Fenêtres au hasard",
+    "random": "Extraits au hasard",
     "negative_mining": "Negative mining",
     "phenology": "Échantillonnage phénologique",
     "suspects": "Détections isolées (« suspect »)",
@@ -339,7 +330,7 @@ def _map_page(cfg, con, encoder: str | None, config: Path | None) -> None:
         st.info("Choisir un encodeur dans le panneau de gauche.")
         return
     cols = st.columns(2)
-    n = cols[0].number_input("Fenêtres sur la carte", 200, 50000, 5000, 500)
+    n = cols[0].number_input("Points sur la carte", 200, 50000, 5000, 500)
     method = cols[1].selectbox("Projection", ["auto", "umap", "tsne", "pca"])
     try:
         points = _map_points(str(config) if config else None, encoder, int(n), method)
@@ -374,8 +365,8 @@ def _map_page(cfg, con, encoder: str | None, config: Path | None) -> None:
     else:
         chosen = points.iloc[:0]
     unheard = chosen[chosen["label"] == "non écouté"]
-    st.write(f"{len(chosen)} fenêtres dans la zone, dont {len(unheard)} jamais écoutées.")
-    if len(unheard) and st.button(f"Écouter la zone ({len(unheard)} fenêtres)", type="primary"):
+    st.write(f"{len(chosen)} points dans la zone, dont {len(unheard)} jamais écoutés.")
+    if len(unheard) and st.button(f"Écouter la zone ({len(unheard)} extraits)", type="primary"):
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         about = {
             "mode": MODES[MAP],
@@ -386,46 +377,7 @@ def _map_page(cfg, con, encoder: str | None, config: Path | None) -> None:
         _open_queue(write_queue(cfg, map_selection(con, unheard), f"carte_{stamp}", about))
 
 
-# --- Groupes : étiquetage en bloc ----------------------------------------------------------------
-
-
-def _cluster_panel(cfg, con, queue) -> None:
-    from blanci.annotation.selection import cluster_status, label_cluster
-
-    encoder = str(queue["encoder_id"].dropna().iloc[0])
-    min_checked = int(cfg.get("selection", {}).get("cluster_min_checked", 10))
-    with st.expander("Groupes : étiquetage en bloc", expanded=False):
-        status = cluster_status(con, cfg, encoder, min_checked)
-        st.dataframe(status, hide_index=True, use_container_width=True)
-        ready = status[status["homogeneous"]]
-        if ready.empty:
-            st.caption(
-                f"Un groupe s'étiquette en bloc après {min_checked} écoutes d'un même label."
-            )
-            return
-        group = st.selectbox(
-            "Groupe homogène",
-            ready["cluster"].tolist(),
-            format_func=lambda g: f"{g} : {ready.set_index('cluster').loc[g, 'label']}",
-        )
-        if st.button("Étiqueter tout le groupe"):
-            written = label_cluster(
-                con,
-                cfg,
-                encoder,
-                int(group),
-                annotator=st.session_state.get("annotator") or None,
-                min_checked=min_checked,
-            )
-            st.success(f"{written} fenêtres étiquetées en bloc.")
-
-
 # --- Écoute et réponse ---------------------------------------------------------------------------
-
-
-def _goto(key: str, value: int) -> None:
-    """Rappel de bouton ou de liste : la position change avant le prochain affichage."""
-    st.session_state[key] = value
 
 
 # Fenêtres ouvertes : gardées dans l'état de session tant qu'un de leurs boutons ou la croix ne
@@ -433,10 +385,6 @@ def _goto(key: str, value: int) -> None:
 # autre widget, les fermerait sans réponse).
 def _closer(state_key: str):
     return lambda: st.session_state.pop(state_key, None)
-
-
-def _follow(key: str, widget: str) -> None:
-    st.session_state[key] = st.session_state[widget]
 
 
 # « Moi » dans « Sauter les extraits déjà écoutés par » : l'annotateur choisi. « Tout le monde »
@@ -652,8 +600,8 @@ def _build_media(full: str, offset_s: float, dur_s: float) -> dict:
 @st.cache_data(max_entries=6, show_spinner="Lecture de l'enregistrement…")
 def _media(full: str, offset_s: float = 0.0, dur_s: float = math.inf) -> dict:
     """Enregistrement entier (ou l'extrait [offset_s, offset_s + dur_s]), des deux micros,
-    rangé à côté du visualiseur et gardé en cache : changer de fenêtre ou tracer un
-    intervalle ne relit pas le disque. Le spectrogramme, le volume et la bande d'écoute se
+    rangé à côté du visualiseur et gardé en cache : tracer ou modifier une fenêtre ne
+    relit pas le disque. Le spectrogramme, le volume et la bande d'écoute se
     font dans le navigateur. Reprend la lecture d'avance (`_prefetch`) si elle existe."""
     ahead = _prefetcher()[1].pop((full, offset_s, dur_s), None)
     if ahead is not None:
@@ -669,9 +617,7 @@ _fragment = getattr(st, "fragment", lambda f: f)
 
 
 @_fragment
-def _viewer_fragment(
-    args: dict, extract: str, ikey: str, ckey: str, interval_mode: bool, cmkey: str = ""
-):
+def _viewer_fragment(args: dict, extract: str, ikey: str, ckey: str, cmkey: str = ""):
     """Visualiseur et liste des intervalles : tracer, ajuster ou effacer un intervalle ne
     réaffiche que ce fragment, pas toute la page. `ikey` : intervalles de qui annote, avec
     ceux qu'il masque (une valeur renvoyée pour un autre réglage est ignorée) ; `cmkey` : où
@@ -710,25 +656,8 @@ def _apply(request: dict) -> None:
         remove_quality(str(request.get("quality")))
 
 
-def _classes(form_key: str, answers) -> list[str]:
-    columns = st.columns(5)
-    return [
-        label
-        for i, (label, name) in enumerate(answers)
-        if columns[i % 5].checkbox(name, key=f"{form_key}::{label}")
-    ]
-
-
 # Le bouton de validation reste grisé sans annotateur.
 _NO_ANNOTATOR = "Choisir l'annotateur dans le panneau de gauche."
-
-
-def _details(qualities: list[str], with_quality: bool = True) -> tuple[str | None, str | None]:
-    """Qualité (sauf `with_quality` faux : en intervalles, chacun a la sienne, au-dessus du
-    spectrogramme) et commentaire. L'espèce d'un faux ami est une étiquette (« + »)."""
-    quality = st.radio("Qualité", ["—", *qualities], horizontal=True) if with_quality else "—"
-    comment = st.text_input("Commentaire")
-    return None if quality == "—" else quality, comment.strip() or None
 
 
 def _comment_key(form_key: str) -> str:
@@ -762,40 +691,6 @@ def _save_extract(
         st.error(str(exc))
         return False
     st.session_state["validated"] = st.session_state.get("validated", 0) + 1
-    _send_copy(con, annotator.strip())
-    return True
-
-
-def _answer_form(con, target, form_key, annotator, channel, qualities) -> bool:
-    """Annotation par fenêtres (suspendue) : classes (plusieurs possibles), qualité, espèce,
-    commentaire ; vrai si un label a été enregistré."""
-    with st.form(key=form_key, clear_on_submit=True):
-        st.markdown("**Classes entendues** (plusieurs possibles ; aucune cochée : rien)")
-        ticked = _classes(form_key, INTERVAL_ANSWERS)
-        quality, comment = _details(qualities)
-        sent = st.form_submit_button(
-            "Valider ▶",
-            type="primary",
-            use_container_width=True,
-            disabled=not annotator.strip(),
-            help=None if annotator.strip() else _NO_ANNOTATOR,
-        )
-    if not sent:
-        return False
-    if not annotator.strip():
-        st.error(_NO_ANNOTATOR)
-        return False
-    label, extra = ordered_classes(ticked)
-    save_answer(
-        con,
-        target,
-        label,
-        annotator.strip(),
-        quality=quality,
-        comment=comment,
-        channel=channel,
-        extra_labels=extra,
-    )
     _send_copy(con, annotator.strip())
     return True
 
@@ -976,7 +871,7 @@ def _masking_panel(names: list[str]) -> tuple[list[str], bool, list[str], bool]:
 
 def _comments_panel(comments: list[dict], t0: float, t1: float) -> None:
     """Commentaires déjà laissés sur l'extrait, sous le spectrogramme : qui, quand, et la
-    partie de l'enregistrement quand ce n'est pas tout l'extrait (fenêtre, autre découpage)."""
+    partie de l'enregistrement quand ce n'est pas tout l'extrait (fenêtre tracée, autre extrait)."""
     if not comments:
         return
     lines = []
@@ -1017,14 +912,6 @@ def _missing_recording(cfg, path: str) -> None:
             remember_root(config_path(cfg, "db"), Path(folder))
             st.rerun()
         st.warning(f"Pas de {path} sous {folder}.")
-
-
-def _notes(saved: dict, heard) -> list[str]:
-    """Ce qui a déjà été dit de l'extrait hors des envois listés sous le spectrogramme : une
-    ancienne réponse par fenêtres. (Un envoi sans intervalle est dans la liste des envois.)"""
-    if not saved and heard:
-        return [f"Déjà écouté, sans intervalle (réponse par fenêtres) : {NAMES.get(heard, heard)}."]
-    return []
 
 
 def _project_fields(kind: str, active: str) -> None:
@@ -1445,20 +1332,6 @@ def main() -> None:
         )
         hidden, everyone, hidden_comments, no_comments = _masking_panel(names)
         _send_panel(annotator)
-        # Rubrique « Méthode » masquée (annotation par fenêtres suspendue) : mettre
-        # SHOW_METHOD à True pour la réafficher.
-        window_mode, split_s = False, 3.0
-        if SHOW_METHOD:
-            st.header("Méthode")
-            window_mode = st.checkbox(
-                "Annoter par fenêtres (suspendu)",
-                value=False,
-                help="Ancienne méthode : un label par fenêtre de longueur fixe, sur la même "
-                "page. Par défaut, on trace les intervalles où l'espèce chante (§5.6).",
-            )
-            split_s = st.number_input(
-                "Longueur des fenêtres (s)", 0.5, 60.0, 3.0, 0.5, disabled=not window_mode
-            )
 
     if mode == MAP:
         _map_page(cfg, con, encoder, config)
@@ -1475,8 +1348,6 @@ def main() -> None:
     if queue.empty:
         st.warning("File vide.")
         return
-    if "cluster" in queue.columns and "encoder_id" in queue.columns:
-        _cluster_panel(cfg, con, queue)
     # Annotateurs affichés (`shown`), et ceux dont les réponses font « déjà écouté » dans la
     # liste (`who`) : les mêmes, plus soi-même, même masqué.
     me = annotator.strip()
@@ -1534,9 +1405,8 @@ def main() -> None:
         anchor="en-ecoute",
     )
     score = candidate.get("score")
-    heard = done.iloc[pos]
     st.caption(
-        f"Extrait {pos + 1} / {n} · {Path(str(candidate['path'])).name} · fenêtre "
+        f"Extrait {pos + 1} / {n} · {Path(str(candidate['path'])).name} · candidat "
         f"{candidate['offset_s']:.1f}–{candidate['offset_s'] + candidate['dur_s']:.1f} s · "
         f"{candidate.get('reason') or ''}"
         + (f" · score précédent {score:.2f}" if score == score and score is not None else "")
@@ -1575,7 +1445,7 @@ def main() -> None:
             next_full = locate(str(upcoming["path"]), raw, extra, cfg["audio"].get("renamed"))
             if next_full is None:
                 break
-            planned_next = upcoming.get("source") == "plan" and not window_mode
+            planned_next = upcoming.get("source") == "plan"
             span = (float(upcoming["offset_s"]), float(upcoming["dur_s"]))
             # Même enregistrement : seul l'extrait (jeu de test en extraits de 30 s) est à lire.
             same = str(next_full) == previous
@@ -1588,24 +1458,12 @@ def main() -> None:
             )
         _prefetch(targets)
 
-    # Fenêtres de la page : celle du candidat, ou le découpage de l'extrait (mode fenêtres).
+    # Position du candidat dans l'enregistrement (repérée sous le spectrogramme).
     cand_offset, cand_dur = float(candidate["offset_s"]), float(candidate["dur_s"])
     # Piste imposée par la file (colonne `channel` : extrait à réécouter sur sa piste valable) ;
     # sinon le micro choisi d'habitude dans le visualiseur.
     track = queue_track(candidate)
     start_channel = spectro_default if track is None else track
-    windows = [(cand_offset, cand_dur)]
-    if window_mode and media is not None:
-        offsets = split_windows(media["t0"], media["t1"], cand_offset, float(split_s))
-        windows = [(o, float(split_s)) for o in offsets] or windows
-    wkey = f"win::{chosen}::{pos}::{len(windows)}"
-    if wkey not in st.session_state:
-        st.session_state[wkey] = min(
-            range(len(windows)), key=lambda i: abs(windows[i][0] - cand_offset)
-        )
-    w = min(int(st.session_state[wkey]), len(windows) - 1)
-    ids = [window_id_for(candidate["recording_id"], o, d) for o, d in windows]
-    window_labels = latest_labels(con, ids, shown) if window_mode else {}
 
     intervals: list = []
     own: list = []  # son dernier envoi sur l'extrait (repris dans « Vous »)
@@ -1614,11 +1472,11 @@ def main() -> None:
     channel = spectro_default
     form_key = f"span::{chosen}::{pos}"
     # Extrait écouté : l'enregistrement entier (n° 182), sauf pour une file tirée par plan,
-    # dont l'extrait est la fenêtre du candidat (30 s du lot 1, n° 196). L'extrait enregistré
+    # dont l'extrait est la position du candidat (30 s du lot 1, n° 196). L'extrait enregistré
     # est ce qu'on a écouté : tout ce qui y est sans intervalle devient négatif.
     t0, t1 = (media["t0"], media["t1"]) if media is not None else (0.0, 0.0)
     planned = candidate.get("source") == "plan"
-    if media is not None and planned and not window_mode and cand_dur < t1 - t0 - 0.05:
+    if media is not None and planned and cand_dur < t1 - t0 - 0.05:
         try:
             media = _media(str(full), cand_offset, cand_dur)  # le lecteur ne joue que l'extrait
         except Exception as exc:
@@ -1635,7 +1493,7 @@ def main() -> None:
     # suit le chemin normal, qui affiche la fenêtre.
     confirmed_early = st.session_state.get("confirmed_submit") == extract
     tried = False  # envoi déjà tenté ici (et refusé : l'erreur est affichée une fois)
-    if (submit_now or confirmed_early) and not window_mode and ikey in st.session_state:
+    if (submit_now or confirmed_early) and ikey in st.session_state:
         intervals = st.session_state[ikey]
         doubts = []
         if submit_now and me and confirm_on("valider"):
@@ -1656,7 +1514,6 @@ def main() -> None:
     if media is not None:
         # Ses intervalles (son dernier envoi, sauf s'il se masque) et ceux des autres affichés.
         saved = extract_intervals(con, candidate["recording_id"], t0, t1, shown)
-        notes = _notes(saved, heard)
         # Tous les envois, ceux des annotateurs masqués compris, marqués : la liste sous le
         # spectrogramme dit qu'ils existent (un masquage oublié ne fait pas croire l'extrait
         # jamais annoté), sans les dessiner.
@@ -1680,16 +1537,6 @@ def main() -> None:
             anon = f"iv::{extract}::::{masked}"
             draft = st.session_state.pop(anon, None) if me else None
             st.session_state[ikey] = [list(i) for i in (draft or own)]
-        shown_windows = [
-            {
-                "t0": o,
-                "t1": o + d,
-                "label": NAMES.get(window_labels.get(i), window_labels.get(i)),
-                "current": window_mode and j == w,
-                "candidate": abs(o - cand_offset) < 0.005 and abs(d - cand_dur) < 0.005,
-            }
-            for j, ((o, d), i) in enumerate(zip(windows, ids, strict=True))
-        ]
         ckey = f"ch::{extract}"
         st.session_state.setdefault(ckey, start_channel)
         _viewer_fragment(
@@ -1697,13 +1544,12 @@ def main() -> None:
                 t0,
                 t1,
                 media["audios"],
-                shown_windows,
+                (cand_offset, cand_offset + cand_dur),
                 band_hz,
                 key=extract,
                 labels=[(e["code"], e["name"]) for e in label_set["labels"]],
                 colors={c: v["color"] for c, v in known.items() if c not in LABEL_COLORS},
                 intervals=st.session_state[ikey],
-                interval_mode=not window_mode,
                 channel=spectro_default,
                 next_audios=next_audios,
                 others=others,
@@ -1711,22 +1557,18 @@ def main() -> None:
                 qualities=label_set["qualities"],
                 names=dict(NAMES),
                 suggestions=[(e["code"], e["name"], e["color"]) for e in suggestions(used)],
-                submit=None
-                if window_mode
-                else {
+                submit={
                     "label": "Valider\n▶",
                     "disabled": not me,
                     "help": "Valider l'annotation" if me else _NO_ANNOTATOR,
                 },
-                notes=notes,
                 history=history,
-                comment_reset=None if window_mode else st.session_state.get("validated", 0),
+                comment_reset=st.session_state.get("validated", 0),
                 track=track,
             ),
             extract,
             ikey,
             ckey,
-            not window_mode,
             _comment_key(form_key),
         )
         _comments_panel(comments, t0, t1)
@@ -1735,64 +1577,26 @@ def main() -> None:
         # Commentaire tapé dans la zone de texte du visualiseur.
         comment = (st.session_state.get(_comment_key(form_key)) or "").strip() or None
 
-    if not window_mode:
-        if media is not None:
-            confirmed = st.session_state.pop("confirmed_submit", None) == extract
-            reasons = (
-                _submit_doubts(intervals, full_history, me)
-                if submit_now and me and confirm_on("valider")
-                else []
+    if media is not None:
+        confirmed = st.session_state.pop("confirmed_submit", None) == extract
+        reasons = (
+            _submit_doubts(intervals, full_history, me)
+            if submit_now and me and confirm_on("valider")
+            else []
+        )
+        if reasons:
+            st.session_state["confirm_submit"] = (extract, reasons)
+        asked = st.session_state.get("confirm_submit")
+        if asked and asked[0] == extract:
+            _confirm_submit_dialog(*asked)
+        elif (
+            (submit_now or confirmed)
+            and not tried
+            and _save_extract(
+                con, candidate, t0, t1, intervals, annotator, channel, comment, full, band_hz
             )
-            if reasons:
-                st.session_state["confirm_submit"] = (extract, reasons)
-            asked = st.session_state.get("confirm_submit")
-            if asked and asked[0] == extract:
-                _confirm_submit_dialog(*asked)
-            elif (
-                (submit_now or confirmed)
-                and not tried
-                and _save_extract(
-                    con, candidate, t0, t1, intervals, annotator, channel, comment, full, band_hz
-                )
-            ):
-                _advance(con, queue, pos, nav_args, key, end)
-                st.rerun()
-    else:
-        offset, dur = windows[w]
-        if len(windows) > 1:
-            cols = st.columns([1, 6, 1])
-            cols[0].button("◀ Fenêtre", disabled=w == 0, on_click=_goto, args=(wkey, w - 1))
-            widget = f"{wkey}::select"
-            st.session_state[widget] = w
-            cols[1].selectbox(
-                "Fenêtre",
-                range(len(windows)),
-                format_func=lambda j: (
-                    f"Fenêtre {j + 1} / {len(windows)} : "
-                    f"{windows[j][0]:.1f}–{windows[j][0] + windows[j][1]:.1f} s"
-                    + (
-                        f" · ✓ {NAMES.get(window_labels[ids[j]], window_labels[ids[j]])}"
-                        if ids[j] in window_labels
-                        else ""
-                    )
-                ),
-                key=widget,
-                on_change=_follow,
-                args=(wkey, widget),
-                label_visibility="collapsed",
-            )
-            cols[2].button(
-                "Fenêtre ▶", disabled=w >= len(windows) - 1, on_click=_goto, args=(wkey, w + 1)
-            )
-        target = dict(candidate, offset_s=offset, dur_s=dur)
-        if (offset, dur) != (cand_offset, cand_dur):
-            target["score"] = None  # le score précédent est celui de la fenêtre du candidat
-        qualities = label_set["qualities"]
-        if _answer_form(con, target, f"form::{chosen}::{pos}::{w}", annotator, channel, qualities):
-            if w < len(windows) - 1:
-                st.session_state[wkey] = w + 1
-            else:
-                _advance(con, queue, pos, nav_args, key, end)
+        ):
+            _advance(con, queue, pos, nav_args, key, end)
             st.rerun()
 
     # ◀ ▶ grisés quand il n'y a plus rien à écouter dans ce sens ; le survol dit pourquoi.
@@ -1810,12 +1614,8 @@ def main() -> None:
         why_after = "Rien à écouter après celui-ci." if after == pos else None
     # Chacun une moitié de la largeur, en forme de flèche (`style.py`, `nav_prev`, `nav_next`).
     # Quitter l'extrait sans valider ce qu'on y a tracé ou écrit : une fenêtre le demande.
-    unsaved = (
-        media is not None
-        and not window_mode
-        and (_content(intervals) != _content(own) or bool(comment))
-    )
-    live_comment = _comment_key(form_key) if media is not None and not window_mode else ""
+    unsaved = media is not None and (_content(intervals) != _content(own) or bool(comment))
+    live_comment = _comment_key(form_key) if media is not None else ""
     nav_cols = st.columns(2, gap="small")
     nav_cols[0].button(
         "Extrait précédent",

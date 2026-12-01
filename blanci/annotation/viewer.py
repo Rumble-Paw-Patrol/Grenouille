@@ -811,10 +811,8 @@ const ivList = () => intervals.map(i => [round(i.t0), round(i.t1), i.label, i.qu
   i.channel, hzRound(i.f0), hzRound(i.f1), fmeOf(i), i.note || null]);
 function emit(extra) {
   const list = ivList();
-  if (D.interval_mode) {
-    if (extra && extra.action && extra.action.type === "submit") backupClear();
-    else backupSave(list);
-  }
+  if (extra && extra.action && extra.action.type === "submit") backupClear();
+  else backupSave(list);
   send("streamlit:setComponentValue", {dataType: "json", value: Object.assign({
     key: D.extract, ivkey: D.ivkey, channel: shownTrack(),
     comment: $("comment").value, reset: D.reset,
@@ -910,16 +908,13 @@ function render(args) {
   // Zone de commentaire vidée pour un autre extrait, ou après une validation.
   if (fresh || args.reset !== D.reset) $("comment").value = "";
   D = args;
-  $("commentbox").hidden = !(D.interval_mode && D.reset != null);
+  $("commentbox").hidden = D.reset == null;
   if (S.band === undefined) {
     S = {band: D.band, bandOnly: false, gain: 0, range: 60, channel: D.channel};
   }
   if (fresh) forcedTrack = D.track ?? null;
   if (![12, 24, 48, 96, "fft"].includes(S.slope)) S.slope = "fft";
   D.audios.forEach((a, i) => mic(i));
-  $("ivbar").style.display = D.interval_mode ? "" : "none";
-  $("qbar").style.display = D.interval_mode ? "" : "none";
-  $("edges").hidden = !D.interval_mode;
   // « − » des étiquettes, « + » et « − » des qualités : seulement là où la liste se garde
   // (le poste ; pas le paquet d'écoute).
   $("rmlbl").hidden = !D.manage; $("rmq").hidden = !D.manage;
@@ -973,7 +968,7 @@ function render(args) {
     intervals = (D.intervals || [])
       .map(ivOf);
     // Travail non envoyé retrouvé dans le navigateur (cadre actualisé, page rechargée).
-    const saved = D.interval_mode ? backupRead()[backupKey()] : null;
+    const saved = backupRead()[backupKey()];
     const same = saved && JSON.stringify(saved.iv) === JSON.stringify(D.intervals || []);
     if (saved && !same) {
       intervals = saved.iv.map(ivOf);
@@ -1371,26 +1366,11 @@ function draw() {
   }
   ctx.save();
   ctx.beginPath(); ctx.rect(M.l, M.t, W(), PH()); ctx.clip();
-  (D.windows || []).forEach(win => {
-    const x0 = xOf(win.t0), x1 = xOf(win.t1);
-    if (win.current) {
-      ctx.fillStyle = "rgba(245, 165, 58, 0.10)"; ctx.fillRect(x0, M.t, x1 - x0, PH());
-      ctx.strokeStyle = "#F5A53A"; ctx.lineWidth = 1.5;
-      ctx.strokeRect(x0, M.t + 0.5, x1 - x0, PH() - 1);
-    } else if (!D.interval_mode) {
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x0, M.t); ctx.lineTo(x0, M.t + PH());
-      ctx.moveTo(x1, M.t); ctx.lineTo(x1, M.t + PH()); ctx.stroke();
-    }
-    if (win.label) {
-      ctx.fillStyle = "rgba(95, 211, 148, 0.85)"; ctx.fillRect(x0, M.t, x1 - x0, 14);
-      ctx.fillStyle = "#06130D"; ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif';
-      ctx.fillText(win.label, x0 + 3, M.t + 11, Math.max(x1 - x0 - 6, 1));
-    }
-    if (win.candidate) {
-      ctx.fillStyle = "#FFE08A"; ctx.fillRect(x0, M.t + PH() - 3, x1 - x0, 3);
-    }
-  });
+  // Position du candidat de la file : trait jaune au pied du spectrogramme.
+  if (D.candidate) {
+    const x0 = xOf(D.candidate[0]), x1 = xOf(D.candidate[1]);
+    ctx.fillStyle = "#FFE08A"; ctx.fillRect(x0, M.t + PH() - 3, x1 - x0, 3);
+  }
   // Les envois déjà faits, sous ses intervalles : comme les siens (voile, barre haute épaisse,
   // bords latéraux), mais en tirets ; une bande nommée par envoi en bas ; un clic en met un en
   // relief. Les envois masqués ou rendus silencieux ne sont pas dessinés.
@@ -1435,7 +1415,7 @@ function draw() {
   });
   // Zones tampons au bord de chaque intervalle tracé : pointillé gris à l'intérieur (début :
   // 0,07 s après t0 ; fin : 0,2 s avant t1, au plus la moitié de l'intervalle), zone voilée.
-  if (D.interval_mode && S.edges !== false) {
+  if (S.edges !== false) {
     ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
     shown.forEach(iv => {
       const half = (iv.t1 - iv.t0) / 2, y0 = ivTop(iv), y1 = ivBot(iv);
@@ -1600,7 +1580,7 @@ function fmeLine(x0, x1, f, dashed) {
 // La bulle : celle de sa fenêtre sélectionnée (commentaire modifiable), ou de la fenêtre d'un
 // autre envoi mise en relief (lecture seule).
 function bubbleTarget() {
-  if (!D || !D.interval_mode) return null;
+  if (!D) return null;
   if (selected >= 0 && intervals[selected] && !ownHidden) {
     return {own: true, iv: intervals[selected], sig: `own:${selected}`};
   }
@@ -1727,7 +1707,7 @@ const filterSig = f => f ? `${f.lo}-${f.hi}-${f.order}` : "";
 function list() {
   const box = $("list");
   box.innerHTML = "";
-  box.className = "ivrow" + (ownHidden ? " silent" : ""); box.hidden = !D.interval_mode;
+  box.className = "ivrow" + (ownHidden ? " silent" : "");
   const me = document.createElement("button");
   me.className = "head";
   me.innerHTML = '<span class="who me">Vous :</span>';
@@ -1921,12 +1901,12 @@ canvas.addEventListener("mousedown", e => {
   const t = Math.min(Math.max(tOf(x), D.t0), D.t1);  // un clic hors de l'extrait est borné
   const f = clampF(fOf(y));
   const right = e.button === 2;
-  const [i, edge] = D.interval_mode && !right ? hit(x, y) : [-1, null];
+  const [i, edge] = !right ? hit(x, y) : [-1, null];
   let mode = "pan";
   // Bord en fréquence d'une fenêtre, puis frontière de la bande d'écoute, puis bord en temps.
   if (!right && edge && edge[0] === "f") mode = "edge";
   else if (!right && line >= 0) mode = "band";
-  else if (!right && D.interval_mode) mode = edge ? "edge" : "draw";
+  else if (!right) mode = edge ? "edge" : "draw";
   if (mode === "draw" && ownHidden) { ownHidden = false; list(); }
   drag = {mode, right, x: e.clientX, y: e.clientY, view: {...view}, moved: false, t, t2: t, i,
           edge, line, f, f2: f, tf: (boxKind() === "tf") !== e.altKey};
@@ -1938,7 +1918,7 @@ canvas.addEventListener("mousemove", e => {
   hoverT = tOf(localX(e));
   if (gapOn() && view && !drag) draw();
   if (drag) return;
-  const x = localX(e), y = localY(e), edge = D.interval_mode ? hit(x, y)[1] : null;
+  const x = localX(e), y = localY(e), edge = hit(x, y)[1];
   canvas.style.cursor = edge && edge[0] === "f" ? "ns-resize"
     : bandLine(y) >= 0 ? "ns-resize" : edge ? "ew-resize" : "crosshair";
 });
@@ -1983,11 +1963,9 @@ window.addEventListener("mouseup", e => {
   if (!d.moved) {
     if (d.right) return;  // clic droit sans glisser : rien
     // Sélection par un clic seulement : un clic sur une étiquette change alors cet intervalle.
-    if (D.interval_mode) {
-      selected = d.i;
-      otherSel = d.i >= 0 ? null : otherAt(d.t, d.f);
-      list();
-    }
+    selected = d.i;
+    otherSel = d.i >= 0 ? null : otherAt(d.t, d.f);
+    list();
     const p = players[active];  // la lecture reprendra de cet instant
     if (p && d.t >= D.t0 && d.t <= D.t1) p.currentTime = Math.max(0, d.t - D.audios[active].start);
     draw();
@@ -2049,7 +2027,7 @@ document.addEventListener("keydown", e => {
   if (e.code === "Space") {
     e.preventDefault();
     const p = players[active]; if (p) (p.paused ? p.play() : p.pause());
-  } else if (D && D.interval_mode && /^[1-9]$/.test(e.key) && D.labels[+e.key - 1]) {
+  } else if (D && /^[1-9]$/.test(e.key) && D.labels[+e.key - 1]) {
     setNext(D.labels[+e.key - 1][0]);
   } else if ((e.key === "Delete" || e.key === "Backspace") && selected >= 0) {
     remove(selected);
@@ -2204,12 +2182,11 @@ def viewer_args(
     t0: float,
     t1: float,
     audios: list[tuple[str, str, float]],
-    windows: list[dict],
+    candidate: tuple[float, float] | None,
     band_hz: tuple[float, float],
     key: str,
     labels: list[tuple[str, str]],
     intervals: list | None = None,
-    interval_mode: bool = False,
     channel: int = 0,
     others: dict[str, list] | None = None,
     intervals_key: str = "",
@@ -2227,7 +2204,8 @@ def viewer_args(
     track: int | None = None,
 ) -> dict:
     """Arguments du composant. `audios` : (nom, chemin rendu par `asset`, début en s dans
-    l'enregistrement), couvrant [t0, t1] ; `windows` : {t0, t1, label, current, candidate} ;
+    l'enregistrement), couvrant [t0, t1] ; `candidate` : (début, fin) du candidat de la file,
+    repéré au pied du spectrogramme (None : pas de repère) ;
     `key` : identifie l'extrait (un autre extrait remet la vue et les intervalles à zéro) ;
     `labels` : (code, nom) des intervalles, `colors` : {code : #RRGGBB} de celles qui n'ont pas
     de couleur dans `style.LABEL_COLORS` ; `intervals` : [début, fin, label, qualité] affichés à
@@ -2259,7 +2237,7 @@ def viewer_args(
         "audios": [
             {"name": name, "src": src, "start": float(start)} for name, src, start in audios
         ],
-        "windows": windows,
+        "candidate": None if candidate is None else [float(c) for c in candidate],
         "band": [float(f) for f in band_hz],
         "extract": key,
         "labels": [list(label) for label in labels],
@@ -2290,7 +2268,6 @@ def viewer_args(
             }
             for i, h in enumerate(history)
         ],
-        "interval_mode": bool(interval_mode),
         "channel": int(channel),
         "track": None if track is None else int(track),
         "height": int(height),

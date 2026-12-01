@@ -22,9 +22,8 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 - **`blanci flag`** : `cli.flag` → `apply_clock_corrections` → `clock_corrected`, `start_utc`, `parse_flags` ; `apply_metadata_flags` (→ `survey_windows`, `position_in_survey`) ; `_echo_survey_rule` (→ `declared_surveys`, `undeclared_surveys`) ; `apply_audio_flags` ; `apply_annotation_flags`. Aucune lecture d'audio.
 - **`blanci embed`** : `cli.embed` → `embed.select_recordings` → `is_excluded`, `positive_recordings` ; avec `--subset benchmark` : `benchmark_subset` → `pairing_options`, `benchmark_recordings` → `recordings_table`, `current_labels`, `load_spans`, `_positive_intervals`, `is_excluded`, `_pairing_pools`. Pendant l'encodage, `embed.embed_recordings` → `parse_flags`, `qc_indices`, `qc_flags`, `is_excluded`, `merge_audio_flags`, et à la fin `apply_audio_flags`.
 - **`blanci train`** (et tout ce qui entraîne ou évalue une tête) : `service.train_and_register` → `frozen_recordings` → `frozen_versions` → `frozen_directory` ; `pairing_options` ; `embedded_training_set` → `training_set` → `current_labels` ; `load_spans` → `annotator_filter` ; `interval_labels` → `current_intervals`, `_within_union` ; `transfer_labels` ; `_merge_labelled` ; `positive_annotations` ; `_positive_intervals` ; `suspect_false_negatives` ; `recordings_table` ; `paired_negatives` → `local_minutes`, `local_days`, `_pairing_pools`. Puis `folds_for` → `benchmark_folds`.
-- **Poste d'annotation** : `workbench.save_span` et `workbench.save_answer` → `comment_fields` → `normalize`, `find_species` ; puis `service.append_span` et `service.append_label` → `apply_annotation_flags`.
+- **Poste d'annotation** : `workbench.save_span` → `comment_fields` → `normalize`, `find_species` ; puis `service.append_span` → `apply_annotation_flags`.
 - **`blanci export-labels`** : `cli.export_labels` → `service.export_annotations` → `annotated_spans` (→ `recordings_info`, `load_spans`, `current_intervals`) ; `add_versions` → `_last_version` ; `reannotations`.
-- **`blanci clips-import`** : `cli.clips_import` → `selection.import_clip_labels` → `read_annotation_table` ; `detect_columns` → `column_key`, `_contains_words`.
 - **`blanci freeze`** : `cli.freeze` → `freeze` → `frozen_directory`, `recordings_table`, `current_labels`, `load_spans`, `current_intervals`, `frozen_recordings`.
 - **`blanci status`** : `cli.status` → `parse_flags`.
 - **Script `scripts/son_etouffe/confirmer_drapeaux.py`** : `main` → `positive_recordings`, `parse_flags`, `flag_raised`, `confirm_flags`, `keep_flags`.
@@ -185,7 +184,7 @@ Les clés que ce code écrit dans `qc_flags` :
 
 #### `apply_annotation_flags(con, recording_ids=None)` — [qc.py:733](qc.py#L733)
 
-- Quand : après chaque annotation ([`service.append_label`](../service.py#L616), [`append_span`](../service.py#L673), [`append_labels_bulk`](../service.py#L748), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `blanci flag`.
+- Quand : après chaque annotation ([`service.append_span`](../service.py#L664), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `blanci flag`.
 - Écrit : la clé `annotated` des enregistrements donnés (ou de tous). Renvoie : le nombre d'enregistrements annotés et, par drapeau, le nombre de signalés.
 - Fait : réécrit `annotated` d'après les derniers labels et les extraits encore valables ; un enregistrement qui n'est plus annoté perd la clé. Un label corrigé ou un extrait réécouté retire donc le drapeau qu'il avait posé.
 - `annotation_flags(con, recording_ids=None)` ([qc.py:709](qc.py#L709)) : le calcul : le label `artefact_muffled` (ou l'ancien `artefact_in_bag`) pose `muffled`, le label `rain` ou une mention de pluie dans le commentaire pose `rain`. Un enregistrement annoté sans rien de tel a une liste vide.
@@ -199,29 +198,22 @@ Les clés que ce code écrit dans `qc_flags` :
 
 ## `labels.py` : les labels et les commentaires
 
-Des listes de référence et des fonctions de lecture de texte. Ne lit pas la base ; `read_annotation_table` lit un fichier CSV ou Excel. N'écrit rien. Utilisé par `service.py` (contrôle de ce qu'on enregistre), le poste d'annotation, `qc.py`, `dataset.py`.
+Des listes de référence et des fonctions de lecture de texte. Ne lit pas la base, n'écrit rien. Utilisé par `service.py` (contrôle de ce qu'on enregistre), le poste d'annotation, `qc.py`, `dataset.py`.
 
 #### `POSITIVE_LABELS`, `LABELS`, `QUALITIES`, `SOURCES` — [labels.py:14](labels.py#L14)
 
 - `POSITIVE_LABELS` : `blanci`, `blanci_solo`, `blanci_chorus`. C'est la définition de « positif » pour tout le projet (19 fonctions hors tests y font référence).
-- `LABELS` : les 15 labels acceptés. `service.append_label`, `append_span`, `append_labels_bulk` et `workbench.save_answer` s'en servent pour vérifier ce qu'ils reçoivent. `artefact_in_bag` est l'ancien nom de `artefact_muffled`, encore lu.
+- `LABELS` : les 15 labels acceptés. `service.append_span` s'en sert pour vérifier ce qu'il reçoit ; les labels de fenêtre d'avant le poste (table `labels`) sont lus avec les mêmes. `artefact_in_bag` est l'ancien nom de `artefact_muffled`, encore lu.
 - `QUALITIES` : `A`, `B`, `C`. `SOURCES` : les 14 origines possibles d'un label, c'est-à-dire la méthode qui a proposé la fenêtre (DECISIONS n° 99). Le commentaire explique les moins évidentes : `bulk`, `gap`, `flag`, `external`, `plan`.
 
 #### `comment_fields(comment)` — [labels.py:146](labels.py#L146)
 
-- Quand : à chaque réponse du poste qui porte un commentaire ([`workbench.save_answer`](../annotation/workbench.py#L584), [`workbench.save_span`](../annotation/workbench.py#L636)), et à l'import d'annotations (`service._import_set`).
+- Quand : à chaque réponse du poste qui porte un commentaire ([`workbench.save_span`](../annotation/workbench.py#L727)), et à l'import d'annotations (`service._import_set`).
 - Reçoit : le commentaire libre. Renvoie : `{"tags": […], "co_occurring": […]}`, ou `{}` pour un commentaire vide.
 - Fait : normalise le texte, cherche les mots de `CONDITION_TAGS` (second plan, lointain, pluie, bruit, point d'interrogation) et les espèces citées. Ne décide jamais du label (docstring).
 - `normalize(text)` ([labels.py:58](labels.py#L58)) : minuscules, sans accents ni espaces multiples.
 - `find_species(norm)` ([labels.py:129](labels.py#L129)) : les espèces de `SPECIES_RULES` citées, dans l'ordre du texte ; un « Hyalinobatrachium sp. » est retiré si une espèce de ce genre est citée.
 - `SpeciesRule`, `SPECIES_RULES` ([labels.py:75](labels.py#L75)) : 21 règles (12 oiseaux, 9 amphibiens), chacune un motif, une famille et un nom. Le commentaire les présente comme les faux amis relevés à l'annotation ; les commentaires y portent trois mentions « [À VÉRIFIER] » (les noms d'oiseaux, « piau », « A. hahneli »).
-
-#### `read_annotation_table(path)` et `detect_columns(df, candidates)` — [labels.py:165](labels.py#L165)
-
-- Quand : dans `blanci clips-import` seulement ([`selection.import_clip_labels`](../annotation/selection.py#L770)), pour relire les réponses d'un outil externe sur des extraits exportés.
-- `read_annotation_table` lit un fichier Excel, ou un CSV dont le séparateur est deviné, en UTF-8 puis en cp1252.
-- `detect_columns` ([labels.py:188](labels.py#L188)) retrouve quelle colonne du tableau correspond à chaque champ attendu : d'abord les noms exactement égaux, ensuite les libellés composés (« Nom de l'enregistrement » pour `fichier`). Une colonne ne sert qu'à un champ.
-- `column_key(name)` ([labels.py:176](labels.py#L176)) : « Début (s) » → `debut`. `_contains_words(column, candidate)` ([labels.py:182](labels.py#L182)) : comparaison par mots entiers.
 
 ## `dataset.py` : des annotations aux fenêtres étiquetées
 

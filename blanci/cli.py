@@ -64,7 +64,6 @@ from blanci.inputs.qc import (
 from blanci.results.activity import write_activity_report
 from blanci.service import (
     activity_curves,
-    append_label,
     compute_tokens,
     evaluate_frozen,
     evaluate_holdout,
@@ -314,7 +313,7 @@ def export_labels(
     ] = None,
 ) -> None:
     """Ses propres annotations en CSV, à pousser sur GitHub après chaque session. Rien
-    d'importé (vérifications et scores de Biophonia) ni d'un autre annotateur. Les trois
+    d'importé (vérifications et scores de Biophonia) ni d'un autre annotateur. Les
     fichiers sont décrits dans `service.export_annotations` ; le poste d'annotation écrit les
     mêmes, au nom de qui annote, après chaque envoi (`annotations/a_envoyer/`)."""
     cfg = _cfg(ctx)
@@ -323,8 +322,7 @@ def export_labels(
     counts = export_annotations(connect(config_path(cfg, "db")), names, out)
     typer.echo(
         f"{counts['extraits_annotes.csv']} extraits écoutés, "
-        f"{counts['intervalles_annotes.csv']} intervalles, "
-        f"{counts['fenetres_annotees.csv']} fenêtres annotées, "
+        f"{counts['intervalles_annotes.csv']} fenêtres, "
         f"{counts['reannotations.csv']} extraits réécoutés : {out}"
     )
 
@@ -364,8 +362,8 @@ def import_labels(
         code = add_custom(name, DEFAULT_COLOR)
         typer.echo(f"Nouvelle étiquette ajoutée à la liste : {name} ({code})")
     typer.echo(
-        f"{report['spans']} extraits ({report['intervals']} intervalles) et "
-        f"{report['labels']} fenêtres importés ; {report['already']} déjà dans la base"
+        f"{report['spans']} extraits ({report['intervals']} fenêtres) importés ; "
+        f"{report['already']} déjà dans la base"
     )
     if report["unknown"]:
         typer.echo(
@@ -1553,35 +1551,6 @@ def cluster_status_command(
         )
 
 
-@app.command("cluster-label")
-def cluster_label_command(
-    ctx: typer.Context,
-    encoder: Annotated[str, typer.Option(help="Stock d'encodeur des groupes.")],
-    cluster: Annotated[int, typer.Option(help="Numéro du groupe.")],
-    label: Annotated[str | None, typer.Option(help="Label (défaut : celui entendu).")] = None,
-    annotator: Annotated[str | None, typer.Option(help="Qui a validé le groupe.")] = None,
-    force: Annotated[
-        bool, typer.Option(help="Étiqueter même si le groupe n'est pas homogène.")
-    ] = False,
-) -> None:
-    """Étiquetage en bloc d'un groupe homogène (§5 bis, C2) : toutes ses fenêtres non écoutées
-    reçoivent le label entendu (source « bulk »)."""
-    from blanci.annotation.selection import label_cluster
-
-    cfg = _cfg(ctx)
-    written = label_cluster(
-        connect(config_path(cfg, "db")),
-        cfg,
-        encoder,
-        cluster,
-        label,
-        annotator,
-        cfg["selection"]["cluster_min_checked"],
-        force,
-    )
-    typer.echo(f"{written} fenêtres étiquetées en bloc (source bulk)")
-
-
 @app.command("clips-export")
 def clips_export(
     ctx: typer.Context,
@@ -1606,27 +1575,6 @@ def clips_export(
         0 if cfg["audio"]["channel"] == "mean" else int(cfg["audio"]["channel"]),
     )
     typer.echo(f"extraits et manifeste : {manifest}")
-
-
-@app.command("clips-import")
-def clips_import(
-    ctx: typer.Context,
-    manifest: Annotated[Path, typer.Argument(help="manifest.csv de l'export.")],
-    answers: Annotated[Path, typer.Argument(help="Réponses de l'outil externe (CSV, Excel).")],
-    annotator: Annotated[str | None, typer.Option(help="Qui a annoté.")] = None,
-) -> None:
-    """Relit les réponses d'un outil externe sur des extraits exportés (source « external »)."""
-    from blanci.annotation.selection import import_clip_labels
-
-    cfg = _cfg(ctx)
-    written = import_clip_labels(
-        connect(config_path(cfg, "db")),
-        manifest,
-        answers,
-        cfg["selection"].get("clip_label_map") or {},
-        annotator,
-    )
-    typer.echo(f"{written} labels ajoutés")
 
 
 @app.command("qc-calibrate")
@@ -2168,23 +2116,6 @@ def annotate(ctx: typer.Context) -> None:
     # fenêtre du poste chez un encadrant (paquet d'écoute) tant qu'on n'appuyait pas sur Entrée.
     quiet = {"STREAMLIT_SERVER_SHOW_EMAIL_PROMPT": "false"}
     raise typer.Exit(subprocess.call(command, env={**theme_env(), **quiet, **os.environ}))
-
-
-@app.command("label")
-def label_window(
-    ctx: typer.Context,
-    window_id: Annotated[str, typer.Argument(help="Identifiant de fenêtre.")],
-    label: Annotated[str, typer.Option(help="blanci_solo, bird, rain…")],
-    source: Annotated[str, typer.Option(help="similarity | active | random | audit | plan…")],
-    quality: Annotated[str | None, typer.Option(help="A, B ou C.")] = None,
-    species: Annotated[str | None, typer.Option(help="Espèce du faux ami.")] = None,
-    annotator: Annotated[str | None, typer.Option(help="Qui a annoté.")] = None,
-) -> None:
-    """Ajoute un label à une fenêtre (les labels ne se modifient jamais, ils s'ajoutent)."""
-    cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
-    label_id = append_label(con, window_id, label, source, quality, species, None, annotator)
-    typer.echo(f"label {label_id} ajouté : {window_id} → {label}")
 
 
 @app.command()

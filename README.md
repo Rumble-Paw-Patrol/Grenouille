@@ -57,7 +57,7 @@ Réentraînement <─ Poste d'annotation <─ File de vérification
 | Score et agrégation | passe de la fenêtre à l'enregistrement puis au point d'écoute, avec un seuil par site ; courbes d'activité | `results/` | `score`, `activity` |
 | Évaluation | AP et rappel par enregistrement, sur des points d'écoute tenus à l'écart et sur le jeu de test gelé | `evaluation/` | `evaluate`, `freeze`, `benchmark` |
 | File de vérification | choisit quoi faire écouter : plan de tirage pour le premier lot, puis apprentissage actif (incertains, meilleurs scores, hasard…) | `annotation/selection.py` | `select`, `candidates` |
-| Poste d'annotation | écoute dans le navigateur, spectrogramme zoomable, chant délimité à la souris | `annotation/app.py` | `annotate`, `label`, `clips-export`, `clips-import` |
+| Poste d'annotation | écoute dans le navigateur, spectrogramme zoomable, chant délimité à la souris | `annotation/app.py` | `annotate`, `clips-export` |
 | Réentraînement | apprend une nouvelle tête sur tous les labels, l'adopte seulement si elle n'est pas moins bonne sur le jeu gelé | `service.py` | `retrain` |
 
 Hors de la chaîne : `core/` (réglages, base de données, lecture de l'audio) et `exploration/` (fonctions et graphiques d'exploration).

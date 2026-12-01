@@ -1,15 +1,11 @@
-"""Schéma de labels (§5), analyse des commentaires libres, lecture des tableaux d'un outil
-externe (réponses sur des extraits exportés, `selection.import_clip_labels`)."""
+"""Schéma de labels (§5) et analyse des commentaires libres."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
-
-import pandas as pd
 
 POSITIVE_LABELS = ("blanci", "blanci_solo", "blanci_chorus")
 LABELS = POSITIVE_LABELS + (
@@ -29,13 +25,13 @@ LABELS = POSITIVE_LABELS + (
 QUALITIES = ("A", "B", "C")
 # Origine d'un label = méthode de sélection qui a proposé la fenêtre (DECISIONS n° 99) : les
 # tours d'annotation se comparent par source (lesquels trouvent des positifs, lesquels des
-# négatifs durs). « bulk » : label propagé sans écoute à tout un groupe homogène (étiquetage en
-# bloc, `selection.label_cluster`) ; les fenêtres écoutées de ce groupe restent « cluster ».
+# négatifs durs). « bulk » : label propagé sans écoute à tout un groupe homogène (ancien
+# étiquetage en bloc, retiré : on n'annote plus que dans le poste), encore lu dans la base.
 # « gap » : faux négatif suspect, fenêtre négative encadrée de positives (n° 102).
 # « flag » : enregistrement écarté par un drapeau (horloge douteuse…), écouté pour juger
 # ce qu'il vaut (n° 154) ; jamais mêlé à l'audit aléatoire, qui mesure le rappel.
 # « external » : réponse d'un outil externe (Raven, Audacity, YAPAT…) sur des extraits exportés
-# (`selection.import_clip_labels`).
+# (import retiré, encore lu dans la base).
 # « plan » : lot 1 et jeu de test tirés par plan, sans détecteur (`annotation.plan`, n° 196).
 SOURCES = (
     "similarity",
@@ -166,59 +162,3 @@ def comment_fields(comment: str | None) -> dict[str, Any]:
     if species:
         fields["co_occurring"] = species
     return fields
-
-
-# --- Tableaux d'un outil externe -----------------------------------------------------------
-
-
-def read_annotation_table(path: Path) -> pd.DataFrame:
-    if path.suffix.lower() in (".xlsx", ".xls"):
-        return pd.read_excel(path)
-    for encoding in ("utf-8-sig", "cp1252"):
-        try:
-            return pd.read_csv(path, sep=None, engine="python", encoding=encoding)
-        except UnicodeDecodeError:
-            continue
-    raise ValueError(f"encodage non reconnu : {path}")
-
-
-def column_key(name: str) -> str:
-    """« Début (s) » → « debut » : sans casse, accents, unités entre parenthèses ni ponctuation."""
-    text = re.sub(r"\(.*?\)", "", normalize(name))
-    return re.sub(r"[^a-z0-9]+", "_", text).strip("_")
-
-
-def _contains_words(column: str, candidate: str) -> bool:
-    """« nom_de_l_enregistrement » contient « nom » et « enregistrement », mais pas « time »."""
-    words, wanted = column.split("_"), candidate.split("_")
-    return any(words[i : i + len(wanted)] == wanted for i in range(len(words) - len(wanted) + 1))
-
-
-def detect_columns(df: pd.DataFrame, candidates: dict[str, list[str]]) -> dict[str, str]:
-    """Champ → nom de colonne réel.
-
-    Deux passes : d'abord les égalités exactes, ensuite les libellés composés
-    (« Nom de l'enregistrement » pour `fichier`). Une colonne ne sert qu'à un seul champ,
-    le premier de `candidates`.
-    """
-    by_key = {column_key(c): c for c in df.columns}
-    found: dict[str, str] = {}
-    taken: set[str] = set()
-
-    for match_exactly in (True, False):
-        for field_name, names in candidates.items():
-            if field_name in found:
-                continue
-            for name in names:
-                wanted = column_key(name)
-                for key, column in by_key.items():
-                    if key in taken:
-                        continue
-                    hit = key == wanted if match_exactly else _contains_words(key, wanted)
-                    if hit:
-                        found[field_name] = column
-                        taken.add(key)
-                        break
-                if field_name in found:
-                    break
-    return found

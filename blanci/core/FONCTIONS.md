@@ -26,9 +26,8 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 - **`blanci train`** : `cli.train` → `service.train_and_register` → `encoder_params` → `model_params` ; `next_version` ; `utc_now` ; `register_model` (deux fois : la tête, puis son seuil).
 - **`blanci score`** : `cli.score` → `service.score_and_decide` → `load_head` → `model_params` ; avec `--fusion` : `model_params`, `encoder_params` ; `utc_now`.
 - **`blanci retrain`** : `cli.retrain` → `service.retrain` → `train_and_register` (voir `train`) ; `adopt_head` → `register_model`.
-- **`blanci annotate`** : `cli.annotate` lance `streamlit run annotation/app.py`, puis `app.main` → `_config_file` → `default_user_config` ; `_setup` → `_cached_config` → `load_config` ; `connect` ; `_recordings_root` → `remembered_roots` → `remembered_file` ; `locate` → `variants` ; `candidate_roots` → `mounted_disks`, `_children`. Si le fichier est introuvable : `_missing_recording` → `variants` ; `remember_root`. Pour les réponses : `window_id_for` (dans `app.main`, `workbench._window_ids`, `workbench.ensure_window`).
+- **`blanci annotate`** : `cli.annotate` lance `streamlit run annotation/app.py`, puis `app.main` → `_config_file` → `default_user_config` ; `_setup` → `_cached_config` → `load_config` ; `connect` ; `_recordings_root` → `remembered_roots` → `remembered_file` ; `locate` → `variants` ; `candidate_roots` → `mounted_disks`, `_children`. Si le fichier est introuvable : `_missing_recording` → `variants` ; `remember_root`. Pour situer les candidats de la file dans les extraits annotés : `window_id_for` (dans `workbench._window_ids`).
 - **`blanci package`** : `cli.package` → `annotation/paquet.build_package` → `locate`.
-- **`blanci label`** : `cli.label_window` → `service.append_label` → `utc_now`.
 - **Scripts** : `scripts/controle_qualite/echantillon_pistes.py`, `scripts/controle_qualite/verifier_doublons.py` et `scripts/son_etouffe/qc_deux_pistes.py` font `main` → `default_user_config` ; `load_config` ; `config_path`, puis cherchent chaque fichier avec `locate` (depuis `main` pour les deux premiers, depuis `measure` pour le troisième). `qc_deux_pistes.measure` passe aussi par `ahead`.
 
 ## `config.py` : la configuration
@@ -140,13 +139,13 @@ Définit le schéma de `data/db/blanci.sqlite` (chemin `paths.db`), l'ouvre, la 
 
 #### `window_id_for(recording_id, offset_s, dur_s=3.0)` — [db.py:257](db.py#L257)
 
-- Quand : chaque fois qu'une fenêtre est créée ou retrouvée : à l'encodage ([`embed.embed_recordings`](../embedding/embed.py#L198)), au poste d'annotation (`app.main`, `workbench._window_ids`, `workbench.ensure_window`), pour les baselines (`heads/baselines.evaluation_windows`), la calibration du contrôle qualité (`evaluation/qc_calibration._span_grid`) et l'exploration (`explore.py`).
+- Quand : chaque fois qu'une fenêtre est créée ou retrouvée : à l'encodage ([`embed.embed_recordings`](../embedding/embed.py#L198)), au poste d'annotation (`workbench._window_ids`, position des candidats de la file), pour les baselines (`heads/baselines.evaluation_windows`), la calibration du contrôle qualité (`evaluation/qc_calibration._span_grid`) et l'exploration (`explore.py`).
 - Reçoit : l'identifiant de l'enregistrement, le décalage et la durée en secondes. Renvoie : `<enregistrement>:<décalage>` pour une fenêtre de 3 s, `<enregistrement>:<décalage>/<durée>` pour toute autre durée (deux décimales).
 - Pourquoi (DECISIONS n° 65) : sans la durée, une fenêtre de 5 s et une annotation de 3 s au même décalage partageaient une ligne de `windows`, et la seconde héritait de la durée de la première. Les fenêtres de 3 s gardent la forme d'origine pour que les identifiants déjà en base ne changent pas ; c'est le rôle de la constante `LEGACY_WINDOW_S` ([db.py:254](db.py#L254)).
 
 #### `utc_now()` — [db.py:269](db.py#L269)
 
-- Quand : pour dater tout ce qui s'écrit : labels et extraits (`service.append_label`, `append_span`, `append_labels_bulk`), modèles (`register_model`, `embed.register_encoder`), décisions (`service.score_and_decide`), débuts de notes (`signal_processing.store_onsets`), jeu gelé (`inputs/frozen.freeze`).
+- Quand : pour dater tout ce qui s'écrit : extraits annotés (`service.append_span`, `service._import_set`), modèles (`register_model`, `embed.register_encoder`), décisions (`service.score_and_decide`), débuts de notes (`signal_processing.store_onsets`), jeu gelé (`inputs/frozen.freeze`).
 - Renvoie : l'heure UTC en texte, à la seconde, sous la forme `2026-11-10T14:03:00Z`.
 
 ## `locate.py` : retrouver un enregistrement sur les disques

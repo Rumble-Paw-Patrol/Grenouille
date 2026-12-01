@@ -69,7 +69,6 @@ from blanci.inputs.dataset import (
     local_minutes,
     pairing_options,
     reannotations,
-    recordings_info,
     recordings_table,
     training_set,
 )
@@ -627,46 +626,6 @@ def _check_quality(quality: str | None) -> None:
         )
 
 
-def append_label(
-    con: sqlite3.Connection,
-    window_id: str,
-    label: str,
-    source: str,
-    quality: str | None = None,
-    species: str | None = None,
-    conditions: dict | None = None,
-    annotator: str | None = None,
-) -> int:
-    """Ajoute un label. Une correction est une nouvelle ligne, jamais une mise à jour (§13.7)."""
-    if label not in LABELS:
-        raise ValueError(f"label inconnu : {label!r} (attendus : {', '.join(LABELS)})")
-    _check_quality(quality)
-    if source not in SOURCES:
-        raise ValueError(f"source inconnue : {source!r} (attendues : {', '.join(SOURCES)})")
-    row = con.execute(
-        "SELECT recording_id FROM windows WHERE window_id = ?", (window_id,)
-    ).fetchone()
-    if row is None:
-        raise ValueError(f"fenêtre inconnue : {window_id}")
-    cursor = con.execute(
-        "INSERT INTO labels (window_id, label, quality, species, conditions, annotator, "
-        "source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            window_id,
-            label,
-            quality,
-            species,
-            json.dumps(conditions, ensure_ascii=False) if conditions else None,
-            annotator,
-            source,
-            utc_now(),
-        ),
-    )
-    con.commit()
-    apply_annotation_flags(con, [row[0]])  # son étouffé, pluie : drapeaux posés à l'écoute
-    return int(cursor.lastrowid)
-
-
 def _in_chunks(con: sqlite3.Connection, sql: str, ids: list[str], size: int = 500) -> list:
     """`sql` avec « IN ({}) » exécutée par paquets (limite de paramètres de SQLite)."""
     rows = []
@@ -782,42 +741,8 @@ def append_span(
         [(span_id, *interval) for interval in cleaned],
     )
     con.commit()
-    apply_annotation_flags(con, [recording_id])  # comme `append_label` : drapeaux de l'écoute
+    apply_annotation_flags(con, [recording_id])  # son étouffé, pluie : drapeaux de l'écoute
     return span_id
-
-
-def append_labels_bulk(
-    con: sqlite3.Connection,
-    window_ids: list[str],
-    label: str,
-    source: str,
-    conditions: dict | None = None,
-    annotator: str | None = None,
-) -> int:
-    """Même label sur beaucoup de fenêtres existantes, en une transaction (étiquetage en bloc
-    d'un groupe homogène, DECISIONS n° 99). Ajout seul, comme `append_label`."""
-    if label not in LABELS:
-        raise ValueError(f"label inconnu : {label!r} (attendus : {', '.join(LABELS)})")
-    if source not in SOURCES:
-        raise ValueError(f"source inconnue : {source!r} (attendues : {', '.join(SOURCES)})")
-    window_ids = list(dict.fromkeys(window_ids))
-    found = _in_chunks(
-        con, "SELECT window_id, recording_id FROM windows WHERE window_id IN ({})", window_ids
-    )
-    known = {w for w, _ in found}
-    missing = [w for w in window_ids if w not in known]
-    if missing:
-        raise ValueError(f"{len(missing)} fenêtres inconnues, dont {missing[0]}")
-    text = json.dumps(conditions, ensure_ascii=False) if conditions else None
-    now = utc_now()
-    con.executemany(
-        "INSERT INTO labels (window_id, label, quality, species, conditions, annotator, "
-        "source, created_at) VALUES (?, ?, NULL, NULL, ?, ?, ?, ?)",
-        [(w, label, text, annotator, source, now) for w in window_ids],
-    )
-    con.commit()
-    apply_annotation_flags(con, sorted({r for _, r in found}))
-    return len(window_ids)
 
 
 def _text(value: Any) -> str | None:
@@ -847,8 +772,8 @@ def _channel(value: Any) -> int | None:
     return channel if channel in (0, 1) else None
 
 
-EXPORT_FILES =("extraits_annotes.csv", "intervalles_annotes.csv", "fenetres_annotees.csv")
-# Écrit avec les trois autres mais jamais relu à l'import : un relevé des extraits réécoutés.
+EXPORT_FILES = ("extraits_annotes.csv", "intervalles_annotes.csv")
+# Écrit avec les deux autres mais jamais relu à l'import : un relevé des extraits réécoutés.
 REANNOTATIONS_FILE = "reannotations.csv"
 
 
@@ -859,14 +784,12 @@ def export_annotations(
     fichiers) en CSV dans `folder`, rien d'importé (vérifications et scores de Biophonia) ni
     d'un autre annotateur. `prefix` devant chaque nom de fichier (« Benoît_ » : les fichiers
     de plusieurs personnes tiennent dans un même dossier). Renvoie le nombre de lignes de
-    chaque fichier ; `fenetres_annotees.csv` n'est écrit que s'il a des lignes ou existe déjà.
+    chaque fichier.
 
-    - extraits_annotes.csv : extraits écoutés dans le poste (méthode par intervalles), une
-      ligne chacun, ses intervalles résumés dans la colonne `intervalles` ;
-    - intervalles_annotes.csv : un intervalle (A. blanci, faux ami) par ligne, avec
-      l'annotateur de son extrait ;
-    - fenetres_annotees.csv : fenêtres annotées une à une (méthode par fenêtres) : label,
-      qualité, espèce, commentaire (tel qu'écrit par l'annotateur), source, annotateur.
+    - extraits_annotes.csv : extraits écoutés dans le poste, une ligne chacun, ses fenêtres
+      résumées dans la colonne `intervalles` ;
+    - intervalles_annotes.csv : une fenêtre tracée par ligne (bornes en temps, bande de
+      fréquences, étiquette, qualité, FME, commentaire), avec l'annotateur de son extrait.
 
     La base est en ajout seul : un extrait réécouté y figure plusieurs fois. Dans
     extraits_annotes.csv, `remplace_par` donne le `span_id` de sa dernière version (vide pour
@@ -875,18 +798,6 @@ def export_annotations(
     réécouté. Il n'est pas relu par `import_annotations`.
     """
     mine = {n.casefold() for n in names}
-    labels = current_labels(con)
-    who = pd.read_sql_query("SELECT label_id, annotator FROM labels", con)
-    labels = labels.merge(who, on="label_id", how="left")
-    labels = labels[labels["annotator"].fillna("").str.casefold().isin(mine)]
-    labels = labels[labels["source"] != "import"].assign(annotator=names[0])
-    rec = recordings_info(con, labels["recording_id"])
-    windows = labels.merge(rec, on="recording_id", how="left")
-    columns = [
-        "window_id", "path", "site", "mic_id", "start_utc", "offset_s", "dur_s", "label",
-        "quality", "species", "comment", "source", "annotator",
-    ]  # fmt: skip
-    windows = windows[columns].sort_values(["path", "offset_s"])
     extracts, intervals = annotated_spans(con)
     extracts = extracts[extracts["annotator"].fillna("").str.casefold().isin(mine)]
     extracts = add_versions(extracts.assign(annotator=names[0]))
@@ -896,10 +807,8 @@ def export_annotations(
     extracts = extracts[[*extracts.columns.drop("recording_id"), "recording_id"]]
     folder.mkdir(parents=True, exist_ok=True)
     counts = {}
-    for name, frame in zip(EXPORT_FILES, (extracts, intervals, windows), strict=True):
-        path = folder / f"{prefix}{name}"
-        if len(frame) or name != EXPORT_FILES[2] or path.exists():
-            frame.to_csv(path, index=False)
+    for name, frame in zip(EXPORT_FILES, (extracts, intervals), strict=True):
+        frame.to_csv(folder / f"{prefix}{name}", index=False)
         counts[name] = len(frame)
     path = folder / f"{prefix}{REANNOTATIONS_FILE}"
     if len(again) or path.exists():
@@ -908,10 +817,10 @@ def export_annotations(
     return counts
 
 
-def _export_sets(folder: Path) -> list[tuple[Path | None, Path | None, Path | None]]:
+def _export_sets(folder: Path) -> list[tuple[Path | None, Path | None]]:
     """Jeux de fichiers d'`export_annotations` dans `folder`, un par préfixe (« » pour
-    `export-labels`, « Benoît_ » pour l'envoi d'un poste) : (extraits, intervalles, fenêtres),
-    None pour un fichier absent."""
+    `export-labels`, « Benoît_ » pour l'envoi d'un poste) : (extraits, intervalles), None pour
+    un fichier absent."""
     prefixes = sorted(
         {p.name[: -len(n)] for n in EXPORT_FILES for p in folder.glob(f"*{n}") if p.is_file()}
     )
@@ -935,24 +844,23 @@ def _unpack_answers(folder: Path, into: Path) -> None:
 
 
 def import_annotations(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
-    """Recharge les annotations d'`export_annotations` (extraits_annotes.csv,
-    intervalles_annotes.csv, fenetres_annotees.csv dans `folder`, éventuellement précédés du
-    nom de l'annotateur : « Benoît_extraits_annotes.csv », reçu par mail) dans une autre base,
-    pour reprendre l'écoute sur une autre machine ou voir les réponses d'un autre annotateur.
-    Les identifiants d'enregistrement viennent du nom de fichier (`recording_id_for`) : ils
-    sont les mêmes partout. Ajout seul et sans doublon : un extrait déjà présent (même
-    enregistrement, bornes, annotateur, date) ou un label de fenêtre déjà présent (même
-    fenêtre, label, annotateur, source) est sauté, on peut relancer sans risque. Un
+    """Recharge les annotations d'`export_annotations` (extraits_annotes.csv et
+    intervalles_annotes.csv dans `folder`, éventuellement précédés du nom de l'annotateur :
+    « Benoît_extraits_annotes.csv », reçu par mail) dans une autre base, pour reprendre
+    l'écoute sur une autre machine ou voir les réponses d'un autre annotateur. Les identifiants
+    d'enregistrement viennent du nom de fichier (`recording_id_for`) : ils sont les mêmes
+    partout. Ajout seul et sans doublon : un extrait déjà présent (même
+    enregistrement, bornes, annotateur, date) est sauté, on peut relancer sans risque. Un
     enregistrement absent de la base (pas encore inventorié ici) est compté, pas importé.
     `annotators` : les noms trouvés dans les fichiers."""
     report: dict[str, Any] = {
-        "spans": 0, "intervals": 0, "labels": 0, "already": 0, "unknown": 0, "annotators": [],
+        "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
     }  # fmt: skip
     with tempfile.TemporaryDirectory() as unpacked:
         _unpack_answers(folder, Path(unpacked))
         for source in (folder, Path(unpacked)):
-            for extracts_csv, intervals_csv, windows_csv in _export_sets(source):
-                part = _import_set(con, extracts_csv, intervals_csv, windows_csv)
+            for extracts_csv, intervals_csv in _export_sets(source):
+                part = _import_set(con, extracts_csv, intervals_csv)
                 for key, value in part.items():
                     report[key] += value
     report["annotators"] = list(dict.fromkeys(report["annotators"]))
@@ -963,12 +871,11 @@ def _import_set(
     con: sqlite3.Connection,
     extracts_csv: Path | None,
     intervals_csv: Path | None,
-    windows_csv: Path | None,
 ) -> dict[str, Any]:
     """Un jeu de fichiers d'`import_annotations`."""
     known = {r for (r,) in con.execute("SELECT recording_id FROM recordings")}
     report: dict[str, Any] = {
-        "spans": 0, "intervals": 0, "labels": 0, "already": 0, "unknown": 0, "annotators": [],
+        "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
     }  # fmt: skip
     touched: set[str] = set()
 
@@ -1048,46 +955,6 @@ def _import_set(
             report["intervals"] += len(span)
             touched.add(rid)
 
-    if windows_csv is not None:
-        now = utc_now()
-        windows = pd.read_csv(windows_csv)
-        report["annotators"] += [a for a in map(_text, windows["annotator"]) if a]
-        for row in windows.itertuples(index=False):
-            rid = recording_id_for(row.path)
-            if rid not in known:
-                report["unknown"] += 1
-                continue
-            annotator = _text(row.annotator)
-            if con.execute(
-                "SELECT 1 FROM labels WHERE window_id = ? AND label = ? AND annotator IS ? "
-                "AND source = ?",
-                (row.window_id, row.label, annotator, row.source),
-            ).fetchone():
-                report["already"] += 1
-                continue
-            con.execute(  # fenêtre d'une autre grille (drapeau sur 120 s…) : créée ici
-                "INSERT OR IGNORE INTO windows (window_id, recording_id, offset_s, dur_s) "
-                "VALUES (?, ?, ?, ?)",
-                (row.window_id, rid, float(row.offset_s), float(row.dur_s)),
-            )
-            comment = _text(row.comment)
-            conditions = comment_fields(comment) | {"comment": comment} if comment else None
-            con.execute(
-                "INSERT INTO labels (window_id, label, quality, species, conditions, annotator, "
-                "source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    row.window_id,
-                    row.label,
-                    _text(row.quality),
-                    _text(row.species),
-                    json.dumps(conditions, ensure_ascii=False) if conditions else None,
-                    annotator,
-                    row.source,
-                    now,
-                ),
-            )
-            report["labels"] += 1
-            touched.add(rid)
     con.commit()
     if touched:
         apply_annotation_flags(con, sorted(touched))

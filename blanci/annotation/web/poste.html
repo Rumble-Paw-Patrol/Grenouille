@@ -350,14 +350,13 @@ async function render() {
   const args = {
     t0: it.offset_s, t1: it.offset_s + it.dur_s, fview: P.fview,
     audios: tracks(it, srcs),
-    windows: [{t0: it.offset_s, t1: it.offset_s + it.dur_s, label: null, current: false,
-               candidate: true}],
+    candidate: [it.offset_s, it.offset_s + it.dur_s],
     band: P.band, extract: it.key,
     labels: [...P.labels, ...Object.entries(custom).map(([c, v]) => [c, v.name])],
     colors: Object.fromEntries(Object.entries(custom).map(([c, v]) => [c, rgb(v.color)])),
     intervals: current, ivkey: ivkey(),
     others: Object.entries(shownOthers(it)).map(([who, intervals]) => ({who, intervals})),
-    qualities: P.qualities, interval_mode: true, channel: P.channel, height: 320,
+    qualities: P.qualities, channel: P.channel, height: 320,
     next: next && nextSrcs ? tracks(next, nextSrcs) : [],
   };
   const dark = !matchMedia("(prefers-color-scheme: light)").matches;
