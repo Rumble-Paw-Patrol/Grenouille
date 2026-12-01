@@ -184,7 +184,7 @@ Les clés que ce code écrit dans `qc_flags` :
 
 #### `apply_annotation_flags(con, recording_ids=None)` — [qc.py:733](qc.py#L733)
 
-- Quand : après chaque annotation ([`service.append_span`](../service.py#L664), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `blanci flag`.
+- Quand : après chaque annotation ([`service.append_span`](../service.py#L664), `append_labels_bulk` (étiquetage en bloc d'un groupe), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `blanci flag`.
 - Écrit : la clé `annotated` des enregistrements donnés (ou de tous). Renvoie : le nombre d'enregistrements annotés et, par drapeau, le nombre de signalés.
 - Fait : réécrit `annotated` d'après les derniers labels et les extraits encore valables ; un enregistrement qui n'est plus annoté perd la clé. Un label corrigé ou un extrait réécouté retire donc le drapeau qu'il avait posé.
 - `annotation_flags(con, recording_ids=None)` ([qc.py:709](qc.py#L709)) : le calcul : le label `artefact_muffled` (ou l'ancien `artefact_in_bag`) pose `muffled`, le label `rain` ou une mention de pluie dans le commentaire pose `rain`. Un enregistrement annoté sans rien de tel a une liste vide.
@@ -203,7 +203,7 @@ Des listes de référence et des fonctions de lecture de texte. Ne lit pas la ba
 #### `POSITIVE_LABELS`, `LABELS`, `QUALITIES`, `SOURCES` — [labels.py:14](labels.py#L14)
 
 - `POSITIVE_LABELS` : `blanci`, `blanci_solo`, `blanci_chorus`. C'est la définition de « positif » pour tout le projet (19 fonctions hors tests y font référence).
-- `LABELS` : les 15 labels acceptés. `service.append_span` s'en sert pour vérifier ce qu'il reçoit ; les labels de fenêtre d'avant le poste (table `labels`) sont lus avec les mêmes. `artefact_in_bag` est l'ancien nom de `artefact_muffled`, encore lu.
+- `LABELS` : les 15 labels acceptés. `service.append_span` et `append_labels_bulk` s'en servent pour vérifier ce qu'ils reçoivent ; les labels de fenêtre d'avant le poste (table `labels`) sont lus avec les mêmes. `artefact_in_bag` est l'ancien nom de `artefact_muffled`, encore lu.
 - `QUALITIES` : `A`, `B`, `C`. `SOURCES` : les 14 origines possibles d'un label, c'est-à-dire la méthode qui a proposé la fenêtre (DECISIONS n° 99). Le commentaire explique les moins évidentes : `bulk`, `gap`, `flag`, `external`, `plan`.
 
 #### `comment_fields(comment)` — [labels.py:146](labels.py#L146)

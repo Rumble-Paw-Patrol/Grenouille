@@ -24,6 +24,7 @@
 - `select` : sélection de candidats (actif, similarité, clusters, trous, négatifs difficiles)
 - `cluster` : clustering HDBSCAN des embeddings
 - `cluster-status` : avancement des groupes
+- `cluster-label` : étiquette un groupe en bloc
 - `clips-export` : extraits WAV d'une file, à écouter dans un autre logiciel
 
 ## Encodage

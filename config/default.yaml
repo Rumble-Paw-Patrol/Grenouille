@@ -568,7 +568,7 @@ active:
 
 # Outil de sélection (`blanci select`, DECISIONS n° 99) : réglages des méthodes.
 selection:
-  cluster_min_checked: 10          # écoutes, toutes du même label, pour dire un groupe homogène
+  cluster_min_checked: 10          # écoutes, toutes du même label, avant l'étiquetage en bloc
   # Gabarit d'échantillonnage phénologique (à affiner avec Courtois et al. 2025) : strates
   # priorité (heures × mois forts), secondaire (heures × mois secondaires), hors strates.
   phenology:

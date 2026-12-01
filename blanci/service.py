@@ -745,6 +745,40 @@ def append_span(
     return span_id
 
 
+def append_labels_bulk(
+    con: sqlite3.Connection,
+    window_ids: list[str],
+    label: str,
+    source: str,
+    conditions: dict | None = None,
+    annotator: str | None = None,
+) -> int:
+    """Même label sur beaucoup de fenêtres existantes, en une transaction (étiquetage en bloc
+    d'un groupe homogène, DECISIONS n° 99). Ajout seul, comme `append_label`."""
+    if label not in LABELS:
+        raise ValueError(f"label inconnu : {label!r} (attendus : {', '.join(LABELS)})")
+    if source not in SOURCES:
+        raise ValueError(f"source inconnue : {source!r} (attendues : {', '.join(SOURCES)})")
+    window_ids = list(dict.fromkeys(window_ids))
+    found = _in_chunks(
+        con, "SELECT window_id, recording_id FROM windows WHERE window_id IN ({})", window_ids
+    )
+    known = {w for w, _ in found}
+    missing = [w for w in window_ids if w not in known]
+    if missing:
+        raise ValueError(f"{len(missing)} fenêtres inconnues, dont {missing[0]}")
+    text = json.dumps(conditions, ensure_ascii=False) if conditions else None
+    now = utc_now()
+    con.executemany(
+        "INSERT INTO labels (window_id, label, quality, species, conditions, annotator, "
+        "source, created_at) VALUES (?, ?, NULL, NULL, ?, ?, ?, ?)",
+        [(w, label, text, annotator, source, now) for w in window_ids],
+    )
+    con.commit()
+    apply_annotation_flags(con, sorted({r for _, r in found}))
+    return len(window_ids)
+
+
 def _text(value: Any) -> str | None:
     """Cellule d'un CSV relu par pandas : None pour une case vide."""
     if value is None or (isinstance(value, float) and np.isnan(value)):

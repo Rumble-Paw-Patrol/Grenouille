@@ -1551,6 +1551,35 @@ def cluster_status_command(
         )
 
 
+@app.command("cluster-label")
+def cluster_label_command(
+    ctx: typer.Context,
+    encoder: Annotated[str, typer.Option(help="Stock d'encodeur des groupes.")],
+    cluster: Annotated[int, typer.Option(help="Numéro du groupe.")],
+    label: Annotated[str | None, typer.Option(help="Label (défaut : celui entendu).")] = None,
+    annotator: Annotated[str | None, typer.Option(help="Qui a validé le groupe.")] = None,
+    force: Annotated[
+        bool, typer.Option(help="Étiqueter même si le groupe n'est pas homogène.")
+    ] = False,
+) -> None:
+    """Étiquetage en bloc d'un groupe homogène (§5 bis, C2) : toutes ses fenêtres non écoutées
+    reçoivent le label entendu (source « bulk »)."""
+    from blanci.annotation.selection import label_cluster
+
+    cfg = _cfg(ctx)
+    written = label_cluster(
+        connect(config_path(cfg, "db")),
+        cfg,
+        encoder,
+        cluster,
+        label,
+        annotator,
+        cfg["selection"]["cluster_min_checked"],
+        force,
+    )
+    typer.echo(f"{written} fenêtres étiquetées en bloc (source bulk)")
+
+
 @app.command("clips-export")
 def clips_export(
     ctx: typer.Context,

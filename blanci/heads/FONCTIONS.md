@@ -61,7 +61,7 @@ Second groupe, le traitement du signal, les baselines, le clustering, les jetons
 - **`blanci evaluate`, `blanci retrain`, les portes** : `service.evaluate_holdout` et `service.evaluate_frozen` → `signal_processing.apply_gate` (`retrain` passe par `evaluate_frozen`).
 - **`blanci cluster`** : `cli.cluster` → `service.run_clustering` → `cluster.cluster_embeddings` → `embedding/index.l2_normalize` ; `cluster_table` ; en mode `c1` : `c1_verdict` → `cluster_table`, `c0_summary` → `ami` ; en mode `c0` : `c0_summary` → `ami` ; `variance_partition`.
 - **`blanci pca`** : `cli.pca` → `service.run_pca_curve` → `cluster.pca_information_curve` → `lost` ; `components_for` ; puis `service.write_pca_curve`.
-- **`blanci select --method cluster`** (et le poste d'annotation, `annotation/app.py`) : `selection.select_candidates` → `cluster_candidates` → `cluster.cluster_embeddings` ; `NOISE`.
+- **`blanci select --method cluster`** (et le poste d'annotation, `annotation/app.py`) : `selection.select_candidates` → `cluster_candidates` → `cluster.cluster_embeddings` ; `NOISE`. **`blanci cluster-label`** : `cli.cluster_label_command` → `selection.label_cluster` (`NOISE`).
 - **`blanci select --method gaps`** : `selection.select_candidates` → `gap_candidates` → `signal_processing.surrounded_by_positives` (rayon `signal_processing.gap_radius_s`, repli `GAP_RADIUS_S`).
 - **Tout ce qui tire des négatifs appariés** (`train`, `benchmark`, `heads`, `tokens`, `fusion`, `baselines`…) : `inputs/dataset.training_set` → `suspect_false_negatives` → `signal_processing.surrounded_by_positives` ; `paired_negatives` → `draw_same_recording` → `surrounded_by_positives`.
 - **`blanci tokens`** : `cli.tokens` → `service.compute_tokens` → `attentive.TokenStore` ; `TokenStore.read` (fenêtres déjà faites) ; pour chaque enregistrement : `encoder.embed_tokens` ; `TokenStore.write` → `read`.
@@ -697,7 +697,7 @@ Regroupe des fenêtres par ressemblance de leurs embeddings, sans label, et dit 
 - Quand : appelée par [`service.run_clustering`](../service.py#L1168) (modes `c0` et `c1`) et [`selection.cluster_candidates`](../annotation/selection.py#L260), tous deux avec les réglages de la section `cluster` (`pca_components` 50, `min_cluster_size` 15, `min_samples` 5, `seed` 0 dans `config/default.yaml`).
 - Reçoit : les embeddings des fenêtres. Renvoie : le numéro de groupe de chaque fenêtre, −1 pour celles que HDBSCAN laisse hors de tout groupe.
 - Fait : 1. ramène chaque embedding à la norme 1 (`embedding.index.l2_normalize`) ; 2. réduit par ACP à `n_components` dimensions (au plus la dimension de l'embedding et le nombre de fenêtres moins une) ; 3. lance HDBSCAN de scikit-learn sur le résultat.
-- `NOISE` ([cluster.py:27](cluster.py#L27)) = −1, le « bruit » de HDBSCAN ; lu aussi par `selection.cluster_candidates` (aucun candidat tiré dans le bruit).
+- `NOISE` ([cluster.py:27](cluster.py#L27)) = −1, le « bruit » de HDBSCAN ; lu aussi par `selection.cluster_candidates` (aucun candidat tiré dans le bruit) et `selection.label_cluster` (refus d'étiqueter le bruit en bloc).
 
 #### `cluster_table(labels, mics, y=None, flagged=None)` — [cluster.py:54](cluster.py#L54)
 

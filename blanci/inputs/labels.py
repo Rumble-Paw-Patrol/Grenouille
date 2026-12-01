@@ -25,8 +25,8 @@ LABELS = POSITIVE_LABELS + (
 QUALITIES = ("A", "B", "C")
 # Origine d'un label = méthode de sélection qui a proposé la fenêtre (DECISIONS n° 99) : les
 # tours d'annotation se comparent par source (lesquels trouvent des positifs, lesquels des
-# négatifs durs). « bulk » : label propagé sans écoute à tout un groupe homogène (ancien
-# étiquetage en bloc, retiré : on n'annote plus que dans le poste), encore lu dans la base.
+# négatifs durs). « bulk » : label propagé sans écoute à tout un groupe homogène (étiquetage en
+# bloc, `selection.label_cluster`) ; les fenêtres écoutées de ce groupe restent « cluster ».
 # « gap » : faux négatif suspect, fenêtre négative encadrée de positives (n° 102).
 # « flag » : enregistrement écarté par un drapeau (horloge douteuse…), écouté pour juger
 # ce qu'il vaut (n° 154) ; jamais mêlé à l'audit aléatoire, qui mesure le rappel.

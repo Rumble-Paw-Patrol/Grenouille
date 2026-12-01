@@ -13,7 +13,8 @@ méthode a trouvé quoi.
   faciles, amorcer un nouveau site ;
 - `coverage` : les fenêtres les plus éloignées de tout ce qui est déjà annoté (k-centres) ;
   YAPAT fait maison, version automatique : écouter ce qu'on n'a jamais entendu ;
-- `cluster` : une dizaine de fenêtres par groupe HDBSCAN ;
+- `cluster` : une dizaine de fenêtres par groupe HDBSCAN ; `label_cluster` étiquette ensuite
+  le groupe entier s'il est homogène (négatifs en volume, positifs si un groupe est pur) ;
 - `audit` : enregistrements entiers tirés au hasard (micro × heure) ; seule mesure du rappel
   indépendante de tout détecteur ;
 - `random` : fenêtres au hasard (site × micro, heures de pic) ; faux négatifs confiants ;
@@ -261,7 +262,7 @@ def cluster_candidates(
     con, cfg, encoder_id, n=10, pool=None, site=None, seed=None, **_
 ) -> pd.DataFrame:
     """Une dizaine de fenêtres (`n`) par groupe HDBSCAN d'un échantillon du stock. Les groupes
-    sont gardés (`paths.reports/clusters/<encodeur>.parquet`) pour `cluster_status`."""
+    sont gardés (`paths.reports/clusters/<encodeur>.parquet`) pour `label_cluster`."""
     from blanci.heads.cluster import NOISE, cluster_embeddings
 
     ccfg = cfg["cluster"]
@@ -584,7 +585,7 @@ def _queue_readme(candidates: pd.DataFrame, name: str, about: dict | None) -> st
     return "\n".join(lines)
 
 
-# --- Groupes (§5 bis, C2) : ce qui a été entendu dans chacun ------------------------------------
+# --- Étiquetage en bloc par groupe (§5 bis, C2) ---------------------------------------------------
 
 
 def cluster_path(cfg: dict, encoder_id: str) -> Path:
@@ -595,7 +596,7 @@ def cluster_status(
     con: sqlite3.Connection, cfg: dict, encoder_id: str, min_checked: int = 10
 ) -> pd.DataFrame:
     """Par groupe : taille, fenêtres écoutées, labels entendus, homogène (assez d'écoutes, un
-    seul label)."""
+    seul label) — c'est ce qui autorise l'étiquetage en bloc."""
     path = cluster_path(cfg, encoder_id)
     if not path.exists():
         raise ValueError(f"aucun groupe pour {encoder_id} (blanci select --method cluster)")
@@ -618,6 +619,59 @@ def cluster_status(
             }
         )
     return pd.DataFrame(rows)
+
+
+def label_cluster(
+    con: sqlite3.Connection,
+    cfg: dict,
+    encoder_id: str,
+    cluster: int,
+    label: str | None = None,
+    annotator: str | None = None,
+    min_checked: int = 10,
+    force: bool = False,
+) -> int:
+    """Étiquette en bloc toutes les fenêtres non écoutées d'un groupe homogène (§5 bis, C2).
+
+    Refusé si le groupe n'a pas `min_checked` fenêtres écoutées toutes du même label (sauf
+    `force`), ou si `label` contredit ce qu'on a entendu. Source « bulk » : ces labels se
+    distinguent toujours des labels écoutés un par un."""
+    from blanci.heads.cluster import NOISE
+    from blanci.service import append_labels_bulk
+
+    if cluster == NOISE:
+        raise ValueError("le bruit HDBSCAN (−1) n'est pas un groupe")
+    status = cluster_status(con, cfg, encoder_id, min_checked).set_index("cluster")
+    if cluster not in status.index:
+        raise ValueError(f"groupe inconnu : {cluster}")
+    row = status.loc[cluster]
+    heard = row["label"]
+    if not row["homogeneous"] and not force:
+        raise ValueError(
+            f"groupe {cluster} non homogène ou trop peu écouté ({row['n_listened']} écoutes, "
+            f"labels {row['labels']}) : écouter encore, ou --force"
+        )
+    label = label or heard
+    if label is None:
+        raise ValueError("label à donner : le groupe n'a pas de label unique")
+    if heard is not None and label != heard and not force:
+        raise ValueError(f"le groupe {cluster} a été entendu « {heard} », pas « {label} »")
+    assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
+    members = assignments.loc[assignments["cluster"] == cluster]
+    todo = members.loc[~annotation_status(con, members)["heard"], "window_id"].tolist()
+    return append_labels_bulk(
+        con,
+        todo,
+        label,
+        "bulk",
+        {
+            "propagated_from_cluster": int(cluster),
+            "encoder_id": encoder_id,
+            "checked": int(row["n_listened"]),
+            "forced": bool(force and not row["homogeneous"]),
+        },
+        annotator,
+    )
 
 
 # --- Carte des embeddings (YAPAT fait maison, sélection à la main) --------------------------------

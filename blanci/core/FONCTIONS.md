@@ -145,7 +145,7 @@ Définit le schéma de `data/db/blanci.sqlite` (chemin `paths.db`), l'ouvre, la 
 
 #### `utc_now()` — [db.py:269](db.py#L269)
 
-- Quand : pour dater tout ce qui s'écrit : extraits annotés (`service.append_span`, `service._import_set`), modèles (`register_model`, `embed.register_encoder`), décisions (`service.score_and_decide`), débuts de notes (`signal_processing.store_onsets`), jeu gelé (`inputs/frozen.freeze`).
+- Quand : pour dater tout ce qui s'écrit : extraits annotés et labels posés en bloc (`service.append_span`, `service._import_set`, `append_labels_bulk`), modèles (`register_model`, `embed.register_encoder`), décisions (`service.score_and_decide`), débuts de notes (`signal_processing.store_onsets`), jeu gelé (`inputs/frozen.freeze`).
 - Renvoie : l'heure UTC en texte, à la seconde, sous la forme `2026-11-10T14:03:00Z`.
 
 ## `locate.py` : retrouver un enregistrement sur les disques

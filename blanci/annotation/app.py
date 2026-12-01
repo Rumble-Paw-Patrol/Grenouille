@@ -45,6 +45,8 @@ les étiquettes et les qualités dans le visualiseur ; tout se garde dans `annot
   du visualiseur), puis « Valider » (le bouton à droite du spectrogramme, seul moyen d'envoyer :
   aucun raccourci clavier) : la réponse est ajoutée (jamais écrasée), copiée dans le dossier des
   annotations validées, et l'extrait suivant s'affiche.
+- **Groupes** : une file tirée par groupes montre, groupe par groupe, ce qui a été entendu ; un
+  groupe homogène s'étiquette en entier d'un clic (source « bulk »).
 - **Habillage** : celui du tableau de bord (`style.py`, bandeau dans `bandeau.py`), clair ou
   sombre selon le système ; les thèmes de Streamlit sont passés par `blanci annotate`, la
   feuille de style est injectée ici. Le mode d'emploi est en tête du panneau de gauche et
@@ -135,7 +137,7 @@ MODES = {
     "similarity": "Récolte par similarité",
     "coverage": "Couverture (YAPAT maison, automatique)",
     MAP: "Carte des embeddings (YAPAT maison, à la main)",
-    "cluster": "Groupes (quelques extraits par groupe)",
+    "cluster": "Groupes, puis étiquetage en bloc",
     "audit": "Audit aléatoire (enregistrements entiers)",
     "random": "Extraits au hasard",
     "negative_mining": "Negative mining",
@@ -375,6 +377,40 @@ def _map_page(cfg, con, encoder: str | None, config: Path | None) -> None:
             "zone": f"x {x0:.2f}…{x1:.2f}, y {y0:.2f}…{y1:.2f}",
         }
         _open_queue(write_queue(cfg, map_selection(con, unheard), f"carte_{stamp}", about))
+
+
+# --- Groupes : étiquetage en bloc ----------------------------------------------------------------
+
+
+def _cluster_panel(cfg, con, queue) -> None:
+    from blanci.annotation.selection import cluster_status, label_cluster
+
+    encoder = str(queue["encoder_id"].dropna().iloc[0])
+    min_checked = int(cfg.get("selection", {}).get("cluster_min_checked", 10))
+    with st.expander("Groupes : étiquetage en bloc", expanded=False):
+        status = cluster_status(con, cfg, encoder, min_checked)
+        st.dataframe(status, hide_index=True, use_container_width=True)
+        ready = status[status["homogeneous"]]
+        if ready.empty:
+            st.caption(
+                f"Un groupe s'étiquette en bloc après {min_checked} écoutes d'un même label."
+            )
+            return
+        group = st.selectbox(
+            "Groupe homogène",
+            ready["cluster"].tolist(),
+            format_func=lambda g: f"{g} : {ready.set_index('cluster').loc[g, 'label']}",
+        )
+        if st.button("Étiqueter tout le groupe"):
+            written = label_cluster(
+                con,
+                cfg,
+                encoder,
+                int(group),
+                annotator=st.session_state.get("annotator") or None,
+                min_checked=min_checked,
+            )
+            st.success(f"{written} fenêtres étiquetées en bloc.")
 
 
 # --- Écoute et réponse ---------------------------------------------------------------------------
@@ -1348,6 +1384,8 @@ def main() -> None:
     if queue.empty:
         st.warning("File vide.")
         return
+    if "cluster" in queue.columns and "encoder_id" in queue.columns:
+        _cluster_panel(cfg, con, queue)
     # Annotateurs affichés (`shown`), et ceux dont les réponses font « déjà écouté » dans la
     # liste (`who`) : les mêmes, plus soi-même, même masqué.
     me = annotator.strip()
