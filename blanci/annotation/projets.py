@@ -158,6 +158,17 @@ def read_toolbox(name: str) -> dict | None:
         return None
 
 
+def toolbox_for(name: str) -> dict | None:
+    """Boîte à outils à mettre en service à l'ouverture du projet `name` : la sienne ; pour un
+    projet qui n'en a pas encore, celle de départ (aucun outil choisi : les réglages par défaut
+    du visualiseur), sauf le projet de départ (None : le visualiseur reprend celle que le
+    navigateur gardait avant que la boîte soit rangée dans les projets, et l'enregistre)."""
+    found = read_toolbox(name)
+    if found is None and project_dir(name) is not None:
+        return _clean_toolbox({})
+    return found
+
+
 def save_toolbox(name: str, data) -> dict:
     """Enregistre la boîte à outils du projet `name` ; la renvoie, nettoyée. ValueError si le
     projet n'existe plus."""

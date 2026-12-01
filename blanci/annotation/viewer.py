@@ -139,6 +139,8 @@ INDEX = r"""<!doctype html>
   .popup .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   .popup .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .popup .hint { color: var(--muted); font-size: 11.5px; }
+  .popup label.all { color: var(--muted); font-style: italic; }
+  .types .none { color: var(--muted); font-style: italic; font-size: 12px; }
   /* Zones tampons : le bouton, et sa flèche qui ouvre le choix des zones. */
   .split { display: inline-flex; position: relative; }
   .split > button:first-child { border-radius: 8px 0 0 8px; }
@@ -474,12 +476,15 @@ const muted = new Set();
 let ownHidden = false;
 const muteKey = r => `${D.extract}|${r.id}`;
 // Envois déjà faits (historique, ou à défaut un par annotateur de `others`), avec leur rang
-// `idx` et `silent` : masqués dans le panneau de gauche, ou rendus silencieux.
+// `idx` et `silent` : masqués dans le panneau de gauche, ou rendus silencieux. Son propre
+// envoi repris dans « Vous » (`own`) est silencieux d'office : ses fenêtres sont déjà là, en
+// trait plein ; un clic sur son nom le dessine aussi, en pointillés, pour comparer.
 function histRows() {
   return (D.history
     || (D.others || []).map((o, k) => ({id: `o${k}`, who: o.who, date: "",
                                         intervals: o.intervals})))
-    .map((r, idx) => ({...r, idx, silent: !!r.masked || muted.has(muteKey(r))}));
+    .map((r, idx) => ({...r, idx,
+                       silent: !!r.masked || (!!r.own !== muted.has(muteKey(r)))}));
 }
 const drawnRows = () => histRows().filter(r => !r.silent);
 let newQuality = null;  // qualité des prochains intervalles (null : non dite)
@@ -498,11 +503,12 @@ function saveSettings() {
   try { store.setItem("blanci-viewer-settings", JSON.stringify(S)); } catch (e) {}
 }
 // --- Boîte à outils : les boutons affichés, au choix, retenus d'une séance à l'autre ----------
-// C'est un préréglage du projet (`projets.read_toolbox`) : reçue du poste (`D.toolbox`, null
-// tant que le projet n'en a pas : celle du navigateur sert alors de départ), renvoyée au poste
-// à chaque changement pour qu'il l'enregistre dans le dossier du projet. Sans projet (paquet
-// d'écoute), elle reste dans le navigateur. Prise une fois par projet et par version reçue :
-// un réaffichage avec les arguments d'avant ne défait pas un changement en cours.
+// C'est un préréglage du projet (`projets.toolbox_for`) : reçue du poste à l'ouverture et à
+// chaque changement de projet (`D.toolbox`), renvoyée au poste à chaque changement pour qu'il
+// l'enregistre dans le dossier du projet : la dernière en service est celle qui revient.
+// Null (projet de départ qui n'en a pas encore) : celle du navigateur devient la sienne. Sans
+// projet (paquet d'écoute), elle reste dans le navigateur. Prise une fois par projet et par
+// version reçue : un réaffichage avec les arguments d'avant ne défait pas un changement en cours.
 let toolboxSeen = null;
 function takeToolbox() {
   const sig = JSON.stringify([D.project ?? null, D.toolbox ?? null]);
@@ -511,6 +517,8 @@ function takeToolbox() {
   if (D.toolbox) {
     S.tools = Object.assign({}, D.toolbox.tools); S.labelsOn = [...D.toolbox.labelsOn];
     saveSettings();
+  } else if (D.project != null) {
+    toolboxChanged();  // projet qui n'en a pas encore : celle du navigateur devient la sienne
   }
 }
 function toolboxChanged() {
@@ -589,7 +597,7 @@ function applyTools() {
   $("edgesgrp").hidden = !tool("edges");
   if ($("edgesgrp").hidden) showEdgesMenu(false);
   $("qbar").hidden = !tool("quality");
-  $("ivbar").hidden = !shownLabels().length;
+  $("ivbar").hidden = false;  // aucune affichée : « Aucune », avec + et −
   document.body.classList.toggle("no-micset", !tool("micset"));
   $("commentbox").hidden = !(D.reset != null && tool("comment"));
   ["bandgrp", "viewgrp"].forEach(id => {
@@ -599,14 +607,15 @@ function applyTools() {
   $("bar1").classList.toggle("first", !$("bar1").hidden);
   $("bar2").classList.toggle("first", $("bar1").hidden);
 }
-function setTool(id, on) {
-  S.tools = Object.assign({}, S.tools, {[id]: on});
-  if (id === "bandonly" && !on && S.bandOnly) $("bandonly").click();
+function setTools(ids, on) {  // un ou plusieurs outils, un seul enregistrement
+  S.tools = Object.assign({}, S.tools, Object.fromEntries(ids.map(id => [id, on])));
+  if (ids.includes("bandonly") && !on && S.bandOnly) $("bandonly").click();
   toolboxChanged(); afterTools();
 }
-function setLabelShown(code, on) {
+const setTool = (id, on) => setTools([id], on);
+function setLabelsShown(codes, on) {
   const now = new Set(S.labelsOn || []);
-  if (on) now.add(code); else now.delete(code);
+  codes.forEach(code => { if (on) now.add(code); else now.delete(code); });
   // Dans l'ordre de la liste du projet ; celles d'un autre projet gardées pour lui.
   S.labelsOn = D.labels.map(([c]) => c).filter(c => now.has(c))
     .concat([...now].filter(c => !D.labels.some(([x]) => x === c)));
@@ -628,6 +637,20 @@ function toolCheck(box, text, on, change, swatch) {
     dot.className = "sw"; dot.style.background = swatch; lab.append(dot);
   }
   lab.append(text); box.append(lab);
+  return lab;
+}
+// Une section de la boîte : son titre, « Tout sélectionner » (coché quand toutes ses cases le
+// sont ; le cocher les coche toutes, le décocher les décoche toutes), puis ses cases.
+// `items` : [texte, coché, (coché) => …, pastille], `all` : (coché) => … pour toutes.
+function toolSection(box, title, items, all, hint) {
+  const h = document.createElement("h4"); h.textContent = title; box.append(h);
+  if (hint) {
+    const say = document.createElement("span");
+    say.className = "hint"; say.textContent = hint; box.append(say);
+  }
+  if (!items.length) return;
+  toolCheck(box, "Tout sélectionner", items.every(([, on]) => on), all).classList.add("all");
+  items.forEach(([text, on, change, swatch]) => toolCheck(box, text, on, change, swatch));
 }
 function buildToolbox() {
   const box = $("toolbox");
@@ -644,35 +667,18 @@ function buildToolbox() {
     + (D && D.project != null ? ` Préréglage du projet « ${D.project} », le même pour tous ses`
       + " annotateurs." : "");
   box.append(hint);
-  TOOLS.forEach(([title, items]) => {
-    const h = document.createElement("h4"); h.textContent = title; box.append(h);
-    items.forEach(([id, name]) => toolCheck(box, name, tool(id), on => setTool(id, on)));
-  });
+  TOOLS.forEach(([title, items]) => toolSection(box, title,
+    items.map(([id, name]) => [name, tool(id), on => setTool(id, on)]),
+    on => setTools(items.map(([id]) => id), on)));
   if (D) {
-    const h = document.createElement("h4"); h.textContent = "Étiquettes"; box.append(h);
     const def = D.labels.find(([c]) => c === D.default_label) || D.labels[0];
-    const say = document.createElement("span");
-    say.className = "hint";
-    say.textContent = def ? `Aucune cochée : chaque fenêtre est « ${def[1]} ». Touches 1 à 9 :`
-      + " les étiquettes cochées, dans l'ordre." : "";
-    box.append(say);
-    D.labels.forEach(([code, name]) => toolCheck(box, name, (S.labelsOn || []).includes(code),
-      on => setLabelShown(code, on), `rgb(${rgb(code)})`));
-    const row = document.createElement("div");
-    row.className = "row";
-    const btn = (text, title, f) => {
-      const b = document.createElement("button");
-      b.textContent = text; b.title = title; b.onclick = f; row.append(b);
-    };
-    btn("Toutes", "Afficher toutes les étiquettes", () => {
-      S.labelsOn = D.labels.map(([c]) => c); toolboxChanged(); afterTools();
-    });
-    btn("Aucune", "N'en afficher aucune", () => {
-      S.labelsOn = []; toolboxChanged(); afterTools();
-    });
-    btn("+ Proposer", "Proposer une étiquette (déjà connue, ou nouvelle) : elle s'affichera",
-        () => { showToolbox(false); showNewLabel(true); });
-    box.append(row);
+    const codes = D.labels.map(([c]) => c);
+    toolSection(box, "Étiquettes",
+      D.labels.map(([code, name]) => [name, (S.labelsOn || []).includes(code),
+        on => setLabelsShown([code], on), `rgb(${rgb(code)})`]),
+      on => setLabelsShown(codes, on),
+      def ? `Aucune cochée : chaque fenêtre est « ${def[1]} ». Touches 1 à 9 : les étiquettes`
+        + " cochées, dans l'ordre." : "");
   }
   const reset = document.createElement("button");
   reset.textContent = "Revenir aux réglages de départ";
@@ -1169,7 +1175,35 @@ $("newok").onclick = () => {
         action: {type: "add_label", name, color, code: known ? known[0] : null, nonce}});
   showNewLabel(false);
 };
+// Étiquettes de la barre : celles cochées dans la boîte à outils ; pendant un retrait (« − »),
+// toutes celles du projet, pour pouvoir cliquer sur l'une ; aucune : « Aucune ».
+// Reconstruites quand la liste, les couleurs ou ce qui est coché changent.
+function labelPills() {
+  const pills = removingLabels ? D.labels : shownLabels();
+  const sig = JSON.stringify([D.labels, D.colors, S.labelsOn, removingLabels]);
+  if (sig === $("ivbtns").dataset.sig) return;
+  $("ivbtns").dataset.sig = sig;
+  $("ivbtns").innerHTML = "";
+  if (!pills.length) {
+    const none = document.createElement("span");
+    const def = D.labels.find(([c]) => c === D.default_label) || D.labels[0];
+    none.className = "none"; none.textContent = "Aucune";
+    none.title = def ? `Aucune étiquette affichée : chaque fenêtre est « ${def[1]} ». La boîte`
+      + " à outils (🧰) en affiche ; + en propose une." : "Aucune étiquette : + en propose une.";
+    $("ivbtns").appendChild(none);
+  }
+  pills.forEach(([code, name], k) => {
+    const b = document.createElement("button");
+    b.value = code; b.textContent = name; b.title = k < 9 ? `Touche ${k + 1}` : name;
+    b.style.borderColor = `rgb(${rgb(code)})`;
+    b.onclick = () => setType(code);
+    $("ivbtns").appendChild(b);
+  });
+  fixNewLabel();
+  showTypes();
+}
 function showRemoving() {
+  if (D) labelPills();
   $("ivbar").classList.toggle("removing", removingLabels);
   $("rmlbl").classList.toggle("on", removingLabels);
   $("qbtns").classList.toggle("removing", removingQualities);
@@ -1263,20 +1297,7 @@ function render(args) {
   });
   // Étiquettes : reconstruites quand la liste ou les couleurs changent (étiquette ajoutée).
   Object.assign(COLORS, D.colors || {});
-  const labelSig = JSON.stringify([D.labels, D.colors, S.labelsOn]);
-  if (labelSig !== $("ivbtns").dataset.sig) {
-    $("ivbtns").dataset.sig = labelSig;
-    $("ivbtns").innerHTML = "";
-    shownLabels().forEach(([code, name], k) => {
-      const b = document.createElement("button");
-      b.value = code; b.textContent = name; b.title = k < 9 ? `Touche ${k + 1}` : name;
-      b.style.borderColor = `rgb(${rgb(code)})`;
-      b.onclick = () => setType(code);
-      $("ivbtns").appendChild(b);
-    });
-    fixNewLabel();
-    showTypes();
-  }
+  labelPills();
   showSettings();
   if (fresh) {
     view = {t0: D.t0, t1: D.t1, f0: 0, f1: D.fview};
@@ -2151,8 +2172,10 @@ function others() {
     if (r.masked) {
       head.title = "Annotateur choisi dans « Masquer les annotations de » (panneau de gauche)";
     } else {
-      head.title = r.silent ? "Envoi silencieux : cliquer pour le réafficher"
-                            : "Cliquer pour rendre cet envoi silencieux (plus dessiné)";
+      head.title = r.own && r.silent
+        ? "Votre envoi, déjà repris dans « Vous » : cliquer pour le dessiner aussi en pointillés"
+        : r.silent ? "Envoi silencieux : cliquer pour le réafficher"
+        : "Cliquer pour rendre cet envoi silencieux (plus dessiné)";
       head.onclick = () => {
         const key = muteKey(r);
         if (muted.has(key)) muted.delete(key); else muted.add(key);
@@ -2589,7 +2612,9 @@ def viewer_args(
     « + » des qualités (la liste se garde : `etiquettes.py`) ; `submit` : {label, disabled,
     help} du bouton « Valider » à droite du spectrogramme (absent : pas de bouton) ; `notes` :
     phrases sous le spectrogramme ; `history` : les envois déjà faits sur l'extrait, du plus
-    ancien au plus récent ({id, who, date, intervals, masked}, `workbench.extract_history`),
+    ancien au plus récent ({id, who, date, intervals, masked, own},
+    `workbench.extract_history` ; `own` : son propre envoi déjà repris dans `intervals`, listé
+    mais pas dessiné),
     une ligne chacun sous la sienne (« Vous »), en lecture seule, chacun dessiné sur le
     spectrogramme sauf s'il est masqué (`masked` : son annotateur est coché dans « Masquer les
     annotations de », la ligne le dit) ou rendu silencieux d'un clic sur son nom ; sans lui,
@@ -2636,6 +2661,7 @@ def viewer_args(
                 "date": str(h.get("date") or ""),
                 "intervals": _intervals(h["intervals"]),
                 "masked": bool(h.get("masked")),
+                "own": bool(h.get("own")),
             }
             for i, h in enumerate(history)
         ],

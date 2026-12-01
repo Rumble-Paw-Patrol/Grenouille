@@ -498,6 +498,7 @@ def queue_mask(
     content: str = "any",
     content_who: list[str | None] | None = None,
     everyone: list[str] | None = None,
+    keep_each: list[list[str | None] | None] | None = None,
 ) -> pd.Series:
     """Extraits de la file à écouter (vrai) selon les filtres de la navigation, combinés :
 
@@ -505,6 +506,8 @@ def queue_mask(
       False : pas de filtre) ;
     - `keep` : ne garder que ceux déjà écoutés par l'un d'eux (même codage), par exemple « ce
       que les autres ont écouté », pour le réécouter derrière eux ;
+    - `keep_each` : ne garder que ceux que chaque groupe a écoutés (un groupe : des annotateurs
+      dont l'un suffit, même codage ; « déjà écoutés par X et par Y » : [[X], [Y]]) ;
     - `content` (`CONTENT_FILTERS`) : ne garder que ceux où les réponses de `content_who`
       (None : tout le monde) disent A. blanci (l'un au moins), rien (aucun), un commentaire,
       ou des avis différents (l'un positif, un autre négatif). Chacun compte par sa dernière
@@ -517,6 +520,8 @@ def queue_mask(
         keep_mask &= progress(con, queue, skip).isna()
     if keep is not False:
         keep_mask &= progress(con, queue, keep).notna()
+    for group in keep_each or []:
+        keep_mask &= progress(con, queue, group).notna()
     if content == "any":
         return keep_mask
     if content not in CONTENT_FILTERS:

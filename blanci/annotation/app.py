@@ -17,11 +17,12 @@ choisit les boutons affichés ; tout se garde dans `annotations/`.
 - **Navigation** : sous la file, la liste de ses extraits (numérotés dans la file entière,
   ✓ et label pour ceux déjà écoutés) ; on peut revenir sur n'importe lequel et le
   réécouter, une nouvelle réponse s'ajoute à l'ancienne (correction, jamais écrasée).
-  Menu « 🔎 Filtres » (les deux filtres de la file, combinés ; son bouton dit ceux qui jouent) :
-  « Écoutés par » (pas encore, ou déjà, écoutés par Moi, Quelqu'un d'autre, Tout le monde, ou
-  des annotateurs) : ◀ ▶ et la validation vont au précédent ou au prochain extrait qui répond,
-  quoi qu'on masque ; plus rien : ◀ ▶ sont grisés. Personne de choisi : on va au voisin. Le
-  second filtre, « Ce qui y a été entendu », se combine au premier. Quitter un extrait
+  Menu « 🔎 Filtres » (les trois filtres de la file, cumulés ; son bouton dit ceux qui jouent) :
+  « Pas encore écoutés par » (aucune des personnes choisies : Moi, Quelqu'un d'autre, Tout le
+  monde, des annotateurs), « Déjà écoutés par » (chacune d'elles), « Ce qui y a été entendu » :
+  ◀ ▶ et la validation vont au précédent ou au prochain extrait qui répond, quoi qu'on masque ;
+  plus rien : ◀ ▶ sont grisés. Aucun filtre : on va au voisin. « Déjà par X » et « pas encore
+  par Y » se cumulent, comme « déjà par X » et « déjà par Y ». Quitter un extrait
   sans valider ce qu'on y a tracé ou écrit, ou valider des intervalles différents de ceux d'un
   collègue (ou remplacer son propre envoi masqué), demande d'abord « Êtes-vous sûr ? » (oui,
   non, ou oui et ne plus afficher, retenu dans ~/.blanci/poste.json).
@@ -431,16 +432,13 @@ def _closer(state_key: str):
     return lambda: st.session_state.pop(state_key, None)
 
 
-# « Moi » dans le filtre « Écoutés par » : l'annotateur choisi. « Tout le monde » n'est pas une
+# « Moi » dans les filtres « … écoutés par » : l'annotateur choisi. « Tout le monde » n'est pas une
 # option des menus : c'est leur « Select all » de Streamlit, renommé dans la page
 # (`READONLY_MENUS`) ; tous les noms choisis valent tout le monde (`_everyone`).
 ME = "Moi"
 # « Quelqu'un d'autre » : tout annotateur qui n'est pas soi (ceux de la base, de la liste, et
 # les lignes sans annotateur).
 OTHERS = "Quelqu'un d'autre"
-# Sens du filtre « Écoutés par » : sauter ce que ces personnes ont écouté (écouter ce qui reste),
-# ou ne garder que ça (réécouter derrière elles).
-HEARD_MODES = {"unheard": "Pas encore écoutés par", "heard": "Déjà écoutés par"}
 
 
 def _everyone(picked: list[str], names: list[str]) -> bool:
@@ -459,50 +457,68 @@ def _stored_names(con, names: list[str]) -> list[str]:
     return list(dict.fromkeys([*(a for (a,) in stored if a and a.casefold() in wanted), *names]))
 
 
-def _heard_who(con, me: str, picked: list[str], names: list[str]) -> list | None | bool:
-    """Personnes du filtre « Écoutés par » : False (personne de choisi : pas de filtre), None
-    (tout le monde, lignes sans annotateur comprises), ou les annotateurs tels qu'écrits dans
-    la base (None dans la liste : lignes sans annotateur, par « Quelqu'un d'autre »). « Moi »
-    sans annotateur choisi ne compte pas. Ne dépend pas de ce qui est masqué."""
+def _who_one(con, me: str, pick: str, names: list[str]) -> list[str | None]:
+    """Annotateurs que désigne un choix des menus, tels qu'écrits dans la base : « Moi »
+    (l'annotateur choisi ; personne tant qu'il ne l'est pas), « Quelqu'un d'autre » (tous ceux
+    qui ne sont pas soi, None compris : lignes sans annotateur), ou un nom."""
+    if pick == OTHERS:
+        me_key = me.strip().casefold()
+        stored = con.execute(
+            "SELECT DISTINCT annotator FROM spans UNION SELECT DISTINCT annotator FROM labels"
+        )
+        found = [
+            a
+            for a in dict.fromkeys([*(a for (a,) in stored), *names])
+            if a is None or a.strip().casefold() != me_key
+        ]
+        named = [a for a in found if a is not None]
+        return [*(_stored_names(con, named) if named else []), *([None] if None in found else [])]
+    name = me if pick == ME else pick
+    return _stored_names(con, [name]) if name else []
+
+
+def _unheard_by(con, me: str, picked: list[str], names: list[str]) -> list | None | bool:
+    """« Pas encore écoutés par » : les annotateurs dont une écoute fait sauter l'extrait
+    (aucun d'eux ne doit l'avoir écouté) ; False : pas de filtre ; None : tout le monde, lignes
+    sans annotateur comprises. Ne dépend pas de ce qui est masqué."""
     if not picked:
         return False
     named = [me if p == ME else p for p in picked if p != OTHERS and (p != ME or me)]
     if _everyone(named, names) or (OTHERS in picked and ME in picked and me):
         return None
-    me_key = me.strip().casefold()
-    chosen: list[str | None] = list(named)
-    if OTHERS in picked:
-        stored = con.execute(
-            "SELECT DISTINCT annotator FROM spans UNION SELECT DISTINCT annotator FROM labels"
-        )
-        others = [*(a for (a,) in stored), *names]
-        chosen += [a for a in others if a is None or a.strip().casefold() != me_key]
-    found = [c for c in dict.fromkeys(chosen) if c is not None]
-    out: list[str | None] = _stored_names(con, found) if found else []
-    if None in chosen:
-        out.append(None)
-    return out
+    return list(dict.fromkeys(a for p in picked for a in _who_one(con, me, p, names)))
 
 
-def _nav_filters(heard_mode: str, heard_who, content: str, shown) -> tuple:
-    """(sauter, ne garder que, contenu, réponses lues par le filtre de contenu) pour
-    `queue_mask` : le filtre « Écoutés par » joue dans un sens ou dans l'autre ; le contenu
-    se lit dans les réponses des personnes choisies quand on ne garde que les leurs, sinon
-    dans celles de tous ceux qui ne sont pas masqués (`shown`)."""
-    if heard_mode == "heard":
-        return False, heard_who, content, shown if heard_who is False else heard_who
-    return heard_who, False, content, shown
+def _heard_by_each(con, me: str, picked: list[str], names: list[str]) -> list[list] | bool:
+    """« Déjà écoutés par » : un groupe d'annotateurs par choix, et chaque groupe doit avoir
+    écouté l'extrait (« Moi » et « Benoît » : les deux ; « Quelqu'un d'autre » : au moins un
+    autre que soi) ; False : pas de filtre. « Moi » sans annotateur choisi ne garde rien."""
+    if not picked:
+        return False
+    return [_who_one(con, me, p, names) for p in picked]
+
+
+def _nav_filters(unheard, heard_each, content: str, shown) -> tuple:
+    """(sauter, groupes qui doivent avoir écouté, contenu, réponses lues par le filtre de
+    contenu) pour `queue_mask`. Le contenu se lit dans les réponses des personnes de « Déjà
+    écoutés par » quand il y en a, sinon dans celles de tous ceux qui ne sont pas masqués."""
+    if heard_each is False:
+        return unheard, False, content, shown
+    who = list(dict.fromkeys(a for group in heard_each for a in group))
+    return unheard, heard_each, content, who
 
 
 def _filters_label() -> str:
     """Bouton du menu des filtres de la navigation : ceux qui jouent, d'après l'état de session
     (lu avant d'afficher les menus, qui sont dedans)."""
-    mode = st.session_state.get("heard_mode", "unheard")
-    who = st.session_state.get("heard_pick", [ME])
+    skip = st.session_state.get("skip_pick", [ME])
+    keep = st.session_state.get("keep_pick", [])
     content = st.session_state.get("content_pick", "any")
     parts = []
-    if who:
-        parts.append(HEARD_MODES.get(mode, "").lower() + " " + ", ".join(who))
+    if skip:
+        parts.append("pas encore écoutés par " + ", ".join(skip))
+    if keep:
+        parts.append("déjà écoutés par " + " et ".join(keep))
     if content != "any":
         parts.append(CONTENT_FILTERS.get(content, content).lower())
     return "🔎 Filtres : " + (" · ".join(parts) if parts else "aucun")
@@ -510,16 +526,16 @@ def _filters_label() -> str:
 
 def _to_skip(con, queue, nav: tuple):
     """Extraits que ◀ ▶ et la validation sautent, d'après les filtres de la navigation
-    (`_nav_filters` : sauter, ne garder que, contenu). (on filtre, série de la file : « x » pour
-    ceux à sauter, None pour les autres, `next_position`)."""
+    (`_nav_filters` : sauter, groupes qui doivent avoir écouté, contenu). (on filtre, série de
+    la file : « x » pour ceux à sauter, None pour les autres, `next_position`)."""
     import numpy as np
     import pandas as pd
 
-    skip, keep, content, content_who = nav
-    filtering = skip is not False or keep is not False or content != "any"
+    skip, keep_each, content, content_who = nav
+    filtering = skip is not False or keep_each is not False or content != "any"
     if not filtering:
         return False, pd.Series([None] * len(queue), index=queue.index, dtype=object)
-    mask = queue_mask(con, queue, skip, keep, content, content_who)
+    mask = queue_mask(con, queue, skip, False, content, content_who, keep_each=keep_each or None)
     return True, pd.Series(np.where(mask.to_numpy(), None, "x"), index=queue.index, dtype=object)
 
 
@@ -1458,6 +1474,18 @@ def _content(intervals) -> list:
     )
 
 
+def _mark_own(history: list[dict], mine: str | None) -> None:
+    """Marque (`own`) le dernier envoi visible de `mine`, celui que « Vous » reprend en
+    fenêtres modifiables : le visualiseur le liste sans le redessiner en pointillés sous ses
+    propres fenêtres (sinon chacune apparaissait deux fois)."""
+    if mine is None:
+        return
+    for h in reversed(history):
+        if not h.get("masked") and (h["who"] or "").casefold() == mine.casefold():
+            h["own"] = True
+            return
+
+
 def _submit_doubts(intervals, history: list[dict], me: str) -> list[str]:
     """Raisons de demander « Êtes-vous sûr ? » avant d'envoyer `intervals` : le dernier envoi
     d'un autre annotateur affiché est différent ; son propre envoi précédent est masqué (il sera
@@ -1610,42 +1638,44 @@ def main() -> None:
         st.header("Navigation")
         # Soi-même n'y est que sous « Moi » : son nom en plus ferait un doublon.
         me_key = annotator.strip().casefold()
-        heard_options = [ME, OTHERS, *(n for n in names if n.strip().casefold() != me_key)]
+        options = [ME, OTHERS, *(n for n in names if n.strip().casefold() != me_key)]
         # « Pas encore écoutés par Moi » au départ ; un nom retiré des options en changeant
         # d'annotateur s'en va.
-        picked = st.session_state.get("heard_pick", [ME])
-        st.session_state.heard_pick = [p for p in picked if p in heard_options]
-        # Les deux filtres de la file dans un seul menu, dont le bouton dit ceux qui jouent.
+        for pick_key, start in (("skip_pick", [ME]), ("keep_pick", [])):
+            picked = st.session_state.get(pick_key, start)
+            st.session_state[pick_key] = [p for p in picked if p in options]
+        # Les trois filtres de la file dans un seul menu, dont le bouton dit ceux qui jouent.
         with st.popover(
             _filters_label(),
             key="nav_filters",
             use_container_width=True,
-            help="Ce que ◀ ▶ et la validation sautent : les deux filtres se combinent.",
+            help="Ce que ◀ ▶ et la validation sautent : les trois filtres se cumulent.",
         ):
-            heard_mode = st.radio(
-                "Extraits",
-                list(HEARD_MODES),
-                format_func=HEARD_MODES.get,
-                key="heard_mode",
-                horizontal=True,
-                help="Pas encore écoutés : écouter ce qui reste (ce que ces personnes ont déjà "
-                "écouté est sauté). Déjà écoutés : réécouter derrière elles (seulement ce "
-                "qu'au moins l'une a écouté).",
+            skip_pick = st.multiselect(
+                "Pas encore écoutés par",
+                options,
+                key="skip_pick",
+                placeholder="Pas de condition",
+                help="Aucune des personnes choisies n'a écouté l'extrait : ce qu'elles ont "
+                "écouté est sauté.",
             )
-            heard_pick = st.multiselect(
-                "par",
-                heard_options,
-                key="heard_pick",
-                placeholder="Personne : tous les extraits",
+            keep_pick = st.multiselect(
+                "Déjà écoutés par",
+                options,
+                key="keep_pick",
+                placeholder="Pas de condition",
+                help="Chacune des personnes choisies a écouté l'extrait (« Quelqu'un d'autre » : "
+                "au moins un autre que vous). Avec le filtre du dessus : déjà écoutés par X et "
+                "pas encore par Y.",
             )
             content_pick = st.selectbox(
                 "Ce qui y a été entendu",
                 list(CONTENT_FILTERS),
                 format_func=CONTENT_FILTERS.get,
                 key="content_pick",
-                help="D'après les réponses des personnes choisies juste au-dessus (sinon de tous "
+                help="D'après les réponses des personnes de « Déjà écoutés par » (sinon de tous "
                 "ceux qui ne sont pas masqués). Un extrait jamais écouté n'a pas de contenu : il "
-                "est sauté dès qu'un de ces filtres est choisi.",
+                "est sauté dès que ce filtre est choisi.",
             )
         hidden, everyone, hidden_comments, no_comments = _masking_panel(names)
         _send_panel(con, annotator, cfg["recorder"]["filename_utc_offset_h"])
@@ -1677,8 +1707,12 @@ def main() -> None:
     offset_h = cfg["recorder"]["filename_utc_offset_h"]
     # Ce que ◀ ▶ et la validation sautent : ses écoutes, celles des collègues, ce qui ne répond
     # pas aux filtres, ou rien.
-    heard_who = _heard_who(con, me, heard_pick, names)
-    nav_args = _nav_filters(heard_mode, heard_who, content_pick, shown)
+    nav_args = _nav_filters(
+        _unheard_by(con, me, skip_pick, names),
+        _heard_by_each(con, me, keep_pick, names),
+        content_pick,
+        shown,
+    )
     skipping, nav = _to_skip(con, queue, nav_args)
     only_skip = nav_args[1] is False and content_pick == "any"
     all_heard = skipping and bool(nav.notna().all())
@@ -1844,6 +1878,7 @@ def main() -> None:
         )
         mine = next((k for k in saved if k is not None and k.casefold() == me.casefold()), None)
         own = saved.pop(mine, []) if me else []
+        _mark_own(history, mine)
         others = {k or "(sans nom)": v for k, v in saved.items()}
         if ikey not in st.session_state:
             # Intervalles tracés avant de s'identifier : repris à son nom, pas perdus.
@@ -1880,7 +1915,7 @@ def main() -> None:
                 track=track,
                 default_label=default_label,
                 project=projets.label(project),
-                toolbox=projets.read_toolbox(project),
+                toolbox=projets.toolbox_for(project),
             ),
             extract,
             ikey,
