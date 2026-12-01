@@ -170,6 +170,33 @@ def add_label(
     return entry["code"]
 
 
+def short_name(species: str) -> str:
+    """« Anomaloglossus blanci » → « A. blanci » (genre abrégé) ; un nom d'un mot reste tel quel."""
+    words = species.split()
+    return f"{words[0][0]}. {' '.join(words[1:])}" if len(words) > 1 else species.strip()
+
+
+def species_code(species: str, path: Path | None = None) -> str | None:
+    """Code de l'étiquette connue (proposée, retirée ou du schéma) d'une espèce : même nom, même
+    nom simplifié, ou nom au genre abrégé (« A. blanci » pour « Anomaloglossus blanci ») ; None
+    si aucune."""
+    species = species.strip()
+    if not species:
+        return None
+    state = read_set(path)
+    found = _find(state, species, None)
+    if found is None:
+        short = short_name(species).casefold()
+        found = next((e for e in _all(state) if e["name"].casefold() == short), None)
+    return found["code"] if found else None
+
+
+def add_species(species: str, path: Path | None = None) -> str:
+    """Propose l'étiquette d'une espèce du projet (`add_label`) : celle déjà connue sous ce nom
+    ou son nom abrégé (`species_code`), sinon une nouvelle, au nom complet. Renvoie son code."""
+    return add_label(species, code=species_code(species, path), path=path)
+
+
 def remove_label(code: str, path: Path | None = None) -> None:
     """Retire l'étiquette de la liste proposée, sans l'oublier (le « + » la repropose) ; les
     intervalles déjà posés la gardent."""

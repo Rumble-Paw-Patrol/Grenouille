@@ -44,32 +44,38 @@ base » |
 | Se déplacer dans le temps | **Flèches ← →** du clavier |
 | Déplacer les frontières de la bande d'écoute | **Tirer le bord** de la bande (pointillé, \
 curseur ↕) |
-| Tracer une fenêtre | **Clic gauche + glisser** sur le spectrogramme : en temps (toute la \
-hauteur), ou en temps et en fréquence (un rectangle) selon le bouton **Fenêtre** de la barre ; \
-**Alt + glisser** trace l'autre sorte |
-| Choisir l'étiquette des prochaines fenêtres | Touches **1** à **9** du clavier, ou **clic** \
-sur une étiquette en haut (aucune fenêtre sélectionnée) |
-| Proposer une étiquette (espèce…) ou une qualité | **+** à côté de la liste : celles déjà \
-connues (retirées, ou vues dans les annotations) d'abord, ou un nom nouveau |
+| Choisir les boutons affichés | **🧰** en haut à droite de l'encadré : cocher ceux à montrer, les \
+autres restent rangés (réglage retenu). Au départ : bande d'écoute, « Bande seule », « Vue de base \
+», réglages des micros, commentaire de l'extrait |
+| Tracer une fenêtre | **Clic gauche + glisser** sur le spectrogramme : un rectangle en temps et \
+en fréquence ; **Alt + glisser** (ou un geste sans hauteur) trace une fenêtre en temps (toute la \
+hauteur). Le bouton **Temps / Temps-fréquence** (🧰) change la sorte par défaut |
+| Choisir l'étiquette des prochaines fenêtres | Étiquettes cochées dans la 🧰 : touches **1** à \
+**9** du clavier, ou **clic** sur l'une en haut (aucune fenêtre sélectionnée). Aucune cochée : \
+chaque fenêtre prend celle de l'espèce du projet |
+| Proposer une étiquette (espèce…) ou une qualité | **+** à côté de la liste, ou « + Proposer » \
+dans la 🧰 : celles déjà connues (retirées, ou vues dans les annotations) d'abord, ou un nom \
+nouveau ; elle s'affiche aussitôt |
 | Retirer une étiquette ou une qualité de la liste | **−** puis **clic** sur celle à retirer (les \
 fenêtres déjà posées la gardent ; le **+** la repropose) |
 | Régler le spectrogramme d'un micro | Filtre dynamique et contraste dans l'encadré du micro, \
 au-dessus du spectrogramme |
-| Ajuster une fenêtre | **Tirer son bord** (curseur ↔ en temps, ↕ en fréquence) ; les \
-pointillés gris à l'intérieur de \
-chaque bord sont les zones tampons (0,07 s au début, 0,2 s à la fin) ; le bouton **Zones \
-tampons** les affiche ou les cache (réglage retenu), sans rien changer à l'apprentissage |
-| Deux notes dans le même train ? | Bouton **±3 s** : deux pointillés gris à 3 s \
-de part et d'autre du curseur |
-| Sélectionner une fenêtre | **Clic** dessus, ou sur sa pastille sous le spectrogramme : une \
-bulle s'ouvre en haut à droite de la fenêtre (temps, fréquences, FME) |
+| Ajuster une fenêtre | **Tirer son bord** (curseur ↔ en temps, ↕ en fréquence) |
+| Voir les zones tampons | Bouton **Zones tampons** (🧰) ; sa flèche **▼** choisit lesquelles : en \
+temps (0,07 s au début, 0,2 s à la fin, celles de l'apprentissage), en fréquence (± 50 à 500 Hz \
+autour des bornes d'une fenêtre temps-fréquence). Affichage seulement |
+| Deux notes dans le même train ? | Bouton **±3 s** (🧰) : deux pointillés gris à 3 s de part et \
+d'autre du curseur |
+| Sélectionner une fenêtre | **Clic** dessus, ou sur sa pastille sous le spectrogramme : une bulle \
+s'ouvre en haut à droite de la fenêtre (temps, fréquences, FME) ; sa croix la ferme |
 | Commenter une fenêtre | Dans sa bulle : la zone de texte (positif, doute, faux ami, autre \
 espèce…) ; une fenêtre commentée porte une petite bulle 💬 sur le spectrogramme et sur sa pastille \
 |
-| Fenêtre en temps → temps-fréquence, et retour | Dans sa bulle : **Borner à la bande d'écoute** \
-ou **Toute la hauteur** |
-| Voir la FME (fréquence du maximum d'énergie) | Toujours dans la bulle ; le bouton **FME** de la \
-barre l'ajoute en trait blanc sur chaque fenêtre et sur les pastilles (réglage retenu) |
+| Fenêtre en temps → temps-fréquence | Dans sa bulle : **Borner à la bande d'écoute** ; **Annuler \
+le bornage** revient en arrière |
+| Voir la FME (fréquence du maximum d'énergie) | Mesurée et enregistrée à chaque envoi, bouton ou \
+pas ; toujours dans la bulle ; le bouton **FME** (🧰) l'ajoute en trait blanc sur chaque \
+fenêtre et sur les pastilles |
 | Voir ce que l'on entend en « Bande seule » | Le spectrogramme est filtré comme le son : noir \
 hors de la bande en coupure franche (FFT), assombri selon la raideur du filtre sinon |
 | Modifier l'étiquette d'une fenêtre | Une fois sélectionnée, **clic** sur une étiquette en haut |
@@ -109,9 +115,34 @@ INDEX = r"""<!doctype html>
     --champ: #FFFFFF; --sel: #11201A; --anneau: rgba(215, 150, 20, .16); }
   [hidden] { display: none !important; }
   body { margin: 0; padding: 10px 12px 12px; color: var(--ink); background: var(--fond);
+         position: relative;
          font: 12.5px "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
          -webkit-font-smoothing: antialiased; }
   .bar { display: flex; gap: 6px 9px; align-items: center; flex-wrap: wrap; padding: 2px 0 7px; }
+  /* Le premier bandeau visible laisse la place du bouton de la boîte à outils. */
+  .bar.first { padding-right: 46px; min-height: 28px; }
+  /* Boîte à outils : en haut à droite de l'encadré ; elle choisit les boutons affichés. */
+  #toolbtn { position: absolute; top: 9px; right: 12px; z-index: 6; width: 36px; height: 30px;
+             padding: 0; font-size: 17px; line-height: 1; border-radius: 9px; }
+  #toolbtn.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .popup { position: absolute; z-index: 7; display: grid; gap: 8px; padding: 10px 12px;
+           border-radius: 12px; background: var(--champ); border: 1px solid var(--line-fort);
+           box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .8); }
+  #toolbox { top: 44px; right: 12px; width: 290px; max-height: 520px; overflow: auto; }
+  .popup h4 { margin: 2px 0 0; font: 600 10px var(--mono); letter-spacing: .1em;
+              text-transform: uppercase; color: var(--muted); }
+  .popup label { display: flex; gap: 7px; align-items: center; color: var(--ink);
+                 cursor: pointer; }
+  .popup .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .popup .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .popup .hint { color: var(--muted); font-size: 11.5px; }
+  /* Zones tampons : le bouton, et sa flèche qui ouvre le choix des zones. */
+  .split { display: inline-flex; position: relative; }
+  .split > button:first-child { border-radius: 8px 0 0 8px; }
+  .split > button.caret { border-radius: 0 8px 8px 0; margin-left: -1px; padding: 3px 6px;
+                          font-size: 10px; }
+  .split > button.caret.on { border-color: var(--accent); color: var(--accent); }
+  #edgespop { top: calc(100% + 6px); right: 0; width: 280px; }
   button, select, input { background: var(--champ); color: var(--ink); border-radius: 8px;
                           border: 1px solid var(--line-fort); padding: 3px 9px; font: inherit;
                           transition: color .2s, border-color .2s, box-shadow .2s; }
@@ -130,6 +161,7 @@ INDEX = r"""<!doctype html>
                       accent-color: var(--accent); box-shadow: none; }
   input[type=checkbox] { accent-color: var(--accent); vertical-align: -2px; }
   label { color: var(--muted); }
+  .inl { display: inline-flex; gap: 5px; align-items: center; }
   .group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-right: 9px;
            border-right: 1px solid var(--line); }
   .lbl { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--muted);
@@ -164,6 +196,7 @@ INDEX = r"""<!doctype html>
   .mic-set .gainv, .mic-set .rangev { min-width: 3.4em; }
   .mic-audio audio { display: block; width: 100%; height: 32px; }
   .mic:not(.on) .mic-audio { opacity: .55; }
+  body.no-micset .mic-set { display: none; }
   .mic-btn { width: 100%; padding: 5px 10px; font-weight: 600; color: var(--muted); }
   .mic.on .mic-btn { background: linear-gradient(135deg, var(--accent), var(--accent-2));
                      color: var(--accent-ink); border-color: transparent;
@@ -181,8 +214,10 @@ INDEX = r"""<!doctype html>
   #bubble .bhead .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   #bubble .bhead .bwho { color: var(--muted); font: 10px var(--mono); letter-spacing: .06em;
                          text-transform: uppercase; }
-  #bubble .bclose { margin-left: auto; padding: 0 6px; min-height: 0; border: 0;
-                    background: transparent; color: var(--muted); }
+  #bubble .bclose { margin-left: auto; width: 30px; height: 28px; min-height: 0; padding: 0;
+                    border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+                    font-size: 24px; line-height: 1; font-weight: 400; }
+  #bubble .bclose:hover { color: var(--ink); background: var(--surface-3); box-shadow: none; }
   #bubble .binfo { font: 11px/1.45 var(--mono); color: var(--muted); }
   #bubble .binfo b { color: var(--ink); font-weight: 600; }
   #bubble textarea { box-sizing: border-box; width: 100%; resize: vertical; min-height: 44px;
@@ -296,7 +331,9 @@ INDEX = r"""<!doctype html>
   .medailles button:not([data-q]).on { background: var(--surface-3); color: var(--ink);
                                        box-shadow: none; }
 </style></head><body>
-<div class="bar">
+<button id="toolbtn" title="Boîte à outils : choisir les boutons affichés">🧰</button>
+<div class="popup" id="toolbox" hidden></div>
+<div class="bar" id="bar1">
   <span class="group types" id="ivbar"
         title="Pleine : étiquette des prochaines fenêtres (touches 1 à 9).
 Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
@@ -328,8 +365,8 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
     <span class="hint" id="newhint"></span>
   </div>
 </div>
-<div class="bar">
-  <span class="group"><span class="lbl">Bande</span>
+<div class="bar" id="bar2">
+  <span class="group" id="bandgrp"><span class="inl" id="bandset"><span class="lbl">Bande</span>
     <input type="number" id="lo" min="0" max="24" step="0.1"> –
     <input type="number" id="hi" min="0" max="24" step="0.1"> kHz
     <select id="slope" title="Raideur du filtre hors de la bande : plus elle est forte, plus les
@@ -338,12 +375,12 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
       <option value="48">48 dB/oct</option><option value="96">96 dB/oct</option>
       <option value="fft" title="Coupure franche : rien hors de la bande, mais pré-écho et
  traînée à la fréquence des frontières sur les claquements">FFT (coupure franche)</option>
-    </select>
+    </select></span>
     <button id="bandonly" class="toggle" aria-pressed="false"
             title="Allumé : on n'entend que la bande, filtrée comme choisi à gauche ; le
  spectrogramme montre ce qu'on entend (noir hors de la bande en FFT)">Bande
  seule</button></span>
-  <span class="group">
+  <span class="group" id="viewgrp">
     <button id="home" title="Tout l'extrait, 0 à 10 kHz (double-clic)">Vue de base</button>
     <button id="follow" class="toggle" aria-pressed="false"
             title="La vue suit la tête de lecture pendant l'écoute">Suivre</button>
@@ -360,10 +397,23 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
             title="Allumé : la FME (fréquence du maximum d'énergie) de chaque fenêtre, en trait
  blanc sur le spectrogramme et sur les pastilles. Toujours lisible dans la bulle d'une fenêtre
  sélectionnée">FME</button>
-    <button id="edges" class="toggle on" aria-pressed="true"
-            title="Allumé : les pointillés gris et la zone voilée aux bords de chaque fenêtre
- (zones tampons écartées de l'apprentissage). Éteint : on ne les trace plus, rien ne change
- pour l'apprentissage">Zones tampons</button>
+    <span class="split" id="edgesgrp"><button id="edges" class="toggle on" aria-pressed="true"
+            title="Allumé : les zones tampons de chaque fenêtre, pointillés gris et zone voilée
+ (en temps : écartées de l'apprentissage ; en fréquence : marge autour des bornes). Éteint : on
+ ne les trace plus, rien ne change pour l'apprentissage">Zones tampons</button><button
+      id="edgesmenu" class="caret" aria-expanded="false"
+      title="Choisir les zones tampons (en temps, en fréquence)">▼</button>
+      <div class="popup" id="edgespop" hidden>
+        <h4>Zones tampons affichées</h4>
+        <label><input type="checkbox" id="edgest"> En temps : __EDGE_TXT__</label>
+        <span class="hint">Celles de l'apprentissage : une fenêtre d'entraînement qui ne couvre
+          que ce bord est écartée.</span>
+        <label><input type="checkbox" id="edgesf"> En fréquence : ±
+          <select id="edgeshz"><option>50</option><option>100</option><option>200</option>
+            <option>300</option><option>500</option></select> Hz</label>
+        <span class="hint">Autour de la borne basse et de la borne haute des fenêtres
+          temps-fréquence : la marge d'incertitude du tracé.</span>
+      </div></span>
   </span>
   <span id="status"></span>
 </div>
@@ -432,6 +482,184 @@ let S = (() => {
 function saveSettings() {
   try { store.setItem("blanci-viewer-settings", JSON.stringify(S)); } catch (e) {}
 }
+// --- Boîte à outils : les boutons affichés, au choix, retenus d'une séance à l'autre ----------
+// Par défaut, l'essentiel seulement ; ce qui est propre à un projet ou rarement utile se
+// rajoute ici. Un outil caché ne joue plus : Suivre, ±3 s, FME et zones tampons éteints,
+// fenêtres tracées en temps-fréquence, qualité non dite. Étiquettes : aucune affichée au départ,
+// chaque fenêtre prend alors celle de l'espèce du projet (`D.default_label`).
+const TOOLS = [
+  ["Écoute et vue", [
+    ["band", "Bande d'écoute (bornes, raideur du filtre)", true],
+    ["bandonly", "Bande seule", true],
+    ["home", "Vue de base", true],
+    ["follow", "Suivre la lecture", false],
+    ["micset", "Volume, filtre dynamique et contraste des micros", true],
+  ]],
+  ["Fenêtres", [
+    ["boxbar", "Temps / temps-fréquence (caché : tout en temps-fréquence)", false],
+    ["gap3", "±3 s autour du curseur", false],
+    ["fme", "FME sur le spectrogramme (toujours enregistrée)", false],
+    ["edges", "Zones tampons", false],
+    ["quality", "Qualité (A, B, C…)", false],
+    ["comment", "Commentaire de l'extrait", true],
+  ]],
+];
+const TOOL_DEFAULT = Object.fromEntries(
+  TOOLS.flatMap(([, items]) => items.map(([id, , on]) => [id, on])));
+const tool = id => S.tools && id in S.tools ? !!S.tools[id] : TOOL_DEFAULT[id];
+const shownLabels = () => D ? D.labels.filter(([c]) => (S.labelsOn || []).includes(c)) : [];
+const fmeOn = () => tool("fme") && !!S.fme;
+const edgesOn = () => tool("edges") && S.edges !== false;
+const edgesT = () => edgesOn() && S.edgesT !== false;
+const edgesF = () => edgesOn() && S.edgesF !== false;
+const edgesHz = () => [50, 100, 200, 300, 500].includes(S.edgesHz) ? S.edgesHz : 100;
+// Étiquette des prochaines fenêtres : une de celles affichées ; aucune affichée, celle de
+// l'espèce du projet (sinon la première de la liste).
+function fixNewLabel() {
+  const all = D.labels, vis = shownLabels();
+  if (!all.length) { newLabel = null; return; }
+  const def = all.some(([c]) => c === D.default_label) ? D.default_label : all[0][0];
+  if (!vis.length) newLabel = def;
+  else if (!vis.some(([c]) => c === newLabel)) {
+    newLabel = vis.some(([c]) => c === def) ? def : vis[0][0];
+  }
+}
+function applyTools() {
+  if (!D) return;
+  $("bandset").hidden = !tool("band");
+  $("bandonly").hidden = !tool("bandonly");
+  $("home").hidden = !tool("home");
+  $("follow").hidden = !tool("follow");
+  $("gap3").hidden = !tool("gap3");
+  $("boxbar").hidden = !tool("boxbar");
+  $("fmebtn").hidden = !tool("fme");
+  $("edgesgrp").hidden = !tool("edges");
+  if ($("edgesgrp").hidden) showEdgesMenu(false);
+  $("qbar").hidden = !tool("quality");
+  $("ivbar").hidden = !shownLabels().length;
+  document.body.classList.toggle("no-micset", !tool("micset"));
+  $("commentbox").hidden = !(D.reset != null && tool("comment"));
+  ["bandgrp", "viewgrp"].forEach(id => {
+    $(id).hidden = [...$(id).children].every(c => c.hidden);
+  });
+  $("bar1").hidden = $("ivbar").hidden && $("qbar").hidden;
+  $("bar1").classList.toggle("first", !$("bar1").hidden);
+  $("bar2").classList.toggle("first", $("bar1").hidden);
+}
+function setTool(id, on) {
+  S.tools = Object.assign({}, S.tools, {[id]: on});
+  if (id === "bandonly" && !on && S.bandOnly) $("bandonly").click();
+  saveSettings(); afterTools();
+}
+function setLabelShown(code, on) {
+  const now = new Set(S.labelsOn || []);
+  if (on) now.add(code); else now.delete(code);
+  // Dans l'ordre de la liste du projet ; celles d'un autre projet gardées pour lui.
+  S.labelsOn = D.labels.map(([c]) => c).filter(c => now.has(c))
+    .concat([...now].filter(c => !D.labels.some(([x]) => x === c)));
+  saveSettings(); afterTools();
+}
+function afterTools() {
+  if (!D) return;
+  render(D);
+  if (!$("toolbox").hidden) buildToolbox();
+  if (view) { list(); draw(); }
+}
+function toolCheck(box, text, on, change, swatch) {
+  const lab = document.createElement("label"), cb = document.createElement("input");
+  cb.type = "checkbox"; cb.checked = on;
+  cb.onchange = () => { cb.blur(); change(cb.checked); };
+  lab.append(cb);
+  if (swatch) {
+    const dot = document.createElement("span");
+    dot.className = "sw"; dot.style.background = swatch; lab.append(dot);
+  }
+  lab.append(text); box.append(lab);
+}
+function buildToolbox() {
+  const box = $("toolbox");
+  box.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "row"; head.innerHTML = '<b style="flex: 1">Boîte à outils</b>';
+  const close = document.createElement("button");
+  close.textContent = "×"; close.title = "Fermer"; close.className = "mini";
+  close.onclick = () => showToolbox(false);
+  head.append(close); box.append(head);
+  const hint = document.createElement("span");
+  hint.className = "hint";
+  hint.textContent = "Cocher les boutons à afficher dans l'encadré ; les autres restent ici.";
+  box.append(hint);
+  TOOLS.forEach(([title, items]) => {
+    const h = document.createElement("h4"); h.textContent = title; box.append(h);
+    items.forEach(([id, name]) => toolCheck(box, name, tool(id), on => setTool(id, on)));
+  });
+  if (D) {
+    const h = document.createElement("h4"); h.textContent = "Étiquettes"; box.append(h);
+    const def = D.labels.find(([c]) => c === D.default_label) || D.labels[0];
+    const say = document.createElement("span");
+    say.className = "hint";
+    say.textContent = def ? `Aucune cochée : chaque fenêtre est « ${def[1]} ». Touches 1 à 9 :`
+      + " les étiquettes cochées, dans l'ordre." : "";
+    box.append(say);
+    D.labels.forEach(([code, name]) => toolCheck(box, name, (S.labelsOn || []).includes(code),
+      on => setLabelShown(code, on), `rgb(${rgb(code)})`));
+    const row = document.createElement("div");
+    row.className = "row";
+    const btn = (text, title, f) => {
+      const b = document.createElement("button");
+      b.textContent = text; b.title = title; b.onclick = f; row.append(b);
+    };
+    btn("Toutes", "Afficher toutes les étiquettes", () => {
+      S.labelsOn = D.labels.map(([c]) => c); saveSettings(); afterTools();
+    });
+    btn("Aucune", "N'en afficher aucune", () => { S.labelsOn = []; saveSettings(); afterTools(); });
+    btn("+ Proposer", "Proposer une étiquette (déjà connue, ou nouvelle) : elle s'affichera",
+        () => { showToolbox(false); showNewLabel(true); });
+    box.append(row);
+  }
+  const reset = document.createElement("button");
+  reset.textContent = "Revenir aux réglages de départ";
+  reset.onclick = () => { S.tools = {}; S.labelsOn = []; saveSettings(); afterTools(); };
+  box.append(reset);
+}
+function showToolbox(on) {
+  $("toolbox").hidden = !on; $("toolbtn").classList.toggle("on", on);
+  if (on) buildToolbox();
+  setHeight();
+}
+$("toolbtn").onclick = () => showToolbox($("toolbox").hidden);
+function showEdgesMenu(on) {
+  $("edgespop").hidden = !on; $("edgesmenu").classList.toggle("on", on);
+  $("edgesmenu").setAttribute("aria-expanded", String(on));
+}
+$("edgesmenu").onclick = () => showEdgesMenu($("edgespop").hidden);
+$("edgest").onchange = () => { S.edgesT = $("edgest").checked; edgesChanged(); };
+$("edgesf").onchange = () => { S.edgesF = $("edgesf").checked; edgesChanged(); };
+$("edgeshz").onchange = () => { S.edgesHz = +$("edgeshz").value; edgesChanged(); };
+function edgesChanged() {
+  if (S.edges === false) S.edges = true;  // choisir une zone l'affiche
+  saveSettings(); showSettings();
+  if (D && view) draw();
+}
+// Un clic ailleurs ferme la boîte à outils et le choix des zones tampons.
+document.addEventListener("mousedown", e => {
+  if (!$("toolbox").hidden && !$("toolbox").contains(e.target) && e.target !== $("toolbtn")) {
+    showToolbox(false);
+  }
+  if (!$("edgespop").hidden && !$("edgesgrp").contains(e.target)) showEdgesMenu(false);
+});
+// Étiquette proposée d'ici : affichée dès qu'elle arrive dans la liste (par son code, ou son nom).
+const pendingShow = new Set();
+function showPending() {
+  if (!pendingShow.size) return;
+  D.labels.forEach(([code, name]) => {
+    const key = [code, name.toLowerCase()].find(k => pendingShow.has(k));
+    if (key === undefined) return;
+    pendingShow.delete(key);
+    if (!(S.labelsOn || []).includes(code)) S.labelsOn = [...(S.labelsOn || []), code];
+    saveSettings();
+  });
+}
 function showSettings() {
   $("lo").value = (S.band[0] / 1000).toFixed(1); $("hi").value = (S.band[1] / 1000).toFixed(1);
   $("bandonly").classList.toggle("on", !!S.bandOnly);
@@ -442,6 +670,8 @@ function showSettings() {
   ["boxt", "boxtf"].forEach(id => $(id).classList.toggle("on", $(id).value === boxKind()));
   $("fmebtn").classList.toggle("on", !!S.fme);
   $("fmebtn").setAttribute("aria-pressed", String(!!S.fme));
+  $("edgest").checked = S.edgesT !== false; $("edgesf").checked = S.edgesF !== false;
+  $("edgeshz").value = String(edgesHz());
   [...$("mics").children].forEach((card, i) => {
     const m = mic(i), q = c => card.querySelector(c);
     q(".gain").value = m.gain; q(".gainv").textContent = `+${m.gain} dB`;
@@ -837,7 +1067,9 @@ function suggestions() {
     const b = document.createElement("button");
     b.textContent = name; b.title = `Reprendre « ${name} »`;
     b.style.borderColor = color; b.style.background = `${color}26`;
-    b.onclick = () => { action("add_label", {code, name, color: null}); showNewLabel(false); };
+    b.onclick = () => {
+      pendingShow.add(code); action("add_label", {code, name, color: null}); showNewLabel(false);
+    };
     $("suggest").appendChild(b);
     const o = document.createElement("option"); o.value = name; $("knownnames").appendChild(o);
   });
@@ -853,6 +1085,7 @@ $("newok").onclick = () => {
   }
   const known = (D.suggestions || []).find(same);
   const nonce = `${Date.now()}-${++actionNonce}`, color = $("newcolor").value;
+  pendingShow.add(known ? known[0] : name.toLowerCase());
   emit({add_label: {name, color, nonce},
         action: {type: "add_label", name, color, code: known ? known[0] : null, nonce}});
   showNewLabel(false);
@@ -908,13 +1141,14 @@ function render(args) {
   // Zone de commentaire vidée pour un autre extrait, ou après une validation.
   if (fresh || args.reset !== D.reset) $("comment").value = "";
   D = args;
-  $("commentbox").hidden = D.reset == null;
+  showPending();
   if (S.band === undefined) {
     S = {band: D.band, bandOnly: false, gain: 0, range: 60, channel: D.channel};
   }
   if (fresh) forcedTrack = D.track ?? null;
   if (![12, 24, 48, 96, "fft"].includes(S.slope)) S.slope = "fft";
   D.audios.forEach((a, i) => mic(i));
+  applyTools();
   // « − » des étiquettes, « + » et « − » des qualités : seulement là où la liste se garde
   // (le poste ; pas le paquet d'écoute).
   $("rmlbl").hidden = !D.manage; $("rmq").hidden = !D.manage;
@@ -934,7 +1168,7 @@ function render(args) {
     });
     if (newQuality && !D.qualities.includes(newQuality)) newQuality = null;
   }
-  if (newLabel === null) newLabel = D.labels[0][0];
+  fixNewLabel();
   micCards();
   if (!$("newlbl").hidden) suggestions();
   $("submit").hidden = !D.submit;
@@ -948,18 +1182,18 @@ function render(args) {
   });
   // Étiquettes : reconstruites quand la liste ou les couleurs changent (étiquette ajoutée).
   Object.assign(COLORS, D.colors || {});
-  const labelSig = JSON.stringify([D.labels, D.colors]);
+  const labelSig = JSON.stringify([D.labels, D.colors, S.labelsOn]);
   if (labelSig !== $("ivbtns").dataset.sig) {
     $("ivbtns").dataset.sig = labelSig;
     $("ivbtns").innerHTML = "";
-    D.labels.forEach(([code, name], k) => {
+    shownLabels().forEach(([code, name], k) => {
       const b = document.createElement("button");
       b.value = code; b.textContent = name; b.title = k < 9 ? `Touche ${k + 1}` : name;
       b.style.borderColor = `rgb(${rgb(code)})`;
       b.onclick = () => setType(code);
       $("ivbtns").appendChild(b);
     });
-    if (!D.labels.some(([c]) => c === newLabel)) newLabel = D.labels[0][0];
+    fixNewLabel();
     showTypes();
   }
   showSettings();
@@ -1066,7 +1300,10 @@ function decode(i) {
     decoding[i] = (p?.x ? Promise.resolve(p) : decodeTrack(raw[i])).then(r => {
       if (token !== loading) return;
       buffers[i] = r.x; buffers.rate = r.rate; vmax[i] = r.vmax;
-      if (S.fme || $("bubble").hidden === false) list();  // FME mesurables
+      if (fmeOn() || $("bubble").hidden === false) list();  // FME mesurables
+      // Paquet d'écoute (pas de poste pour la remesurer) : la FME des fenêtres de cette piste,
+      // mesurable maintenant, repart avec elles.
+      if (!D.manage && intervals.some(iv => iv.channel === i)) emit();
       draw();
     });
   }
@@ -1389,7 +1626,7 @@ function draw() {
       ctx.moveTo(x1, y0); ctx.lineTo(x1, y1);
       if (box) { ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); }
       ctx.stroke(); ctx.setLineDash([]);
-      if (S.fme) { const f = fmeOf(iv); if (f != null) fmeLine(x0, x1, f, true); }
+      if (fmeOn()) { const f = fmeOf(iv); if (f != null) fmeLine(x0, x1, f, true); }
       if (iv.note) noteMark(x0, x1, y0 + (box ? 2 : 4), true);
       ctx.fillStyle = `rgba(${c}, 0.8)`; ctx.fillRect(x0, y, x1 - x0, 11);
       ctx.fillStyle = "#0B0B0B"; ctx.font = '600 9.5px "Hanken Grotesk", system-ui, sans-serif';
@@ -1410,12 +1647,12 @@ function draw() {
       ctx.moveTo(x1, M.t); ctx.lineTo(x1, M.t + PH()); ctx.stroke();
     }
     if (iv === drawing) return;
-    if (S.fme) { const f = fmeOf(iv); if (f != null) fmeLine(x0, x1, f, false); }
+    if (fmeOn()) { const f = fmeOf(iv); if (f != null) fmeLine(x0, x1, f, false); }
     if (iv.note) noteMark(x0, x1, y0 + (box ? 2 : 4), false);
   });
   // Zones tampons au bord de chaque intervalle tracé : pointillé gris à l'intérieur (début :
   // 0,07 s après t0 ; fin : 0,2 s avant t1, au plus la moitié de l'intervalle), zone voilée.
-  if (S.edges !== false) {
+  if (edgesT()) {
     ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
     shown.forEach(iv => {
       const half = (iv.t1 - iv.t0) / 2, y0 = ivTop(iv), y1 = ivBot(iv);
@@ -1430,7 +1667,25 @@ function draw() {
     });
     ctx.setLineDash([]);
   }
-  if ($("gap3").classList.contains("on") && hoverT !== null) {
+  // En fréquence : ± la largeur choisie autour de la borne basse et de la borne haute de chaque
+  // fenêtre temps-fréquence, même dessin.
+  if (edgesF()) {
+    const w = edgesHz();
+    ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+    shown.forEach(iv => {
+      if (!isBox(iv)) return;
+      const x0 = xOf(Math.min(iv.t0, iv.t1)), x1 = xOf(Math.max(iv.t0, iv.t1));
+      [iv.f0, iv.f1].forEach(f => {
+        const ya = yOf(f + w), yb = yOf(Math.max(0, f - w));
+        ctx.fillStyle = "rgba(200, 200, 200, 0.18)"; ctx.fillRect(x0, ya, x1 - x0, yb - ya);
+        ctx.strokeStyle = "rgba(210, 210, 210, 0.85)";
+        ctx.beginPath(); ctx.moveTo(x0, ya); ctx.lineTo(x1, ya);
+        ctx.moveTo(x0, yb); ctx.lineTo(x1, yb); ctx.stroke();
+      });
+    });
+    ctx.setLineDash([]);
+  }
+  if (gapOn() && hoverT !== null) {
     ctx.setLineDash([2, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(225, 225, 225, 0.9)";
     [hoverT - GAP_S, hoverT + GAP_S].forEach(t => {
       const x = xOf(t);
@@ -1479,7 +1734,7 @@ function loop() {
   if (raf) return;
   const step = () => {
     const p = players[active], t = playheadTime();
-    const follow = $("follow").classList.contains("on");
+    const follow = tool("follow") && $("follow").classList.contains("on");
     if (t !== null && follow && !drag && (t > view.t1 || t < view.t0)) {
       const span = view.t1 - view.t0;
       view.t0 = t - 0.1 * span; view.t1 = view.t0 + span; clampView(); moved();
@@ -1502,7 +1757,7 @@ function zoomFreq(factor, at) {
 // --- Fenêtres temps-fréquence, FME, bulle ------------------------------------------------
 // Sorte des prochaines fenêtres : « t » (en temps, toute la hauteur) ou « tf » (rectangle en
 // temps et en fréquence) ; Alt + glisser trace l'autre. Retenue d'une séance à l'autre.
-const boxKind = () => S.box === "tf" ? "tf" : "t";
+const boxKind = () => !tool("boxbar") || S.box !== "t" ? "tf" : "t";
 const isBox = iv => iv.f0 != null && iv.f1 != null;
 const ivTop = iv => isBox(iv) ? yOf(iv.f1) : M.t;
 const ivBot = iv => isBox(iv) ? yOf(iv.f0) : M.t + PH();
@@ -1513,7 +1768,9 @@ const khz = f => (f / 1000).toFixed(f < 10000 ? 2 : 1).replace(".", ",");
 // que `workbench.peak_frequency`. Gardée en mémoire par fenêtre (clé : piste, bornes, bande).
 const fmeCache = new Map();
 function fmeOf(iv) {
-  const ch = iv.channel != null && buffers[iv.channel] ? iv.channel : shownTrack();
+  // Sur la piste de la fenêtre (décodée à la demande), sinon celle affichée.
+  const ch = D && iv.channel != null && iv.channel < D.audios.length ? iv.channel : shownTrack();
+  if (!buffers[ch] && raw[ch]) decode(ch);
   const x = buffers[ch], rate = buffers.rate, a0 = D && D.audios[ch];
   if (!x || !rate || !a0) return iv.fme ?? null;
   const band = isBox(iv) ? [Math.min(iv.f0, iv.f1), Math.max(iv.f0, iv.f1)]
@@ -1643,18 +1900,25 @@ function buildBubble() {
     area.onchange = () => { clearTimeout(noteTimer); emit(); };
     const row = document.createElement("div");
     row.className = "brow";
+    // Fenêtre en temps : « Borner à la bande d'écoute » ; une fois bornée, « Annuler le
+    // bornage » la rend à toute la hauteur (tant que l'extrait reste ouvert).
     const kind = document.createElement("button");
-    if (isBox(iv)) {
-      kind.textContent = "↕ Toute la hauteur";
-      kind.title = "En faire une fenêtre en temps seulement";
-      kind.onclick = () => { iv.f0 = null; iv.f1 = null; box._sig = null; changed(); };
-    } else {
+    if (iv._unbound) {
+      kind.textContent = "↶ Annuler le bornage";
+      kind.title = "Revenir à la fenêtre en temps (toute la hauteur)";
+      kind.onclick = () => {
+        [iv.f0, iv.f1] = iv._unbound; delete iv._unbound; box._sig = null; changed();
+      };
+    } else if (!isBox(iv)) {
       kind.textContent = "Borner à la bande d'écoute";
       kind.title = "En faire une fenêtre temps-fréquence, sur la bande d'écoute (bords à tirer)";
-      kind.onclick = () => { [iv.f0, iv.f1] = S.band; box._sig = null; changed(); };
+      kind.onclick = () => {
+        iv._unbound = [iv.f0, iv.f1]; [iv.f0, iv.f1] = S.band; box._sig = null; changed();
+      };
     }
-    row.append(kind);
-    box.append(area, row);
+    if (kind.textContent) row.append(kind);
+    box.append(area);
+    if (row.children.length) box.append(row);
   } else if (iv.note) {
     const note = document.createElement("div");
     note.className = "bnote"; note.textContent = iv.note; box.append(note);
@@ -1761,7 +2025,7 @@ const chipText = iv => `${iv.t0.toFixed(1)}–${iv.t1.toFixed(1)} s`
   + (isBox(iv) ? ` · ${(iv.f0 / 1000).toFixed(1)}–${(iv.f1 / 1000).toFixed(1)} kHz` : "");
 // FME (bouton « FME » allumé) et bulle 💬 d'une fenêtre commentée, au bout de la pastille.
 function chipExtras(chip, iv) {
-  const f = S.fme ? fmeOf(iv) : null;
+  const f = fmeOn() ? fmeOf(iv) : null;
   if (f != null) {
     const s = document.createElement("span");
     s.className = "fme"; s.textContent = `FME ${(f / 1000).toFixed(2)}`;
@@ -1911,7 +2175,7 @@ canvas.addEventListener("mousedown", e => {
   drag = {mode, right, x: e.clientX, y: e.clientY, view: {...view}, moved: false, t, t2: t, i,
           edge, line, f, f2: f, tf: (boxKind() === "tf") !== e.altKey};
 });
-const gapOn = () => $("gap3").classList.contains("on");
+const gapOn = () => tool("gap3") && $("gap3").classList.contains("on");
 canvas.addEventListener("mouseleave", () => { hoverT = null; if (gapOn() && D && view) draw(); });
 canvas.addEventListener("mousemove", e => {
   if (!D) return;
@@ -1974,7 +2238,8 @@ window.addEventListener("mouseup", e => {
   if (d.mode === "draw") {
     const box = drawnBox(d);
     if (box.t1 - box.t0 >= 0.05) {
-      intervals.push({...box, quality: newQuality, channel: shownTrack(), fme: null, note: null});
+      intervals.push({...box, quality: tool("quality") ? newQuality : null,
+                      channel: shownTrack(), fme: null, note: null});
       selected = -1; changed();
     } else draw();
   } else if (d.mode === "edge") {
@@ -2027,8 +2292,8 @@ document.addEventListener("keydown", e => {
   if (e.code === "Space") {
     e.preventDefault();
     const p = players[active]; if (p) (p.paused ? p.play() : p.pause());
-  } else if (D && /^[1-9]$/.test(e.key) && D.labels[+e.key - 1]) {
-    setNext(D.labels[+e.key - 1][0]);
+  } else if (D && /^[1-9]$/.test(e.key) && shownLabels()[+e.key - 1]) {
+    setNext(shownLabels()[+e.key - 1][0]);
   } else if ((e.key === "Delete" || e.key === "Backspace") && selected >= 0) {
     remove(selected);
   } else if (view && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
@@ -2089,6 +2354,10 @@ def _page() -> str:
         .replace("__COLORS__", json.dumps(colors))
         .replace("__EDGE_START__", json.dumps(INTERVAL_START_S))
         .replace("__EDGE_END__", json.dumps(INTERVAL_END_S))
+        .replace(
+            "__EDGE_TXT__",
+            f"{INTERVAL_START_S:g} s au début, {INTERVAL_END_S:g} s à la fin".replace(".", ","),
+        )
         .replace("__FONTS__", FONTS)
     )
 
@@ -2202,6 +2471,7 @@ def viewer_args(
     history: list[dict] | None = None,
     comment_reset: int | None = None,
     track: int | None = None,
+    default_label: str | None = None,
 ) -> dict:
     """Arguments du composant. `audios` : (nom, chemin rendu par `asset`, début en s dans
     l'enregistrement), couvrant [t0, t1] ; `candidate` : (début, fin) du candidat de la file,
@@ -2227,7 +2497,9 @@ def viewer_args(
     une ligne chacun sous la sienne (« Vous »), en lecture seule, chacun dessiné sur le
     spectrogramme sauf s'il est masqué (`masked` : son annotateur est coché dans « Masquer les
     annotations de », la ligne le dit) ou rendu silencieux d'un clic sur son nom ; sans lui,
-    une ligne par annotateur de `others` ; `comment_reset` : compteur de validations, qui
+    une ligne par annotateur de `others` ; `default_label` : étiquette des fenêtres quand
+    aucune n'est affichée (boîte à outils), celle de l'espèce du projet (défaut : la première
+    de `labels`) ; `comment_reset` : compteur de validations, qui
     affiche la zone de commentaire facultatif sous le spectrogramme (absent : pas de zone) et la
     vide quand il change ; la valeur renvoyée porte `comment` et ce `reset`."""
     return {
@@ -2270,6 +2542,7 @@ def viewer_args(
         ],
         "channel": int(channel),
         "track": None if track is None else int(track),
+        "default_label": None if default_label is None else str(default_label),
         "height": int(height),
         "next": [
             [{"name": name, "src": src, "start": float(start)} for name, src, start in audios]

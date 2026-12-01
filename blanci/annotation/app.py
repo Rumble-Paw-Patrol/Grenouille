@@ -3,9 +3,11 @@
     uv sync --group app
     uv run blanci annotate   (les enregistrements sont cherchés sur les disques branchés)
 
-Le poste sert à n'importe quel projet d'écoute : l'en-tête (titre, espèce, chant et sa bande)
-se règle dans la fenêtre « Nouveau projet… » ou « Modifier ce projet… » du menu « Projet » ;
-les étiquettes et les qualités dans le visualiseur ; tout se garde dans `annotations/`.
+Le poste sert à n'importe quel projet d'écoute : l'en-tête (titre, espèces, chant de chacune et
+sa bande ; « ➕ Ajouter une espèce » pour en reconnaître plusieurs, chacune devient une
+étiquette) se règle dans la fenêtre « Nouveau projet… » ou « Modifier ce projet… » du menu
+« Projet » ; les étiquettes et les qualités dans le visualiseur, dont la boîte à outils (🧰)
+choisit les boutons affichés ; tout se garde dans `annotations/`.
 
 - **File d'écoute** (panneau de gauche) : une file déjà écrite, ou une nouvelle file tirée sur
   place par n'importe quelle méthode de l'outil de sélection (`blanci/annotation/selection.py` :
@@ -15,6 +17,7 @@ les étiquettes et les qualités dans le visualiseur ; tout se garde dans `annot
 - **Navigation** : sous la file, la liste de ses extraits (numérotés dans la file entière,
   ✓ et label pour ceux déjà écoutés) ; on peut revenir sur n'importe lequel et le
   réécouter, une nouvelle réponse s'ajoute à l'ancienne (correction, jamais écrasée).
+  Menu « 🔎 Filtres » (les trois filtres de la file, combinés ; son bouton dit ceux qui jouent) :
   « Sauter les extraits déjà écoutés par » (Moi, Tout le monde, ou des annotateurs) : ◀ ▶ et
   la validation vont au précédent ou au prochain extrait qui reste à écouter, quoi qu'on masque ;
   tout est écouté : ◀ ▶ sont grisés. Personne de choisi : on va au voisin. Quitter un extrait
@@ -67,6 +70,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import streamlit as st
@@ -75,6 +79,7 @@ import streamlit.components.v1 as components
 from blanci.annotation import projets
 from blanci.annotation.bandeau import (
     DEFAULT_HEADER,
+    MAX_REFERENCES,
     add_reference,
     bandeau,
     read_header,
@@ -86,10 +91,12 @@ from blanci.annotation.bandeau import (
 from blanci.annotation.etiquettes import (
     add_label,
     add_quality,
+    add_species,
     known_labels,
     read_set,
     remove_label,
     remove_quality,
+    species_code,
     suggestions,
 )
 from blanci.annotation.habillage import confirm_off, confirm_on, read_prefs, write_prefs
@@ -485,6 +492,22 @@ def _keep_who(con, me: str, picked: list[str], names: list[str]) -> list | bool:
     if None in chosen:
         out.append(None)
     return out
+
+
+def _filters_label() -> str:
+    """Bouton du menu des filtres de la navigation : ceux qui jouent, d'après l'état de session
+    (lu avant d'afficher les menus, qui sont dedans)."""
+    skip = st.session_state.get("skip_pick", [ME])
+    keep = st.session_state.get("keep_pick", [])
+    content = st.session_state.get("content_pick", "any")
+    parts = []
+    if skip:
+        parts.append("sauter " + ", ".join(skip))
+    if keep:
+        parts.append("déjà écoutés par " + ", ".join(keep))
+    if content != "any":
+        parts.append(CONTENT_FILTERS.get(content, content).lower())
+    return "🔎 Filtres : " + (" · ".join(parts) if parts else "aucun")
 
 
 def _to_skip(con, queue, nav: tuple):
@@ -950,56 +973,192 @@ def _missing_recording(cfg, path: str) -> None:
         st.warning(f"Pas de {path} sous {folder}.")
 
 
+AUDIO_TYPES = ["wav", "mp3", "flac", "ogg"]
+IMAGE_TYPES = ["png", "jpg", "jpeg"]
+
+
+def _proj_key(kind: str, *parts) -> str:
+    """Clé d'un champ de la fenêtre « Nouveau projet » (`kind` : new) ou « Modifier » (edit)."""
+    return "::".join(("proj", kind, *map(str, parts)))
+
+
+def _extra_blocks(kind: str) -> list[int]:
+    """Numéros des espèces ajoutées d'un « + » dans la fenêtre, pas encore enregistrées."""
+    return st.session_state.setdefault(_proj_key(kind, "blocks"), [])
+
+
+def _add_block(kind: str) -> None:
+    blocks = _extra_blocks(kind)
+    blocks.append(max(blocks, default=0) + 1)
+
+
+def _drop_block(kind: str, block: int) -> None:
+    blocks = _extra_blocks(kind)
+    if block in blocks:
+        blocks.remove(block)
+
+
+def _forget_project_form(kind: str) -> None:
+    """Fenêtre de projet fermée (croix, Échap, enregistrement) : les espèces ajoutées s'oublient."""
+    st.session_state.pop("project_dialog", None)
+    st.session_state.pop(_proj_key(kind, "blocks"), None)
+
+
+def _species_fields(kind: str, block: int, n: int) -> dict:
+    """Champs d'une espèce ajoutée d'un « + » (n° `n` dans la fenêtre) : nom, légende, chant,
+    spectrogramme de référence facultatif, bande d'écoute ; « ✕ » la retire de la fenêtre."""
+
+    def k(field: str) -> str:
+        return _proj_key(kind, block, field)
+
+    with st.container(border=True):
+        head = st.columns([8, 1], vertical_alignment="center")
+        head[0].markdown(f"**Espèce {n}**")
+        head[1].button(
+            "✕",
+            key=k("drop"),
+            help="Retirer cette espèce de la fenêtre",
+            on_click=_drop_block,
+            args=(kind, block),
+            use_container_width=True,
+        )
+        cols = st.columns(2)
+        species = cols[0].text_input(
+            "Espèce", key=k("species"), placeholder="Anomaloglossus degranvillei"
+        )
+        legend = cols[1].text_input(
+            "Légende du chant (lieu, date…)", key=k("legend"), placeholder="facultatif"
+        )
+        cols = st.columns(2)
+        song = cols[0].file_uploader("Chant de l'espèce", type=AUDIO_TYPES, key=k("song"))
+        image = cols[1].file_uploader(
+            "Spectrogramme de référence (facultatif)",
+            type=IMAGE_TYPES,
+            key=k("image"),
+            help="Montré tel quel à la place du spectrogramme calculé sur le chant (figure "
+            "d'un article, capture d'un autre logiciel…).",
+        )
+        cols = st.columns(2)
+        lo = cols[0].number_input("Bande d'écoute de (kHz)", 0.0, 96.0, None, 0.1, key=k("lo"))
+        hi = cols[1].number_input("à (kHz)", 0.0, 96.0, None, 0.1, key=k("hi"))
+    return {
+        "n": n,
+        "species": species.strip(),
+        "legend": legend,
+        "song": song,
+        "image": image,
+        "lo": lo,
+        "hi": hi,
+    }
+
+
+def _extra_problem(e: dict) -> str | None:
+    """Ce qui manque à une espèce ajoutée pour l'enregistrer, ou None."""
+    if not e["species"]:
+        return f"Espèce {e['n']} : donner son nom."
+    who = f"Espèce {e['n']} ({e['species']})"
+    if e["song"] is None and e["image"] is None:
+        return f"{who} : donner son chant, son spectrogramme, ou les deux."
+    if e["image"] is None and (e["lo"] is None or e["hi"] is None):
+        return f"{who} : donner la bande d'écoute du chant (de … à … kHz)."
+    return None
+
+
+def _reference_row(ref: dict, n: int, folder) -> None:
+    """Une espèce déjà enregistrée en plus de celle de l'en-tête, retirable tout de suite."""
+    with st.container(border=True):
+        cols = st.columns([8, 1], vertical_alignment="center")
+        band = ref.get("band_khz")
+        cols[0].markdown(
+            f"**Espèce {n}** · *{ref['species']}*"
+            + (f" · {band[0]:g}–{band[1]:g} kHz" if band else " · image")
+            + (" · 🔊" if ref.get("sound") else "")
+            + (f" · {ref['legend']}" if ref.get("legend") else "")
+        )
+        if cols[1].button(
+            "✕", key=f"refdel::{ref['id']}", help="Retirer cette espèce", use_container_width=True
+        ):
+            remove_reference(ref["id"], folder)
+            st.rerun()  # la fenêtre reste ouverte (`project_dialog`), l'en-tête se redessine
+
+
 def _project_fields(kind: str, active: str) -> None:
-    """Contenu de la fenêtre « Nouveau projet » ou « Modifier le projet » : nom, puis l'en-tête
-    du poste (titre, espèce, sous-titre, chant de l'espèce et sa bande d'écoute, légende), qui
-    s'écrit dans le dossier du projet (`bandeau.save_header`). Un nouveau projet part des
-    étiquettes d'origine ; sans espèce ni chant, il garde aussi l'en-tête d'origine."""
+    """Contenu de la fenêtre « Nouveau projet » ou « Modifier le projet » : nom, titre de
+    l'en-tête, puis les espèces du projet. L'espèce 1 est celle de l'en-tête (chant, bande
+    d'écoute, légende : `bandeau.save_header`) ; « ➕ Ajouter une espèce » en ajoute d'autres
+    (chant ou spectrogramme de référence : `bandeau.add_reference`), montrées sous celle de
+    l'en-tête. Chaque espèce nouvelle devient aussi une étiquette du projet
+    (`etiquettes.add_species`). Sans espèce ni chant, un nouveau projet garde l'en-tête
+    d'origine."""
     new = kind == "new"
     folder = None if new else projets.header_dir(active)
     current = None if new else read_header(folder)
     base = current or DEFAULT_HEADER
     band = list(base.get("band_khz") or [None, None]) if not new else [None, None]
     default = not new and active == projets.DEFAULT_PROJECT
-    with st.form(f"project::{kind}", border=False):
-        name = st.text_input(
-            "Nom du projet",
-            value="" if new else projets.label(active),
-            disabled=default,
-            help="Le projet de départ ne se renomme pas." if default else None,
-        )
-        st.markdown("**En-tête du poste**")
+    name = st.text_input(
+        "Nom du projet",
+        value="" if new else projets.label(active),
+        disabled=default,
+        help="Le projet de départ ne se renomme pas." if default else None,
+        key=_proj_key(kind, "name"),
+    )
+    title = st.text_input("Titre de l'en-tête", value=base["title"], key=_proj_key(kind, "title"))
+    subtitle = base["subtitle"]  # plus affiché dans l'en-tête
+    with st.container(border=True):
+        st.markdown("**Espèce 1** (celle de l'en-tête)")
         cols = st.columns(2)
-        title = cols[0].text_input("Titre", value=base["title"])
-        species = cols[1].text_input(
-            "Espèce", value="" if new else base["species"], placeholder="Anomaloglossus blanci"
+        species = cols[0].text_input(
+            "Espèce",
+            value="" if new else base["species"],
+            placeholder="Anomaloglossus blanci",
+            key=_proj_key(kind, "species"),
         )
-        subtitle = base["subtitle"]  # plus affiché dans l'en-tête
-        song = st.file_uploader(
-            "Chant de l'espèce" + ("" if new else " (vide : garder celui du projet)"),
-            type=["wav", "mp3", "flac", "ogg"],
-            help="Ses 30 premières secondes sont gardées : « Écouter le chant » les joue, le "
-            "spectrogramme de l'en-tête les montre.",
-        )
-        cols = st.columns([1, 1, 2])
-        lo = cols[0].number_input("Bande d'écoute de (kHz)", 0.0, 96.0, band[0], 0.1)
-        hi = cols[1].number_input("à (kHz)", 0.0, 96.0, band[1], 0.1)
-        legend = cols[2].text_input(
+        legend = cols[1].text_input(
             "Légende du chant (lieu, date…)",
             value=(current or {}).get("legend_text", ""),
             placeholder="facultatif",
+            key=_proj_key(kind, "legend"),
         )
+        song = st.file_uploader(
+            "Chant de l'espèce" + ("" if new else " (vide : garder celui du projet)"),
+            type=AUDIO_TYPES,
+            help="Ses 30 premières secondes sont gardées : « Écouter le chant » les joue, le "
+            "spectrogramme de l'en-tête les montre.",
+            key=_proj_key(kind, "song"),
+        )
+        cols = st.columns(2)
+        lo = cols[0].number_input(
+            "Bande d'écoute de (kHz)", 0.0, 96.0, band[0], 0.1, key=_proj_key(kind, "lo")
+        )
+        hi = cols[1].number_input("à (kHz)", 0.0, 96.0, band[1], 0.1, key=_proj_key(kind, "hi"))
         st.caption("La bande d'écoute est tracée en pointillés sur le spectrogramme de l'en-tête.")
-        sent = st.form_submit_button(
-            "Créer le projet" if new else "Enregistrer", type="primary", use_container_width=True
-        )
+    refs = [] if new else read_references(folder)
+    for n, ref in enumerate(refs, 2):
+        _reference_row(ref, n, folder)
+    blocks = _extra_blocks(kind)
+    extras = [_species_fields(kind, b, n) for n, b in enumerate(blocks, len(refs) + 2)]
+    st.button(
+        "➕ Ajouter une espèce",
+        on_click=_add_block,
+        args=(kind,),
+        disabled=len(refs) + len(blocks) >= MAX_REFERENCES,
+        help="Une autre espèce à reconnaître : son chant (ou un spectrogramme de référence) est "
+        "montré dans l'en-tête, sous celui de l'espèce 1, et elle devient une étiquette du projet.",
+        use_container_width=True,
+    )
+    sent = st.button(
+        "Créer le projet" if new else "Enregistrer", type="primary", use_container_width=True
+    )
     if not new and current and st.button("Revenir à l'en-tête d'origine", use_container_width=True):
         reset_header(folder)
-        st.session_state.pop("project_dialog", None)
+        _forget_project_form(kind)
         st.rerun()
-    if not new:
-        _references_fields(folder)
     if not sent:
+        return
+    extras = [e for e in extras if e["species"] or e["song"] is not None or e["image"] is not None]
+    if problems := [p for p in map(_extra_problem, extras) if p]:
+        st.error("\n\n".join(problems))
         return
     unchanged = (title, species, subtitle, song, lo, hi, legend) == (
         base["title"],
@@ -1010,21 +1169,21 @@ def _project_fields(kind: str, active: str) -> None:
         band[1],
         (current or {}).get("legend_text", ""),
     )
-    if not new and unchanged and (default or name.strip() == active):
-        st.session_state.pop("project_dialog", None)
+    if not new and unchanged and not extras and (default or name.strip() == active):
+        _forget_project_form(kind)
         st.rerun()  # rien de changé : la fenêtre se ferme
     has_header = bool(species.strip() or song is not None or current) and not (
         not new and unchanged
     )
     if has_header and (lo is None or hi is None):
-        st.error("Donner la bande d'écoute du chant (de … à … kHz).")
+        st.error("Donner la bande d'écoute du chant de l'espèce 1 (de … à … kHz).")
         return
     try:
         if new:
             created = projets.create_project(name)
             folder = projets.header_dir(created)
-        if has_header:
-            try:
+        try:
+            if has_header:
                 save_header(
                     title,
                     species,
@@ -1034,80 +1193,46 @@ def _project_fields(kind: str, active: str) -> None:
                     legend,
                     folder=folder,
                 )
-            except ValueError:
-                if new:  # projet à moitié créé : on le retire, rien n'y a été écrit d'autre
-                    shutil.rmtree(projets.project_dir(created), ignore_errors=True)
-                raise
+            for e in extras:
+                add_reference(
+                    e["species"],
+                    None if e["lo"] is None or e["hi"] is None else (e["lo"], e["hi"]),
+                    e["song"].getvalue() if e["song"] is not None else None,
+                    e["image"].getvalue() if e["image"] is not None else None,
+                    Path(e["image"].name).suffix if e["image"] is not None else ".png",
+                    e["legend"],
+                    folder=folder,
+                )
+        except ValueError:
+            if new:  # projet à moitié créé : on le retire, rien n'y a été écrit d'autre
+                shutil.rmtree(projets.project_dir(created), ignore_errors=True)
+            raise
         target = created if new else active
         if not new and not default:
             target = projets.rename_project(active, name)
     except ValueError as exc:
         st.error(str(exc))
         return
+    # Les espèces nouvelles du projet deviennent ses étiquettes (celle déjà connue sous ce nom,
+    # ou sous son nom abrégé, est reprise : « A. blanci » pour Anomaloglossus blanci).
+    named = [species.strip()] if has_header and species.strip() != base["species"] else []
+    for sp in [*named, *(e["species"] for e in extras)]:
+        try:
+            add_species(sp, projets.labels_file(target))
+        except ValueError:  # nom sans lettre ni chiffre : pas d'étiquette, l'en-tête suffit
+            pass
     write_prefs(projet=target)
     st.session_state.pop("project_pick", None)
-    st.session_state.pop("project_dialog", None)
+    _forget_project_form(kind)
     st.rerun()
 
 
-def _references_fields(folder) -> None:
-    """Références supplémentaires de l'en-tête (annotation multi-espèces,
-    `bandeau.add_reference`) : celles déjà là, chacune retirable, puis l'ajout d'une autre (un
-    chant et sa bande, ou une image de spectrogramme, ou les deux). Enregistré tout de suite,
-    la fenêtre reste ouverte."""
-    st.markdown("**Références supplémentaires** (plusieurs espèces à reconnaître)")
-    refs = read_references(folder)
-    for ref in refs:
-        cols = st.columns([5, 1])
-        band = ref.get("band_khz")
-        cols[0].markdown(
-            f"*{ref['species']}*"
-            + (f" · {band[0]:g}–{band[1]:g} kHz" if band else " · image")
-            + (" · 🔊" if ref.get("sound") else "")
-            + (f" · {ref['legend']}" if ref.get("legend") else "")
-        )
-        if cols[1].button("Retirer", key=f"refdel::{ref['id']}", use_container_width=True):
-            remove_reference(ref["id"], folder)
-            st.rerun()  # la fenêtre reste ouverte (`project_dialog`), l'en-tête se redessine
-    with st.form("project::reference", border=True, clear_on_submit=True):
-        cols = st.columns(2)
-        species = cols[0].text_input("Espèce", placeholder="Anomaloglossus degranvillei")
-        legend = cols[1].text_input("Légende (lieu, date…)", placeholder="facultatif")
-        cols = st.columns(2)
-        song = cols[0].file_uploader("Chant de référence", type=["wav", "mp3", "flac", "ogg"])
-        image = cols[1].file_uploader(
-            "Spectrogramme de référence (facultatif)",
-            type=["png", "jpg", "jpeg"],
-            help="Montré tel quel à la place du spectrogramme calculé sur le chant (figure "
-            "d'un article, capture d'un autre logiciel…).",
-        )
-        cols = st.columns(2)
-        lo = cols[0].number_input("Bande de (kHz)", 0.0, 96.0, None, 0.1)
-        hi = cols[1].number_input("à (kHz)", 0.0, 96.0, None, 0.1)
-        added = st.form_submit_button("Ajouter la référence", use_container_width=True)
-    if added:
-        try:
-            add_reference(
-                species,
-                None if lo is None or hi is None else (lo, hi),
-                song.getvalue() if song is not None else None,
-                image.getvalue() if image is not None else None,
-                Path(image.name).suffix if image is not None else ".png",
-                legend,
-                folder=folder,
-            )
-        except ValueError as exc:
-            st.error(str(exc))
-        else:
-            st.rerun()  # listée ci-dessus, et dans l'en-tête
-
-
-@st.dialog("Nouveau projet", width="large", on_dismiss=_closer("project_dialog"))
+@st.dialog("Nouveau projet", width="large", on_dismiss=partial(_forget_project_form, "new"))
 def _new_project_dialog(active: str) -> None:
     _project_fields("new", active)
 
 
-@st.dialog("Modifier le projet", width="large", on_dismiss=_closer("project_dialog"))
+@st.dialog("Modifier le projet", width="large", on_dismiss=partial(_forget_project_form, "edit"))
 def _edit_project_dialog(active: str) -> None:
     _project_fields("edit", active)
 
@@ -1313,6 +1438,11 @@ def main() -> None:
     used = [r[0] for r in con.execute("SELECT DISTINCT label FROM intervals ORDER BY label")]
     for code in used:
         NAMES.setdefault(code, code)
+    # Étiquette des fenêtres quand le visualiseur n'en affiche aucune : celle de l'espèce du
+    # projet, si elle est proposée (sinon la première de la liste).
+    default_label = species_code(species)
+    if default_label not in {e["code"] for e in label_set["labels"]}:
+        default_label = None
 
     with st.sidebar:
         # Marque, puis le mode d'emploi juste dessous (sa fenêtre s'ouvre en haut de la page).
@@ -1336,36 +1466,43 @@ def main() -> None:
         # « Moi » au départ ; un nom retiré des options en changeant d'annotateur s'en va.
         picked = st.session_state.get("skip_pick", [ME])
         st.session_state.skip_pick = [p for p in picked if p in skip_options]
-        skip_pick = st.multiselect(
-            "Sauter les extraits déjà écoutés par",
-            skip_options,
-            key="skip_pick",
-            placeholder="Personne",
-        )
-        # Les autres filtres de la file, combinés au premier : réécouter derrière les autres
-        # (« Quelqu'un d'autre » ici, « Moi » au-dessus), seulement les positifs, etc.
         keep_options = [OTHERS, *skip_options]
         st.session_state.keep_pick = [
             p for p in st.session_state.get("keep_pick", []) if p in keep_options
         ]
-        keep_pick = st.multiselect(
-            "N'écouter que ceux déjà écoutés par",
-            keep_options,
-            key="keep_pick",
-            placeholder="Pas de condition",
-            help="Seulement les extraits qu'au moins une de ces personnes a déjà écoutés. Avec "
-            "« Quelqu'un d'autre » ici et « Moi » au-dessus : ce que les autres ont écouté et "
-            "pas encore vous.",
-        )
-        content_pick = st.selectbox(
-            "Ce qui y a été entendu",
-            list(CONTENT_FILTERS),
-            format_func=CONTENT_FILTERS.get,
-            key="content_pick",
-            help="D'après les réponses des personnes choisies juste au-dessus (sinon de tous "
-            "ceux qui ne sont pas masqués). Un extrait jamais écouté n'a pas de contenu : il "
-            "est sauté dès qu'un de ces filtres est choisi.",
-        )
+        # Les trois filtres de la file dans un seul menu, dont le bouton dit ceux qui jouent.
+        with st.popover(
+            _filters_label(),
+            key="nav_filters",
+            use_container_width=True,
+            help="Ce que ◀ ▶ et la validation sautent : les trois filtres se combinent.",
+        ):
+            skip_pick = st.multiselect(
+                "Sauter les extraits déjà écoutés par",
+                skip_options,
+                key="skip_pick",
+                placeholder="Personne",
+            )
+            # Combiné au premier : réécouter derrière les autres (« Quelqu'un d'autre » ici,
+            # « Moi » au-dessus), seulement les positifs, etc.
+            keep_pick = st.multiselect(
+                "N'écouter que ceux déjà écoutés par",
+                keep_options,
+                key="keep_pick",
+                placeholder="Pas de condition",
+                help="Seulement les extraits qu'au moins une de ces personnes a déjà écoutés. "
+                "Avec « Quelqu'un d'autre » ici et « Moi » au-dessus : ce que les autres ont "
+                "écouté et pas encore vous.",
+            )
+            content_pick = st.selectbox(
+                "Ce qui y a été entendu",
+                list(CONTENT_FILTERS),
+                format_func=CONTENT_FILTERS.get,
+                key="content_pick",
+                help="D'après les réponses des personnes choisies juste au-dessus (sinon de tous "
+                "ceux qui ne sont pas masqués). Un extrait jamais écouté n'a pas de contenu : il "
+                "est sauté dès qu'un de ces filtres est choisi.",
+            )
         hidden, everyone, hidden_comments, no_comments = _masking_panel(names)
         _send_panel(annotator)
 
@@ -1603,6 +1740,7 @@ def main() -> None:
                 history=history,
                 comment_reset=st.session_state.get("validated", 0),
                 track=track,
+                default_label=default_label,
             ),
             extract,
             ikey,
@@ -1641,10 +1779,11 @@ def main() -> None:
     if all_heard:
         why = (
             "Tous les extraits de la file sont déjà écoutés par les personnes choisies dans "
-            "« Sauter les extraits déjà écoutés par ». Les retirer du menu pour parcourir la file."
+            "« Sauter les extraits déjà écoutés par » (menu « 🔎 Filtres »). Les retirer du menu "
+            "pour parcourir la file."
             if only_skip
-            else "Aucun extrait de la file ne répond aux filtres de la navigation (panneau de "
-            "gauche). Les desserrer pour parcourir la file."
+            else "Aucun extrait de la file ne répond aux filtres de la navigation (menu "
+            "« 🔎 Filtres », panneau de gauche). Les desserrer pour parcourir la file."
         )
         why_before = why_after = why
     else:

@@ -93,6 +93,14 @@ def header_dir(name: str) -> Path:
     return folder / "entete"
 
 
+def labels_file(name: str) -> Path:
+    """Fichier des étiquettes du projet `name` (celui d'origine pour le projet de départ)."""
+    folder = project_dir(name)
+    if folder is None:
+        return _default_files.get("labels") or etiquettes.LABELS_FILE
+    return folder / "etiquettes.json"
+
+
 def _ours(path: Path) -> bool:
     return PROJECTS_DIR in path.parents
 
