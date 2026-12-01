@@ -49,7 +49,15 @@ from blanci.inputs.dataset import (
 from blanci.inputs.frozen import freeze as freeze_recordings
 from blanci.inputs.ingest import apply_clock_corrections
 from blanci.inputs.ingest import ingest as run_ingest
-from blanci.inputs.labels import POSITIVE_LABELS, TARGET_CODES, TARGETS_TEXT
+from blanci.inputs.labels import (
+    POSITIVE_LABELS,
+    TARGET_CODES,
+    TARGETS_TEXT,
+    resolve_target,
+    signal_of,
+    signals_of,
+    target_part,
+)
 from blanci.inputs.qc import (
     AUDIO_FLAGS,
     EXCLUDING_FLAGS,
@@ -417,9 +425,10 @@ def package(
 
 @app.command("check-grid")
 def check_grid(ctx: typer.Context) -> None:
-    """Vérifie que chaque grille garde entières les notes des fenêtres positives annotées."""
+    """Vérifie que chaque grille garde entières les notes des fenêtres positives annotées (la
+    plus longue note des cibles du détecteur, `note_max_s` de leurs réglages du signal)."""
     cfg = _cfg(ctx)
-    note_s = cfg["signal"]["note_max_s"]
+    note_s = max(signal_of(cfg, t)["note_max_s"] for t in TARGET_CODES)
     con = connect(config_path(cfg, "db"))
     rows = con.execute(
         f"""SELECT DISTINCT w.window_id, w.offset_s, w.dur_s, r.duration_s
@@ -822,6 +831,12 @@ def upstream_bench_command(
             help="Portes de la combinaison à comparer (défaut : signal_processing.upstream)."
         ),
     ] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
     """Banc d'essai des portes du traitement du signal en amont (DECISIONS n° 90, 103) : fenêtres
     arrêtées contre positifs perdus, porte par porte et seuil par seuil. Lit l'audio (lecture
@@ -830,10 +845,11 @@ def upstream_bench_command(
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = upstream_bench(con, cfg, encoder, upstream_from_cfg(cfg, upstream))
+    cible = resolve_target(cible)
+    out = upstream_bench(con, cfg, encoder, upstream_from_cfg(cfg, upstream), cible)
     reports = config_path(cfg, "reports") / "upstream"
     reports.mkdir(parents=True, exist_ok=True)
-    stem = f"banc_{encoder or 'baselines'}".replace(":", "_")
+    stem = f"banc_{encoder or 'baselines'}{target_part(cible, '_')}".replace(":", "_")
     text = ["# Banc d'essai des portes (module de traitement du signal en amont)", ""]
     for name, table in out.items():
         table.to_csv(reports / f"{stem}_{name}.csv", index=False)
@@ -893,8 +909,15 @@ def baselines(
         str | None,
         typer.Option(help="Canaux à comparer, ex. « 0,1 ». Défaut : audio.channel."),
     ] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
-    """Baselines sans encodeur (§3) sur les fenêtres annotées : lit l'audio, n'encode rien."""
+    """Baselines sans encodeur (§3) sur les fenêtres annotées, pour une cible (ses positifs, sa
+    bande, ses notes, son rythme) : lit l'audio, n'encode rien."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     if channels:
@@ -902,8 +925,11 @@ def baselines(
     else:
         default = cfg["audio"]["channel"]
         chosen = (default if isinstance(default, int) else 0,)
-    table, scores = run_baselines(con, cfg, config_path(cfg, "raw"), chosen)
-    paths = write_baseline_report(table, scores, config_path(cfg, "reports"))
+    cible = resolve_target(cible)
+    table, scores = run_baselines(con, cfg, config_path(cfg, "raw"), chosen, target=cible)
+    paths = write_baseline_report(
+        table, scores, config_path(cfg, "reports"), f"baselines{target_part(cible, '_')}"
+    )
     for level in ("window", "recording"):
         typer.echo(f"Niveau {level} (AP décroissante) :")
         for r in table[table["level"] == level].to_dict("records"):
@@ -1196,11 +1222,16 @@ def onsets(
     ] = None,
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
     workers: Annotated[int, typer.Option(help="Fils de lecture et de calcul.")] = 4,
+    cible: Annotated[
+        str | None,
+        typer.Option(help="Une cible du détecteur (config/cible.yaml). Défaut : toutes."),
+    ] = None,
 ) -> None:
-    """Débuts de notes par enregistrement (traitement du signal, §3). Lit l'audio, n'encode rien.
+    """Débuts de notes par enregistrement et par cible (traitement du signal, §3), selon la
+    bande et la durée des notes de chaque cible. Lit l'audio une fois, n'encode rien.
 
     Seule commande qui les calcule (`blanci embed` ne le fait pas) : à lancer avant `fusion`,
-    qui en a besoin. Reprenable : les enregistrements traités sont sautés.
+    qui en a besoin. Reprenable : les enregistrements traités pour chaque cible sont sautés.
     """
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
@@ -1212,7 +1243,7 @@ def onsets(
         con,
         recordings,
         config_path(cfg, "raw"),
-        cfg["signal"],
+        signals_of(cfg) if cible is None else {resolve_target(cible): signal_of(cfg, cible)},
         cfg["audio"]["channel"],
         workers=workers,
     )
@@ -1289,6 +1320,12 @@ def fusion_bench(
         str | None,
         typer.Option(help="Autres entrées : head:<encodeur> (défaut : config)."),
     ] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
     """Benchmark de la fusion (DECISIONS n° 94–95) : emplacement du module de traitement du signal ×
     méthode de fusion (pondération apprise, fixée, cherchée, moyenne, rangs, OU, ET), contre la
@@ -1306,9 +1343,10 @@ def fusion_bench(
         _split(methods) or None,
         wanted,
         _split(sources) if sources is not None else None,
+        target=resolve_target(cible),
     )
     reports = config_path(cfg, "reports")
-    stem = f"fusion_{encoder}".replace(":", "_")
+    stem = f"fusion_{encoder}{target_part(cible, '_')}".replace(":", "_")
     for name in ("table", "comparisons", "weights"):
         out[name].to_csv(reports / f"{stem}_{name}.csv", index=False)
     table = out["table"]
@@ -1405,6 +1443,12 @@ def detector_bench(
     detector: Annotated[
         str, typer.Option(help="band_contrast, distilled ou homemade (emplacements réservés).")
     ],
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+        ),
+    ] = None,
 ) -> None:
     """Banc d'essai d'un détecteur audio → score (DECISIONS n° 97) : hors-fold sur les folds
     communs s'il apprend, scores rangés dans le stock commun. Lit l'audio (lecture seule)."""
@@ -1412,7 +1456,8 @@ def detector_bench(
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = evaluate_detector(con, cfg, get_detector(detector, cfg))
+    cible = resolve_target(cible)
+    out = evaluate_detector(con, cfg, get_detector(detector, cfg, cible), target=cible)
     for row in out["table"].itertuples():
         typer.echo(f"  {row.level:<10} AP {row.ap:.3f} [{row.ap_lo:.3f} ; {row.ap_hi:.3f}]")
     typer.echo(f"scores hors-fold : {out['source']}")

@@ -8,6 +8,12 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from blanci.inputs.labels import TARGET_CODES
+
+# Cible à qui reviennent les débuts de notes calculés avant qu'ils ne dépendent de la cible
+# (migration 9) : la première de `config/cible.yaml`, A. blanci pour ce dépôt.
+_FIRST_TARGET = TARGET_CODES[0].replace("'", "''")
+
 # Une entrée par version ; ne jamais modifier une entrée publiée, en ajouter une.
 MIGRATIONS = [
     """
@@ -173,6 +179,23 @@ MIGRATIONS = [
     ALTER TABLE intervals ADD COLUMN f_max_hz REAL;
     ALTER TABLE intervals ADD COLUMN fme_hz REAL;
     ALTER TABLE intervals ADD COLUMN comment TEXT;
+    """,
+    # 9 — débuts de notes par cible du détecteur : ils dépendent de la bande et de la durée des
+    # notes de chacune (`labels.signal_of`). Les lignes déjà calculées reviennent à la première
+    # cible, dont elles suivaient les réglages ; aucune n'est recalculée ni perdue.
+    f"""
+    CREATE TABLE onsets_by_target (
+        recording_id TEXT NOT NULL REFERENCES recordings(recording_id),
+        target       TEXT NOT NULL,          -- code de la cible (config/cible.yaml)
+        channel      TEXT NOT NULL,          -- micro lu (0, 1 ou mean)
+        onsets_json  TEXT NOT NULL,          -- secondes depuis le début, liste JSON
+        computed_at  TEXT NOT NULL,
+        PRIMARY KEY (recording_id, target)
+    );
+    INSERT INTO onsets_by_target
+        SELECT recording_id, '{_FIRST_TARGET}', channel, onsets_json, computed_at FROM onsets;
+    DROP TABLE onsets;
+    ALTER TABLE onsets_by_target RENAME TO onsets;
     """,
 ]
 

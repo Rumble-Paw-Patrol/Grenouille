@@ -1,9 +1,10 @@
 """Schéma de labels (§5) et analyse des commentaires libres.
 
 Les cibles du détecteur (une ou plusieurs espèces, ou taxons) viennent de `config/cible.yaml` :
-code, nom, nom court et zones tampons de l'apprentissage de chacune. Les labels qui les disent
-en dérivent (`POSITIVE_LABELS`, `CHORUS_LABELS`, `UNCERTAIN_LABELS`, `target_of`). Pour en
-étudier d'autres, on change ce fichier et la base annotée, pas le code.
+code, nom, nom court, zones tampons de l'apprentissage et réglages du signal (bande, durée des
+notes, rythme : `signal_of`) de chacune. Les labels qui les disent en dérivent
+(`POSITIVE_LABELS`, `CHORUS_LABELS`, `UNCERTAIN_LABELS`, `target_of`). Pour en étudier
+d'autres, on change ce fichier et la base annotée, pas le code.
 """
 
 from __future__ import annotations
@@ -27,14 +28,15 @@ def _short(name: str) -> str:
 
 
 def _default_targets(edges: dict) -> list[dict]:
-    return [{**t, "tampons_s": dict(edges)} for t in _TARGETS_DEFAULT]
+    return [{**t, "tampons_s": dict(edges), "signal": {}} for t in _TARGETS_DEFAULT]
 
 
 def read_targets(path: Path | None = None) -> dict:
     """Les cibles du détecteur (`config/cible.yaml`) : {"tampons_s" : par défaut, "cibles" :
-    [{espece, code, nom_court, tampons_s}, …]}, chaque cible complétée (nom : son code ; nom
-    court : tiré du nom ; tampons : ceux par défaut). Fichier manquant ou sans cible : A.
-    blanci. L'ancien format, une seule cible à la racine (`code`, `espece`…), est relu."""
+    [{espece, code, nom_court, tampons_s, signal}, …]}, chaque cible complétée (nom : son code ;
+    nom court : tiré du nom ; tampons : ceux par défaut ; signal : les seules clés qu'elle donne,
+    le reste venant de la config, `signal_of`). Fichier manquant ou sans cible : A. blanci.
+    L'ancien format, une seule cible à la racine (`code`, `espece`…), est relu."""
     import yaml
 
     try:
@@ -57,6 +59,7 @@ def read_targets(path: Path | None = None) -> dict:
                 "espece": name,
                 "nom_court": str(item.get("nom_court") or _short(name)).strip(),
                 "tampons_s": {**edges, **(item.get("tampons_s") or {})},
+                "signal": dict(item.get("signal") or {}),
             }
         )
     return {"tampons_s": edges, "cibles": targets or _default_targets(edges)}
@@ -83,6 +86,9 @@ DEFAULT_EDGES_S = (
 TARGET_EDGES_S = {
     t["code"]: (float(t["tampons_s"]["debut"]), float(t["tampons_s"]["fin"])) for t in TARGETS
 }
+# Réglages du signal propres à chaque cible (`cible.yaml`, bloc `signal`) : les seules clés
+# données ; les autres viennent de la section `signal` de la config (`signal_of`).
+TARGET_SIGNALS = {t["code"]: dict(t["signal"]) for t in TARGETS}
 _TARGET_OF = {x: c for c in TARGET_CODES for x in (c, f"{c}_solo", f"{c}_chorus", f"{c}_uncertain")}
 
 
@@ -103,6 +109,26 @@ def resolve_target(target: str | None = None) -> str:
     if target not in TARGET_CODES:
         raise ValueError(f"cible inconnue : {target} (cibles : {', '.join(TARGET_CODES)})")
     return target
+
+
+def target_part(target: str | None, sep: str = ":") -> str:
+    """Suffixe d'identifiant d'une cible (« :kwata ») : vide s'il n'y a qu'une cible, pour que
+    les identifiants d'avant les cibles au pluriel restent valables."""
+    return "" if len(TARGET_CODES) == 1 else f"{sep}{resolve_target(target)}"
+
+
+def signal_of(cfg: dict, target: str | None = None) -> dict:
+    """Réglages du signal d'une cible (bande, durée des notes, intervalles entre notes, seuil des
+    débuts de notes) : la section `signal` de la config (`config/default.yaml`, valeurs par
+    défaut), remplacée clé par clé par le bloc `signal` de la cible dans `config/cible.yaml`.
+    `target` facultatif s'il n'y a qu'une cible (`resolve_target`)."""
+    code = resolve_target(target)
+    return {**(cfg.get("signal") or {}), **TARGET_SIGNALS.get(code, {})}
+
+
+def signals_of(cfg: dict) -> dict[str, dict]:
+    """{code : réglages du signal} de toutes les cibles, dans l'ordre de `cible.yaml`."""
+    return {code: signal_of(cfg, code) for code in TARGET_CODES}
 
 
 def edges_of(label) -> tuple[float, float]:

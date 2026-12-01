@@ -253,6 +253,8 @@ def embed_recordings(
     sous son chemin d'origine ou le nom que lui a donné la copie sur un disque du stage."""
     eid = stock_id(encoder, overlap)
     if gates is not None and gates.gates:
+        if not gates.signals:
+            raise ValueError("portes sans réglages du signal (`labels.signals_of`)")
         eid = f"{eid}+{gates.gate_tag()}"
     else:
         gates = None
@@ -344,18 +346,21 @@ def embed_recordings(
             windows, cut, rate = audio.windows, audio.cut, audio.rate
             passed = np.ones(len(windows), dtype=bool)
             if gates is not None:  # notes et rythme : débuts de notes rangés (`blanci onsets`)
-                found = load_onsets(con, {rec.recording_id}).get(rec.recording_id)
-                if found is None:  # sinon calculés pour la porte, sans être rangés
-                    found = recording_onsets(wav, sr, gates.signal_cfg)
-                values = gate_values(
-                    cut if rate == sr else cut_windows(wav, sr, windows),  # f_e d'origine
-                    sr,
-                    gates.signal_cfg,
-                    offsets_s=np.array([o for o, _ in windows]),
-                    onsets=found,
-                    dur_s=window_s,
-                )
-                passed = gates.passes(values)
+                native = cut if rate == sr else cut_windows(wav, sr, windows)  # f_e d'origine
+                passed = np.zeros(len(windows), dtype=bool)
+                for target, signal in gates.signals.items():  # stock commun : une cible suffit
+                    found = load_onsets(con, {rec.recording_id}, target).get(rec.recording_id)
+                    if found is None:  # sinon calculés pour la porte, sans être rangés
+                        found = recording_onsets(wav, sr, signal)
+                    values = gate_values(
+                        native,
+                        sr,
+                        signal,
+                        offsets_s=np.array([o for o, _ in windows]),
+                        onsets=found,
+                        dur_s=window_s,
+                    )
+                    passed |= gates.passes(values)
                 report.gated += int((~passed).sum())
             start = perf_counter()
             emb = np.zeros((len(windows), encoder.dim), dtype=np.float32)
@@ -455,7 +460,7 @@ def stock_identity(
     if upstream is not None and upstream.transforms:
         identity["transforms"] = upstream.transforms
     if gates is not None and gates.gates:
-        identity["gate_signal"] = gates.signal_cfg
+        identity["gate_signal"] = gates.gate_signal()
     return json.loads(json.dumps(identity))  # comme relu de la base (listes, pas tuples)
 
 

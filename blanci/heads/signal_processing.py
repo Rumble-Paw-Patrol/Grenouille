@@ -2,8 +2,10 @@
 seuillage spectral, fusionnés (§3, n° 103) : débuts de notes, rythme, persistance, descripteurs
 du signal calculés hors encodeur, placés là où `signal_processing.position` le dit.
 
-- Rythme : onsets de notes en bande (4,4–5,5 kHz), intervalles entre notes (IOI). A. blanci :
-  note de 0,090–0,103 s, IOI 1,200–1,906 s (moyenne 1,414 s).
+- Rythme : onsets de notes en bande, intervalles entre notes (IOI), selon les réglages du
+  signal de chaque cible (`config/cible.yaml`, `labels.signal_of`) : chaque cible a ses débuts
+  de notes, son rythme et sa fusion. A. blanci : bande 4,4–5,5 kHz, note de 0,090–0,103 s,
+  IOI 1,200–1,906 s (moyenne 1,414 s).
 - Persistance : fraction de fenêtres positives, plus longue série, détections isolées (faux
   positifs suspects), trous (fenêtres négatives encadrées de positives : faux négatifs suspects).
 - Solo contre chœur [HYPOTHÈSE H21] : IOI courts (< 0,6 s) et densité d'onsets élevée
@@ -195,7 +197,8 @@ def note_snr_db(
 
 
 def recording_onsets(wav: np.ndarray, sr: int, signal_cfg: dict) -> np.ndarray:
-    """Débuts de notes d'un enregistrement entier, selon les réglages `signal` de la config."""
+    """Débuts de notes d'un enregistrement entier, selon les réglages du signal d'une cible
+    (`labels.signal_of`)."""
     return detect_onsets(
         wav,
         sr,
@@ -206,23 +209,44 @@ def recording_onsets(wav: np.ndarray, sr: int, signal_cfg: dict) -> np.ndarray:
 
 
 def store_onsets(
-    con: sqlite3.Connection, recording_id: str, onsets: np.ndarray, channel: int | str
+    con: sqlite3.Connection,
+    recording_id: str,
+    onsets: np.ndarray,
+    channel: int | str,
+    target: str | None = None,
 ) -> None:
+    """Range les débuts de notes d'un enregistrement pour une cible (`target`, facultative s'il
+    n'y en a qu'une : `labels.resolve_target`) : chaque cible a les siens, tirés de sa bande et
+    de la durée de ses notes."""
     from blanci.core.db import utc_now
+    from blanci.inputs.labels import resolve_target
 
     con.execute(
-        "INSERT OR REPLACE INTO onsets (recording_id, channel, onsets_json, computed_at) "
-        "VALUES (?, ?, ?, ?)",
-        (recording_id, str(channel), json.dumps([round(float(t), 4) for t in onsets]), utc_now()),
+        "INSERT OR REPLACE INTO onsets (recording_id, target, channel, onsets_json, computed_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (
+            recording_id,
+            resolve_target(target),
+            str(channel),
+            json.dumps([round(float(t), 4) for t in onsets]),
+            utc_now(),
+        ),
     )
 
 
-def load_onsets(con: sqlite3.Connection, recording_ids=None) -> dict[str, np.ndarray]:
-    """{recording_id: débuts de notes (s)} pour les enregistrements déjà traités. Avec
-    `recording_ids`, seules leurs lignes sont lues (filtre SQL, par paquets) : `embed` le
-    demande pour chaque enregistrement."""
+def load_onsets(
+    con: sqlite3.Connection, recording_ids=None, target: str | None = None
+) -> dict[str, np.ndarray]:
+    """{recording_id: débuts de notes (s)} d'une cible (`target`, facultative s'il n'y en a
+    qu'une) pour les enregistrements déjà traités. Avec `recording_ids`, seules leurs lignes
+    sont lues (filtre SQL, par paquets) : `embed` le demande pour chaque enregistrement."""
+    from blanci.inputs.labels import resolve_target
+
+    code = resolve_target(target)
     if recording_ids is None:
-        rows = con.execute("SELECT recording_id, onsets_json FROM onsets").fetchall()
+        rows = con.execute(
+            "SELECT recording_id, onsets_json FROM onsets WHERE target = ?", (code,)
+        ).fetchall()
     else:
         wanted = list(dict.fromkeys(recording_ids))
         rows = []
@@ -230,8 +254,8 @@ def load_onsets(con: sqlite3.Connection, recording_ids=None) -> dict[str, np.nda
             chunk = wanted[i : i + 500]
             rows += con.execute(
                 "SELECT recording_id, onsets_json FROM onsets "
-                f"WHERE recording_id IN ({', '.join('?' * len(chunk))})",
-                chunk,
+                f"WHERE recording_id IN ({', '.join('?' * len(chunk))}) AND target = ?",
+                [*chunk, code],
             ).fetchall()
     return {rid: np.asarray(json.loads(text), dtype=float) for rid, text in rows}
 
@@ -282,36 +306,44 @@ def compute_onsets(
     con: sqlite3.Connection,
     recordings: pd.DataFrame,
     raw_root,
-    signal_cfg: dict,
+    signals: dict[str, dict],
     channel: int | str = 0,
     commit_every: int = 50,
     workers: int = 1,
 ) -> dict[str, int]:
-    """Débuts de notes des enregistrements qui n'en ont pas encore (lecture seule de l'audio),
-    lus et calculés dans `workers` fils."""
+    """Débuts de notes des enregistrements qui n'en ont pas encore, pour chaque cible de
+    `signals` ({code : réglages du signal}, `labels.signals_of`) : l'audio est lu une fois
+    (lecture seule), dans `workers` fils, et seules les cibles qui manquent sont calculées."""
     from pathlib import Path
 
     from blanci.core.ahead import ahead
     from blanci.core.audio import load_audio
 
-    done = {row[0] for row in con.execute("SELECT recording_id FROM onsets")}
-    todo = [rec for rec in recordings.itertuples() if rec.recording_id not in done]
+    done: dict[str, set[str]] = {}
+    for rid, target in con.execute("SELECT recording_id, target FROM onsets"):
+        done.setdefault(rid, set()).add(target)
+    missing = {
+        rec.recording_id: [t for t in signals if t not in done.get(rec.recording_id, set())]
+        for rec in recordings.itertuples()
+    }
+    todo = [rec for rec in recordings.itertuples() if missing[rec.recording_id]]
     report = {"computed": 0, "skipped": len(recordings) - len(todo), "errors": 0, "onsets": 0}
 
-    def prepare(rec) -> np.ndarray | None:
+    def prepare(rec) -> dict[str, np.ndarray] | None:
         try:
             wav, sr = load_audio(Path(raw_root) / rec.path, channel)
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return None
-        return recording_onsets(wav, sr, signal_cfg)
+        return {t: recording_onsets(wav, sr, signals[t]) for t in missing[rec.recording_id]}
 
     for rec, found in ahead(todo, prepare, 2 * workers, workers):
         if found is None:
             report["errors"] += 1
             continue
-        store_onsets(con, rec.recording_id, found, channel)
+        for target, times in found.items():
+            store_onsets(con, rec.recording_id, times, channel, target)
+            report["onsets"] += len(times)
         report["computed"] += 1
-        report["onsets"] += len(found)
         if report["computed"] % commit_every == 0:
             con.commit()
     con.commit()
@@ -378,17 +410,28 @@ def denoise(
 class Upstream:
     """Fonctionnalités actives en amont et leurs réglages.
 
-    `transforms` : {nom: réglages} dans l'ordre d'application ; `gates` : {nom: seuil}.
+    `transforms` : {nom: réglages} dans l'ordre d'application ; `gates` : {nom: seuil} ;
+    `signals` : {code de cible : réglages du signal} (`labels.signals_of`). Le stock
+    d'embeddings est commun aux cibles : une fenêtre passe les portes dès qu'elle les passe
+    pour une des cibles, jugée sur la bande, les notes et le rythme de chacune.
     """
 
     transforms: dict[str, dict[str, Any]] = field(default_factory=dict)
     gates: dict[str, float] = field(default_factory=dict)
     combine: str = "all"
-    signal_cfg: dict[str, Any] = field(default_factory=dict)
+    signals: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def active(self) -> bool:
         return bool(self.transforms or self.gates)
+
+    def gate_signal(self) -> dict[str, Any]:
+        """Réglages du signal des portes, dans l'identité d'un stock (`embed.stock_identity`) :
+        ceux de la seule cible, tels qu'avant les cibles au pluriel (un stock déjà encodé
+        reste valable), sinon {code : réglages}."""
+        if len(self.signals) == 1:
+            return dict(next(iter(self.signals.values())))
+        return {code: dict(signal) for code, signal in self.signals.items()}
 
     def transform_tag(self) -> str:
         """Étiquette des transformations, ajoutée au nom de l'encodeur (« bp3-7k+dn1 »).
@@ -478,12 +521,9 @@ def upstream_from_cfg(cfg: dict, only: str | list[str] | None = None) -> Upstrea
         if n in enabled
     }
     gates = {n: gate_threshold(cfg, n) for n in GATES if n in enabled}
-    return Upstream(
-        transforms,
-        gates,
-        str(gate_section.get("combine", "all")),
-        dict(cfg.get("signal", {})),
-    )
+    from blanci.inputs.labels import signals_of
+
+    return Upstream(transforms, gates, str(gate_section.get("combine", "all")), signals_of(cfg))
 
 
 def gate_threshold(cfg: dict, name: str) -> float:
@@ -504,9 +544,10 @@ def onset_gates(cfg: dict) -> tuple[dict[str, float], str]:
 def onset_counts(
     windows: pd.DataFrame, onsets: dict[str, np.ndarray], ioi_range_s: tuple[float, float]
 ) -> pd.DataFrame:
-    """Débuts de notes (`notes`) et intervalles d'A. blanci (`rhythm`) dans chaque fenêtre
-    (recording_id, offset_s, dur_s), à partir des débuts de notes de l'enregistrement. NaN sans
-    débuts de notes calculés (une porte laisse alors passer)."""
+    """Débuts de notes (`notes`) et intervalles dans la plage d'une cible (`rhythm`,
+    `ioi_range_s` de ses réglages du signal) dans chaque fenêtre (recording_id, offset_s, dur_s),
+    à partir des débuts de notes de l'enregistrement pour cette cible. NaN sans débuts de notes
+    calculés (une porte laisse alors passer)."""
     rows = []
     for rid, offset, dur in zip(
         windows["recording_id"], windows["offset_s"], windows["dur_s"], strict=True
@@ -530,7 +571,8 @@ def gate_values(
     onsets: np.ndarray | None = None,
     dur_s: float | None = None,
 ) -> pd.DataFrame:
-    """Valeurs des quatre portes pour un lot de fenêtres (n, échantillons), à la f_e native.
+    """Valeurs des quatre portes pour un lot de fenêtres (n, échantillons), à la f_e native,
+    selon les réglages du signal d'une cible (`signal_cfg`, `labels.signal_of`).
 
     Énergie et contraste : calculés sur le son de chaque fenêtre, comme les baselines. Notes et
     rythme : comptés sur les débuts de notes de l'enregistrement (`onsets`, avec `offsets_s` et

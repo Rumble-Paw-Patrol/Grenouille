@@ -84,6 +84,7 @@ from blanci.inputs.labels import (
     TARGET_INTERVAL_LABELS,
     comment_fields,
     resolve_target,
+    signal_of,
 )
 from blanci.inputs.qc import apply_annotation_flags, is_excluded
 from blanci.results.activity import (
@@ -1674,7 +1675,9 @@ def fused_scores(
     scored: pd.DataFrame,
     window_s: float,
 ) -> np.ndarray:
-    """Scores de fusion de fenêtres déjà scorées par la tête (recording_id, offset_s, score).
+    """Scores de fusion de fenêtres déjà scorées par la tête (recording_id, offset_s, score),
+    sur les débuts de notes et le rythme de la cible de la fusion (`target` de ses paramètres ;
+    une fusion d'avant les cibles au pluriel n'en a pas : la seule cible).
 
     Une fusion enregistrée avant la fusion à N entrées (clé `weights`) est relue telle quelle.
     """
@@ -1682,10 +1685,11 @@ def fused_scores(
     from blanci.combination.stacking import signal_features, store_rows
     from blanci.heads.signal_processing import gate_mask
 
+    target = resolve_target(fusion_params.get("target"))
     persistence = recording_persistence(scored, fusion_params["persistence_threshold"])
-    onsets = load_onsets(con, set(scored["recording_id"]))
+    onsets = load_onsets(con, set(scored["recording_id"]), target)
     windows = scored.assign(dur_s=window_s)
-    features = signal_features(windows, persistence, onsets, cfg)
+    features = signal_features(windows, persistence, onsets, cfg, target)
     if "model" not in fusion_params:  # première version : FusionWeights
         weights = FusionWeights.from_dict(fusion_params["weights"])
         return weights.decision(scored["score"].to_numpy(), features)
@@ -1702,7 +1706,7 @@ def fused_scores(
             parts.append(features[column].to_numpy(dtype=float))
         elif column.startswith("head:"):
             other = column.split(":", 1)[1]
-            other_head, _ = load_head(con, other, "default", fusion_params.get("target"))
+            other_head, _ = load_head(con, other, "default", target)
             meta, emb = store_rows(store_for(cfg, other), set(scored["recording_id"]))
             source = meta.assign(
                 score=apply_gate(other_head.decision(emb), ~gated_mask(meta)),
@@ -1713,7 +1717,7 @@ def fused_scores(
             raise ValueError(f"entrée de fusion inconnue : {column}")
     out = model.decision(np.column_stack(parts))
     if "upstream" in fusion_params.get("position", []):
-        counts = onset_counts(windows, onsets, tuple(cfg["signal"]["ioi_range_s"]))
+        counts = onset_counts(windows, onsets, tuple(signal_of(cfg, target)["ioi_range_s"]))
         gate = fusion_params.get("gate") or {}
         out = apply_gate(out, gate_mask(counts, gate.get("gates", {}), gate.get("combine", "all")))
     return apply_gate(out, ~stopped)
@@ -1961,16 +1965,23 @@ def activity_curves(
 # --- Module de traitement du signal en amont : banc d'essai des portes (DECISIONS n° 90, 103) -----
 
 
-def window_gate_values(con: sqlite3.Connection, cfg: dict, windows: pd.DataFrame) -> pd.DataFrame:
+def window_gate_values(
+    con: sqlite3.Connection, cfg: dict, windows: pd.DataFrame, target: str | None = None
+) -> pd.DataFrame:
     """Valeurs des portes (`signal_processing.GATES`) de chaque fenêtre (window_id, recording_id,
-    offset_s, dur_s) : énergie et contraste calculés sur l'audio (lecture seule), gardés en
-    cache dans `paths.reports/upstream/gate_values.parquet` ; notes et rythme recomptés sur les
-    débuts de notes rangés de l'enregistrement quand ils existent (les mêmes qu'à l'encodage et
-    dans la fusion), sinon détectés dans la fenêtre."""
+    offset_s, dur_s), selon les réglages du signal d'une cible (`target`, facultative s'il n'y
+    en a qu'une) : énergie et contraste calculés sur l'audio (lecture seule), gardés en cache
+    dans `paths.reports/upstream/gate_values.parquet` (`gate_values_<cible>.parquet` s'il y a
+    plusieurs cibles) ; notes et rythme recomptés sur les débuts de notes rangés de
+    l'enregistrement pour cette cible quand ils existent (les mêmes qu'à l'encodage et dans la
+    fusion), sinon détectés dans la fenêtre."""
     from blanci.heads.baselines import read_windows
     from blanci.heads.signal_processing import GATES, ONSET_GATES, gate_values
 
-    cache_path = config_path(cfg, "reports") / "upstream" / "gate_values.parquet"
+    target = resolve_target(target)
+    signal = signal_of(cfg, target)
+    cache_name = f"gate_values{_target_part(target, '_')}.parquet"
+    cache_path = config_path(cfg, "reports") / "upstream" / cache_name
     cache = pd.read_parquet(cache_path) if cache_path.exists() else pd.DataFrame()
     known = set(cache["window_id"]) if len(cache) else set()
     todo = windows[~windows["window_id"].isin(known)].drop_duplicates("window_id")
@@ -1985,16 +1996,16 @@ def window_gate_values(con: sqlite3.Connection, cfg: dict, windows: pd.DataFrame
         values = np.full((len(todo), len(GATES)), np.nan)
         for i, wavs, sr in read_windows(todo, config_path(cfg, "raw"), channels):
             wav = np.mean([wavs[c] for c in channels], axis=0)
-            values[i] = gate_values(wav[None, :], sr, cfg["signal"]).iloc[0].to_numpy()
+            values[i] = gate_values(wav[None, :], sr, signal).iloc[0].to_numpy()
         fresh = pd.DataFrame(values, columns=list(GATES)).assign(window_id=todo["window_id"])
         cache = pd.concat([cache, fresh], ignore_index=True) if len(cache) else fresh
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache.to_parquet(cache_path, index=False)
     table = cache.drop_duplicates("window_id", keep="last").set_index("window_id")
     values = table.reindex(windows["window_id"])[list(GATES)].set_axis(windows.index)
-    onsets = load_onsets(con, set(windows["recording_id"]))
+    onsets = load_onsets(con, set(windows["recording_id"]), target)
     if onsets:
-        counts = onset_counts(windows, onsets, tuple(cfg["signal"]["ioi_range_s"]))
+        counts = onset_counts(windows, onsets, tuple(signal["ioi_range_s"]))
         known = counts["notes"].notna()
         values.loc[known, list(ONSET_GATES)] = counts.loc[known].to_numpy()
     return values
@@ -2005,8 +2016,11 @@ def upstream_bench(
     cfg: dict,
     encoder_id: str | None = None,
     upstream: Any = None,
+    target: str | None = None,
 ) -> dict[str, pd.DataFrame]:
-    """Banc d'essai des portes du traitement du signal en amont (seuillage spectral et rythme).
+    """Banc d'essai des portes du traitement du signal en amont (seuillage spectral et rythme),
+    pour une cible du détecteur (`target`, facultative s'il n'y en a qu'une) : ses réglages du
+    signal, ses débuts de notes, ses positifs (un contre les autres, `dataset.target_y`).
 
     - `sweep` : pour chaque porte et chaque seuil de `signal_processing.GATE_GRIDS`, négatifs
       arrêtés (calcul économisé) et positifs perdus (rappel plafond, en enregistrements). Sans
@@ -2036,8 +2050,9 @@ def upstream_bench(
             exclude_recordings=frozen_recordings(cfg),
         )
         data = data.assign(dur_s=params["window_s"])
-    values = window_gate_values(con, cfg, data)
-    y = data["y"].to_numpy()
+    target = resolve_target(target)
+    values = window_gate_values(con, cfg, data, target)
+    y = target_y(data, target)
     recordings = data["recording_id"].to_numpy()
     sweep = gate_sweep(values, y, recordings)
     out: dict[str, pd.DataFrame] = {"sweep": sweep}

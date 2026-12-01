@@ -94,6 +94,8 @@ recorder:
   clock_corrections:
     - {mic_id: SMA14636, from: "2024-02-20T16:30", to: "2024-04-11T12:00"}
 
+# Réglages du signal par défaut, d'une cible du détecteur qui ne donne pas les siens dans
+# `config/cible.yaml` (bloc `signal`, clé par clé : `labels.signal_of`). Valeurs d'A. blanci.
 signal:
   note_max_s: 0.103                # durée max d'une note d'A. blanci (0,090–0,103 s)
   note_dur_s: [0.07, 0.13]         # durées acceptées pour un onset (marge autour de 0,090–0,103 s)

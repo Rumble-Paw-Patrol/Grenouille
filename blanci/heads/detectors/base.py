@@ -68,14 +68,20 @@ def evaluate_detector(
     cfg: dict,
     detector: Detector,
     audio: tuple[pd.DataFrame, list[np.ndarray], int] | None = None,
+    target: str | None = None,
 ) -> dict[str, Any]:
-    """AP et rappel du détecteur, hors-fold s'il apprend ; scores rangés sous
-    `detector/<nom>`. `audio` : fenêtres déjà lues (tests, plusieurs détecteurs)."""
+    """AP et rappel du détecteur pour une cible (`target`, facultative s'il n'y en a qu'une :
+    ses positifs, un contre les autres), hors-fold s'il apprend ; scores rangés sous
+    `detector/<nom>` (suivi de `:<cible>` s'il y a plusieurs cibles). `audio` : fenêtres déjà
+    lues (tests, plusieurs détecteurs)."""
     from blanci.evaluation.evaluate import evaluate, grouped_folds
     from blanci.evaluation.oof import labels_fingerprint, oof_frame, save_oof
-    from blanci.inputs.dataset import folds_for
+    from blanci.inputs.dataset import folds_for, target_y
+    from blanci.inputs.labels import resolve_target, target_part
 
+    cible = resolve_target(target)
     windows, waves, sr = audio or read_evaluation_audio(con, cfg)
+    windows = windows.assign(y=target_y(windows, cible))
     y = windows["y"].to_numpy(dtype=int)
     groups = windows["point"].to_numpy()
     assignment = folds_for(con, cfg)
@@ -86,7 +92,7 @@ def evaluate_detector(
             scores[test] = fitted.score([waves[i] for i in test], sr)
     else:
         scores = np.asarray(detector.score(waves, sr), dtype=float)
-    source = f"detector/{detector.name}"
+    source = f"detector/{detector.name}{target_part(cible)}"
     save_oof(
         cfg,
         oof_frame(source, "detector", windows, scores, assignment, labels_fingerprint(con, cfg)),

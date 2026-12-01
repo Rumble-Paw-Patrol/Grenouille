@@ -83,7 +83,7 @@ Définit le schéma de `data/db/blanci.sqlite` (chemin `paths.db`), l'ouvre, la 
 | `scores` | 1 | un score par (fenêtre, modèle) | `service.py`, `embedding/embed.py` (logits de classes) |
 | `decisions` | 1 | la décision par enregistrement pour un triplet (encodeur, tête, seuil) | `service.py` (seule table où le code supprime des lignes) |
 | `imports` | 1, supprimée à la 4 | les fichiers d'annotation déjà importés | plus personne (DECISIONS n° 188) |
-| `onsets` | 2 | les débuts de notes d'un enregistrement, calculés une fois | `heads/signal_processing.py` |
+| `onsets` | 2 ; clé (enregistrement, cible) à la 9 | les débuts de notes d'un enregistrement pour une cible du détecteur, calculés une fois ; la migration 9 donne à la première cible de `config/cible.yaml` les lignes calculées avant | `heads/signal_processing.py` |
 | `spans`, `intervals` | 3 ; colonne `quality` de `intervals` à la 5 | un extrait écouté, et les intervalles où A. blanci chante dedans (DECISIONS n° 182 et 186) | `service.py` |
 
 - Détail qui ne se voit pas : `labels`, `spans` et `intervals` portent des déclencheurs SQL qui refusent toute modification et toute suppression (`labels are append-only`…). C'est la base elle-même, pas le code Python, qui garantit qu'une annotation n'est jamais écrasée : une correction est une nouvelle ligne.

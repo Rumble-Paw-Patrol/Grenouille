@@ -64,7 +64,7 @@ from blanci.heads.signal_processing import (
 )
 from blanci.inputs.dataset import embedded_training_set, folds_for, pairing_options, target_y
 from blanci.inputs.frozen import frozen_recordings
-from blanci.inputs.labels import resolve_target
+from blanci.inputs.labels import resolve_target, signal_of, target_part
 
 SEQ_POSITIONS = ("upstream", "parallel", "downstream")
 PERSISTENCE_THRESHOLD = 0.0  # frontière de décision de la tête logistique
@@ -123,10 +123,16 @@ def signal_columns(cfg: dict) -> list[str]:
 
 
 def signal_features(
-    windows: pd.DataFrame, persistence: pd.DataFrame, onsets: dict, cfg: dict
+    windows: pd.DataFrame,
+    persistence: pd.DataFrame,
+    onsets: dict,
+    cfg: dict,
+    target: str | None = None,
 ) -> pd.DataFrame:
-    """Rythme dans chaque fenêtre + persistance de son enregistrement."""
-    rhythm = window_rhythm(windows, onsets, tuple(cfg["signal"]["ioi_range_s"]))
+    """Rythme dans chaque fenêtre, sur les débuts de notes (`onsets`) et la plage d'intervalles
+    d'une cible (`labels.signal_of` ; `target` facultative s'il n'y en a qu'une), + persistance
+    de son enregistrement."""
+    rhythm = window_rhythm(windows, onsets, tuple(signal_of(cfg, target)["ioi_range_s"]))
     persist = persistence.reindex(windows["recording_id"]).set_index(windows.index)
     return pd.concat([rhythm, persist], axis=1)
 
@@ -195,11 +201,11 @@ def build_level1(
     data = data.assign(dur_s=enc["window_s"])
     y, groups = target_y(data, cible), data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
-    onsets = load_onsets(con, set(recordings))
+    onsets = load_onsets(con, set(recordings), cible)
     if require_onsets and not onsets:
         raise ValueError(
-            "aucun début de note calculé pour ces enregistrements : ils se calculent pendant "
-            "`blanci embed`, ou avec `blanci onsets`"
+            f"aucun début de note de la cible {cible} calculé pour ces enregistrements : "
+            "ils se calculent avec `blanci onsets`"
         )
     meta_all, emb_all = store_rows(
         EmbeddingStore(config_path(cfg, "embeddings"), encoder_id), set(recordings)
@@ -227,8 +233,8 @@ def build_level1(
         )
         persistence_parts.append(recording_persistence(scored, PERSISTENCE_THRESHOLD))
     persistence = pd.concat(persistence_parts) if persistence_parts else pd.DataFrame()
-    features = signal_features(data, persistence, onsets, cfg)
-    counts = onset_counts(data, onsets, tuple(cfg["signal"]["ioi_range_s"]))
+    features = signal_features(data, persistence, onsets, cfg, cible)
+    counts = onset_counts(data, onsets, tuple(signal_of(cfg, cible)["ioi_range_s"]))
     extra = pd.DataFrame(index=data.index)
     for source in sources:
         _, eid = _source_kind(source)
@@ -402,16 +408,20 @@ def fusion_benchmark(
     methods: list[str] | None = None,
     positions: list[list[str]] | None = None,
     sources: list[str] | None = None,
+    target: str | None = None,
 ) -> dict[str, Any]:
     """Chaque emplacement du traitement du signal × chaque méthode de fusion, contre la tête
-    seule : AP (fenêtres, enregistrements), écart apparié, part de chaque entrée."""
+    seule : AP (fenêtres, enregistrements), écart apparié, part de chaque entrée. Pour une
+    cible du détecteur (`target`, facultative s'il n'y en a qu'une) : son rythme, ses labels ;
+    ses scores hors-fold portent son code s'il y a plusieurs cibles."""
     fcfg = cfg["fusion"]
     methods = methods or list(fcfg.get("benchmark_methods") or FUSION_METHODS)
     if positions is None:
         positions = [positions_from(p) for p in fcfg.get("benchmark_positions", DEFAULT_POSITIONS)]
     sources = list(fcfg.get("sources") or []) if sources is None else sources
     needs_onsets = any(set(p) & {"upstream", "parallel"} for p in positions)
-    level1 = build_level1(con, cfg, encoder_id, sources, require_onsets=needs_onsets)
+    cible = resolve_target(target)
+    level1 = build_level1(con, cfg, encoder_id, sources, require_onsets=needs_onsets, target=cible)
     bench, seed = cfg["benchmark"], cfg["head"]["seed"]
     fingerprint = labels_fingerprint(con, cfg)
     reference = level1.head.values
@@ -430,7 +440,7 @@ def fusion_benchmark(
             save_oof(
                 cfg,
                 oof_frame(
-                    f"{encoder_id}/fusion:{name}",
+                    f"{encoder_id}/fusion:{name}{target_part(cible)}",
                     "fusion",
                     level1.data,
                     values,

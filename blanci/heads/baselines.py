@@ -10,13 +10,17 @@ enregistrements de `benchmark_recordings` : fenêtres étiquetées par les label
 par les intervalles (n° 182), et `negatives_per_positive` négatifs appariés présumés par
 enregistrement positif.
 
-Scores (plus haut = plus probablement A. blanci) :
-- `band_energy` : pic d'énergie en bande 4,4–5,5 kHz au-dessus de sa médiane dans la fenêtre,
+Chaque baseline vise une cible du détecteur (`run_baselines(target=…)`, facultative s'il n'y en
+a qu'une) : ses positifs (un contre les autres) et ses réglages du signal (`labels.signal_of` :
+bande, durée des notes, plage d'intervalles). Valeurs d'A. blanci entre parenthèses.
+
+Scores (plus haut = plus probablement la cible) :
+- `band_energy` : pic d'énergie en bande (4,4–5,5 kHz) au-dessus de sa médiane dans la fenêtre,
   lissé sur la durée d'une note. Le « seuillage spectral » classique.
 - `band_contrast` : même chose sur le contraste bande / bandes voisines (3,0–4,2 et 5,7–7,0 kHz) :
   un son large bande (pluie, insecte, cri d'oiseau) monte partout et ne compte pas.
 - `notes` : nombre d'onsets en bande de durée compatible avec une note (`detect_onsets`).
-- `rhythm` : nombre d'intervalles entre notes dans la plage d'A. blanci, départagés par `notes`.
+- `rhythm` : nombre d'intervalles entre notes dans la plage de la cible, départagés par `notes`.
 - `template_mean`, `template_max` : corrélation normalisée maximale du spectrogramme avec le
   gabarit moyen des notes des positifs d'entraînement, ou avec le meilleur de `n_exemplars`
   notes prises une à une. Gabarits appris dans chaque fold, sans le micro testé : scores hors-fold.
@@ -47,9 +51,11 @@ from blanci.inputs.dataset import (
     folds_for,
     pairing_options,
     recordings_table,
+    target_y,
     training_set,
 )
 from blanci.inputs.frozen import frozen_recordings
+from blanci.inputs.labels import resolve_target, signal_of, target_part
 
 FIXED = ("band_energy", "band_contrast", "notes", "rhythm")
 LEARNED = ("template_mean", "template_max")
@@ -168,10 +174,10 @@ def window_features(wav: np.ndarray, sr: int, signal_cfg: dict) -> WindowFeature
 # --- Template matching --------------------------------------------------------------------------
 
 
-def _band_profile(spec_db: np.ndarray) -> np.ndarray:
+def _band_profile(spec_db: np.ndarray, band: tuple[float, float]) -> np.ndarray:
     """Énergie par trame dans la bande de la note, pour caler un gabarit sur la note."""
     freqs = np.linspace(SPEC_BAND_HZ[0], SPEC_BAND_HZ[1], spec_db.shape[0])
-    return spec_db[_band_rows(freqs, (4400.0, 5500.0))].mean(axis=0)
+    return spec_db[_band_rows(freqs, band)].mean(axis=0)
 
 
 def _znorm(patches: np.ndarray) -> np.ndarray:
@@ -180,11 +186,14 @@ def _znorm(patches: np.ndarray) -> np.ndarray:
     return patches / (np.linalg.norm(patches, axis=-1, keepdims=True) + 1e-9)
 
 
-def note_patch(spec_db: np.ndarray, width: int) -> np.ndarray | None:
-    """Gabarit de `width` trames centré sur la trame la plus forte en bande ; None si trop court."""
+def note_patch(
+    spec_db: np.ndarray, width: int, band: tuple[float, float] = (4400.0, 5500.0)
+) -> np.ndarray | None:
+    """Gabarit de `width` trames centré sur la trame la plus forte dans la bande de la note
+    (`band`, celle de la cible ; défaut : A. blanci) ; None si trop court."""
     if spec_db.shape[1] < width:
         return None
-    profile = uniform_filter1d(_band_profile(spec_db), max(1, width // 2))
+    profile = uniform_filter1d(_band_profile(spec_db, band), max(1, width // 2))
     start = int(np.clip(profile.argmax() - width // 2, 0, spec_db.shape[1] - width))
     return spec_db[:, start : start + width].ravel()
 
@@ -212,14 +221,16 @@ def oof_template_scores(
     n_exemplars: int = 30,
     seed: int = 0,
     assignment: dict[str, int] | None = None,
+    band: tuple[float, float] = (4400.0, 5500.0),
 ) -> dict[str, np.ndarray]:
     """Scores hors-fold des deux gabarits : appris sur les seuls positifs annotés du fold
-    d'entraînement (jamais sur les négatifs présumés), appliqués au micro tenu à l'écart."""
+    d'entraînement (jamais sur les négatifs présumés), appliqués au micro tenu à l'écart ;
+    gabarits calés sur la bande de la note de la cible (`band`)."""
     rng = np.random.default_rng(seed)
     out = {name: np.full(len(specs), np.nan) for name in LEARNED}
     for train, test in grouped_folds(y, groups, n_splits, seed, assignment):
         sources = [i for i in train if y[i] == 1 and not presumed[i]]
-        patches = [p for p in (note_patch(specs[i], width) for i in sources) if p is not None]
+        patches = [p for p in (note_patch(specs[i], width, band) for i in sources) if p is not None]
         if not patches:
             continue
         patches = _znorm(np.stack(patches))
@@ -239,20 +250,26 @@ def run_baselines(
     raw_root: Path,
     channels: tuple[int, ...] = (0,),
     progress_every: int = 200,
+    target: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(tableau des métriques par baseline, canal et niveau ; scores par fenêtre)."""
+    """(tableau des métriques par baseline, canal et niveau ; scores par fenêtre), pour une
+    cible du détecteur (`target`, facultative s'il n'y en a qu'une) : ses positifs, ses réglages
+    du signal ; ses scores hors-fold portent son code s'il y a plusieurs cibles."""
+    cible = resolve_target(target)
+    signal = signal_of(cfg, cible)
     windows = evaluation_windows(con, cfg)
+    windows = windows.assign(y=target_y(windows, cible))
     if windows["y"].nunique() < 2:
         raise ValueError("il faut des positifs et des négatifs pour évaluer les baselines")
     windows = windows.reset_index(drop=True)
     features: dict[int, list[WindowFeatures | None]] = {c: [None] * len(windows) for c in channels}
     for n, (i, waves, sr) in enumerate(read_windows(windows, raw_root, channels), start=1):
         for c, wav in waves.items():
-            features[c][i] = window_features(wav, sr, cfg["signal"])
+            features[c][i] = window_features(wav, sr, signal)
         if progress_every and n % progress_every == 0:
             print(f"  {n}/{len(windows)} fenêtres lues", flush=True)
 
-    width = max(3, round(2 * cfg["signal"]["note_max_s"] * SR / HOP))  # deux durées de note
+    width = max(3, round(2 * signal["note_max_s"] * SR / HOP))  # deux durées de note
     y = windows["y"].to_numpy()
     groups = windows["point"].to_numpy()
     recordings = windows["recording_id"].to_numpy()
@@ -273,6 +290,7 @@ def run_baselines(
             n_splits=head["n_splits"],
             seed=head["seed"],
             assignment=assignment,
+            band=tuple(float(f) for f in signal["band_hz"]),
         )
         for name, values in scores.items():
             scored.append(
@@ -283,7 +301,12 @@ def run_baselines(
             save_oof(
                 cfg,
                 oof_frame(
-                    f"baseline/{name}/c{c}", "baseline", windows, values, assignment, fingerprint
+                    f"baseline/{name}/c{c}{target_part(cible)}",
+                    "baseline",
+                    windows,
+                    values,
+                    assignment,
+                    fingerprint,
                 ),
             )
             finite = np.isfinite(values)

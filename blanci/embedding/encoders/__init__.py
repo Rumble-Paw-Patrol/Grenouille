@@ -34,9 +34,9 @@ def _with_transforms(encoder: Encoder, name: str, cfg: dict[str, Any], upstream:
     from blanci.embedding.encoders.upstream import UpstreamEncoder
     from blanci.heads.signal_processing import upstream_from_cfg
 
-    defaults = upstream_from_cfg(cfg, only=list(transforms)).transforms  # réglages manquants
-    merged = {k: defaults.get(k, {}) | (v or {}) for k, v in transforms.items()}
-    return UpstreamEncoder(encoder, Upstream(merged, signal_cfg=cfg.get("signal", {})))
+    defaults = upstream_from_cfg(cfg, only=list(transforms))  # réglages manquants
+    merged = {k: defaults.transforms.get(k, {}) | (v or {}) for k, v in transforms.items()}
+    return UpstreamEncoder(encoder, Upstream(merged, signals=defaults.signals))
 
 
 def _get_encoder(name: str, cfg: dict[str, Any]) -> Encoder:

@@ -30,11 +30,11 @@ Lit : la base (par `baselines.evaluation_windows` et `inputs/dataset.folds_for`)
 - Quand : `evaluate_detector` teste `isinstance(detector, TrainableDetector)` pour savoir s'il doit entraîner fold par fold ; un détecteur est donc « entraînable » dès qu'il a une méthode `fit`.
 - Pourquoi (docstring du fichier) : c'est la forme du modèle de distillation et du modèle fait maison, un petit réseau qui tourne seul, sans encodeur de fondation.
 
-#### `evaluate_detector(con, cfg, detector, audio=None)` — [base.py:66](base.py#L66)
+#### `evaluate_detector(con, cfg, detector, audio=None, target=None)` — [base.py:66](base.py#L66)
 
 - Quand : appelée par [`cli.detector_bench`](../../cli.py#L1228) (`blanci detector-bench --detector <nom>`), seul appelant hors tests.
 - Reçoit : la connexion, la configuration, un détecteur, et au besoin l'audio déjà lu (`audio`, pour les tests ou pour juger plusieurs détecteurs sans relire). Renvoie : un dictionnaire `source` (`detector/<nom>`), `table` (une ligne de métriques par niveau, fenêtre puis enregistrement), `scores`.
-- Fait : 1. lit l'audio avec `read_evaluation_audio`, sauf s'il est fourni ; 2. prend les folds communs à tous les modèles (`inputs/dataset.folds_for`) ; 3. si le détecteur a une méthode `fit` : pour chaque fold (`evaluation/evaluate.grouped_folds`, groupes = `point`), l'entraîne sur les fenêtres d'entraînement et note les fenêtres de test ; sinon note toutes les fenêtres d'un coup ; 4. range les scores sous la source `detector/<nom>`, de sorte `detector` (`oof_frame`, `save_oof`, avec l'empreinte des labels `labels_fingerprint`) ; 5. calcule les métriques aux deux niveaux avec `evaluation/evaluate.evaluate` (`benchmark.precisions`, `benchmark.n_boot`, `head.seed`).
+- Fait : 1. lit l'audio avec `read_evaluation_audio`, sauf s'il est fourni, et y met le `y` de la cible (`target`, facultative s'il n'y en a qu'une : un contre les autres, `dataset.target_y`) ; 2. prend les folds communs à tous les modèles (`inputs/dataset.folds_for`) ; 3. si le détecteur a une méthode `fit` : pour chaque fold (`evaluation/evaluate.grouped_folds`, groupes = `point`), l'entraîne sur les fenêtres d'entraînement et note les fenêtres de test ; sinon note toutes les fenêtres d'un coup ; 4. range les scores sous la source `detector/<nom>` (suivie de `:<cible>` s'il y a plusieurs cibles), de sorte `detector` (`oof_frame`, `save_oof`, avec l'empreinte des labels `labels_fingerprint`) ; 5. calcule les métriques aux deux niveaux avec `evaluation/evaluate.evaluate` (`benchmark.precisions`, `benchmark.n_boot`, `head.seed`).
 - Détails : le fichier écrit est `paths.reports/oof/detector_<nom>-<6 caractères>.parquet` (`evaluation/oof.source_path` remplace le `/` et ajoute une empreinte du nom) ; une source déjà présente est remplacée. `evaluate` est appelée sans `folds` ni `clusters` : ni AP moyenne par fold, ni rappel à seuil choisi sur les autres folds, et le bootstrap tire des enregistrements, pas des micros (écart n° 5). La commande n'affiche que l'AP et son intervalle par niveau, puis le nom de la source.
 - Pourquoi (docstring du fichier) : entraîné fold par fold sur les folds communs, un détecteur a des scores hors-fold, comparables à ceux des encodeurs, des baselines et des ensembles.
 
@@ -50,16 +50,16 @@ Lit : la base (par `baselines.evaluation_windows` et `inputs/dataset.folds_for`)
 
 Réexporte `Detector`, `TrainableDetector`, `evaluate_detector` de `base.py` et définit `get_detector` et `BandContrastDetector`. `__all__` ([\_\_init\_\_.py:17](__init__.py#L17)) liste `Detector`, `TrainableDetector`, `evaluate_detector`, `get_detector`. Ne lit et n'écrit rien. Tests : `tests/heads/test_baselines.py`.
 
-#### `get_detector(name, cfg)` — [\_\_init\_\_.py:37](__init__.py#L37)
+#### `get_detector(name, cfg, target=None)` — [\_\_init\_\_.py:37](__init__.py#L37)
 
 - Quand : appelée par [`cli.detector_bench`](../../cli.py#L1228), juste avant `evaluate_detector` ; et dans les tests.
-- Reçoit : `distilled`, `homemade` ou `band_contrast`, et la configuration. Renvoie : le détecteur correspondant.
+- Reçoit : `distilled`, `homemade` ou `band_contrast`, la configuration et la cible (`band_contrast` seulement). Renvoie : le détecteur correspondant.
 - Fait : importe `distilled.py` ou `homemade.py` seulement si on les demande ; un autre nom lève `ValueError` « détecteur inconnu : … (distilled, homemade, band_contrast) ».
 
-#### `BandContrastDetector(cfg)` — [\_\_init\_\_.py:20](__init__.py#L20)
+#### `BandContrastDetector(cfg, target=None)` — [\_\_init\_\_.py:20](__init__.py#L20)
 
 - Quand : construit par `get_detector("band_contrast", cfg)`, seul endroit.
-- Le détecteur de référence, sans apprentissage : `name = "band_contrast"`, `version = "1"`. À la construction, garde la section `signal` de la configuration.
+- Le détecteur de référence, sans apprentissage : `name = "band_contrast"`, `version = "1"`. À la construction, garde les réglages du signal de la cible (`labels.signal_of`, cible facultative s'il n'y en a qu'une).
 - `score(windows, sr)` ([\_\_init\_\_.py:29](__init__.py#L29)) : pour chaque fenêtre, appelle `baselines.window_features` ([baselines.py:132](../baselines.py#L132)) et rend son score fixe `band_contrast` : le contraste en dB entre la bande de la note et les bandes voisines, lissé, maximum moins médiane sur la fenêtre.
 - Détail : il n'a pas de méthode `fit` ; `evaluate_detector` le note donc en une fois, sans folds.
 - Pourquoi (docstring du fichier) : il montre que le banc d'essai, le stock hors-fold et le benchmark complet sont prêts avant que les vrais détecteurs soient écrits.
