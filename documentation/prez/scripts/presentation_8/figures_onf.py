@@ -6,8 +6,8 @@
 Trois grilles de 9 fenêtres de 3 s de la grille BirdNET (pas de 1,5 s), toutes tirées des fenêtres
 annotées de `rapports/presentation_7/birdnet_annotees.npz` (extraire_birdnet.py de la prez 7) :
 
-- `meme_fond` : 9 fenêtres positives d'un seul enregistrement (Trésor, TEST-BLANCI, 3/12/2018, le
-  point d'où viennent 38 % des fenêtres positives), sans recouvrement, une ou deux notes isolées ;
+- `meme_fond` : 9 fenêtres positives d'un seul enregistrement (Molokoï, point F, 26/02/2024, celui des
+  diapos 3 et 12), sans recouvrement si possible, une ou deux notes isolées ;
 - `fonds_varies` : 9 fenêtres positives de 9 points d'écoute différents (une ou deux notes) ;
 - `test` : 2 positives et 7 négatives de 9 autres points d'écoute (dont le point TEST-BLANCI, sans
   le chant, un faux ami, de la pluie, une autre grenouille). Chacune reçoit le score d'une tête de
@@ -134,17 +134,24 @@ OUT["point_dominant"] = {"point": str(part.index[0]), "fenetres": int(part.iloc[
                           "jours": int(df.start_utc[pos & (df.point == part.index[0])].str[:10].nunique())}
 
 # --------------------------------------------------------------- 1. même fond
-DOM = "Tresor/TEST-BLANCI"
-cand = df[pos & (df.point == DOM)]
-rec_dom = max(cand.path.unique(), key=lambda p: len(NOTES.get(p, [])))
-elus, dernier = [], -9.0
-for i in cand[cand.path == rec_dom].sort_values("offset_s").index:
-    n = notes_dans(rec_dom, df.offset_s[i])
-    if n and 1 <= len(n) <= 2 and df.offset_s[i] >= dernier + W:
-        elus.append((i, n))
-        dernier = df.offset_s[i]
-if len(elus) < 9:
+DOM = "Tresor/TEST-BLANCI"  # le point dominant : sa fenêtre sans chant sert dans le test
+# La grille « même fond » prend l'enregistrement de Molokoï des diapos 3 et 12 : ses notes dépassent
+# le fond de 30 dB (médiane), contre 15 à 19 dB pour le meilleur enregistrement de TEST-BLANCI,
+# illisible une fois réduit à une tuile.
+rec_dom = "Projet Phénologie blanci/Troisième relevé_avril 2024/Molokoi 11042024/SM F_SMA14163/Data/SMA14163_20240226_163000.wav"
+cand = df[pos & (df.path == rec_dom)]
+for ecart in (W, W / 2):  # sans recouvrement si possible, sinon fenêtres voisines de la grille (pas de 1,5 s)
+    elus, dernier = [], -9.0
+    for i in cand.sort_values("offset_s").index:
+        n = notes_dans(rec_dom, df.offset_s[i])
+        if n and 1 <= len(n) <= 2 and df.offset_s[i] >= dernier + ecart:
+            elus.append((i, n))
+            dernier = df.offset_s[i]
+    if len(elus) >= 9:
+        break
+else:
     raise SystemExit(f"même fond : {len(elus)} fenêtres seulement")
+OUT["meme_fond_ecart_s"] = ecart
 pick = np.linspace(0, len(elus) - 1, 9).round().astype(int)
 OUT["meme_fond"] = []
 for k, j in enumerate(pick):

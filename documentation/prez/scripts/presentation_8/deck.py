@@ -2,6 +2,7 @@
 """Présentation n° 8 : réunion d'information ONF (jeudi 3 décembre 2026), tirée de la prez PNA.
 
     uv run --with python-pptx python documentation/prez/scripts/presentation_8/deck.py [sortie.pptx]
+    uv run --with python-pptx python documentation/prez/scripts/presentation_8/deck.py sortie.pptx 15   # la diapo 15 seule (page 14)
 
 Sortie par défaut : `documentation/prez/presentation_8_Leonard_ONF_v2.pptx` (v1, `presentation_8_Leonard_ONF.pptx` :
 copie de Léonard, spectrogrammes des grilles sur 0-12 kHz ; ne jamais écrire par-dessus). Même construction que
@@ -40,6 +41,7 @@ ICI = DEPOT / "rapports" / "presentation_7"  # données de la prez PNA, jamais c
 ICI8 = DEPOT / "rapports" / "presentation_8"  # figures_onf.py
 FIG = DEPOT / "documentation" / "prez" / "figures"
 SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else DEPOT / "documentation" / "prez" / "presentation_8_Leonard_ONF_v2.pptx"
+SEULES = {int(n) for n in sys.argv[2].split(",")} if len(sys.argv) > 2 else None  # garder ces diapos (position dans le fichier)
 D = json.loads((ICI / "donnees.json").read_text(encoding="utf-8"))
 K = json.loads((ICI / "chiffres_pna.json").read_text(encoding="utf-8"))
 N = D["nuage"]
@@ -678,14 +680,14 @@ s = diapo(RUB_K, "Si tous les positifs viennent du même enregistrement, il peut
 grille(s, MF, [f["legende"] for f in MF])
 panneau(s, [
     [B("9 positifs, un seul enregistrement")],
-    "Même micro, même jour, même minute : le fond est identique d'une image à l'autre.",
+    "Celui de Molokoï entendu au début : même micro, même minute, le fond est identique d'une image à l'autre.",
     "Le point commun de ces exemples, c'est la note… mais aussi tout le reste.",
     [("Le modèle peut retenir « ce fond-là, c'est A. blanci ».", {"bold": True, "color": NEG})],
 ], h=3.3, size=14)
 boite(s, 9.0, 5.2, 3.75, 1.5, "FFF6E3", forme=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.06)
 boite(s, 9.0, 5.29, 0.06, 1.32, GOLD)
-texte(s, 9.25, 5.32, 3.35, 1.3, [[B("Dans ma base aujourd'hui")], f"{fr(100 * DOMI['part'])} % des fenêtres positives ({fr(DOMI['fenetres'])} sur {fr(SEL['positives'])}) viennent de ce seul micro, en une journée."], size=13, after=4)
-notes(s, f"""Imaginons que je n'aie que ces exemples-là. Neuf fenêtres positives, toutes tirées du même enregistrement : Trésor, le 3 décembre 2018, à 9 h 30. Les petits triangles jaunes montrent la note d'A. blanci. Regardez le fond : c'est le même partout, le même grésillement, les mêmes insectes, puisque c'est le même micro à la même minute. Pour le modèle, qu'est-ce qui est commun à tous ces exemples ? La note, oui. Mais aussi tout le fond sonore, qui prend bien plus de place sur l'image. Il risque donc d'apprendre « ce fond-là, c'est A. blanci ». Et le jour où il entendra ce même fond sans grenouille, il dira oui ; le jour où il entendra la grenouille ailleurs, il dira non. Ce n'est pas un cas d'école : dans ma base, {fr(100 * DOMI['part'])} % des fenêtres positives, {fr(DOMI['fenetres'])} sur {fr(SEL['positives'])}, viennent de ce seul micro, enregistré en une journée. C'est la raison pour laquelle je fais attention à l'origine des exemples.""")
+texte(s, 9.25, 5.32, 3.35, 1.3, [[B("Dans ma base aujourd'hui")], f"{fr(100 * DOMI['part'])} % des fenêtres positives ({fr(DOMI['fenetres'])} sur {fr(SEL['positives'])}) viennent d'un seul micro : Trésor, un jour de test en décembre 2018."], size=13, after=4)
+notes(s, f"""Imaginons que je n'aie que ces exemples-là. Neuf fenêtres positives, toutes tirées du même enregistrement : celui de Molokoï que vous avez entendu au début. Les petits triangles jaunes montrent la note d'A. blanci. Regardez le fond : c'est le même partout, la même bande d'insectes en haut, les mêmes bruits, puisque c'est le même micro à la même minute. Pour le modèle, qu'est-ce qui est commun à tous ces exemples ? La note, oui. Mais aussi tout le fond sonore, qui prend bien plus de place sur l'image. Il risque donc d'apprendre « ce fond-là, c'est A. blanci ». Et le jour où il entendra ce même fond sans grenouille, il dira oui ; le jour où il entendra la grenouille ailleurs, il dira non. Ce n'est pas un cas d'école : dans ma base, {fr(100 * DOMI['part'])} % des fenêtres positives, {fr(DOMI['fenetres'])} sur {fr(SEL['positives'])}, viennent d'un seul micro, à Trésor, enregistré en une seule journée de test, en décembre 2018. C'est la raison pour laquelle je fais attention à l'origine des exemples.""")
 
 # fonds variés
 FV = SEL["fonds_varies"]
@@ -727,7 +729,7 @@ panneau(s, [
     [("Les 7 autres : ", {}), (f"{fr(max_neg, 2)} au plus", {"bold": True, "color": NEG}), (", dont le micro de Trésor sans chant, un faux ami et un autre amphibien.", {})],
 ], h=3.55, size=14)
 texte(s, 9.0, 5.45, 3.75, 1.35, f"Modèle entraîné sans aucune fenêtre de ces 9 micros. Fenêtres choisies pour l'exemple ; sur toutes celles de ces micros ({fr(TG['fenetres'])}), il trouve {fr(100 * TG['positives_trouvees'])} % des chants et écarte {fr(100 * TG['negatives_ecartees'])} % des autres sons.", size=12, color=MUTED, italic=True)
-notes(s, f"""Dernière étape : l'épreuve. Je prends neuf fenêtres venues de neuf micros que le modèle n'a jamais entendus pendant son apprentissage. Deux contiennent le chant, sept non. Sous chaque image, le score que lui donne le modèle : de 0, sûr que non, à 1, sûr que oui. Les deux chants, encadrés en vert, reçoivent {fr(pos_te[0]['score'], 2)} et {fr(pos_te[1]['score'], 2)} : il les trouve. Les sept autres restent sous {fr(max_neg, 2)}. Et regardez lesquels : en haut à gauche, le micro de Trésor de tout à l'heure, le même fond, mais sans la grenouille : il ne se fait pas avoir par le fond. Un faux ami, un son qui ressemble au chant ; un autre amphibien ; la pluie. Il les écarte. Une précision honnête : ces neuf fenêtres, je les ai choisies pour l'exemple. Sur toutes les fenêtres annotées de ces neuf micros, {fr(TG['fenetres'])} en tout, le modèle trouve {fr(100 * TG['positives_trouvees'])} % des chants et écarte {fr(100 * TG['negatives_ecartees'])} % des autres sons : il se trompe encore, et c'est ce qu'on va améliorer en annotant.""")
+notes(s, f"""Dernière étape : l'épreuve. Je prends neuf fenêtres venues de neuf micros que le modèle n'a jamais entendus pendant son apprentissage. Deux contiennent le chant, sept non. Sous chaque image, le score que lui donne le modèle : de 0, sûr que non, à 1, sûr que oui. Les deux chants, encadrés en vert, reçoivent {fr(pos_te[0]['score'], 2)} et {fr(pos_te[1]['score'], 2)} : il les trouve. Les sept autres restent sous {fr(max_neg, 2)}. Et regardez lesquels : en haut à gauche, le micro de Trésor d'où viennent {fr(100 * DOMI['part'])} % de mes positifs, son fond habituel, mais sans la grenouille : il ne se fait pas avoir par le fond. Un faux ami, un son qui ressemble au chant ; un autre amphibien ; la pluie. Il les écarte. Une précision honnête : ces neuf fenêtres, je les ai choisies pour l'exemple. Sur toutes les fenêtres annotées de ces neuf micros, {fr(TG['fenetres'])} en tout, le modèle trouve {fr(100 * TG['positives_trouvees'])} % des chants et écarte {fr(100 * TG['negatives_ecartees'])} % des autres sons : il se trompe encore, et c'est ce qu'on va améliorer en annotant.""")
 
 # ---------------------------------------------------------- 3 · apprendre
 connu0 = (TOUR == -2) | (TOUR == 0)
@@ -1065,6 +1067,12 @@ texte(s, 0.8, 6.15, 7.6, 0.35, "Léonard Laplace-Palette", size=14, color="FFFFF
 notes(s, "Merci. Je prends vos questions.")
 pousse(s)
 
+if SEULES:  # une diapo à copier dans une version retouchée à la main : les autres sont retirées avec leurs liens
+    ids = prs.slides._sldIdLst
+    for k, sld in reversed(list(enumerate(list(ids), 1))):
+        if k not in SEULES:
+            prs.part.drop_rel(sld.rId)
+            ids.remove(sld)
 prs.save(SORTIE)
 print("écrit", SORTIE, len(prs.slides), "diapos ; audio inséré :", audio_ok)
 
