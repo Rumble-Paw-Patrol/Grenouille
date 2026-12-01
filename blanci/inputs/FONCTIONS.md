@@ -23,7 +23,8 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 - **`blanci embed`** : `cli.embed` → `embed.select_recordings` → `is_excluded`, `positive_recordings` ; avec `--subset benchmark` : `benchmark_subset` → `pairing_options`, `benchmark_recordings` → `recordings_table`, `current_labels`, `load_spans`, `_positive_intervals`, `is_excluded`, `_pairing_pools`. Pendant l'encodage, `embed.embed_recordings` → `parse_flags`, `qc_indices`, `qc_flags`, `is_excluded`, `merge_audio_flags`, et à la fin `apply_audio_flags`.
 - **`blanci train`** (et tout ce qui entraîne ou évalue une tête) : `service.train_and_register` → `frozen_recordings` → `frozen_versions` → `frozen_directory` ; `pairing_options` ; `embedded_training_set` → `training_set` → `current_labels` ; `load_spans` → `annotator_filter` ; `interval_labels` → `current_intervals`, `_within_union` ; `transfer_labels` ; `_merge_labelled` ; `positive_annotations` ; `_positive_intervals` ; `suspect_false_negatives` ; `recordings_table` ; `paired_negatives` → `local_minutes`, `local_days`, `_pairing_pools`. Puis `folds_for` → `benchmark_folds`.
 - **Poste d'annotation** : `workbench.save_span` → `comment_fields` → `normalize`, `find_species` ; puis `service.append_span` → `apply_annotation_flags`.
-- **`blanci export-labels`** : `cli.export_labels` → `service.export_annotations` → `annotated_spans` (→ `recordings_info`, `load_spans`, `current_intervals`) ; `add_versions` → `_last_version` ; `reannotations`.
+- **`blanci export-labels`** : `cli.export_labels` → `service.export_annotations` → `annotation_tables` → `annotated_spans` (→ `recordings_info`, `load_spans`, `current_intervals`) ; `add_versions` → `_last_version` ; `reannotations`.
+- **Poste d'annotation, après chaque validation et dans « Voir mes annotations »** : `app._send_copy` → `service.write_answers` → `answers_json` → `annotation_tables` (même chaîne que `export-labels`, un seul fichier « Nom_reponses.json ») ; `app.my_tables` → `annotation_tables`.
 - **`blanci freeze`** : `cli.freeze` → `freeze` → `frozen_directory`, `recordings_table`, `current_labels`, `load_spans`, `current_intervals`, `frozen_recordings`.
 - **`blanci status`** : `cli.status` → `parse_flags`.
 - **Script `scripts/son_etouffe/confirmer_drapeaux.py`** : `main` → `positive_recordings`, `parse_flags`, `flag_raised`, `confirm_flags`, `keep_flags`.
@@ -318,7 +319,7 @@ Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, 
 
 #### `annotated_spans(con)`, `add_versions(extracts)`, `reannotations(extracts)` — [dataset.py:151](dataset.py#L151)
 
-- Quand : dans `blanci export-labels` ([`service.export_annotations`](../service.py#L794)) ; les deux premières aussi dans `annotation/verification.verification_sample`.
+- Quand : dans [`service.annotation_tables`](../service.py#L814), d'où `blanci export-labels` (`export_annotations`), le fichier à envoyer du poste (`write_answers`) et sa fenêtre « Voir mes annotations » (`app.my_tables`) ; les deux premières aussi dans `annotation/verification.verification_sample`.
 - `annotated_spans` renvoie deux tableaux lisibles (un extrait par ligne, un intervalle par ligne), avec le fichier, le site, le micro, l'heure, et `valable` faux pour un intervalle remplacé.
 - `add_versions` ([dataset.py:212](dataset.py#L212)) repère les versions successives d'un même extrait : même enregistrement, même annotateur (casse ignorée), recouvrement d'au moins la moitié du plus court (`SAME_EXTRACT_OVERLAP`). Ajoute `version`, `n_versions`, `remplace_par`.
 - `reannotations` ([dataset.py:247](dataset.py#L247)) met côte à côte la première et la dernière version de chaque extrait réécouté.

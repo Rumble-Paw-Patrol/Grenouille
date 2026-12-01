@@ -811,6 +811,58 @@ EXPORT_FILES = ("extraits_annotes.csv", "intervalles_annotes.csv")
 REANNOTATIONS_FILE = "reannotations.csv"
 
 
+def annotation_tables(
+    con: sqlite3.Connection, names: list[str]
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Annotations de `names` (casse ignorée ; le premier nom sert dans les tables), rien
+    d'importé ni d'un autre annotateur : (extraits, fenêtres, réécoutes), les tables
+    qu'`export_annotations` écrit (même description)."""
+    mine = {n.casefold() for n in names}
+    extracts, intervals = annotated_spans(con)
+    extracts = extracts[extracts["annotator"].fillna("").str.casefold().isin(mine)]
+    extracts = add_versions(extracts.assign(annotator=names[0]))
+    intervals = intervals.merge(extracts[["span_id", "annotator"]], on="span_id", how="inner")
+    again = reannotations(extracts)
+    extracts = extracts.drop(columns=["version", "n_versions"])
+    extracts = extracts[[*extracts.columns.drop("recording_id"), "recording_id"]]
+    return extracts, intervals, again
+
+
+# Un seul fichier par annotateur : les deux CSV relus par `import_annotations`, comme le
+# « <nom>_reponses.json » du poste empaqueté (`annotation/web/poste.html`).
+ANSWERS_FORMAT = "blanci-reponses-1"
+ANSWERS_FILE = "reponses.json"
+
+
+def answers_json(con: sqlite3.Connection, names: list[str]) -> str:
+    """Les annotations de `names` en un seul fichier JSON (`ANSWERS_FORMAT`) : extraits,
+    fenêtres et réécoutes en CSV, relus par `blanci import-labels` (sauf les réécoutes)."""
+    extracts, intervals, again = annotation_tables(con, names)
+    return json.dumps(
+        {
+            "format": ANSWERS_FORMAT,
+            "paquet": None,
+            "annotateur": names[0],
+            "extraits_annotes": extracts.to_csv(index=False),
+            "intervalles_annotes": intervals.to_csv(index=False),
+            "reannotations": again.to_csv(index=False),
+        },
+        ensure_ascii=False,
+        indent=1,
+    )
+
+
+def write_answers(con: sqlite3.Connection, names: list[str], folder: Path, prefix: str) -> Path:
+    """Écrit `answers_json` dans `folder` sous « <prefix>reponses.json » (écriture atomique :
+    un fichier relu pendant l'écriture n'est jamais à moitié écrit) ; renvoie son chemin."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{prefix}{ANSWERS_FILE}"
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(answers_json(con, names), encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
 def export_annotations(
     con: sqlite3.Connection, names: list[str], folder: Path, prefix: str = ""
 ) -> dict[str, int]:
@@ -831,14 +883,7 @@ def export_annotations(
     lignes ou existe déjà) met en regard la première et la dernière version de chaque extrait
     réécouté. Il n'est pas relu par `import_annotations`.
     """
-    mine = {n.casefold() for n in names}
-    extracts, intervals = annotated_spans(con)
-    extracts = extracts[extracts["annotator"].fillna("").str.casefold().isin(mine)]
-    extracts = add_versions(extracts.assign(annotator=names[0]))
-    intervals = intervals.merge(extracts[["span_id", "annotator"]], on="span_id", how="inner")
-    again = reannotations(extracts)
-    extracts = extracts.drop(columns=["version", "n_versions"])
-    extracts = extracts[[*extracts.columns.drop("recording_id"), "recording_id"]]
+    extracts, intervals, again = annotation_tables(con, names)
     folder.mkdir(parents=True, exist_ok=True)
     counts = {}
     for name, frame in zip(EXPORT_FILES, (extracts, intervals), strict=True):
@@ -870,7 +915,7 @@ def _unpack_answers(folder: Path, into: Path) -> None:
     de poste (« <nom>_extraits_annotes.csv »…), que `_export_sets` sait relire."""
     for path in sorted(folder.glob("*reponses.json")):
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-        if data.get("format") != "blanci-reponses-1":
+        if data.get("format") != ANSWERS_FORMAT:
             raise ValueError(f"{path.name} : pas un fichier de réponses du poste")
         prefix = path.name[: -len("reponses.json")]
         for name in ("extraits_annotes", "intervalles_annotes"):

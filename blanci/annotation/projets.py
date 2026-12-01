@@ -1,9 +1,13 @@
 """Projets du poste d'annotation : un projet est un préréglage (en-tête, étiquettes et qualités,
-files d'écoute, style), choisi dans le panneau de gauche à côté de l'annotateur.
+files d'écoute, boîte à outils du visualiseur, style), choisi dans le panneau de gauche à côté
+de l'annotateur.
 
 Le projet de départ (`DEFAULT_PROJECT`) est celui d'origine : ses fichiers sont ceux de
-`annotations/` (`entete/`, `etiquettes.json`, `files_ecoute/`). Un autre projet vit dans
-`annotations/projets/<nom>/` (mêmes noms de fichiers). Le style de chaque projet, lui, est
+`annotations/` (`entete/`, `etiquettes.json`, `files_ecoute/`, `boite_a_outils.json`). Un autre
+projet vit dans `annotations/projets/<nom>/` (mêmes noms de fichiers). La boîte à outils (🧰 du
+visualiseur : boutons et étiquettes affichés) est un préréglage du projet, le même pour tous
+ses annotateurs ; les réglages d'oreille (bande, volume, zones tampons) restent à chacun,
+dans son navigateur. Le style de chaque projet, lui, est
 gardé avec les préférences de l'utilisateur (`habillage.py`). Les annotations validées restent
 dans la base commune : elles portent l'espèce et l'étiquette, pas le projet.
 
@@ -13,6 +17,7 @@ séance en cours ; les modules les lisent à chaque appel.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -23,6 +28,8 @@ from blanci.core.config import project_path
 PROJECTS_DIR = project_path("annotations/projets")
 DEFAULT_LABEL = "Anomaloglossus blanci"
 QUEUES_NAME = "files_ecoute"
+TOOLBOX_NAME = "boite_a_outils.json"
+DEFAULT_TOOLBOX = project_path("annotations") / TOOLBOX_NAME
 
 # Fichiers du projet de départ, à remettre quand on y revient.
 _default_files: dict[str, Path] = {}
@@ -123,3 +130,42 @@ def activate(name: str) -> Path | None:
     bandeau.HEADER_DIR = folder / "entete"
     etiquettes.LABELS_FILE = folder / "etiquettes.json"
     return folder / QUEUES_NAME
+
+
+def toolbox_file(name: str) -> Path:
+    """Fichier de la boîte à outils du projet `name` (`annotations/` pour le projet de départ)."""
+    folder = project_dir(name)
+    return DEFAULT_TOOLBOX if folder is None else folder / TOOLBOX_NAME
+
+
+def _clean_toolbox(data) -> dict:
+    """{tools : {outil : affiché}, labelsOn : [codes]} ; le reste est ignoré."""
+    data = data if isinstance(data, dict) else {}
+    tools = data.get("tools") if isinstance(data.get("tools"), dict) else {}
+    labels = data.get("labelsOn") if isinstance(data.get("labelsOn"), list) else []
+    return {
+        "tools": {str(k): bool(v) for k, v in tools.items()},
+        "labelsOn": list(dict.fromkeys(str(c) for c in labels)),
+    }
+
+
+def read_toolbox(name: str) -> dict | None:
+    """Boîte à outils retenue pour le projet `name`, ou None s'il n'en a pas encore (le
+    visualiseur garde alors celle du navigateur, et l'enregistre au premier changement)."""
+    try:
+        return _clean_toolbox(json.loads(toolbox_file(name).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+
+
+def save_toolbox(name: str, data) -> dict:
+    """Enregistre la boîte à outils du projet `name` ; la renvoie, nettoyée. ValueError si le
+    projet n'existe plus."""
+    clean = _clean_toolbox(data)
+    path = toolbox_file(name)
+    if not path.parent.is_dir():
+        raise ValueError(f"Projet introuvable : {name}")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return clean

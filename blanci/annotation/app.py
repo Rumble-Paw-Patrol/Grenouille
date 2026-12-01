@@ -17,10 +17,11 @@ choisit les boutons affichés ; tout se garde dans `annotations/`.
 - **Navigation** : sous la file, la liste de ses extraits (numérotés dans la file entière,
   ✓ et label pour ceux déjà écoutés) ; on peut revenir sur n'importe lequel et le
   réécouter, une nouvelle réponse s'ajoute à l'ancienne (correction, jamais écrasée).
-  Menu « 🔎 Filtres » (les trois filtres de la file, combinés ; son bouton dit ceux qui jouent) :
-  « Sauter les extraits déjà écoutés par » (Moi, Tout le monde, ou des annotateurs) : ◀ ▶ et
-  la validation vont au précédent ou au prochain extrait qui reste à écouter, quoi qu'on masque ;
-  tout est écouté : ◀ ▶ sont grisés. Personne de choisi : on va au voisin. Quitter un extrait
+  Menu « 🔎 Filtres » (les deux filtres de la file, combinés ; son bouton dit ceux qui jouent) :
+  « Écoutés par » (pas encore, ou déjà, écoutés par Moi, Quelqu'un d'autre, Tout le monde, ou
+  des annotateurs) : ◀ ▶ et la validation vont au précédent ou au prochain extrait qui répond,
+  quoi qu'on masque ; plus rien : ◀ ▶ sont grisés. Personne de choisi : on va au voisin. Le
+  second filtre, « Ce qui y a été entendu », se combine au premier. Quitter un extrait
   sans valider ce qu'on y a tracé ou écrit, ou valider des intervalles différents de ceux d'un
   collègue (ou remplacer son propre envoi masqué), demande d'abord « Êtes-vous sûr ? » (oui,
   non, ou oui et ne plus afficher, retenu dans ~/.blanci/poste.json).
@@ -134,7 +135,7 @@ from blanci.core.config import (
 )
 from blanci.core.db import connect
 from blanci.core.locate import locate, remember_root, remembered_roots, variants
-from blanci.service import export_annotations
+from blanci.service import annotation_tables, answers_json, write_answers
 
 NAMES = dict(ANSWERS) | {"edge": "bord d'une fenêtre (écarté)"}
 EXISTING, MAP = "existing", "map"
@@ -430,10 +431,16 @@ def _closer(state_key: str):
     return lambda: st.session_state.pop(state_key, None)
 
 
-# « Moi » dans « Sauter les extraits déjà écoutés par » : l'annotateur choisi. « Tout le monde »
-# n'est pas une option des menus : c'est leur « Select all » de Streamlit, renommé dans la page
+# « Moi » dans le filtre « Écoutés par » : l'annotateur choisi. « Tout le monde » n'est pas une
+# option des menus : c'est leur « Select all » de Streamlit, renommé dans la page
 # (`READONLY_MENUS`) ; tous les noms choisis valent tout le monde (`_everyone`).
 ME = "Moi"
+# « Quelqu'un d'autre » : tout annotateur qui n'est pas soi (ceux de la base, de la liste, et
+# les lignes sans annotateur).
+OTHERS = "Quelqu'un d'autre"
+# Sens du filtre « Écoutés par » : sauter ce que ces personnes ont écouté (écouter ce qui reste),
+# ou ne garder que ça (réécouter derrière elles).
+HEARD_MODES = {"unheard": "Pas encore écoutés par", "heard": "Déjà écoutés par"}
 
 
 def _everyone(picked: list[str], names: list[str]) -> bool:
@@ -452,59 +459,50 @@ def _stored_names(con, names: list[str]) -> list[str]:
     return list(dict.fromkeys([*(a for (a,) in stored if a and a.casefold() in wanted), *names]))
 
 
-def _skip_who(con, me: str, picked: list[str], names: list[str]) -> tuple[bool, list | None]:
-    """Menu « Sauter les extraits déjà écoutés par » : (on saute, annotateurs dont les écoutes
-    comptent ; None : tout le monde, les lignes sans annotateur comprises). « Moi » : l'annotateur
-    choisi (rien tant qu'il n'est pas choisi). Ne dépend pas de ce qui est masqué."""
-    chosen = [me if p == ME else p for p in picked if p != ME or me]
-    if _everyone(chosen, names):
-        return True, None
-    return bool(chosen), _stored_names(con, chosen) if chosen else []
-
-
-# « Quelqu'un d'autre » dans « N'écouter que ceux déjà écoutés par » : tout annotateur qui n'est
-# pas soi (ceux de la base, de la liste, et les lignes sans annotateur).
-OTHERS = "Quelqu'un d'autre"
-
-
-def _keep_who(con, me: str, picked: list[str], names: list[str]) -> list | bool:
-    """Menu « N'écouter que ceux déjà écoutés par » : False (pas de condition), ou les
-    annotateurs dont une écoute garde l'extrait, tels qu'écrits dans la base (None : lignes sans
-    annotateur). « Moi » sans annotateur choisi ne garde rien."""
+def _heard_who(con, me: str, picked: list[str], names: list[str]) -> list | None | bool:
+    """Personnes du filtre « Écoutés par » : False (personne de choisi : pas de filtre), None
+    (tout le monde, lignes sans annotateur comprises), ou les annotateurs tels qu'écrits dans
+    la base (None dans la liste : lignes sans annotateur, par « Quelqu'un d'autre »). « Moi »
+    sans annotateur choisi ne compte pas. Ne dépend pas de ce qui est masqué."""
     if not picked:
         return False
+    named = [me if p == ME else p for p in picked if p != OTHERS and (p != ME or me)]
+    if _everyone(named, names) or (OTHERS in picked and ME in picked and me):
+        return None
     me_key = me.strip().casefold()
-    chosen: list[str | None] = []
-    for p in picked:
-        if p == OTHERS:
-            stored = con.execute(
-                "SELECT DISTINCT annotator FROM spans UNION SELECT DISTINCT annotator FROM labels"
-            )
-            others = [*(a for (a,) in stored), *names]
-            chosen += [a for a in others if a is None or a.strip().casefold() != me_key]
-        elif p == ME:
-            if me:
-                chosen.append(me)
-        else:
-            chosen.append(p)
-    named = [c for c in dict.fromkeys(chosen) if c is not None]
-    out: list[str | None] = _stored_names(con, named) if named else []
+    chosen: list[str | None] = list(named)
+    if OTHERS in picked:
+        stored = con.execute(
+            "SELECT DISTINCT annotator FROM spans UNION SELECT DISTINCT annotator FROM labels"
+        )
+        others = [*(a for (a,) in stored), *names]
+        chosen += [a for a in others if a is None or a.strip().casefold() != me_key]
+    found = [c for c in dict.fromkeys(chosen) if c is not None]
+    out: list[str | None] = _stored_names(con, found) if found else []
     if None in chosen:
         out.append(None)
     return out
 
 
+def _nav_filters(heard_mode: str, heard_who, content: str, shown) -> tuple:
+    """(sauter, ne garder que, contenu, réponses lues par le filtre de contenu) pour
+    `queue_mask` : le filtre « Écoutés par » joue dans un sens ou dans l'autre ; le contenu
+    se lit dans les réponses des personnes choisies quand on ne garde que les leurs, sinon
+    dans celles de tous ceux qui ne sont pas masqués (`shown`)."""
+    if heard_mode == "heard":
+        return False, heard_who, content, shown if heard_who is False else heard_who
+    return heard_who, False, content, shown
+
+
 def _filters_label() -> str:
     """Bouton du menu des filtres de la navigation : ceux qui jouent, d'après l'état de session
     (lu avant d'afficher les menus, qui sont dedans)."""
-    skip = st.session_state.get("skip_pick", [ME])
-    keep = st.session_state.get("keep_pick", [])
+    mode = st.session_state.get("heard_mode", "unheard")
+    who = st.session_state.get("heard_pick", [ME])
     content = st.session_state.get("content_pick", "any")
     parts = []
-    if skip:
-        parts.append("sauter " + ", ".join(skip))
-    if keep:
-        parts.append("déjà écoutés par " + ", ".join(keep))
+    if who:
+        parts.append(HEARD_MODES.get(mode, "").lower() + " " + ", ".join(who))
     if content != "any":
         parts.append(CONTENT_FILTERS.get(content, content).lower())
     return "🔎 Filtres : " + (" · ".join(parts) if parts else "aucun")
@@ -512,7 +510,7 @@ def _filters_label() -> str:
 
 def _to_skip(con, queue, nav: tuple):
     """Extraits que ◀ ▶ et la validation sautent, d'après les filtres de la navigation
-    (`queue_mask` : sauter, ne garder que, contenu). (on filtre, série de la file : « x » pour
+    (`_nav_filters` : sauter, ne garder que, contenu). (on filtre, série de la file : « x » pour
     ceux à sauter, None pour les autres, `next_position`)."""
     import numpy as np
     import pandas as pd
@@ -691,6 +689,13 @@ def _viewer_fragment(args: dict, extract: str, ikey: str, ckey: str, cmkey: str 
         request = value.get("action")
         if request and st.session_state.get("last_action_nonce") != request.get("nonce"):
             st.session_state["last_action_nonce"] = request.get("nonce")
+            if request.get("type") == "toolbox":
+                # Déjà appliquée dans le visualiseur : on l'enregistre, sans réafficher.
+                try:
+                    projets.save_toolbox(str(read_prefs()["projet"]), request)
+                except (OSError, ValueError) as exc:
+                    st.toast(f"Boîte à outils non enregistrée pour le projet ({exc}).")
+                return
             if request.get("type") == "submit":
                 st.session_state["submit_request"] = extract
                 st.rerun(scope="app")  # l'envoi se fait dans `main`, avec le commentaire
@@ -841,9 +846,9 @@ def _annotator_input(names: list[str]) -> str:
     return annotator
 
 
-# Copie des annotations de chacun, réécrite après chaque validation : le dossier où arrivent
-# ses annotations (de quoi vérifier qu'elles sont parties, ou les transmettre : fichiers
-# « Nom_*.csv », que `blanci import-labels` relit sur une autre machine).
+# Copie des annotations de chacun, réécrite après chaque validation : un seul fichier par
+# annotateur, « Nom_reponses.json » (`service.write_answers`), à envoyer tel quel ; `blanci
+# import-labels` le relit sur une autre machine. Pour les lire, « Voir mes annotations ».
 SEND_FOLDER = project_path("annotations/a_envoyer")
 
 
@@ -872,9 +877,9 @@ def _export_job(db: str, annotator: str) -> None:
         queued.discard(annotator)
     con = connect(Path(db))
     try:
-        export_annotations(con, [annotator], SEND_FOLDER, _send_prefix(annotator))
+        write_answers(con, [annotator], SEND_FOLDER, _send_prefix(annotator))
     except OSError as exc:
-        errors[annotator] = f"{exc} : fermer le CSV ouvert"
+        errors[annotator] = f"{exc} : fichier ouvert ailleurs ?"
     except Exception as exc:  # sans quoi le fil l'avalerait : on la montre au clic suivant
         errors[annotator] = f"{type(exc).__name__} : {exc}"
     else:
@@ -884,10 +889,10 @@ def _export_job(db: str, annotator: str) -> None:
 
 
 def _send_copy(con, annotator: str) -> None:
-    """Réécrit les CSV d'`annotator` dans `SEND_FOLDER` (`export_annotations`), en arrière-plan :
-    l'extrait suivant s'affiche sans attendre. Une copie déjà en attente pour lui suffit. Un
-    fichier ouvert dans Excel ne s'écrit pas : l'annotation est enregistrée quand même, la copie
-    attend l'envoi suivant (on le signale au clic d'après)."""
+    """Réécrit le fichier d'`annotator` dans `SEND_FOLDER` (`write_answers`), en arrière-plan :
+    l'extrait suivant s'affiche sans attendre. Une copie déjà en attente pour lui suffit. Une
+    copie qui échoue ne perd rien (l'annotation est dans la base) : elle attend l'envoi suivant
+    (on le signale au clic d'après)."""
     pool, lock, queued, errors = _exporter()
     if error := errors.pop(annotator, None):
         st.toast(f"Copie à envoyer non mise à jour ({error}).")
@@ -899,15 +904,157 @@ def _send_copy(con, annotator: str) -> None:
     pool.submit(_export_job, db, annotator)
 
 
-def _send_panel(annotator: str) -> None:
-    """Le dossier où arrivent ses annotations validées, et un bouton qui l'ouvre (Windows)."""
-    st.header("Annotations validées")
-    st.caption("Chaque annotation validée est copiée dans ce dossier avec le nom de l'annotateur.")
-    if hasattr(os, "startfile") and st.button(
-        "📂 Ouvrir le dossier des annotations", use_container_width=True, help=str(SEND_FOLDER)
-    ):
+def _km(hz) -> str:
+    """Fréquence en kHz, virgule décimale ; vide si absente."""
+    try:
+        hz = float(hz)
+    except (TypeError, ValueError):
+        return ""
+    return "" if hz != hz else f"{hz / 1000:.2f}".replace(".", ",")
+
+
+def my_tables(con, annotator: str, offset_h: float) -> tuple:
+    """Ses annotations en deux tables lisibles, de la plus récente à la plus ancienne, sans
+    les versions remplacées par une réécoute : (fenêtres, extraits). Mêmes données que le
+    fichier à envoyer, colonnes en clair (heure locale de l'enregistrement, étiquettes par leur
+    nom, fréquences en kHz)."""
+    import pandas as pd
+
+    extracts, intervals, _ = annotation_tables(con, [annotator])
+    extracts = extracts[extracts["remplace_par"].isna()]
+    when = extracts.set_index("span_id")["created_at"]
+    intervals = intervals[intervals["valable"] & intervals["span_id"].isin(extracts["span_id"])]
+    n_windows = intervals.groupby("span_id").size()
+
+    def date(utc) -> list[str]:
+        t = pd.to_datetime(utc, utc=True, format="ISO8601", errors="coerce")
+        return [v if isinstance(v, str) else "" for v in t.dt.strftime("%Y-%m-%d %H:%M")]
+
+    def secs(a, b) -> list[str]:
+        return [f"{x:.2f}–{y:.2f}".replace(".", ",") for x, y in zip(a, b, strict=True)]
+
+    def band(lo, hi) -> list[str]:
+        return [
+            f"{_km(min(a, b))}–{_km(max(a, b))}" if _km(a) and _km(b) else "toute la hauteur"
+            for a, b in zip(lo, hi, strict=True)
+        ]
+
+    windows = pd.DataFrame(
+        {
+            "Validé le": date(intervals["span_id"].map(when)),
+            "Site": intervals["site"].fillna(""),
+            "Micro": intervals["mic_id"].fillna(""),
+            "Enregistrement": local_times(intervals["start_utc"], offset_h),
+            "Fenêtre (s)": secs(intervals["start_s"], intervals["end_s"]),
+            "Bande (kHz)": band(intervals["f_min_hz"], intervals["f_max_hz"]),
+            "Étiquette": [NAMES.get(c, c) for c in intervals["label"]],
+            "Qualité": intervals["quality"].fillna(""),
+            "FME (kHz)": [_km(f) for f in intervals["fme_hz"]],
+            "Commentaire": intervals["comment"].fillna(""),
+            "Fichier": intervals["path"].fillna(""),
+        }
+    )
+    listened = pd.DataFrame(
+        {
+            "Validé le": date(extracts["created_at"]),
+            "Site": extracts["site"].fillna(""),
+            "Micro": extracts["mic_id"].fillna(""),
+            "Enregistrement": local_times(extracts["start_utc"], offset_h),
+            "Extrait (s)": secs(extracts["start_s"], extracts["end_s"]),
+            "Fenêtres": extracts["span_id"].map(n_windows).fillna(0).astype(int).to_numpy(),
+            "Commentaire": extracts["comment"].fillna(""),
+            "Fichier": extracts["path"].fillna(""),
+        }
+    )
+    return (
+        windows.sort_values("Validé le", ascending=False, kind="stable").reset_index(drop=True),
+        listened.sort_values("Validé le", ascending=False, kind="stable").reset_index(drop=True),
+    )
+
+
+def my_workbook(windows, listened) -> bytes:
+    """Les deux tables de `my_tables` dans un classeur Excel (un onglet chacune, colonnes à la
+    largeur du texte, première ligne figée), à relire, trier ou filtrer."""
+    import io
+
+    import pandas as pd
+
+    out = io.BytesIO()
+    with pd.ExcelWriter(out, engine="openpyxl") as book:
+        for name, frame in (("Fenêtres", windows), ("Extraits écoutés", listened)):
+            frame.to_excel(book, sheet_name=name, index=False)
+            sheet = book.sheets[name]
+            sheet.freeze_panes = "A2"
+            for k, col in enumerate(frame.columns):
+                width = max([len(str(col)), *(len(str(v)) for v in frame[col].head(500))])
+                sheet.column_dimensions[sheet.cell(1, k + 1).column_letter].width = min(
+                    width + 2, 60
+                )
+    return out.getvalue()
+
+
+@st.dialog("Mes annotations", width="large")
+def _my_annotations(con, annotator: str, offset_h: float) -> None:
+    """Ses annotations dans le poste, sans ouvrir de fichier : combien, lesquelles (fenêtres
+    et extraits, les plus récents d'abord), un classeur Excel pour les relire ailleurs, et le
+    fichier unique à envoyer."""
+    windows, listened = my_tables(con, annotator, offset_h)
+    if listened.empty:
+        st.info(f"Aucune annotation validée au nom de {annotator} pour l'instant.")
+        return
+    cols = st.columns(3)
+    cols[0].metric("Extraits écoutés", len(listened))
+    cols[1].metric("Fenêtres tracées", len(windows))
+    cols[2].metric("Dernière validation", listened["Validé le"].iloc[0][:10] or "?")
+    if len(windows):
+        counts = windows["Étiquette"].value_counts()
+        st.caption(" · ".join(f"{name} : {n}" for name, n in counts.items()))
+    tab_w, tab_e = st.tabs([f"Fenêtres ({len(windows)})", f"Extraits écoutés ({len(listened)})"])
+    with tab_w:
+        st.dataframe(windows, hide_index=True, use_container_width=True, height=360)
+    with tab_e:
+        st.dataframe(listened, hide_index=True, use_container_width=True, height=360)
+    stem = _send_prefix(annotator)
+    left, right = st.columns(2)
+    left.download_button(
+        "⬇ Classeur Excel (pour relire)",
+        my_workbook(windows, listened),
+        file_name=f"{stem}annotations.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True,
+        help="Les deux tableaux ci-dessus, un onglet chacun : à trier, filtrer, imprimer.",
+    )
+    right.download_button(
+        "⬇ Fichier à envoyer",
+        answers_json(con, [annotator]),
+        file_name=f"{stem}reponses.json",
+        mime="application/json",
+        use_container_width=True,
+        help="Un seul fichier, avec tout ce que vous avez validé : à joindre à un mail. La "
+        "personne qui le reçoit le relit avec « blanci import-labels ».",
+    )
+    st.caption(
+        "Rien à faire pour les garder : chaque validation est enregistrée dans la base du poste, "
+        f"et le fichier à envoyer est tenu à jour dans {SEND_FOLDER}."
+    )
+    if hasattr(os, "startfile") and st.button("📂 Ouvrir ce dossier", type="tertiary"):
         SEND_FOLDER.mkdir(parents=True, exist_ok=True)
         os.startfile(SEND_FOLDER)
+
+
+def _send_panel(con, annotator: str, offset_h: float) -> None:
+    """« Voir mes annotations » : ce qu'on a validé, dans une fenêtre du poste."""
+    st.header("Mes annotations")
+    who = annotator.strip()
+    if st.button(
+        "📋 Voir mes annotations",
+        use_container_width=True,
+        disabled=not who,
+        help="Ce que vous avez validé : tableaux, classeur Excel, fichier à envoyer."
+        if who
+        else _NO_ANNOTATOR,
+    ):
+        _my_annotations(con, who, offset_h)
 
 
 def _masking_panel(names: list[str]) -> tuple[list[str], bool, list[str], bool]:
@@ -1407,7 +1554,8 @@ def _confirm_leave_dialog(key: str, target: int, direction: str) -> None:
 
 def main() -> None:
     prefs = read_prefs()
-    queues_dir = projets.activate(str(prefs["projet"]))
+    project = str(prefs["projet"])
+    queues_dir = projets.activate(project)
     species = (read_header() or DEFAULT_HEADER)["species"]
     st.set_page_config(page_title=f"Annotation · {species}", page_icon="🐸", layout="wide")
     st.markdown(NO_GREY + "\n" + css(prefs["theme"], prefs["style"]), unsafe_allow_html=True)
@@ -1462,37 +1610,33 @@ def main() -> None:
         st.header("Navigation")
         # Soi-même n'y est que sous « Moi » : son nom en plus ferait un doublon.
         me_key = annotator.strip().casefold()
-        skip_options = [ME, *(n for n in names if n.strip().casefold() != me_key)]
-        # « Moi » au départ ; un nom retiré des options en changeant d'annotateur s'en va.
-        picked = st.session_state.get("skip_pick", [ME])
-        st.session_state.skip_pick = [p for p in picked if p in skip_options]
-        keep_options = [OTHERS, *skip_options]
-        st.session_state.keep_pick = [
-            p for p in st.session_state.get("keep_pick", []) if p in keep_options
-        ]
-        # Les trois filtres de la file dans un seul menu, dont le bouton dit ceux qui jouent.
+        heard_options = [ME, OTHERS, *(n for n in names if n.strip().casefold() != me_key)]
+        # « Pas encore écoutés par Moi » au départ ; un nom retiré des options en changeant
+        # d'annotateur s'en va.
+        picked = st.session_state.get("heard_pick", [ME])
+        st.session_state.heard_pick = [p for p in picked if p in heard_options]
+        # Les deux filtres de la file dans un seul menu, dont le bouton dit ceux qui jouent.
         with st.popover(
             _filters_label(),
             key="nav_filters",
             use_container_width=True,
-            help="Ce que ◀ ▶ et la validation sautent : les trois filtres se combinent.",
+            help="Ce que ◀ ▶ et la validation sautent : les deux filtres se combinent.",
         ):
-            skip_pick = st.multiselect(
-                "Sauter les extraits déjà écoutés par",
-                skip_options,
-                key="skip_pick",
-                placeholder="Personne",
+            heard_mode = st.radio(
+                "Extraits",
+                list(HEARD_MODES),
+                format_func=HEARD_MODES.get,
+                key="heard_mode",
+                horizontal=True,
+                help="Pas encore écoutés : écouter ce qui reste (ce que ces personnes ont déjà "
+                "écouté est sauté). Déjà écoutés : réécouter derrière elles (seulement ce "
+                "qu'au moins l'une a écouté).",
             )
-            # Combiné au premier : réécouter derrière les autres (« Quelqu'un d'autre » ici,
-            # « Moi » au-dessus), seulement les positifs, etc.
-            keep_pick = st.multiselect(
-                "N'écouter que ceux déjà écoutés par",
-                keep_options,
-                key="keep_pick",
-                placeholder="Pas de condition",
-                help="Seulement les extraits qu'au moins une de ces personnes a déjà écoutés. "
-                "Avec « Quelqu'un d'autre » ici et « Moi » au-dessus : ce que les autres ont "
-                "écouté et pas encore vous.",
+            heard_pick = st.multiselect(
+                "par",
+                heard_options,
+                key="heard_pick",
+                placeholder="Personne : tous les extraits",
             )
             content_pick = st.selectbox(
                 "Ce qui y a été entendu",
@@ -1504,7 +1648,7 @@ def main() -> None:
                 "est sauté dès qu'un de ces filtres est choisi.",
             )
         hidden, everyone, hidden_comments, no_comments = _masking_panel(names)
-        _send_panel(annotator)
+        _send_panel(con, annotator, cfg["recorder"]["filename_utc_offset_h"])
 
     if mode == MAP:
         _map_page(cfg, con, encoder, config)
@@ -1532,17 +1676,11 @@ def main() -> None:
     n = len(queue)
     offset_h = cfg["recorder"]["filename_utc_offset_h"]
     # Ce que ◀ ▶ et la validation sautent : ses écoutes, celles des collègues, ce qui ne répond
-    # pas aux autres filtres, ou rien.
-    skipping, skip_who = _skip_who(con, me, skip_pick, names)
-    keep_who = _keep_who(con, me, keep_pick, names)
-    nav_args = (
-        skip_who if skipping else False,
-        keep_who,
-        content_pick,
-        shown if keep_who is False else keep_who,
-    )
+    # pas aux filtres, ou rien.
+    heard_who = _heard_who(con, me, heard_pick, names)
+    nav_args = _nav_filters(heard_mode, heard_who, content_pick, shown)
     skipping, nav = _to_skip(con, queue, nav_args)
-    only_skip = keep_who is False and content_pick == "any"
+    only_skip = nav_args[1] is False and content_pick == "any"
     all_heard = skipping and bool(nav.notna().all())
 
     key = f"pos::{chosen}"
@@ -1741,6 +1879,8 @@ def main() -> None:
                 comment_reset=st.session_state.get("validated", 0),
                 track=track,
                 default_label=default_label,
+                project=projets.label(project),
+                toolbox=projets.read_toolbox(project),
             ),
             extract,
             ikey,
@@ -1779,8 +1919,8 @@ def main() -> None:
     if all_heard:
         why = (
             "Tous les extraits de la file sont déjà écoutés par les personnes choisies dans "
-            "« Sauter les extraits déjà écoutés par » (menu « 🔎 Filtres »). Les retirer du menu "
-            "pour parcourir la file."
+            "« Pas encore écoutés par » (menu « 🔎 Filtres »). Les retirer du menu pour "
+            "parcourir la file."
             if only_skip
             else "Aucun extrait de la file ne répond aux filtres de la navigation (menu "
             "« 🔎 Filtres », panneau de gauche). Les desserrer pour parcourir la file."

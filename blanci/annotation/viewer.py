@@ -45,8 +45,9 @@ base » |
 | Déplacer les frontières de la bande d'écoute | **Tirer le bord** de la bande (pointillé, \
 curseur ↕) |
 | Choisir les boutons affichés | **🧰** en haut à droite de l'encadré : cocher ceux à montrer, les \
-autres restent rangés (réglage retenu). Au départ : bande d'écoute, « Bande seule », « Vue de base \
-», réglages des micros, commentaire de l'extrait |
+autres restent rangés. C'est un préréglage du projet, le même pour tous ses annotateurs. Au \
+départ : bande d'écoute, « Bande seule », « Vue de base », réglages des micros, commentaire de \
+l'extrait |
 | Tracer une fenêtre | **Clic gauche + glisser** sur le spectrogramme : un rectangle en temps et \
 en fréquence ; **Alt + glisser** (ou un geste sans hauteur) trace une fenêtre en temps (toute la \
 hauteur). Le bouton **Temps / Temps-fréquence** (🧰) change la sorte par défaut |
@@ -61,9 +62,10 @@ fenêtres déjà posées la gardent ; le **+** la repropose) |
 | Régler le spectrogramme d'un micro | Filtre dynamique et contraste dans l'encadré du micro, \
 au-dessus du spectrogramme |
 | Ajuster une fenêtre | **Tirer son bord** (curseur ↔ en temps, ↕ en fréquence) |
-| Voir les zones tampons | Bouton **Zones tampons** (🧰) ; sa flèche **▼** choisit lesquelles : en \
-temps (0,07 s au début, 0,2 s à la fin, celles de l'apprentissage), en fréquence (± 50 à 500 Hz \
-autour des bornes d'une fenêtre temps-fréquence). Affichage seulement |
+| Voir les zones tampons | Bouton **Zones tampons** (🧰) ; sa flèche **▼** règle chacune à part, \
+cochée ou non, largeur libre : début et fin en temps (au départ 0,07 s et 0,2 s, celles de \
+l'apprentissage), bas et haut en fréquence (± 100 Hz autour des bornes d'une fenêtre \
+temps-fréquence). Réglage de chacun, le même dans tous les projets ; affichage seulement |
 | Deux notes dans le même train ? | Bouton **±3 s** (🧰) : deux pointillés gris à 3 s de part et \
 d'autre du curseur |
 | Sélectionner une fenêtre | **Clic** dessus, ou sur sa pastille sous le spectrogramme : une bulle \
@@ -71,8 +73,9 @@ s'ouvre en haut à droite de la fenêtre (temps, fréquences, FME) ; sa croix la
 | Commenter une fenêtre | Dans sa bulle : la zone de texte (positif, doute, faux ami, autre \
 espèce…) ; une fenêtre commentée porte une petite bulle 💬 sur le spectrogramme et sur sa pastille \
 |
-| Fenêtre en temps → temps-fréquence | Dans sa bulle : **Borner à la bande d'écoute** ; **Annuler \
-le bornage** revient en arrière |
+| Caler une fenêtre sur la bande d'écoute | Dans sa bulle : **Borner à la bande d'écoute** (toute \
+fenêtre dont les bornes en fréquence ne sont pas déjà celles de la bande) ; **↶ Annuler** rend \
+les bornes d'avant |
 | Voir la FME (fréquence du maximum d'énergie) | Mesurée et enregistrée à chaque envoi, bouton ou \
 pas ; toujours dans la bulle ; le bouton **FME** (🧰) l'ajoute en trait blanc sur chaque \
 fenêtre et sur les pastilles |
@@ -142,7 +145,11 @@ INDEX = r"""<!doctype html>
   .split > button.caret { border-radius: 0 8px 8px 0; margin-left: -1px; padding: 3px 6px;
                           font-size: 10px; }
   .split > button.caret.on { border-color: var(--accent); color: var(--accent); }
-  #edgespop { top: calc(100% + 6px); right: 0; width: 280px; }
+  #edgespop { top: calc(100% + 6px); right: 0; width: 300px; }
+  #edgespop .edge { display: grid; grid-template-columns: 1fr auto; gap: 6px;
+                    align-items: center; }
+  #edgespop .edge span { display: inline-flex; gap: 4px; align-items: center;
+                         color: var(--muted); }
   button, select, input { background: var(--champ); color: var(--ink); border-radius: 8px;
                           border: 1px solid var(--line-fort); padding: 3px 9px; font: inherit;
                           transition: color .2s, border-color .2s, box-shadow .2s; }
@@ -405,14 +412,22 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
       title="Choisir les zones tampons (en temps, en fréquence)">▼</button>
       <div class="popup" id="edgespop" hidden>
         <h4>Zones tampons affichées</h4>
-        <label><input type="checkbox" id="edgest"> En temps : __EDGE_TXT__</label>
-        <span class="hint">Celles de l'apprentissage : une fenêtre d'entraînement qui ne couvre
-          que ce bord est écartée.</span>
-        <label><input type="checkbox" id="edgesf"> En fréquence : ±
-          <select id="edgeshz"><option>50</option><option>100</option><option>200</option>
-            <option>300</option><option>500</option></select> Hz</label>
-        <span class="hint">Autour de la borne basse et de la borne haute des fenêtres
-          temps-fréquence : la marge d'incertitude du tracé.</span>
+        <span class="hint">Chacune à part : cochée ou non, largeur libre. Réglage à vous, le même
+          dans tous les projets ; il ne change que le dessin.</span>
+        <h4>En temps</h4>
+        <div class="edge"><label><input type="checkbox" id="edge-start"> Début</label>
+          <span><input type="number" id="edge-start-w" min="0" max="10" step="0.01"> s</span></div>
+        <div class="edge"><label><input type="checkbox" id="edge-end"> Fin</label>
+          <span><input type="number" id="edge-end-w" min="0" max="10" step="0.01"> s</span></div>
+        <div class="row"><span class="hint">Apprentissage : __EDGE_TXT__.</span>
+          <button id="edge-train" class="mini" title="Reprendre les largeurs de l'apprentissage
+ (une fenêtre d'entraînement qui ne couvre que ce bord est écartée)">Reprendre</button></div>
+        <h4>En fréquence (fenêtres temps-fréquence)</h4>
+        <div class="edge"><label><input type="checkbox" id="edge-lo"> Borne basse ±</label>
+          <span><input type="number" id="edge-lo-w" min="0" max="5000" step="10"> Hz</span></div>
+        <div class="edge"><label><input type="checkbox" id="edge-hi"> Borne haute ±</label>
+          <span><input type="number" id="edge-hi-w" min="0" max="5000" step="10"> Hz</span></div>
+        <span class="hint">La marge d'incertitude du tracé, de part et d'autre de la borne.</span>
       </div></span>
   </span>
   <span id="status"></span>
@@ -483,6 +498,27 @@ function saveSettings() {
   try { store.setItem("blanci-viewer-settings", JSON.stringify(S)); } catch (e) {}
 }
 // --- Boîte à outils : les boutons affichés, au choix, retenus d'une séance à l'autre ----------
+// C'est un préréglage du projet (`projets.read_toolbox`) : reçue du poste (`D.toolbox`, null
+// tant que le projet n'en a pas : celle du navigateur sert alors de départ), renvoyée au poste
+// à chaque changement pour qu'il l'enregistre dans le dossier du projet. Sans projet (paquet
+// d'écoute), elle reste dans le navigateur. Prise une fois par projet et par version reçue :
+// un réaffichage avec les arguments d'avant ne défait pas un changement en cours.
+let toolboxSeen = null;
+function takeToolbox() {
+  const sig = JSON.stringify([D.project ?? null, D.toolbox ?? null]);
+  if (sig === toolboxSeen) return;
+  toolboxSeen = sig;
+  if (D.toolbox) {
+    S.tools = Object.assign({}, D.toolbox.tools); S.labelsOn = [...D.toolbox.labelsOn];
+    saveSettings();
+  }
+}
+function toolboxChanged() {
+  saveSettings();
+  if (D && D.project != null) {
+    action("toolbox", {tools: S.tools || {}, labelsOn: S.labelsOn || []});
+  }
+}
 // Par défaut, l'essentiel seulement ; ce qui est propre à un projet ou rarement utile se
 // rajoute ici. Un outil caché ne joue plus : Suivre, ±3 s, FME et zones tampons éteints,
 // fenêtres tracées en temps-fréquence, qualité non dite. Étiquettes : aucune affichée au départ,
@@ -510,9 +546,26 @@ const tool = id => S.tools && id in S.tools ? !!S.tools[id] : TOOL_DEFAULT[id];
 const shownLabels = () => D ? D.labels.filter(([c]) => (S.labelsOn || []).includes(c)) : [];
 const fmeOn = () => tool("fme") && !!S.fme;
 const edgesOn = () => tool("edges") && S.edges !== false;
-const edgesT = () => edgesOn() && S.edgesT !== false;
-const edgesF = () => edgesOn() && S.edgesF !== false;
-const edgesHz = () => [50, 100, 200, 300, 500].includes(S.edgesHz) ? S.edgesHz : 100;
+// Zones tampons, chacune à part (début, fin en temps ; borne basse, haute en fréquence) :
+// {on, w}, largeur en s ou en Hz. Réglage de chacun, gardé dans le navigateur avec la bande et
+// le volume, le même dans tous les projets. Départ : celles de l'apprentissage, ± 100 Hz.
+const EDGE_IDS = ["start", "end", "lo", "hi"];
+const EDGE_MAX = {start: 10, end: 10, lo: 5000, hi: 5000};
+function edgeZones() {
+  if (!S.edgeZones) {  // réglage d'avant : en temps, en fréquence, une largeur commune
+    const t = S.edgesT !== false, f = S.edgesF !== false;
+    const hz = Number.isFinite(S.edgesHz) ? S.edgesHz : 100;
+    S.edgeZones = {start: {on: t, w: EDGE_START}, end: {on: t, w: EDGE_END},
+                   lo: {on: f, w: hz}, hi: {on: f, w: hz}};
+    delete S.edgesT; delete S.edgesF; delete S.edgesHz;
+  }
+  return S.edgeZones;
+}
+// La zone `z` à tracer ({on, w}), ou null.
+const edge = z => {
+  const e = edgesOn() && edgeZones()[z];
+  return e && e.on && e.w > 0 ? e : null;
+};
 // Étiquette des prochaines fenêtres : une de celles affichées ; aucune affichée, celle de
 // l'espèce du projet (sinon la première de la liste).
 function fixNewLabel() {
@@ -549,7 +602,7 @@ function applyTools() {
 function setTool(id, on) {
   S.tools = Object.assign({}, S.tools, {[id]: on});
   if (id === "bandonly" && !on && S.bandOnly) $("bandonly").click();
-  saveSettings(); afterTools();
+  toolboxChanged(); afterTools();
 }
 function setLabelShown(code, on) {
   const now = new Set(S.labelsOn || []);
@@ -557,7 +610,7 @@ function setLabelShown(code, on) {
   // Dans l'ordre de la liste du projet ; celles d'un autre projet gardées pour lui.
   S.labelsOn = D.labels.map(([c]) => c).filter(c => now.has(c))
     .concat([...now].filter(c => !D.labels.some(([x]) => x === c)));
-  saveSettings(); afterTools();
+  toolboxChanged(); afterTools();
 }
 function afterTools() {
   if (!D) return;
@@ -587,7 +640,9 @@ function buildToolbox() {
   head.append(close); box.append(head);
   const hint = document.createElement("span");
   hint.className = "hint";
-  hint.textContent = "Cocher les boutons à afficher dans l'encadré ; les autres restent ici.";
+  hint.textContent = "Cocher les boutons à afficher dans l'encadré ; les autres restent ici."
+    + (D && D.project != null ? ` Préréglage du projet « ${D.project} », le même pour tous ses`
+      + " annotateurs." : "");
   box.append(hint);
   TOOLS.forEach(([title, items]) => {
     const h = document.createElement("h4"); h.textContent = title; box.append(h);
@@ -610,16 +665,18 @@ function buildToolbox() {
       b.textContent = text; b.title = title; b.onclick = f; row.append(b);
     };
     btn("Toutes", "Afficher toutes les étiquettes", () => {
-      S.labelsOn = D.labels.map(([c]) => c); saveSettings(); afterTools();
+      S.labelsOn = D.labels.map(([c]) => c); toolboxChanged(); afterTools();
     });
-    btn("Aucune", "N'en afficher aucune", () => { S.labelsOn = []; saveSettings(); afterTools(); });
+    btn("Aucune", "N'en afficher aucune", () => {
+      S.labelsOn = []; toolboxChanged(); afterTools();
+    });
     btn("+ Proposer", "Proposer une étiquette (déjà connue, ou nouvelle) : elle s'affichera",
         () => { showToolbox(false); showNewLabel(true); });
     box.append(row);
   }
   const reset = document.createElement("button");
   reset.textContent = "Revenir aux réglages de départ";
-  reset.onclick = () => { S.tools = {}; S.labelsOn = []; saveSettings(); afterTools(); };
+  reset.onclick = () => { S.tools = {}; S.labelsOn = []; toolboxChanged(); afterTools(); };
   box.append(reset);
 }
 function showToolbox(on) {
@@ -633,12 +690,29 @@ function showEdgesMenu(on) {
   $("edgesmenu").setAttribute("aria-expanded", String(on));
 }
 $("edgesmenu").onclick = () => showEdgesMenu($("edgespop").hidden);
-$("edgest").onchange = () => { S.edgesT = $("edgest").checked; edgesChanged(); };
-$("edgesf").onchange = () => { S.edgesF = $("edgesf").checked; edgesChanged(); };
-$("edgeshz").onchange = () => { S.edgesHz = +$("edgeshz").value; edgesChanged(); };
-function edgesChanged() {
-  if (S.edges === false) S.edges = true;  // choisir une zone l'affiche
-  saveSettings(); showSettings();
+EDGE_IDS.forEach(z => {
+  const cb = $(`edge-${z}`), num = $(`edge-${z}-w`);
+  cb.onchange = () => { edgeZones()[z].on = cb.checked; edgesChanged(); };
+  // Une largeur tapée se voit aussitôt ; elle allume sa zone (et seulement elle).
+  num.oninput = () => {
+    const v = parseFloat(String(num.value).replace(",", "."));
+    if (!Number.isFinite(v) || v < 0) return;
+    Object.assign(edgeZones()[z], {w: Math.min(v, EDGE_MAX[z]), on: v > 0});
+    cb.checked = v > 0;
+    edgesChanged(false);
+  };
+});
+$("edge-train").onclick = () => {
+  const zones = edgeZones();
+  Object.assign(zones.start, {w: EDGE_START, on: true});
+  Object.assign(zones.end, {w: EDGE_END, on: true});
+  edgesChanged();
+};
+function edgesChanged(refill = true) {
+  if (S.edges === false) S.edges = true;  // régler une zone l'affiche
+  saveSettings();
+  if (refill) showSettings();
+  else { $("edges").classList.add("on"); $("edges").setAttribute("aria-pressed", "true"); }
   if (D && view) draw();
 }
 // Un clic ailleurs ferme la boîte à outils et le choix des zones tampons.
@@ -652,13 +726,16 @@ document.addEventListener("mousedown", e => {
 const pendingShow = new Set();
 function showPending() {
   if (!pendingShow.size) return;
+  let shown = false;
   D.labels.forEach(([code, name]) => {
     const key = [code, name.toLowerCase()].find(k => pendingShow.has(k));
     if (key === undefined) return;
     pendingShow.delete(key);
-    if (!(S.labelsOn || []).includes(code)) S.labelsOn = [...(S.labelsOn || []), code];
-    saveSettings();
+    if (!(S.labelsOn || []).includes(code)) {
+      S.labelsOn = [...(S.labelsOn || []), code]; shown = true;
+    }
   });
+  if (shown) toolboxChanged();
 }
 function showSettings() {
   $("lo").value = (S.band[0] / 1000).toFixed(1); $("hi").value = (S.band[1] / 1000).toFixed(1);
@@ -670,8 +747,10 @@ function showSettings() {
   ["boxt", "boxtf"].forEach(id => $(id).classList.toggle("on", $(id).value === boxKind()));
   $("fmebtn").classList.toggle("on", !!S.fme);
   $("fmebtn").setAttribute("aria-pressed", String(!!S.fme));
-  $("edgest").checked = S.edgesT !== false; $("edgesf").checked = S.edgesF !== false;
-  $("edgeshz").value = String(edgesHz());
+  EDGE_IDS.forEach(z => {
+    const e = edgeZones()[z];
+    $(`edge-${z}`).checked = !!e.on; $(`edge-${z}-w`).value = String(e.w);
+  });
   [...$("mics").children].forEach((card, i) => {
     const m = mic(i), q = c => card.querySelector(c);
     q(".gain").value = m.gain; q(".gainv").textContent = `+${m.gain} dB`;
@@ -1141,9 +1220,11 @@ function render(args) {
   // Zone de commentaire vidée pour un autre extrait, ou après une validation.
   if (fresh || args.reset !== D.reset) $("comment").value = "";
   D = args;
+  takeToolbox();
   showPending();
   if (S.band === undefined) {
-    S = {band: D.band, bandOnly: false, gain: 0, range: 60, channel: D.channel};
+    S = {band: D.band, bandOnly: false, gain: 0, range: 60, channel: D.channel,
+         tools: S.tools, labelsOn: S.labelsOn};
   }
   if (fresh) forcedTrack = D.track ?? null;
   if (![12, 24, 48, 96, "fft"].includes(S.slope)) S.slope = "fft";
@@ -1650,14 +1731,18 @@ function draw() {
     if (fmeOn()) { const f = fmeOf(iv); if (f != null) fmeLine(x0, x1, f, false); }
     if (iv.note) noteMark(x0, x1, y0 + (box ? 2 : 4), false);
   });
-  // Zones tampons au bord de chaque intervalle tracé : pointillé gris à l'intérieur (début :
-  // 0,07 s après t0 ; fin : 0,2 s avant t1, au plus la moitié de l'intervalle), zone voilée.
-  if (edgesT()) {
+  // Zones tampons au bord de chaque intervalle tracé, chacune si elle est cochée : pointillé
+  // gris à l'intérieur (début : sa largeur après t0 ; fin : avant t1, au plus la moitié de
+  // l'intervalle), zone voilée.
+  const eStart = edge("start"), eEnd = edge("end"), eLo = edge("lo"), eHi = edge("hi");
+  if (eStart || eEnd) {
     ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
     shown.forEach(iv => {
-      const half = (iv.t1 - iv.t0) / 2, y0 = ivTop(iv), y1 = ivBot(iv);
-      [[iv.t0, iv.t0 + Math.min(EDGE_START, half)], [iv.t1 - Math.min(EDGE_END, half), iv.t1]]
-        .forEach(([a, b]) => {
+      const a0 = Math.min(iv.t0, iv.t1), a1 = Math.max(iv.t0, iv.t1);
+      const half = (a1 - a0) / 2, y0 = ivTop(iv), y1 = ivBot(iv), zones = [];
+      if (eStart) zones.push([a0, a0 + Math.min(eStart.w, half)]);
+      if (eEnd) zones.push([a1 - Math.min(eEnd.w, half), a1]);
+      zones.forEach(([a, b]) => {
           const xa = xOf(a), xb = xOf(b);
           ctx.fillStyle = "rgba(200, 200, 200, 0.18)"; ctx.fillRect(xa, y0, xb - xa, y1 - y0);
           ctx.strokeStyle = "rgba(210, 210, 210, 0.85)";
@@ -1667,15 +1752,16 @@ function draw() {
     });
     ctx.setLineDash([]);
   }
-  // En fréquence : ± la largeur choisie autour de la borne basse et de la borne haute de chaque
-  // fenêtre temps-fréquence, même dessin.
-  if (edgesF()) {
-    const w = edgesHz();
+  // En fréquence : ± sa largeur autour de la borne basse, de la borne haute de chaque fenêtre
+  // temps-fréquence (chacune si elle est cochée), même dessin.
+  if (eLo || eHi) {
     ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
     shown.forEach(iv => {
       if (!isBox(iv)) return;
-      const x0 = xOf(Math.min(iv.t0, iv.t1)), x1 = xOf(Math.max(iv.t0, iv.t1));
-      [iv.f0, iv.f1].forEach(f => {
+      const x0 = xOf(Math.min(iv.t0, iv.t1)), x1 = xOf(Math.max(iv.t0, iv.t1)), zones = [];
+      if (eLo) zones.push([Math.min(iv.f0, iv.f1), eLo.w]);
+      if (eHi) zones.push([Math.max(iv.f0, iv.f1), eHi.w]);
+      zones.forEach(([f, w]) => {
         const ya = yOf(f + w), yb = yOf(Math.max(0, f - w));
         ctx.fillStyle = "rgba(200, 200, 200, 0.18)"; ctx.fillRect(x0, ya, x1 - x0, yb - ya);
         ctx.strokeStyle = "rgba(210, 210, 210, 0.85)";
@@ -1900,23 +1986,31 @@ function buildBubble() {
     area.onchange = () => { clearTimeout(noteTimer); emit(); };
     const row = document.createElement("div");
     row.className = "brow";
-    // Fenêtre en temps : « Borner à la bande d'écoute » ; une fois bornée, « Annuler le
-    // bornage » la rend à toute la hauteur (tant que l'extrait reste ouvert).
-    const kind = document.createElement("button");
-    if (iv._unbound) {
-      kind.textContent = "↶ Annuler le bornage";
-      kind.title = "Revenir à la fenêtre en temps (toute la hauteur)";
-      kind.onclick = () => {
-        [iv.f0, iv.f1] = iv._unbound; delete iv._unbound; box._sig = null; changed();
+    // « Borner à la bande d'écoute », pour toute fenêtre (temps-fréquence comprise, la sorte
+    // tracée par défaut) dont les bornes ne sont pas déjà celles de la bande ; « Annuler » rend
+    // les bornes d'avant le premier bornage (tant que l'extrait reste ouvert).
+    const lo = Math.min(...S.band), hi = Math.max(...S.band);
+    const onBand = isBox(iv) && Math.abs(Math.min(iv.f0, iv.f1) - lo) < 1
+      && Math.abs(Math.max(iv.f0, iv.f1) - hi) < 1;
+    if (!onBand) {
+      const b = document.createElement("button");
+      b.textContent = "Borner à la bande d'écoute";
+      b.title = `Bornes en fréquence de la fenêtre : celles de la bande d'écoute (${khz(lo)}–`
+        + `${khz(hi)} kHz), bords à tirer ensuite`;
+      b.onclick = () => {
+        if (!iv._prev) iv._prev = [iv.f0, iv.f1];
+        [iv.f0, iv.f1] = [lo, hi]; box._sig = null; changed();
       };
-    } else if (!isBox(iv)) {
-      kind.textContent = "Borner à la bande d'écoute";
-      kind.title = "En faire une fenêtre temps-fréquence, sur la bande d'écoute (bords à tirer)";
-      kind.onclick = () => {
-        iv._unbound = [iv.f0, iv.f1]; [iv.f0, iv.f1] = S.band; box._sig = null; changed();
-      };
+      row.append(b);
     }
-    if (kind.textContent) row.append(kind);
+    if (iv._prev) {
+      const undo = document.createElement("button");
+      undo.textContent = "↶ Annuler"; undo.title = "Revenir aux bornes en fréquence d'avant";
+      undo.onclick = () => {
+        [iv.f0, iv.f1] = iv._prev; delete iv._prev; box._sig = null; changed();
+      };
+      row.append(undo);
+    }
     box.append(area);
     if (row.children.length) box.append(row);
   } else if (iv.note) {
@@ -2472,6 +2566,8 @@ def viewer_args(
     comment_reset: int | None = None,
     track: int | None = None,
     default_label: str | None = None,
+    project: str | None = None,
+    toolbox: dict | None = None,
 ) -> dict:
     """Arguments du composant. `audios` : (nom, chemin rendu par `asset`, début en s dans
     l'enregistrement), couvrant [t0, t1] ; `candidate` : (début, fin) du candidat de la file,
@@ -2499,7 +2595,10 @@ def viewer_args(
     annotations de », la ligne le dit) ou rendu silencieux d'un clic sur son nom ; sans lui,
     une ligne par annotateur de `others` ; `default_label` : étiquette des fenêtres quand
     aucune n'est affichée (boîte à outils), celle de l'espèce du projet (défaut : la première
-    de `labels`) ; `comment_reset` : compteur de validations, qui
+    de `labels`) ; `project` : nom du projet affiché dans la boîte à outils, dont le poste
+    enregistre la boîte (action « toolbox ») ; `toolbox` : celle retenue pour lui
+    (`projets.read_toolbox`, None s'il n'en a pas encore) ; `comment_reset` : compteur de
+    validations, qui
     affiche la zone de commentaire facultatif sous le spectrogramme (absent : pas de zone) et la
     vide quand il change ; la valeur renvoyée porte `comment` et ce `reset`."""
     return {
@@ -2543,6 +2642,8 @@ def viewer_args(
         "channel": int(channel),
         "track": None if track is None else int(track),
         "default_label": None if default_label is None else str(default_label),
+        "project": None if project is None else str(project),
+        "toolbox": toolbox,
         "height": int(height),
         "next": [
             [{"name": name, "src": src, "start": float(start)} for name, src, start in audios]
