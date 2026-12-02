@@ -6,7 +6,10 @@
   `intervals.label` ; l'entraînement les ignore). Le « − » du poste en retire une de la liste
   proposée sans l'oublier : elle reste dans `retirees`, et le « + » la propose de nouveau, avec
   celles déjà présentes dans les annotations. Réajouter un nom connu (même code, ou même nom à
-  la casse près) reprend l'étiquette existante : jamais deux codes pour une même espèce.
+  la casse près) reprend l'étiquette existante : jamais deux codes pour une même espèce. Le
+  crayon (✎) du poste renomme ou recolore une étiquette sans changer son code : les fenêtres
+  déjà posées la gardent, sous son nouveau nom ; ses anciens noms (`anciens_noms`) la
+  désignent toujours (en-tête d'un projet, « + »).
 - **Qualités** : A, B, C au départ ; le poste en ajoute (D…) ou en retire de la même façon.
 
 Ancien format (avant le 17/11/2026) : {code : {name, color}} des seules étiquettes ajoutées ;
@@ -55,12 +58,16 @@ def _builtin() -> list[dict[str, str]]:
     ]
 
 
-def _entry(code: str, item: dict) -> dict[str, str] | None:
+def _entry(code: str, item: dict) -> dict | None:
     name = item.get("name") or item.get("nom")
     if not name:
         return None
     color = str(item.get("color") or item.get("couleur") or DEFAULT_COLOR)
-    return {"code": str(code), "name": str(name), "color": color}
+    entry = {"code": str(code), "name": str(name), "color": color}
+    aliases = item.get("aliases") or item.get("anciens_noms") or []
+    if aliases:
+        entry["aliases"] = [str(a) for a in aliases]
+    return entry
 
 
 def read_set(path: Path | None = None) -> dict:
@@ -105,7 +112,11 @@ def _write(state: dict, path: Path | None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
     def entries(items: list[dict]) -> list[dict]:
-        return [{"code": e["code"], "nom": e["name"], "couleur": e["color"]} for e in items]
+        return [
+            {"code": e["code"], "nom": e["name"], "couleur": e["color"]}
+            | ({"anciens_noms": e["aliases"]} if e.get("aliases") else {})
+            for e in items
+        ]
 
     data = {
         "etiquettes": entries(state["labels"]),
@@ -133,12 +144,18 @@ def _all(state: dict) -> list[dict[str, str]]:
 
 
 def _find(state: dict, name: str, code: str | None) -> dict[str, str] | None:
-    """L'étiquette connue de ce code, de ce nom (à la casse près) ou de ce nom simplifié."""
+    """L'étiquette connue de ce code, de ce nom ou d'un de ses anciens noms (à la casse près), ou
+    de ce nom simplifié."""
     folded, simple = name.casefold(), slug(name)
     for e in _all(state):
-        if e["code"] == code or e["name"].casefold() == folded or e["code"] == simple:
+        if e["code"] == code or folded in _names(e) or e["code"] == simple:
             return e
     return None
+
+
+def _names(entry: dict) -> set[str]:
+    """Nom et anciens noms d'une étiquette, à la casse près."""
+    return {n.casefold() for n in [entry["name"], *entry.get("aliases", [])]}
 
 
 def add_label(
@@ -187,7 +204,7 @@ def species_code(species: str, path: Path | None = None) -> str | None:
     found = _find(state, species, None)
     if found is None:
         short = short_name(species).casefold()
-        found = next((e for e in _all(state) if e["name"].casefold() == short), None)
+        found = next((e for e in _all(state) if short in _names(e)), None)
     return found["code"] if found else None
 
 
@@ -204,6 +221,37 @@ def add_species(species: str, path: Path | None = None) -> str:
     """Propose l'étiquette d'une espèce du projet (`add_label`) : celle déjà connue sous ce nom
     ou son nom abrégé (`species_code`), sinon une nouvelle, au nom complet. Renvoie son code."""
     return add_label(species, code=species_code(species, path), path=path)
+
+
+def rename_label(code: str, name: str, color: str | None = None, path: Path | None = None) -> None:
+    """Renomme ou recolore l'étiquette `code` (proposée, retirée ou du schéma) sans changer son
+    code : les fenêtres déjà posées la gardent. L'ancien nom est retenu (`aliases`) pour qu'il
+    la désigne toujours. Un nom déjà pris par une autre étiquette est refusé."""
+    name = name.strip()
+    if not name:
+        raise ValueError("nom d'étiquette vide")
+    if color is not None and not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        raise ValueError(f"couleur inconnue : {color!r} (attendue : #RRGGBB)")
+    state = read_set(path)
+    old = next((e for e in _all(state) if e["code"] == code), None)
+    if old is None:
+        raise ValueError(f"étiquette inconnue : {code!r}")
+    other = next(
+        (e for e in _all(state) if e["code"] != code and name.casefold() in _names(e)), None
+    )
+    if other is not None:
+        raise ValueError(f"« {name} » est déjà le nom de l'étiquette « {other['name']} ».")
+    aliases = [a for a in [*old.get("aliases", []), old["name"]] if a.casefold() != name.casefold()]
+    new = {"code": code, "name": name, "color": (color or old["color"]).upper()}
+    if aliases:
+        new["aliases"] = list(dict.fromkeys(aliases))
+    if any(e["code"] == code for e in state["removed"]):
+        state["removed"] = [new if e["code"] == code else e for e in state["removed"]]
+    elif any(e["code"] == code for e in state["labels"]):
+        state["labels"] = [new if e["code"] == code else e for e in state["labels"]]
+    else:  # du schéma, pas encore écrite
+        state["labels"].append(new)
+    _write(state, path)
 
 
 def remove_label(code: str, path: Path | None = None) -> None:

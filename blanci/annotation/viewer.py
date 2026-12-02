@@ -51,14 +51,16 @@ l'extrait |
 | Tracer une fenêtre | **Clic gauche + glisser** sur le spectrogramme : un rectangle en temps et \
 en fréquence ; **Alt + glisser** (ou un geste sans hauteur) trace une fenêtre en temps (toute la \
 hauteur). Le bouton **Temps / Temps-fréquence** (🧰) change la sorte par défaut |
-| Choisir l'étiquette des prochaines fenêtres | Étiquettes cochées dans la 🧰 : touches **1** à \
-**9** du clavier, ou **clic** sur l'une en haut (aucune fenêtre sélectionnée). Aucune cochée : \
-chaque fenêtre prend celle de l'espèce du projet |
-| Proposer une étiquette (espèce…) ou une qualité | **+** à côté de la liste, ou « + Proposer » \
-dans la 🧰 : celles déjà connues (retirées, ou vues dans les annotations) d'abord, ou un nom \
-nouveau ; elle s'affiche aussitôt |
-| Retirer une étiquette ou une qualité de la liste | **−** puis **clic** sur celle à retirer (les \
-fenêtres déjà posées la gardent ; le **+** la repropose) |
+| Choisir l'étiquette des prochaines fenêtres | Étiquettes affichées en haut (les mêmes que \
+celles cochées dans la 🧰) : touches **1** à **9** du clavier, ou **clic** sur l'une (aucune \
+fenêtre sélectionnée). Aucune affichée : chaque fenêtre prend celle de l'espèce du projet |
+| Afficher, masquer, créer, renommer ou recolorer une étiquette | **✎** à côté des étiquettes : \
+la **croix** d'une étiquette la masque (comme la décocher dans la 🧰) ; l'encadré qui s'ouvre \
+affiche celles du projet pas encore affichées, puis celles déjà connues, ou en crée une \
+nouvelle ; un **clic** sur une étiquette la renomme ou change sa couleur (même code dans la \
+base : les fenêtres déjà posées suivent). **✎** de nouveau pour finir |
+| Ajouter ou retirer une qualité | **+** et **−** à côté des qualités (les fenêtres déjà notées \
+gardent la leur) |
 | Régler le spectrogramme d'un micro | Filtre dynamique et contraste dans l'encadré du micro, \
 au-dessus du spectrogramme |
 | Ajuster une fenêtre | **Tirer son bord** (curseur ↔ en temps, ↕ en fréquence) |
@@ -87,8 +89,8 @@ hors de la bande en coupure franche (FFT), assombri selon la raideur du filtre s
 | Supprimer une fenêtre | Une fois sélectionnée, touche **Suppr**, ou **clic** sur la petite \
 croix de sa pastille |
 | Valider l'annotation | Bouton **Valider** à droite du spectrogramme, seul moyen d'envoyer \
-(aucun raccourci clavier ; le commentaire facultatif se tape dans la zone de texte sous le \
-spectrogramme) |
+(aucun raccourci clavier ; le commentaire global sur l'extrait se tape dans la zone de texte \
+sous le spectrogramme) |
 """
 
 INDEX = r"""<!doctype html>
@@ -247,7 +249,7 @@ INDEX = r"""<!doctype html>
             background: linear-gradient(160deg, var(--accent), var(--accent-2));
             color: var(--accent-ink); box-shadow: 0 6px 22px -8px var(--accent-2); }
   #submit:hover:not(:disabled) { filter: brightness(1.08); }
-  /* Commentaire facultatif : sous la toile, dans le même encadré. */
+  /* Commentaire global sur l'extrait : sous la toile, dans le même encadré. */
   #commentbox { margin-top: 8px; }
   #comment { box-sizing: border-box; width: 100%; padding: 7px 10px; border-radius: 10px; }
   #comment::placeholder { color: var(--muted); opacity: .85; }
@@ -257,8 +259,11 @@ INDEX = r"""<!doctype html>
            border: 1px dashed var(--line-fort); background: var(--surface-2); }
   .panel .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .panel .hint { color: var(--muted); font-size: 11.5px; }
-  .types.removing #ivbtns button::after, .medailles.removing button[data-q]::after {
-    content: " ×"; font-weight: 700; }
+  .medailles.removing button[data-q]::after { content: " ×"; font-weight: 700; }
+  /* Crayon des étiquettes : une croix sur chacune (la masque), un clic la renomme. */
+  #ivbtns .x { margin-left: 6px; font-weight: 700; opacity: .75; }
+  #ivbtns .x:hover { opacity: 1; color: var(--accent-2); }
+  .types.editing #ivbtns button.renaming { outline: 2px solid var(--gold); }
   /* Ce que les autres (ou soi-même) ont déjà dit de l'extrait, sans intervalle à montrer. */
   #notes { display: grid; gap: 4px; margin-top: 6px; }
   #notes div { padding: 5px 10px; border-left: 3px solid var(--gold); border-radius: 0 8px 8px 0;
@@ -312,9 +317,9 @@ INDEX = r"""<!doctype html>
   .pills { display: flex; gap: 5px; flex-wrap: wrap; }
   /* Étiquettes : pleine = celle des prochains intervalles, cerclée (de blanc en sombre, de
      noir en clair) = celle de l'intervalle sélectionné. */
-  .types button { border-width: 1.5px; border-radius: 999px; padding: 3px 11px; }
-  .types button.on { color: #0B0B0B; font-weight: 600; }
-  .types button.sel { outline: 2px solid var(--sel); outline-offset: 2px; }
+  .types #ivbtns button { border-width: 1.5px; border-radius: 999px; padding: 3px 11px; }
+  .types #ivbtns button.on { color: #0B0B0B; font-weight: 600; }
+  .types #ivbtns button.sel { outline: 2px solid var(--sel); outline-offset: 2px; }
   .seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--surface-2);
          border: 1px solid var(--line); border-radius: 10px; }
   .seg button { border: 0; background: transparent; color: var(--muted); padding: 3px 10px;
@@ -350,10 +355,8 @@ INDEX = r"""<!doctype html>
         title="Pleine : étiquette des prochaines fenêtres (touches 1 à 9).
 Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
     <span class="lbl">Étiquette</span><span class="pills" id="ivbtns"></span>
-    <button id="addlbl" class="mini"
-            title="Proposer une étiquette (déjà connue, ou nouvelle)">+</button>
-    <button id="rmlbl" class="mini" hidden title="Retirer des étiquettes de la liste : un clic sur
- celle à retirer (le + la repropose)">−</button>
+    <button id="edlbl" class="mini" title="Modifier les étiquettes affichées : en masquer (×),
+ en afficher ou en créer, en renommer ou recolorer (clic sur l'une)">✎</button>
   </span>
   <span class="group" id="qbar"
         title="Qualité du chant : de la fenêtre sélectionnée, et des prochaines">
@@ -367,13 +370,19 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
   </span>
 </div>
 <div class="panel" id="newlbl" hidden>
+  <div class="row" id="editrow" hidden><span class="lbl">Renommer</span>
+    <input id="editname" type="text" size="24"><input id="editcolor" type="color">
+    <button id="editok">Enregistrer</button><button id="editno" title="Annuler">✕</button>
+    <span class="hint" id="edithint"></span></div>
+  <div class="row" id="projectrow"><span class="lbl">Du projet</span>
+    <span class="pills" id="projectlbls"></span></div>
   <div class="row" id="suggestrow"><span class="lbl">Déjà connues</span>
     <span class="pills" id="suggest"></span></div>
   <div class="row">
     <input id="newname" type="text" list="knownnames" size="28"
            placeholder="Nouvelle étiquette (nom d'espèce…)"><datalist id="knownnames"></datalist>
     <input id="newcolor" type="color" value="#B08CF2">
-    <button id="newok">Ajouter</button><button id="newno" title="Annuler">✕</button>
+    <button id="newok">Créer</button>
     <span class="hint" id="newhint"></span>
   </div>
 </div>
@@ -454,8 +463,7 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
   <button id="submit" hidden></button><div id="bubble" hidden></div></div>
 <div id="commentbox" hidden>
   <input type="text" id="comment" maxlength="1000" autocomplete="off"
-         placeholder="Commentaire facultatif sur l'extrait (une fenêtre se commente dans sa
- bulle)"></div>
+         placeholder="Commentaire global sur l'extrait"></div>
 <div id="list"></div>
 <div id="others"></div>
 <div id="notes"></div>
@@ -493,15 +501,14 @@ const muted = new Set();
 let ownHidden = false;
 const muteKey = r => `${D.extract}|${r.id}`;
 // Envois déjà faits (historique, ou à défaut un par annotateur de `others`), avec leur rang
-// `idx` et `silent` : masqués dans le panneau de gauche, ou rendus silencieux. Son propre
-// envoi repris dans « Vous » (`own`) est silencieux d'office : ses fenêtres sont déjà là, en
-// trait plein ; un clic sur son nom le dessine aussi, en pointillés, pour comparer.
+// `idx` et `silent` : masqués dans le panneau de gauche, ou rendus silencieux. Ses propres
+// envois passés aussi : en pointillés, jamais repris dans « Vous ».
 function histRows() {
   return (D.history
     || (D.others || []).map((o, k) => ({id: `o${k}`, who: o.who, date: "",
                                         intervals: o.intervals})))
     .map((r, idx) => ({...r, idx,
-                       silent: !!r.masked || (!!r.own !== muted.has(muteKey(r)))}));
+                       silent: !!r.masked || muted.has(muteKey(r))}));
 }
 const drawnRows = () => histRows().filter(r => !r.silent);
 let newQuality = null;  // qualité des prochains intervalles (null : non dite)
@@ -1122,8 +1129,9 @@ const SYNC = 0.03;  // écart (s) au-delà duquel un lecteur est recalé sur l'a
 const rgb = label => COLORS[label] || [200, 200, 200];
 const labelName = code =>
   (D.names && D.names[code]) || (D.labels.find(([c]) => c === code) || [code, code])[1];
-// Retrait d'étiquettes ou de qualités (« − ») : un clic sur l'une la retire de la liste.
-let removingLabels = false, removingQualities = false, actionNonce = 0;
+// Crayon des étiquettes (✎) : `editingLabels` ; `renaming` : code de celle qu'on renomme.
+// Retrait de qualités (« − ») : un clic sur l'une la retire de la liste.
+let editingLabels = false, renaming = null, removingQualities = false, actionNonce = 0;
 function action(type, data) {
   emit({action: Object.assign({type, nonce: `${Date.now()}-${++actionNonce}`}, data)});
 }
@@ -1139,10 +1147,7 @@ function showTypes() {
 }
 function setNext(code) { newLabel = code; showTypes(); }  // prochains intervalles seulement
 function setType(code) {  // clic : l'intervalle sélectionné s'il y en a un, sinon les prochains
-  if (removingLabels) {
-    if (D.labels.length > 1) action("remove_label", {code});
-    return;
-  }
+  if (editingLabels) { startRename(code); return; }
   if (selected < 0) setNext(code);
   else if (intervals[selected].label !== code) { intervals[selected].label = code; changed(); }
 }
@@ -1214,18 +1219,57 @@ function emit(extra) {
     intervals: list, add_label: null, action: null,
   }, extra || {})});
 }
-// Nouvelle étiquette : nom et couleur saisis ici, ajoutées à la liste par le poste (`nonce`
-// évite de la rajouter à chaque réaffichage).
-function showNewLabel(on) {
-  $("newlbl").hidden = !on; $("addlbl").classList.toggle("on", on);
-  if (on) { removingLabels = false; showRemoving(); suggestions(); $("newname").focus(); }
+// Crayon (✎) : la croix de chaque étiquette affichée la masque (la décoche dans la boîte à
+// outils), l'encadré affiche celles du projet qui ne le sont pas, celles déjà connues, ou en
+// crée une ; un clic sur une étiquette la renomme ou la recolore (même code dans la base).
+function showEditLabels(on) {
+  editingLabels = on; $("newlbl").hidden = !on; $("edlbl").classList.toggle("on", on);
+  $("ivbar").classList.toggle("editing", on);
+  if (on) suggestions();
   else { $("newname").value = ""; $("newhint").textContent = ""; }
+  startRename(null);
+  labelPills();
+}
+const hexOf = code => "#" + rgb(code).map(v => v.toString(16).padStart(2, "0")).join("");
+function startRename(code) {
+  renaming = D && D.manage ? code : null;
+  $("editrow").hidden = renaming == null; $("edithint").textContent = "";
+  if (renaming != null) {
+    $("editname").value = labelName(code); $("editcolor").value = hexOf(code);
+    $("editname").focus(); $("editname").select();
+  }
+  [...$("ivbtns").querySelectorAll("button")]
+    .forEach(b => b.classList.toggle("renaming", b.value === renaming));
   setHeight();
 }
-// Étiquettes déjà connues (retirées, ou vues dans les annotations) : proposées d'abord, pour ne
-// pas créer un second nom pour la même espèce.
+$("editno").onclick = () => startRename(null);
+$("editok").onclick = () => {
+  const name = $("editname").value.trim(), code = renaming;
+  if (!name || code == null) { $("editname").focus(); return; }
+  const taken = D.labels.concat((D.suggestions || []).map(([c, n]) => [c, n]))
+    .find(([c, n]) => c !== code && n.toLowerCase() === name.toLowerCase());
+  if (taken) { $("edithint").textContent = `« ${name} » est déjà une autre étiquette.`; return; }
+  action("edit_label", {code, name, color: $("editcolor").value.toUpperCase()});
+  startRename(null);
+};
+$("editname").addEventListener("keydown", e => {
+  if (e.key === "Enter") $("editok").click(); else if (e.key === "Escape") $("editno").click();
+});
+// Dans l'encadré : celles du projet pas encore affichées (un clic l'affiche, comme la cocher dans
+// la boîte à outils), puis celles déjà connues (retirées, ou vues dans les annotations), avant
+// un nom nouveau, pour ne pas créer un second nom pour la même espèce.
 function suggestions() {
-  const list = D.suggestions || [];
+  const on = new Set(S.labelsOn || []);
+  const hidden = D.labels.filter(([c]) => !on.has(c));
+  $("projectrow").hidden = !hidden.length; $("projectlbls").innerHTML = "";
+  hidden.forEach(([code, name]) => {
+    const b = document.createElement("button");
+    b.textContent = name; b.title = `Afficher « ${name} »`;
+    b.style.borderColor = `rgb(${rgb(code)})`; b.style.background = `rgba(${rgb(code)}, 0.15)`;
+    b.onclick = () => setLabelsShown([code], true);
+    $("projectlbls").appendChild(b);
+  });
+  const list = D.manage ? D.suggestions || [] : [];
   $("suggestrow").hidden = !list.length;
   $("suggest").innerHTML = ""; $("knownnames").innerHTML = "";
   list.forEach(([code, name, color]) => {
@@ -1233,34 +1277,35 @@ function suggestions() {
     b.textContent = name; b.title = `Reprendre « ${name} »`;
     b.style.borderColor = color; b.style.background = `${color}26`;
     b.onclick = () => {
-      pendingShow.add(code); action("add_label", {code, name, color: null}); showNewLabel(false);
+      pendingShow.add(code); action("add_label", {code, name, color: null});
     };
     $("suggest").appendChild(b);
     const o = document.createElement("option"); o.value = name; $("knownnames").appendChild(o);
   });
+  setHeight();
 }
-$("addlbl").onclick = () => showNewLabel($("newlbl").hidden);
-$("newno").onclick = () => showNewLabel(false);
+$("edlbl").onclick = () => showEditLabels(!editingLabels);
 $("newok").onclick = () => {
   const name = $("newname").value.trim();
   if (!name) { $("newname").focus(); return; }
   const same = ([, n]) => n.toLowerCase() === name.toLowerCase();
-  if (D.labels.some(same)) {
-    $("newhint").textContent = `« ${name} » est déjà dans la liste.`; return;
+  const inProject = D.labels.find(same);
+  if (inProject) {  // déjà au projet : on l'affiche
+    setLabelsShown([inProject[0]], true); $("newname").value = ""; return;
   }
   const known = (D.suggestions || []).find(same);
   const nonce = `${Date.now()}-${++actionNonce}`, color = $("newcolor").value;
   pendingShow.add(known ? known[0] : name.toLowerCase());
   emit({add_label: {name, color, nonce},
         action: {type: "add_label", name, color, code: known ? known[0] : null, nonce}});
-  showNewLabel(false);
+  $("newname").value = ""; $("newhint").textContent = "";
 };
-// Étiquettes de la barre : celles cochées dans la boîte à outils ; pendant un retrait (« − »),
-// toutes celles du projet, pour pouvoir cliquer sur l'une ; aucune : « Aucune ».
-// Reconstruites quand la liste, les couleurs ou ce qui est coché changent.
+// Étiquettes de la barre : celles cochées dans la boîte à outils, avec une croix pendant le
+// crayon (✎) ; aucune : « Aucune ». Reconstruites quand la liste, les noms, les couleurs, ce qui
+// est coché ou le crayon changent.
 function labelPills() {
-  const pills = removingLabels ? D.labels : shownLabels();
-  const sig = JSON.stringify([D.labels, D.colors, S.labelsOn, removingLabels]);
+  const pills = shownLabels();
+  const sig = JSON.stringify([D.labels, D.colors, S.labelsOn, editingLabels]);
   if (sig === $("ivbtns").dataset.sig) return;
   $("ivbtns").dataset.sig = sig;
   $("ivbtns").innerHTML = "";
@@ -1268,8 +1313,9 @@ function labelPills() {
     const none = document.createElement("span");
     const def = D.labels.find(([c]) => c === D.default_label) || D.labels[0];
     none.className = "none"; none.textContent = "Aucune";
-    none.title = def ? `Aucune étiquette affichée : chaque fenêtre est « ${def[1]} ». La boîte`
-      + " à outils (🧰) en affiche ; + en propose une." : "Aucune étiquette : + en propose une.";
+    none.title = def ? `Aucune étiquette affichée : chaque fenêtre est « ${def[1]} ». Le crayon`
+      + " (✎) ou la boîte à outils (🧰) en affichent."
+      : "Aucune étiquette : le crayon (✎) en crée.";
     $("ivbtns").appendChild(none);
   }
   pills.forEach(([code, name], k) => {
@@ -1277,6 +1323,15 @@ function labelPills() {
     b.value = code; b.textContent = name; b.title = k < 9 ? `Touche ${k + 1}` : name;
     b.style.borderColor = `rgb(${rgb(code)})`;
     b.onclick = () => setType(code);
+    if (editingLabels) {
+      b.title = D.manage ? "Clic : renommer ou changer la couleur" : name;
+      const x = document.createElement("span");
+      x.className = "x"; x.textContent = "×";
+      x.title = "Masquer (la décocher dans la boîte à outils) ; le crayon la réaffiche";
+      x.onclick = e => { e.stopPropagation(); setLabelsShown([code], false); };
+      b.appendChild(x);
+      b.classList.toggle("renaming", code === renaming);
+    }
     $("ivbtns").appendChild(b);
   });
   fixNewLabel();
@@ -1284,16 +1339,9 @@ function labelPills() {
 }
 function showRemoving() {
   if (D) labelPills();
-  $("ivbar").classList.toggle("removing", removingLabels);
-  $("rmlbl").classList.toggle("on", removingLabels);
   $("qbtns").classList.toggle("removing", removingQualities);
   $("rmq").classList.toggle("on", removingQualities);
 }
-$("rmlbl").onclick = () => {
-  removingLabels = !removingLabels;
-  if (removingLabels) showNewLabel(false);
-  showRemoving();
-};
 $("rmq").onclick = () => { removingQualities = !removingQualities; showRemoving(); };
 function showNewQuality(on) {
   $("newq").hidden = !on; $("addq").hidden = on || !D.manage;
@@ -1319,7 +1367,7 @@ $("submit").onclick = e => {
 };
 $("newname").addEventListener("keydown", e => {
   if (e.key === "Enter") $("newok").click();
-  else if (e.key === "Escape") $("newno").click();
+  else if (e.key === "Escape") showEditLabels(false);
 });
 // Commentaire : transmis au poste en sortant du champ ou sur Entrée, et avec « Valider ».
 $("comment").addEventListener("change", () => { if (D) emit(); });
@@ -1344,12 +1392,12 @@ function render(args) {
   if (![12, 24, 48, 96, "fft"].includes(S.slope)) S.slope = "fft";
   D.audios.forEach((a, i) => mic(i));
   applyTools();
-  // « − » des étiquettes, « + » et « − » des qualités : seulement là où la liste se garde
+  // « + » et « − » des qualités, renommer une étiquette : seulement là où la liste se garde
   // (le poste ; pas le paquet d'écoute).
-  $("rmlbl").hidden = !D.manage; $("rmq").hidden = !D.manage;
+  $("rmq").hidden = !D.manage;
   if ($("newq").hidden) $("addq").hidden = !D.manage;
-  if (!D.manage) { removingLabels = false; removingQualities = false; }
-  removingLabels = removingLabels && D.labels.length > 1;
+  if (!D.manage) { removingQualities = false; renaming = null; $("editrow").hidden = true; }
+  if (renaming != null && !D.labels.some(([c]) => c === renaming)) startRename(null);
   showRemoving();
   // Qualités : reconstruites quand la liste change (qualité ajoutée ou retirée).
   const qualitySig = JSON.stringify(D.qualities);
@@ -1365,7 +1413,7 @@ function render(args) {
   }
   fixNewLabel();
   micCards();
-  if (!$("newlbl").hidden) suggestions();
+  if (editingLabels) suggestions();
   $("submit").hidden = !D.submit;
   if (D.submit) {
     $("submit").textContent = D.submit.label; $("submit").disabled = !!D.submit.disabled;
@@ -2252,9 +2300,7 @@ function others() {
     if (r.masked) {
       head.title = "Annotateur choisi dans « Masquer les annotations de » (panneau de gauche)";
     } else {
-      head.title = r.own && r.silent
-        ? "Votre envoi, déjà repris dans « Vous » : cliquer pour le dessiner aussi en pointillés"
-        : r.silent ? "Envoi silencieux : cliquer pour le réafficher"
+      head.title = r.silent ? "Envoi silencieux : cliquer pour le réafficher"
         : "Cliquer pour rendre cet envoi silencieux (plus dessiné)";
       head.onclick = () => {
         const key = muteKey(r);
@@ -2713,9 +2759,8 @@ def viewer_args(
     « + » des qualités (la liste se garde : `etiquettes.py`) ; `submit` : {label, disabled,
     help} du bouton « Valider » à droite du spectrogramme (absent : pas de bouton) ; `notes` :
     phrases sous le spectrogramme ; `history` : les envois déjà faits sur l'extrait, du plus
-    ancien au plus récent ({id, who, date, intervals, masked, own},
-    `workbench.extract_history` ; `own` : son propre envoi déjà repris dans `intervals`, listé
-    mais pas dessiné),
+    ancien au plus récent ({id, who, date, intervals, masked},
+    `workbench.extract_history` ; les siens compris, en pointillés comme les autres),
     une ligne chacun sous la sienne (« Vous »), en lecture seule, chacun dessiné sur le
     spectrogramme sauf s'il est masqué (`masked` : son annotateur est coché dans « Masquer les
     annotations de », la ligne le dit) ou rendu silencieux d'un clic sur son nom ; sans lui,
@@ -2725,9 +2770,8 @@ def viewer_args(
     enregistre la boîte (action « toolbox ») ; `toolbox` : celle retenue pour lui
     (`projets.read_toolbox`, None s'il n'en a pas encore) ; `gap_choices` : (libellé, s) des
     fenêtres des encodeurs du projet, proposées pour les pointillés autour du curseur (vide :
-    durée libre, 3 s au départ) ; `comment_reset` : compteur de
-    validations, qui
-    affiche la zone de commentaire facultatif sous le spectrogramme (absent : pas de zone) et la
+    durée libre, 3 s au départ) ; `comment_reset` : compteur de validations, qui affiche la
+    zone de commentaire global sur l'extrait sous le spectrogramme (absent : pas de zone) et la
     vide quand il change ; la valeur renvoyée porte `comment` et ce `reset`."""
     return {
         "t0": float(t0),
@@ -2764,7 +2808,6 @@ def viewer_args(
                 "date": str(h.get("date") or ""),
                 "intervals": _intervals(h["intervals"]),
                 "masked": bool(h.get("masked")),
-                "own": bool(h.get("own")),
             }
             for i, h in enumerate(history)
         ],

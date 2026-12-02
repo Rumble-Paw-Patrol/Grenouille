@@ -28,8 +28,10 @@ choisit les boutons affichés ; tout se garde dans `annotations/`.
   non, ou oui et ne plus afficher, retenu dans ~/.blanci/poste.json).
 - **Annotateurs** : on se choisit dans le menu « Annotateur » (liste du projet,
   `annotations/annotateurs.txt`, où « Ajouter quelqu'un… » inscrit un nouveau venu). En
-  rouvrant un extrait, on retrouve ses propres intervalles, modifiables, et ceux du dernier
-  envoi de chaque autre annotateur, en lecture seule (pointillés) ; un envoi sans intervalle
+  rouvrant un extrait, on part d'une page blanche : ses propres envois passés et ceux de chaque
+  autre annotateur sont dessinés en lecture seule (pointillés), rien n'est repris dans ce qu'on
+  trace ; un nouvel envoi remplace le précédent (« Êtes-vous sûr ? » le rappelle) ; un envoi
+  sans intervalle
   est dit en toutes lettres sous le spectrogramme. Un envoi fait sur un extrait plus long qui
   contient celui-ci compte aussi (enregistrement entier annoté avant un découpage).
   « Masquer les annotations de » cache ceux de certains (ou de tout le monde) : leurs envois
@@ -41,15 +43,18 @@ choisit les boutons affichés ; tout se garde dans `annotations/`.
   réglable ; filtre dynamique et contraste réglés micro par micro ; rien de cela ne touche
   l'audio d'origine.
 - **Étiquettes et qualités** : celles du projet (`annotations/etiquettes.json`,
-  `etiquettes.py`) ; « + » en propose une (celles déjà connues d'abord : retirées, ou vues dans
-  les annotations ; ou un nom nouveau), « − » en retire de la liste sans l'oublier.
+  `etiquettes.py`) ; celles affichées sur le poste sont celles cochées dans la boîte à outils.
+  Le crayon « ✎ » les modifie : la croix d'une étiquette la masque (la décoche), l'encadré
+  affiche celles du projet pas encore affichées, celles déjà connues (retirées, ou vues dans
+  les annotations) ou en crée une ; un clic sur une étiquette la renomme ou la recolore, sous
+  le même code (les fenêtres posées suivent). « + » et « − » ajoutent ou retirent une qualité.
 - **Fenêtres** : on annote en traçant des fenêtres sur le spectrogramme, bornées en temps et,
   au besoin, en fréquence ; chacune a son étiquette, sa qualité (barre au-dessus du
   spectrogramme) et son commentaire. C'est la seule façon d'annoter.
-- **Validation** : commentaire facultatif (zone de texte sous le spectrogramme, dans l'encadré
-  du visualiseur), puis « Valider » (le bouton à droite du spectrogramme, seul moyen d'envoyer :
-  aucun raccourci clavier) : la réponse est ajoutée (jamais écrasée), copiée dans le dossier des
-  annotations validées, et l'extrait suivant s'affiche.
+- **Validation** : commentaire global sur l'extrait (zone de texte sous le spectrogramme, dans
+  l'encadré du visualiseur), puis « Valider » (le bouton à droite du spectrogramme, seul moyen
+  d'envoyer : aucun raccourci clavier) : la réponse est ajoutée (jamais écrasée), copiée dans le
+  dossier des annotations validées, et l'extrait suivant s'affiche.
 - **Groupes** : une file tirée par groupes montre, groupe par groupe, ce qui a été entendu ; un
   groupe homogène est proposé dans un encadré, et ses fenêtres pas encore écoutées ne
   s'étiquettent en bloc (source « bulk ») que d'un clic sur son bouton.
@@ -97,8 +102,8 @@ from blanci.annotation.etiquettes import (
     add_species,
     known_labels,
     read_set,
-    remove_label,
     remove_quality,
+    rename_label,
     species_code,
     species_positives,
     suggestions,
@@ -811,12 +816,13 @@ def _viewer_fragment(args: dict, extract: str, ikey: str, ckey: str, cmkey: str 
 
 
 def _apply(request: dict) -> None:
-    """Étiquette ou qualité proposée ou retirée depuis la barre du visualiseur."""
+    """Étiquette proposée, renommée ou recolorée, qualité proposée ou retirée, depuis la barre
+    du visualiseur (crayon ✎ des étiquettes)."""
     kind = request.get("type")
     if kind == "add_label":
         add_label(request.get("name") or "", request.get("color"), request.get("code"))
-    elif kind == "remove_label":
-        remove_label(str(request.get("code")))
+    elif kind == "edit_label":
+        rename_label(str(request.get("code")), request.get("name") or "", request.get("color"))
     elif kind == "add_quality":
         add_quality(str(request.get("quality") or ""))
     elif kind == "remove_quality":
@@ -1556,47 +1562,12 @@ def _signature(intervals) -> list:
     return sorted((round(float(i[0]), 1), round(float(i[1]), 1), str(i[2])) for i in intervals)
 
 
-def _content(intervals) -> list:
-    """Tout ce qu'on peut changer à ses fenêtres (bornes, étiquette, qualité, bande au hertz,
-    commentaire) : un changement non validé fait demander « Êtes-vous sûr ? » en partant."""
-
-    def at(i, k):
-        return i[k] if len(i) > k else None
-
-    def hz(x):
-        return None if x is None or x != x else round(float(x))
-
-    return sorted(
-        (
-            round(float(i[0]), 1),
-            round(float(i[1]), 1),
-            str(i[2]),
-            str(at(i, 3) or ""),
-            str(hz(at(i, 5))),
-            str(hz(at(i, 6))),
-            (at(i, 8) or "").strip() if isinstance(at(i, 8), str) else "",
-        )
-        for i in intervals
-    )
-
-
-def _mark_own(history: list[dict], mine: str | None) -> None:
-    """Marque (`own`) le dernier envoi visible de `mine`, celui que « Vous » reprend en
-    fenêtres modifiables : le visualiseur le liste sans le redessiner en pointillés sous ses
-    propres fenêtres (sinon chacune apparaissait deux fois)."""
-    if mine is None:
-        return
-    for h in reversed(history):
-        if not h.get("masked") and (h["who"] or "").casefold() == mine.casefold():
-            h["own"] = True
-            return
-
-
 def _submit_doubts(intervals, history: list[dict], me: str) -> list[str]:
     """Raisons de demander « Êtes-vous sûr ? » avant d'envoyer `intervals` : le dernier envoi
     d'un autre annotateur affiché est différent ; son propre envoi précédent est masqué (il sera
-    remplacé sans avoir été vu) ou avait des intervalles que celui-ci n'a plus. Rien n'est dit du
-    contenu d'un envoi masqué."""
+    remplacé sans avoir été vu) ou avait des fenêtres que celui-ci n'a pas : rouvrir un extrait
+    ne reprend pas ses fenêtres passées (dessinées en pointillés), et seul le dernier envoi de
+    chacun compte. Rien n'est dit du contenu d'un envoi masqué."""
     latest: dict = {}
     for h in history:
         latest[h["who"]] = h
@@ -1625,6 +1596,12 @@ def _submit_doubts(intervals, history: list[dict], me: str) -> list[str]:
         reasons.append(
             f"Votre envoi du {own['date']} avait des intervalles ; celui-ci n'en a aucun : tout "
             "l'extrait deviendra négatif."
+        )
+    elif own is not None and own["intervals"] and _signature(own["intervals"]) != mine:
+        n = len(own["intervals"])
+        reasons.append(
+            f"Votre envoi du {own['date']} ({n} fenêtre{'s' if n > 1 else ''}, en pointillés) "
+            "sera remplacé par celui-ci : seules les fenêtres tracées maintenant compteront."
         )
     return reasons
 
@@ -1925,7 +1902,6 @@ def main() -> None:
     start_channel = spectro_default if track is None else track
 
     intervals: list = []
-    own: list = []  # son dernier envoi sur l'extrait (repris dans « Vous »)
     full_history: list = []  # tous les envois sur l'extrait, masqués compris
     comment = None
     channel = spectro_default
@@ -1988,15 +1964,14 @@ def main() -> None:
             t1,
             visible_annotators(con, hidden_comments, no_comments),
         )
-        mine = next((k for k in saved if k is not None and k.casefold() == me.casefold()), None)
-        own = saved.pop(mine, []) if me else []
-        _mark_own(history, mine)
+        # Ses propres envois passés restent en pointillés, comme ceux des autres : rouvrir un
+        # extrait ne reprend rien dans ce qu'on trace.
         others = {k or "(sans nom)": v for k, v in saved.items()}
         if ikey not in st.session_state:
             # Intervalles tracés avant de s'identifier : repris à son nom, pas perdus.
             anon = f"iv::{extract}::::{masked}"
             draft = st.session_state.pop(anon, None) if me else None
-            st.session_state[ikey] = [list(i) for i in (draft or own)]
+            st.session_state[ikey] = [list(i) for i in (draft or [])]
         ckey = f"ch::{extract}"
         st.session_state.setdefault(ckey, start_channel)
         _viewer_fragment(
@@ -2008,7 +1983,7 @@ def main() -> None:
                 band_hz,
                 key=extract,
                 labels=[(e["code"], e["name"]) for e in label_set["labels"]],
-                colors={c: v["color"] for c, v in known.items() if c not in LABEL_COLORS},
+                colors={c: v["color"] for c, v in known.items()},
                 intervals=st.session_state[ikey],
                 channel=spectro_default,
                 next_audios=next_audios,
@@ -2079,7 +2054,7 @@ def main() -> None:
         why_after = "Rien à écouter après celui-ci." if after == pos else None
     # Chacun une moitié de la largeur, en forme de flèche (`style.py`, `nav_prev`, `nav_next`).
     # Quitter l'extrait sans valider ce qu'on y a tracé ou écrit : une fenêtre le demande.
-    unsaved = media is not None and (_content(intervals) != _content(own) or bool(comment))
+    unsaved = media is not None and (bool(intervals) or bool(comment))
     live_comment = _comment_key(form_key) if media is not None else ""
     nav_cols = st.columns(2, gap="small")
     nav_cols[0].button(
