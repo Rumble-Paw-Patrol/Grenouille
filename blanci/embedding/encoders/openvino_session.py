@@ -28,6 +28,7 @@ class OpenVinoSession:
         batch: int = 4,
         precision: str = "f32",
         cache_dir: Path | None = None,
+        samples: int | None = None,
     ):
         import openvino as ov
 
@@ -36,7 +37,8 @@ class OpenVinoSession:
             raise RuntimeError(f"périphérique {device} absent ({core.available_devices})")
         model = core.read_model(str(model_path))
         self.batch = int(batch)
-        self._samples = model.inputs[0].get_partial_shape()[1].get_length()
+        # `samples` : longueur d'entrée d'un graphe qui l'accepte quelconque (BirdNET 3.0).
+        self._samples = samples or model.inputs[0].get_partial_shape()[1].get_length()
         model.reshape({model.inputs[0].get_any_name(): [self.batch, self._samples]})
         properties: dict[str, Any] = {
             "PERFORMANCE_HINT": "LATENCY",
@@ -177,7 +179,10 @@ def openvino_backbone(
 
 
 def openvino_session(
-    model_path: Path, settings: dict[str, Any], cache_dir: Path | None = None
+    model_path: Path,
+    settings: dict[str, Any],
+    cache_dir: Path | None = None,
+    samples: int | None = None,
 ) -> OpenVinoSession | None:
     """Session OpenVINO selon `settings` (device, batch_size, precision), ou None si OpenVINO
     ou le périphérique manque : l'appelant garde alors ONNX Runtime."""
@@ -188,6 +193,7 @@ def openvino_session(
             batch=settings.get("batch_size", 4),
             precision=settings.get("precision", "f32"),
             cache_dir=cache_dir,
+            samples=samples,
         )
     except (ImportError, RuntimeError) as exc:
         print(f"OpenVINO non utilisé ({exc}) : ONNX Runtime sur le CPU", flush=True)

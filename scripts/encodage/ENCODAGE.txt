@@ -1,3 +1,21 @@
+BirdNET+ V3.0.1 final (birdnet_v3_0), préparé le 02/12/2026
+-----------------------------------------------------------
+
+Il remplace la préversion birdnet_v3 : son stock (birdnet_v3-bacpipe1.3.5) reste, mais n'est plus complété. Stock neuf birdnet_v3_0-3.0.1, embeddings seulement, Iris Xe en float32 (le float16 déforme les embeddings : ne pas l'activer). Il tourne sur une copie figée du code, C:\Users\ll34272\encodage_birdnet30. Les deux disques branchés.
+
+lancer ou reprendre (ce qui est fait est sauté) :
+
+Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','C:\Users\ll34272\Grenouille\scripts\encodage\encode_birdnet_v3_0.ps1','-Code','C:\Users\ll34272\encodage_birdnet30'
+
+voir où ça en est :
+
+Get-Content C:\Users\ll34272\Grenouille\rapports\embed_birdnet_v3_0.log -Tail 3
+
+arrêter :
+
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*encode_birdnet_v3_0.ps1*' -or $_.CommandLine -like '*embed --encoder birdnet_v3_0*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
+
 Remplacer <depot> par le dossier du dépôt et <encodeur> par le nom de l'encodeur (ex. birdnet_v3).
 
 pour lancer l'encodage dans powershell :

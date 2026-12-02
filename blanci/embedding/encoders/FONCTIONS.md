@@ -9,6 +9,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 | [`__init__.py`](__init__.py) | 76 | `get_encoder` : du nom de la configuration à l'encodeur prêt |
 | [`base.py`](base.py) | 94 | le contrat d'un encodeur, le nom d'un stock, la base commune (lots, rééchantillonnage) |
 | [`bacpipe_encoder.py`](bacpipe_encoder.py) | 337 | les encodeurs chargés par la bibliothèque bacpipe (perch_v2, birdmae, beats, birdnet…) |
+| [`birdnet3.py`](birdnet3.py) | 125 | BirdNET+ V3.0 final (3.0.1), embeddings seulement, hors bacpipe |
 | [`avex_encoder.py`](avex_encoder.py) | 128 | les encodeurs esp-aves2 chargés par la bibliothèque AVEX |
 | [`onnx_encoder.py`](onnx_encoder.py) | 90 | l'encodeur du livrable : un paquet `manifest.json` + `model.onnx` |
 | [`export.py`](export.py) | 75 | export d'un modèle torch en ONNX, quantification, test d'équivalence |
@@ -42,7 +43,7 @@ Lit la section `encoders` de la configuration et `paths.models`. Charge le modè
 - Quand : au début de toute commande qui encode : [`cli.embed`](../../cli.py#L433), [`cli.tokens`](../../cli.py#L1529), [`cli.anuraset_campaign`](../../cli.py#L1657), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`, `anuraset/encodage/jetons.main`.
 - Reçoit : le nom donné à `--encoder`, la configuration, et au besoin la chaîne du traitement du signal en amont (`signal_processing.Upstream`, option `--upstream`). Renvoie : un objet qui respecte le contrat `Encoder`.
 - Fait : `_get_encoder` charge le modèle, puis `_with_transforms` l'enveloppe si des transformations sont demandées.
-- `_get_encoder(name, cfg)` ([\_\_init\_\_.py:42](__init__.py#L42)) : cherche `name` dans `encoders.models`. `backend: bacpipe` → `BacpipeEncoder` (poids sous `paths.models/bacpipe`), enveloppé d'un `LowpassEncoder` si l'entrée a `lowpass_hz`. `backend: avex` → `AvexEncoder`, fenêtre de `window_s` (5 s par défaut). Sinon, si `paths.models/encoder/<name>/manifest.json` existe → `OnnxEncoder`. Sinon `ValueError` (« encodeur inconnu »). La taille de lot est celle de l'entrée (`batch_size`), à défaut `encoders.batch_size`. Les modules des encodeurs ne sont importés qu'ici, au moment de s'en servir.
+- `_get_encoder(name, cfg)` ([\_\_init\_\_.py:42](__init__.py#L42)) : cherche `name` dans `encoders.models`. `backend: bacpipe` → `BacpipeEncoder` (poids sous `paths.models/bacpipe`), enveloppé d'un `LowpassEncoder` si l'entrée a `lowpass_hz`. `backend: birdnet3` → `BirdNet3Encoder` (poids sous `paths.models/<name>`). `backend: avex` → `AvexEncoder`, fenêtre de `window_s` (5 s par défaut). Sinon, si `paths.models/encoder/<name>/manifest.json` existe → `OnnxEncoder`. Sinon `ValueError` (« encodeur inconnu »). La taille de lot est celle de l'entrée (`batch_size`), à défaut `encoders.batch_size`. Les modules des encodeurs ne sont importés qu'ici, au moment de s'en servir.
 - `_with_transforms(encoder, name, cfg, upstream)` ([\_\_init\_\_.py:25](__init__.py#L25)) : réunit les transformations de l'entrée (`transforms`) et celles de `upstream` ; sans aucune, rend l'encodeur tel quel ; sinon complète les réglages manquants par ceux de la configuration (`upstream_from_cfg`) et rend un `UpstreamEncoder`. Les portes de `upstream` ne passent pas par ici : c'est `embed_recordings` qui les applique.
 - À savoir : pour un encodeur bacpipe, le nom de la configuration n'est transmis que si l'entrée a un `checkpoint` (`name=name if spec.get("checkpoint") else None`). Sans `checkpoint`, l'encodeur, et donc son stock, porte le nom du module bacpipe (`model`), pas celui de l'entrée. Dans `config/default.yaml`, les deux noms sont identiques pour toutes les entrées sans `checkpoint`, sauf `birdmae_lp8k`, dont le nom est refait par `LowpassEncoder`.
 - Pourquoi : le lot propre au modèle existe parce que le meilleur lot dépend du moteur (commentaire, DECISIONS n° 172).
@@ -104,6 +105,20 @@ Charge un modèle par la bibliothèque bacpipe et l'adapte au contrat. Lit : les
 - `_birdmae_with(module, checkpoint)` ([bacpipe_encoder.py:42](bacpipe_encoder.py#L42)) : une classe `Model` de birdmae qui charge le `checkpoint` donné au lieu de Bird-MAE-Huge. L'extracteur de spectrogramme est toujours celui de `DBD-research-group/Bird-MAE-Base`, quel que soit le checkpoint. Pourquoi (docstring, DECISIONS n° 72) : bacpipe 1.3.5 impose la version Huge, 0,5 fenêtre/s sur l'i5.
 - `_default_device()` ([bacpipe_encoder.py:116](bacpipe_encoder.py#L116)) : `mps` si torch le propose (Mac), sinon `cpu`.
 - `_to_numpy(out)` ([bacpipe_encoder.py:125](bacpipe_encoder.py#L125)) : tenseur torch ou TensorFlow → numpy `float32`.
+
+## `birdnet3.py` : BirdNET+ V3.0 final
+
+Ajouté le 02/12/2026. La version finale 3.0.1, distincte de la préversion 3.1 que charge bacpipe (`birdnet_v3`) : autres poids, autre stock (`birdnet_v3_0-3.0.1`). Lit et au besoin télécharge `paths.models/<nom>/<file>` ; écrit un cache (graphe coupé, graphe compilé) à côté. Tests : [`tests/embedding/test_birdnet3.py`](../../../tests/embedding/test_birdnet3.py).
+
+#### `fetch_weights(path, url, md5)`
+
+- Fait : un fichier présent au bon md5 est rendu tel quel ; absent, il est téléchargé dans un `.tmp`, vérifié, puis renommé. Un md5 différent lève `ValueError`, sans écraser un fichier existant.
+
+#### `BirdNet3Encoder(name, spec, models_dir, batch_size=16, openvino=None)`
+
+- Reçoit : l'entrée de configuration (`version`, `file`, `url`, `md5`, `window_s`). Le graphe prend le son brut à 32 kHz, `(lot, échantillons)`.
+- Fait : coupe le graphe à la seule sortie `embeddings` (1 280 dimensions, `pruned_model`) : le classifieur n'est jamais calculé, aucune probabilité n'est rangée. Avec `openvino`, le calcul passe par `openvino_session` (longueur d'entrée donnée par `samples`) ; sans le périphérique, ONNX Runtime, et la précision rangée avec le stock est `f32`.
+- Mesure (96 fenêtres réelles, i5-1145G7, 02/12/2026) : ONNX Runtime 11 fenêtres/s ; Iris Xe `f32` lot de 4 35,7 fenêtres/s, cosinus 1,000000 avec ONNX Runtime sur 32 fenêtres (écart max 3e-5). Iris Xe `f16` : cosinus minimal 0,79, à ne pas utiliser.
 
 ## `avex_encoder.py` : les encodeurs esp-aves2
 
@@ -181,9 +196,9 @@ Lit un fichier ONNX ; écrit sa version réduite dans un dossier de cache. Utili
 
 Fait calculer un modèle par OpenVINO sur le processeur graphique intégré d'Intel (Iris Xe). Lit : un fichier ONNX ou un réseau torch. Écrit : un cache (graphe compilé, graphe converti `torch_<empreinte>.xml`) dans le dossier donné. OpenVINO n'est pas une dépendance obligatoire : absent, ou sans le périphérique, l'appelant garde ONNX Runtime ou torch. Tests : [`tests/embedding/test_openvino_session.py`](../../../tests/embedding/test_openvino_session.py).
 
-#### `openvino_session(model_path, settings, cache_dir=None)` — [openvino_session.py:179](openvino_session.py#L179)
+#### `openvino_session(model_path, settings, cache_dir=None, samples=None)` — [openvino_session.py:179](openvino_session.py#L179)
 
-- Quand : dans `BacpipeEncoder._light_session`, pour un modèle ONNX avec le réglage `openvino`.
+- Quand : dans `BacpipeEncoder._light_session` et `BirdNet3Encoder`, pour un modèle ONNX avec le réglage `openvino`. `samples` : longueur d'entrée à figer quand le graphe l'accepte quelconque.
 - Reçoit : le fichier ONNX et le réglage (`device`, `batch_size`, `precision` ; par défaut `GPU`, 4, `f32`). Renvoie : une `OpenVinoSession`, ou `None` (avec un message) si OpenVINO n'est pas installé ou si le périphérique manque.
 
 #### `OpenVinoSession(model_path, device="GPU", batch=4, precision="f32", cache_dir=None)` — [openvino_session.py:19](openvino_session.py#L19)

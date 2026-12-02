@@ -45,7 +45,7 @@ from blanci.inputs.qc import parse_flags, positive_recordings
 RATES = {
     "perch_v2": (20.3, "débit de l'encodeur seul, rapports/embed_perch_v2.log (12 637 enr.)"),
     "birdnet": (40.4, "durée réelle cumulée, table models : 442 084 fenêtres en 10 948 s"),
-    "birdnet_v3": (10.8, "durée réelle cumulée, table models : 3 232 127 fenêtres en 298 911 s"),
+    "birdnet_v3_0": (35.7, "encodeur seul, Iris Xe f32, lot de 4, sur 96 fenêtres réelles"),
     "audioprotopnet": (
         5.9,
         "durée réelle du passage du 29/10 (OpenVINO f16) : 4 747 fenêtres "
@@ -58,9 +58,11 @@ OTHER = "autre : absent du stock"
 STOCKS = {
     "perch_v2": ("data/embeddings", "perch_v2-bacpipe1.3.5"),
     "birdnet": (None, "birdnet-bacpipe1.3.5"),
-    "birdnet_v3": (None, "birdnet_v3-bacpipe1.3.5"),
+    "birdnet_v3_0": (None, "birdnet_v3_0-3.0.1"),
     "audioprotopnet": (None, "audioprotopnet-bacpipe1.3.5"),
 }
+# Fenêtre et pas d'un stock pas encore commencé (sinon lus dans la table models).
+GRIDS = {"birdnet": (3.0, 1.5), "birdnet_v3_0": (3.0, 1.5)}
 TEST_QUEUE = Path("annotations") / "files_ecoute" / "test_v1" / "candidats.csv"
 
 
@@ -115,11 +117,11 @@ def main() -> None:
     for model, (root, stock_id) in STOCKS.items():
         root = args.repo / root if root else config_path(cfg, "embeddings")
         store = EmbeddingStore(root, stock_id)
-        if not store.directory.is_dir():
+        if not Path(root).is_dir():  # disque débranché ; un stock pas commencé manque en entier
             print(f"{model} : stock absent ({store.directory}), sauté")
             continue
         plan = channel_plan(con, store, channel, rules)
-        stale = plan[plan["stale"]]
+        stale = plan[plan["stale"].astype(bool)]
         ok = set(plan.loc[~plan["stale"], "recording_id"])
         todo = selected[~selected["recording_id"].isin(ok)].copy()
         todo["groupe"] = [
@@ -128,7 +130,8 @@ def main() -> None:
         ]
         todo["retirer"] = todo["recording_id"].isin(set(stale["recording_id"]))
         p = params.get(stock_id, {})
-        window_s, hop_s = p.get("window_s", 5.0), p.get("hop_s", 2.5)
+        grid = GRIDS.get(model, (5.0, 2.5))
+        window_s, hop_s = p.get("window_s", grid[0]), p.get("hop_s", grid[1])
         todo["fenetres"] = [
             len(window_grid(d if d == d else 120.0, window_s, hop_s)) for d in todo["duration_s"]
         ]

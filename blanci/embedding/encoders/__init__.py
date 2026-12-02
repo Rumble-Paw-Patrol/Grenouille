@@ -66,6 +66,12 @@ def _get_encoder(name: str, cfg: dict[str, Any]) -> Encoder:
         return AvexEncoder(
             spec["model"], batch_size=batch, window_s=spec.get("window_s", 5.0), name=name
         )
+    if spec is not None and spec["backend"] == "birdnet3":  # BirdNET+ V3.0, version finale
+        from blanci.embedding.encoders.birdnet3 import BirdNet3Encoder
+
+        return BirdNet3Encoder(
+            name, spec, config_path(cfg, "models"), batch_size=batch, openvino=spec.get("openvino")
+        )
     package = config_path(cfg, "models") / "encoder" / name
     if (package / "manifest.json").exists():
         from blanci.embedding.encoders.onnx_encoder import OnnxEncoder
