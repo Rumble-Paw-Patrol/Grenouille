@@ -17,6 +17,7 @@ une version que Léonard a retouchée à la main (passer une autre sortie)."""
 from __future__ import annotations
 
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -243,38 +244,41 @@ Trois parties. D'abord le plan d'échantillonnage : comment j'ai séparé entra�
 N'hésitez pas à m'interrompre.
 """)
 
-# ======================================================================== 2 · l'unité, décidée avant l'écoute
-s = content("PLAN D'ÉCHANTILLONNAGE", "Couper entre points d'écoute, avant la première écoute", ["plan.py : draw_partition()", "partition_v1.csv"])
-rows = [
-    ("Fenêtre de 3 s", "le même chant des deux côtés", "non", ROUGE),
-    ("Enregistrement", "même micro, même fond", "non", ROUGE),
-    ("Point d'écoute", "même site, même semaine", "niveau 1", VERT),
-    ("Site entier", "aucune dans le site", "niveau 2", BLEU),
-    ("Station d'un an", "aucune dans le temps", "niveau 3", ORANGE),
+# ======================================================================== 2 · split groupé par point d'écoute
+s = content("PLAN D'ÉCHANTILLONNAGE", "Train/test split groupé par point d'écoute, contre le data leakage", ["plan.py : draw_partition()", "partition_v1.csv"])
+TRAIN_C, TEST_C = SAGE, ORANGE
+alea = random.Random(7)
+grilles = [
+    ("Split aléatoire, par fenêtre", ROUGE, [[alea.random() < 0.25 for _ in range(12)] for _ in range(4)],
+     "Les fenêtres voisines d'un même enregistrement tombent des deux côtés : le modèle reconnaît le fond du point, le score est optimiste."),
+    ("Split groupé : groups = point d'écoute", VERT, [[r == 2] * 12 for r in range(4)],
+     "Tout un point va du même côté : le test mesure un micro jamais entendu, comme sur une future campagne."),
 ]
-text(s, 0.6, 1.8, 2.8, 0.3, P("COUPER ENTRE…", size=13, bold=True, color=MUTED, after=0))
-text(s, 3.45, 1.8, 3.4, 0.3, P("CE QUI FUIT AU TEST", size=13, bold=True, color=MUTED, after=0))
-for k, (nom, fuite, verdict, c) in enumerate(rows):
-    y = 2.15 + k * 0.84
-    box(s, 0.6, y, 7.75, 0.72, PALER if k % 2 == 0 else "FFFFFF", radius=0.08)
-    text(s, 0.8, y, 2.65, 0.72, P(nom, size=19, bold=True, after=0), anchor="m")
-    text(s, 3.45, y, 3.3, 0.72, P(fuite, size=17, color=MUTED, after=0), anchor="m")
-    chip(s, 6.8, y + 0.15, 1.4, 0.42, verdict, c, size=15)
-text(s, 8.75, 1.8, 4.0, 0.3, P("DÉCIDÉ AVANT D'ÉCOUTER", size=13, bold=True, color=MUTED, after=0))
-regles = [("Points répartis d'abord", f"{K['points_plan']} points, graine fixe, liste datée dans git"),
-          ("Aucun détecteur ne choisit", "ni BirdNET ni nos têtes dans le tirage"),
-          ("Rien n'est effacé", "une correction ajoute une ligne datée")]
+for k, (titre, c, grille, legende) in enumerate(grilles):
+    x0 = 0.6 + k * 6.23
+    box(s, x0, 1.8, 5.9, 3.45, PALER, radius=0.04)
+    box(s, x0, 1.8, 5.9, 0.08, c)
+    text(s, x0 + 0.25, 1.95, 5.4, 0.4, P(titre, size=19, bold=True, color=c, after=0))
+    for r, ligne in enumerate(grille):
+        y = 2.45 + r * 0.42
+        text(s, x0 + 0.25, y, 0.85, 0.34, P(f"point {r + 1}", size=13, color=MUTED, after=0), anchor="m")
+        for j, est_test in enumerate(ligne):
+            box(s, x0 + 1.1 + j * 0.39, y, 0.33, 0.33, TEST_C if est_test else TRAIN_C, radius=0.12)
+    text(s, x0 + 0.25, 4.2, 5.4, 1.0, P(legende, size=16, after=0))
+text(s, 0.6, 5.32, 12.13, 0.32, [P(R("■ ", color=TRAIN_C), "entraînement     ", R("■ ", color=TEST_C), "test     ■ = une fenêtre de 3 s (un embedding)", size=14, color=MUTED, after=0)])
+regles = [("Partition tirée une fois", "seed fixe, partition_v1.csv versionnée avant l'annotation"),
+          ("Pas de biais de sélection", "aucun score de détecteur dans le tirage"),
+          ("Test hors de tout réglage", "ni entraînement, ni validation croisée, ni seuil")]
 for k, (t, d) in enumerate(regles):
-    y = 2.15 + k * 1.4
-    box(s, 8.75, y, 3.98, 1.25, PALER, radius=0.06)
-    text(s, 8.95, y + 0.05, 0.5, 1.15, P(str(k + 1), size=34, bold=True, color=TEAL, font="Cambria", after=0), anchor="m")
-    text(s, 9.55, y + 0.1, 3.05, 1.05, [P(t, size=18, bold=True, after=3, line=0.95), P(d, size=16, color=MUTED, after=0)], anchor="m")
-text(s, 0.6, 6.5, 12.13, 0.45, P("Tout ce qui vient d'un point va du même côté.", size=22, bold=True, color=TEAL, after=0))
+    x = 0.6 + k * 4.15
+    box(s, x, 5.8, 3.8, 1.18, PALE, radius=0.06)
+    text(s, x + 0.2, 5.82, 0.5, 1.14, P(str(k + 1), size=30, bold=True, color=TEAL, font="Cambria", after=0), anchor="m")
+    text(s, x + 0.75, 5.85, 2.95, 1.1, [P(t, size=17, bold=True, after=2, line=0.95), P(d, size=14.5, color=MUTED, after=0)], anchor="m")
 notes(s, f"""
-Le cœur de la réunion : comment j'ai séparé entraînement et test.
-Il y a cinq façons de couper, de la plus fine à la plus grossière. Couper entre fenêtres de quelques secondes, c'est le pire : la fenêtre d'à côté, du même chant, est à l'entraînement. Couper entre enregistrements, c'est encore trop facile : deux enregistrements du même micro partagent le même fond sonore, le même ruisseau, le même gain. L'encodeur encode tout ça avec le chant ; le test mesurerait la mémoire du lieu.
-Donc l'unité, c'est le point d'écoute, un micro posé à un endroit. Tout ce qui vient d'un point va du même côté. Et à partir de là on peut couper plus gros : par site, ou dans le temps. Ce sont nos trois niveaux.
-Trois règles, posées avant d'écouter quoi que ce soit. Les {K['points_plan']} points sont répartis une fois, à graine fixe, et la liste est versionnée dans git, datée : on peut prouver qu'elle précède toute écoute, c'est l'équivalent d'un pré-enregistrement. Aucun détecteur ne choisit ce que j'écoute dans le tirage : sinon on n'écoute que ce qu'un modèle trouve déjà. Et on n'efface jamais : une correction ajoute une ligne datée.
+Le cœur de la réunion : le train/test split.
+Le piège en bioacoustique, c'est le data leakage. Si on découpe au hasard par fenêtre de 3 secondes, à gauche, les fenêtres d'un même enregistrement tombent des deux côtés. Elles sont quasi identiques : même fond sonore, même individu, même micro. Le modèle n'a pas besoin de reconnaître la grenouille, il reconnaît le point d'écoute. Le score est optimiste, et il ne prédit rien sur une nouvelle campagne. Découper par enregistrement ne suffit pas non plus : deux enregistrements du même micro partagent la même signature.
+Donc, à droite, un split groupé, au sens du GroupKFold : le groupe, c'est le point d'écoute, un micro posé à un endroit. Tout ce qui vient d'un point va du même côté. Le test mesure alors la performance sur un micro jamais entendu. On peut aussi grouper plus gros, par site ou dans le temps : ce sont nos trois niveaux de test, diapo suivante après le tirage.
+Trois règles. Un : la partition des {K['points_plan']} points est tirée une seule fois, à seed fixe, et le fichier est versionné dans git avant toute annotation : on peut prouver qu'elle précède l'écoute, c'est l'équivalent d'un pré-enregistrement. Deux : aucun score de détecteur ne choisit ce que j'annote dans le tirage, sinon on n'annote que ce qu'un modèle trouve déjà, et le test mesure ce biais de sélection. Trois : un point de test ne sert jamais, ni à l'entraînement, ni à la validation croisée, ni au réglage du seuil.
 """)
 
 # ======================================================================== 3 · l'aléatoire stratifié
