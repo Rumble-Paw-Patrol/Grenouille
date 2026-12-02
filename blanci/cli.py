@@ -2047,21 +2047,25 @@ def agreement(
     ctx: typer.Context,
     annotators: Annotated[str, typer.Option(help="Deux annotateurs, ex. « léonard,tuteur ».")],
 ) -> None:
-    """Accord de deux annotateurs sur les fenêtres écoutées par les deux (§5, calibration)."""
+    """Accord de deux annotateurs sur ce qu'ils ont tous deux écouté dans le poste (§5,
+    calibration) : leurs fenêtres tracées, projetées sur la grille w3, comparées fenêtre par
+    fenêtre de la grille."""
     names = _split(annotators)
     if len(names) != 2:
         raise typer.BadParameter("deux noms séparés par une virgule", param_hint="--annotators")
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    summary, table = annotator_agreement(con, *names)
+    w3 = cfg["grids"]["w3"]
+    summary, table = annotator_agreement(con, *names, w3["window_s"], w3["hop_s"])
     if not summary["n_windows"]:
-        typer.echo("aucune fenêtre écoutée par les deux")
+        typer.echo("aucun extrait écouté par les deux")
         raise typer.Exit(1)
     typer.echo(
         f"{summary['n_windows']} fenêtres communes : même label {summary['label_agreement']:.0%}, "
         f"même réponse cible ({TARGETS_TEXT}) ou non {summary['target_agreement']:.0%}, accord sur "
         f"les positifs {summary['positive_agreement']:.2f} ({summary['n_positive_first']} "
-        f"contre {summary['n_positive_second']} positifs)"
+        f"contre {summary['n_positive_second']} positifs) ; {summary['n_edge']} fenêtres au bord "
+        "d'une fenêtre tracée, mises de côté"
     )
     _write_csv(
         table.reset_index(),
