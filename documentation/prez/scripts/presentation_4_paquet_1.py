@@ -20,7 +20,7 @@ EMU = 914400
 INK, MUTED, TEAL, GOLD, PALE, PALER, SAGE = "1B2A24", "5B6B63", "2A7F72", "E9B44C", "E4EEE8", "F3F7F4", "A7BFB2"
 GOLD_DARK = "9A6B0F"
 TERM_BG, TERM_BAR, TERM_TXT, TERM_DIM, TERM_HI, TERM_PROMPT = (
-    "1E1E1E", "3A3A3A", "D4D4D4", "8C8C8C", "F2C14E", "7FD48A")
+    "1E1E1E", "3A3A3A", "D4D4D4", "D4D4D4", "F2C14E", "7FD48A")
 
 
 def e(v):
@@ -223,7 +223,7 @@ X, Y, W, H = 0.6, 1.75, 6.3, 4.72
 garde.append(text(ids(), X, Y, W, 0.3, [para([("AVANT · LE FICHIER TEL QU'IL EST SUR LE DISQUE", 11, TEAL, True)])], anchor="t"))
 Y += 0.38
 garde.append(rect(ids(), X, Y, W, H - 0.38, TERM_BG, radius=2500))
-garde.append(rect(ids(), X, Y, W, 0.32, TERM_BAR, radius=2500))
+garde.append(rect(ids(), X, Y, W, 0.32, TERM_BAR, radius=33900))
 garde.append(rect(ids(), X, Y + 0.2, W, 0.12, TERM_BAR))
 for k, c in enumerate(("FF5F57", "FEBC2E", "28C840")):
     garde.append(f'<p:sp><p:nvSpPr><p:cNvPr id="{ids()}" name="Dot"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
@@ -231,7 +231,7 @@ for k, c in enumerate(("FF5F57", "FEBC2E", "28C840")):
                  f'<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{c}"/></a:solidFill>'
                  f'<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="fr-FR"/></a:p></p:txBody></p:sp>')
 garde.append(text(ids(), X + 0.8, Y, W - 1.6, 0.32,
-                  [para([("2LA04185_20251225_050000.wav — lecture seule", 10, "BBBBBB", False, "Consolas")], algn="ctr")], anchor="ctr"))
+                  [para([("2LA04185_20251225_050000.wav — lecture seule", 10, "D4D4D4", False, "Consolas")], algn="ctr")], anchor="ctr"))
 M = "Consolas"
 T = 10.5
 

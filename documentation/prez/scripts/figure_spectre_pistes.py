@@ -124,7 +124,7 @@ def figure(pts: pd.DataFrame, out: Path) -> None:
 
     # 2. Carte de chaleur des seuls points suspects, nommés, même ordre
     ax = fig.add_subplot(grid[2])
-    im = ax.imshow(suspects[cols].to_numpy(dtype=float), aspect="auto", origin="upper",
+    im = ax.imshow(suspects[cols].to_numpy(dtype=float), aspect="auto", origin="lower",
                    cmap=DIVERGE, vmin=-20, vmax=20, interpolation="nearest")
     ax.grid(False)
     ticks = [i for i, b in enumerate(bands["name"]) if b in (100, 250, 500, 1000, 2000, 4000,

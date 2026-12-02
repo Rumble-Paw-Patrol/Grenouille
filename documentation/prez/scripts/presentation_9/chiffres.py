@@ -72,7 +72,12 @@ out["test"] = {
     "positifs": int(par_enr["pos"].sum()),
     "par_niveau": {k: {"n": int(len(g)), "positifs": int(g["pos"].sum())} for k, g in par_enr.groupby("niveau")},
     "par_site": {k: {"n": int(len(g)), "positifs": int(g["pos"].sum())} for k, g in par_enr.groupby("site")},
+    # Enregistrements tirés par strate (niveau/site/tranche, période en plus au niveau 3).
+    "strates": {k: int(v) for k, v in test.drop_duplicates("recording_id")["strate"].value_counts().items()},
 }
+# Extraits tirés par strate des lots (2026/tranche ; 2023/période/tranche) et par station 2023.
+out["lots"]["par_strate"] = {k: int(v) for k, v in lots.drop_duplicates(["recording_id", "offset_s"])["strate"].value_counts().items()}
+out["lots"]["points"] = {k: int(g["point"].nunique()) for k, g in lots.groupby("lot")}
 # Extraits écoutés et positifs par site et tranche horaire (lots et test réunis) : la tranche est le
 # dernier élément de la strate du tirage.
 ecoutes = pd.concat([lots, test])

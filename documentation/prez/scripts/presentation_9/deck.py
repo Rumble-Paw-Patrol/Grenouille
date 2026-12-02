@@ -1,9 +1,9 @@
 # ruff: noqa: E501
-"""Présentation n° 9, v4 : point de suivi à mi-stage avec les trois encadrants (2 décembre 2026).
-14 diapos : le titre, puis trois parties ouvertes chacune par une diapo de transition. Le plan
-d'échantillonnage en quatre étapes, dans l'ordre (l'unité de séparation, la partition, les strates,
-le poids 1/π) ; ce que révèle le jeu annoté (5) ; la suite (1). Un fil d'Ariane en bas de chaque
-diapo situe l'étape dans sa partie. Corps de 16 à 22 pt, des graphiques plutôt que des
+"""Présentation n° 9, v5 : point de suivi à mi-stage avec les trois encadrants (2 décembre 2026).
+15 diapos : le titre, puis trois parties ouvertes chacune par une diapo de transition. Le plan
+d'échantillonnage en cinq étapes, dans l'ordre (l'unité de séparation, la partition, les lots
+d'entraînement, le test, le poids 1/π) ; ce que révèle le jeu annoté (5) ; la suite (1). Un fil
+d'Ariane en bas de chaque diapo situe l'étape dans sa partie. Corps de 16 à 22 pt, des graphiques plutôt que des
 paragraphes ; le détail est dans les notes de l'orateur. Charte de la n° 5 v2 ; transition
 « Poussée » depuis la droite sur chaque diapo.
 
@@ -13,7 +13,7 @@ paragraphes ; le détail est dans les notes de l'orateur. Charte de la n° 5 v2 
 
 Lit `rapports/presentation_9/chiffres.json`, les figures de `figures/presentation_9/` (figures.py),
 `figures/annotation/strates.png` et `figures/titre.png`.
-Sortie par défaut : `documentation/prez/presentation_9_suivi_v4.pptx` ; ne jamais relancer par-dessus
+Sortie par défaut : `documentation/prez/presentation_9_suivi_v5.pptx` ; ne jamais relancer par-dessus
 une version que Léonard a retouchée à la main (passer une autre sortie)."""
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_9_suivi_v4.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_9_suivi_v5.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_9" / "chiffres.json").read_text(encoding="utf-8"))
 
 DARK, DARK2, INK, MUTED, SAGE = "0E2A24", "173D34", "1B2A24", "5B6B63", "A7BFB2"
@@ -205,7 +205,7 @@ PARTIES = [("Le plan d'échantillonnage", "Où couper entre entraînement et tes
            ("Ce que révèle le jeu annoté", "Ce que l'écoute a appris sur l'espèce et sur le test"),
            ("La suite du stage", "La V1 à mi-décembre, puis le sprint final")]
 RUB = {1: "1 · PLAN D'ÉCHANTILLONNAGE", 2: "2 · LE JEU ANNOTÉ", 3: "3 · LA SUITE"}
-ETAPES_PLAN = ["l'unité", "la partition", "les strates", "le poids 1/π"]
+ETAPES_PLAN = ["l'unité", "la partition", "les lots", "le test", "le poids 1/π"]
 ETAPES_JEU = ["vue d'ensemble", "la rareté", "ce que le test mesure", "la concentration", "trois options"]
 ETAPES_SUITE = ["la V1 à mi-décembre", "trois chantiers jusqu'en mars"]
 
@@ -304,7 +304,7 @@ N'hésitez pas à m'interrompre.
 # ======================================================================== transition · partie 1
 section(1, ETAPES_PLAN, """
 Première partie : le plan d'échantillonnage. Il répond à deux questions, dans cet ordre. Un : quelle est la plus petite unité qu'on ne coupe jamais entre entraînement et test ? Deux : une fois les points répartis, comment choisir ce qu'on écoute, et comment en tirer des chiffres justes ?
-Quatre étapes, une par diapo : l'unité, la partition, les strates, le poids.
+Cinq étapes, une par diapo : l'unité, la partition, les lots d'entraînement, le test, le poids.
 """)
 
 # ======================================================================== 1.1 · l'unité de séparation
@@ -315,7 +315,7 @@ niveaux_donnees = [
     ("Campagne", "2023 : un an de suivi · 2026 : relevés courts"),
     ("Site", f"Kaw, Mataroni, RNRT… · {sites_plan} sites dans le plan"),
     ("Point d'écoute", f"un micro à un endroit (en 2023, la station) · {K['points_plan']} points"),
-    ("Jour", "de quelques jours à un an par point"),
+    ("Point × jour", "les enregistrements d'un point, un jour donné"),
     ("Enregistrement · 2 min", "l'unité tirée pour le test"),
     ("Extrait · 30 s", "l'unité écoutée au poste d'annotation"),
     ("Fenêtre · 3 s", "un embedding : l'unité vue par le modèle"),
@@ -343,8 +343,8 @@ card(s, 8.6, Y0 + 2 * DY, 4.13, 5 * DY - 0.1, [
 ])
 notes(s, f"""
 Première étape : quelle est la plus petite unité qu'on ne coupe jamais entre entraînement et test ?
-Nos données s'emboîtent, de haut en bas. Une campagne, 2023 ou 2026. Dans une campagne, des sites : Kaw, Mataroni, RNRT… {sites_plan} sites dans le plan. Dans un site, des points d'écoute : un point, c'est un micro posé à un endroit ; en 2023, c'est la station, Kaw D par exemple, qui garde ses micros successifs. {K['points_plan']} points en tout. Un point enregistre des jours ; chaque jour, des enregistrements de 2 minutes ; je les écoute par extraits de 30 secondes ; et le modèle, lui, voit des fenêtres de 3 secondes, un embedding chacune.
-L'unité de séparation, c'est le point d'écoute, en vert foncé. Tout ce qui est en dessous, jours, enregistrements, extraits, fenêtres, va toujours du même côté. Pourquoi pas plus fin ? Parce que sous le point, tout partage le même micro, le même fond sonore, souvent les mêmes individus. Si on coupait par fenêtre ou par enregistrement, le modèle n'aurait pas besoin de reconnaître la grenouille : il reconnaîtrait le point. C'est le data leakage, et le score serait optimiste. C'est un split groupé, au sens du GroupKFold, avec le point d'écoute comme groupe.
+Nos données s'emboîtent, de haut en bas. Une campagne, 2023 ou 2026. Dans une campagne, des sites : Kaw, Mataroni, RNRT… {sites_plan} sites dans le plan. Dans un site, des points d'écoute : un point, c'est un micro posé à un endroit ; en 2023, c'est la station, Kaw D par exemple, qui garde ses micros successifs. {K['points_plan']} points en tout. Un point enregistre plusieurs jours : les enregistrements d'un point un jour donné forment un couple point-jour, c'est par là que commence le tirage du test. Le jour seul n'est pas emboîté dans le point, un même jour du calendrier vaut pour tous les points ; c'est le couple qui l'est. Chaque jour, des enregistrements de 2 minutes ; je les écoute par extraits de 30 secondes ; et le modèle, lui, voit des fenêtres de 3 secondes, un embedding chacune.
+L'unité de séparation, c'est le point d'écoute, en vert foncé. Tout ce qui est en dessous, couples point-jour, enregistrements, extraits, fenêtres, va toujours du même côté. Pourquoi pas plus fin ? Parce que sous le point, tout partage le même micro, le même fond sonore, souvent les mêmes individus. Si on coupait par fenêtre ou par enregistrement, le modèle n'aurait pas besoin de reconnaître la grenouille : il reconnaîtrait le point. C'est le data leakage, et le score serait optimiste. C'est un split groupé, au sens du GroupKFold, avec le point d'écoute comme groupe.
 Et au-dessus du point, le site et la campagne, on s'en sert pour former des groupes de points : ce sont les niveaux 2 et 3 du test. C'est l'étape suivante.
 """)
 
@@ -393,9 +393,64 @@ Ce qu'on y gagne : la partition ne rend pas le modèle meilleur, elle dit où il
 Maintenant que chaque point a son côté, reste à choisir quoi écouter dans ces points.
 """)
 
-# ======================================================================== 1.3 · les strates
-s = content(RUB[1], "Le tirage : aléatoire stratifié, par niveau × site × tranche horaire", ["plan.py : training_lot(), evaluation_set()"])
+# ======================================================================== 1.3 · les lots d'entraînement
+s = content(RUB[1], "Les lots d'entraînement : des quotas fixés d'avance, tirés au hasard", ["plan.py : training_lot()"])
 fil(s, ETAPES_PLAN, 2)
+TR = [("aube", 5, 7), ("pic du matin", 7, 9), ("journée", 9, 15), ("pic du soir", 15, 17), ("soir", 17, 20)]
+H0, H1, XA, XB, YT = 5, 20, 0.6, 12.73, 1.85
+
+
+def xh(h):
+    return XA + (XB - XA) * (h - H0) / (H1 - H0)
+
+
+for nom, h0, h1 in TR:
+    pic = nom.startswith("pic")
+    box(s, xh(h0) + 0.02, YT, xh(h1) - xh(h0) - 0.04, 0.55, GOLD if pic else PALE, radius=0.15)
+    text(s, xh(h0), YT, xh(h1) - xh(h0), 0.55, P(nom, size=16, bold=True, color=INK, align="c", after=0), anchor="m")
+for h in (5, 7, 9, 15, 17, 20):
+    text(s, xh(h) - 0.4, YT + 0.58, 0.8, 0.3, P(f"{h} h", size=13, color=MUTED, align="c", after=0))
+LP = L["par_strate"]
+n_lot1 = sum(v for k, v in LP.items() if k.startswith("2026/"))
+n_lot2 = sum(v for k, v in LP.items() if k.startswith("2023/"))
+# lot 1 : 2026, trois extraits par point
+box(s, 0.6, 2.95, 5.98, 3.35, PALER, radius=0.04)
+box(s, 0.6, 2.95, 5.98, 0.09, VERT)
+text(s, 0.88, 3.12, 5.4, 0.85, [P("LOT 1 · 2026", size=15, bold=True, color=VERT, after=2), P("3 extraits par point", size=24, bold=True, font="Cambria", after=0)])
+for k, (t, w, c) in enumerate([("pic du matin", 1.55, GOLD), ("pic du soir", 1.45, GOLD), ("une autre, au hasard", 2.2, PALE)]):
+    x = 0.88 + sum((1.55, 1.45, 2.2)[:k]) + 0.1 * k
+    chip(s, x, 4.15, w, 0.5, t, c, color=INK, size=15)
+text(s, 0.88, 4.9, 5.4, 1.3, [
+    P(f"{L['points']['lot1']} points d'entraînement → {fr(n_lot1)} extraits", size=18, bold=True, after=6),
+    P("la 3e tranche change d'un point à l'autre : aube, journée ou soir", size=15, color=MUTED, after=0),
+])
+# lot 2 : 2023, 50 extraits par station, quotas par période
+box(s, 6.75, 2.95, 5.98, 3.35, PALER, radius=0.04)
+box(s, 6.75, 2.95, 5.98, 0.09, TEAL)
+text(s, 7.03, 3.12, 5.4, 0.85, [P("LOT 2 · 2023 · Kaw C, Molokoï F, Trésor B", size=15, bold=True, color=TEAL, after=2),
+                                 P("50 extraits par station, sur l'année", size=24, bold=True, font="Cambria", after=0)])
+periodes = [("haute · févr.–mars", "haute_fevmars"), ("haute · déc., janv., avr.", "haute"), ("transition · mai, juin, nov.", "transition"), ("basse · juil.–oct.", "basse")]
+par_station = {cle: sum(v for k, v in LP.items() if k.startswith(f"2023/{cle}/")) // L["points"]["lot2"] for _, cle in periodes}
+for k, (nom, cle) in enumerate(periodes):
+    y = 4.08 + k * 0.42
+    n = par_station[cle]
+    text(s, 7.03, y, 2.75, 0.34, P(nom, size=14.5, color=INK, after=0), anchor="m")
+    box(s, 9.8, y + 0.04, 2.3 * n / 17, 0.26, TEAL, radius=0.3)
+    text(s, 9.8 + 2.3 * n / 17 + 0.1, y, 0.5, 0.34, P(str(n), size=15, bold=True, after=0), anchor="m")
+text(s, 7.03, 5.82, 5.5, 0.4, P(R("puis, par période : ", color=MUTED), "60 % aux pics, 40 % ailleurs", size=15, after=0), anchor="m")
+card(s, 0.6, 6.42, 12.13, 0.55, P(R("Dans chaque case · ", bold=True, color=TEAL), "jours au hasard → un enregistrement → un début d'extrait ; aucun score de détecteur", size=16, after=0), anchor="m", pad=0.25)
+notes(s, f"""
+Troisième étape : maintenant que chaque point a son côté, quoi écouter ? On ne peut pas tout écouter, 3 600 heures. On commence par l'entraînement, les lots.
+En haut, les cinq tranches horaires de la journée, en heure locale, les mêmes partout dans le plan : l'aube de 5 à 7 heures, le pic du matin de 7 à 9, la journée de 9 à 15, le pic du soir de 15 à 17, et le soir jusqu'à 20 heures. Les pics, en or, ce sont les heures où A. blanci chante le plus.
+Lot 1, les {L['points']['lot1']} points d'entraînement de 2026 : trois extraits de 30 secondes par point. Un au pic du matin, un au pic du soir, et un dans une des trois autres tranches, tirée au hasard pour chaque point. {fr(n_lot1)} extraits.
+Lot 2, les trois stations d'entraînement de 2023, Kaw C, Molokoï F et Trésor B, qui ont enregistré toute l'année : cinquante extraits par station. D'abord un quota par période de l'année : 17 en haute saison de février-mars, 8 dans le reste de la haute saison, 10 en transition, 15 en saison basse. Puis, dans chaque période, 60 % aux pics, en alternant matin et soir, et le reste dans une autre tranche au hasard. « Sur l'année » veut dire réparti entre quatre périodes, pas régulièrement dans le temps : les 15 extraits de la saison basse peuvent tomber surtout en juillet-août.
+Et dans chaque case, par exemple une station, une période, une tranche : on tire des jours au hasard, sans remise ; dans chaque jour, un enregistrement au hasard ; dans l'enregistrement, le début de l'extrait au hasard. Aucun score de détecteur ne choisit quoi écouter, sinon on n'annoterait que ce qu'un modèle trouve déjà.
+Ces parts suréchantillonnent les heures et la saison où l'on attend des chants, pour avoir assez de positifs. Ce sont des choix de conception, pas le résultat d'un calcul d'effectif. Et ces lots ne sont pas repondérés : ils servent à apprendre, pas à mesurer. Pour mesurer, il y a le test.
+""")
+
+# ======================================================================== 1.4 · le test
+s = content(RUB[1], "Le test : aléatoire stratifié, une strate = niveau × site × tranche", ["plan.py : evaluation_set()"])
+fil(s, ETAPES_PLAN, 3)
 x = 0.6
 text(s, x, 1.85, 2.1, 0.55, P("Une strate =", size=22, bold=True, font="Cambria", after=0), anchor="m")
 x += 2.1
@@ -405,51 +460,41 @@ for k, (t, c, w) in enumerate([("niveau", TEAL, 1.45), ("site", TEAL, 1.1), ("tr
         x += 0.45
     chip(s, x, 1.88, w, 0.5, t, c, size=18)
     x += w
-TR = [("aube", 5, 7), ("pic du matin", 7, 9), ("journée", 9, 15), ("pic du soir", 15, 17), ("soir", 17, 20)]
-H0, H1, XA, XB, YT = 5, 20, 0.6, 12.73, 2.95
-
-
-def xh(h):
-    return XA + (XB - XA) * (h - H0) / (H1 - H0)
-
-
-for nom, h0, h1 in TR:
-    pic = nom.startswith("pic")
-    box(s, xh(h0) + 0.02, YT, xh(h1) - xh(h0) - 0.04, 0.62, GOLD if pic else PALE, radius=0.15)
-    text(s, xh(h0), YT, xh(h1) - xh(h0), 0.62, P(nom + ("  × 2" if pic else ""), size=16, bold=True, color=INK, align="c", after=0), anchor="m")
-for h in (5, 7, 9, 15, 17, 20):
-    text(s, xh(h) - 0.4, YT + 0.66, 0.8, 0.3, P(f"{h} h", size=13, color=MUTED, align="c", after=0))
-text(s, 0.6, 3.95, 12.13, 0.32, P("Pics doublés dans le tirage, pour récolter des chants ; en 2023, la période haute (déc.–avr.) aussi.", size=15, color=MUTED, after=0))
-cols = [
-    ("Lots 1 et 2 · points d'entraînement", VERT, [
-        "Extraits de 30 s, début tiré au hasard",
-        "3 par point 2026 : pic du matin, pic du soir, une autre tranche",
-        "50 par station 2023, 60 % aux pics",
-    ]),
-    ("Test v1 · points tenus à l'écart", ORANGE, [
-        "250 enregistrements entiers de 2 min, un tiers par niveau",
-        "Dans une strate : des couples (point, jour) au hasard, puis un enregistrement",
-    ]),
-]
-for k, (t, c, items) in enumerate(cols):
-    x = 0.6 + k * 6.15
-    box(s, x, 4.45, 5.98, 2.0, PALER, radius=0.04)
-    box(s, x, 4.45, 5.98, 0.09, c)
-    text(s, x + 0.28, 4.62, 5.45, 1.8, [P(t, size=18, bold=True, color=c, after=6), *[puce(i, color=c, size=16, after=3) for i in items]])
-text(s, 0.6, 6.58, 12.13, 0.4, P(R("Partout · ", bold=True, color=TEAL), "aucun score de détecteur dans le tirage ; au plus un enregistrement par point, jour et tranche", size=16, after=0), anchor="m")
-notes(s, """
-Troisième étape : dans ces points, quoi écouter ? On ne peut pas tout écouter : 3 600 heures. Donc un tirage aléatoire stratifié.
-Une strate, c'est un niveau, croisé avec un site, croisé avec une tranche horaire ; en 2023, en plus, une période de l'année : haute, de décembre à avril, transition, ou basse. Les tranches horaires, en heure locale : l'aube de 5 à 7 heures, le pic du matin de 7 à 9, la journée de 9 à 15, le pic du soir de 15 à 17, et le soir jusqu'à 20 heures.
-Pourquoi stratifier : pour que chaque site et chaque heure soient représentés, et pour pouvoir doubler exprès les strates où l'espèce chante, les pics et la période haute, sans perdre la trace de ce qu'on a doublé.
-Côté entraînement, les lots : des extraits de 30 secondes, début tiré au hasard. Trois par point 2026 : un au pic du matin, un au pic du soir, un dans une autre tranche tirée au hasard. Cinquante par station 2023, 60 % aux pics.
-Côté test : 250 enregistrements entiers de 2 minutes, un tiers par niveau. Dans une strate, on tire des couples point-jour distincts au hasard, puis un enregistrement au hasard dans chaque couple.
-Et partout : aucun score de détecteur ne choisit ce que j'écoute, sinon on n'annote que ce qu'un modèle trouve déjà, et le test mesure ce biais de sélection. Au plus un enregistrement par point, jour et tranche.
-Reste un problème : on a doublé les pics. Le test n'est plus à l'image du programme d'enregistrement. C'est l'étape quatre.
+ST = K["test"]["strates"]
+text(s, 0.6, 2.7, 6.9, 0.32, P("LES 20 STRATES DU NIVEAU 1 : ENREGISTREMENTS TIRÉS", size=13, bold=True, color=MUTED, after=0))
+cols_tr = [("aube", "aube"), ("pic_matin", "pic matin"), ("journee", "journée"), ("pic_soir", "pic soir"), ("soir", "soir")]
+sites_n1 = sorted({k.split("/")[1] for k in ST if k.startswith("niveau1/")}, key=lambda si: -sum(v for k, v in ST.items() if k.startswith(f"niveau1/{si}/")))
+NOMS = {"PatawaEst": "Patawa Est", "PatawaOuest": "Patawa Ouest"}
+for j, (_, lab) in enumerate(cols_tr):
+    text(s, 2.35 + j * 1.0, 3.05, 0.95, 0.3, P(lab, size=13, color=MUTED, align="c", after=0))
+for i, si in enumerate(sites_n1):
+    y = 3.4 + i * 0.58
+    text(s, 0.6, y, 1.7, 0.5, P(NOMS.get(si, si), size=15, after=0), anchor="m")
+    for j, (cle, _) in enumerate(cols_tr):
+        pic = cle.startswith("pic")
+        box(s, 2.35 + j * 1.0, y, 0.95, 0.5, GOLD if pic else PALE, radius=0.12)
+        text(s, 2.35 + j * 1.0, y, 0.95, 0.5, P(str(ST.get(f"niveau1/{si}/{cle}", 0)), size=17, bold=True, align="c", after=0), anchor="m")
+n_st = {lv: sum(1 for k in ST if k.startswith(lv + "/")) for lv in ("niveau1", "niveau2", "niveau3")}
+text(s, 0.6, 5.8, 6.9, 0.35, P(f"niveau 2 : {n_st['niveau2']} strates (RNRT) · niveau 3 : {n_st['niveau3']} (avec les 4 périodes)", size=14, color=MUTED, after=0))
+card(s, 7.75, 2.7, 4.98, 3.45, [
+    P("Comment on remplit les strates", size=19, bold=True, color=TEAL, after=8),
+    puce(f"{T['enregistrements']} enregistrements entiers de 2 min, un tiers par niveau", size=16, after=6),
+    puce("dans un niveau : selon la taille de la strate, pics et période haute comptent double", size=16, after=6),
+    puce("dans une strate : des couples (point, jour) au hasard, puis un enregistrement", size=16, after=0),
+])
+ex = ST.get("niveau1/Mataroni/pic_matin", 0)
+card(s, 0.6, 6.3, 12.13, 0.67, P(R("Exemple · ", bold=True, color=GOLD_DARK), f"niveau 1 × Mataroni × pic du matin = les enregistrements de 7 h à 9 h des points de niveau 1 de Mataroni → {ex} tirés", size=16, after=0), bar=GOLD_DARK, anchor="m", pad=0.25)
+notes(s, f"""
+Quatrième étape : le test. Là, on veut mesurer, donc le tirage doit être plus rigoureux : un aléatoire stratifié.
+Une strate, c'est une case d'un tableau. On croise le niveau, le site et la tranche horaire, et en 2023 la période de l'année. Exemple, en bas : niveau 1, Mataroni, pic du matin. C'est l'ensemble des enregistrements faits entre 7 et 9 heures par les points de niveau 1 de Mataroni. Dans cette case, on en a tiré {ex}.
+À gauche, les 20 strates du niveau 1 : quatre sites, cinq tranches. Le niveau 2, c'est RNRT seul, donc cinq strates ; le niveau 3, trois sites, cinq tranches et quatre périodes, soixante strates. {sum(n_st.values())} en tout.
+Comment on remplit : {T['enregistrements']} enregistrements entiers de 2 minutes, un tiers par niveau. Dans un niveau, chaque strate reçoit une part proportionnelle à sa taille, c'est-à-dire au nombre de couples point-jour qu'elle contient, et les pics et la haute saison comptent double. C'est pour ça qu'à Mataroni on a 14 enregistrements à chaque pic et 7 ou 8 dans les autres tranches. Puis, dans une strate, on tire des couples point-jour distincts au hasard, et un enregistrement au hasard dans chacun.
+Pourquoi stratifier : chaque site et chaque heure ont leur part garantie, on peut doubler exprès les heures de chant, et surtout on sait exactement quelle chance avait chaque enregistrement d'être tiré. C'est l'étape suivante.
 """)
 
-# ======================================================================== 1.4 · le poids 1/π
-s = content(RUB[1], "Chaque tirage a une probabilité π connue : on repondère par 1/π", ["plan.py : evaluation_set()", "inventaire.py : weighted_prevalence()"])
-fil(s, ETAPES_PLAN, 3)
+# ======================================================================== 1.5 · le poids 1/π
+s = content(RUB[1], "Une probabilité d'inclusion π connue : on repondère par 1/π", ["plan.py : evaluation_set()", "inventaire.py : weighted_prevalence()"])
+fil(s, ETAPES_PLAN, 4)
 etapes = [("Une strate h", "M_h couples (point, jour)"), ("Un couple tiré", "probabilité n_h / M_h"), ("Un enregistrement", "probabilité 1 / R"), ("π = n_h / M_h × 1 / R", "exacte, notée")]
 for k, (t, d) in enumerate(etapes):
     x = 0.6 + k * 3.13
@@ -467,9 +512,9 @@ card(s, 7.45, 5.1, 5.28, 1.85, [
     P("chaque strate qui donne des chants donne aussi des négatifs : le modèle n'apprend pas le fond du matin", size=16, after=0),
 ], bar=GOLD_DARK)
 notes(s, """
-Quatrième et dernière étape : on a doublé les pics, il faut le corriger.
-Le tirage du test se fait en deux temps, et chaque temps a une probabilité connue. Dans une strate h, il y a M_h couples point-jour ; on en tire n_h, donc chacun a une probabilité n_h sur M_h. Puis, dans le couple tiré, un enregistrement parmi R. La probabilité d'inclusion π, c'est le produit, et elle est notée pour chaque enregistrement.
-Sur le graphique : les heures de pic, c'est 27 % du programme d'enregistrement, en gris. Dans mes lots, en vert, 64 % ; dans le test, en orange, 56 %. On les a doublées exprès. On corrige après coup avec l'estimateur de Horvitz-Thompson : chaque enregistrement du test pèse un sur π. On retombe sur le programme réel pour la prévalence, la précision et les fausses alarmes par heure. Les lots, eux, ne sont pas repondérés : ils servent à apprendre, pas à mesurer.
+Cinquième et dernière étape : on a doublé les pics dans le test, il faut le corriger quand on mesure.
+Chaque enregistrement du test a une probabilité d'inclusion, notée π, comme dans Horvitz et Thompson : c'est la notation standard des sondages, et ça évite de la confondre avec p, la prévalence. Le tirage se fait en deux temps. Dans une strate h, il y a M_h couples point-jour ; on en tire n_h, donc chacun a une chance n_h sur M_h. Puis, dans le couple tiré, un enregistrement parmi R. π, c'est le produit, et il est noté pour chaque enregistrement dans le fichier du test.
+Sur le graphique : les heures de pic, c'est 27 % du programme d'enregistrement, en gris. Dans les lots, en vert, 64 % ; dans le test, en orange, 56 %. On corrige avec l'estimateur de Horvitz-Thompson : chaque enregistrement du test pèse un sur π. Un enregistrement de pic, deux fois plus probable, pèse deux fois moins. On retombe sur le programme réel pour la prévalence, la précision et les fausses alarmes par heure.
 Dernier point : pourquoi ne pas écouter seulement les pics ? L'encodeur entend le fond : le chœur d'oiseaux à l'aube, les insectes du soir. Si tous les positifs étaient du matin et tous les négatifs de midi, la tête apprendrait le fond du matin. Donc chaque strate qui donne des positifs donne aussi des négatifs, aux mêmes points, aux mêmes heures.
 Voilà le plan. Il a été écrit et tiré avant d'écouter. Voyons maintenant ce que l'écoute a donné.
 """)
