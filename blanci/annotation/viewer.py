@@ -56,9 +56,10 @@ celles cochées dans la 🧰) : touches **1** à **9** du clavier, ou **clic** s
 fenêtre sélectionnée). Aucune affichée : chaque fenêtre prend celle de l'espèce du projet |
 | Afficher, masquer, créer, renommer ou recolorer une étiquette | **✎** à côté des étiquettes : \
 la **croix** d'une étiquette la masque (comme la décocher dans la 🧰) ; l'encadré qui s'ouvre \
-affiche celles du projet pas encore affichées, puis celles déjà connues, ou en crée une \
-nouvelle ; un **clic** sur une étiquette la renomme ou change sa couleur (même code dans la \
-base : les fenêtres déjà posées suivent). **✎** de nouveau pour finir |
+liste, par ordre alphabétique, toutes les autres étiquettes connues (du projet ou vues dans les \
+annotations) : un **clic** l'affiche et l'ouvre au renommage ; on peut aussi en créer une \
+nouvelle. Un **clic** sur une étiquette affichée la renomme ou change sa couleur (même code \
+dans la base : les fenêtres déjà posées suivent). **✎** de nouveau pour finir |
 | Ajouter ou retirer une qualité | **+** et **−** à côté des qualités (les fenêtres déjà notées \
 gardent la leur) |
 | Régler le spectrogramme d'un micro | Filtre dynamique et contraste dans l'encadré du micro, \
@@ -67,7 +68,7 @@ au-dessus du spectrogramme |
 | Voir les zones tampons | Bouton **Zones tampons** (🧰) ; sa flèche **▼** règle chacune à part, \
 cochée ou non, largeur libre : début et fin en temps, bas et haut en fréquence (± 100 Hz \
 autour des bornes d'une fenêtre temps-fréquence). Au départ, chaque fenêtre en temps a les \
-tampons de l'apprentissage de sa cible (`config/cible.yaml`) ; une largeur tapée vaut pour \
+tampons de l'apprentissage de sa cible (`cibles.yaml` du détecteur) ; une largeur tapée vaut pour \
 toutes. Réglage de chacun, le même dans tous les projets ; affichage seulement |
 | Deux notes dans la même fenêtre ? | Bouton **±3 s** (🧰) : deux pointillés gris de part et \
 d'autre du curseur, à la durée d'une fenêtre d'encodeur ; sa flèche **▼** choisit la durée : celle \
@@ -374,10 +375,7 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
     <input id="editname" type="text" size="24"><input id="editcolor" type="color">
     <button id="editok">Enregistrer</button><button id="editno" title="Annuler">✕</button>
     <span class="hint" id="edithint"></span></div>
-  <div class="row" id="projectrow"><span class="lbl">Du projet</span>
-    <span class="pills" id="projectlbls"></span></div>
-  <div class="row" id="suggestrow"><span class="lbl">Déjà connues</span>
-    <span class="pills" id="suggest"></span></div>
+  <div class="row" id="suggestrow"><span class="pills" id="suggest"></span></div>
   <div class="row">
     <input id="newname" type="text" list="knownnames" size="28"
            placeholder="Nouvelle étiquette (nom d'espèce…)"><datalist id="knownnames"></datalist>
@@ -471,7 +469,7 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
 const MAGMA = __MAGMA__;
 // Zones tampons de l'apprentissage (`labels.edges_of`) : une fenêtre d'apprentissage dont la
 // part commune avec l'intervalle est plus courte est un « bord », écartée. Celles de chaque
-// cible du détecteur (`config/cible.yaml`), par étiquette ; celles par défaut hors cibles.
+// cible du détecteur (`cibles.yaml` du détecteur), par étiquette ; celles par défaut hors cibles.
 const EDGE_DEFAULT = __EDGE_DEFAULT__, EDGE_OF = __EDGE_OF__;
 const trainEdges = label => EDGE_OF[label] || EDGE_DEFAULT;
 let hoverT = null;
@@ -1255,29 +1253,34 @@ $("editok").onclick = () => {
 $("editname").addEventListener("keydown", e => {
   if (e.key === "Enter") $("editok").click(); else if (e.key === "Escape") $("editno").click();
 });
-// Dans l'encadré : celles du projet pas encore affichées (un clic l'affiche, comme la cocher dans
-// la boîte à outils), puis celles déjà connues (retirées, ou vues dans les annotations), avant
-// un nom nouveau, pour ne pas créer un second nom pour la même espèce.
+// Dans l'encadré, par ordre alphabétique et sans distinction : les étiquettes du projet pas
+// encore affichées et celles déjà connues hors du projet (retirées, ou vues dans les
+// annotations), avant un nom nouveau, pour ne pas créer un second nom pour la même espèce. Un
+// clic l'affiche (la coche dans la boîte à outils, la remet au projet s'il le faut) et l'ouvre
+// au renommage.
+let pendingRename = null;  // remise au projet demandée au poste : renommée dès son retour
 function suggestions() {
   const on = new Set(S.labelsOn || []);
-  const hidden = D.labels.filter(([c]) => !on.has(c));
-  $("projectrow").hidden = !hidden.length; $("projectlbls").innerHTML = "";
-  hidden.forEach(([code, name]) => {
-    const b = document.createElement("button");
-    b.textContent = name; b.title = `Afficher « ${name} »`;
-    b.style.borderColor = `rgb(${rgb(code)})`; b.style.background = `rgba(${rgb(code)}, 0.15)`;
-    b.onclick = () => setLabelsShown([code], true);
-    $("projectlbls").appendChild(b);
-  });
-  const list = D.manage ? D.suggestions || [] : [];
-  $("suggestrow").hidden = !list.length;
+  const items = D.labels.filter(([c]) => !on.has(c))
+    .map(([code, name]) => ({code, name, color: `rgb(${rgb(code)})`, known: false}))
+    .concat((D.manage ? D.suggestions || [] : [])
+      .filter(([c]) => !D.labels.some(([x]) => x === c))
+      .map(([code, name, color]) => ({code, name, color, known: true})))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr", {sensitivity: "base"}));
+  $("suggestrow").hidden = !items.length;
   $("suggest").innerHTML = ""; $("knownnames").innerHTML = "";
-  list.forEach(([code, name, color]) => {
+  items.forEach(({code, name, color, known}) => {
     const b = document.createElement("button");
-    b.textContent = name; b.title = `Reprendre « ${name} »`;
-    b.style.borderColor = color; b.style.background = `${color}26`;
+    b.textContent = name; b.title = `Afficher « ${name} » et la renommer`;
+    b.style.borderColor = color;
+    b.style.background = known ? `${color}26` : `rgba(${rgb(code)}, 0.15)`;
     b.onclick = () => {
-      pendingShow.add(code); action("add_label", {code, name, color: null});
+      if (known) {
+        pendingShow.add(code); pendingRename = code;
+        action("add_label", {code, name, color: null});
+      } else {
+        setLabelsShown([code], true); startRename(code);
+      }
     };
     $("suggest").appendChild(b);
     const o = document.createElement("option"); o.value = name; $("knownnames").appendChild(o);
@@ -1399,6 +1402,10 @@ function render(args) {
   if (!D.manage) { removingQualities = false; renaming = null; $("editrow").hidden = true; }
   if (renaming != null && !D.labels.some(([c]) => c === renaming)) startRename(null);
   showRemoving();
+  if (pendingRename != null && editingLabels && D.labels.some(([c]) => c === pendingRename)) {
+    const code = pendingRename;
+    pendingRename = null; startRename(code);
+  }
   // Qualités : reconstruites quand la liste change (qualité ajoutée ou retirée).
   const qualitySig = JSON.stringify(D.qualities);
   if (qualitySig !== $("qbtns").dataset.sig) {
