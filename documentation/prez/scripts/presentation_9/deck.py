@@ -1,9 +1,11 @@
 # ruff: noqa: E501
-"""Présentation n° 9, v3 : point de suivi à mi-stage avec les trois encadrants (2 décembre 2026).
-10 diapos sur trois parties : le plan d'échantillonnage (3), ce que révèle le jeu annoté (5), la
-suite (1). Une idée par diapo, corps de 16 à 22 pt, des graphiques plutôt que des paragraphes ; le
-détail est dans les notes de l'orateur. Charte de la n° 5 v2 ; transition « Poussée » depuis la
-droite sur chaque diapo.
+"""Présentation n° 9, v4 : point de suivi à mi-stage avec les trois encadrants (2 décembre 2026).
+14 diapos : le titre, puis trois parties ouvertes chacune par une diapo de transition. Le plan
+d'échantillonnage en quatre étapes, dans l'ordre (l'unité de séparation, la partition, les strates,
+le poids 1/π) ; ce que révèle le jeu annoté (5) ; la suite (1). Un fil d'Ariane en bas de chaque
+diapo situe l'étape dans sa partie. Corps de 16 à 22 pt, des graphiques plutôt que des
+paragraphes ; le détail est dans les notes de l'orateur. Charte de la n° 5 v2 ; transition
+« Poussée » depuis la droite sur chaque diapo.
 
     uv run python documentation/prez/scripts/presentation_9/chiffres.py
     uv run python documentation/prez/scripts/presentation_9/figures.py
@@ -11,13 +13,12 @@ droite sur chaque diapo.
 
 Lit `rapports/presentation_9/chiffres.json`, les figures de `figures/presentation_9/` (figures.py),
 `figures/annotation/strates.png` et `figures/titre.png`.
-Sortie par défaut : `documentation/prez/presentation_9_suivi_v3.pptx` ; ne jamais relancer par-dessus
+Sortie par défaut : `documentation/prez/presentation_9_suivi_v4.pptx` ; ne jamais relancer par-dessus
 une version que Léonard a retouchée à la main (passer une autre sortie)."""
 
 from __future__ import annotations
 
 import json
-import random
 import sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_9_suivi_v3.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_9_suivi_v4.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_9" / "chiffres.json").read_text(encoding="utf-8"))
 
 DARK, DARK2, INK, MUTED, SAGE = "0E2A24", "173D34", "1B2A24", "5B6B63", "A7BFB2"
@@ -200,6 +201,62 @@ def chip(s, x, y, w, h, t, fill, color="FFFFFF", size=16):
     text(s, x, y, w, h, P(t, size=size, color=color, bold=True, align="c", after=0), anchor="m")
 
 
+PARTIES = [("Le plan d'échantillonnage", "Où couper entre entraînement et test, et quoi écouter"),
+           ("Ce que révèle le jeu annoté", "Ce que l'écoute a appris sur l'espèce et sur le test"),
+           ("La suite du stage", "La V1 à mi-décembre, puis le sprint final")]
+RUB = {1: "1 · PLAN D'ÉCHANTILLONNAGE", 2: "2 · LE JEU ANNOTÉ", 3: "3 · LA SUITE"}
+ETAPES_PLAN = ["l'unité", "la partition", "les strates", "le poids 1/π"]
+ETAPES_JEU = ["vue d'ensemble", "la rareté", "ce que le test mesure", "la concentration", "trois options"]
+ETAPES_SUITE = ["la V1 à mi-décembre", "trois chantiers jusqu'en mars"]
+
+
+def fil(s, etapes, i):
+    """Fil d'Ariane en bas à gauche : les étapes de la partie, celle de la diapo en couleur."""
+    runs = []
+    for j, e in enumerate(etapes):
+        if j:
+            runs.append(R("   ›   ", color=SAGE))
+        runs.append(R(f"{j + 1} · {e}", color=TEAL if j == i else SAGE, bold=j == i))
+    text(s, 0.6, 7.04, 11.4, 0.28, P(*runs, size=12, after=0))
+
+
+def section(k, etapes, txt):
+    """Diapo de transition : la partie k en grand, les trois parties à droite, la courante en or."""
+    s = prs.slides.add_slide(BLANK)
+    s.background.fill.solid()
+    s.background.fill.fore_color.rgb = rgb(DARK)
+    pastille = f"PARTIE {k} SUR 3"
+    w = 0.09 * len(pastille) + 0.3
+    box(s, 0.6, 0.55, w, 0.36, DARK2)
+    text(s, 0.6, 0.55, w, 0.36, P(pastille, size=11, color="FFFFFF", bold=True, align="c", after=0), anchor="m")
+    titre, question = PARTIES[k - 1]
+    text(s, 0.6, 1.05, 3, 1.95, P(str(k), size=110, bold=True, color=GOLD, font="Cambria", after=0), anchor="b")
+    text(s, 0.6, 3.05, 7.4, 1.0, P(titre, size=40, bold=True, color="FFFFFF", font="Cambria", after=0, line=0.95))
+    text(s, 0.6, 4.1, 7.4, 0.8, P(question, size=22, color=SAGE, after=0))
+    text(s, 0.6, 5.2, 7.4, 0.3, P("DANS CETTE PARTIE", size=12, bold=True, color=SAGE, after=0))
+    runs = []
+    for j, e in enumerate(etapes):
+        if j:
+            runs.append(R("  ›  ", color=SAGE))
+        runs.append(R(f"{j + 1} · {e}".replace(" ", " "), color="FFFFFF"))
+    text(s, 0.6, 5.55, 7.4, 1.0, P(*runs, size=18, after=0, line=1.1))
+    for j, (t, _) in enumerate(PARTIES):
+        y = 2.0 + j * 1.25
+        courante = j == k - 1
+        if courante:
+            box(s, 8.6, y, 4.13, 1.05, DARK2, radius=0.1)
+            box(s, 8.6, y + 0.12, 0.08, 0.81, GOLD)
+        else:
+            box(s, 8.6, y, 4.13, 1.05, None, radius=0.1, line=DARK2)
+        c = "FFFFFF" if courante else "557A6E"
+        text(s, 8.9, y, 0.5, 1.05, P(str(j + 1), size=28, bold=True, color=GOLD if courante else c, font="Cambria", after=0), anchor="m")
+        text(s, 9.45, y, 3.15, 1.05, P(t, size=19, bold=courante, color=c, after=0, line=0.95), anchor="m")
+    page_number(s, color=DARK2)
+    pousse(s)
+    notes(s, txt)
+    return s
+
+
 # ---------------------------------------------------------------- chiffres
 A = K["annotation"]
 T = K["test"]
@@ -231,7 +288,7 @@ text(s, 0.6, 1.25, 7.7, 1.8, [
     P("Le plan d'échantillonnage à l'épreuve du jeu annoté", size=22, color=SAGE, after=0),
 ])
 text(s, 0.6, 3.3, 7.7, 0.4, P("Léonard Laplace-Palette · 2 décembre 2026", size=16, color=GOLD, bold=True, after=0))
-for k, t in enumerate(["Le plan d'échantillonnage", "Ce que révèle le jeu annoté", "La suite du stage"]):
+for k, (t, _) in enumerate(PARTIES):
     y = 4.2 + k * 0.78
     box(s, 0.6, y, 7.6, 0.64, DARK2, radius=0.12)
     text(s, 0.85, y, 0.5, 0.64, P(str(k + 1), size=24, color=GOLD, bold=True, font="Cambria", after=0), anchor="m")
@@ -244,46 +301,156 @@ Trois parties. D'abord le plan d'échantillonnage : comment j'ai séparé entra�
 N'hésitez pas à m'interrompre.
 """)
 
-# ======================================================================== 2 · split groupé par point d'écoute
-s = content("PLAN D'ÉCHANTILLONNAGE", "Train/test split groupé par point d'écoute, contre le data leakage", ["plan.py : draw_partition()", "partition_v1.csv"])
-TRAIN_C, TEST_C = SAGE, ORANGE
-alea = random.Random(7)
-grilles = [
-    ("Split aléatoire, par fenêtre", ROUGE, [[alea.random() < 0.25 for _ in range(12)] for _ in range(4)],
-     "Les fenêtres voisines d'un même enregistrement tombent des deux côtés : le modèle reconnaît le fond du point, le score est optimiste."),
-    ("Split groupé : groups = point d'écoute", VERT, [[r == 2] * 12 for r in range(4)],
-     "Tout un point va du même côté : le test mesure un micro jamais entendu, comme sur une future campagne."),
-]
-for k, (titre, c, grille, legende) in enumerate(grilles):
-    x0 = 0.6 + k * 6.23
-    box(s, x0, 1.8, 5.9, 3.45, PALER, radius=0.04)
-    box(s, x0, 1.8, 5.9, 0.08, c)
-    text(s, x0 + 0.25, 1.95, 5.4, 0.4, P(titre, size=19, bold=True, color=c, after=0))
-    for r, ligne in enumerate(grille):
-        y = 2.45 + r * 0.42
-        text(s, x0 + 0.25, y, 0.85, 0.34, P(f"point {r + 1}", size=13, color=MUTED, after=0), anchor="m")
-        for j, est_test in enumerate(ligne):
-            box(s, x0 + 1.1 + j * 0.39, y, 0.33, 0.33, TEST_C if est_test else TRAIN_C, radius=0.12)
-    text(s, x0 + 0.25, 4.2, 5.4, 1.0, P(legende, size=16, after=0))
-text(s, 0.6, 5.32, 12.13, 0.32, [P(R("■ ", color=TRAIN_C), "entraînement     ", R("■ ", color=TEST_C), "test     ■ = une fenêtre de 3 s (un embedding)", size=14, color=MUTED, after=0)])
-regles = [("Partition tirée une fois", "seed fixe, partition_v1.csv versionnée avant l'annotation"),
-          ("Pas de biais de sélection", "aucun score de détecteur dans le tirage"),
-          ("Test hors de tout réglage", "ni entraînement, ni validation croisée, ni seuil")]
-for k, (t, d) in enumerate(regles):
-    x = 0.6 + k * 4.15
-    box(s, x, 5.8, 3.8, 1.18, PALE, radius=0.06)
-    text(s, x + 0.2, 5.82, 0.5, 1.14, P(str(k + 1), size=30, bold=True, color=TEAL, font="Cambria", after=0), anchor="m")
-    text(s, x + 0.75, 5.85, 2.95, 1.1, [P(t, size=17, bold=True, after=2, line=0.95), P(d, size=14.5, color=MUTED, after=0)], anchor="m")
-notes(s, f"""
-Le cœur de la réunion : le train/test split.
-Le piège en bioacoustique, c'est le data leakage. Si on découpe au hasard par fenêtre de 3 secondes, à gauche, les fenêtres d'un même enregistrement tombent des deux côtés. Elles sont quasi identiques : même fond sonore, même individu, même micro. Le modèle n'a pas besoin de reconnaître la grenouille, il reconnaît le point d'écoute. Le score est optimiste, et il ne prédit rien sur une nouvelle campagne. Découper par enregistrement ne suffit pas non plus : deux enregistrements du même micro partagent la même signature.
-Donc, à droite, un split groupé, au sens du GroupKFold : le groupe, c'est le point d'écoute, un micro posé à un endroit. Tout ce qui vient d'un point va du même côté. Le test mesure alors la performance sur un micro jamais entendu. On peut aussi grouper plus gros, par site ou dans le temps : ce sont nos trois niveaux de test, diapo suivante après le tirage.
-Trois règles. Un : la partition des {K['points_plan']} points est tirée une seule fois, à seed fixe, et le fichier est versionné dans git avant toute annotation : on peut prouver qu'elle précède l'écoute, c'est l'équivalent d'un pré-enregistrement. Deux : aucun score de détecteur ne choisit ce que j'annote dans le tirage, sinon on n'annote que ce qu'un modèle trouve déjà, et le test mesure ce biais de sélection. Trois : un point de test ne sert jamais, ni à l'entraînement, ni à la validation croisée, ni au réglage du seuil.
+# ======================================================================== transition · partie 1
+section(1, ETAPES_PLAN, """
+Première partie : le plan d'échantillonnage. Il répond à deux questions, dans cet ordre. Un : quelle est la plus petite unité qu'on ne coupe jamais entre entraînement et test ? Deux : une fois les points répartis, comment choisir ce qu'on écoute, et comment en tirer des chiffres justes ?
+Quatre étapes, une par diapo : l'unité, la partition, les strates, le poids.
 """)
 
-# ======================================================================== 3 · l'aléatoire stratifié
-s = content("PLAN D'ÉCHANTILLONNAGE", "Aléatoire stratifié : les pics doublés, puis repondérés", ["plan.py", "inventaire.py : weighted_prevalence()"])
-etapes = [("Une strate", "heure × site (× saison)"), ("Un point, un jour", "au hasard"), ("Un enregistrement", "au hasard"), ("Sa probabilité π", "exacte, notée")]
+# ======================================================================== 1.1 · l'unité de séparation
+s = content(RUB[1], "Le plus petit niveau de séparation : le point d'écoute", ["plan.py : draw_partition()"])
+fil(s, ETAPES_PLAN, 0)
+sites_plan = len({r["site"] for r in K["par_site"]} - set(K["hors_plan"]))
+niveaux_donnees = [
+    ("Campagne", "2023 : un an de suivi · 2026 : relevés courts"),
+    ("Site", f"Kaw, Mataroni, RNRT… · {sites_plan} sites dans le plan"),
+    ("Point d'écoute", f"un micro à un endroit (en 2023, la station) · {K['points_plan']} points"),
+    ("Jour", "de quelques jours à un an par point"),
+    ("Enregistrement · 2 min", "l'unité tirée pour le test"),
+    ("Extrait · 30 s", "l'unité écoutée au poste d'annotation"),
+    ("Fenêtre · 3 s", "un embedding : l'unité vue par le modèle"),
+]
+Y0, DY, H = 1.9, 0.7, 0.6
+for k, (nom, ex) in enumerate(niveaux_donnees):
+    x, y = 0.6 + 0.15 * k, Y0 + k * DY
+    w = 8.05 - x
+    unite = k == 2
+    box(s, x, y, w, H, TEAL if unite else PALER, radius=0.15)
+    text(s, x + 0.25, y, 3.95 - x - 0.3, H, P(nom, size=17, bold=True, color="FFFFFF" if unite else INK, after=0), anchor="m")
+    text(s, 4.0, y, 3.9, H, P(ex, size=14.5, color="FFFFFF" if unite else MUTED, after=0, line=0.9), anchor="m")
+# accolades : au-dessus du point, de quoi faire les niveaux ; le point et dessous, jamais coupés
+for k0, k1, c in ((0, 1, GOLD_DARK), (2, 6, TEAL)):
+    ya, yb = Y0 + k0 * DY + 0.05, Y0 + k1 * DY + H - 0.05
+    box(s, 8.3, ya, 0.06, yb - ya, c)
+text(s, 8.6, Y0, 4.13, 2 * DY - 0.1, [
+    P("Plus gros : des groupes de points", size=18, bold=True, color=GOLD_DARK, after=2),
+    P("ils servent à faire les niveaux de test 2 et 3", size=16, color=MUTED, after=0),
+], anchor="m")
+card(s, 8.6, Y0 + 2 * DY, 4.13, 5 * DY - 0.1, [
+    P("Toujours du même côté", size=20, bold=True, color=TEAL, after=8),
+    P("Sous le point, tout partage le même micro, le même fond sonore, souvent les mêmes individus.", size=16, after=8),
+    P(R("Couper plus fin = data leakage", bold=True), " : le modèle reconnaît le point, pas la grenouille, et le score est optimiste.", size=16, after=0),
+])
+notes(s, f"""
+Première étape : quelle est la plus petite unité qu'on ne coupe jamais entre entraînement et test ?
+Nos données s'emboîtent, de haut en bas. Une campagne, 2023 ou 2026. Dans une campagne, des sites : Kaw, Mataroni, RNRT… {sites_plan} sites dans le plan. Dans un site, des points d'écoute : un point, c'est un micro posé à un endroit ; en 2023, c'est la station, Kaw D par exemple, qui garde ses micros successifs. {K['points_plan']} points en tout. Un point enregistre des jours ; chaque jour, des enregistrements de 2 minutes ; je les écoute par extraits de 30 secondes ; et le modèle, lui, voit des fenêtres de 3 secondes, un embedding chacune.
+L'unité de séparation, c'est le point d'écoute, en vert foncé. Tout ce qui est en dessous, jours, enregistrements, extraits, fenêtres, va toujours du même côté. Pourquoi pas plus fin ? Parce que sous le point, tout partage le même micro, le même fond sonore, souvent les mêmes individus. Si on coupait par fenêtre ou par enregistrement, le modèle n'aurait pas besoin de reconnaître la grenouille : il reconnaîtrait le point. C'est le data leakage, et le score serait optimiste. C'est un split groupé, au sens du GroupKFold, avec le point d'écoute comme groupe.
+Et au-dessus du point, le site et la campagne, on s'en sert pour former des groupes de points : ce sont les niveaux 2 et 3 du test. C'est l'étape suivante.
+""")
+
+# ======================================================================== 1.2 · la partition
+s = content(RUB[1], "La partition : chaque point va d'un seul côté, tirée une seule fois", ["plan.py : draw_partition()", "partition_v1.csv"])
+fil(s, ETAPES_PLAN, 1)
+part = K["partition"]
+tot = K["points_plan"]
+segs = [(f"entraînement · {part['entrainement']} points", part["entrainement"], PALE, INK), (f"niv. 1 · {part['niveau1']}", part["niveau1"], VERT, "FFFFFF"),
+        (f"niveau 2 · {part['niveau2']}", part["niveau2"], BLEU, "FFFFFF"), (str(part["niveau3"]), part["niveau3"], ORANGE, "FFFFFF")]
+text(s, 0.6, 1.8, 12.13, 0.32, P(f"LES {tot} POINTS DU PLAN", size=13, bold=True, color=MUTED, after=0))
+x = 0.6
+for nom, n, c, tc in segs:
+    w = 12.13 * n / tot
+    box(s, x, 2.15, w - 0.03, 0.55, c)
+    text(s, x, 2.15, w - 0.03, 0.55, P(nom, size=15, color=tc, bold=True, align="c", after=0), anchor="m")
+    x += w
+niveaux = [
+    ("NIVEAU 1", VERT, "Un nouveau micro, sur un site connu", "20 % des points de chaque site 2026", f"{part['niveau1']} points"),
+    ("NIVEAU 2", BLEU, "Une nouvelle réserve", "un site 2026 entier : RNRT", f"{part['niveau2']} points"),
+    ("NIVEAU 3", ORANGE, "Une nouvelle station, toute l'année", "une station 2023 sur deux par site", "Kaw D, Molokoï E, Trésor A"),
+]
+for k, (t, c, q, quoi, combien) in enumerate(niveaux):
+    x = 0.6 + k * 4.15
+    box(s, x, 2.95, 3.8, 2.75, PALER, radius=0.04)
+    box(s, x, 2.95, 3.8, 0.1, c)
+    text(s, x + 0.28, 3.17, 3.3, 2.45, [
+        P(t, size=15, bold=True, color=c, after=6),
+        P(q, size=22, bold=True, font="Cambria", after=10, line=0.95),
+        P(R("on retire : ", color=MUTED), quoi, size=17, after=6),
+        P(combien, size=17, bold=True, after=0),
+    ])
+card(s, 0.6, 5.9, 12.13, 1.0, [
+    puce((("Tirée une seule fois · ", {"bold": True}), ("seed 2026, partition_v1.csv versionnée le 7 octobre, avant toute écoute", {})), size=17, after=4),
+    puce((("Un point de test ne sert jamais · ", {"bold": True}), ("ni à l'entraînement, ni à la validation croisée, ni au seuil", {})), size=17, after=0),
+], anchor="m")
+notes(s, f"""
+Deuxième étape : on répartit les {tot} points. Chacun va d'un seul côté, entraînement ou un des trois niveaux de test, et y reste.
+Chaque niveau retire un groupe de points différent, et pose une question que l'ONF se posera.
+Niveau 1 : un nouveau micro sur un site connu. On retire 20 % des points de chaque site 2026, au hasard : {part['niveau1']} points.
+Niveau 2 : une nouvelle réserve. On retire un site 2026 entier, RNRT, {part['niveau2']} points. Nuance honnête : RNRT, c'est la réserve de Trésor, et une station de Trésor de 2023 est à l'entraînement. Ce n'est pas un site vierge.
+Niveau 3 : une nouvelle station suivie toute l'année. On retire une station 2023 sur deux par site : Kaw D, Molokoï E, Trésor A.
+Tout le reste, {part['entrainement']} points, va à l'entraînement.
+Deux règles. La partition est tirée une seule fois, à seed fixe, et le fichier est versionné dans git le 7 octobre, avant toute écoute : on peut prouver qu'elle précède l'annotation, c'est l'équivalent d'un pré-enregistrement. Et un point de test ne sert jamais : ni à l'entraînement, ni à la validation croisée, ni au réglage du seuil.
+Ce qu'on y gagne : la partition ne rend pas le modèle meilleur, elle dit où il casse. S'il chute au niveau 2, il faut des chants de chaque nouveau site ; au niveau 3, d'autres saisons.
+Maintenant que chaque point a son côté, reste à choisir quoi écouter dans ces points.
+""")
+
+# ======================================================================== 1.3 · les strates
+s = content(RUB[1], "Le tirage : aléatoire stratifié, par niveau × site × tranche horaire", ["plan.py : training_lot(), evaluation_set()"])
+fil(s, ETAPES_PLAN, 2)
+x = 0.6
+text(s, x, 1.85, 2.1, 0.55, P("Une strate =", size=22, bold=True, font="Cambria", after=0), anchor="m")
+x += 2.1
+for k, (t, c, w) in enumerate([("niveau", TEAL, 1.45), ("site", TEAL, 1.1), ("tranche horaire", GOLD_DARK, 2.5), ("période, en 2023", MUTED, 2.65)]):
+    if k:
+        text(s, x, 1.85, 0.45, 0.55, P("×", size=26, bold=True, color=MUTED, align="c", after=0), anchor="m")
+        x += 0.45
+    chip(s, x, 1.88, w, 0.5, t, c, size=18)
+    x += w
+TR = [("aube", 5, 7), ("pic du matin", 7, 9), ("journée", 9, 15), ("pic du soir", 15, 17), ("soir", 17, 20)]
+H0, H1, XA, XB, YT = 5, 20, 0.6, 12.73, 2.95
+
+
+def xh(h):
+    return XA + (XB - XA) * (h - H0) / (H1 - H0)
+
+
+for nom, h0, h1 in TR:
+    pic = nom.startswith("pic")
+    box(s, xh(h0) + 0.02, YT, xh(h1) - xh(h0) - 0.04, 0.62, GOLD if pic else PALE, radius=0.15)
+    text(s, xh(h0), YT, xh(h1) - xh(h0), 0.62, P(nom + ("  × 2" if pic else ""), size=16, bold=True, color=INK, align="c", after=0), anchor="m")
+for h in (5, 7, 9, 15, 17, 20):
+    text(s, xh(h) - 0.4, YT + 0.66, 0.8, 0.3, P(f"{h} h", size=13, color=MUTED, align="c", after=0))
+text(s, 0.6, 3.95, 12.13, 0.32, P("Pics doublés dans le tirage, pour récolter des chants ; en 2023, la période haute (déc.–avr.) aussi.", size=15, color=MUTED, after=0))
+cols = [
+    ("Lots 1 et 2 · points d'entraînement", VERT, [
+        "Extraits de 30 s, début tiré au hasard",
+        "3 par point 2026 : pic du matin, pic du soir, une autre tranche",
+        "50 par station 2023, 60 % aux pics",
+    ]),
+    ("Test v1 · points tenus à l'écart", ORANGE, [
+        "250 enregistrements entiers de 2 min, un tiers par niveau",
+        "Dans une strate : des couples (point, jour) au hasard, puis un enregistrement",
+    ]),
+]
+for k, (t, c, items) in enumerate(cols):
+    x = 0.6 + k * 6.15
+    box(s, x, 4.45, 5.98, 2.0, PALER, radius=0.04)
+    box(s, x, 4.45, 5.98, 0.09, c)
+    text(s, x + 0.28, 4.62, 5.45, 1.8, [P(t, size=18, bold=True, color=c, after=6), *[puce(i, color=c, size=16, after=3) for i in items]])
+text(s, 0.6, 6.58, 12.13, 0.4, P(R("Partout · ", bold=True, color=TEAL), "aucun score de détecteur dans le tirage ; au plus un enregistrement par point, jour et tranche", size=16, after=0), anchor="m")
+notes(s, """
+Troisième étape : dans ces points, quoi écouter ? On ne peut pas tout écouter : 3 600 heures. Donc un tirage aléatoire stratifié.
+Une strate, c'est un niveau, croisé avec un site, croisé avec une tranche horaire ; en 2023, en plus, une période de l'année : haute, de décembre à avril, transition, ou basse. Les tranches horaires, en heure locale : l'aube de 5 à 7 heures, le pic du matin de 7 à 9, la journée de 9 à 15, le pic du soir de 15 à 17, et le soir jusqu'à 20 heures.
+Pourquoi stratifier : pour que chaque site et chaque heure soient représentés, et pour pouvoir doubler exprès les strates où l'espèce chante, les pics et la période haute, sans perdre la trace de ce qu'on a doublé.
+Côté entraînement, les lots : des extraits de 30 secondes, début tiré au hasard. Trois par point 2026 : un au pic du matin, un au pic du soir, un dans une autre tranche tirée au hasard. Cinquante par station 2023, 60 % aux pics.
+Côté test : 250 enregistrements entiers de 2 minutes, un tiers par niveau. Dans une strate, on tire des couples point-jour distincts au hasard, puis un enregistrement au hasard dans chaque couple.
+Et partout : aucun score de détecteur ne choisit ce que j'écoute, sinon on n'annote que ce qu'un modèle trouve déjà, et le test mesure ce biais de sélection. Au plus un enregistrement par point, jour et tranche.
+Reste un problème : on a doublé les pics. Le test n'est plus à l'image du programme d'enregistrement. C'est l'étape quatre.
+""")
+
+# ======================================================================== 1.4 · le poids 1/π
+s = content(RUB[1], "Chaque tirage a une probabilité π connue : on repondère par 1/π", ["plan.py : evaluation_set()", "inventaire.py : weighted_prevalence()"])
+fil(s, ETAPES_PLAN, 3)
+etapes = [("Une strate h", "M_h couples (point, jour)"), ("Un couple tiré", "probabilité n_h / M_h"), ("Un enregistrement", "probabilité 1 / R"), ("π = n_h / M_h × 1 / R", "exacte, notée")]
 for k, (t, d) in enumerate(etapes):
     x = 0.6 + k * 3.13
     box(s, x, 1.85, 2.78, 1.2, PALER, radius=0.06)
@@ -297,53 +464,24 @@ text(s, 7.45, 3.4, 5.28, 0.9, P("poids = 1 / π", size=38, bold=True, color=GOLD
 text(s, 7.45, 4.3, 5.28, 0.45, P("Horvitz-Thompson (1952) : retour au programme réel", size=16, color="FFFFFF", align="c", after=0), anchor="m")
 card(s, 7.45, 5.1, 5.28, 1.85, [
     P("Des négatifs aux mêmes heures", size=19, bold=True, color=GOLD_DARK, after=4),
-    P("sinon le modèle apprend le fond du matin, pas la grenouille", size=17, after=0),
+    P("chaque strate qui donne des chants donne aussi des négatifs : le modèle n'apprend pas le fond du matin", size=16, after=0),
 ], bar=GOLD_DARK)
 notes(s, """
-La méthode de tirage : de l'aléatoire stratifié. Une strate, c'est une tranche horaire sur un site, et en 2023 une saison en plus. Dans une strate, on tire un couple point-jour au hasard, puis un enregistrement au hasard, au plus un par point, jour et tranche. L'intérêt : la probabilité de tirage de chaque enregistrement est connue exactement, et notée.
-Sur le graphique : les heures de pic, c'est 27 % du programme d'enregistrement, en gris. Dans mes lots, en vert, c'est 64 % ; dans le test, en orange, 56 %. On les a doublées exprès pour récolter des chants. Et on corrige après coup avec l'estimateur de Horvitz-Thompson : chaque enregistrement pèse un sur sa probabilité de tirage. On retombe sur le programme réel pour la prévalence, la précision et les fausses alarmes par heure.
-Pourquoi ne pas écouter seulement les pics ? L'encodeur entend le fond : le chœur d'oiseaux à l'aube, les insectes du soir. Si tous les positifs étaient du matin et tous les négatifs de midi, la tête apprendrait le fond du matin. Donc chaque strate qui donne des positifs donne aussi des négatifs, aux mêmes points, aux mêmes heures.
+Quatrième et dernière étape : on a doublé les pics, il faut le corriger.
+Le tirage du test se fait en deux temps, et chaque temps a une probabilité connue. Dans une strate h, il y a M_h couples point-jour ; on en tire n_h, donc chacun a une probabilité n_h sur M_h. Puis, dans le couple tiré, un enregistrement parmi R. La probabilité d'inclusion π, c'est le produit, et elle est notée pour chaque enregistrement.
+Sur le graphique : les heures de pic, c'est 27 % du programme d'enregistrement, en gris. Dans mes lots, en vert, 64 % ; dans le test, en orange, 56 %. On les a doublées exprès. On corrige après coup avec l'estimateur de Horvitz-Thompson : chaque enregistrement du test pèse un sur π. On retombe sur le programme réel pour la prévalence, la précision et les fausses alarmes par heure. Les lots, eux, ne sont pas repondérés : ils servent à apprendre, pas à mesurer.
+Dernier point : pourquoi ne pas écouter seulement les pics ? L'encodeur entend le fond : le chœur d'oiseaux à l'aube, les insectes du soir. Si tous les positifs étaient du matin et tous les négatifs de midi, la tête apprendrait le fond du matin. Donc chaque strate qui donne des positifs donne aussi des négatifs, aux mêmes points, aux mêmes heures.
+Voilà le plan. Il a été écrit et tiré avant d'écouter. Voyons maintenant ce que l'écoute a donné.
 """)
 
-# ======================================================================== 4 · trois niveaux
-s = content("PLAN D'ÉCHANTILLONNAGE", "Trois niveaux de généralisation dans le test", ["partition_v1.csv"])
-part = K["partition"]
-tot = K["points_plan"]
-segs = [(f"entraînement · {part['entrainement']} points", part["entrainement"], PALE, INK), (f"niv. 1 · {part['niveau1']}", part["niveau1"], VERT, "FFFFFF"),
-        (f"niveau 2 · {part['niveau2']}", part["niveau2"], BLEU, "FFFFFF"), (str(part["niveau3"]), part["niveau3"], ORANGE, "FFFFFF")]
-x = 0.6
-for nom, n, c, tc in segs:
-    w = 12.13 * n / tot
-    box(s, x, 1.85, w - 0.03, 0.55, c)
-    text(s, x, 1.85, w - 0.03, 0.55, P(nom, size=15, color=tc, bold=True, align="c", after=0), anchor="m")
-    x += w
-niveaux = [
-    ("NIVEAU 1", VERT, "Un nouveau micro, sur un site connu", "20 % des points de chaque site 2026", n1),
-    ("NIVEAU 2", BLEU, "Une nouvelle réserve", "RNRT entier : 40 points", n2),
-    ("NIVEAU 3", ORANGE, "Une nouvelle station, toute l'année", "Kaw D, Molokoï E, Trésor A", n3),
-]
-for k, (t, c, q, quoi, nv) in enumerate(niveaux):
-    x = 0.6 + k * 4.15
-    box(s, x, 2.6, 3.8, 3.3, PALER, radius=0.04)
-    box(s, x, 2.6, 3.8, 0.1, c)
-    text(s, x + 0.28, 2.85, 3.3, 3.0, [
-        P(t, size=15, bold=True, color=c, after=6),
-        P(q, size=23, bold=True, font="Cambria", after=12, line=0.95),
-        P(quoi, size=18, color=MUTED, after=10),
-        P(f"{nv['n']} enregistrements au test", size=18, bold=True, after=0),
-    ])
-card(s, 0.6, 6.1, 12.13, 0.85, P(R("Où le score chute dit quoi annoter · ", bold=True, color=TEAL), "niveau 2 → des chants de chaque nouveau site ; niveau 3 → d'autres saisons", size=18, after=0), anchor="m")
-notes(s, """
-Les trois niveaux du test : trois questions que l'ONF se posera.
-Niveau 1 : j'ajoute un micro sur un site que je suis déjà. 20 % des points de chaque site 2026, au hasard.
-Niveau 2 : je pars en campagne dans une autre réserve. RNRT entier est mis de côté, quarante points. Nuance honnête : RNRT, c'est la réserve de Trésor, et une station de Trésor de 2023 est à l'entraînement. Ce n'est pas un site vierge.
-Niveau 3 : je suis une station toute l'année. Une station 2023 sur deux par site est mise de côté.
-Le test v1, c'est 250 enregistrements entiers de deux minutes, à parts égales entre les trois niveaux. Un point tenu à l'écart ne sert jamais : ni à l'entraînement, ni à la validation croisée, ni au réglage du seuil.
-La partition ne rend pas le modèle meilleur, elle dit où il casse, et donc quoi annoter ensuite : s'il chute au niveau 2, des chants de chaque nouveau site ; au niveau 3, d'autres saisons.
+# ======================================================================== transition · partie 2
+section(2, ETAPES_JEU, """
+Deuxième partie : ce que révèle le jeu annoté, une fois l'annotation finie. Cinq diapos : une vue d'ensemble, la rareté de l'espèce, ce que le test peut donc mesurer, la concentration des positifs, et trois options pour le jeu de test, que j'aimerais trancher avec vous.
 """)
 
 # ======================================================================== 5 · le jeu annoté
-s = content("LE JEU ANNOTÉ", f"Le jeu annoté : {fr(A['extraits'])} extraits, {fr(A['heures'], 0)} h d'écoute", ["annotations/extraits_annotes.csv"])
+s = content(RUB[2], f"Le jeu annoté : {fr(A['extraits'])} extraits, {fr(A['heures'], 0)} h d'écoute", ["annotations/extraits_annotes.csv"])
+fil(s, ETAPES_JEU, 0)
 tuiles = [
     (fr(A["extraits"]), "extraits de 30 s écoutés, du 8 octobre au 24 novembre", TEAL),
     (fr(A["intervalles_surs"]), "chants sûrs d'A. blanci, délimités", VERT),
@@ -371,7 +509,8 @@ Côté entraînement, les lots 1 et 2 : {L['positifs']} extraits positifs sur {L
 """)
 
 # ======================================================================== 6 · la rareté
-s = content("LE JEU ANNOTÉ", f"{T['positifs']} positifs au test au lieu de 60 : l'espèce est rare", ["inventaire.py : weighted_prevalence()"])
+s = content(RUB[2], f"{T['positifs']} positifs au test au lieu de 60 : l'espèce est rare", ["inventaire.py : weighted_prevalence()"])
+fil(s, ETAPES_JEU, 1)
 picture(s, FIG / "presentation_9" / "test_niveaux.png", 0.6, 1.95, h=4.9)
 tile(s, 6.75, 1.95, 5.98, 1.95, pct(p1["ponderee"]), f"prévalence pondérée en 2026, niveau 1 (IC 95 % : 0 – {pct(p1['haut'])})", color=TERRA, big_size=48)
 text(s, 6.75, 4.15, 5.98, 0.35, P("POUR 60 POSITIFS TIRÉS AU HASARD…", size=14, bold=True, color=MUTED, after=0))
@@ -391,7 +530,8 @@ Ce n'est pas un tirage raté : c'est la rareté de l'espèce dans les relevés 2
 """)
 
 # ======================================================================== 7 · ce que le test mesure
-s = content("LE JEU ANNOTÉ", "Ce que le test v1 peut mesurer, niveau par niveau")
+s = content(RUB[2], "Ce que le test v1 peut mesurer, niveau par niveau")
+fil(s, ETAPES_JEU, 2)
 picture(s, FIG / "presentation_9" / "ic_rappel.png", 0.6, 1.95, h=4.8)
 text(s, 7.6, 2.05, 5.13, 4.8, [
     puce((("Niveau 1 · ", {"bold": True, "color": VERT}), ("3 sur 3 trouvés : rappel entre 0,44 et 1", {})), color=VERT, size=20, after=20),
@@ -407,7 +547,8 @@ Niveau 3 : avec 21 positifs, un rappel mesuré de 0,90 a un intervalle de 0,71 �
 """)
 
 # ======================================================================== 8 · positifs déséquilibrés
-s = content("LE JEU ANNOTÉ", "Des positifs concentrés : les sites de 2023, et un seul point", ["annotations/files_ecoute", "figures_onf.py"])
+s = content(RUB[2], "Des positifs concentrés : les sites de 2023, et un seul point", ["annotations/files_ecoute", "figures_onf.py"])
+fil(s, ETAPES_JEU, 3)
 picture(s, FIG / "presentation_9" / "site_tranche.png", 0.6, 1.9, w=7.5)
 text(s, 0.6, 6.45, 7.5, 0.5, P("extraits avec A. blanci / extraits écoutés, lots et test, par tranche horaire", size=14, color=MUTED, after=0))
 for k, (b, t, c) in enumerate([
@@ -423,7 +564,8 @@ Et à l'intérieur même des positifs : {pct(dom['part'], 0)} des fenêtres posi
 """)
 
 # ======================================================================== 9 · trois options
-s = content("LE JEU ANNOTÉ", "Trois options pour le jeu de test", ["plan.py : evaluation_set()"])
+s = content(RUB[2], "Trois options pour le jeu de test", ["plan.py : evaluation_set()"])
+fil(s, ETAPES_JEU, 4)
 opts = [
     ("A", "Garder le test v1", VERT, ["Aucune écoute de plus", "Le plan reste celui d'avant l'écoute"], ["Rappel au seul niveau 3", "Pas de chiffre global"]),
     ("B", "Un test v2 ciblé", BLEU, ["Mêmes points tenus à l'écart, aux pics", f"Gabaret et Pai : {points_hors_plan} points jamais écoutés"], ["Des heures d'écoute en plus"]),
@@ -431,7 +573,7 @@ opts = [
 ]
 for k, (lettre, t, c, pour, contre) in enumerate(opts):
     x = 0.6 + k * 4.15
-    box(s, x, 1.85, 3.8, 4.45, PALER, radius=0.04)
+    box(s, x, 1.85, 3.8, 4.35, PALER, radius=0.04)
     box(s, x, 1.85, 3.8, 0.1, c)
     text(s, x + 0.28, 2.0, 0.9, 1.0, P(lettre, size=54, bold=True, color=c, font="Cambria", after=0))
     text(s, x + 1.1, 2.1, 2.55, 0.9, P(t, size=22, bold=True, font="Cambria", after=0, line=0.95), anchor="m")
@@ -442,7 +584,7 @@ for k, (lettre, t, c, pour, contre) in enumerate(opts):
     ])
     if lettre == "C":
         chip(s, x + 2.55, 1.6, 1.1, 0.42, "exclu", ROUGE, size=15)
-card(s, 0.6, 6.45, 12.13, 0.65, P(R("À trancher ensemble · ", bold=True, color=GOLD_DARK), "A ou B ? Si B, combien d'heures d'écoute, et où ?", size=20, after=0), bar=GOLD_DARK, anchor="m")
+card(s, 0.6, 6.33, 12.13, 0.62, P(R("À trancher ensemble · ", bold=True, color=GOLD_DARK), "A ou B ? Si B, combien d'heures d'écoute, et où ?", size=20, after=0), bar=GOLD_DARK, anchor="m")
 notes(s, """
 Et donc la question que je veux vraiment discuter avec vous : que faire du jeu de test ?
 Option A : on le garde tel quel, et on rapporte chaque niveau à part, avec son intervalle. Avantage : aucune écoute en plus, et le plan reste celui que j'ai écrit avant d'écouter. Inconvénient : le rappel ne se mesure qu'au niveau 3, le niveau 2 ne mesure que les fausses alarmes, et pas de chiffre global, qui ne serait en fait que celui du niveau 3.
@@ -450,8 +592,13 @@ Option B : un test v2 ciblé. On tire d'autres enregistrements sur les mêmes po
 Option C : refaire la partition là où sont les chants. Je la mets pour être complet, mais elle est exclue : choisir son test après avoir vu les données, c'est choisir son résultat. Et les points déjà écoutés ont servi à l'entraînement.
 """)
 
-# ======================================================================== 10 · la suite
-s = content("LA SUITE", "La V1 à mi-décembre, puis trois chantiers jusqu'en mars")
+# ======================================================================== transition · partie 3
+section(3, ETAPES_SUITE, """
+Dernière partie, courte : la suite du stage. Un jalon, la V1 à mi-décembre, puis trois chantiers jusqu'à la fin, en mars.
+""")
+
+# ======================================================================== 3.1 · la suite
+s = content(RUB[3], "La V1 à mi-décembre, puis trois chantiers jusqu'en mars")
 X0, X1, YB, HB = 0.8, 12.53, 2.6, 0.6
 D1 = 180  # 15/09/2026 → 14/03/2027, en jours
 
