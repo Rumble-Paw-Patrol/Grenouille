@@ -1,8 +1,9 @@
 """Fichier brut du comparatif BlanciNet (Biophonia) contre notre détecteur : une ligne par fenêtre
 scorée par BlanciNet.
 
-Fenêtres : toutes celles du modèle `blancinet` en base (import de
-`All_detections_blancinet_v0.1.0_dataset1BV.xlsx`, fenêtres de 3 s, scores ≥ 0,1 seulement).
+Fenêtres : toutes celles du modèle `blancinet` en base (imports de
+`All_detections_blancinet_v0.1.0_dataset1BV.xlsx` et `…_dataset2_verifBV.xlsx` par
+`importer_blancinet.py`, fenêtres de 3 s, scores ≥ 0,1 seulement).
 Colonnes :
 - la fenêtre : `window_id`, `recording_id`, `fichier`, `chemin`, `dataset`, `site`, `mic_id`,
   `point`, `debut_enregistrement_utc`, `duree_enregistrement_s`, `qc_flags`, `debut_s`,
