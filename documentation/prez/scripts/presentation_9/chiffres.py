@@ -73,6 +73,12 @@ out["test"] = {
     "par_niveau": {k: {"n": int(len(g)), "positifs": int(g["pos"].sum())} for k, g in par_enr.groupby("niveau")},
     "par_site": {k: {"n": int(len(g)), "positifs": int(g["pos"].sum())} for k, g in par_enr.groupby("site")},
 }
+# Extraits écoutés et positifs par site et tranche horaire (lots et test réunis) : la tranche est le
+# dernier élément de la strate du tirage.
+ecoutes = pd.concat([lots, test])
+ecoutes = ecoutes[ecoutes["ecoute"]].assign(tranche=lambda d: d["strate"].str.split("/").str[-1])
+out["site_tranche"] = [{"site": s, "tranche": t, "ecoutes": int(len(g)), "positifs": int(g["pos"].sum())}
+                       for (s, t), g in ecoutes.groupby(["site", "tranche"])]
 prev = weighted_prevalence(test[["recording_id", "pos", "prob_tirage", "niveau"]], by="niveau")
 out["prevalence"] = {r.niveau: {"n": int(r.n), "pos": int(r.pos), "brute": round(float(r.brute), 4),
                                 "ponderee": round(float(r.ponderee), 4), "bas": round(float(r.bas), 4),

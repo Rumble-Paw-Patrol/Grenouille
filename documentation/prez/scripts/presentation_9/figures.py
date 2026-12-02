@@ -6,7 +6,7 @@
 
 Sortie : `documentation/prez/figures/presentation_9/*.png`, à la taille où `deck.py` les pose
 (police de 15 à 18 pt une fois sur la diapo). Couleurs de la charte : vert, bleu, orange pour les
-niveaux 1, 2, 3 ; teal et or pour les deux jeux de données, comme la prez 4."""
+niveaux 1, 2, 3 ; carte site × tranche en un seul vert, du clair (0 %) au foncé (35 % et plus)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import Patch  # noqa: E402
 
 DEPOT = Path(__file__).resolve().parents[4]
 K = json.loads((DEPOT / "rapports" / "presentation_9" / "chiffres.json").read_text(encoding="utf-8"))
@@ -46,23 +45,38 @@ def wilson(k, n, z=1.96):
     return max(0.0, c - h), min(1.0, c + h)
 
 
-# ---------------------------------------------------------------- heures par site
-sites = sorted(K["par_site"], key=lambda r: r["hours"])
-hors_plan = set(K["hors_plan"])
-fig, ax = plt.subplots(figsize=(7.4, 4.9))
-for i, r in enumerate(sites):
-    c = TEAL if r["dataset"] == "2023" else GOLD
-    ax.barh(i, r["hours"], color=c, height=0.72, edgecolor="white", linewidth=2)
-    note = f"{fr(r['hours'])} h · {r['recorders']} micros" + ("  (hors plan)" if r["site"] in hors_plan else "")
-    ax.text(r["hours"] + 12, i, note, va="center", fontsize=14.5, color=MUTED if r["site"] in hors_plan else INK)
-ax.set_yticks(range(len(sites)), [NOM.get(r["site"], r["site"]) for r in sites])
-ax.set_xlim(0, 1180)
-ax.set_xticks([])
-ax.spines["bottom"].set_visible(False)
-ax.tick_params(axis="y", length=0)
-ax.legend(handles=[Patch(color=TEAL, label="2023 · 3 stations suivies un an"),
-                   Patch(color=GOLD, label="2026 · relevés d'une semaine")], loc="lower right", frameon=False, fontsize=15)
-fig.savefig(OUT / "sites.png")
+# ---------------------------------------------------------------- positifs par site et tranche horaire
+TR = [("aube", "aube\n5–7 h"), ("pic_matin", "pic matin\n7–9 h"), ("journee", "journée\n9–15 h"),
+      ("pic_soir", "pic soir\n15–17 h"), ("soir", "soir\n17–20 h")]
+ST = {(r["site"], r["tranche"]): r for r in K["site_tranche"]}
+sites_23 = ["Molokoi", "Tresor", "Kaw"]
+autres = sorted({r["site"] for r in K["site_tranche"]} - set(sites_23),
+                key=lambda s: -sum(ST[(s, t)]["positifs"] for t, _ in TR if (s, t) in ST))
+rangs = sites_23 + autres
+vmax = 0.35
+fig, ax = plt.subplots(figsize=(7.6, 5.0))
+for i, site in enumerate(rangs):
+    y = i + (0.55 if i >= len(sites_23) else 0)
+    tot_k = tot_n = 0
+    for j, (t, _) in enumerate(TR):
+        r = ST.get((site, t), {"ecoutes": 0, "positifs": 0})
+        k, n = r["positifs"], r["ecoutes"]
+        tot_k, tot_n = tot_k + k, tot_n + n
+        p = k / n if n else 0
+        ax.add_patch(plt.Rectangle((j + 0.03, y + 0.04), 0.94, 0.92, color=VERT, alpha=0.06 + 0.9 * min(p, vmax) / vmax, lw=0))
+        ax.text(j + 0.5, y + 0.5, f"{k} / {n}", ha="center", va="center", fontsize=15,
+                color="white" if p > 0.2 else INK)
+    ax.text(5.25, y + 0.5, f"{tot_k} / {tot_n}", ha="left", va="center", fontsize=15, fontweight="bold", color=INK)
+    ax.text(-0.12, y + 0.5, NOM.get(site, site), ha="right", va="center", fontsize=16, color=INK)
+ax.text(-0.12, -0.35, "2023", ha="right", fontsize=14, color=TEAL, fontweight="bold")
+ax.text(-0.12, len(sites_23) + 0.42, "2026", va="center", ha="right", fontsize=14, color=GOLD, fontweight="bold")
+for j, (_, lab) in enumerate(TR):
+    ax.text(j + 0.5, len(rangs) + 0.75, lab, ha="center", va="top", fontsize=14, color=MUTED)
+ax.text(5.25, len(rangs) + 0.75, "total", ha="left", va="top", fontsize=14, color=MUTED, fontweight="bold")
+ax.set_xlim(-0.1, 6.0)
+ax.set_ylim(len(rangs) + 1.65, -0.5)
+ax.axis("off")
+fig.savefig(OUT / "site_tranche.png")
 plt.close(fig)
 
 # ---------------------------------------------------------------- positifs du test par niveau
@@ -100,21 +114,6 @@ ax.set_ylabel("rappel mesuré et son IC à 95 %")
 ax.yaxis.grid(True, color=PALE)
 ax.set_axisbelow(True)
 fig.savefig(OUT / "ic_rappel.png")
-plt.close(fig)
-
-# ---------------------------------------------------------------- positifs des lots par site
-L = sorted(K["lots"]["par_site"].items(), key=lambda kv: kv[1]["positifs"] / kv[1]["ecoutes"])
-fig, ax = plt.subplots(figsize=(6.4, 4.6))
-for i, (_site, v) in enumerate(L):
-    p = v["positifs"] / v["ecoutes"]
-    ax.barh(i, max(p, 0.004), color=VERT, height=0.66)
-    ax.text(p + 0.01, i, f"{fr(100 * p)} %  ({v['positifs']} / {v['ecoutes']})", va="center", fontsize=15, color=INK)
-ax.set_yticks(range(len(L)), [NOM.get(s, s) for s, _ in L])
-ax.tick_params(axis="y", length=0)
-ax.set_xticks([])
-ax.spines["bottom"].set_visible(False)
-ax.set_xlim(0, 0.62)
-fig.savefig(OUT / "lots_sites.png")
 plt.close(fig)
 
 print("figures écrites dans", OUT)
