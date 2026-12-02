@@ -9,7 +9,8 @@ Les modèles disponibles dans bacpipe 1.3.5, plus deux encodeurs hors bacpipe. P
 | perch_v2 | ONNX | 32 kHz | 5 s | 1 536 | Perch 2.0, EfficientNet-B3, 14 795 classes, oiseaux et autres taxons ; rend aussi des jetons spatiaux (16 × 4) |
 | perch_bird | TensorFlow | 32 kHz | 5 s | 1 280 | Perch v1, oiseaux |
 | birdnet | TensorFlow | 48 kHz | 3 s | 1 024 | BirdNET v2.4, oiseaux ; licence non commerciale |
-| birdnet_v3 | ONNX | 32 kHz | 3 s | — | BirdNET+ V3.0 (préversion), 11 560 classes dont 647 amphibiens ; CC BY-SA 4.0 |
+| birdnet_v3 | ONNX | 32 kHz | 3 s | — | BirdNET+ V3.0 (préversion 3.1, celle de bacpipe 1.3.5), 11 560 classes dont 647 amphibiens ; CC BY-SA 4.0 |
+| birdnet_v3_0 | ONNX (hors bacpipe) | 32 kHz | 3 s | 1 280 | BirdNET+ V3.0.1, version finale (19/11/2026), 11 725 classes dont 649 amphibiens, `Gun` et `Ateles paniscus`, aucune classe de pluie ; Apache-2.0 |
 | birdmae_base, birdmae_large, birdmae_huge | PyTorch | 32 kHz | 5 s | 768 (Base), 1 280 (Huge) | Bird-MAE, ViT auto-supervisé (MAE) appris sur BirdSet ; demande une tête sur les jetons (grille 32 × 8) ; pas de licence déclarée |
 | convnext_birdset | PyTorch | 32 kHz | 5 s | 1 024 | ConvNeXt supervisé sur BirdSet |
 | audioprotopnet | PyTorch | 32 kHz | 5 s | — | ConvNeXt à prototypes (ProtoPNet) sur BirdSet ; CC BY-NC |
