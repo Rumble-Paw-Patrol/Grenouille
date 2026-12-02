@@ -19,7 +19,9 @@ import numpy as np
 class OpenVinoSession:
     """`run(None, {entrée: lot})` comme `onnxruntime.InferenceSession`, sorties dans l'ordre
     du modèle. Le graphe est compilé pour un lot de taille fixe (plus rapide sur le processeur
-    graphique) : un lot plus court est complété par des zéros, un plus long découpé."""
+    graphique) : un lot plus court est complété par des zéros, un plus long découpé. Avec
+    `requests` > 1, autant de paquets sont calculés à la fois (consigne `THROUGHPUT`) : le
+    processeur graphique n'attend pas le paquet suivant."""
 
     def __init__(
         self,
@@ -29,6 +31,7 @@ class OpenVinoSession:
         precision: str = "f32",
         cache_dir: Path | None = None,
         samples: int | None = None,
+        requests: int = 1,
     ):
         import openvino as ov
 
@@ -41,30 +44,47 @@ class OpenVinoSession:
         self._samples = samples or model.inputs[0].get_partial_shape()[1].get_length()
         model.reshape({model.inputs[0].get_any_name(): [self.batch, self._samples]})
         properties: dict[str, Any] = {
-            "PERFORMANCE_HINT": "LATENCY",
+            "PERFORMANCE_HINT": "THROUGHPUT" if requests > 1 else "LATENCY",
             "INFERENCE_PRECISION_HINT": precision,
         }
         if cache_dir is not None:  # graphe compilé gardé : 23 s au premier lancement seulement
             Path(cache_dir).mkdir(parents=True, exist_ok=True)
             properties["CACHE_DIR"] = str(cache_dir)
         self._compiled = core.compile_model(model, device, properties)
-        self._request = self._compiled.create_infer_request()
+        self.requests = max(int(requests), 1)
+        self._requests = [self._compiled.create_infer_request() for _ in range(self.requests)]
         self.output_names = [out.get_any_name() for out in self._compiled.outputs]
         self.device = core.get_property(device, "FULL_DEVICE_NAME")
 
     def get_providers(self) -> list[str]:
         return [f"OpenVINO ({self.device})"]
 
-    def _infer(self, x: np.ndarray) -> list[np.ndarray]:
-        n = len(x)
-        if n < self.batch:
-            x = np.concatenate([x, np.zeros((self.batch - n, x.shape[1]), dtype=x.dtype)])
-        result = self._request.infer({0: np.ascontiguousarray(x, dtype=np.float32)})
-        return [np.array(result[out][:n]) for out in self._compiled.outputs]
+    def _padded(self, x: np.ndarray) -> np.ndarray:
+        if len(x) < self.batch:
+            x = np.concatenate([x, np.zeros((self.batch - len(x), x.shape[1]), dtype=x.dtype)])
+        return np.ascontiguousarray(x, dtype=np.float32)
 
     def run(self, output_names: Any, feeds: dict[str, np.ndarray]) -> list[np.ndarray]:
         (x,) = feeds.values()
-        parts = [self._infer(x[i : i + self.batch]) for i in range(0, len(x), self.batch)]
+        chunks = [x[i : i + self.batch] for i in range(0, len(x), self.batch)]
+        parts: list[list[np.ndarray]] = [[] for _ in chunks]
+        running: list[tuple[int, Any]] = []  # (paquet, requête), dans l'ordre de lancement
+
+        def collect() -> None:
+            k, request = running.pop(0)
+            request.wait()
+            outputs = range(len(self._compiled.outputs))
+            n = len(chunks[k])
+            parts[k] = [np.array(request.get_output_tensor(j).data[:n]) for j in outputs]
+
+        for k, chunk in enumerate(chunks):
+            if len(running) == self.requests:
+                collect()
+            request = self._requests[k % self.requests]
+            request.start_async({0: self._padded(chunk)})
+            running.append((k, request))
+        while running:
+            collect()
         return [np.concatenate(column) for column in zip(*parts, strict=True)]
 
 
@@ -184,8 +204,8 @@ def openvino_session(
     cache_dir: Path | None = None,
     samples: int | None = None,
 ) -> OpenVinoSession | None:
-    """Session OpenVINO selon `settings` (device, batch_size, precision), ou None si OpenVINO
-    ou le périphérique manque : l'appelant garde alors ONNX Runtime."""
+    """Session OpenVINO selon `settings` (device, batch_size, precision, requests), ou None si
+    OpenVINO ou le périphérique manque : l'appelant garde alors ONNX Runtime."""
     try:
         return OpenVinoSession(
             model_path,
@@ -194,6 +214,7 @@ def openvino_session(
             precision=settings.get("precision", "f32"),
             cache_dir=cache_dir,
             samples=samples,
+            requests=settings.get("requests", 1),
         )
     except (ImportError, RuntimeError) as exc:
         print(f"OpenVINO non utilisé ({exc}) : ONNX Runtime sur le CPU", flush=True)

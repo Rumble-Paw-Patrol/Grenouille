@@ -118,7 +118,7 @@ Ajouté le 02/12/2026. La version finale 3.0.1, distincte de la préversion 3.1 
 
 - Reçoit : l'entrée de configuration (`version`, `file`, `url`, `md5`, `window_s`). Le graphe prend le son brut à 32 kHz, `(lot, échantillons)`.
 - Fait : coupe le graphe à la seule sortie `embeddings` (1 280 dimensions, `pruned_model`) : le classifieur n'est jamais calculé, aucune probabilité n'est rangée. Avec `openvino`, le calcul passe par `openvino_session` (longueur d'entrée donnée par `samples`) ; sans le périphérique, ONNX Runtime, et la précision rangée avec le stock est `f32`.
-- Mesure (96 fenêtres réelles, i5-1145G7, 02/12/2026) : ONNX Runtime 11 fenêtres/s ; Iris Xe `f32` lot de 4 35,7 fenêtres/s, cosinus 1,000000 avec ONNX Runtime sur 32 fenêtres (écart max 3e-5). Iris Xe `f16` : cosinus minimal 0,79, à ne pas utiliser.
+- Mesure (96 fenêtres réelles, i5-1145G7, 02/12/2026) : ONNX Runtime 11 fenêtres/s ; Iris Xe `f32` lot de 4 35,7 fenêtres/s, cosinus 1,000000 avec ONNX Runtime sur 32 fenêtres (écart max 3e-5). Iris Xe `f16` : cosinus minimal 0,79, à ne pas utiliser. Finalistes en trois tours alternés, processeur chargé par d'autres programmes (médianes) : lot 4 une requête 29,5 ; lot 8 30,5 ; lot 4 deux requêtes 34,6 (retenu) ; `MULTI:GPU,CPU` en `f32` 26 à 30. ONNX Runtime ou OpenVINO CPU en plus du GPU ralentit le total ; un lot de 16 ou 32 n'apporte rien ; couper le graphe pour calculer le réseau en `f16` après un frontal `f32` monte à 39 fenêtres/s mais le cosinus minimal tombe à 0,9965.
 
 ## `avex_encoder.py` : les encodeurs esp-aves2
 
@@ -196,7 +196,9 @@ Lit un fichier ONNX ; écrit sa version réduite dans un dossier de cache. Utili
 
 Fait calculer un modèle par OpenVINO sur le processeur graphique intégré d'Intel (Iris Xe). Lit : un fichier ONNX ou un réseau torch. Écrit : un cache (graphe compilé, graphe converti `torch_<empreinte>.xml`) dans le dossier donné. OpenVINO n'est pas une dépendance obligatoire : absent, ou sans le périphérique, l'appelant garde ONNX Runtime ou torch. Tests : [`tests/embedding/test_openvino_session.py`](../../../tests/embedding/test_openvino_session.py).
 
-#### `openvino_session(model_path, settings, cache_dir=None, samples=None)` — [openvino_session.py:179](openvino_session.py#L179)
+#### `openvino_session(model_path, settings, cache_dir=None, samples=None)`
+
+- Réglage `requests` (1 par défaut) : paquets calculés à la fois, consigne `THROUGHPUT` au-delà de 1. — [openvino_session.py:179](openvino_session.py#L179)
 
 - Quand : dans `BacpipeEncoder._light_session` et `BirdNet3Encoder`, pour un modèle ONNX avec le réglage `openvino`. `samples` : longueur d'entrée à figer quand le graphe l'accepte quelconque.
 - Reçoit : le fichier ONNX et le réglage (`device`, `batch_size`, `precision` ; par défaut `GPU`, 4, `f32`). Renvoie : une `OpenVinoSession`, ou `None` (avec un message) si OpenVINO n'est pas installé ou si le périphérique manque.

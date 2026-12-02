@@ -1,7 +1,7 @@
 BirdNET+ V3.0.1 final (birdnet_v3_0), préparé le 02/12/2026
 -----------------------------------------------------------
 
-Il remplace la préversion birdnet_v3 : son stock (birdnet_v3-bacpipe1.3.5) reste, mais n'est plus complété. Stock neuf birdnet_v3_0-3.0.1, embeddings seulement, Iris Xe en float32 (le float16 déforme les embeddings : ne pas l'activer). Il tourne sur une copie figée du code, C:\Users\ll34272\encodage_birdnet30. Les deux disques branchés.
+Il remplace la préversion birdnet_v3 : son stock (birdnet_v3-bacpipe1.3.5) reste, mais n'est plus complété. Stock neuf birdnet_v3_0-3.0.1, embeddings seulement, Iris Xe en float32, lot de 4, deux requêtes à la fois (openvino de config/local.yaml ; le float16 déforme les embeddings : ne pas l'activer). Il tourne sur une copie figée du code, C:\Users\ll34272\encodage_birdnet30. Les deux disques branchés.
 
 lancer ou reprendre (ce qui est fait est sauté) :
 

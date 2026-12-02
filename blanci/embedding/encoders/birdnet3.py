@@ -7,7 +7,8 @@ file, url, md5, window_s}`.
 Entrée du graphe : (lot, échantillons) float32 dans [-1, 1] à 32 kHz, le spectrogramme est dans
 le graphe. Deux sorties, `predictions` (11 725 classes) et `embeddings` (1 280) : le graphe est
 coupé à la seconde (`pruned_model`), le classifieur n'est jamais calculé. Option `openvino`
-(`{device, batch_size, precision}`) comme pour perch_v2.
+(`{device, batch_size, precision, requests}`) comme pour perch_v2 ; `requests: 2` calcule deux
+paquets à la fois.
 
 Poids téléchargés une fois dans `<dossier>/<nom>/<file>`, vérifiés par leur md5. Licence
 Apache-2.0 avec une politique d'usage acceptable (ACCEPTABLE_USE.txt du même dépôt Zenodo).
@@ -91,7 +92,8 @@ class BirdNet3Encoder(BaseEncoder):
         if openvino:
             self.openvino = openvino if session is not None else {**openvino, "precision": "f32"}
         if session is not None:
-            self.batch_size = session.batch
+            # Avec plusieurs requêtes, un appel porte assez de paquets pour les occuper toutes.
+            self.batch_size = session.batch if session.requests == 1 else 64 * session.batch
         else:
             options = ort.SessionOptions()
             options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
