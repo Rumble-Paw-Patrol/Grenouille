@@ -288,6 +288,10 @@ def main() -> None:
         "test": "test_v1",
     }
     head.save(out / "tete")
+    # Scores sur les fenêtres natives de l'encodeur (sa propre grille), étiquetées par la même
+    # règle des intervalles : la comparaison sans conversion de fenêtres.
+    te[["window_id", "recording_id", "offset_s", "label", "y", "span_id", "niveau", "point",
+        "site", "modele"]].to_parquet(out / "test_natif.parquet")  # fmt: skip
     tr.assign(oof=oof.values).drop(columns=["gated"]).to_parquet(out / "oof_lot1.parquet")
 
     # Comparaison sur la grille de BlanciNet (débuts multiples de 3 s).

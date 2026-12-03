@@ -4,6 +4,8 @@ Fichier généré par `uv run python scripts/modeles/registre.py` depuis [regist
 
 ## Comparaison sur le jeu de test
 
+Comparaison détaillée (fenêtres de 3 s, extraits de 30 s, enregistrements de 2 min, fenêtres natives, fausses alarmes à RNRT à rappel égal) : [comparaison.md](comparaison.md), générée par `uv run python scripts/modeles/comparer.py`. Résumé ci-dessous.
+
 Évaluations valides seulement. test_v1 : tiré au hasard sur des points jamais vus (niveau 1 : nouveaux points de sites connus ; niveau 2 : RNRT, sans A. blanci, d'où les alarmes ; niveau 3 : stations 2023-2024). Périmètre BlanciNet : niveaux 1 et 2 dans les relevés qu'il a traités, 87 fenêtres chantées sur 2 micros seulement. AP par fenêtre de 3 s.
 
 | Modèle | Statut | Entraînement | AP test_v1 | AP niveau 1 | AP niveau 3 | Alarmes RNRT au seuil | AP périmètre BlanciNet | AP BlanciNet, mêmes fenêtres |
