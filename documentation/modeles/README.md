@@ -11,6 +11,7 @@ Fichier généré par `uv run python scripts/modeles/registre.py` depuis [regist
 | Blancibird V0 | prototype, remplacé | annotations_toutes, 40 300 fenêtres, 5 253 chants | — | — | — | — | — | — |
 | Blancibird V0.1 | prototype, référence actuelle | lot1, 7 406 fenêtres, 888 chants | 0,66 | 0,72 | 0,75 | 109 | 0,71 | 0,75 |
 | Blancibird V0.2 | prototype, essai non retenu | lot1 + vérifications de BV, 7 802 fenêtres, 1 199 chants | 0,65 | 0,70 | 0,77 | 217 | 0,69 | 0,75 |
+| Blanciperch V0 | prototype, meilleur à ce jour | lot1, 4 081 fenêtres, 545 chants | 0,78 | 0,86 | 0,80 | 210 | 0,86 | 0,75 |
 
 ## Jeux d'évaluation
 
@@ -329,6 +330,121 @@ V0.1 plus les vérifications de BV des Excel BlanciNet prises hors des points de
     - **ecart_ap** : −0,057
     - **ecart_ic95** : [−0,123 ; 0,048]
     - **p** : 0,910
+
+## Blanciperch V0 (`blanciperch-v0`)
+
+**prototype, meilleur à ce jour** — 2026-12-03 — parent : blancibird-v0.1
+
+Protocole de V0.1 (lot 1 seul, sans négatifs présumés, jugé sur test_v1) avec l'encodeur Perch v2 à la place de BirdNET 2.4. Seul l'encodeur change.
+
+### Encodeur
+
+- **id** : perch_v2-bacpipe1.3.5
+- **modele** : Perch v2 (Google), embeddings via bacpipe 1.3.5
+- **dimension** : 1 536
+- **echantillonnage_hz** : 32 000
+- **fenetre_s** : 5,000
+- **pas_s** : 2,500
+- **canal** : 0 par défaut ; règles de canal de l'encodeur en base
+- **portes_amont** : aucune
+- **stock** : F:/data/embeddings/perch_v2-bacpipe1.3.5 (ancien dossier de stock, pas paths.embeddings du PC) ; couvre 99 % du lot 1 et de test_v1
+
+### Tête
+
+- **type** : régression logistique (sonde linéaire)
+- **pretraitement** : standardisation (moyenne 0, écart type 1, apprise sur l'entraînement)
+- **regularisation** : L2
+- **classes** : équilibrées (class_weight balanced)
+- **choix_C** : validation croisée interne groupée par point d'écoute, règle one_se, grille [0.001, 0.01, 0.1, 1, 10]
+- **C_retenu** : 0,001
+- **graine** : 0
+- **code** : blanci/heads/head.py (train_head, fit_logistic)
+
+### Entraînement
+
+- **jeu** : lot1
+- **extraits** : 433
+- **fenetres** : 4 081
+- **positives** : 545
+- **negatifs_annotes** : 3 536
+- **negatifs_presumes** : 0
+- **points** : 95
+- **annotateurs** :
+  - Léonard
+- **empreinte** : 5bb5237080b201d8
+- **details** :
+  - fenêtres de 5 s du stock entièrement contenues dans un extrait du lot 1, étiquetées par la règle des intervalles
+  - moins de fenêtres que V0.1 (fenêtres plus longues), mêmes extraits
+- **commande** : uv run python scripts/comparaison_biophonia/blancibird_v0_1.py --encodeur perch_v2-bacpipe1.3.5 --racine F:/data/embeddings --nom "Blanciperch V0"
+- **commit** : à compléter au commit du script
+
+### Seuil
+
+- **methode** : précision 0,5 visée sur les scores hors-fold du lot 1, fenêtres de 5 s
+- **logit** : −1,255
+- **probabilite** : 0,222
+- **rappel_hors_fold** : 0,881
+
+### Artefacts
+
+- **tete** : C:/Users/ll34272/models_pc/head/blanciperch-v0
+- **sha256** : 4714fcc5a43de02b
+- **sorties** : data/reports/comparaison_biophonia/blanciperch_v0
+
+### Particularités
+
+- C retenu au bord inférieur de la grille (0,001), comme les versions BirdNET ; AP de validation interne 0,83 à C = 0,001
+- jugée sur les fenêtres de 3 s de V0.1 : score d'une fenêtre de 3 s = maximum des fenêtres Perch de 5 s qui la recouvrent d'au moins 1,5 s (contexte plus large que BirdNET et BlanciNet) ; 80 fenêtres de 3 s sans fenêtre Perch écartées
+- rappel de 100 % dans le périmètre de BlanciNet pour 141 faux positifs sur 5 970 fenêtres (V0.1 : 1 511)
+- trop d'alarmes à son seuil sur un site sans A. blanci (RNRT : 210 sur 3 262), comme les autres versions
+
+### Évaluations
+
+- **lot1** — validation croisée 5 plis groupés par point, fenêtres de 5 s — valide — 2026-12-03
+  - **metriques** :
+    - **ap** : 0,833
+- **test_v1** — tête finale, fenêtres de 3 s de V0.1 (maximum des fenêtres Perch qui les recouvrent), tous niveaux — valide — 2026-12-03
+  - **metriques** :
+    - **fenetres** : 9 646
+    - **positives** : 484
+    - **points** : 60
+    - **ap** : 0,779
+    - **auc** : 0,969
+    - **faux_positifs_a_rappel_1.0** : 5 988
+  - **par_niveau** :
+    - **niveau1** :
+      - **fenetres** : 3 275
+      - **positives** : 87
+      - **ap** : 0,860
+      - **auc** : 0,995
+    - **niveau2** :
+      - **fenetres** : 3 262
+      - **positives** : 0
+      - **fausses_alarmes_au_seuil** : 210
+    - **niveau3** :
+      - **fenetres** : 3 109
+      - **positives** : 397
+      - **ap** : 0,803
+      - **auc** : 0,947
+- **test_v1_perimetre_blancinet** — tête finale, mêmes fenêtres de 3 s que BlanciNet — valide — 2026-12-03
+  - **metriques** :
+    - **fenetres** : 6 057
+    - **positives** : 87
+    - **ap** : 0,863
+    - **auc** : 0,998
+    - **ap_extraits** : 0,933
+    - **faux_positifs_au_seuil** : 614
+    - **positives_sous_seuil** : 0
+    - **faux_positifs_a_rappel_0.80** : 9
+    - **faux_positifs_a_rappel_0.95** : 108
+    - **faux_positifs_a_rappel_1.0** : 141
+  - **comparaison_blancinet** :
+    - **ap** : 0,748
+    - **auc** : 0,896
+    - **ecart_ap** : 0,115
+    - **ecart_ic95** : [0,014 ; 0,470]
+    - **p** : 0,002
+    - **note** : 87 chants sur 2 micros : intervalle bootstrap par point peu fiable
 
 ## Références externes
 

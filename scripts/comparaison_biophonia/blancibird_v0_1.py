@@ -27,6 +27,11 @@ lot 1 l'emporte sur une fenêtre commune. Seuil choisi sur les scores hors-fold 
 d'entraînement, vérifications comprises. Écrit alors `blancibird_v0_2/`. Le score de la tête
 entraînée est la colonne `modele`.
 
+Autre encodeur (`--encodeur`, `--racine` du stock, `--nom`) : même protocole ; si ses fenêtres ne
+font pas 3 s, il est jugé sur les fenêtres de 3 s de V0.1 (`blancibird_v0_1/test.parquet`), score
+= maximum de ses fenêtres qui en recouvrent au moins 1,5 s. Blanciperch V0 :
+`--encodeur perch_v2-bacpipe1.3.5 --racine F:/data/embeddings --nom "Blanciperch V0"`.
+
     uv run python scripts/comparaison_biophonia/blancibird_v0_1.py [--bv]
 """
 
@@ -34,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -42,7 +48,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from blanci.core.config import config_path, default_user_config, load_config
 from blanci.core.db import connect
-from blanci.embedding.store import gated_mask
+from blanci.embedding.store import EmbeddingStore, gated_mask
 from blanci.evaluation.evaluate import recall_at_precision
 from blanci.heads.head import oof_scores, train_head
 from blanci.heads.signal_processing import apply_gate
@@ -137,6 +143,32 @@ def verifications_bv(con, store, exclus: set[str]):
     return hits[cols].reset_index(drop=True), store.load_rows(paths, rows)
 
 
+def sur_grille_3s(con, store, plan, head, grille: pd.DataFrame, window_s: float) -> np.ndarray:
+    """Score de chaque fenêtre de 3 s de `grille` : maximum de la tête sur les fenêtres du stock
+    (durée `window_s`) du même enregistrement qui la recouvrent d'au moins 1,5 s ; NaN sinon."""
+    rec = recordings_table(con).drop_duplicates("recording_id").set_index("recording_id")
+    wanted = rec.loc[rec.index.intersection(plan["recording_id"].unique())]
+    paths, meta = store.load_meta(
+        {
+            "dataset": sorted(wanted["dataset"].astype(str).unique()),
+            "site": sorted(wanted["site"].dropna().unique()),
+        }
+    )
+    meta = meta.reset_index(drop=True)
+    meta = meta.assign(row=np.arange(len(meta)))
+    m = meta[meta["recording_id"].isin(set(grille["recording_id"]))]
+    rows = m["row"].to_numpy()
+    s = apply_gate(head.decision(store.load_rows(paths, rows)), ~gated_mask(m))
+    sc = m[["recording_id", "offset_s"]].assign(s=expit(s)).rename(columns={"offset_s": "o"})
+    j = grille[["recording_id", "offset_s"]].reset_index().merge(sc, on="recording_id")
+    recouvre = np.minimum(j["offset_s"] + 3.0, j["o"] + window_s) - np.maximum(
+        j["offset_s"], j["o"]
+    )
+    j = j[recouvre >= 1.5 - 1e-6]
+    best = j.groupby("index")["s"].max()
+    return best.reindex(range(len(grille))).to_numpy()
+
+
 def boot_ap(y, a, b, groups, seed=GRAINE) -> dict:
     """Écart d'AP a − b, bootstrap apparié par point d'écoute (B = 1 000)."""
     rng = np.random.default_rng(seed)
@@ -176,14 +208,22 @@ def mesures(df: pd.DataFrame, cols: list[str]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split(chr(10) * 2)[0])
     ap.add_argument("--bv", action="store_true", help="V0.2 : ajoute les vérifications de BV")
+    ap.add_argument("--encodeur", default=ENCODEUR)
+    ap.add_argument("--racine", help="dossier du stock d'embeddings (défaut : paths.embeddings)")
+    ap.add_argument("--nom", help="nom public (défaut : Blancibird V0.1 ou V0.2)")
     args = ap.parse_args()
     version = "0_2" if args.bv else "0_1"
-    nom, dossier = f"Blancibird V{version.replace('_', '.')}", f"blancibird_v{version}"
+    nom = args.nom or f"Blancibird V{version.replace('_', '.')}"
+    dossier = nom.lower().replace(" ", "_").replace(".", "_")
     cfg = load_config(default_user_config())
     con = connect(config_path(cfg, "db"))
     head_cfg = cfg["head"]
-    window_s = encoder_params(con, ENCODEUR)["window_s"]
-    store = store_for(cfg, ENCODEUR)
+    window_s = encoder_params(con, args.encodeur)["window_s"]
+    store = (
+        EmbeddingStore(Path(args.racine), args.encodeur)
+        if args.racine
+        else store_for(cfg, args.encodeur)
+    )
     spans, intervals = load_spans(con)
     raw = pd.read_sql_query("SELECT span_id, conditions, annotator AS auteur FROM spans", con)
     spans = spans.merge(raw, on="span_id", how="left")
@@ -239,7 +279,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     head.meta |= {
         "nom": nom,
-        "encoder_id": ENCODEUR,
+        "encoder_id": args.encodeur,
         "threshold": float(seuil),
         "min_precision": PRECISION,
         "recall_at_threshold": float(recall),
@@ -262,12 +302,23 @@ def main() -> None:
         / "enregistrements.parquet",
         columns=["recording_id", "statut_bn"],
     )
-    grille = te[(te["offset_s"] / 3.0).round(6) % 1 == 0].copy()
-    grille = grille.merge(an, on="window_id", how="left").merge(st, on="recording_id", how="left")
-    grille["statut_bn"] = grille["statut_bn"].fillna("hors_perimetre")
-    grille["blancinet"] = grille["bn"].fillna(0.0)
-    for c in ("v0_final", "v0_hors_point"):
-        grille[c] = expit(grille[c])
+    if abs(window_s - 3.0) < 1e-9:
+        grille = te[(te["offset_s"] / 3.0).round(6) % 1 == 0].copy()
+        grille = grille.merge(an, on="window_id", how="left")
+        grille = grille.merge(st, on="recording_id", how="left")
+        grille["statut_bn"] = grille["statut_bn"].fillna("hors_perimetre")
+        grille["blancinet"] = grille["bn"].fillna(0.0)
+        for c in ("v0_final", "v0_hors_point"):
+            grille[c] = expit(grille[c])
+    else:
+        # Fenêtres plus longues que 3 s : mêmes fenêtres de 3 s que V0.1 (vérité, BlanciNet),
+        # score = maximum des fenêtres de l'encodeur qui en couvrent au moins la moitié.
+        ref = config_path(cfg, "reports") / "comparaison_biophonia" / "blancibird_v0_1"
+        grille = pd.read_parquet(ref / "test.parquet").drop(columns="modele")
+        grille["modele"] = sur_grille_3s(con, store, test, head, grille, window_s)
+        manque = int(grille["modele"].isna().sum())
+        print(f"fenêtres de 3 s sans fenêtre de l'encodeur : {manque}")
+        grille = grille[grille["modele"].notna()].assign(gated=False)
     grille.drop(columns=["gated"]).to_parquet(out / "test.parquet")
 
     resume = {
