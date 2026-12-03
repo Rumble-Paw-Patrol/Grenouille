@@ -1,0 +1,486 @@
+"""Logits de Perch 2.0 pour les cibles tirs, pluie et kwata, sur tout le corpus encodé par Perch.
+
+Pourquoi refaire passer l'audio : la tête de classes de Perch 2.0 (sortie `label`, 14 795
+classes) est une tête à prototypes. Pour chaque classe, 4 prototypes sont comparés (produit
+scalaire après normalisation L2) aux 64 jetons spatiaux (grille 16 × 4) ; on garde le maximum
+sur les jetons, puis une combinaison linéaire des 4 maxima plus un biais. Le stock
+perch_v2-bacpipe1.3.5 ne garde que l'embedding moyen des jetons : les logits ne s'en déduisent
+pas. On coupe le graphe ONNX à `spatial_embedding` et on refait la tête pour les seules classes
+retenues : la tête complète coûte plus de calcul que le réseau lui-même.
+
+Ordre : les enregistrements sont traités dans une permutation aléatoire figée (`--graine`,
+écrite dans `ordre.csv` au premier passage). À tout instant, ce qui est fait est un échantillon
+aléatoire simple du corpus : chaque enregistrement y est avec la probabilité n/N, ce qui permet
+d'estimer prévalences et rappels avant la fin. Un fichier introuvable (disque débranché) arrête
+le calcul au lieu d'être sauté, pour ne pas trouer l'échantillon ; un fichier illisible est noté
+dans `echecs.csv` (non-réponse, comptée).
+
+Fenêtres : celles du stock Perch (5 s, pas de 2,5 s) dont le décalage est un multiple de `--pas`
+(5 s par défaut : pavage sans recouvrement), plus la dernière du stock si la fin n'est pas
+couverte. Même `window_id` que le stock, même piste (table `stock_channels`).
+
+La base n'est lue qu'une fois, en lecture seule (un encodage en cours y écrit). Les logits vont
+dans `<sortie>/lot_<rang>.parquet` (200 enregistrements par fichier) : recording_id, rang,
+window_id, offset_s, puis une colonne float32 par classe. Ce qui est fait est sauté à la reprise.
+
+    uv run python scripts/encodage/logits_perch_v2.py --config config/local.yaml --limite 3 \\
+        --verifier
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import math
+import os
+import sqlite3
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
+
+from blanci.core.audio import cut_windows, load_audio, resample  # noqa: E402
+from blanci.core.config import load_config  # noqa: E402
+from blanci.core.locate import mounted_disks, variants  # noqa: E402
+from blanci.embedding.grid import window_grid  # noqa: E402
+
+ENCODEUR = "perch_v2-bacpipe1.3.5"  # stock dont on reprend les enregistrements et les pistes
+SR = 32_000
+FENETRE_S = 5.0
+PAS_STOCK_S = 2.5
+N_JETONS, DIM = 64, 1536  # grille spatiale 16 × 4, dimension des jetons
+N_PROTOS = 4
+# Initialiseurs de la tête à prototypes dans perch_v2_no_dft.onnx (lus dans le graphe le
+# 03/12/2026) : prototypes (1536, 14 795 × 4), poids (1, 14 795, 4), biais (1, 14 795).
+INIT_PROTOS = (
+    "jit(infer_fn)/MultiHeadClassifier/MultiHeadClassifier._call_model/"
+    "heads_protopnet_logits/dot_general6_reshaped_0"
+)
+INIT_POIDS, INIT_BIAIS = "arith.constant62", "arith.constant61"
+
+# Classes retenues, par cible. Les classes non taxonomiques de Perch sont les 200 de FSD50K :
+# ni mitrailleuse, ni tronçonneuse, ni feuillage. Contexte : sons qui trompent un détecteur des
+# trois cibles (insectes, voix, moteurs) ou qui situent la scène.
+CLASSES: dict[str, list[str]] = {
+    "tirs": [
+        "Gunshot_and_gunfire",
+        "Explosion",
+        "Fireworks",
+        "Boom",
+        "Crack",
+        "Thump_and_thud",
+        "Knock",
+        "Slam",
+        "Hammer",
+        "Wood",
+        "Sawing",
+        "Power_tool",
+    ],
+    "pluie": [
+        "Rain",
+        "Raindrop",
+        "Thunder",
+        "Thunderstorm",
+        "Wind",
+        "Drip",
+        "Trickle_and_dribble",
+        "Water",
+        "Stream",
+        "Splash_and_splatter",
+        "Liquid",
+        "Pour",
+        "Hiss",
+        "Whoosh_and_swoosh_and_swish",
+    ],
+    "kwata": [
+        "Ateles paniscus",
+        "Ateles belzebuth",
+        "Ateles chamek",
+        "Ateles fusciceps",
+        "Ateles geoffroyi",
+        "Ateles marginatus",
+        "Alouatta macconnelli",
+        "Alouatta seniculus",
+        "Sapajus apella",
+        "Cebus olivaceus",
+        "Saimiri sciureus",
+        "Saguinus midas",
+        "Pithecia pithecia",
+        "Chiropotes satanas",
+    ],
+    "contexte": [
+        "Insect",
+        "Cricket",
+        "Frog",
+        "Animal",
+        "Wild_animals",
+        "Chirp_and_tweet",
+        "Bark",
+        "Growling",
+        "Screech",
+        "Human_voice",
+        "Speech",
+        "Shout",
+        "Yell",
+        "Dog",
+        "Engine",
+        "Motor_vehicle_(road)",
+        "Vehicle",
+        "Aircraft",
+        "Fixed-wing_aircraft_and_airplane",
+        "Boat_and_Water_vehicle",
+    ],
+}
+NOMS = [c for groupe in CLASSES.values() for c in groupe]
+
+log = logging.getLogger("logits_perch_v2")
+
+
+# --- Tête à prototypes -------------------------------------------------------------------------
+
+
+@dataclass
+class Tete:
+    """Tête à prototypes de Perch 2.0 réduite aux classes `noms`."""
+
+    noms: list[str]
+    protos: np.ndarray  # (1536, n_classes × 4), colonne c × 4 + k
+    poids: np.ndarray  # (n_classes, 4)
+    biais: np.ndarray  # (n_classes,)
+
+    def __call__(self, spatial: np.ndarray) -> np.ndarray:
+        """(n, 16, 4, 1536) -> logits (n, n_classes), comme la sortie `label` du graphe."""
+        x = spatial.reshape(len(spatial), N_JETONS, DIM).astype(np.float32)
+        x = x / (np.sqrt((x * x).sum(-1, keepdims=True)) + 1e-5)
+        s = (x @ self.protos).reshape(len(x), N_JETONS, len(self.noms), N_PROTOS).max(1)
+        return (s * self.poids).sum(-1) + self.biais
+
+
+def preparer_modele(onnx_path: Path, cache: Path, noms: list[str]) -> tuple[Path, Tete]:
+    """Graphe coupé à `spatial_embedding` et tête des classes `noms`, gardés dans `cache`."""
+    import onnx
+    from onnx import numpy_helper
+
+    cache.mkdir(parents=True, exist_ok=True)
+    coupe = cache / "perch_v2_spatial.onnx"
+    tete_npz = cache / "tete.npz"
+    labels = [x.strip() for x in open(onnx_path.with_name("labels.txt"), encoding="utf-8")]
+    absentes = [n for n in noms if n not in labels]
+    if absentes:
+        raise SystemExit(f"classes absentes de Perch : {absentes}")
+    if not coupe.exists():
+        log.info("coupe du graphe à spatial_embedding -> %s", coupe)
+        tmp = coupe.with_suffix(".tmp")
+        onnx.utils.extract_model(str(onnx_path), str(tmp), ["inputs"], ["spatial_embedding"])
+        tmp.replace(coupe)
+    if tete_npz.exists():
+        z = np.load(tete_npz)
+        if list(z["noms"]) == noms:
+            return coupe, Tete(noms, z["protos"], z["poids"], z["biais"])
+    log.info("lecture de la tête dans %s", onnx_path.name)
+    inits = {i.name: i for i in onnx.load(str(onnx_path)).graph.initializer}
+    protos = numpy_helper.to_array(inits[INIT_PROTOS])
+    poids = numpy_helper.to_array(inits[INIT_POIDS])[0]
+    biais = numpy_helper.to_array(inits[INIT_BIAIS])[0]
+    if protos.shape != (DIM, len(labels) * N_PROTOS) or poids.shape != (len(labels), N_PROTOS):
+        raise SystemExit(f"tête inattendue : {protos.shape}, {poids.shape}")
+    idx = [labels.index(n) for n in noms]
+    cols = [c * N_PROTOS + k for c in idx for k in range(N_PROTOS)]
+    tete = Tete(noms, np.ascontiguousarray(protos[:, cols]), poids[idx], biais[idx])
+    np.savez(tete_npz, noms=np.array(noms), protos=tete.protos, poids=tete.poids, biais=tete.biais)
+    return coupe, tete
+
+
+def session(coupe: Path, appareil: str, fils: int):
+    """Fonction lot (n, 160 000) -> jetons spatiaux (n, 16, 4, 1536)."""
+    if appareil == "ort-cpu":
+        import onnxruntime as ort
+
+        o = ort.SessionOptions()
+        o.intra_op_num_threads = fils
+        s = ort.InferenceSession(str(coupe), sess_options=o, providers=["CPUExecutionProvider"])
+        return lambda x: s.run(["spatial_embedding"], {"inputs": x})[0]
+    import openvino as ov
+
+    core = ov.Core()
+    dev = {"ov-cpu": "CPU", "ov-gpu": "GPU"}[appareil]
+    conf = {"PERFORMANCE_HINT": "LATENCY"}
+    if dev == "CPU":
+        conf["INFERENCE_NUM_THREADS"] = fils
+    else:
+        conf["INFERENCE_PRECISION_HINT"] = "f32"
+    comp = core.compile_model(core.read_model(str(coupe)), dev, conf)
+    req, out = comp.create_infer_request(), comp.output("spatial_embedding")
+    return lambda x: np.concatenate(
+        [req.infer({"inputs": x[i : i + 1]})[out] for i in range(len(x))]
+    )
+
+
+# --- Enregistrements, ordre, fenêtres ----------------------------------------------------------
+
+
+def lire_base(db: Path) -> pd.DataFrame:
+    """Enregistrements du stock Perch et leur piste, lus une fois en lecture seule."""
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    try:
+        return pd.read_sql_query(
+            "SELECT r.recording_id, r.path, r.dataset, r.site, r.duration_s, s.channel "
+            "FROM stock_channels s JOIN recordings r USING (recording_id) "
+            "WHERE s.encoder_id = ?",
+            con,
+            params=(ENCODEUR,),
+        )
+    finally:
+        con.close()
+
+
+def ordre_fige(sortie: Path, ids: pd.Series, graine: int) -> pd.DataFrame:
+    """Permutation aléatoire des enregistrements, écrite au premier passage puis relue."""
+    f = sortie / "ordre.csv"
+    if f.exists():
+        ordre = pd.read_csv(f, dtype={"recording_id": str})
+        nouveaux = set(ids) - set(ordre["recording_id"])
+        if nouveaux:
+            log.warning(
+                "%d enregistrements entrés au stock depuis l'ordre : ignorés", len(nouveaux)
+            )
+        return ordre
+    perm = np.random.default_rng(graine).permutation(np.sort(ids.to_numpy()))
+    ordre = pd.DataFrame({"rang": np.arange(len(perm)), "recording_id": perm})
+    ordre.to_csv(f, index=False)
+    return ordre
+
+
+def fenetres(duree_s: float, pas_s: float) -> list[tuple[float, float]]:
+    """Fenêtres du stock (5 s, pas de 2,5 s) gardées au pas `pas_s`, fin toujours couverte."""
+    grille = window_grid(duree_s, FENETRE_S, PAS_STOCK_S)
+    ratio = round(pas_s / PAS_STOCK_S)
+    gardees = [w for i, w in enumerate(grille) if i % ratio == 0]
+    if gardees[-1] != grille[-1] and gardees[-1][0] + FENETRE_S < duree_s - 0.05:
+        gardees.append(grille[-1])
+    return gardees
+
+
+def fait(sortie: Path) -> tuple[set[str], int]:
+    """Enregistrements déjà traités (lots écrits et échecs notés), et prochain numéro de lot."""
+    import pyarrow.parquet as pq
+
+    ids: set[str] = set()
+    lots = sorted(sortie.glob("lot_*.parquet"))
+    for f in lots:
+        ids.update(pq.read_table(f, columns=["recording_id"]).column(0).to_pylist())
+    echecs = sortie / "echecs.csv"
+    if echecs.exists():
+        ids.update(pd.read_csv(echecs, dtype={"recording_id": str})["recording_id"])
+    suivant = 1 + max((int(f.stem.split("_")[1]) for f in lots), default=-1)
+    return ids, suivant
+
+
+# --- Boucle --------------------------------------------------------------------------------------
+
+
+@dataclass
+class Audio:
+    rid: str
+    rang: int
+    fenetres: list[tuple[float, float]] = field(default_factory=list)
+    x: np.ndarray | None = None
+    erreur: str = ""
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--config", type=Path, default=REPO / "config" / "local.yaml")
+    p.add_argument("--onnx", type=Path, help="perch_v2_no_dft.onnx (défaut : paths.models)")
+    p.add_argument("--cache", type=Path, default=REPO / "data" / "models" / "perch_v2_logits")
+    p.add_argument("--sortie", type=Path, default=REPO / "data" / "logits" / ENCODEUR)
+    p.add_argument("--journal", type=Path, default=REPO / "rapports" / "logits_perch_v2.log")
+    p.add_argument("--appareil", choices=["ort-cpu", "ov-cpu", "ov-gpu"], default="ort-cpu")
+    p.add_argument("--fils", type=int, default=4, help="fils de calcul du CPU")
+    p.add_argument("--pas", type=float, default=5.0, help="pas des fenêtres (multiple de 2,5 s)")
+    p.add_argument("--graine", type=int, default=20261203)
+    p.add_argument("--lot", type=int, default=200, help="enregistrements par fichier Parquet")
+    p.add_argument("--limite", type=int, help="s'arrêter après n enregistrements (essai)")
+    p.add_argument(
+        "--verifier",
+        action="store_true",
+        help="comparer la tête refaite à la sortie label du graphe complet",
+    )
+    a = p.parse_args()
+    if abs(a.pas / PAS_STOCK_S - round(a.pas / PAS_STOCK_S)) > 1e-9 or a.pas > FENETRE_S:
+        raise SystemExit("--pas doit valoir 2,5 ou 5 s")
+
+    a.journal.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        handlers=[logging.StreamHandler(), logging.FileHandler(a.journal, encoding="utf-8")],
+    )
+    cfg = load_config(a.config)
+    onnx_path = a.onnx or Path(cfg["paths"]["models"]) / "bacpipe/perch_v2/perch_v2_no_dft.onnx"
+    if not onnx_path.is_absolute():
+        onnx_path = REPO / onnx_path
+    coupe, tete = preparer_modele(onnx_path, a.cache, NOMS)
+    infer = session(coupe, a.appareil, a.fils)
+
+    a.sortie.mkdir(parents=True, exist_ok=True)
+    recs = lire_base(Path(cfg["paths"]["db"])).set_index("recording_id")
+    ordre = ordre_fige(a.sortie, recs.index.to_series(), a.graine)
+    manifeste = a.sortie / "manifeste.json"
+    if not manifeste.exists():
+        manifeste.write_text(
+            json.dumps(
+                {
+                    "encodeur": ENCODEUR,
+                    "modele": onnx_path.name,
+                    "sha256_modele": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
+                    "classes": CLASSES,
+                    "fenetre_s": FENETRE_S,
+                    "pas_s": a.pas,
+                    "graine": a.graine,
+                    "n_enregistrements": len(ordre),
+                    "debut": time.strftime("%Y-%m-%d %H:%M"),
+                },
+                ensure_ascii=False,
+                indent=1,
+            ),
+            encoding="utf-8",
+        )
+    deja, n_lot = fait(a.sortie)
+    a_faire = ordre[~ordre["recording_id"].isin(deja) & ordre["recording_id"].isin(recs.index)]
+    if a.limite:
+        a_faire = a_faire.head(a.limite)
+    log.info(
+        "%d enregistrements au total, %d faits, %d à faire ; %s, %d fils, pas %.1f s",
+        len(ordre),
+        len(deja),
+        len(a_faire),
+        a.appareil,
+        a.fils,
+        a.pas,
+    )
+
+    raw = Path(cfg["paths"]["raw"])
+    renamed = (cfg.get("audio") or {}).get("renamed") or {}
+    racines = [raw, *(d for d in mounted_disks() if d != raw)]
+
+    def trouver(chemin: str) -> Path | None:
+        for racine in racines:
+            for nom in variants(chemin, renamed):
+                if (racine / nom).is_file():
+                    racines.insert(0, racines.pop(racines.index(racine)))
+                    return racine / nom
+        return None
+
+    def preparer(ligne) -> Audio:
+        rid, rang = ligne.recording_id, int(ligne.rang)
+        rec = recs.loc[rid]
+        chemin = trouver(rec["path"])
+        if chemin is None:
+            return Audio(rid, rang, erreur="introuvable")
+        try:
+            canal = int(rec["channel"]) if str(rec["channel"]).isdigit() else rec["channel"]
+            wav, sr = load_audio(chemin, canal)
+            wav = resample(wav, sr, SR)
+        except Exception as e:  # noqa: BLE001 - fichier illisible : non-réponse notée
+            return Audio(rid, rang, erreur=f"illisible : {type(e).__name__}: {e}"[:300])
+        w = fenetres(len(wav) / SR, a.pas)
+        return Audio(rid, rang, w, cut_windows(wav, SR, w))
+
+    from blanci.core.ahead import ahead
+
+    tampon: list[pd.DataFrame] = []
+    debut, n_fen, n_fait = time.perf_counter(), 0, 0
+
+    def ecrire() -> None:
+        nonlocal n_lot
+        if not tampon:
+            return
+        f = a.sortie / f"lot_{n_lot:05d}.parquet"
+        tmp = f.with_suffix(".tmp")
+        pd.concat(tampon, ignore_index=True).to_parquet(tmp, index=False)
+        tmp.replace(f)
+        n_lot += 1
+        tampon.clear()
+
+    lignes = a_faire.itertuples(index=False)
+    for _, audio in ahead(lignes, preparer, ahead=3, workers=2):
+        if audio.erreur == "introuvable":
+            ecrire()
+            raise SystemExit(
+                f"{audio.rid} ({recs.loc[audio.rid, 'path']}) introuvable : disque "
+                "débranché ? Arrêt, pour garder l'échantillon sans trou."
+            )
+        if audio.erreur:
+            log.warning("%s %s", audio.rid, audio.erreur)
+            pd.DataFrame(
+                [{"recording_id": audio.rid, "rang": audio.rang, "erreur": audio.erreur}]
+            ).to_csv(
+                a.sortie / "echecs.csv",
+                mode="a",
+                index=False,
+                header=not (a.sortie / "echecs.csv").exists(),
+            )
+            continue
+        sp = np.concatenate([infer(audio.x[i : i + 16]) for i in range(0, len(audio.x), 16)])
+        logits = tete(sp)
+        if a.verifier and n_fait == 0:
+            import onnxruntime as ort
+
+            plein = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+            labels = [x.strip() for x in open(onnx_path.with_name("labels.txt"), encoding="utf-8")]
+            ref = plein.run(["label"], {"inputs": audio.x[:8]})[0][
+                :, [labels.index(n) for n in NOMS]
+            ]
+            log.info(
+                "vérification : écart max tête refaite / label = %.2e",
+                float(np.abs(ref - logits[:8]).max()),
+            )
+            del plein
+        offs = np.array([o for o, _ in audio.fenetres], dtype=np.float32)
+        df = pd.DataFrame(
+            {
+                "recording_id": audio.rid,
+                "rang": np.int32(audio.rang),
+                "window_id": [f"{audio.rid}:{o:.2f}/{FENETRE_S:.2f}" for o, _ in audio.fenetres],
+                "offset_s": offs,
+            }
+        )
+        df = pd.concat([df, pd.DataFrame(logits.astype(np.float32), columns=NOMS)], axis=1)
+        tampon.append(df)
+        n_fen += len(df)
+        n_fait += 1
+        if n_fait % a.lot == 0:
+            ecrire()
+        if n_fait % 100 == 0 or n_fait == len(a_faire):
+            dt = time.perf_counter() - debut
+            reste = (len(a_faire) - n_fait) * dt / n_fait
+            log.info(
+                "%d/%d enregistrements (%.1f %% du corpus), %.1f fenêtres/s, reste %s",
+                n_fait,
+                len(a_faire),
+                100 * (len(deja) + n_fait) / len(ordre),
+                n_fen / dt,
+                _duree(reste),
+            )
+    ecrire()
+    log.info("fin : %d enregistrements, %d fenêtres", n_fait, n_fen)
+
+
+def _duree(s: float) -> str:
+    h = math.floor(s / 3600)
+    return f"{h // 24} j {h % 24} h" if h >= 24 else f"{h} h {math.floor(s % 3600 / 60):02d}"
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("OMP_NUM_THREADS", "4")
+    main()

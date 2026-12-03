@@ -94,3 +94,20 @@ uv run python scripts/encodage/file_pistes.py
    L'ancien petit stock audioprotopnet de C: (C:\Users\ll34272\embeddings_pc\audioprotopnet-bacpipe1.3.5, 101 enregistrements, 9 Mo) ne sert plus.
 
 Une annotation sur l'autre piste d'un enregistrement déjà encodé le rend « à retirer » : `blanci embed` refuse alors le stock jusqu'aux étapes 3 et 4.
+
+Logits de Perch 2.0 pour les cibles tirs, pluie et kwata, préparé le 03/12/2026
+--------------------------------------------------------------------------------
+
+Pas un encodage : un nouveau passage de l'audio du stock perch_v2 (même piste, fenêtres de 5 s sans recouvrement) pour lire ≈ 60 logits de la tête de Perch, que le stock ne garde pas. Ordre aléatoire figé : ce qui est fait à tout instant est un échantillon aléatoire simple du corpus, utilisable avant la fin. Sur le CPU (ONNX Runtime, 4 fils, priorité basse) : l'Iris Xe est à l'encodage BirdNET. ≈ 3 fenêtres/s tant que BirdNET tourne, soit ≈ 10 jours pour 2,6 millions de fenêtres ; plus vite ensuite. Copie figée du code : C:\Users\ll34272\logits_perch_v2. Les deux disques branchés : un fichier introuvable arrête le calcul (relancer une fois le disque rebranché).
+
+lancer ou reprendre (ce qui est fait est sauté) :
+
+Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','C:\Users\ll34272\Grenouille\scripts\encodage\logits_perch_v2.ps1','-Code','C:\Users\ll34272\logits_perch_v2'
+
+voir où ça en est :
+
+Get-Content C:\Users\ll34272\Grenouille\rapports\logits_perch_v2.log -Tail 3
+
+arrêter :
+
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*logits_perch_v2*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
