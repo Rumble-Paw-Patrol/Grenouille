@@ -76,6 +76,10 @@ EXCLUDED_LABELS = (*UNCERTAIN_LABELS, "uncertain", "edge")
 # décroissance, bien moins nette (0,2 s). Propres à chaque cible (`config/cible.yaml`,
 # `labels.edges_of`) ; ceux-ci, par défaut, valent pour les étiquettes hors cibles.
 MIN_INTERVAL_OVERLAP = 0.5
+# Sources de labels qui sont le verdict d'un autre détecteur, pas une écoute du projet : les
+# vérifications de BlanciNet (Biophonia) importées avec ses scores. Elles servent de vérité de
+# comparaison, jamais d'exemples d'entraînement (sinon la tête apprend le jugement de BlanciNet).
+DETECTOR_VERDICT_SOURCES = ("import",)
 INTERVAL_START_S, INTERVAL_END_S = DEFAULT_EDGES_S
 PAIRING_STRATEGIES = ("nearest", "other_day", "same_day", "mixed")
 
@@ -736,6 +740,19 @@ def _merge_labelled(*parts: pd.DataFrame) -> pd.DataFrame:
     return data.drop_duplicates("window_id", keep="last").reset_index(drop=True)
 
 
+def _overlapping_windows(grid: pd.DataFrame, annotations: pd.DataFrame) -> set[str]:
+    """Fenêtres de la grille qui chevauchent une de ces annotations (fenêtres de la base)."""
+    if annotations.empty:
+        return set()
+    m = grid[["window_id", "recording_id", "offset_s", "dur_s"]].merge(
+        annotations[["recording_id", "offset_s", "dur_s"]], on="recording_id", suffixes=("", "_a")
+    )
+    hit = (m["offset_s"] < m["offset_s_a"] + m["dur_s_a"] - 1e-6) & (
+        m["offset_s"] + m["dur_s"] > m["offset_s_a"] + 1e-6
+    )
+    return set(m.loc[hit, "window_id"])
+
+
 def _positive_intervals(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.DataFrame:
     """Intervalles positifs valables, au format de `positive_annotations`."""
     valid = current_intervals(spans, intervals[intervals["span_id"].isin(spans["span_id"])])
@@ -760,6 +777,7 @@ def training_set(
     strategy: str = "nearest",
     min_gap_min: float = 30,
     gap_radius_s: float = GAP_RADIUS_S,
+    detector_verdicts: bool = False,
 ) -> pd.DataFrame:
     """Fenêtres étiquetées de la grille (+ négatifs appariés présumés si per_positive > 0).
 
@@ -771,11 +789,20 @@ def training_set(
     `gap_radius_s` — faux négatif suspect, à réécouter ; il reste négatif (n° 85, 102).
     Une fenêtre écartée (« A. blanci ? », bord, incertaine : `EXCLUDED_LABELS`) n'est pas non
     plus tirée comme négatif présumé (n° 182).
+    Les verdicts d'un autre détecteur (`DETECTOR_VERDICT_SOURCES` : vérifications de BlanciNet
+    importées) ne sont pas des labels d'entraînement, sauf `detector_verdicts=True` (le jeu de
+    Blancibird V0, qui les prenait). Leurs fenêtres ne sont ni visées ni évitées ; seuls les
+    chants qu'ils valident restent à l'écart des négatifs présumés.
     """
     grid = grid.reset_index(drop=True)
     if exclude_recordings:
         grid = grid[~grid["recording_id"].isin(exclude_recordings)]
-    annotations = current_labels(con)
+    every_label = current_labels(con)
+    verdicts = every_label["source"].isin(DETECTOR_VERDICT_SOURCES)
+    annotations = every_label if detector_verdicts else every_label[~verdicts]
+    # Un chant validé par l'autre détecteur n'est pas un label, mais ce n'est pas non plus un
+    # négatif présumé : ni sa fenêtre ni ses voisines ne sont tirées.
+    validated = every_label[verdicts & every_label["label"].isin(POSITIVE_LABELS)]
     spans, intervals = load_spans(con)
     if exclude_recordings:
         spans = spans[~spans["recording_id"].isin(exclude_recordings)]
@@ -783,15 +810,18 @@ def training_set(
     from_intervals = interval_labels(spans, intervals, grid)
     doubtful = from_intervals["label"].isin(EXCLUDED_LABELS)
     labeled = _merge_labelled(transfer_labels(annotations, grid), from_intervals[~doubtful])
-    excluded_windows = set(from_intervals.loc[doubtful, "window_id"]) | set(
-        annotations.loc[annotations["label"].isin(EXCLUDED_LABELS), "window_id"]
+    excluded_windows = (
+        set(from_intervals.loc[doubtful, "window_id"])
+        | set(annotations.loc[annotations["label"].isin(EXCLUDED_LABELS), "window_id"])
+        | _overlapping_windows(grid, validated)
     )
+    positive_parts = [
+        positive_annotations(annotations, exclude_recordings),
+        positive_annotations(validated, exclude_recordings),
+        _positive_intervals(spans, intervals),
+    ]
     positive_windows = pd.concat(
-        [
-            positive_annotations(annotations, exclude_recordings),
-            _positive_intervals(spans, intervals),
-        ],
-        ignore_index=True,
+        [p for p in positive_parts if not p.empty] or positive_parts[:1], ignore_index=True
     )
     labeled["suspect_fn"] = suspect_false_negatives(labeled, grid, positive_windows, gap_radius_s)
     parts = [labeled.assign(presumed=False)]
@@ -831,6 +861,7 @@ def embedded_training_set(
     strategy: str = "nearest",
     min_gap_min: float = 30,
     gap_radius_s: float = GAP_RADIUS_S,
+    detector_verdicts: bool = False,
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Fenêtres étiquetées du stock d'un encodeur, avec leurs embeddings alignés.
 
@@ -853,6 +884,7 @@ def embedded_training_set(
         strategy=strategy,
         min_gap_min=min_gap_min,
         gap_radius_s=gap_radius_s,
+        detector_verdicts=detector_verdicts,
     )
     if data.empty:
         raise ValueError(f"aucune fenêtre étiquetée dans le stock de {store.encoder_id}")
@@ -920,6 +952,7 @@ def benchmark_folds(
     n_splits: int = 5,
     seed: int = 0,
     exclude_recordings: set[str] | None = None,
+    detector_verdicts: bool = False,
 ) -> dict[str, int]:
     """Fold de chaque point (micro), commun à tous les modèles (DECISIONS n° 91).
 
@@ -927,11 +960,14 @@ def benchmark_folds(
     jeu gelé `exclude_recordings`), jamais sur les fenêtres d'un encodeur : deux encodeurs,
     une baseline ou une fusion voient exactement les mêmes micros tenus à l'écart dans chaque
     fold. Un enregistrement est positif s'il a un label positif ou un intervalle positif
-    valable (n° 182).
+    valable (n° 182). Les verdicts d'un autre détecteur ne comptent pas, comme dans
+    `training_set` (sauf `detector_verdicts=True`).
     """
     from blanci.evaluation.evaluate import fold_assignment
 
     labels = current_labels(con)
+    if not detector_verdicts:
+        labels = labels[~labels["source"].isin(DETECTOR_VERDICT_SOURCES)]
     labels = labels[~labels["label"].isin(EXCLUDED_LABELS)]
     spans, intervals = load_spans(con)
     if exclude_recordings:
@@ -950,10 +986,16 @@ def benchmark_folds(
     )
 
 
-def folds_for(con: sqlite3.Connection, cfg: dict) -> dict[str, int]:
+def folds_for(
+    con: sqlite3.Connection, cfg: dict, detector_verdicts: bool = False
+) -> dict[str, int]:
     """`benchmark_folds` avec les réglages de la config (folds, graine, jeu gelé exclu)."""
     from blanci.inputs.frozen import frozen_recordings
 
     return benchmark_folds(
-        con, cfg["head"]["n_splits"], cfg["head"]["seed"], frozen_recordings(cfg)
+        con,
+        cfg["head"]["n_splits"],
+        cfg["head"]["seed"],
+        frozen_recordings(cfg),
+        detector_verdicts=detector_verdicts,
     )

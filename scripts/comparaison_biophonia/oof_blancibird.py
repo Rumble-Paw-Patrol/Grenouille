@@ -86,8 +86,10 @@ def main() -> None:
         **pairing_options(cfg),
         seed=head_cfg["seed"],
         exclude_recordings=frozen_recordings(cfg),
+        detector_verdicts=True,  # V0 apprenait aussi les vérifications de Biophonia
     )
-    assignment = folds_for(con, cfg)  # les folds aussi dépendent des labels de la base
+    # Les folds aussi dépendent des labels de la base.
+    assignment = folds_for(con, cfg, detector_verdicts=True)
     dataset.current_labels = tous
     labels = tous(con)
     print(f"jeu rejoué : {len(data)} fenêtres ({len(ids)} labels postérieurs à V0 ignorés)")
