@@ -199,8 +199,14 @@ def preparer_modele(onnx_path: Path, cache: Path, noms: list[str]) -> tuple[Path
     return coupe, tete
 
 
-def session(coupe: Path, appareil: str, fils: int):
-    """Fonction lot (n, 160 000) -> jetons spatiaux (n, 16, 4, 1536)."""
+def session(coupe: Path, appareil: str, fils: int, cache: Path):
+    """Fonction lot (n, 160 000) -> jetons spatiaux (n, 16, 4, 1536).
+
+    Sur l'Iris Xe (`ov-gpu`), la session OpenVINO du dépôt : lot fixe de 4, float32, deux
+    requêtes à la fois. Mesuré le 03/12/2026 sur 24 fenêtres contre ONNX Runtime CPU : logits à
+    1,1e-5 près, mêmes 5 premières classes, 15,4 fenêtres/s (CPU : 2 à 3 fenêtres/s, partagé).
+    Un lot variable sur l'Iris Xe donnait des logits faux (écart 1,9) : ne pas y revenir.
+    """
     if appareil == "ort-cpu":
         import onnxruntime as ort
 
@@ -208,20 +214,13 @@ def session(coupe: Path, appareil: str, fils: int):
         o.intra_op_num_threads = fils
         s = ort.InferenceSession(str(coupe), sess_options=o, providers=["CPUExecutionProvider"])
         return lambda x: s.run(["spatial_embedding"], {"inputs": x})[0]
-    import openvino as ov
+    from blanci.embedding.encoders.openvino_session import OpenVinoSession
 
-    core = ov.Core()
     dev = {"ov-cpu": "CPU", "ov-gpu": "GPU"}[appareil]
-    conf = {"PERFORMANCE_HINT": "LATENCY"}
-    if dev == "CPU":
-        conf["INFERENCE_NUM_THREADS"] = fils
-    else:
-        conf["INFERENCE_PRECISION_HINT"] = "f32"
-    comp = core.compile_model(core.read_model(str(coupe)), dev, conf)
-    req, out = comp.create_infer_request(), comp.output("spatial_embedding")
-    return lambda x: np.concatenate(
-        [req.infer({"inputs": x[i : i + 1]})[out] for i in range(len(x))]
+    s = OpenVinoSession(
+        coupe, device=dev, batch=4, precision="f32", requests=2, cache_dir=cache / "openvino"
     )
+    return lambda x: s.run(None, {"inputs": x})[0]
 
 
 # --- Enregistrements, ordre, fenêtres ----------------------------------------------------------
@@ -303,7 +302,7 @@ def main() -> None:
     p.add_argument("--cache", type=Path, default=REPO / "data" / "models" / "perch_v2_logits")
     p.add_argument("--sortie", type=Path, default=REPO / "data" / "logits" / ENCODEUR)
     p.add_argument("--journal", type=Path, default=REPO / "rapports" / "logits_perch_v2.log")
-    p.add_argument("--appareil", choices=["ort-cpu", "ov-cpu", "ov-gpu"], default="ort-cpu")
+    p.add_argument("--appareil", choices=["ort-cpu", "ov-cpu", "ov-gpu"], default="ov-gpu")
     p.add_argument("--fils", type=int, default=4, help="fils de calcul du CPU")
     p.add_argument("--pas", type=float, default=5.0, help="pas des fenêtres (multiple de 2,5 s)")
     p.add_argument("--graine", type=int, default=20261203)
@@ -323,14 +322,17 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
-        handlers=[logging.StreamHandler(), logging.FileHandler(a.journal, encoding="utf-8")],
+        handlers=[
+            logging.StreamHandler(sys.stdout),
+            logging.FileHandler(a.journal, encoding="utf-8"),
+        ],
     )
     cfg = load_config(a.config)
     onnx_path = a.onnx or Path(cfg["paths"]["models"]) / "bacpipe/perch_v2/perch_v2_no_dft.onnx"
     if not onnx_path.is_absolute():
         onnx_path = REPO / onnx_path
     coupe, tete = preparer_modele(onnx_path, a.cache, NOMS)
-    infer = session(coupe, a.appareil, a.fils)
+    infer = session(coupe, a.appareil, a.fils, a.cache)
 
     a.sortie.mkdir(parents=True, exist_ok=True)
     recs = lire_base(Path(cfg["paths"]["db"])).set_index("recording_id")
@@ -431,7 +433,7 @@ def main() -> None:
                 header=not (a.sortie / "echecs.csv").exists(),
             )
             continue
-        sp = np.concatenate([infer(audio.x[i : i + 16]) for i in range(0, len(audio.x), 16)])
+        sp = infer(audio.x)
         logits = tete(sp)
         if a.verifier and n_fait == 0:
             import onnxruntime as ort

@@ -1,8 +1,8 @@
 ﻿# Logits de Perch 2.0 pour les cibles tirs, pluie et kwata (logits_perch_v2.py) sur tout le corpus du stock perch_v2, dans un ordre aléatoire figé : relance le calcul jusqu'à la fin, ce qui est fait est sauté. Empêche la mise en veille ; priorité basse, pour que l'encodage BirdNET passe d'abord.
-# Usage : logits_perch_v2.ps1 [-Code <copie figée du dépôt>] [-Appareil ort-cpu|ov-cpu|ov-gpu] [-Fils 4]
+# Usage : logits_perch_v2.ps1 [-Code <copie figée du dépôt>] [-Appareil ov-gpu|ort-cpu|ov-cpu] [-Fils 4]
 #   -Code : copie figée (git archive <commit> plus config\local.yaml), pour qu'un calcul de plusieurs jours ne change pas avec le dossier de travail ; sorties toujours dans le dépôt : data\logits\perch_v2-bacpipe1.3.5\, rapports\logits_perch_v2.log
 # Sortie : code 0 si le calcul est allé au bout, 1 après 3 échecs rapides (dont un disque débranché : le script s'arrête plutôt que de trouer l'échantillon).
-param([string]$Code, [string]$Appareil = 'ort-cpu', [int]$Fils = 4)
+param([string]$Code, [string]$Appareil = 'ov-gpu', [int]$Fils = 4)
 Add-Type -Namespace Win -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'
 [void][Win.Power]::SetThreadExecutionState([uint32]2147483651)  # 0x80000003 : système + écran, contre la veille moderne
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # hérité par python
