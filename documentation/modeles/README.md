@@ -376,7 +376,7 @@ Protocole de V0.1 (lot 1 seul, sans négatifs présumés, jugé sur test_v1) ave
   - fenêtres de 5 s du stock entièrement contenues dans un extrait du lot 1, étiquetées par la règle des intervalles
   - moins de fenêtres que V0.1 (fenêtres plus longues), mêmes extraits
 - **commande** : uv run python scripts/comparaison_biophonia/blancibird_v0_1.py --encodeur perch_v2-bacpipe1.3.5 --racine F:/data/embeddings --nom "Blanciperch V0"
-- **commit** : à compléter au commit du script
+- **commit** : bd64673
 
 ### Seuil
 
