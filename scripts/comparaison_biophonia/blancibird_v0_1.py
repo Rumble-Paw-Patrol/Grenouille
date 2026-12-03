@@ -21,11 +21,18 @@ finale (elle a vu test_v1) et tête hors point.
 en base : `blanci score` garde sa tête par défaut), `oof_lot1.parquet`, `test.parquet`,
 `resume.json`.
 
-    uv run python scripts/comparaison_biophonia/blancibird_v0_1.py
+V0.2 (`--bv`) : la même, plus les vérifications de BV (labels `import` des Excel BlanciNet, Benoît)
+hors des points de test, fenêtre du stock de même début ; blanci → positive, le reste négatif. Le
+lot 1 l'emporte sur une fenêtre commune. Seuil choisi sur les scores hors-fold de tout le jeu
+d'entraînement, vérifications comprises. Écrit alors `blancibird_v0_2/`. Le score de la tête
+entraînée est la colonne `modele`.
+
+    uv run python scripts/comparaison_biophonia/blancibird_v0_1.py [--bv]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 
 import numpy as np
@@ -41,6 +48,8 @@ from blanci.heads.head import oof_scores, train_head
 from blanci.heads.signal_processing import apply_gate
 from blanci.inputs.dataset import (
     EXCLUDED_LABELS,
+    POSITIVE_LABELS,
+    current_labels,
     interval_labels,
     load_spans,
     recordings_table,
@@ -99,6 +108,35 @@ def fenetres_etiquetees(con, store, plan, tous_spans, intervals, window_s: float
     return lab.reset_index(drop=True), X
 
 
+def verifications_bv(con, store, exclus: set[str]):
+    """V0.2 : les vérifications de BV (labels `import` des Excel BlanciNet), fenêtre du stock de
+    même début, hors des points `exclus` (ceux du test) ; blanci → 1, le reste → 0."""
+    lab = current_labels(con)
+    lab = lab[lab["source"] == "import"]
+    rec = recordings_table(con).drop_duplicates("recording_id").set_index("recording_id")
+    lab = lab.merge(rec[["point", "site"]], left_on="recording_id", right_index=True)
+    lab = lab[~lab["point"].isin(exclus) & ~lab["label"].isin(EXCLUDED_LABELS)]
+    wanted = rec.loc[rec.index.intersection(lab["recording_id"].unique())]
+    paths, meta = store.load_meta(
+        {
+            "dataset": sorted(wanted["dataset"].astype(str).unique()),
+            "site": sorted(wanted["site"].dropna().unique()),
+        }
+    )
+    meta = meta.reset_index(drop=True)
+    meta = meta.assign(row=np.arange(len(meta)), cle=meta["offset_s"].round(2))
+    hits = lab.drop(columns="window_id").assign(cle=lab["offset_s"].round(2))
+    hits = hits.merge(meta[["recording_id", "cle", "row", "window_id"]], on=["recording_id", "cle"])
+    hits = hits.drop_duplicates("window_id").sort_values("row")
+    rows = hits["row"].to_numpy()
+    hits["y"] = hits["label"].isin(POSITIVE_LABELS).astype(int)
+    hits["gated"] = np.asarray(gated_mask(meta.iloc[rows]))
+    hits = hits.assign(span_id=np.nan, niveau="", motif="verif_bv")
+    cols = ["window_id", "recording_id", "offset_s", "label", "y", "row", "span_id", "niveau",
+            "motif", "gated", "point", "site"]  # fmt: skip
+    return hits[cols].reset_index(drop=True), store.load_rows(paths, rows)
+
+
 def boot_ap(y, a, b, groups, seed=GRAINE) -> dict:
     """Écart d'AP a − b, bootstrap apparié par point d'écoute (B = 1 000)."""
     rng = np.random.default_rng(seed)
@@ -136,6 +174,11 @@ def mesures(df: pd.DataFrame, cols: list[str]) -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split(chr(10) * 2)[0])
+    ap.add_argument("--bv", action="store_true", help="V0.2 : ajoute les vérifications de BV")
+    args = ap.parse_args()
+    version = "0_2" if args.bv else "0_1"
+    nom, dossier = f"Blancibird V{version.replace('_', '.')}", f"blancibird_v{version}"
     cfg = load_config(default_user_config())
     con = connect(config_path(cfg, "db"))
     head_cfg = cfg["head"]
@@ -159,6 +202,13 @@ def main() -> None:
         f"test_v1 : {len(test)} extraits, {len(te)} fenêtres, {int(te['y'].sum())} positives, "
         f"{te['point'].nunique()} points"
     )
+    if args.bv:
+        bv, Xb = verifications_bv(con, store, set(te["point"]))
+        bv = bv[~bv["window_id"].isin(set(tr["window_id"]))]  # le lot 1 l'emporte
+        Xb = Xb[bv.index.to_numpy()]
+        tr = pd.concat([tr, bv.reset_index(drop=True)], ignore_index=True)
+        X = np.concatenate([X, Xb])
+        print(f"vérifications de BV ajoutées : {len(bv)} fenêtres, {int(bv['y'].sum())} positives")
 
     y, groups, gated = (
         tr["y"].to_numpy().astype(int),
@@ -183,17 +233,18 @@ def main() -> None:
         f"rappel {recall:.2f} ; AP hors-fold fenêtres {ap_oof:.3f}"
     )
 
-    te["v01"] = expit(apply_gate(head.decision(Xt), ~te["gated"].to_numpy()))
+    te["modele"] = expit(apply_gate(head.decision(Xt), ~te["gated"].to_numpy()))
 
-    out = config_path(cfg, "reports") / "comparaison_biophonia" / "blancibird_v0_1"
+    out = config_path(cfg, "reports") / "comparaison_biophonia" / dossier
     out.mkdir(parents=True, exist_ok=True)
     head.meta |= {
-        "nom": "Blancibird V0.1",
+        "nom": nom,
         "encoder_id": ENCODEUR,
         "threshold": float(seuil),
         "min_precision": PRECISION,
         "recall_at_threshold": float(recall),
-        "entrainement": "lot1 (Léonard), sans négatifs présumés ni labels de fenêtres",
+        "entrainement": "lot1 (Léonard), sans négatifs présumés"
+        + (" ; + vérifications de BV hors points de test" if args.bv else ""),
         "test": "test_v1",
     }
     head.save(out / "tete")
@@ -231,42 +282,48 @@ def main() -> None:
             "AP hors-fold": float(ap_oof),
         }
     }
-    resume["test_v1, V0.1 seul"] = {
-        n: mesures(g, ["v01"]) for n, g in [("tous", grille), *grille.groupby("niveau")]
+    resume[f"test_v1, {nom} seul"] = {
+        n: mesures(g, ["modele"]) for n, g in [("tous", grille), *grille.groupby("niveau")]
     }
     bn = grille[grille["statut_bn"] != "hors_perimetre"]
-    cols = ["v01", "blancinet", "v0_hors_point", "v0_final"]
+    cols = ["modele", "blancinet", "v0_hors_point", "v0_final"]
     resume["test_v1, périmètre BlanciNet"] = {
         n: mesures(g, cols) for n, g in [("tous", bn), *bn.groupby("niveau")]
     }
     sur = bn[bn["statut_bn"] == "exporte"]
     resume["test_v1, enregistrements exportés seulement"] = mesures(sur, cols)
     yb, gb = bn["y"].to_numpy(), bn["point"].to_numpy()
-    resume["écart d'AP V0.1 − BlanciNet (fenêtres)"] = boot_ap(
-        yb, bn["v01"].to_numpy(), bn["blancinet"].to_numpy(), gb
+    resume[f"écart d'AP {nom} − BlanciNet (fenêtres)"] = boot_ap(
+        yb, bn["modele"].to_numpy(), bn["blancinet"].to_numpy(), gb
     )
     ex = bn.groupby("span_id").agg(
-        y=("y", "max"), v01=("v01", "max"), blancinet=("blancinet", "max"), point=("point", "first")
+        y=("y", "max"),
+        modele=("modele", "max"),
+        blancinet=("blancinet", "max"),
+        point=("point", "first"),
     )
     resume["test_v1, périmètre BlanciNet, extraits"] = mesures(
-        ex.reset_index().assign(span_id=ex.index), ["v01", "blancinet"]
+        ex.reset_index().assign(span_id=ex.index), ["modele", "blancinet"]
     )
-    resume["écart d'AP V0.1 − BlanciNet (extraits)"] = boot_ap(
-        ex["y"].to_numpy(), ex["v01"].to_numpy(), ex["blancinet"].to_numpy(), ex["point"].to_numpy()
+    resume[f"écart d'AP {nom} − BlanciNet (extraits)"] = boot_ap(
+        ex["y"].to_numpy(),
+        ex["modele"].to_numpy(),
+        ex["blancinet"].to_numpy(),
+        ex["point"].to_numpy(),
     )
     # Faux positifs à rappel égal : au rappel maximal de BlanciNet (positifs ≥ 0,1).
     pos, neg = bn[bn["y"] == 1], bn[bn["y"] == 0]
     if len(pos):
         r_bn = float((pos["blancinet"] > 0).mean())
         k = int(np.ceil(r_bn * len(pos)))
-        t = np.sort(pos["v01"].to_numpy())[::-1][k - 1] if k else 1.0
+        t = np.sort(pos["modele"].to_numpy())[::-1][k - 1] if k else 1.0
         resume["à rappel égal"] = {
             "rappel BlanciNet au plus (≥ 0,1)": r_bn,
             "positives BlanciNet sous 0,1": int((pos["blancinet"] == 0).sum()),
             "faux positifs BlanciNet ≥ 0,1": int((neg["blancinet"] > 0).sum()),
-            "faux positifs V0.1 au même rappel": int((neg["v01"] >= t).sum()),
-            "positives V0.1 sous son seuil": int((pos["v01"] < expit(seuil)).sum()),
-            "faux positifs V0.1 au seuil": int((neg["v01"] >= expit(seuil)).sum()),
+            f"faux positifs {nom} au même rappel": int((neg["modele"] >= t).sum()),
+            f"positives {nom} sous son seuil": int((pos["modele"] < expit(seuil)).sum()),
+            f"faux positifs {nom} au seuil": int((neg["modele"] >= expit(seuil)).sum()),
             "faux positifs BlanciNet ≥ 0,5": int((neg["blancinet"] >= 0.5).sum()),
             "positives BlanciNet sous 0,5": int((pos["blancinet"] < 0.5).sum()),
             "négatifs": int(len(neg)),
