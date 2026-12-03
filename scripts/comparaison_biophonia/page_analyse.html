@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlanciNet contre Blancibird</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
+  --v0: #2a78d6; --bn: #eb6834;
+  --seq-1: #cde2fb; --seq-2: #9ec5f4; --seq-3: #6da7ec; --seq-4: #3987e5; --seq-5: #256abf; --seq-6: #184f95; --seq-7: #0d366b;
+  --warn-bg: #fdf3dc; --warn-ink: #6b4a00; --good: #006300; --crit: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+    --v0: #3987e5; --bn: #d95926;
+    --seq-1: #104281; --seq-2: #184f95; --seq-3: #1c5cab; --seq-4: #2a78d6; --seq-5: #3987e5; --seq-6: #6da7ec; --seq-7: #b7d3f6;
+    --warn-bg: #2e2510; --warn-ink: #f3d48a; --good: #0ca30c; --crit: #e66767;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+  --v0: #3987e5; --bn: #d95926;
+  --seq-1: #104281; --seq-2: #184f95; --seq-3: #1c5cab; --seq-4: #2a78d6; --seq-5: #3987e5; --seq-6: #6da7ec; --seq-7: #b7d3f6;
+  --warn-bg: #2e2510; --warn-ink: #f3d48a; --good: #0ca30c; --crit: #e66767;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 40px 0 8px; padding-top: 8px; border-top: 1px solid var(--grid); }
+h3 { font-size: 16px; margin: 24px 0 6px; }
+p, li { color: var(--ink); max-width: 80ch; }
+.sub { color: var(--ink-2); margin: 0 0 16px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; margin: 12px 0; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; color: var(--ink-2); margin: 4px 0 8px; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.sw.v0 { background: var(--v0); } .sw.bn { background: var(--bn); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; }
+.tile .k { font-size: 13px; color: var(--ink-2); }
+.tile .v { font-size: 26px; font-weight: 600; }
+.tile .d { font-size: 13px; color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.reserve { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 14px; }
+.reserve b { color: inherit; }
+.filters { position: sticky; top: 0; z-index: 5; background: var(--page); border-bottom: 1px solid var(--grid); padding: 10px 0; }
+.filters details { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 8px 12px; }
+.filters summary { cursor: pointer; font-weight: 600; }
+.filters details[open] > .fgrid { max-height: 55vh; overflow-y: auto; overflow-x: hidden; padding-right: 8px; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px 18px; margin-top: 10px; }
+.fgroup { font-size: 14px; }
+.fgroup .t { font-weight: 600; color: var(--ink-2); margin-bottom: 2px; }
+.fgroup label { display: block; cursor: pointer; }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+button { font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.on { border-color: var(--v0); box-shadow: inset 0 0 0 1px var(--v0); }
+input[type=range] { width: 100%; }
+.state { font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+svg text { fill: var(--ink-2); font-size: 12px; }
+svg .axis { stroke: var(--axis); }
+svg .gridl { stroke: var(--grid); }
+.tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 9px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.15); display: none; z-index: 20; max-width: 320px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.ok { color: var(--good); font-weight: 600; } .ko { color: var(--crit); font-weight: 600; }
+code { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<h1>BlanciNet contre Blancibird V0</h1>
+<p class="sub">Comparatif des deux détecteurs d’<i>A. blanci</i> sur les données 2025-26 que BlanciNet a notées. Page générée le __DATE__ par <code>scripts/comparaison_biophonia/rapport.py</code>, commit <code>__COMMIT__</code>.</p>
+
+<div class="legend"><span><span class="sw v0"></span><b>Blancibird V0</b> : le nôtre, sonde linéaire (régression logistique) sur les embeddings BirdNET 2.4. Prototype, avant l’étude des encodeurs et des têtes.</span></div>
+<div class="legend"><span><span class="sw bn"></span><b>BlanciNet v0.1.0</b> : le détecteur de Biophonia, scores repris de ses deux exports Excel (dataset1, dataset2).</span></div>
+
+<h2 id="bref">En bref</h2>
+<div class="card">__BREF__</div>
+
+<div class="filters" id="filtres">
+<details>
+<summary>Filtres : chaque réserve a le sien (tout est inclus par défaut ; cliquer pour ouvrir)</summary>
+<div class="presets">
+  <button data-preset="tout" class="on">Tout (défaut)</button>
+  <button data-preset="propre">Le plus propre</button>
+  <span class="muted small">« Le plus propre » : tirage du plan seul, nos annotations seules, BlanciNet supposé écarté, QC écartés retirés, score de V0 hors point.</span>
+</div>
+<div class="fgrid">
+  <div class="fgroup"><div class="t">Score de Blancibird V0</div>
+    <label><input type="radio" name="score" value="h" checked> hors point d’écoute (validation croisée)</label>
+    <label><input type="radio" name="score" value="f"> tête finale (en-échantillon sur ce qu’elle a vu)</label></div>
+  <div class="fgroup"><div class="t">Fenêtres vues par V0 à l’entraînement</div>
+    <label><input type="checkbox" id="f-et" checked> étiquetées</label>
+    <label><input type="checkbox" id="f-pr" checked> négatifs présumés</label>
+    <label><input type="checkbox" id="f-vo" checked> voisines (chevauchent une fenêtre vue)</label></div>
+  <div class="fgroup"><div class="t">BlanciNet sous 0,1 (absent des exports)</div>
+    <label><input type="checkbox" id="f-ss" checked> sûr : enregistrement exporté</label>
+    <label><input type="checkbox" id="f-sp" checked> supposé : enregistrement absent d’un relevé traité</label></div>
+  <div class="fgroup"><div class="t">Vérité terrain</div>
+    <label><input type="checkbox" id="f-nous" checked> nos annotations</label>
+    <label><input type="checkbox" id="f-bio" checked> vérifications de Biophonia (là où on n’a pas écouté)</label></div>
+  <div class="fgroup"><div class="t">Incertains (blanci_uncertain, bord)</div>
+    <label><input type="radio" name="inc" value="x" checked> écartés des métriques</label>
+    <label><input type="radio" name="inc" value="1"> comptés positifs</label>
+    <label><input type="radio" name="inc" value="0"> comptés négatifs</label></div>
+  <div class="fgroup"><div class="t">Enregistrements</div>
+    <label><input type="checkbox" id="f-qc" checked> garder ceux que le QC écarte</label></div>
+  <div class="fgroup"><div class="t">Origine des extraits annotés</div><div id="f-orig"></div></div>
+  <div class="fgroup"><div class="t">Sites</div><div id="f-site"></div></div>
+  <div class="fgroup"><div class="t">Seuil BlanciNet : <span id="l-tbn"></span></div>
+    <input type="range" id="f-tbn" min="0.1" max="0.99" step="0.01" value="0.5"></div>
+  <div class="fgroup"><div class="t">Seuil Blancibird V0 (probabilité) : <span id="l-tv0"></span></div>
+    <input type="range" id="f-tv0" min="0.01" max="0.99" step="0.01" value="__TV0__">
+    <button id="b-match" class="small">même nombre de détections que BlanciNet</button></div>
+</div>
+<div class="state" id="etat"></div>
+</details>
+</div>
+
+<h2 id="annotees">1. Sur les données annotées : qui détecte le mieux ?</h2>
+<p>On ne garde ici que les fenêtres dont on connaît la vérité. Chaque détecteur classe ces fenêtres par score. L’<b>AP</b> (précision moyenne) résume la courbe précision-rappel : 1 = tous les chants avant tous les négatifs ; le hasard vaut la part de positifs. L’<b>AUC</b> est la probabilité qu’un positif tiré au hasard ait un score plus haut qu’un négatif tiré au hasard. L’écart d’AP est donné avec son intervalle à 95 % par bootstrap apparié <b>par point d’écoute</b> (les fenêtres d’un même micro partagent fond et faune : les tirer une à une donnerait un intervalle trop étroit).</p>
+<div id="res-eff" class="card small"></div>
+<h3>Par fenêtre de 3 s</h3>
+<div class="tiles" id="tiles-w"></div>
+<h3>Par extrait écouté (30 s ; score = maximum de ses fenêtres)</h3>
+<div class="tiles" id="tiles-x"></div>
+<div id="res-reserves-annot"></div>
+<div class="card"><h3 style="margin-top:0">Courbes précision-rappel (fenêtres)</h3>
+  <div class="legend"><span><span class="sw v0"></span>Blancibird V0</span><span><span class="sw bn"></span>BlanciNet</span><span class="muted">ronds : seuils choisis</span></div>
+  <div id="pr"></div></div>
+<div class="card"><h3 style="margin-top:0">Aux seuils choisis (fenêtres)</h3><div id="ops" class="scroll"></div></div>
+<h3>Par classe de vérité : part des fenêtres au-dessus du seuil</h3>
+<p class="small muted">Un bon détecteur est haut sur les chants et bas sur tout le reste, faux amis compris. Médiane du score entre parenthèses.</p>
+<div class="card scroll" id="classes"></div>
+<h3>Par site (fenêtres annotées)</h3>
+<div class="card scroll" id="sites-annot"></div>
+
+<h2 id="accord">2. Accord général : où les deux détecteurs se rejoignent ou divergent</h2>
+<p>Ici toutes les fenêtres comptent, annotées ou non. La corrélation de Spearman (ρ) compare les rangs des deux scores. Elle est donnée deux fois : sur les fenêtres où BlanciNet a un score (au moins 0,1, ce que contiennent ses exports), puis avec ses fenêtres sous 0,1, toutes à égalité. Le κ de Cohen mesure l’accord sur la décision au seuil choisi, au-delà du hasard.</p>
+<div class="tiles" id="tiles-c"></div>
+<div class="two">
+  <div class="card"><h3 style="margin-top:0">Où V0 place les fenêtres, pour chaque score BlanciNet</h3>
+    <p class="small muted">Colonnes : score BlanciNet ; lignes : probabilité Blancibird V0 ; couleur : part de la colonne, en racine carrée (plus la case se détache du fond, plus elle a de fenêtres). Une diagonale serait l’accord parfait ; la colonne « &lt;0,1 » montre ce que V0 voit là où BlanciNet ne voit rien ; le bas des colonnes de droite, ce que BlanciNet voit et V0 pas. Nombre de fenêtres au survol.</p>
+    <div id="heat"></div></div>
+  <div class="card"><h3 style="margin-top:0">Décisions croisées aux seuils</h3><div id="quad"></div>
+    <h3>Par enregistrement (au moins une fenêtre au-dessus du seuil)</h3><div id="quad-rec"></div></div>
+</div>
+<h3>Au fil de la journée : part des fenêtres au-dessus du seuil, par heure locale</h3>
+<div class="card"><div class="legend"><span><span class="sw v0"></span>Blancibird V0</span><span><span class="sw bn"></span>BlanciNet</span></div><div id="diel"></div></div>
+<h3>Par site</h3>
+<div class="card scroll" id="sites-c"></div>
+<h3>Points d’écoute les moins concordants</h3>
+<p class="small muted">Points d’au moins 200 fenêtres, du plus discordant au moins discordant. Désaccord = part des fenêtres où un seul des deux détecte au seuil.</p>
+<div class="card scroll" id="points-c"></div>
+
+<h2 id="ecoute">3. Désaccords à écouter</h2>
+<p>Les fenêtres où les deux détecteurs s’opposent le plus, dans les filtres en cours. Les écouter dit lequel a raison et pourquoi (faux amis, chœurs lointains, bruit).</p>
+<h3>BlanciNet haut, Blancibird V0 bas</h3><div class="card scroll" id="dis-bn"></div>
+<h3>Blancibird V0 haut, BlanciNet bas ou sous 0,1</h3><div class="card scroll" id="dis-v0"></div>
+
+<h2 id="verifs">4. Vérifications de Biophonia et nos annotations</h2>
+<div class="card scroll" id="bio-nous"></div>
+
+<h2 id="reserves">5. Réserves</h2>
+<div class="card">__RESERVES__</div>
+
+<h2 id="methode">6. Méthode</h2>
+<div class="card">__METHODE__</div>
+
+<h2 id="controle">7. Contrôle : chiffres de la page contre Python</h2>
+<p class="small">Les métriques de la page sont recalculées dans le navigateur à chaque filtre. Pour les deux préréglages, <code>rapport.py</code> les a aussi calculées avec scikit-learn et SciPy ; les deux doivent coïncider.</p>
+<div class="card scroll" id="ctrl"></div>
+</main>
+<div class="tip" id="tip"></div>
+<script type="application/json" id="donnees">__DONNEES__</script>
+<script type="application/json" id="controle-py">__CONTROLE__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("donnees").textContent);
+const CTRL = JSON.parse(document.getElementById("controle-py").textContent);
+function dec(b, T) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); }
+const W = { rec: dec(D.w.rec, Uint16Array), off: dec(D.w.off, Uint8Array), bn: dec(D.w.bn, Uint8Array),
+  vf: dec(D.w.vf, Int16Array), vh: dec(D.w.vh, Int16Array), lab: dec(D.w.lab, Uint8Array),
+  bio: dec(D.w.bio, Uint8Array), fl: dec(D.w.fl, Uint8Array), sp: dec(D.w.sp, Uint16Array) };
+const N = W.rec.length;
+const R = D.r, S = D.s;
+const MISSING = -32768, GATED = -32767;
+const POS = new Set(D.pos), INC = new Set(D.inc);
+const fr = (x, d = 2) => (x === null || !isFinite(x)) ? "–" : x.toFixed(d).replace(".", ",").replace("-", "−");
+const pct = (x, d = 0) => (x === null || !isFinite(x)) ? "–" : (100 * x).toFixed(d).replace(".", ",") + " %";
+const nb = x => Number(x).toLocaleString("fr-FR");
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const sig = l => 1 / (1 + Math.exp(-l));
+const tip = document.getElementById("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; const x = Math.min(e.clientX + 14, innerWidth - 330); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+
+// ---- état des filtres --------------------------------------------------------------------
+const PRESETS = {
+  tout: { score: "h", et: true, pr: true, vo: true, ss: true, sp: true, nous: true, bio: true, inc: "x", qc: true, orig: null, site: null },
+  propre: { score: "h", et: true, pr: true, vo: true, ss: true, sp: false, nous: true, bio: false, inc: "x", qc: false, orig: D.origines_plan, site: null },
+};
+function setPreset(name) {
+  const p = PRESETS[name];
+  document.querySelector(`input[name=score][value=${p.score}]`).checked = true;
+  document.querySelector(`input[name=inc][value="${p.inc}"]`).checked = true;
+  for (const k of ["et", "pr", "vo", "ss", "sp", "nous", "bio", "qc"]) document.getElementById("f-" + k).checked = p[k];
+  document.querySelectorAll("#f-orig input").forEach(c => c.checked = p.orig === null || p.orig.includes(c.value));
+  document.querySelectorAll("#f-site input").forEach(c => c.checked = p.site === null || p.site.includes(c.value));
+  document.querySelectorAll("[data-preset]").forEach(b => b.classList.toggle("on", b.dataset.preset === name));
+}
+function state() {
+  const g = id => document.getElementById(id).checked;
+  return {
+    score: document.querySelector("input[name=score]:checked").value,
+    et: g("f-et"), pr: g("f-pr"), vo: g("f-vo"), ss: g("f-ss"), sp: g("f-sp"), nous: g("f-nous"), bio: g("f-bio"),
+    inc: document.querySelector("input[name=inc]:checked").value, qc: g("f-qc"),
+    orig: new Set([...document.querySelectorAll("#f-orig input:checked")].map(c => c.value)),
+    site: new Set([...document.querySelectorAll("#f-site input:checked")].map(c => c.value)),
+    tbn: +document.getElementById("f-tbn").value, tv0: +document.getElementById("f-tv0").value,
+  };
+}
+
+// ---- jeu filtré --------------------------------------------------------------------------
+// Pour chaque fenêtre gardée : score V0 (probabilité), score BlanciNet (0 sous 0,1), vérité.
+function select(st) {
+  const keep = [], v0 = [], bn = [], y = [], src = [], cls = [];
+  const origOk = S.origine.map(o => st.orig.has(D.origines[o]));
+  const siteOk = D.sites.map(s => st.site.has(s));
+  for (let i = 0; i < N; i++) {
+    const r = W.rec[i], f = W.fl[i], b = W.bn[i];
+    const l = st.score === "h" ? W.vh[i] : W.vf[i];
+    if (l === MISSING) continue;
+    if (!siteOk[R.site[r]]) continue;
+    if (!st.qc && R.qc[r]) continue;
+    if (b === 0 && !st.ss) continue;
+    if (b === 1 && !st.sp) continue;
+    if ((f & 1) && !st.et) continue;
+    if ((f & 2) && !st.pr) continue;
+    if ((f & 4) && !st.vo) continue;
+    // vérité : la nôtre si l’extrait est d’une origine gardée, sinon celle de Biophonia
+    let lab = null, s = 0;
+    if (st.nous && W.lab[i] && W.sp[i] && origOk[W.sp[i] - 1]) { lab = D.labels[W.lab[i]]; s = 1; }
+    else if (st.bio && W.bio[i]) { lab = D.bio_labels[W.bio[i]]; s = 2; }
+    let t = -1;
+    if (lab !== null) {
+      if (POS.has(lab)) t = 1; else if (INC.has(lab)) t = st.inc === "x" ? -2 : +st.inc; else t = 0;
+    }
+    keep.push(i); v0.push(l === GATED ? 0 : sig(l / 100)); bn.push(b >= 10 ? b / 100 : 0); y.push(t); src.push(s); cls.push(lab);
+  }
+  return { keep, v0: Float64Array.from(v0), bn: Float64Array.from(bn), y: Int8Array.from(y), src: Int8Array.from(src), cls };
+}
+
+// ---- métriques (mêmes définitions que scikit-learn) --------------------------------------
+function ap(s, y) {
+  const idx = [...s.keys()].sort((a, b) => s[b] - s[a]);
+  let P = 0; for (const v of y) P += v; if (!P || P === y.length) return NaN;
+  let tp = 0, fp = 0, prevR = 0, res = 0;
+  for (let k = 0; k < idx.length; k++) {
+    const i = idx[k]; if (y[i]) tp++; else fp++;
+    if (k === idx.length - 1 || s[idx[k + 1]] !== s[i]) { const r = tp / P; res += (r - prevR) * tp / (tp + fp); prevR = r; }
+  }
+  return res;
+}
+function ranks(s) {
+  const idx = [...s.keys()].sort((a, b) => s[a] - s[b]); const r = new Float64Array(s.length);
+  for (let k = 0; k < idx.length;) { let j = k; while (j + 1 < idx.length && s[idx[j + 1]] === s[idx[k]]) j++; const m = (k + j) / 2 + 1; for (let q = k; q <= j; q++) r[idx[q]] = m; k = j + 1; }
+  return r;
+}
+function auc(s, y) {
+  const r = ranks(s); let P = 0, sum = 0; for (let i = 0; i < y.length; i++) if (y[i]) { P++; sum += r[i]; }
+  const Q = y.length - P; if (!P || !Q) return NaN; return (sum - P * (P + 1) / 2) / (P * Q);
+}
+function pearson(a, b) {
+  const n = a.length; if (n < 3) return NaN; let ma = 0, mb = 0; for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n;
+  let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { const x = a[i] - ma, z = b[i] - mb; sab += x * z; saa += x * x; sbb += z * z; }
+  return sab / Math.sqrt(saa * sbb);
+}
+const spearman = (a, b) => pearson(ranks(a), ranks(b));
+function prCurve(s, y) {
+  const idx = [...s.keys()].sort((a, b) => s[b] - s[a]); let P = 0; for (const v of y) P += v;
+  const pts = []; let tp = 0, fp = 0;
+  for (let k = 0; k < idx.length; k++) { const i = idx[k]; if (y[i]) tp++; else fp++;
+    if (k === idx.length - 1 || s[idx[k + 1]] !== s[i]) pts.push({ r: tp / P, p: tp / (tp + fp), t: s[i] }); }
+  return pts;
+}
+function counts(s, y, t) { let tp = 0, fp = 0, fn = 0, tn = 0; for (let i = 0; i < y.length; i++) { const d = s[i] >= t; if (y[i]) d ? tp++ : fn++; else d ? fp++ : tn++; } return { tp, fp, fn, tn }; }
+function kappa(a, b) { const n = a.length; if (!n) return NaN; let both = 0, aa = 0, bb = 0; for (let i = 0; i < n; i++) { if (a[i] && b[i]) both++; if (a[i]) aa++; if (b[i]) bb++; }
+  const none = n - aa - bb + both, po = (both + none) / n, pe = (aa * bb + (n - aa) * (n - bb)) / (n * n); return pe === 1 ? NaN : (po - pe) / (1 - pe); }
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// Bootstrap apparié par point d’écoute : on tire des points avec remise, on garde toutes leurs unités.
+function bootDiff(unitsByPoint, v0, bn, y, B = 500) {
+  const pts = [...unitsByPoint.values()], rnd = mulberry(12345), diffs = [];
+  for (let b = 0; b < B; b++) {
+    const I = []; for (let k = 0; k < pts.length; k++) for (const i of pts[Math.floor(rnd() * pts.length)]) I.push(i);
+    const yy = I.map(i => y[i]), a = ap(I.map(i => v0[i]), yy), c = ap(I.map(i => bn[i]), yy);
+    if (isFinite(a) && isFinite(c)) diffs.push(a - c);
+  }
+  diffs.sort((p, q) => p - q); if (diffs.length < 50) return null;
+  const q = f => diffs[Math.min(diffs.length - 1, Math.floor(f * diffs.length))];
+  const le = diffs.filter(d => d <= 0).length / diffs.length, ge = diffs.filter(d => d >= 0).length / diffs.length;
+  return { lo: q(0.025), hi: q(0.975), p: Math.min(1, 2 * Math.min(le, ge)), B: diffs.length };
+}
+function wilson(k, n) { if (!n) return [NaN, NaN]; const z = 1.96, p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [(c - h) / d, (c + h) / d]; }
+
+// ---- calcul de tout ce qu’affiche la page ------------------------------------------------
+function annotated(sel) {
+  const I = []; for (let k = 0; k < sel.keep.length; k++) if (sel.y[k] >= 0) I.push(k);
+  const y = I.map(k => sel.y[k]), v0 = I.map(k => sel.v0[k]), bn = I.map(k => sel.bn[k]);
+  const byPoint = new Map();
+  I.forEach((k, j) => { const p = R.point[W.rec[sel.keep[k]]]; if (!byPoint.has(p)) byPoint.set(p, []); byPoint.get(p).push(j); });
+  // extraits : nos annotations seulement (source 1)
+  const ex = new Map();
+  for (const k of I) { if (sel.src[k] !== 1) continue; const s = W.sp[sel.keep[k]]; if (!ex.has(s)) ex.set(s, { y: 0, v0: 0, bn: 0, p: R.point[W.rec[sel.keep[k]]] });
+    const e = ex.get(s); e.y = Math.max(e.y, sel.y[k]); e.v0 = Math.max(e.v0, sel.v0[k]); e.bn = Math.max(e.bn, sel.bn[k]); }
+  const E = [...ex.values()], ey = E.map(e => e.y), ev0 = E.map(e => e.v0), ebn = E.map(e => e.bn);
+  const exByPoint = new Map(); E.forEach((e, j) => { if (!exByPoint.has(e.p)) exByPoint.set(e.p, []); exByPoint.get(e.p).push(j); });
+  return { I, y, v0, bn, byPoint, ey, ev0, ebn, exByPoint };
+}
+function tilesHTML(y, v0, bn, byPoint, label) {
+  const P = y.reduce((a, b) => a + b, 0), a0 = ap(v0, y), a1 = ap(bn, y), u0 = auc(v0, y), u1 = auc(bn, y);
+  const bt = bootDiff(byPoint, v0, bn, y);
+  const diff = a0 - a1;
+  const sigtxt = bt ? (bt.lo > 0 ? `<b>Blancibird V0 devant</b>` : bt.hi < 0 ? `<b>BlanciNet devant</b>` : "écart non significatif") : "trop peu de données";
+  return `<div class="tile"><div class="k"><span class="sw v0"></span>AP Blancibird V0</div><div class="v">${fr(a0)}</div><div class="d">AUC ${fr(u0)}</div></div>
+  <div class="tile"><div class="k"><span class="sw bn"></span>AP BlanciNet</div><div class="v">${fr(a1)}</div><div class="d">AUC ${fr(u1)}</div></div>
+  <div class="tile"><div class="k">Écart d’AP (V0 − BlanciNet)</div><div class="v">${fr(diff)}</div><div class="d">${bt ? `IC 95 % [${fr(bt.lo)} ; ${fr(bt.hi)}], ${bt.p === 0 ? `p &lt; ${fr(1 / bt.B, 3)}` : `p ≈ ${fr(bt.p, 3)}`} · ` : ""}${sigtxt}</div></div>
+  <div class="tile"><div class="k">${label}</div><div class="v">${nb(P)} / ${nb(y.length)}</div><div class="d">positifs / total · hasard AP ${fr(P / y.length, 3)} · ${nb(byPoint.size)} points</div></div>`;
+}
+function svgEl(w, h) { return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" style="max-width:${w}px;display:block">`; }
+function drawPR(a, st) {
+  const W0 = 460, H = 330, m = { l: 46, r: 12, t: 10, b: 40 }, iw = W0 - m.l - m.r, ih = H - m.t - m.b;
+  const X = r => m.l + r * iw, Y = p => m.t + (1 - p) * ih;
+  let s = svgEl(W0, H);
+  for (let k = 0; k <= 5; k++) { const v = k / 5; s += `<line class="gridl" x1="${m.l}" x2="${W0 - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fr(v, 1)}</text><text x="${X(v)}" y="${H - m.b + 16}" text-anchor="middle">${fr(v, 1)}</text>`; }
+  s += `<line class="axis" x1="${m.l}" x2="${W0 - m.r}" y1="${Y(0)}" y2="${Y(0)}"/><text x="${m.l + iw / 2}" y="${H - 4}" text-anchor="middle">rappel</text><text x="12" y="${m.t + ih / 2}" transform="rotate(-90 12 ${m.t + ih / 2})" text-anchor="middle">précision</text>`;
+  const curves = [["v0", prCurve(a.v0, a.y), st.tv0], ["bn", prCurve(a.bn, a.y), st.tbn]];
+  const hits = [];
+  for (const [k, pts, t] of curves) {
+    if (!pts.length) continue;
+    let d = `M${X(0)},${Y(pts[0].p)}`; for (const q of pts) d += ` L${X(q.r)},${Y(q.p)}`;
+    s += `<path d="${d}" fill="none" stroke="var(--${k})" stroke-width="2"/>`;
+    let op = null; for (const q of pts) if (q.t >= t) op = q;
+    if (op) s += `<circle cx="${X(op.r)}" cy="${Y(op.p)}" r="5" fill="var(--${k})" stroke="var(--surface)" stroke-width="2"/>`;
+    for (const q of pts) hits.push({ k, ...q });
+  }
+  s += `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" data-hit="1"/></svg>`;
+  const el = document.getElementById("pr"); el.innerHTML = s;
+  const rect = el.querySelector("[data-hit]");
+  rect.onmousemove = e => { const bb = rect.getBoundingClientRect(); const r = (e.clientX - bb.left) / bb.width;
+    const best = {}; for (const h of hits) { const dd = Math.abs(h.r - r); if (!best[h.k] || dd < best[h.k].dd) best[h.k] = { ...h, dd }; }
+    showTip(e, ["v0", "bn"].filter(k => best[k]).map(k => `<span class="sw ${k}"></span>${k === "v0" ? "V0" : "BlanciNet"} : rappel ${fr(best[k].r)}, précision ${fr(best[k].p)} (seuil ${fr(best[k].t)})`).join("<br>")); };
+  rect.onmouseleave = hideTip;
+}
+function opsHTML(a, st) {
+  const rows = [];
+  const line = (name, sw, s, t, note) => { const c = counts(s, a.y, t), P = c.tp + c.fn, Dn = c.tp + c.fp, [rl, rh] = wilson(c.tp, P), [pl, ph] = wilson(c.tp, Dn);
+    rows.push(`<tr><td><span class="sw ${sw}"></span>${name}</td><td class="n">${fr(t)}</td><td class="n">${nb(c.tp)}</td><td class="n">${nb(c.fp)}</td><td class="n">${nb(c.fn)}</td><td class="n">${pct(c.tp / Dn)} <span class="muted">[${pct(pl)}–${pct(ph)}]</span></td><td class="n">${pct(c.tp / P)} <span class="muted">[${pct(rl)}–${pct(rh)}]</span></td><td class="small muted">${note}</td></tr>`); };
+  line("BlanciNet", "bn", a.bn, st.tbn, "seuil choisi");
+  line("Blancibird V0", "v0", a.v0, st.tv0, "seuil choisi");
+  // V0 au même rappel / à la même précision que BlanciNet
+  const cb = counts(a.bn, a.y, st.tbn), P = cb.tp + cb.fn, recB = cb.tp / P, precB = cb.tp / (cb.tp + cb.fp);
+  const pts = prCurve(a.v0, a.y);
+  const atR = pts.find(q => q.r >= recB - 1e-12), atP = [...pts].reverse().find(q => q.p >= precB - 1e-12);
+  if (atR) line("Blancibird V0", "v0", a.v0, atR.t, "au rappel de BlanciNet");
+  if (atP) line("Blancibird V0", "v0", a.v0, atP.t, "à la précision de BlanciNet");
+  return `<table><tr><th>Détecteur</th><th class="n">seuil</th><th class="n">VP</th><th class="n">FP</th><th class="n">FN</th><th class="n">précision</th><th class="n">rappel</th><th></th></tr>${rows.join("")}</table>
+  <p class="small muted">VP : chants détectés ; FP : fausses alertes ; FN : chants manqués. Intervalles de Wilson, qui supposent les fenêtres indépendantes : trop étroits (fenêtres d’un même point corrélées). Les seuils « au rappel / à la précision de BlanciNet » sont lus sur ces mêmes données : optimistes pour V0.</p>`;
+}
+function classesHTML(sel, st) {
+  const by = new Map();
+  for (let k = 0; k < sel.keep.length; k++) { const c = sel.cls[k]; if (c === null) continue; const key = (sel.src[k] === 2 ? "Biophonia : " : "") + c;
+    if (!by.has(key)) by.set(key, { v0: [], bn: [] }); by.get(key).v0.push(sel.v0[k]); by.get(key).bn.push(sel.bn[k]); }
+  const med = a => { const b = [...a].sort((p, q) => p - q); return b.length ? b[Math.floor((b.length - 1) / 2)] : NaN; };
+  const rows = [...by.entries()].sort((p, q) => q[1].v0.length - p[1].v0.length).map(([c, o]) => {
+    const n = o.v0.length, a = o.v0.filter(v => v >= st.tv0).length / n, b = o.bn.filter(v => v >= st.tbn).length / n;
+    const kind = POS.has(c.replace("Biophonia : ", "")) ? "chant" : INC.has(c.replace("Biophonia : ", "")) ? "incertain" : "négatif";
+    const bar = (v, k) => `<span style="display:inline-block;height:8px;width:${Math.round(80 * v)}px;background:var(--${k});border-radius:0 4px 4px 0;vertical-align:middle;margin-right:6px"></span>`;
+    return `<tr><td>${esc(c)} <span class="muted small">(${kind})</span></td><td class="n">${nb(n)}</td><td>${bar(a, "v0")}${pct(a)} <span class="muted">(${fr(med(o.v0))})</span></td><td>${bar(b, "bn")}${pct(b)} <span class="muted">(${fr(med(o.bn))})</span></td></tr>`; });
+  return `<table><tr><th>Vérité</th><th class="n">fenêtres</th><th>Blancibird V0 ≥ seuil</th><th>BlanciNet ≥ seuil</th></tr>${rows.join("")}</table>`;
+}
+function sitesAnnotHTML(sel, a) {
+  const by = new Map(); a.I.forEach((k, j) => { const s = D.sites[R.site[W.rec[sel.keep[k]]]]; if (!by.has(s)) by.set(s, []); by.get(s).push(j); });
+  const rows = [...by.entries()].map(([s, J]) => { const y = J.map(j => a.y[j]), P = y.reduce((p, q) => p + q, 0);
+    return `<tr><td>${esc(s)}</td><td class="n">${nb(J.length)}</td><td class="n">${nb(P)}</td><td class="n">${fr(ap(J.map(j => a.v0[j]), y))}</td><td class="n">${fr(ap(J.map(j => a.bn[j]), y))}</td><td class="n">${fr(auc(J.map(j => a.v0[j]), y))}</td><td class="n">${fr(auc(J.map(j => a.bn[j]), y))}</td></tr>`; });
+  return `<table><tr><th>Site</th><th class="n">fenêtres</th><th class="n">positives</th><th class="n">AP V0</th><th class="n">AP BlanciNet</th><th class="n">AUC V0</th><th class="n">AUC BlanciNet</th></tr>${rows.join("")}</table><p class="small muted">« – » : pas de positif, l’AP n’existe pas ; peu de positifs : AP très instable.</p>`;
+}
+function correlations(sel, st) {
+  const withScore = []; for (let k = 0; k < sel.keep.length; k++) if (W.bn[sel.keep[k]] >= 10) withScore.push(k);
+  const r1 = spearman(withScore.map(k => sel.v0[k]), withScore.map(k => sel.bn[k]));
+  const r2 = spearman(sel.v0, sel.bn);
+  const dv = Array.from(sel.v0, v => v >= st.tv0), db = Array.from(sel.bn, v => v >= st.tbn);
+  return { r1, r2, n1: withScore.length, n2: sel.keep.length, k: kappa(dv, db), dv, db };
+}
+function quadHTML(dv, db, unit) {
+  let a = 0, b = 0, c = 0, d = 0; for (let i = 0; i < dv.length; i++) { if (dv[i] && db[i]) a++; else if (dv[i]) b++; else if (db[i]) c++; else d++; }
+  const n = dv.length || 1;
+  return `<table><tr><th></th><th class="n">BlanciNet détecte</th><th class="n">BlanciNet non</th></tr>
+  <tr><th>V0 détecte</th><td class="n">${nb(a)} <span class="muted">(${pct(a / n, 1)})</span></td><td class="n">${nb(b)} <span class="muted">(${pct(b / n, 1)})</span></td></tr>
+  <tr><th>V0 non</th><td class="n">${nb(c)} <span class="muted">(${pct(c / n, 1)})</span></td><td class="n">${nb(d)} <span class="muted">(${pct(d / n, 1)})</span></td></tr></table>
+  <p class="small muted">${nb(dv.length)} ${unit} · κ de Cohen ${fr(kappa(dv, db))}</p>`;
+}
+function drawHeat(sel) {
+  const nx = 10, ny = 10, cnt = Array.from({ length: ny }, () => new Array(nx).fill(0));
+  for (let k = 0; k < sel.keep.length; k++) { const b = W.bn[sel.keep[k]]; const x = b < 10 ? 0 : Math.min(9, Math.floor(b / 10)); const yv = Math.min(9, Math.floor(sel.v0[k] * 10)); cnt[yv][x]++; }
+  const W0 = 460, H = 360, m = { l: 52, r: 10, t: 10, b: 44 }, cw = (W0 - m.l - m.r) / nx, ch = (H - m.t - m.b) / ny;
+  const colTot = Array.from({ length: nx }, (_, x) => cnt.reduce((a, row) => a + row[x], 0));
+  const share = (yv, x) => colTot[x] ? cnt[yv][x] / colTot[x] : 0;
+  const steps = ["--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5", "--seq-6", "--seq-7"];
+  let s = svgEl(W0, H);
+  for (let yv = 0; yv < ny; yv++) for (let x = 0; x < nx; x++) { const c = cnt[yv][x]; if (!c) { s += `<rect x="${m.l + x * cw + 1}" y="${m.t + (ny - 1 - yv) * ch + 1}" width="${cw - 2}" height="${ch - 2}" fill="var(--grid)" opacity=".35" rx="2" data-c="0" data-x="${x}" data-y="${yv}"/>`; continue; }
+    const lvl = Math.min(6, Math.floor(7 * Math.sqrt(share(yv, x)))); s += `<rect x="${m.l + x * cw + 1}" y="${m.t + (ny - 1 - yv) * ch + 1}" width="${cw - 2}" height="${ch - 2}" fill="var(${steps[lvl]})" rx="2" data-c="${c}" data-x="${x}" data-y="${yv}"/>`; }
+  const xl = ["<0,1", "0,1", "0,2", "0,3", "0,4", "0,5", "0,6", "0,7", "0,8", "0,9"];
+  xl.forEach((t, x) => s += `<text x="${m.l + x * cw + cw / 2}" y="${H - m.b + 15}" text-anchor="middle">${t}</text>`);
+  for (let yv = 0; yv < ny; yv++) s += `<text x="${m.l - 6}" y="${m.t + (ny - 1 - yv) * ch + ch / 2 + 4}" text-anchor="end">${fr(yv / 10, 1)}</text>`;
+  s += `<text x="${m.l + (W0 - m.l - m.r) / 2}" y="${H - 4}" text-anchor="middle">score BlanciNet (borne basse de la classe)</text><text x="12" y="${m.t + (H - m.t - m.b) / 2}" transform="rotate(-90 12 ${m.t + (H - m.t - m.b) / 2})" text-anchor="middle">probabilité Blancibird V0</text></svg>`;
+  const el = document.getElementById("heat"); el.innerHTML = s;
+  el.querySelectorAll("rect[data-c]").forEach(r => { r.onmousemove = e => { const x = +r.dataset.x, yv = +r.dataset.y; showTip(e, `BlanciNet ${x === 0 ? "sous 0,1" : fr(x / 10, 1) + "–" + fr((x + 1) / 10, 1)}<br>V0 ${fr(yv / 10, 1)}–${fr((yv + 1) / 10, 1)}<br><b>${nb(+r.dataset.c)}</b> fenêtres, ${pct(share(yv, x), 1)} de la colonne`); }; r.onmouseleave = hideTip; });
+}
+function drawDiel(sel, st) {
+  const n = new Array(24).fill(0), a = new Array(24).fill(0), b = new Array(24).fill(0);
+  for (let k = 0; k < sel.keep.length; k++) { const i = sel.keep[k], r = W.rec[i]; const h = Math.floor(((R.minute[r] + W.off[i] * 3 / 60) / 60)) % 24; n[h]++; if (sel.v0[k] >= st.tv0) a[h]++; if (sel.bn[k] >= st.tbn) b[h]++; }
+  const ra = a.map((v, h) => n[h] ? v / n[h] : null), rb = b.map((v, h) => n[h] ? v / n[h] : null);
+  const top = Math.max(0.01, ...ra.filter(v => v !== null), ...rb.filter(v => v !== null));
+  const step = [0.005, 0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.25].find(q => top / q <= 5) || 0.25;
+  const max = step * Math.ceil(top / step);
+  const W0 = 980, H = 260, m = { l: 52, r: 16, t: 12, b: 36 }, iw = W0 - m.l - m.r, ih = H - m.t - m.b;
+  const X = h => m.l + (h + 0.5) * iw / 24, Y = v => m.t + (1 - v / max) * ih;
+  let s = svgEl(W0, H);
+  for (let v = 0; v <= max + 1e-9; v += step) { s += `<line class="gridl" x1="${m.l}" x2="${W0 - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${pct(v, step < 0.01 ? 1 : 0)}</text>`; }
+  for (let h = 0; h < 24; h += 2) s += `<text x="${X(h)}" y="${H - m.b + 16}" text-anchor="middle">${h} h</text>`;
+  for (const [k, arr] of [["bn", rb], ["v0", ra]]) { let d = "", pen = false; arr.forEach((v, h) => { if (v === null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(h)},${Y(v)} `; pen = true; }); s += `<path d="${d}" fill="none" stroke="var(--${k})" stroke-width="2"/>`; }
+  s += `<line id="dl-x" class="axis" y1="${m.t}" y2="${m.t + ih}" style="display:none"/><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" data-hit="1"/></svg>`;
+  const el = document.getElementById("diel"); el.innerHTML = s;
+  const rect = el.querySelector("[data-hit]"), line = el.querySelector("#dl-x");
+  rect.onmousemove = e => { const bb = rect.getBoundingClientRect(); const h = Math.max(0, Math.min(23, Math.floor((e.clientX - bb.left) / bb.width * 24)));
+    line.setAttribute("x1", X(h)); line.setAttribute("x2", X(h)); line.style.display = "";
+    showTip(e, `<b>${h} h</b> · ${nb(n[h])} fenêtres<br><span class="sw v0"></span>V0 : ${pct(ra[h], 1)}<br><span class="sw bn"></span>BlanciNet : ${pct(rb[h], 1)}`); };
+  rect.onmouseleave = () => { hideTip(); line.style.display = "none"; };
+}
+function groupTable(sel, st, keyOf, minN, limit, label) {
+  const by = new Map();
+  for (let k = 0; k < sel.keep.length; k++) { const key = keyOf(sel.keep[k]); if (!by.has(key)) by.set(key, []); by.get(key).push(k); }
+  let rows = [...by.entries()].filter(([, K]) => K.length >= minN).map(([key, K]) => {
+    const a = K.map(k => sel.v0[k]), b = K.map(k => sel.bn[k]), dv = a.map(v => v >= st.tv0), db = b.map(v => v >= st.tbn);
+    let dis = 0, nv = 0, nbn = 0; for (let i = 0; i < K.length; i++) { if (dv[i] !== db[i]) dis++; if (dv[i]) nv++; if (db[i]) nbn++; }
+    return { key, n: K.length, rho: spearman(a, b), dis: dis / K.length, nv: nv / K.length, nbn: nbn / K.length, k: kappa(dv, db) }; });
+  rows.sort((p, q) => q.dis - p.dis); const total = rows.length; if (limit) rows = rows.slice(0, limit);
+  return `<table><tr><th>${label}</th><th class="n">fenêtres</th><th class="n">ρ Spearman</th><th class="n">V0 ≥ seuil</th><th class="n">BlanciNet ≥ seuil</th><th class="n">désaccord</th><th class="n">κ</th></tr>${rows.map(r => `<tr><td>${esc(r.key)}</td><td class="n">${nb(r.n)}</td><td class="n">${fr(r.rho)}</td><td class="n">${pct(r.nv, 1)}</td><td class="n">${pct(r.nbn, 1)}</td><td class="n">${pct(r.dis, 1)}</td><td class="n">${fr(r.k)}</td></tr>`).join("")}</table>${limit && total > limit ? `<p class="small muted">${limit} premiers sur ${total}.</p>` : ""}`;
+}
+function disagreeHTML(sel, which) {
+  const K = [...sel.keep.keys()];
+  const sc = which === "bn" ? k => sel.bn[k] - sel.v0[k] : k => sel.v0[k] - sel.bn[k];
+  K.sort((p, q) => sc(q) - sc(p));
+  const rows = K.slice(0, 30).map(k => { const i = sel.keep[k], r = W.rec[i], t0 = W.off[i] * 3;
+    const ann = W.lab[i] ? D.labels[W.lab[i]] : "", bio = W.bio[i] ? D.bio_labels[W.bio[i]] : "";
+    const b = W.bn[i] >= 10 ? fr(W.bn[i] / 100) : (W.bn[i] === 0 ? "<0,1" : "<0,1 ?");
+    return `<tr><td>${esc(R.fichier[r])}</td><td class="n">${t0}–${t0 + 3} s</td><td>${esc(D.sites[R.site[r]])}</td><td>${esc(D.points[R.point[r]])}</td><td>${esc(R.debut[r])}</td><td class="n">${b}</td><td class="n">${fr(sel.v0[k])}</td><td>${esc(ann)}</td><td>${esc(bio)}</td></tr>`; });
+  return `<table><tr><th>Fichier</th><th class="n">fenêtre</th><th>Site</th><th>Point</th><th>Début (local)</th><th class="n">BlanciNet</th><th class="n">V0</th><th>Notre annotation</th><th>Vérif. Biophonia</th></tr>${rows.join("")}</table>`;
+}
+function bioNousHTML() {
+  const by = new Map(); let n = 0;
+  for (let i = 0; i < N; i++) { if (!W.lab[i] || !W.bio[i]) continue; n++; const key = D.bio_labels[W.bio[i]] + "|" + D.labels[W.lab[i]]; by.set(key, (by.get(key) || 0) + 1); }
+  if (!n) return "<p>Aucune fenêtre à la fois vérifiée par Biophonia et annotée par nous.</p>";
+  const rows = [...by.entries()].sort((p, q) => q[1] - p[1]).map(([k, c]) => { const [b, l] = k.split("|"); const agree = POS.has(b) === POS.has(l);
+    return `<tr><td>${esc(b)}</td><td>${esc(l)}</td><td class="n">${nb(c)}</td><td>${agree ? "accord" : "<b>désaccord</b>"}</td></tr>`; });
+  return `<p class="small">${nb(n)} fenêtres ont à la fois une vérification de Biophonia et une annotation de notre part (tous filtres ignorés). Accord jugé sur « chant d’<i>A. blanci</i> ou non ».</p><table><tr><th>Biophonia</th><th>Nous</th><th class="n">fenêtres</th><th></th></tr>${rows.join("")}</table>`;
+}
+function controlHTML() {
+  const rows = [];
+  for (const [name, ref] of Object.entries(CTRL)) {
+    setPreset(name); const st = state(), sel = select(st), a = annotated(sel), c = correlations(sel, st);
+    const mine = { "AP V0 fenêtres": ap(a.v0, a.y), "AP BlanciNet fenêtres": ap(a.bn, a.y), "AUC V0 fenêtres": auc(a.v0, a.y), "AUC BlanciNet fenêtres": auc(a.bn, a.y),
+      "AP V0 extraits": ap(a.ev0, a.ey), "AP BlanciNet extraits": ap(a.ebn, a.ey), "fenêtres annotées": a.y.length, "positives": a.y.reduce((p, q) => p + q, 0),
+      "extraits": a.ey.length, "fenêtres (accord général)": c.n2, "ρ BlanciNet ≥ 0,1": c.r1, "ρ avec sous 0,1": c.r2 };
+    for (const [k, v] of Object.entries(mine)) { const r = ref[k]; const okv = Math.abs(v - r) < 1e-6 * Math.max(1, Math.abs(r));
+      rows.push(`<tr><td>${name === "tout" ? "Tout" : "Le plus propre"}</td><td>${k}</td><td class="n">${Number.isInteger(r) ? nb(r) : fr(r, 4)}</td><td class="n">${Number.isInteger(v) ? nb(v) : fr(v, 4)}</td><td>${okv ? '<span class="ok">✓ identique</span>' : '<span class="ko">✗ écart</span>'}</td></tr>`); }
+  }
+  setPreset("tout");
+  return `<table><tr><th>Préréglage</th><th>Chiffre</th><th class="n">Python</th><th class="n">page</th><th></th></tr>${rows.join("")}</table>`;
+}
+
+function render() {
+  const st = state();
+  document.getElementById("l-tbn").textContent = fr(st.tbn);
+  document.getElementById("l-tv0").textContent = fr(st.tv0);
+  const sel = select(st), a = annotated(sel);
+  const nScore = sel.keep.filter(i => W.bn[i] >= 10).length;
+  document.getElementById("etat").innerHTML = `${nb(sel.keep.length)} fenêtres retenues (dont ${nb(nScore)} avec un score BlanciNet) · ${nb(a.y.length)} avec une vérité, dont ${nb(a.y.reduce((p, q) => p + q, 0))} chants`;
+  const P = a.y.reduce((p, q) => p + q, 0), Pe = a.ey.reduce((p, q) => p + q, 0);
+  const nNous = a.I.filter(k => sel.src[k] === 1).length, nBio = a.I.filter(k => sel.src[k] === 2).length;
+  document.getElementById("res-eff").innerHTML = `Vérité : ${nb(nNous)} fenêtres de nos annotations, ${nb(nBio)} vérifications de Biophonia ; ${nb(P)} chants sur ${nb(a.y.length)} fenêtres, ${nb(Pe)} extraits avec chant sur ${nb(a.ey.length)}.`;
+  document.getElementById("tiles-w").innerHTML = a.y.length ? tilesHTML(a.y, a.v0, a.bn, a.byPoint, "Fenêtres") : "<p>Aucune fenêtre annotée dans ces filtres.</p>";
+  document.getElementById("tiles-x").innerHTML = a.ey.length ? tilesHTML(a.ey, a.ev0, a.ebn, a.exByPoint, "Extraits") : "<p>Aucun extrait de nos annotations dans ces filtres.</p>";
+  const resv = [];
+  if (nBio && st.bio) resv.push(`<b>Vérifications de Biophonia dans la vérité</b> (${nb(nBio)} fenêtres) : Biophonia n’a écouté que des fenêtres que BlanciNet notait haut. Elles ne disent rien de ses chants manqués et le flattent sur le rappel. Filtre « vérifications de Biophonia ».`);
+  if (st.score === "f") resv.push(`<b>Score final de V0</b> : sur les fenêtres vues à l’entraînement et leurs voisines, ce score est en-échantillon, donc optimiste. Préférer « hors point d’écoute ».`);
+  if (st.sp) resv.push(`<b>BlanciNet « supposé » sous 0,1</b> : enregistrements absents des exports mais d’un relevé traité. Si Biophonia ne les a pas tous passés, ses éventuels chants manqués y sont imputés à tort. Filtre « supposé ».`);
+  const origs = new Set(); a.I.forEach(k => { if (sel.src[k] === 1) origs.add(D.origines[S.origine[W.sp[sel.keep[k]] - 1]]); });
+  const cibl = [...origs].filter(o => !D.origines_plan.includes(o));
+  if (cibl.length) resv.push(`<b>Extraits de files ciblées</b> (${cibl.map(esc).join(", ")}) : choisis sur un drapeau QC ou sur un score (<code>blancinet_ecartes</code> : BlanciNet ≥ 0,5), pas au hasard. Filtre « origine ».`);
+  document.getElementById("res-reserves-annot").innerHTML = resv.map(t => `<div class="reserve">${t}</div>`).join("");
+  if (a.y.length) { drawPR(a, st); document.getElementById("ops").innerHTML = opsHTML(a, st); } else { document.getElementById("pr").innerHTML = ""; document.getElementById("ops").innerHTML = ""; }
+  document.getElementById("classes").innerHTML = classesHTML(sel, st);
+  document.getElementById("sites-annot").innerHTML = sitesAnnotHTML(sel, a);
+  const c = correlations(sel, st);
+  document.getElementById("tiles-c").innerHTML = `<div class="tile"><div class="k">ρ, fenêtres où BlanciNet ≥ 0,1</div><div class="v">${fr(c.r1)}</div><div class="d">${nb(c.n1)} fenêtres</div></div>
+   <div class="tile"><div class="k">ρ, avec BlanciNet sous 0,1</div><div class="v">${fr(c.r2)}</div><div class="d">${nb(c.n2)} fenêtres</div></div>
+   <div class="tile"><div class="k">κ de Cohen aux seuils</div><div class="v">${fr(c.k)}</div><div class="d">V0 ≥ ${fr(st.tv0)} · BlanciNet ≥ ${fr(st.tbn)}</div></div>`;
+  drawHeat(sel);
+  document.getElementById("quad").innerHTML = quadHTML(c.dv, c.db, "fenêtres");
+  const rv = new Map(); sel.keep.forEach((i, k) => { const r = W.rec[i]; const o = rv.get(r) || [false, false]; o[0] ||= c.dv[k]; o[1] ||= c.db[k]; rv.set(r, o); });
+  const RV = [...rv.values()]; document.getElementById("quad-rec").innerHTML = quadHTML(RV.map(o => o[0]), RV.map(o => o[1]), "enregistrements");
+  drawDiel(sel, st);
+  document.getElementById("sites-c").innerHTML = groupTable(sel, st, i => D.sites[R.site[W.rec[i]]], 1, 0, "Site");
+  document.getElementById("points-c").innerHTML = groupTable(sel, st, i => D.points[R.point[W.rec[i]]], 200, 15, "Point d’écoute");
+  document.getElementById("dis-bn").innerHTML = disagreeHTML(sel, "bn");
+  document.getElementById("dis-v0").innerHTML = disagreeHTML(sel, "v0");
+}
+
+// ---- mise en place ------------------------------------------------------------------------
+document.getElementById("f-orig").innerHTML = D.origines.map(o => `<label><input type="checkbox" value="${esc(o)}" checked> ${esc(o)}${D.origines_plan.includes(o) ? " <span class='muted small'>(tirage du plan)</span>" : ""}</label>`).join("");
+document.getElementById("f-site").innerHTML = D.sites.map(s => `<label><input type="checkbox" value="${esc(s)}" checked> ${esc(s)}</label>`).join("");
+document.getElementById("bio-nous").innerHTML = bioNousHTML();
+document.getElementById("ctrl").innerHTML = controlHTML();
+let timer = null;
+document.getElementById("filtres").addEventListener("input", e => {
+  if (e.target.closest(".fgroup")) document.querySelectorAll("[data-preset]").forEach(b => b.classList.remove("on"));
+  clearTimeout(timer); timer = setTimeout(render, 120);
+});
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { setPreset(b.dataset.preset); render(); });
+document.getElementById("b-match").onclick = () => {
+  const st = state(), sel = select(st); const nBn = Array.from(sel.bn).filter(v => v >= st.tbn).length;
+  const v = Array.from(sel.v0).sort((p, q) => q - p); const t = nBn ? v[Math.min(v.length - 1, nBn - 1)] : 0.99;
+  const el = document.getElementById("f-tv0"); el.value = Math.min(0.99, Math.max(0.01, Math.round(t * 100) / 100)); render();
+};
+render();
+</script>
+</body>
+</html>

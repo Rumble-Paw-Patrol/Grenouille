@@ -41,6 +41,8 @@ from blanci.inputs.dataset import current_labels, interval_labels, load_spans, r
 from blanci.service import load_head, store_for
 
 UTC_OFFSET_H = -3
+# Noms publics des modèles du projet (encodeur, version interne de la tête) → nom de fichier.
+NOMS = {("birdnet-bacpipe1.3.5", "v1"): "blancibird_v0"}
 
 
 def fenetres_blancinet(con) -> pd.DataFrame:
@@ -125,7 +127,7 @@ def annotations(con, fen: pd.DataFrame) -> pd.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--encodeur", default="birdnet-bacpipe1.3.5")
-    ap.add_argument("--tete", default="latest", help="version de tête (v1, latest…)")
+    ap.add_argument("--tete", default="v1", help="version de tête (défaut v1 : Blancibird V0)")
     args = ap.parse_args()
     cfg = load_config(default_user_config())
     con = connect(config_path(cfg, "db"))
@@ -190,7 +192,8 @@ def main() -> None:
 
     out = config_path(cfg, "reports") / "comparaison_biophonia"
     out.mkdir(parents=True, exist_ok=True)
-    nom = f"fenetres_blancinet_{args.encodeur}_{modele.attrs['tete'].split()[-1]}"
+    version = modele.attrs["tete"].split()[-1]
+    nom = "fenetres_blancinet_" + NOMS.get((args.encodeur, version), f"{args.encodeur}_{version}")
     df.to_parquet(out / f"{nom}.parquet", index=False)
     df.to_excel(out / f"{nom}.xlsx", index=False, freeze_panes=(1, 0))
     print(
