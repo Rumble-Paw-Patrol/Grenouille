@@ -1,7 +1,9 @@
 """Étiquettes d'intervalle et qualités proposées par le poste d'annotation, propres au projet :
-`annotations/etiquettes.json`.
+`etiquettes.json` du dossier d'annotations du détecteur (`annotations/` du dépôt pour Blanci,
+`detecteurs/<Nom>/annotations/` pour un autre : `detecteurs.annotations_dir`).
 
-- **Étiquettes** : celles du schéma (A. blanci, plusieurs, ?, faux ami) et celles ajoutées par
+- **Étiquettes** : celles du schéma (chant, plusieurs, ? de chaque cible du détecteur, faux ami,
+  `workbench.INTERVAL_ANSWERS`) et celles ajoutées par
   les annotateurs (nom et couleur, code `custom_<nom simplifié>`, stocké tel quel dans
   `intervals.label` ; l'entraînement les ignore). Le « − » du poste en retire une de la liste
   proposée sans l'oublier : elle reste dans `retirees`, et le « + » la propose de nouveau, avec
@@ -24,10 +26,10 @@ import re
 import unicodedata
 from pathlib import Path
 
-from blanci.core.config import project_path
+from blanci.core import detecteurs
 from blanci.service import CUSTOM_PREFIX as PREFIX
 
-LABELS_FILE = project_path("annotations/etiquettes.json")
+LABELS_FILE = detecteurs.annotations_dir() / "etiquettes.json"
 DEFAULT_COLOR = "#B08CF2"
 QUALITY_PATTERN = r"[A-Za-z0-9+\-]{1,8}"
 
@@ -193,10 +195,26 @@ def short_name(species: str) -> str:
     return f"{words[0][0]}. {' '.join(words[1:])}" if len(words) > 1 else species.strip()
 
 
+def target_named(name: str) -> dict | None:
+    """La cible du détecteur (`labels.TARGETS`) dont l'espèce (`espece`), le nom court
+    (`nom_court`) ou le code est `name`, à la casse et aux espaces des bords près ; None sinon.
+    Un en-tête tiré des cibles nomme chacune par son espèce (« Ateles paniscus »), que
+    l'étiquette de la cible (« kwata ») ne porte pas."""
+    from blanci.inputs.labels import TARGETS
+
+    folded = str(name).strip().casefold()
+    keys = ("espece", "nom_court", "code")
+    return next(
+        (t for t in TARGETS if folded in {str(t.get(k) or "").strip().casefold() for k in keys}),
+        None,
+    )
+
+
 def species_code(species: str, path: Path | None = None) -> str | None:
     """Code de l'étiquette connue (proposée, retirée ou du schéma) d'une espèce : même nom, même
-    nom simplifié, ou nom au genre abrégé (« A. blanci » pour « Anomaloglossus blanci ») ; None
-    si aucune."""
+    nom simplifié, ou nom au genre abrégé (« A. blanci » pour « Anomaloglossus blanci ») ; à
+    défaut, l'étiquette de la cible du détecteur qui porte ce nom (`target_named` : espèce, nom
+    court ou code, « Ateles paniscus » → « kwata ») ; None si aucune."""
     species = species.strip()
     if not species:
         return None
@@ -205,6 +223,10 @@ def species_code(species: str, path: Path | None = None) -> str | None:
     if found is None:
         short = short_name(species).casefold()
         found = next((e for e in _all(state) if short in _names(e)), None)
+    if found is None:
+        target = target_named(species)
+        if target is not None:
+            found = next((e for e in _all(state) if e["code"] == target["code"]), None)
     return found["code"] if found else None
 
 

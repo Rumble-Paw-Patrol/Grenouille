@@ -52,8 +52,10 @@ from blanci.heads.signal_processing import (
 from blanci.inputs.qc import (
     EXCLUDING_FLAGS,
     apply_audio_flags,
+    excluding_flags,
     is_excluded,
     merge_audio_flags,
+    muffled_hf_hz,
     parse_flags,
     positive_recordings,
     qc_flags,
@@ -89,15 +91,16 @@ def select_recordings(
     dataset: str | None = None,
     site: str | None = None,
     peak_hours: list[list[int]] | None = None,
-    utc_offset_h: float = -3,
+    utc_offset_h: float | None = None,
     exclude_flags: tuple[str, ...] = EXCLUDING_FLAGS,
 ) -> pd.DataFrame:
     """Enregistrements à encoder, filtrés par jeu, site, heures de pic locales et drapeaux QC.
 
-    Un enregistrement signalé (`EXCLUDING_FLAGS`) n'est jamais encodé : il ne peut donc
-    devenir ni négatif apparié, ni candidat de file de vérification, ni score. Le fichier,
-    lui, n'est pas touché. Exception : un enregistrement où A. blanci a été entendu est
-    toujours gardé.
+    Un enregistrement signalé (`exclude_flags` : `qc.excluding_flags(cfg)` du détecteur, défaut
+    `EXCLUDING_FLAGS`, ceux d'A. blanci) n'est jamais encodé : il ne peut donc devenir ni
+    négatif apparié, ni candidat de file de vérification, ni score. Le fichier, lui, n'est pas
+    touché. Exception : un enregistrement où une cible a été entendue est toujours gardé.
+    `utc_offset_h` (`recorder.filename_utc_offset_h`) : obligatoire avec `peak_hours`.
     """
     df = pd.read_sql_query("SELECT * FROM recordings ORDER BY path", con)
     if dataset:
@@ -105,6 +108,8 @@ def select_recordings(
     if site:
         df = df[df["site"].str.lower() == site.lower()]
     if peak_hours:
+        if utc_offset_h is None:
+            raise ValueError("heures de pic sans décalage horaire (recorder.filename_utc_offset_h)")
         hours = (
             pd.to_datetime(df["start_utc"], utc=True) + pd.Timedelta(hours=utc_offset_h)
         ).dt.hour
@@ -247,6 +252,9 @@ def embed_recordings(
     `blanci pistes` les retire. Une annotation sur l'autre piste d'un enregistrement déjà encodé
     le rend donc à retirer.
 
+    Contrôle au passage : contrôles et drapeaux écartants du détecteur lus dans
+    `qc_thresholds` (`qc.checks`, `qc.exclude`, `qc.muffled_hf_hz` : section `qc` de la config).
+
     `ahead` : enregistrements lus et contrôlés d'avance par le fil de lecture (0 : aucun).
     `resample` : voir `resample_mode` ; rangé avec le stock, qui refuse d'en changer.
     `renamed` (`audio.renamed`) : l'audio est cherché sous `raw_root` puis sur les disques branchés,
@@ -267,6 +275,7 @@ def embed_recordings(
     listened = annotation_channels(con)
     check_stock_channels(con, store, channel, rules, thresholds=qc_thresholds, listened=listened)
     protected = positive_recordings(con) if qc_thresholds is not None else set()
+    keys = excluding_flags({"qc": qc_thresholds}) if qc_thresholds is not None else EXCLUDING_FLAGS
     window_s = round(encoder.window_s, 2)
     hop_s = hop_for_overlap(window_s, overlap)
     report = EmbedReport(eid)
@@ -311,9 +320,9 @@ def embed_recordings(
         if qc_thresholds is not None and "indices" not in known:
             # `muffled_0` n'est qu'un candidat ici, sur la seule piste encodée : le son étouffé
             # est jugé par `blanci qc` (deux pistes, règle des suites), pas pendant l'encodage.
-            fresh = qc_flags(qc_indices(wav, sr), qc_thresholds)
+            fresh = qc_flags(qc_indices(wav, sr, muffled_hf_hz(qc_thresholds)), qc_thresholds)
             audio.flags = {k: v for k, v in fresh.items() if k != "muffled_0"}
-            if is_excluded(known | audio.flags) and rec.recording_id not in protected:
+            if is_excluded(known | audio.flags, keys) and rec.recording_id not in protected:
                 return audio  # sera écarté : rien à découper
         audio.windows = window_grid(len(wav) / sr, window_s, hop_s)
         audio.cut, audio.rate = encoder_windows(encoder, wav, sr, audio.windows, mode)
@@ -337,7 +346,7 @@ def embed_recordings(
             if audio.flags is not None:
                 merged = merge_audio_flags(con, rec.recording_id, audio.flags)
                 report.qc_checked += 1
-                if is_excluded(merged) and rec.recording_id not in protected:
+                if is_excluded(merged, keys) and rec.recording_id not in protected:
                     report.qc_excluded += 1
                     continue
             if audio.cut is None:  # contrôle audio prévu écartant, démenti par la base

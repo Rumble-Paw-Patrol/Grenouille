@@ -1,0 +1,57 @@
+# Cibles du détecteur : une ou plusieurs espèces, ou taxons (un genre, une famille…). Pour en
+# étudier d'autres, on change ce fichier et la base annotée, pas le code
+# (`blanci/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
+# cibles y chante ; l'export compte les fenêtres tracées de chacune (`n_<code>`).
+#
+# code : préfixe des étiquettes de la cible en base. Le détecteur en tire <code> (chant),
+# <code>_chorus (plusieurs individus), <code>_solo (ancien label de fenêtre), positifs tous
+# trois, et <code>_uncertain (douteux, écarté de l'apprentissage). Changer le code d'une cible
+# déjà annotée rendrait ses étiquettes inconnues : il se choisit au début.
+# espece : son nom (espèce ou taxon) ; nom_court : dans les libellés (déduit du nom : genre
+# abrégé, s'il manque).
+
+# signal : réglages du traitement du signal propres à la cible, mêmes clés que la section
+# `signal` de la config (`config/default.yaml`, surchargée par le `detecteur.yaml` du détecteur :
+# valeurs d'A. blanci pour Blanci), qui donne les valeurs d'une cible qui n'en dit pas, clé par
+# clé : bande de la note (`band_hz`), durée max d'une note (`note_max_s`), durées
+# acceptées pour un début de note (`note_dur_s`), intervalles entre notes du chant
+# (`ioi_range_s`), seuil de l'enveloppe (`onset_k_mad`, médiane + k × MAD en dB). Chaque cible a
+# ainsi ses débuts de notes (table `onsets`), son rythme et sa fusion, et ses portes en amont.
+# Changer le bloc d'une cible demande de recalculer ses débuts de notes (`blanci onsets`).
+
+# Zones tampons de l'apprentissage, au bord de chaque intervalle annoté : une fenêtre qui ne
+# couvre qu'un bord plus court que ceci est écartée (« edge »). Début : l'attaque d'une note ;
+# fin : sa traîne. Valeurs par défaut, pour toute cible qui ne donne pas les siennes et pour
+# les étiquettes hors cibles (faux amis, autres taxons).
+tampons_s:
+  debut: 0.07
+  fin: 0.2
+
+# Taxon non biologique : la pluie, pour l'analyse phénologique des grenouilles (la pluie
+# déclenche les chœurs : Ulloa et al. 2019, montagne de Kaw, dix épisodes) et comme contrôle
+# (elle masque environ 3 dB de détectabilité : Rouch et al. 2025). Code `pluie` : `rain` est
+# déjà une étiquette hors cibles et un drapeau d'écoute (README.md). Sources : recherche du
+# 02/12/2026 et documentation/biblio/etat-de-l-art-coups-de-feu-pluie-kwata.md, section 2.
+# hardRain (Metcalf et al. 2020, Ecol. Indic. 109 : 105793) : densité spectrale et rapport
+# signal/bruit dans 0,6-1,2 kHz ET 4,4-5,6 kHz (impact sur la végétation), fichiers de 15 s ;
+# 99,67 % d'exactitude équilibrée en Amazonie brésilienne (29 sites), sensibilité 86 % sur 6 960
+# fichiers tirés au hasard ; cible = pluie forte (la pluie faible se confond avec le fond).
+# Bedoya et al. 2017 : 0,6-1,2 kHz seulement (chiffres de seconde main). Les bandes informatives
+# changent d'un site à l'autre (6-8 kHz en Australie, Brown 2019 ; 0,2-0,5 kHz en Amazonie,
+# Xavier 2026, prépublication). Faux amis : chœurs de cigales et d'insectes, égouttement après
+# l'averse, ruisseau, vent. Pas de notes ni de rythme : les clés du signal autres que la bande
+# sont sans objet (valeurs génériques). Confiance moyenne.
+# Divergence tranchée : la recherche des cibles proposait la bande de Bedoya (0,6-1,2 kHz) ;
+# gardée : l'enveloppe des deux bandes de hardRain, la seule méthode validée en forêt
+# amazonienne. Limite : elle recouvre la bande d'A. blanci et d'A. surinamensis (4,4-5,5 kHz).
+cibles:
+  - espece: pluie
+    code: pluie
+    nom_court: pluie
+    tampons_s: {debut: 1.0, fin: 1.0}     # averse qui monte et s'égoutte ; non sourcé
+    signal:
+      band_hz: [600, 5600]        # bandes 0,6-1,2 et 4,4-5,6 kHz de hardRain (Metcalf 2020)
+      note_max_s: 0.5             # sans objet : valeur générique de default.yaml
+      note_dur_s: [0.01, 0.5]     # sans objet
+      ioi_range_s: [0.05, 5.0]    # sans objet
+      onset_k_mad: 4.0            # sans objet

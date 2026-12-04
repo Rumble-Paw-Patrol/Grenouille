@@ -22,7 +22,7 @@ CLASS_OF_LABEL = {
     "artefact_in_bag": "artefact",  # ancien nom (avant le n° 203)
     "other": "autre",
 }
-# Classes positives : une par cible du détecteur (`config/cible.yaml`), et « cible » pour un
+# Classes positives : une par cible du détecteur (`cibles.yaml` du détecteur), et « cible » pour un
 # positif dont l'étiquette ne dit pas laquelle (benchmark AnuraSet, ancien label de fenêtre).
 ANY_TARGET = "cible"
 POSITIVE_CLASSES = (*TARGET_CODES, ANY_TARGET)

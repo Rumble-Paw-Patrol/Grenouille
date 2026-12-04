@@ -19,7 +19,9 @@ dependencies = [
 ]
 
 [project.scripts]
-blanci = "blanci.cli:app"
+# Lanceur : choisit le détecteur (--detecteur) avant d'importer la CLI, qui lit ses cibles à
+# l'import (blanci/lanceur.py).
+blanci = "blanci.lanceur:main"
 
 [dependency-groups]
 dev = [

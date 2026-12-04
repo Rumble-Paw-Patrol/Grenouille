@@ -23,6 +23,7 @@ from blanci.annotation.workbench import (
     recording_candidates,
 )
 from blanci.annotation.workbench import agreement as annotator_agreement
+from blanci.core import detecteurs
 from blanci.core.config import config_path, default_user_config, load_config, project_path
 from blanci.core.db import connect
 from blanci.embedding.embed import embed_recordings, select_recordings
@@ -47,7 +48,7 @@ from blanci.inputs.dataset import (
     benchmark_subset,
 )
 from blanci.inputs.frozen import freeze as freeze_recordings
-from blanci.inputs.ingest import apply_clock_corrections
+from blanci.inputs.ingest import apply_clock_corrections, filename_tz
 from blanci.inputs.ingest import ingest as run_ingest
 from blanci.inputs.labels import (
     POSITIVE_LABELS,
@@ -60,16 +61,25 @@ from blanci.inputs.labels import (
 )
 from blanci.inputs.qc import (
     AUDIO_FLAGS,
-    EXCLUDING_FLAGS,
+    CHECKS,
     apply_annotation_flags,
     apply_audio_flags,
     apply_metadata_flags,
     check_recordings,
-    declared_surveys,
+    effective_checks,
+    excluding_flags,
     parse_flags,
-    undeclared_surveys,
 )
-from blanci.results.activity import write_activity_report
+from blanci.pipeline import (
+    STEPS,
+    annotated_text,
+    ap_line,
+    flags_text,
+    head_benchmark_report,
+    points_filename,
+    survey_rule_lines,
+)
+from blanci.results.activity import pattern_verdict, write_activity_report
 from blanci.service import (
     activity_curves,
     compute_tokens,
@@ -92,7 +102,11 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-app = typer.Typer(help="Détection acoustique d'Anomaloglossus blanci.", no_args_is_help=True)
+app = typer.Typer(
+    help="Détecteurs bioacoustiques du gabarit (detecteurs/<Nom>/, --detecteur) ; par défaut, "
+    "Blanci (Anomaloglossus blanci), le cas d'étude d'origine.",
+    no_args_is_help=True,
+)
 # Pré-benchmark AnuraSet (§2), terminé : rangé à part pour ne pas encombrer l'aide (`anuraset/`).
 anuraset_app = typer.Typer(
     help="Pré-benchmark AnuraSet (terminé, archivé) : lancer avec --config anuraset/anuraset.yaml.",
@@ -108,6 +122,13 @@ def _cfg(ctx: typer.Context) -> dict[str, Any]:
 def _split(value: str | None) -> list[str]:
     """« tresor,kaw » → ['tresor', 'kaw']."""
     return [part.strip() for part in (value or "").split(",") if part.strip()]
+
+
+def _deployable() -> list[str]:
+    """Têtes que `train --methods` sait entraîner (`registre.deployable_methods`) : aide."""
+    from blanci.heads.registre import deployable_methods
+
+    return deployable_methods()
 
 
 def _queue_dir(cfg: dict) -> Path:
@@ -130,14 +151,199 @@ def main(
         typer.Option(
             "--config",
             "-c",
-            help="Fichier YAML surchargeant la config (défaut : config/local.yaml).",
+            help="Fichier YAML surchargeant la config (défaut : le fichier local du détecteur, "
+            "config/local.yaml pour Blanci).",
+        ),
+    ] = None,
+    detecteur: Annotated[
+        str | None,
+        typer.Option(
+            "--detecteur",
+            "-d",
+            help="Détecteur : nom d'un dossier de detecteurs/ ou chemin de dossier (défaut : "
+            "variable BLANCI_DETECTEUR, sinon Blanci). Avant le nom de la commande.",
         ),
     ] = None,
 ) -> None:
+    # Les cibles sont lues à l'import (`inputs/labels.py`) : le détecteur est choisi par le
+    # lanceur (`blanci/lanceur.py`) avant tout import. Ici, on vérifie seulement qu'il est le bon.
+    if detecteur is not None:
+        if not detecteur.strip():  # `--detecteur=` vide : pas Blanci en silence
+            raise typer.BadParameter("--detecteur sans valeur", param_hint="--detecteur")
+        try:
+            wanted = detecteurs.detector_dir(detecteur)
+        except detecteurs.DetecteurInconnu as error:
+            raise typer.BadParameter(str(error), param_hint="--detecteur") from error
+        loaded = detecteurs.detector_dir()
+        if wanted != loaded:
+            raise typer.BadParameter(
+                f"le détecteur chargé est {loaded.name}, pas {wanted.name} : les cibles sont lues "
+                "au démarrage. Relancer par `blanci --detecteur …` (ou `python -m blanci`), pas "
+                "par `python -m blanci.cli`.",
+                param_hint="--detecteur",
+            )
     ctx.obj = load_config(config or default_user_config())
     from blanci.heads.regularization import configure
 
     configure(ctx.obj)  # R75 : règle de choix des réglages (head.selection_rule)
+
+
+@app.command("detecteurs")
+def list_detectors_command() -> None:
+    """Les détecteurs de detecteurs/, leurs cibles, et celui de cette commande."""
+    import yaml
+
+    from blanci.inputs.labels import read_targets
+
+    loaded = detecteurs.detector_dir()
+    folders = [detecteurs.detector_dir(name) for name in detecteurs.list_detectors()]
+    if loaded not in folders:  # passé par son chemin, hors de detecteurs/ (ou une copie)
+        folders.append(loaded)
+    for folder in folders:
+        mark = "*" if folder == loaded else " "
+        try:
+            targets = read_targets(folder / detecteurs.TARGETS_NAME, detecteur=folder)["cibles"]
+            text = ", ".join(f"{t['nom_court']} ({t['code']})" for t in targets)
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            text = f"cibles illisibles : {error}"
+        typer.echo(f"{mark} {folder.name} : {text}")
+    typer.echo(
+        f"Détecteur courant (*) : {loaded.name} ({loaded}) ; autre : "
+        "blanci --detecteur <nom> <commande>."
+    )
+
+
+@app.command("pipeline")
+def pipeline_command(
+    ctx: typer.Context,
+    etapes: Annotated[
+        list[str] | None,
+        typer.Argument(
+            help=f"Étapes, dans l'ordre de la chaîne quel que soit celui donné : "
+            f"{', '.join(STEPS)}. Aucune : toutes.",
+            show_default=False,
+        ),
+    ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Plan seulement : ce qui serait fait (encodeurs, enregistrements à encoder, "
+            "têtes), sans rien écrire ni lancer.",
+        ),
+    ] = False,
+) -> None:
+    """La chaîne en un clic du détecteur (`blanci/pipeline.py`) : inventaire et contrôles,
+    encodage (un sous-processus par encodeur de pipeline.encoders, relancé s'il plante),
+    têtes (benchmark de pipeline.heads, entraînement de pipeline.score_heads), scores et
+    activité, visualisation (emplacement). Réglages : section `pipeline` du detecteur.yaml.
+    Journal : <reports>/pipeline.md. Code de sortie 1 si une étape ou un encodeur a échoué
+    (les autres continuent). Appelée par les lanceurs du dossier du détecteur."""
+    from blanci.pipeline import run_pipeline
+
+    cfg = _cfg(ctx)
+    config = ctx.parent.params.get("config") if ctx.parent else None
+    try:
+        code = run_pipeline(
+            cfg, etapes or None, dry_run=dry_run, echo=typer.echo, config_file=config
+        )
+    except ValueError as error:  # étape inconnue, réglage de pipeline invalide
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(2) from error
+    raise typer.Exit(code)
+
+
+@app.command("inventaire")
+def inventory_command(ctx: typer.Context) -> None:
+    """Rapport d'inventaire du détecteur (`exploration.inventaire.inventory_report`, base en
+    lecture seule) : corpus par jeu, contrôles calculés et non calculés, drapeaux qui écartent,
+    annotations par cible ; écrit dans <reports>/inventaire.md."""
+    from blanci.pipeline import write_inventory_report
+
+    try:
+        path = write_inventory_report(_cfg(ctx))
+    except FileNotFoundError as error:
+        typer.echo(
+            f"Erreur : base introuvable ({error}) : inventorier d'abord (1_inventaire_qc)",
+            err=True,
+        )
+        raise typer.Exit(1) from error
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("|"):
+            typer.echo(line)
+    typer.echo(f"rapport : {path}")
+
+
+@app.command("import-annotations")
+def import_annotations_command(
+    ctx: typer.Context,
+    dossier: Annotated[
+        Path | None,
+        typer.Option(help="Dossier des tables (défaut : annotations_recues/ du détecteur)."),
+    ] = None,
+    annotateur: Annotated[
+        str, typer.Option(help="Nom rangé avec les extraits importés.")
+    ] = "externe",
+    partiel: Annotated[
+        bool,
+        typer.Option(
+            "--partiel",
+            help="Les tables ne relèvent pas tout : un extrait par groupe d'intervalles, sans "
+            "fond (défaut : chaque fichier annoté l'est en entier, le reste est du fond).",
+        ),
+    ] = False,
+) -> None:
+    """Importe les bases annotées reçues (tables de sélection Raven, CSV ;
+    `inputs/externes.py`) : étiquettes lues par les cibles du détecteur et
+    `annotations.correspondances`. Idempotent : une table déjà lue n'est pas réimportée."""
+    from blanci.inputs.externes import format_import_report, import_external
+
+    cfg = _cfg(ctx)
+    con = connect(_annotation_db(cfg))  # base absente (détecteur neuf) : l'inventaire d'abord
+    try:
+        report = import_external(
+            con, cfg, dossier, annotator=annotateur, complete_files=not partiel
+        )
+    except FileNotFoundError as error:
+        raise typer.BadParameter(str(error), param_hint="--dossier") from error
+    typer.echo(format_import_report(report))
+    apply_annotation_flags(con)
+    if report["erreurs"]:
+        raise typer.Exit(1)
+
+
+@app.command("poids")
+def weights_command(
+    ctx: typer.Context,
+    encoder: Annotated[
+        str | None,
+        typer.Option(help="Encodeurs, séparés par des virgules (défaut : pipeline.encoders)."),
+    ] = None,
+) -> None:
+    """Télécharge les poids des encodeurs de la chaîne (pipeline.encoders) dans le dossier des
+    poids (`paths.weights`, sinon `paths.models`), en instanciant chaque encodeur comme
+    `blanci embed` : rien à faire pour un encodeur déjà là. À lancer une fois, avec un réseau,
+    avant un encodage sans réseau. Code 1 si un encodeur n'a pas pu être chargé."""
+    from blanci.core.config import weights_dir
+    from blanci.pipeline import _names
+
+    cfg = _cfg(ctx)
+    try:  # `encoders: birdnet` (chaîne) : un encodeur, pas sept lettres
+        names = _split(encoder) or _names(cfg.get("pipeline") or {}, "encoders")
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="pipeline.encoders") from error
+    typer.echo(f"dossier des poids : {weights_dir(cfg)}")
+    failed = []
+    for name in names:
+        try:
+            model = get_encoder(name, cfg)
+        except Exception as error:  # noqa: BLE001  (dit, puis l'encodeur suivant)
+            failed.append(name)
+            typer.echo(f"  {name} : ÉCHEC : {type(error).__name__} : {error}")
+            continue
+        typer.echo(f"  {name} : prêt ({model.name}-{model.version})")
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -182,7 +388,7 @@ def ingest(
         f"{len(report.conflicts)} conflits de noms (même nom, autre contenu), "
         f"{len(report.errors)} erreurs"
     )
-    _echo_flags(report.flagged)
+    _echo_flags(report.flagged, cfg)
     _echo_survey_rule(con, cfg)
     # Un rapport par (jeu, site) : inventorier un relevé n'écrase pas le rapport du précédent.
     stem = f"{dataset}_{site}" if site else dataset
@@ -202,37 +408,22 @@ def ingest(
         typer.echo(f"détail ({names[kind]}) : {out}")
 
 
-def _echo_flags(flagged: dict[str, int]) -> None:
-    typer.echo(
-        f"signalés (jamais encodés) : {flagged.get('duration_off', 0)} de durée anormale, "
-        f"{flagged.get('off_campaign', 0)} hors relevé ; "
-        f"remarque : {flagged.get('clock_off', 0)} à l'horloge douteuse, "
-        f"{flagged.get('survey_edge', 0)} en bordure de relevé (zone tampon, encodés)"
-    )
+def _echo_flags(flagged: dict[str, int], cfg: dict[str, Any] | None = None) -> None:
+    """Drapeaux d'inventaire, « jamais encodés » ou « remarque » selon `qc.exclude` du
+    détecteur (`pipeline.flags_text` ; Blanci : texte d'avant le gabarit)."""
+    typer.echo(flags_text(flagged, cfg))
 
 
 def _echo_survey_rule(con: Any, cfg: dict[str, Any]) -> None:
     """Journal du hors relevé : combien de relevés ont des dates déclarées (`qc.surveys`), et
-    ceux qui passent encore par la règle de repli (trou de plus de `campaign_gap_days`)."""
-    recordings = pd.read_sql_query("SELECT path, site FROM recordings", con)
-    qc = cfg["qc"]
-    n_declared = len({survey for survey, _ in declared_surveys(qc)})
-    fallback = undeclared_surveys(recordings, qc)
-    typer.echo(f"hors relevé : dates déclarées (qc.surveys) pour {n_declared} relevés")
-    if len(fallback):
-        typer.echo(
-            f"  règle de repli (trou de plus de {qc['campaign_gap_days']} jours, qui devine la "
-            f"pose) pour {len(fallback)} relevés sans dates :"
-        )
-        for survey, n in fallback.itertuples(index=False):
-            typer.echo(f"    {survey} ({n} enregistrements)")
+    ceux qui passent encore par la règle de repli (trou de plus de `campaign_gap_days`) ; sans
+    `campaign_gap_days`, « pas de règle de repli » (`pipeline.survey_rule_lines`)."""
+    for line in survey_rule_lines(con, cfg):
+        typer.echo(line)
 
 
-def _echo_annotated(counts: dict[str, int]) -> None:
-    typer.echo(
-        f"posés à l'écoute, sur {counts['annotated']} enregistrements annotés : "
-        f"{counts['muffled']} son étouffé (jamais encodés), {counts['rain']} pluie (remarque)"
-    )
+def _echo_annotated(counts: dict[str, int], cfg: dict[str, Any] | None = None) -> None:
+    typer.echo(annotated_text(counts, cfg))
 
 
 @app.command("qc")
@@ -241,15 +432,31 @@ def qc_command(
     dataset: Annotated[str | None, typer.Option(help="Restreindre à un jeu (2023, 2026).")] = None,
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
     workers: Annotated[int, typer.Option(help="Fils de lecture et de calcul.")] = 4,
+    controles: Annotated[
+        str | None,
+        typer.Option(
+            "--controles",
+            help=f"Contrôles calculés pour ce passage, ex. « silent,clock_off » (parmi "
+            f"{', '.join(CHECKS)}) : remplace qc.checks sans toucher au fichier.",
+        ),
+    ] = None,
 ) -> None:
     """Contrôle audio de tous les enregistrements, avant tout encodage. Lit l'audio, n'encode rien.
 
     Sort du corpus les fichiers cassés ou sans rapport avec le projet : silencieux, son étouffé
-    sur les deux pistes (jamais encodés). Lit les deux pistes de chaque enregistrement. Fait
+    sur les deux pistes, selon les contrôles (`qc.checks` ou `--controles`) et les drapeaux qui
+    écartent (`qc.exclude`) du détecteur. Lit les deux pistes de chaque enregistrement. Fait
     une fois pour toutes : `blanci embed` ne contrôle que ce qui ne
     l'a pas été. Reprenable : ce qui est fait est sauté.
     """
     cfg = _cfg(ctx)
+    if controles is not None:
+        cfg["qc"]["checks"] = _split(controles)
+        try:
+            checks = effective_checks(cfg)
+        except ValueError as error:
+            raise typer.BadParameter(str(error), param_hint="--controles") from error
+        typer.echo("contrôles de ce passage : " + (", ".join(sorted(checks)) or "aucun"))
     con = connect(config_path(cfg, "db"))
     raw = config_path(cfg, "raw")
     if not raw.exists():
@@ -260,7 +467,7 @@ def qc_command(
         con,
         dataset=dataset,
         site=site,
-        exclude_flags=tuple(f for f in EXCLUDING_FLAGS if f != "muffled"),
+        exclude_flags=tuple(f for f in excluding_flags(cfg) if f != "muffled"),
     )
     typer.echo(f"{len(recordings)} enregistrements retenus (ceux déjà écartés ne sont pas lus)")
     report = check_recordings(
@@ -285,24 +492,30 @@ def flag(ctx: typer.Context) -> None:
     (`recorder.clock_corrections`), inventaire (durée anormale, hors relevé), audio depuis les
     indices déjà calculés (seuils actuels de `qc`), écoute.
 
-    Écartent du corpus : silencieux, son étouffé (les deux pistes), durée anormale, hors relevé. Un
-    enregistrement signalé reste dans la base et sur le
+    Écartent du corpus les drapeaux de `qc.exclude` du détecteur (Blanci : silencieux, son
+    étouffé sur les deux pistes, durée anormale, hors relevé) ; les autres sont des remarques.
+    Un enregistrement signalé reste dans la base et sur le
     disque ; s'il est écarté, il n'est jamais encodé, donc jamais tiré comme négatif ni
-    proposé à la vérification. Un enregistrement où A. blanci a été entendu n'est jamais
-    écarté.
+    proposé à la vérification. Un enregistrement où une cible du détecteur a été entendue
+    n'est jamais écarté.
     """
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     corrected = apply_clock_corrections(con, cfg["recorder"])
     typer.echo(f"horloges corrigées (recorder.clock_corrections) : {corrected} enregistrements")
-    _echo_flags(apply_metadata_flags(con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"]))
+    _echo_flags(
+        apply_metadata_flags(
+            con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"], filename_tz(cfg["recorder"])
+        ),
+        cfg,
+    )
     _echo_survey_rule(con, cfg)
     audio = apply_audio_flags(con, cfg["qc"])
     typer.echo(
         "audio (enregistrements déjà contrôlés) : "
         + ", ".join(f"{k} {audio[k]}" for k in AUDIO_FLAGS)
     )
-    _echo_annotated(apply_annotation_flags(con))
+    _echo_annotated(apply_annotation_flags(con), cfg)
 
 
 # Noms sous lesquels Léonard a annoté ; « L » : faute de frappe du 08/10/2026 (un extrait).
@@ -317,17 +530,21 @@ def export_labels(
         typer.Option(help="Annotateur(s) à exporter, le premier nom sert dans les fichiers."),
     ] = None,
     dossier: Annotated[
-        Path | None, typer.Option(help="Dossier de sortie (défaut : annotations/ du dépôt).")
+        Path | None,
+        typer.Option(
+            help="Dossier de sortie (défaut : annotations/ du détecteur, celle du dépôt pour "
+            "Blanci)."
+        ),
     ] = None,
 ) -> None:
     """Ses propres annotations en CSV, à pousser sur GitHub après chaque session. Rien
     d'importé (vérifications et scores de Biophonia) ni d'un autre annotateur. Les
     fichiers sont décrits dans `service.export_annotations` ; le poste d'annotation écrit les
-    mêmes, au nom de qui annote, après chaque envoi (`annotations/a_envoyer/`)."""
+    mêmes, au nom de qui annote, après chaque envoi (`a_envoyer/` des annotations du détecteur)."""
     cfg = _cfg(ctx)
     names = annotateur or list(MY_NAMES)
-    out = dossier or project_path("annotations")
-    counts = export_annotations(connect(config_path(cfg, "db")), names, out)
+    out = dossier or detecteurs.annotations_dir()
+    counts = export_annotations(connect(_annotation_db(cfg)), names, out)
     typer.echo(
         f"{counts['extraits_annotes.csv']} extraits écoutés, "
         f"{counts['intervalles_annotes.csv']} fenêtres, "
@@ -339,7 +556,10 @@ def export_labels(
 def import_labels(
     ctx: typer.Context,
     dossier: Annotated[
-        Path | None, typer.Option(help="Dossier des CSV (défaut : annotations/ du dépôt).")
+        Path | None,
+        typer.Option(
+            help="Dossier des CSV (défaut : annotations/ du détecteur, celle du dépôt pour Blanci)."
+        ),
     ] = None,
 ) -> None:
     """Recharge dans la base de cette machine les annotations exportées ailleurs : celles
@@ -347,15 +567,22 @@ def import_labels(
     par mail (« Benoît_reponses.json » du poste empaqueté, ou « Benoît_extraits_annotes.csv »…
     du poste Streamlit ; les déposer dans annotations/). Le poste d'annotation reprend alors là
     où l'écoute s'était arrêtée et montre les intervalles de chacun.
-    Un nom encore inconnu rejoint la liste des annotateurs (`annotations/annotateurs.txt`).
+    Un nom encore inconnu rejoint la liste des annotateurs du détecteur (`annotateurs.txt` de
+    son dossier d'annotations ; `annotations/annotateurs.txt` pour Blanci), une étiquette
+    ajoutée (`custom_…`) ses étiquettes (`etiquettes.json`, même dossier).
     Sans doublon : on peut relancer après chaque `git pull`."""
     cfg = _cfg(ctx)
-    folder = dossier or project_path("annotations")
-    report = import_annotations(connect(config_path(cfg, "db")), folder)
-    known = {n.casefold() for n in read_annotators()}
+    folder = dossier or detecteurs.annotations_dir()
+    report = import_annotations(connect(_annotation_db(cfg)), folder)
+    # Liste des annotateurs et étiquettes du détecteur : Blanci garde les fichiers par défaut du
+    # poste (annotations/ du dépôt) ; un autre détecteur, ceux de son dossier d'annotations.
+    own = None if detecteurs.is_default() else detecteurs.annotations_dir()
+    listing = own / "annotateurs.txt" if own else None
+    labels_file = own / "etiquettes.json" if own else None
+    known = {n.casefold() for n in read_annotators(listing)}
     for name in report["annotators"]:
         if name.casefold() not in known and name not in MY_NAMES:
-            typer.echo(f"Nouvel annotateur ajouté à la liste : {add_annotator(name)}")
+            typer.echo(f"Nouvel annotateur ajouté à la liste : {add_annotator(name, listing)}")
     # Étiquettes ajoutées par un autre annotateur : seul leur code voyage (custom_crapaud), le
     # nom s'en déduit et la couleur est celle par défaut (à changer dans le poste).
     from blanci.annotation.etiquettes import DEFAULT_COLOR, add_custom, is_custom, known_labels
@@ -365,10 +592,28 @@ def import_labels(
         for path in folder.glob("*intervalles_annotes.csv")
         for code in pd.read_csv(path, usecols=["label"])["label"].dropna()
     }
-    for code in sorted(c for c in codes if is_custom(c) and c not in known_labels()):
+    for code in sorted(c for c in codes if is_custom(c) and c not in known_labels(labels_file)):
         name = code.removeprefix("custom_").replace("_", " ").capitalize()
-        code = add_custom(name, DEFAULT_COLOR)
+        code = add_custom(name, DEFAULT_COLOR, labels_file)
         typer.echo(f"Nouvelle étiquette ajoutée à la liste : {name} ({code})")
+    _echo_import(report)
+
+
+def _annotation_db(cfg: dict[str, Any]) -> Path:
+    """Base du détecteur pour les commandes du poste (annotate, export-labels, import-labels,
+    paquet) : `workbench.require_database`. Un détecteur autre que Blanci sans base (inventaire
+    pas encore fait) arrête la commande sur un message clair, code 1, au lieu d'ouvrir une base
+    vide. Blanci : inchangé."""
+    from blanci.annotation.workbench import require_database
+
+    try:
+        return require_database(cfg)
+    except FileNotFoundError as error:
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(1) from error
+
+
+def _echo_import(report: dict) -> None:
     typer.echo(
         f"{report['spans']} extraits ({report['intervals']} fenêtres) importés ; "
         f"{report['already']} déjà dans la base"
@@ -408,7 +653,7 @@ def package(
     from blanci.annotation.selection import queue_dir
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = connect(_annotation_db(cfg))
     paths = [Path(f) if f.endswith(".csv") else queue_dir(cfg) / f / "candidats.csv" for f in file]
     queue = pd.concat([pd.read_csv(p) for p in paths], ignore_index=True)
     queue = queue.drop_duplicates(["recording_id", "offset_s", "dur_s"]).reset_index(drop=True)
@@ -533,6 +778,7 @@ def embed(
         site=site,
         peak_hours=cfg["peak_hours_local"] if peak_hours else None,
         utc_offset_h=cfg["recorder"]["filename_utc_offset_h"],
+        exclude_flags=excluding_flags(cfg),
     )
     if subset == "benchmark":
         wanted = benchmark_subset(con, cfg)
@@ -686,71 +932,34 @@ def heads(
     encoder: Annotated[str, typer.Option(help="Stock d'encodeur (identifiant).")],
     methods: Annotated[
         str | None,
-        typer.Option(help="Têtes à comparer (défaut : toutes celles que l'encodeur permet)."),
+        typer.Option(
+            help="Têtes à comparer (défaut : toutes celles que l'encodeur permet, liste d'avant "
+            "le gabarit), séparées par des virgules, ou un groupe : classiques (logistique et "
+            "les 15 têtes scikit-learn du gabarit), toutes (les têtes du registre sans jetons, "
+            "26 avec torch), losses, neighbors. Avec "
+            "Holm sur M comparaisons, benchmark.n_boot ≥ 2M/α au strict minimum (600 pour "
+            "classiques, 1 000 pour toutes : un seul tirage contraire y fait perdre l'écart) ; "
+            "viser ≈ 10 × 2M/α (6 000, 10 000)."
+        ),
     ] = None,
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
 ) -> None:
     """Benchmark des têtes (DECISIONS n° 92) : recherche par l'exemple, prototypes, kNN, linear
-    probe (et ses poolings), attentive, cascade ; mêmes fenêtres, mêmes folds."""
-    from blanci.evaluation.benchmark import to_markdown
-    from blanci.evaluation.head_benchmark import run_head_benchmark
-
+    probe (et ses poolings), attentive, cascade, têtes du registre ; mêmes fenêtres, mêmes
+    folds. Rapports `tetes_<stock>` sous paths.reports (`pipeline.head_benchmark_report`)."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = run_head_benchmark(
+    _, _, lines = head_benchmark_report(
         con, cfg, encoder, _split(methods) or None, {"site": site} if site else None
     )
-    table = out["table"]
-    reports = config_path(cfg, "reports")
-    stem = f"tetes_{encoder}".replace(":", "_")
-    table.to_csv(reports / f"{stem}.csv", index=False)
-    out["comparisons"].to_csv(reports / f"{stem}_comparaisons.csv", index=False)
-    shown = ["head", "level", "n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "ap_fold_mean", "ap_raw"]
-    shown += ["recall@p0.1", "recall@p0.5"]
-    text = [f"# Benchmark des têtes : {encoder}", ""]
-    for level in ("window", "recording"):
-        part = table[table["level"] == level]
-        text += [f"## Niveau {level}", "", to_markdown(part[[c for c in shown if c in part]]), ""]
-    text += ["## Contre la référence (enregistrements)", "", to_markdown(out["comparisons"]), ""]
-    selection = out.get("selection") or {}
-    if selection:  # R74, R80
-        verdict = (
-            f"Gagnante du tableau : {selection['winner']} (AP {selection['winner_ap']:.3f}). "
-            f"AP moyenne par fold : {selection['fold_ap_winner']:.3f} pour elle, "
-            f"{selection['fold_ap_selection']:.3f} pour la procédure « garder la meilleure » "
-            "choisie sans voir le fold jugé. Un grand écart = une victoire due à la chance. "
-            f"Choix par fold : {selection['chosen']}."
-        )
-        text += ["## Sélection honnête (R74, R80)", "", verdict, ""]
-    by_positive = out.get("by_positive")
-    if by_positive is not None and not by_positive.empty:  # solo, chœur (R43)
-        pivot = by_positive.pivot_table(index="head", columns="positive_type", values="ap")
-        text += ["## Par type de positif (fenêtres)", "", to_markdown(pivot.reset_index()), ""]
-    if out["background"]:
-        text += ["## Fond capté (différentiel − simple)", "", out["background"]["verdict"], ""]
-    (reports / f"{stem}.md").write_text("\n".join(text), encoding="utf-8")
-    for row in table[table["level"] == "recording"].to_dict("records"):
-        typer.echo(f"  {row['head']:<22} {_ap_line(row)}")
-    if out["background"]:
-        typer.echo(f"fond capté : {out['background']['verdict']}")
-    if selection:
-        typer.echo(
-            f"sélection honnête (R74) : {selection['fold_ap_selection']:.3f} par fold contre "
-            f"{selection['fold_ap_winner']:.3f} pour la gagnante {selection['winner']}"
-        )
-    typer.echo(f"rapport : {reports / (stem + '.md')}")
+    for line in lines:
+        typer.echo(line)
 
 
 def _ap_line(row: dict) -> str:
-    """« AP 0,612 [lo ; hi] ; par fold 0,590 ; avant recalibration 0,480 » (n° 133, 135)."""
-    text = f"AP {row['ap']:.3f}"
-    if "ap_lo" in row:
-        text += f" [{row['ap_lo']:.3f} ; {row['ap_hi']:.3f}]"
-    if pd.notna(row.get("ap_fold_mean")):
-        text += f" ; par fold {row['ap_fold_mean']:.3f}"
-    if pd.notna(row.get("ap_raw")):
-        text += f" ; avant recalibration {row['ap_raw']:.3f}"
-    return text
+    """« AP 0,612 [lo ; hi] ; par fold 0,590 ; avant recalibration 0,480 » (n° 133, 135) :
+    `pipeline.ap_line`."""
+    return ap_line(row)
 
 
 @app.command("heads-curve")
@@ -834,7 +1043,7 @@ def upstream_bench_command(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
         ),
     ] = None,
 ) -> None:
@@ -912,7 +1121,7 @@ def baselines(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
         ),
     ] = None,
 ) -> None:
@@ -950,13 +1159,45 @@ def train(
         typer.Option(help="Précision plancher du seuil. Défaut : benchmark.precisions[0]."),
     ] = None,
     site: Annotated[str | None, typer.Option(help="N'entraîner que sur un site.")] = None,
+    methods: Annotated[
+        str,
+        typer.Option(
+            "--methods",
+            help="Têtes à entraîner, séparées par des virgules, parmi les têtes déployables : "
+            f"{', '.join(_deployable())}. Toutes sous une même version. Coût "
+            "(heads/classiques.COST_NOTES) : la plupart en secondes ou minutes ; mlp ≈ 1 h 30 "
+            "par apprentissage avec sa grille et gradient_boosting ≈ 21 min, refaits pour "
+            "chaque fold hors-fold et la tête finale.",
+        ),
+    ] = "logistic",
 ) -> None:
-    """Entraîne une tête logistique par cible du détecteur (config/cible.yaml) et calibre son
-    seuil sur les scores hors-fold."""
+    """Entraîne une tête par méthode (`--methods`, la logistique par défaut) et par cible du
+    détecteur (son cibles.yaml), et calibre le seuil de chacune sur ses scores hors-fold."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
+    chosen = _split(methods) or ["logistic"]
+    from blanci.heads.registre import check_deployable, describe_methods
+
+    for method in chosen:
+        try:
+            check_deployable(method)
+        except ValueError as error:
+            raise typer.BadParameter(str(error), param_hint="--methods") from error
+    try:  # l'annonce du coût ne bloque jamais l'apprentissage
+        costs = {r["name"]: r["cost"] for r in describe_methods(cfg["head"]["n_splits"])}
+    except (ValueError, TypeError, KeyError) as error:
+        typer.echo(f"coût non annoncé ({type(error).__name__} : {error})")
+        costs = {}
+    for method in chosen:
+        if costs.get(method):
+            typer.echo(f"coût annoncé, {method} : {costs[method]}")
     result = train_and_register(
-        con, encoder, cfg, filters={"site": site} if site else None, min_precision=min_precision
+        con,
+        encoder,
+        cfg,
+        filters={"site": site} if site else None,
+        min_precision=min_precision,
+        methods=chosen,
     )
     typer.echo(result.summary())
     for r in [result, *result.others]:
@@ -981,25 +1222,41 @@ def score(
     ] = False,
     cible: Annotated[
         str | None,
-        typer.Option(help="Une seule cible du détecteur (config/cible.yaml) ; défaut : toutes."),
+        typer.Option(help="Une seule cible du détecteur (son cibles.yaml) ; défaut : toutes."),
     ] = None,
+    method: Annotated[
+        str,
+        typer.Option(
+            "--method",
+            help="Tête qui score (entraînée par `blanci train --methods`) : logistic (défaut) "
+            "ou une autre tête déployable. --head reste la version.",
+        ),
+    ] = "logistic",
 ) -> None:
     """Score toutes les fenêtres du stock, puis décide par enregistrement (§1) : un score et des
-    décisions par cible du détecteur."""
+    décisions par cible du détecteur. Points classés : `points_<stock>_<version>[_<cible>].csv`
+    (logistique), `points_<stock>_<méthode>_<version>[_<cible>].csv` pour une autre tête."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     filters = {k: v for k, v in (("site", site), ("dataset", dataset)) if v}
-    result = score_and_decide(
-        con, encoder, cfg, version=head, filters=filters or None, fusion=fusion, target=cible
-    )
+    try:
+        result = score_and_decide(
+            con, encoder, cfg, version=head, filters=filters or None, fusion=fusion,
+            target=cible, method=method,
+        )  # fmt: skip
+    except ValueError as error:
+        if method == "logistic":
+            raise
+        raise typer.BadParameter(str(error), param_hint="--method") from error
     typer.echo(result.summary())
+    several = len(TARGET_CODES) > 1
     for res in [result, *result.others]:
         points = ranked_points(con, encoder, res.version, res.threshold_id)
-        which = f"_{res.target}" if len(TARGET_CODES) > 1 else ""
         _write_csv(
             points,
-            config_path(cfg, "reports") / f"points_{encoder}_{res.version}{which}.csv",
-            "points classés" + (f" ({res.target})" if which else ""),
+            config_path(cfg, "reports")
+            / points_filename(encoder, res.version, res.target, method, several),
+            "points classés" + (f" ({res.target})" if several else ""),
         )
         for r in points.head(10).itertuples():
             typer.echo(
@@ -1072,13 +1329,21 @@ def activity(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
         ),
     ] = None,
+    method: Annotated[
+        str,
+        typer.Option(
+            "--method",
+            help="Tête dont on lit les décisions (`blanci score --method`) : logistic (défaut) "
+            "ou une autre tête déployable. --head reste la version.",
+        ),
+    ] = "logistic",
 ) -> None:
     """Courbes d'activité journalières et saisonnières d'une cible du détecteur, confrontées
-    aux patrons de Courtois et al. 2025 (§6 niveau 3, M4). Demande les décisions de
-    `blanci score`."""
+    aux patrons de référence du détecteur (`activity.reference`, facultative ; Blanci :
+    Courtois et al. 2025, §6 niveau 3, M4). Demande les décisions de `blanci score`."""
     if by not in ("site", "mic_id"):
         raise typer.BadParameter("--by attend site ou mic_id")
     cfg = _cfg(ctx)
@@ -1090,25 +1355,25 @@ def activity(
     }
     out = activity_curves(
         con, encoder, cfg, head, fusion, dataset, by, reference or None, suspects_detected,
-        target=cible,
+        target=cible, method=method,
     )  # fmt: skip
-    which = f"_{out['target']}" if len(TARGET_CODES) > 1 else ""
-    stem = f"activite_{encoder}_{out['head_version']}{which}" + (f"_{dataset}" if dataset else "")
+    # Nom et titre rendus par `activity_curves` (`results/activity.activity_stem`) : ceux d'avant
+    # le gabarit pour la logistique ; `notes` : ce qui n'est pas jugé faute de référence.
     paths = write_activity_report(
         config_path(cfg, "reports"),
-        stem,
+        out["stem"],
         out["diel"],
         out["seasonal"],
         out["checks"],
         out["correlations"],
         cfg["activity"]["min_correlation"],
-        f"{encoder} tête {out['head_version']}" + (f", jeu {dataset}" if dataset else ""),
+        out["description"],
+        notes=out["notes"],
     )
-    for r in out["checks"].to_dict("records"):
+    for r in out["checks"].to_dict("records"):  # sans référence : « non jugé »
         typer.echo(
             f"  {r[by]:<14} {r['recordings']:>6} enr.  pics/autres {r['peak_ratio']:.2f}  "
-            f"mois forts/creux {r['season_ratio']:.2f}  "
-            f"{'patrons retrouvés' if r['peaks_found'] and r['season_found'] else 'À EXAMINER'}"
+            f"mois forts/creux {r['season_ratio']:.2f}  {pattern_verdict(r)}"
         )
     typer.echo(f"rapport : {paths[0]}")
 
@@ -1128,7 +1393,7 @@ def evaluate(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
         ),
     ] = None,
 ) -> None:
@@ -1224,7 +1489,7 @@ def onsets(
     workers: Annotated[int, typer.Option(help="Fils de lecture et de calcul.")] = 4,
     cible: Annotated[
         str | None,
-        typer.Option(help="Une cible du détecteur (config/cible.yaml). Défaut : toutes."),
+        typer.Option(help="Une cible du détecteur (son cibles.yaml). Défaut : toutes."),
     ] = None,
 ) -> None:
     """Débuts de notes par enregistrement et par cible (traitement du signal, §3), selon la
@@ -1235,7 +1500,7 @@ def onsets(
     """
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    recordings = select_recordings(con, site=site)
+    recordings = select_recordings(con, site=site, exclude_flags=excluding_flags(cfg))
     if subset == "benchmark":
         wanted = benchmark_subset(con, cfg)
         recordings = recordings[recordings["recording_id"].isin(wanted["recording_id"])]
@@ -1267,7 +1532,7 @@ def fusion(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
         ),
     ] = None,
 ) -> None:
@@ -1323,7 +1588,7 @@ def fusion_bench(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
         ),
     ] = None,
 ) -> None:
@@ -1446,7 +1711,7 @@ def detector_bench(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (config/cible.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
         ),
     ] = None,
 ) -> None:
@@ -2158,7 +2423,7 @@ def candidates(
     if whole:
         parts.append(recording_candidates(con, cfg, whole, wanted, reason=reason, seed=seed))
     if flag:
-        parts.append(flagged_candidates(con, flag, wanted, seed=seed))
+        parts.append(flagged_candidates(con, flag, wanted, seed=seed, cfg=cfg))
     if not parts:
         raise typer.BadParameter("rien à tirer : --random, --entiers ou --drapeau")
     queue = pd.concat(parts, ignore_index=True).sample(frac=1.0, random_state=seed)
@@ -2224,24 +2489,47 @@ def _plan_queues(con, cfg: dict[str, Any], force: bool = False) -> None:
 
 
 @app.command()
-def annotate(ctx: typer.Context) -> None:
+def annotate(
+    ctx: typer.Context,
+    port: Annotated[
+        int | None,
+        typer.Option(
+            help="Port du poste (défaut : celui de Streamlit, 8501, ou le suivant libre). Un "
+            "port par poste pour en ouvrir deux en même temps (deux détecteurs)."
+        ),
+    ] = None,
+) -> None:
     """Ouvre le poste d'annotation dans le navigateur (groupe `app` : uv sync --group app),
     avec le thème du tableau de bord (`annotation/style.py`) ; une variable STREAMLIT_THEME_…
-    déjà posée garde la main."""
+    déjà posée garde la main. Le poste ouvre le même détecteur (variable BLANCI_DETECTEUR) et
+    écrit dans son dossier d'annotations (`annotations/` du dépôt pour Blanci,
+    `detecteurs/<Nom>/annotations/` pour un autre). Un détecteur sans base : l'inventaire
+    d'abord (message, code 1)."""
     import os
     import subprocess
 
     from blanci.annotation.style import theme_env
 
+    _annotation_db(_cfg(ctx))
     app_file = Path(__file__).parent / "annotation" / "app.py"
-    command = [sys.executable, "-m", "streamlit", "run", str(app_file), "--"]
+    command = [sys.executable, "-m", "streamlit", "run", str(app_file)]
+    if port is not None:
+        # Les réglages d'oreille du visualiseur (volume, gain, zones tampons) sont gardés par
+        # le navigateur par adresse : un autre port en a d'autres. Le passe-bande y est en plus
+        # retenu par détecteur (`viewer_args`, `detector`) : un détecteur ouvert sur le port
+        # d'un autre part de la bande de ses propres cibles.
+        command += ["--server.port", str(port)]
+    command.append("--")
     config = ctx.parent.params.get("config") if ctx.parent else None
     if config:
         command += ["--config", str(Path(config).resolve())]
     # Pas de question sur l'adresse mail au premier lancement de Streamlit : elle bloquait la
     # fenêtre du poste chez un encadrant (paquet d'écoute) tant qu'on n'appuyait pas sur Entrée.
     quiet = {"STREAMLIT_SERVER_SHOW_EMAIL_PROMPT": "false"}
-    raise typer.Exit(subprocess.call(command, env={**theme_env(), **quiet, **os.environ}))
+    # Le poste lit les cibles et la config du même détecteur que la commande (son dossier).
+    owner = {detecteurs.ENV_VAR: _cfg(ctx)["detecteur"]["dossier"]}
+    env = {**theme_env(), **quiet, **os.environ, **owner}
+    raise typer.Exit(subprocess.call(command, env=env))
 
 
 @app.command()

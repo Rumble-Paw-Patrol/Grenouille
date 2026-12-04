@@ -1,8 +1,12 @@
-"""Inventaire des enregistrements : scan récursif, en-têtes, nommage Song Meter, QC.
+"""Inventaire des enregistrements : scan récursif, en-têtes, nommage Song Meter et AudioMoth, QC.
 
 Le micro est le numéro de série de l'enregistreur (GUANO, sinon préfixe du nom de fichier :
 `2LA04530_20260106_103000.wav` → `2LA04530`). Le site est donné à l'inventaire (`--site`),
 ou lu dans l'arborescence <racine>/<jeu>/<site>/<micro>/ si elle est respectée.
+Un AudioMoth nomme ses fichiers `AAAAMMJJ_HHMMSS.WAV` (sans préfixe de série, heure en UTC par
+défaut) et écrit l'heure et son fuseau dans le commentaire de l'en-tête WAV (`ICMT`) : l'heure se
+lit dans ce commentaire, sinon dans le nom au décalage `recorder.filename_tz_h` ; le micro est
+le dossier parent (`ingest_tree`).
 La racine audio n'est jamais modifiée.
 """
 
@@ -22,7 +26,7 @@ from typing import Any, BinaryIO
 import numpy as np
 import soundfile as sf
 
-from blanci.core.db import recording_id_for
+from blanci.core.db import recording_id_for, recording_id_mode, recording_key
 from blanci.inputs.qc import (
     apply_annotation_flags,
     apply_audio_flags,
@@ -33,6 +37,15 @@ from blanci.inputs.qc import (
 
 # <préfixe>_<AAAAMMJJ>_<HHMMSS>[_suffixe] — convention Wildlife Acoustics.
 SONGMETER_NAME = re.compile(r"^(?P<prefix>.+?)_(?P<date>\d{8})_(?P<time>\d{6})(?:_.*)?$")
+# <AAAAMMJJ>_<HHMMSS> — AudioMoth (Open Acoustic Devices), sans préfixe de série.
+AUDIOMOTH_NAME = re.compile(r"^(?P<date>\d{8})_(?P<time>\d{6})$")
+# Commentaire WAV d'un AudioMoth : « Recorded at 21:00:00 24/02/2019 (UTC) by AudioMoth
+# 0FE081F80FE081F0 … », fuseau « (UTC) », « (UTC-3) » ou « (UTC+5:30) » (guide de
+# configuration AudioMoth, firmware 1.4 et suivants).
+AUDIOMOTH_COMMENT = re.compile(
+    r"Recorded at (?P<time>\d{2}:\d{2}:\d{2}) (?P<date>\d{2}/\d{2}/\d{4}) "
+    r"\(UTC(?:(?P<sign>[+-])(?P<hours>\d{1,2})(?::(?P<minutes>\d{2}))?)?\)"
+)
 
 # Formats lus par libsndfile et utilisés sur le terrain. Les Song Meter Mini 2 écrivent en
 # WAV ou en FLAC selon leur réglage de compression ; les deux se lisent de la même façon.
@@ -41,6 +54,7 @@ AUDIO_SUFFIXES = (".wav", ".flac")
 
 @dataclass
 class IngestReport:
+    dataset: str = ""  # jeu inventorié (une étiquette)
     added: int = 0
     skipped: int = 0
     errors: list[tuple[str, str]] = field(default_factory=list)
@@ -51,15 +65,23 @@ class IngestReport:
     flagged: dict[str, int] = field(default_factory=dict)  # drapeaux d'inventaire, total
 
 
-def iter_audio_files(directory: Path, suffixes: Sequence[str] = AUDIO_SUFFIXES) -> Iterator[Path]:
+def iter_audio_files(
+    directory: Path, suffixes: Sequence[str] = AUDIO_SUFFIXES, skip_hidden_dirs: bool = False
+) -> Iterator[Path]:
     """Fichiers audio triés dans l'ordre naturel : « RELEVE 2 » avant « RELEVE 10 », pour que
     la règle « le premier inventorié l'emporte » suive l'ordre des relevés.
 
-    Ignore les fichiers cachés, dont les `._*` que macOS sème sur un disque externe.
+    Ignore les fichiers cachés, dont les `._*` que macOS sème sur un disque externe ; avec
+    `skip_hidden_dirs`, aussi tout ce qui est sous un dossier caché (`.Trashes`,
+    `.Spotlight-V100`…).
     """
     wanted = {s.lower() for s in suffixes}
     for path in sorted(directory.rglob("*"), key=natural_key):
         if path.is_file() and path.suffix.lower() in wanted and not path.name.startswith("."):
+            if skip_hidden_dirs and any(
+                part.startswith(".") for part in path.relative_to(directory).parts[:-1]
+            ):
+                continue
             yield path
 
 
@@ -109,6 +131,76 @@ def parse_songmeter_name(stem: str) -> tuple[str, datetime] | None:
     return match["prefix"], stamp
 
 
+def parse_recording_name(stem: str) -> tuple[str | None, datetime] | None:
+    """(préfixe ou None, horodatage naïf) : nom Song Meter (`parse_songmeter_name`), sinon
+    AudioMoth `AAAAMMJJ_HHMMSS` (pas de préfixe) ; None si le nom ne porte pas d'heure."""
+    parsed = parse_songmeter_name(stem)
+    if parsed is not None:
+        return parsed
+    match = AUDIOMOTH_NAME.match(stem)
+    if not match:
+        return None
+    try:
+        return None, datetime.strptime(match["date"] + match["time"], "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
+
+
+def read_wav_comment(source: Path | BinaryIO) -> str | None:
+    """Commentaire de l'en-tête WAV (bloc `LIST`/`INFO`, champ `ICMT`), où l'AudioMoth écrit
+    l'heure, son fuseau et son numéro ; None s'il n'y en a pas (ou fichier non WAV)."""
+    if isinstance(source, Path):
+        with open(source, "rb") as f:
+            return read_wav_comment(f)
+    source.seek(0)
+    header = source.read(12)
+    if len(header) < 12 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+        return None
+    while True:
+        chunk = source.read(8)
+        if len(chunk) < 8:
+            return None
+        size = int.from_bytes(chunk[4:], "little")
+        if chunk[:4] == b"LIST":
+            body = source.read(size)
+            if body[:4] == b"INFO":
+                at = 4
+                while at + 8 <= len(body):
+                    key, length = body[at : at + 4], int.from_bytes(body[at + 4 : at + 8], "little")
+                    if key == b"ICMT":
+                        text = body[at + 8 : at + 8 + length]
+                        return text.split(b"\0", 1)[0].decode("utf-8", errors="replace")
+                    at += 8 + length + (length & 1)
+            if size & 1:
+                source.seek(1, 1)
+            continue
+        source.seek(size + (size & 1), 1)
+
+
+def audiomoth_timestamp(comment: str | None) -> datetime | None:
+    """Heure de début, fuseau compris, lue dans le commentaire d'un AudioMoth
+    (`AUDIOMOTH_COMMENT`) ; None si le commentaire n'a pas cette forme."""
+    match = AUDIOMOTH_COMMENT.search(comment or "")
+    if not match:
+        return None
+    try:
+        stamp = datetime.strptime(f"{match['date']} {match['time']}", "%d/%m/%Y %H:%M:%S")
+    except ValueError:
+        return None
+    hours = int(match["hours"] or 0) + int(match["minutes"] or 0) / 60
+    sign = -1 if match["sign"] == "-" else 1
+    return stamp.replace(tzinfo=timezone(timedelta(hours=sign * hours)))
+
+
+def filename_tz(recorder: dict[str, Any]) -> float:
+    """Décalage horaire des noms de fichiers (et de l'horodatage sans fuseau), en heures :
+    `recorder.filename_tz_h`, par défaut `recorder.filename_utc_offset_h` (l'enregistreur est
+    réglé à l'heure locale du site, cas des Song Meter de l'ONF). 0 pour un enregistreur réglé
+    en UTC (réglage recommandé des AudioMoth) sur un site qui ne l'est pas."""
+    value = recorder.get("filename_tz_h")
+    return float(recorder["filename_utc_offset_h"] if value is None else value)
+
+
 # Décalage horaire GUANO écrit par les Song Meter sans zéro : « -3:00 », « +0:00 ».
 _GUANO_OFFSET = re.compile(r"([+-])(\d):(\d{2})$")
 
@@ -126,12 +218,17 @@ def parse_guano_timestamp(value: str) -> datetime | None:
         return None
 
 
-def start_utc(guano: dict[str, str], stem: str, utc_offset_h: float) -> str | None:
-    """Début en UTC : horodatage GUANO en priorité, sinon nom de fichier + décalage configuré."""
+def start_utc(
+    guano: dict[str, str], stem: str, utc_offset_h: float, comment: str | None = None
+) -> str | None:
+    """Début en UTC : horodatage GUANO en priorité, puis commentaire d'un AudioMoth (fuseau
+    écrit), sinon nom de fichier + `utc_offset_h`, le décalage des noms (`filename_tz`)."""
     local_tz = timezone(timedelta(hours=utc_offset_h))
     stamp = parse_guano_timestamp(guano["Timestamp"]) if "Timestamp" in guano else None
     if stamp is None:
-        parsed = parse_songmeter_name(stem)
+        stamp = audiomoth_timestamp(comment)
+    if stamp is None:
+        parsed = parse_recording_name(stem)
         if parsed is None:
             return None
         stamp = parsed[1]
@@ -150,7 +247,8 @@ def audio_signature(path: Path) -> dict[str, Any]:
     décodée (`head`). Décodée, pas lue en octets : un WAV et le FLAC tiré du même
     enregistrement (compression sans perte) donnent le même son, à un pas d'arrondi près."""
     info = sf.info(path)
-    guano = read_guano(path) if path.suffix.lower() == ".wav" else {}
+    is_wav = path.suffix.lower() == ".wav"
+    guano = read_guano(path) if is_wav else {}
     frames = min(info.frames, int(SIGNATURE_S * info.samplerate))
     head, _ = sf.read(path, frames=frames, dtype="float32", always_2d=True)
     return {
@@ -159,16 +257,23 @@ def audio_signature(path: Path) -> dict[str, Any]:
         "channels": info.channels,
         "serial": guano.get("Serial"),
         "timestamp": guano.get("Timestamp"),
+        # Commentaire d'en-tête d'un AudioMoth : heure, fuseau et numéro de série de la carte.
+        "comment": read_wav_comment(path) if is_wav and "Serial" not in guano else None,
         "head": head,
     }
 
 
 def same_recording(a: Path, b: Path) -> tuple[bool, str]:
-    """(même enregistrement, raison du désaccord). Les champs GUANO ne se comparent que s'ils
-    sont présents dans les deux fichiers (un FLAC n'en a pas) ; l'audio, échantillon par
+    """(même enregistrement, raison du désaccord). Les champs GUANO et le commentaire d'un
+    AudioMoth (numéro de série et heure) ne se comparent que s'ils sont présents dans les deux
+    fichiers (un FLAC n'en a pas) ; l'audio, échantillon par
     échantillon sur la première seconde, à `SIGNATURE_TOLERANCE` près."""
-    sa, sb = audio_signature(a), audio_signature(b)
-    for key in ("frames", "sample_rate", "channels", "serial", "timestamp"):
+    return same_signature(audio_signature(a), audio_signature(b))
+
+
+def same_signature(sa: dict[str, Any], sb: dict[str, Any]) -> tuple[bool, str]:
+    """`same_recording` sur deux `audio_signature` déjà lues."""
+    for key in ("frames", "sample_rate", "channels", "serial", "timestamp", "comment"):
         if sa[key] is not None and sb[key] is not None and sa[key] != sb[key]:
             return False, f"{key} : {sa[key]} ≠ {sb[key]}"
     gap = float(np.abs(sa["head"] - sb["head"]).max()) if sa["head"].size else 0.0
@@ -181,7 +286,7 @@ def clock_corrected(stem: str, mic_id: str | None, corrections: Any) -> bool:
     """L'horloge de ce fichier est dans `recorder.clock_corrections` : micro, et horodatage du
     nom de fichier dans [from, to[ (« AAAA-MM-JJ » ou « AAAA-MM-JJTHH:MM », comparés au format
     ISO). Son heure de début se lit alors dans le nom, pas dans le GUANO."""
-    parsed = parse_songmeter_name(stem)
+    parsed = parse_recording_name(stem)
     if parsed is None or mic_id is None:
         return False
     stamp = parsed[1].isoformat()
@@ -206,7 +311,7 @@ def apply_clock_corrections(con: sqlite3.Connection, recorder: dict[str, Any]) -
         f"WHERE mic_id IN ({', '.join('?' * len(mics))})",
         mics,
     ).fetchall()
-    offset = float(recorder["filename_utc_offset_h"])
+    offset = filename_tz(recorder)
     concerned, updates = 0, []
     for rid, path, mic, start, qc in rows:
         stem = Path(path).stem
@@ -238,6 +343,7 @@ def describe_recording(
     run_qc: bool,
     hash_file: bool,
     site: str | None = None,
+    fill_missing: bool = False,
 ) -> dict[str, Any]:
     """Ligne de la table recordings pour un fichier ; lit le fichier une seule fois.
 
@@ -245,6 +351,11 @@ def describe_recording(
     terrain, le même enregistreur s'appelle « SM4 A », « SM A_SMA13417 » ou « SMA13417 » selon
     le relevé : seul le numéro de série est stable.
     Site : `site` s'il est donné, sinon le dossier sous <racine>/<jeu> (<jeu>/<site>/<micro>/).
+    Identifiant : `recorder.recording_id` (`core.db.recording_key`, nom ou chemin).
+
+    `fill_missing` (`ingest_tree`) : jamais de site ni de micro vide, repli sur l'arborescence
+    moins profonde : <jeu>/<site>/fichier → micro = site ; <jeu>/fichier → site = micro = jeu
+    (sans eux, `embed`, qui groupe par site, sauterait l'enregistrement sans le dire).
     """
     rel = path.relative_to(root).as_posix()
     try:
@@ -257,13 +368,17 @@ def describe_recording(
     source: Path | BinaryIO = io.BytesIO(data) if data is not None else path
     info = sf.info(source)
     guano = read_guano(source)
-    parsed = parse_songmeter_name(path.stem)
+    comment = read_wav_comment(source) if "Timestamp" not in guano else None
+    parsed = parse_recording_name(path.stem)
 
     mic_id = guano.get("Serial") or (parsed[0] if parsed else None)
     if mic_id is None and len(parts) >= 3:
         mic_id = parts[1]
     if site is None and len(parts) >= 2:
         site = parts[0]
+    if fill_missing:
+        site = site or (parts[0] if len(parts) >= 2 else dataset)
+        mic_id = mic_id or (parts[0] if len(parts) == 2 else dataset)
 
     qc = None
     if run_qc:
@@ -271,20 +386,42 @@ def describe_recording(
     # Horloge corrigée : l'heure du nom de fichier fait foi (`apply_clock_corrections`).
     if clock_corrected(path.stem, mic_id, cfg["recorder"].get("clock_corrections")):
         guano = {k: v for k, v in guano.items() if k != "Timestamp"}
+        comment = None
 
     return {
-        "recording_id": recording_id_for(rel),
+        "recording_id": recording_id_for(rel, recording_id_mode(cfg)),
         "path": rel,
         "dataset": dataset,
         "site": site,
         "mic_id": mic_id,
-        "start_utc": start_utc(guano, path.stem, cfg["recorder"]["filename_utc_offset_h"]),
+        "start_utc": start_utc(guano, path.stem, filename_tz(cfg["recorder"]), comment),
         "duration_s": info.frames / info.samplerate,
         "sample_rate": info.samplerate,
         "channels": info.channels,
         "sha256": hashlib.sha256(data).hexdigest() if hash_file else None,
         "qc_flags": qc,
     }
+
+
+def _identical_homonym(path: Path, root: Path, homonyms: Sequence[str]) -> str | None:
+    """Mode `path` : le premier homonyme (même nom, autre dossier, encore présent sous `root`)
+    de même contenu que `path` (`same_signature`), sinon None. Un fichier illisible n'est le
+    double de rien : `describe_recording` le signalera."""
+    present = [h for h in homonyms if (root / h).exists()]
+    if not present:
+        return None
+    try:
+        mine = audio_signature(path)
+    except Exception:  # illisible : signalé par `describe_recording`
+        return None
+    for other in present:
+        try:
+            same, _ = same_signature(mine, audio_signature(root / other))
+        except Exception:  # homonyme illisible : pas un double
+            continue
+        if same:
+            return other
+    return None
 
 
 def ingest(
@@ -298,6 +435,7 @@ def ingest(
     progress_every: int = 500,
     scan: Path | None = None,
     site: str | None = None,
+    tree_layout: bool = False,
 ) -> IngestReport:
     """Inventorie `scan` (défaut : <root>/<jeu>) ; chemins stockés relatifs à `root`.
 
@@ -318,6 +456,19 @@ def ingest(
     labels, fenêtres et embeddings restent attachés. Sous un autre site, c'est la copie
     laissée sur une carte SD d'un relevé suivant, vue depuis un disque qui ne porte pas
     l'original : un doublon, écarté, jamais rattaché au nouveau site.
+
+    « Même nom » se lit selon `recorder.recording_id` (`core.db.recording_key`) : en mode
+    `name`, le nom du fichier ; en mode `path`, le chemin sans extension (même dossier) : un
+    fichier déplacé de dossier devient un autre enregistrement (ses labels ne le suivent pas).
+    En mode `path`, un fichier au chemin nouveau dont le nom existe déjà ailleurs est comparé à
+    chacun de ses homonymes (`same_recording`) : même contenu, c'est un **doublon** de carte SD,
+    écarté comme en mode `name` ; contenu différent (deux AudioMoth, même `AAAAMMJJ_HHMMSS`),
+    ce sont deux enregistrements, sans conflit. Coût : une seconde d'audio lue par homonyme
+    encore présent sous la racine (un AudioMoth par micro : autant de lectures que de micros
+    ayant enregistré à la même seconde).
+
+    `tree_layout` (`ingest_tree`) : dossiers cachés ignorés, site et micro jamais vides
+    (`describe_recording(fill_missing=True)`).
     """
     root = Path(root)
     directory = Path(scan) if scan is not None else root / dataset
@@ -331,11 +482,17 @@ def ingest(
             "les chemins stockés doivent lui être relatifs"
         ) from exc
 
+    mode = recording_id_mode(cfg)
     inventory = con.execute("SELECT path, site FROM recordings").fetchall()
     known = {row[0] for row in inventory}
-    by_stem = {Path(p).stem.lower(): p for p in known}
-    site_of = {Path(p).stem.lower(): str(s or "").lower() for p, s in inventory}
-    report = IngestReport()
+    by_stem = {recording_key(p, mode): p for p in known}
+    site_of = {recording_key(p, mode): str(s or "").lower() for p, s in inventory}
+    # Mode `path` : les chemins de chaque nom, pour reconnaître une copie dans un autre dossier.
+    by_name: dict[str, list[str]] = {}
+    if mode == "path":
+        for p in sorted(known, key=lambda p: natural_key(Path(p))):
+            by_name.setdefault(recording_key(p, "name"), []).append(p)
+    report = IngestReport(dataset=dataset)
     columns = (
         "recording_id, path, dataset, site, mic_id, start_utc, duration_s, "
         "sample_rate, channels, sha256, qc_flags"
@@ -352,12 +509,13 @@ def ingest(
     )
 
     suffixes = cfg.get("audio", {}).get("suffixes", AUDIO_SUFFIXES)
-    for n, path in enumerate(iter_audio_files(directory, suffixes), start=1):
+    files = iter_audio_files(directory, suffixes, skip_hidden_dirs=tree_layout)
+    for n, path in enumerate(files, start=1):
         rel = path.relative_to(root).as_posix()
         if rel in known and not force:
             report.skipped += 1
             continue
-        stem = path.stem.lower()
+        stem = recording_key(rel, mode)
         moved = False
         if stem in by_stem and by_stem[stem] != rel:
             if (root / by_stem[stem]).exists():
@@ -376,8 +534,16 @@ def ingest(
             # déplacé (nouveau disque, dossiers réorganisés). Même identifiant, donc labels et
             # embeddings conservés ; seule la ligne de l'inventaire est mise à jour.
             moved = True
+        name = recording_key(rel, "name")
+        if mode == "path" and stem not in by_stem:
+            copy_of = _identical_homonym(path, root, by_name.get(name, ()))
+            if copy_of is not None:
+                report.duplicates.append((rel, copy_of))
+                continue
         try:
-            row = describe_recording(path, root, dataset, cfg, run_qc, hash_file, site=site)
+            row = describe_recording(
+                path, root, dataset, cfg, run_qc, hash_file, site=site, fill_missing=tree_layout
+            )
         except Exception as exc:  # fichier tronqué ou illisible : signalé, pas bloquant
             report.errors.append((rel, f"{type(exc).__name__}: {exc}"))
             continue
@@ -386,6 +552,8 @@ def ingest(
             report.duplicates.append((rel, by_stem[stem]))
             continue
         con.execute(sql, tuple(row.values()))
+        if mode == "path" and stem not in by_stem:
+            by_name.setdefault(name, []).append(rel)
         by_stem[stem] = rel
         site_of[stem] = str(row["site"] or "").lower()
         if moved:
@@ -398,9 +566,68 @@ def ingest(
     con.commit()
     apply_clock_corrections(con, cfg["recorder"])
     # Les drapeaux d'inventaire dépendent de toute la série d'un micro : recalculés ici.
-    report.flagged = apply_metadata_flags(con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"])
+    report.flagged = apply_metadata_flags(
+        con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"], filename_tz(cfg["recorder"])
+    )
     if run_qc:  # `muffled_*` rangés ne sont que des candidats : carte CUSUM (n° 203)
         apply_audio_flags(con, cfg["qc"])
     # Un contrôle audio refait réécrit qc_flags : les drapeaux posés à l'écoute sont remis.
     apply_annotation_flags(con)
     return report
+
+
+def ingest_tree(
+    con: sqlite3.Connection,
+    cfg: dict[str, Any],
+    *,
+    run_qc: bool = False,
+    hash_file: bool = True,
+    force: bool = False,
+) -> list[IngestReport]:
+    """Inventaire en un clic d'un détecteur du gabarit : chaque sous-dossier de `paths.raw`
+    (`audio/` du détecteur) est un jeu, à son nom, inventorié par `ingest` ; renvoie un rapport
+    par jeu, dans l'ordre naturel des dossiers.
+
+    Arborescence attendue : <jeu>/<site>/<micro>/fichiers (sous-dossiers plus profonds lus,
+    rattachés à ce site et ce micro). Moins profonde, avec repli (`describe_recording`,
+    `fill_missing`) : <jeu>/<site>/fichiers → micro = numéro GUANO ou préfixe du nom, sinon le
+    site ; <jeu>/fichiers → site = jeu, micro = GUANO, préfixe ou jeu. Jamais de site ni de micro
+    vide. Dossiers et fichiers cachés ignorés. Un fichier audio posé directement dans
+    `paths.raw` n'appartient à aucun jeu : il n'est pas inventorié, et figure dans les erreurs
+    d'un rapport « (racine) », jamais en silence.
+
+    Lecture seule de l'audio : rien n'est écrit dans `paths.raw`. `run_qc` (défaut : non, le
+    contrôle audio est `blanci qc`), `hash_file`, `force` : comme `ingest`. Un jeu inventorié
+    l'est dans l'ordre de ses dossiers : le premier fichier vu l'emporte sur ses doublons.
+    """
+    from blanci.core.config import config_path
+
+    root = config_path(cfg, "raw")
+    if not root.is_dir():
+        raise FileNotFoundError(f"dossier audio introuvable : {root} (paths.raw)")
+    suffixes = {s.lower() for s in cfg.get("audio", {}).get("suffixes", AUDIO_SUFFIXES)}
+    reports = []
+    loose = [
+        p.name
+        for p in sorted(root.iterdir(), key=natural_key)
+        if p.is_file() and p.suffix.lower() in suffixes and not p.name.startswith(".")
+    ]
+    if loose:
+        reason = "fichier hors d'un dossier de jeu (paths.raw/<jeu>/…) : non inventorié"
+        reports.append(IngestReport(dataset="(racine)", errors=[(n, reason) for n in loose]))
+    for folder in sorted(root.iterdir(), key=natural_key):
+        if not folder.is_dir() or folder.name.startswith("."):
+            continue
+        reports.append(
+            ingest(
+                con,
+                root,
+                folder.name,
+                cfg,
+                run_qc=run_qc,
+                hash_file=hash_file,
+                force=force,
+                tree_layout=True,
+            )
+        )
+    return reports

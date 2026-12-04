@@ -5,13 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 
 from blanci.inputs.labels import TARGET_CODES
 
 # Cible à qui reviennent les débuts de notes calculés avant qu'ils ne dépendent de la cible
-# (migration 9) : la première de `config/cible.yaml`, A. blanci pour ce dépôt.
+# (migration 9) : la première du `cibles.yaml` du détecteur (A. blanci pour Blanci).
 _FIRST_TARGET = TARGET_CODES[0].replace("'", "''")
 
 # Une entrée par version ; ne jamais modifier une entrée publiée, en ajouter une.
@@ -286,18 +287,49 @@ def next_version(con: sqlite3.Connection, kind: str, name: str) -> str:
     return f"v{max(versions, default=0) + 1}"
 
 
-def recording_key(path: str) -> str:
-    """Identité d'un enregistrement : son nom sans dossier ni extension, en minuscules.
+# Identité d'un enregistrement (`recorder.recording_id`) : `name`, le nom du fichier (Song Meter,
+# Blanci : comportement d'avant le gabarit) ; `path`, le chemin relatif à `paths.raw` (AudioMoth
+# et tout enregistreur dont le nom ne dit pas le micro).
+RECORDING_ID_MODES = ("name", "path")
 
-    `<série>_<AAAAMMJJ>_<HHMMSS>` est unique pour un enregistreur donné et survit à la copie
-    sur un autre disque, à une réorganisation des dossiers et au passage WAV ↔ FLAC.
+
+def recording_id_mode(cfg: dict | None) -> str:
+    """`recorder.recording_id` de la configuration (`name` si absent) ; `ValueError` sinon."""
+    mode = ((cfg or {}).get("recorder") or {}).get("recording_id") or "name"
+    if mode not in RECORDING_ID_MODES:
+        raise ValueError(
+            f"recorder.recording_id : {mode!r} inconnu (attendus : {', '.join(RECORDING_ID_MODES)})"
+        )
+    return str(mode)
+
+
+def recording_key(path: str, mode: str = "name") -> str:
+    """Identité d'un enregistrement, en minuscules et sans extension.
+
+    `name` : son nom sans dossier. `<série>_<AAAAMMJJ>_<HHMMSS>` est unique pour un
+    enregistreur donné et survit à la copie sur un autre disque, à une réorganisation des
+    dossiers et au passage WAV ↔ FLAC.
+
+    `path` : son chemin relatif à `paths.raw`, séparateurs « / », en Unicode NFC (le même
+    dossier accentué lu sous macOS, en NFD, et sous Windows, en NFC, donne la même clé). Sûr
+    quand le nom ne suffit pas (AudioMoth : `AAAAMMJJ_HHMMSS`, le même sur chaque carte) ; survit
+    au passage WAV ↔ FLAC, pas à un déplacement de dossier (l'enregistrement devient un autre).
     """
-    return Path(path.replace("\\", "/")).stem.lower()
+    posix = path.replace("\\", "/")
+    if mode == "name":
+        return Path(posix).stem.lower()
+    if mode != "path":
+        raise ValueError(f"mode d'identifiant inconnu : {mode!r} (attendus : {RECORDING_ID_MODES})")
+    folder, _, name = posix.strip("/").rpartition("/")
+    stem = Path(name).stem
+    key = f"{folder}/{stem}" if folder else stem
+    return unicodedata.normalize("NFC", key).lower()
 
 
-def recording_id_for(path: str) -> str:
-    """Identifiant stable, indépendant du dossier et de la machine (voir `recording_key`)."""
-    return hashlib.sha256(recording_key(path).encode("utf-8")).hexdigest()[:16]
+def recording_id_for(path: str, mode: str = "name") -> str:
+    """Identifiant stable : SHA-256 de `recording_key` (16 premiers caractères). En mode `name`,
+    indépendant du dossier et de la machine ; en mode `path`, du disque seulement."""
+    return hashlib.sha256(recording_key(path, mode).encode("utf-8")).hexdigest()[:16]
 
 
 # Durée des premières fenêtres annotées et de la grille w3 : leur identifiant garde la forme

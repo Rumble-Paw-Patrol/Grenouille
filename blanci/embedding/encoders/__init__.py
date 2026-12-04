@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from blanci.core.config import config_path
+from blanci.core.config import weights_dir
 from blanci.embedding.encoders.base import BaseEncoder, Encoder, encoder_id, stock_id
 
 __all__ = ["BaseEncoder", "Encoder", "encoder_id", "get_encoder", "stock_id"]
 
 
 def get_encoder(name: str, cfg: dict[str, Any], upstream: Any = None) -> Encoder:
-    """Encodeur de recherche (bacpipe) ou paquet ONNX `data/models/encoder/<name>`.
+    """Encodeur de recherche (bacpipe) ou paquet ONNX `<poids>/encoder/<name>`. Les poids
+    (bacpipe, BirdNET 3.0, paquets ONNX) sont sous `core.config.weights_dir` : `paths.weights`,
+    partagé entre détecteurs, sinon `paths.models` (Blanci : comme avant le gabarit).
 
     Une entrée de `encoders.models` avec `lowpass_hz` enveloppe l'encodeur d'un passe-bas
     (contrôle du §2, `blanci/embedding/encoders/lowpass.py`) ; avec `transforms` (ex. `{bandpass:
@@ -49,7 +51,7 @@ def _get_encoder(name: str, cfg: dict[str, Any]) -> Encoder:
         encoder: Encoder = BacpipeEncoder(
             spec["model"],
             batch_size=batch,
-            model_base_path=config_path(cfg, "models") / "bacpipe",
+            model_base_path=weights_dir(cfg) / "bacpipe",
             logit_classes=spec.get("logit_classes"),
             checkpoint=spec.get("checkpoint"),
             name=name if spec.get("checkpoint") else None,
@@ -70,9 +72,9 @@ def _get_encoder(name: str, cfg: dict[str, Any]) -> Encoder:
         from blanci.embedding.encoders.birdnet3 import BirdNet3Encoder
 
         return BirdNet3Encoder(
-            name, spec, config_path(cfg, "models"), batch_size=batch, openvino=spec.get("openvino")
+            name, spec, weights_dir(cfg), batch_size=batch, openvino=spec.get("openvino")
         )
-    package = config_path(cfg, "models") / "encoder" / name
+    package = weights_dir(cfg) / "encoder" / name
     if (package / "manifest.json").exists():
         from blanci.embedding.encoders.onnx_encoder import OnnxEncoder
 

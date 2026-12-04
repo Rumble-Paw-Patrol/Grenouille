@@ -1,7 +1,9 @@
 """Agrégation fenêtre → enregistrement → point (§1, unité de décision).
 
 - Enregistrement : fraction de fenêtres au-dessus du seuil. Positif si assez de fenêtres,
-  étalées dans le temps (chant continu, H20) ; détection isolée → « suspect » (à vérifier).
+  étalées dans le temps ; sinon « suspect » (à vérifier). Les deux réglages sont ceux du
+  détecteur (`aggregate` de sa config, que chaque appelant passe) : une fenêtre suffit par défaut
+  (son bref : coup de feu), A. blanci en demande 3 sur 10 s (chant continu, H20).
 - Point : classé par force ; « présence confirmée » seulement après validation humaine ;
   sinon « non détecté », jamais « absent ».
 """
@@ -23,10 +25,15 @@ def aggregate_recording(
     window_scores: np.ndarray,
     threshold: float,
     offsets_s: np.ndarray | None = None,
-    min_positive_windows: int = 3,
-    min_span_s: float = 10.0,
+    min_positive_windows: int = 1,
+    min_span_s: float = 0.0,
 ) -> tuple[float, str]:
-    """(fraction de fenêtres positives, statut) d'un enregistrement."""
+    """(fraction de fenêtres positives, statut) d'un enregistrement.
+
+    Moins de `min_positive_windows` fenêtres positives, ou des positives étalées sur moins de
+    `min_span_s` secondes (avec `offsets_s`) : « suspect ». Défauts : ceux de
+    `config/default.yaml` (une fenêtre suffit) ; les appelants passent `cfg["aggregate"]` du
+    détecteur (Blanci : 3 et 10,0)."""
     positive = np.asarray(window_scores) >= threshold
     fraction = float(positive.mean()) if len(positive) else 0.0
     n = int(positive.sum())

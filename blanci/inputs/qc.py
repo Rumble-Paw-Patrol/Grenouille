@@ -18,9 +18,11 @@ Son étouffé (micro dans un sac, bonnette contre le sol…) : un enregistrement
 
 Le contrôle audio ne sert qu'à sortir du projet les fichiers cassés ou sans rapport avec lui
 (DECISIONS n° 174) : il ne signale ni la pluie ni la saturation, qui font partie du milieu
-enregistré (n° 79). Seuls `EXCLUDING_FLAGS` écartent un enregistrement du corpus (jamais
-encodé). Un enregistrement où A. blanci a été entendu n'est jamais écarté : l'écoute prime sur
-le calcul.
+enregistré (n° 79). Seuls les drapeaux de `qc.exclude` (`excluding_flags`, défaut
+`EXCLUDING_FLAGS`) écartent un enregistrement du corpus (jamais encodé) ; `qc.checks`
+(`enabled_checks`) choisit les contrôles calculés : un détecteur de cibles basses (coups de feu,
+pluie, kwata) peut ne pas calculer ni écarter le son étouffé. Un enregistrement où une cible a
+été entendue n'est jamais écarté : l'écoute prime sur le calcul.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ import soundfile as sf
 from scipy import fft
 from scipy.signal import get_window, welch
 
-from blanci.inputs.labels import POSITIVE_LABELS
+from blanci.inputs.labels import FLAG_NAMES, POSITIVE_LABELS
 
 # Drapeaux qui écartent un enregistrement du corpus : jamais encodé, donc ni négatif apparié,
 # ni candidat à écouter, ni score. La pluie notée à l'écoute est une remarque.
@@ -75,6 +77,107 @@ def parse_flags(qc: Any) -> dict[str, Any]:
 def flag_raised(flags: dict[str, Any], key: str) -> bool:
     """Drapeau levé par le calcul (inventaire, audio) ou posé à l'écoute."""
     return bool(flags.get(key)) or key in flags.get("annotated", ())
+
+
+CHECKS = ("silent", "muffled", "duration_off", "off_campaign", "clock_off")
+# Drapeaux que pose chaque contrôle : un contrôle absent de `qc.checks` ne pose aucun d'eux (et
+# retire ceux d'un calcul d'avant). `survey_edge` (zone tampon) va avec le hors relevé ;
+# `muffled_0`/`muffled_1` avec le son étouffé, et avec eux le repli de piste qu'ils commandent
+# (`embedding.channels.recording_channel`).
+CHECK_FLAGS = {
+    "silent": ("silent",),
+    "muffled": ("muffled", "muffled_0", "muffled_1"),
+    "duration_off": ("duration_off",),
+    "off_campaign": ("off_campaign", "survey_edge"),
+    "clock_off": ("clock_off",),
+}
+# Coupure du rapport « étouffé » (`hf_ratio`, énergie au-dessus / énergie totale) : 2 kHz,
+# valeur d'avant le gabarit, calibrée sur les Song Meter de l'ONF (A. blanci chante vers
+# 5 kHz ; un micro dans un sac perd surtout l'aigu). `qc.muffled_hf_hz` la remplace.
+MUFFLED_HF_HZ = 2000.0
+
+
+def excluding_flags(cfg: dict[str, Any] | None) -> tuple[str, ...]:
+    """Drapeaux qui écartent un enregistrement pour ce détecteur : `qc.exclude` (défaut :
+    `EXCLUDING_FLAGS`), chacun avec sa version confirmée à l'écoute (`confirmed_<drapeau>`)
+    s'il en a une. Retirer `muffled` garde les micros étouffés (cibles basses fréquences).
+    `ValueError` pour un nom qui n'est pas un drapeau (`labels.FLAG_NAMES`, hors `keep` et
+    `annotated`) : une faute de frappe (« mufled ») n'écarterait plus rien sans le dire, comme
+    dans `effective_checks`. `ValueError` aussi pour une ligne `exclude:` laissée vide (YAML
+    null, `_vide`) : elle remplacerait la liste générique par le défaut d'A. blanci, `muffled`
+    compris, alors qu'on la vide d'ordinaire pour n'écarter rien (cible basse)."""
+    qc = (cfg or {}).get("qc") or {}
+    _vide(qc, "exclude", "pour n'écarter rien")
+    chosen = qc.get("exclude")
+    if chosen is None:
+        return EXCLUDING_FLAGS
+    keys = [str(k) for k in chosen]
+    allowed = [f for f in FLAG_NAMES if f not in ("keep", "annotated")]
+    unknown = sorted(set(keys) - set(allowed))
+    if unknown:
+        raise ValueError(f"qc.exclude : drapeau(x) inconnu(s) {unknown} (attendus : {allowed})")
+    keys += [c for c in CONFIRMED_FLAGS if c.removeprefix("confirmed_") in keys]
+    return tuple(dict.fromkeys(keys))
+
+
+def enabled_checks(cfg: dict[str, Any] | None) -> frozenset[str]:
+    """Contrôles calculés pour ce détecteur (`qc.checks`, défaut : tous, `CHECKS`). Un contrôle
+    absent ne pose pas son drapeau. Ligne `checks:` laissée vide (YAML null) : `ValueError`
+    (`_vide`), plutôt que tous les contrôles en silence."""
+    qc = (cfg or {}).get("qc") or {}
+    _vide(qc, "checks", "pour ne rien contrôler")
+    chosen = qc.get("checks")
+    return frozenset(CHECKS if chosen is None else (str(k) for k in chosen))
+
+
+def _vide(qc: dict[str, Any], key: str, empty: str) -> None:
+    """`ValueError` si la clé `key` est présente dans la section `qc` mais vaut None : une ligne
+    `exclude:` ou `checks:` laissée vide dans un detecteur.yaml. `_merge` remplace alors la
+    liste générique par None, que l'on prendrait pour le défaut, alors que l'intention est le
+    plus souvent « aucun » (règle d'`inventaire.datasets`, où vide veut dire tous les jeux,
+    inverse). Erreur plutôt qu'un sens deviné : `[]` ou la ligne retirée disent l'intention.
+    Absente (configs faites à la main, `{"qc": {}}`) : le défaut, sans erreur."""
+    if key in qc and qc[key] is None:
+        raise ValueError(
+            f"qc.{key} vide : écrire [] {empty}, ou retirer la ligne pour le défaut "
+            "(config/default.yaml)"
+        )
+
+
+def effective_checks(cfg: dict[str, Any] | None) -> frozenset[str]:
+    """Contrôles réellement calculés : `enabled_checks`, sans `duration_off` quand
+    `qc.expected_duration_s` est vide (pas de programme connu, donc pas de durée anormale).
+    `ValueError` pour un contrôle inconnu : une faute de frappe ne doit pas retirer un contrôle
+    sans le dire."""
+    checks = set(enabled_checks(cfg))
+    unknown = sorted(checks - set(CHECKS))
+    if unknown:
+        raise ValueError(f"qc.checks : contrôle(s) inconnu(s) {unknown} (attendus : {CHECKS})")
+    if ((cfg or {}).get("qc") or {}).get("expected_duration_s", 0) is None:
+        checks.discard("duration_off")
+    return frozenset(checks)
+
+
+def muffled_hf_hz(thresholds: dict[str, Any] | None) -> float:
+    """Coupure du rapport « étouffé » (`qc.muffled_hf_hz`, défaut `MUFFLED_HF_HZ`)."""
+    value = (thresholds or {}).get("muffled_hf_hz")
+    return MUFFLED_HF_HZ if value is None else float(value)
+
+
+def _checks_of(thresholds: dict[str, Any] | None) -> frozenset[str]:
+    """`effective_checks` lus dans la section `qc` (les fonctions de ce module la reçoivent
+    seule, sous le nom `thresholds`)."""
+    return effective_checks({"qc": thresholds or {}})
+
+
+def _exclude_of(thresholds: dict[str, Any] | None) -> tuple[str, ...]:
+    """`excluding_flags` lus dans la section `qc`."""
+    return excluding_flags({"qc": thresholds or {}})
+
+
+def _off_flags(checks: frozenset[str]) -> tuple[str, ...]:
+    """Drapeaux des contrôles qui ne sont pas calculés (`CHECK_FLAGS`)."""
+    return tuple(f for c, flags in CHECK_FLAGS.items() if c not in checks for f in flags)
 
 
 def is_excluded(qc: Any, keys: tuple[str, ...] = EXCLUDING_FLAGS) -> bool:
@@ -162,12 +265,16 @@ def _welch(x: np.ndarray, sr: int, nperseg: int = 2048) -> tuple[np.ndarray, np.
     return fft.rfftfreq(nperseg, 1 / sr), psd
 
 
-def qc_indices(wav: np.ndarray, sr: int) -> dict[str, float]:
+def qc_indices(wav: np.ndarray, sr: int, hf_hz: float = MUFFLED_HF_HZ) -> dict[str, float]:
+    """Indices d'une piste : niveau (RMS en dBFS), crête, part saturée, `hf_ratio` (énergie
+    au-dessus de `hf_hz` sur l'énergie au-dessus de 100 Hz, `qc.muffled_hf_hz`) et platitude du
+    spectre entre 1 et 10 kHz. Changer `hf_hz` ne recalcule pas les indices déjà rangés :
+    `blanci qc` saute les enregistrements déjà mesurés."""
     x = wav - wav.mean()
     rms = float(np.sqrt(np.mean(x**2))) if len(x) else 0.0
     freqs, psd = _welch(x, sr)
     total = psd[freqs >= 100].sum()
-    hf = psd[freqs >= 2000].sum()
+    hf = psd[freqs >= hf_hz].sum()
     mid = psd[(freqs >= 1000) & (freqs <= min(10000, sr / 2))]
     flatness = (
         float(np.exp(np.mean(np.log(mid + 1e-20))) / (mid.mean() + 1e-20)) if len(mid) else 0.0
@@ -203,23 +310,31 @@ def qc_flags(
 
     `muffled_0` et `muffled_1` ne sont ici que des candidats, jugés sur un seul enregistrement :
     `apply_audio_flags` les remplace par la carte CUSUM de la série du micro (`muffled_cusum`),
-    et ne lève `muffled` que si les deux pistes sont retenues (n° 203)."""
-    out: dict[str, Any] = {
-        "silent": bool(indices["rms_dbfs"] < thresholds["silent_dbfs"]),
-        "muffled_0": muffled_candidate(indices, thresholds),
-        "indices": {k: round(v, 6) for k, v in indices.items()},
-    }
+    et ne lève `muffled` que si les deux pistes sont retenues (n° 203).
+
+    Contrôles au choix (`qc.checks`, lu dans `thresholds`) : sans `silent`, pas de clé
+    `silent` ; sans `muffled`, ni `muffled_0` ni `muffled_1`. Les indices sont toujours rangés."""
+    checks = _checks_of(thresholds)
+    out: dict[str, Any] = {}
+    if "silent" in checks:
+        out["silent"] = bool(indices["rms_dbfs"] < thresholds["silent_dbfs"])
+    if "muffled" in checks:
+        out["muffled_0"] = muffled_candidate(indices, thresholds)
+    out["indices"] = {k: round(v, 6) for k, v in indices.items()}
     if indices_1 is not None:
-        out["muffled_1"] = muffled_candidate(indices_1, thresholds)
+        if "muffled" in checks:
+            out["muffled_1"] = muffled_candidate(indices_1, thresholds)
         out["indices_1"] = {k: round(v, 6) for k, v in indices_1.items()}
     return out
 
 
 def audio_qc(source: Any, thresholds: dict[str, float]) -> dict[str, Any]:
-    """`qc_flags` d'un fichier audio (chemin ou tampon), les deux pistes lues en une fois."""
+    """`qc_flags` d'un fichier audio (chemin ou tampon), les deux pistes lues en une fois, à la
+    coupure `qc.muffled_hf_hz`."""
     wav, sr = sf.read(source, dtype="float32", always_2d=True)
-    second = qc_indices(wav[:, 1], sr) if wav.shape[1] > 1 else None
-    return qc_flags(qc_indices(wav[:, 0], sr), thresholds, second)
+    hf_hz = muffled_hf_hz(thresholds)
+    second = qc_indices(wav[:, 1], sr, hf_hz) if wav.shape[1] > 1 else None
+    return qc_flags(qc_indices(wav[:, 0], sr, hf_hz), thresholds, second)
 
 
 # --- Drapeaux d'inventaire : calculés sur les métadonnées, sans lire l'audio -----------------
@@ -229,11 +344,14 @@ METADATA_FLAGS = ("duration_off", "off_campaign", "clock_off", "survey_edge")
 
 def survey_of(path: Any) -> str | None:
     """Le relevé d'origine d'un enregistrement : les deux premiers dossiers de son chemin en
-    base (`Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026`), en NFC. `None` sans chemin."""
+    base (`Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026`), en NFC. `None` sans chemin.
+    Des dossiers seulement, jamais le nom du fichier : un jeu à plat (`<jeu>/fichier`) est un
+    seul relevé, `<jeu>` (les chemins d'A. blanci ont tous au moins trois parties : inchangés)."""
     if not isinstance(path, str) or not path:
         return None
     parts = path.replace("\\", "/").split("/")
-    return unicodedata.normalize("NFC", "/".join(parts[:2]))
+    folders = parts[:-1][:2]
+    return unicodedata.normalize("NFC", "/".join(folders)) if folders else None
 
 
 def declared_surveys(thresholds: dict[str, Any]) -> dict[tuple[str, str | None], tuple[Any, Any]]:
@@ -307,7 +425,12 @@ def position_in_survey(
 def undeclared_surveys(recordings: pd.DataFrame, thresholds: dict[str, Any]) -> pd.DataFrame:
     """Les relevés sans dates déclarées, jugés par la règle de repli (trou de plus de
     `campaign_gap_days`) : une ligne par relevé d'origine (`survey`), avec son nombre
-    d'enregistrements (`recordings`)."""
+    d'enregistrements (`recordings`). Vide sans règle de repli (`campaign_gap_days` vide) ou
+    sans contrôle `off_campaign` (`qc.checks`)."""
+    if thresholds.get("campaign_gap_days") is None or "off_campaign" not in _checks_of(
+        thresholds
+    ):  # pas de règle de repli (gabarit), ou pas de contrôle hors relevé : aucun relevé n'y passe
+        return pd.DataFrame(columns=["survey", "recordings"])
     start, _ = survey_windows(recordings, thresholds)
     rest = recordings.loc[start.isna()]
     if "path" not in rest or rest.empty:
@@ -317,7 +440,10 @@ def undeclared_surveys(recordings: pd.DataFrame, thresholds: dict[str, Any]) -> 
 
 
 def metadata_flags(
-    recordings: pd.DataFrame, thresholds: dict[str, Any], utc_offset_h: float = -3.0
+    recordings: pd.DataFrame,
+    thresholds: dict[str, Any],
+    utc_offset_h: float,
+    filename_tz_h: float | None = None,
 ) -> pd.DataFrame:
     """`duration_off`, `off_campaign`, `clock_off` et `survey_edge` par enregistrement.
 
@@ -337,45 +463,66 @@ def metadata_flags(
       se trompe dans les deux sens (essais à 5,8-6,9 jours de la pose laissés passer, micro
       reposé tard écarté) ; `undeclared_surveys` liste les relevés qui y passent encore. Un
       fichier sans date n'est jamais signalé.
-    - clock_off : l'heure du nom de fichier (heure locale de l'enregistreur, à
-      `utc_offset_h`) et celle de l'en-tête (`start_utc`, GUANO) diffèrent de plus de
-      `clock_tolerance_min` (DECISIONS n° 154 : Molokoi SMA14636 en avril 2024, en-tête en
-      avance d'une heure). Remarque seulement : ces enregistrements restent dans le corpus
-      (n° 191). Sans `path`, ou sans horodatage dans le nom, rien n'est signalé.
+    - clock_off : l'heure du nom de fichier (lue au décalage des noms, `filename_tz_h`, par
+      défaut `utc_offset_h` : l'enregistreur réglé à l'heure locale) et celle de l'en-tête
+      (`start_utc`, GUANO) diffèrent de plus de `clock_tolerance_min` (DECISIONS n° 154 :
+      Molokoi SMA14636 en avril 2024, en-tête en avance d'une heure). Remarque seulement : ces
+      enregistrements restent dans le corpus (n° 191). Sans `path`, ou sans horodatage
+      `<préfixe>_AAAAMMJJ_HHMMSS` ou `AAAAMMJJ_HHMMSS` (AudioMoth) dans le nom, rien n'est
+      signalé.
+
+    Contrôles au choix (`qc.checks`, lu dans `thresholds`, `effective_checks`) : un contrôle
+    absent rend sa colonne fausse partout (`apply_metadata_flags` n'en range rien). Sans
+    `expected_duration_s` (vide : programme inconnu), pas de `duration_off`. Sans
+    `campaign_gap_days` (vide), pas de règle de repli : seuls les relevés déclarés comptent.
 
     `recordings` : recording_id, dataset, site, mic_id, start_utc, duration_s ; path.
+    `utc_offset_h` : décalage de l'heure locale du site (`recorder.filename_utc_offset_h`).
     """
-    expected = float(thresholds["expected_duration_s"])
+    checks = _checks_of(thresholds)
     tolerance = float(thresholds["duration_tolerance_s"])
-    gap = pd.Timedelta(days=float(thresholds["campaign_gap_days"]))
+    gap_days = thresholds.get("campaign_gap_days")
+    names_h = utc_offset_h if filename_tz_h is None else filename_tz_h
 
     df = recordings[["recording_id", "dataset", "site", "mic_id", "start_utc", "duration_s"]]
     out = pd.DataFrame({"recording_id": df["recording_id"]})
-    out["duration_off"] = (df["duration_s"] - expected).abs() > tolerance
+    if "duration_off" in checks:
+        expected = float(thresholds["expected_duration_s"])
+        out["duration_off"] = (df["duration_s"] - expected).abs() > tolerance
+    else:
+        out["duration_off"] = False
     out["off_campaign"] = False
+    out["survey_edge"] = False
 
     t = pd.to_datetime(df["start_utc"], utc=True, errors="coerce")
     first, last = survey_windows(recordings, thresholds)
-    local = (t + pd.Timedelta(hours=utc_offset_h)).dt.tz_localize(None)
-    where = position_in_survey(local, first, last, float(thresholds.get("survey_buffer_h", 0.0)))
-    out["off_campaign"] = where.isin(("avant la pose", "après la relève")).to_numpy()
-    out["survey_edge"] = where.isin(("bordure avant", "bordure après")).to_numpy()
+    if "off_campaign" in checks:
+        local = (t + pd.Timedelta(hours=utc_offset_h)).dt.tz_localize(None)
+        buffer_h = float(thresholds.get("survey_buffer_h", 0.0))
+        where = position_in_survey(local, first, last, buffer_h)
+        out["off_campaign"] = where.isin(("avant la pose", "après la relève")).to_numpy()
+        out["survey_edge"] = where.isin(("bordure avant", "bordure après")).to_numpy()
 
     # Repli : ce que les dates déclarées ne couvrent pas, jugé sur la série de son micro.
-    dated = df.assign(t=t)[first.isna()].dropna(subset=["t"])
-    keys = [dated[c].fillna("?") for c in ("dataset", "site", "mic_id")]
-    for _, group in dated.sort_values("t").groupby(keys, sort=False):
-        block = (group["t"].diff() > gap).cumsum()
-        main = block.value_counts().idxmax()
-        outside = group.index[block != main]
-        out.loc[outside, "off_campaign"] = True
+    if "off_campaign" in checks and gap_days is not None:
+        gap = pd.Timedelta(days=float(gap_days))
+        dated = df.assign(t=t)[first.isna()].dropna(subset=["t"])
+        keys = [dated[c].fillna("?") for c in ("dataset", "site", "mic_id")]
+        for _, group in dated.sort_values("t").groupby(keys, sort=False):
+            block = (group["t"].diff() > gap).cumsum()
+            main = block.value_counts().idxmax()
+            outside = group.index[block != main]
+            out.loc[outside, "off_campaign"] = True
 
     out["clock_off"] = False
-    if "path" in recordings:
-        stamp = recordings["path"].astype(str).str.extract(r"_(\d{8}_\d{6})\.\w+$")[0]
+    if "path" in recordings and "clock_off" in checks:
+        # `<préfixe>_AAAAMMJJ_HHMMSS` (Song Meter) ou `AAAAMMJJ_HHMMSS` seul (AudioMoth).
+        stamp = recordings["path"].astype(str).str.extract(
+            r"(?:^|[_/])(\d{8}_\d{6})\.\w+$"
+        )[0]
         named = pd.to_datetime(stamp, format="%Y%m%d_%H%M%S", errors="coerce")
         header = pd.to_datetime(recordings["start_utc"], utc=True, errors="coerce")
-        local = (header + pd.Timedelta(hours=utc_offset_h)).dt.tz_localize(None)
+        local = (header + pd.Timedelta(hours=names_h)).dt.tz_localize(None)
         minutes = (local - named).dt.total_seconds().abs() / 60
         tolerance_min = float(thresholds.get("clock_tolerance_min", 5.0))
         out["clock_off"] = (minutes > tolerance_min).fillna(False).to_numpy()
@@ -383,12 +530,17 @@ def metadata_flags(
 
 
 def apply_metadata_flags(
-    con: sqlite3.Connection, thresholds: dict[str, Any], utc_offset_h: float = -3.0
+    con: sqlite3.Connection,
+    thresholds: dict[str, Any],
+    utc_offset_h: float,
+    filename_tz_h: float | None = None,
 ) -> dict[str, int]:
     """Recalcule les drapeaux d'inventaire et les fusionne dans `recordings.qc_flags`.
 
     Seules les clés de `METADATA_FLAGS` sont réécrites : les indices audio déjà
-    calculés (pluie, saturation…) sont conservés. Rien n'est supprimé.
+    calculés (pluie, saturation…) sont conservés. Le drapeau d'un contrôle non calculé
+    (`qc.checks`, `effective_checks`) n'est pas rangé, et celui d'un calcul d'avant est retiré ;
+    aucune autre clé n'est supprimée. `utc_offset_h`, `filename_tz_h` : `metadata_flags`.
     """
     recordings = pd.read_sql_query(
         "SELECT recording_id, path, dataset, site, mic_id, start_utc, duration_s, qc_flags "
@@ -397,15 +549,20 @@ def apply_metadata_flags(
     )
     if recordings.empty:
         return dict.fromkeys(METADATA_FLAGS, 0)
-    flags = metadata_flags(recordings, thresholds, utc_offset_h).set_index("recording_id")
+    flags = metadata_flags(recordings, thresholds, utc_offset_h, filename_tz_h)
+    flags = flags.set_index("recording_id")
+    off = [k for k in _off_flags(_checks_of(thresholds)) if k in METADATA_FLAGS]
+    written = [k for k in METADATA_FLAGS if k not in off]
     updates = []
     for rid, current in zip(recordings["recording_id"], recordings["qc_flags"], strict=True):
         merged = json.loads(current) if isinstance(current, str) and current else {}
-        merged |= {k: bool(flags.at[rid, k]) for k in METADATA_FLAGS}
+        merged |= {k: bool(flags.at[rid, k]) for k in written}
+        for k in off:
+            merged.pop(k, None)
         updates.append((json.dumps(merged), rid))
     with con:
         con.executemany("UPDATE recordings SET qc_flags = ? WHERE recording_id = ?", updates)
-    return {k: int(flags[k].sum()) for k in METADATA_FLAGS}
+    return {k: int(flags[k].sum()) if k in written else 0 for k in METADATA_FLAGS}
 
 
 def _write_flags(con: sqlite3.Connection, updates: list[tuple[str, str]]) -> None:
@@ -444,13 +601,21 @@ def check_recordings(
 
     `renamed` (`audio.renamed`) : l'audio est cherché sous son chemin d'origine, puis sous le nom
     que lui a donné la copie sur un disque du stage.
+
+    Contrôles au choix (`qc.checks`) : sans `silent` ni `muffled`, rien n'est lu (tout est
+    compté `skipped`) ; sans `muffled`, la piste 1 n'est jamais lue. « Écartés » : selon
+    `qc.exclude` (`excluding_flags`).
     """
     from pathlib import Path
 
     from blanci.core.locate import variants
 
-    protected = positive_recordings(con)
     report = {"checked": 0, "excluded": 0, "skipped": 0, "errors": 0}
+    checks = _checks_of(thresholds)
+    if not {"silent", "muffled"} & checks:
+        report["skipped"] = len(recordings)
+        return report
+    protected = positive_recordings(con)
 
     def measured(rec: Any) -> bool:
         """Indices rangés. La piste 1 n'est lue que si la piste 0 est candidate : sans elle,
@@ -460,6 +625,7 @@ def check_recordings(
             return False
         return (
             "indices_1" in flags
+            or "muffled" not in checks
             or getattr(rec, "channels", 2) == 1
             or not muffled_candidate(flags["indices"], thresholds)
         )
@@ -481,7 +647,16 @@ def check_recordings(
     while todo:
         todo_ids |= {rec.recording_id for rec in todo}
         _read_tracks(
-            con, todo, prepare, workers, report, protected, raw_root, commit_every, progress_every
+            con,
+            todo,
+            prepare,
+            workers,
+            report,
+            protected,
+            raw_root,
+            commit_every,
+            progress_every,
+            thresholds,
         )
         # L'épisode d'une piste 1 peut déborder celui de la piste 0, et la carte retient des
         # pistes 0 au-dessus du seuil : ces pistes 1 sont lues aussi, de proche en proche.
@@ -499,7 +674,10 @@ def _unread_neighbours(
     piste 0 est retenue par la carte CUSUM sans être candidate (dans un épisode, au-dessus de la
     référence), ou l'enregistrement suit ou précède au programme (créneau voisin du même micro,
     nuit sautée, `_programme_ranks`) un candidat piste 1. La série du micro est lue dans toute la
-    base, pour que la carte et le programme soient ceux de `apply_audio_flags`."""
+    base, pour que la carte et le programme soient ceux de `apply_audio_flags`. Sans le
+    contrôle du son étouffé (`qc.checks`), aucun."""
+    if "muffled" not in _checks_of(thresholds):
+        return []
     settings = cusum_settings(thresholds)
     rows = []
     for rid, dataset, site, mic, start, channels, qc in con.execute(
@@ -549,6 +727,7 @@ def _read_tracks(
     raw_root: Any,
     commit_every: int,
     progress_every: int,
+    thresholds: dict[str, Any] | None = None,
 ) -> None:
     from pathlib import Path
     from time import perf_counter
@@ -556,6 +735,7 @@ def _read_tracks(
     from blanci.core.ahead import ahead
 
     start = perf_counter()
+    keys = _exclude_of(thresholds)
     for n, (rec, flags) in enumerate(ahead(todo, prepare, 2 * workers, workers), start=1):
         if flags is None:
             if not Path(raw_root).exists():  # disque débranché : ne pas tout compter illisible
@@ -568,7 +748,7 @@ def _read_tracks(
         # `muffled_*` ne sont ici que des candidats : seule la carte CUSUM
         # (`apply_audio_flags`, n° 203) les confirme. Pas comptés parmi les écartés.
         report["excluded"] += (
-            is_excluded(merged | {"muffled": False}) and rec.recording_id not in protected
+            is_excluded(merged | {"muffled": False}, keys) and rec.recording_id not in protected
         )
         if n % commit_every == 0:
             con.commit()
@@ -730,7 +910,15 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
     `muffled` : les deux pistes à la fois (un fichier mono n'a que la piste 0, qui compte pour
     les deux ; n° 203). Un fichier stéréo dont la piste 1 n'a pas été lue et dont la piste 0
     est candidate ou retenue garde son `muffled` d'avant (relancer `blanci qc` pour la lire).
+
+    Contrôles au choix (`qc.checks`, lu dans `thresholds`) : sans `silent`, la clé `silent`
+    est retirée ; sans `muffled`, ni carte ni `muffled`, `muffled_0`, `muffled_1` (retirés s'ils
+    étaient rangés), donc pas de repli de piste. Les indices restent.
     """
+    checks = _checks_of(thresholds)
+    audio_keys = (*AUDIO_FLAGS, "muffled_0", "muffled_1")
+    off = tuple(k for k in _off_flags(checks) if k in audio_keys)
+    tracked = tuple(k for k in audio_keys if k not in off)
     rows = con.execute(
         "SELECT recording_id, dataset, site, mic_id, start_utc, channels, qc_flags FROM recordings"
     ).fetchall()
@@ -742,43 +930,50 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
         audio = qc_flags(flags["indices"], thresholds, flags.get("indices_1"))
         hf_0 = _track_hf(flags["indices"], thresholds)
         hf_1 = _track_hf(flags.get("indices_1"), thresholds)
-        if channels == 1:  # une seule piste : la piste 1 est la piste 0
+        if channels == 1 and "muffled" in checks:  # une seule piste : la 1 est la 0
             audio["muffled_1"] = audio["muffled_0"]
             hf_1 = hf_0
         audio_by_id[rid] = audio
         items.append((rid, dataset, site, mic, start, hf_0, hf_1))
     frame = pd.DataFrame(items, columns=[*SERIES_COLUMNS[:-1], "hf_0", "hf_1"])
     settings = cusum_settings(thresholds)
-    kept = {
-        track: muffled_cusum(frame.rename(columns={f"hf_{track}": "hf_ratio"}), **settings)
-        for track in (0, 1)
-    }
+    kept: dict[int, set[str]] = {0: set(), 1: set()}
+    if "muffled" in checks:
+        kept = {
+            track: muffled_cusum(frame.rename(columns={f"hf_{track}": "hf_ratio"}), **settings)
+            for track in (0, 1)
+        }
     updates, counts = [], Counter()
     for rid, qc in ((r[0], r[6]) for r in rows):
         if rid not in audio_by_id:
             continue
         flags = parse_flags(qc)
         audio = audio_by_id[rid]
-        # piste 1 à lire : sans elle, on ne sait pas si les deux pistes sont étouffées
-        unread = "muffled_1" not in audio and (audio["muffled_0"] or rid in kept[0])
-        new = {
-            "silent": audio["silent"],
-            "muffled_0": rid in kept[0],
-            "muffled_1": rid in kept[1] if "muffled_1" in audio else False,
-        }
-        new["muffled"] = (
-            bool(flags.get("muffled")) if unread else new["muffled_0"] and new["muffled_1"]
-        )
+        new: dict[str, Any] = {}
+        if "silent" in checks:
+            new["silent"] = audio["silent"]
+        unread = False
+        if "muffled" in checks:
+            # piste 1 à lire : sans elle, on ne sait pas si les deux pistes sont étouffées
+            unread = "muffled_1" not in audio and (audio["muffled_0"] or rid in kept[0])
+            new["muffled_0"] = rid in kept[0]
+            new["muffled_1"] = rid in kept[1] if "muffled_1" in audio else False
+            new["muffled"] = (
+                bool(flags.get("muffled")) if unread else new["muffled_0"] and new["muffled_1"]
+            )
         merged = flags | new
         if unread:  # piste 1 inconnue : pas de `muffled_1`, même rangé avant (False périmé)
             new.pop("muffled_1")
             merged.pop("muffled_1")
-        counts.update(k for k in AUDIO_FLAGS if new[k])
+        removed = [k for k in off if k in merged]
+        for k in removed:
+            merged.pop(k)
+        counts.update(k for k in AUDIO_FLAGS if new.get(k))
         counts.update(k for k in ("muffled_0", "muffled_1") if new.get(k))
-        if any(flags.get(k) != new.get(k) for k in (*AUDIO_FLAGS, "muffled_0", "muffled_1")):
+        if removed or any(flags.get(k) != new.get(k) for k in tracked):
             updates.append((json.dumps(merged), rid))
     _write_flags(con, updates)
-    return {k: counts[k] for k in (*AUDIO_FLAGS, "muffled_0", "muffled_1")}
+    return {k: counts[k] for k in audio_keys}
 
 
 # --- Drapeaux posés à l'écoute --------------------------------------------------------------

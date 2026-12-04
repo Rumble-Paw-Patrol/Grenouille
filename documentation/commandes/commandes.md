@@ -1,11 +1,19 @@
 # Commandes
 
-`uv run blanci [--config config/local.yaml] <commande>` ; `--help` donne les options de chacune.
+`uv run blanci [--detecteur <nom ou dossier>] [--config <fichier>] <commande>` ; `--help` donne les options de chacune. Sans `--detecteur`, le détecteur est Blanci (*A. blanci*) et `--config` vaut `config/local.yaml` ; un autre détecteur lit le `local.yaml` de son dossier.
+
+## Gabarit de détecteurs
+
+- `detecteurs` : les détecteurs de `detecteurs/`, leurs cibles, et celui de la commande
+- `pipeline` : la chaîne en un clic (`inventaire`, `encodage`, `tetes`, `scores`, `visualisation` ; aucune étape : toutes), appelée par les lanceurs du dossier du détecteur ; `--dry-run` : le plan, sans rien écrire ni lancer ; journal : `<reports>/pipeline.md`
+- `inventaire` : rapport d'inventaire du détecteur (`<reports>/inventaire.md`)
+- `import-annotations` : importe les tables Raven ou CSV déposées dans `annotations_recues/` (`--partiel`, `--annotateur`, `--dossier`)
+- `poids` : télécharge les poids des encodeurs de `pipeline.encoders` (`--encoder`), avant un encodage sans réseau
 
 ## Données
 
 - `ingest` : inventaire des enregistrements d'un dossier
-- `qc` : contrôle audio de tout le corpus avant l'encodage
+- `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option)
 - `qc-calibrate` : mesure les seuils du contrôle qualité
 - `flag` : recalcule les drapeaux d'enregistrement
 - `status` : résumé de la base (enregistrements, drapeaux, labels)
@@ -36,8 +44,8 @@
 
 ## Têtes, détection
 
-- `train` : entraîne la tête logistique et calibre son seuil
-- `score` : score toutes les fenêtres, décide par enregistrement
+- `train` : entraîne la tête logistique et calibre son seuil (`--methods` : d'autres têtes déployables, même version)
+- `score` : score toutes les fenêtres, décide par enregistrement (`--method` : une autre tête entraînée)
 - `retrain` : réentraîne la tête, l'adopte si elle n'est pas moins bonne sur le jeu gelé
 - `fusion` : fusion tête + rythme + persistance
 - `prevalence` : part de positifs dans le stock
@@ -47,7 +55,7 @@
 
 - `baselines` : références sans encodeur
 - `benchmark` : compare les encodeurs
-- `heads` : compare les têtes
+- `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du gabarit, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
 - `heads-curve` : performance selon le nombre d'annotations du site
 - `fusion-bench` : compare les fusions
 - `ensemble` : combine plusieurs modèles
@@ -56,7 +64,7 @@
 - `detector-bench` : détecteurs audio
 - `benchmark-all` : tout, sur les mêmes enregistrements
 - `evaluate` : évaluation par sites tenus à l'écart ou folds par micro
-- `activity` : courbes d'activité journalières et saisonnières
+- `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête)
 
 ## AnuraSet (archivé)
 

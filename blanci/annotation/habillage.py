@@ -241,17 +241,52 @@ def _read_raw() -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
+# Préférences propres à un détecteur autre que celui par défaut : sous cette clé, par nom de
+# détecteur ({"projet", "styles"}). Celles du détecteur par défaut (Blanci) restent à la racine
+# du fichier, comme avant le gabarit ; le thème et les fenêtres « Ne plus afficher » sont
+# communs à tous les détecteurs (préférences de la personne, pas d'un projet).
+DETECTORS_KEY = "detecteurs"
+
+
+def _detector_key() -> str | None:
+    """Nom du détecteur du processus, None pour le détecteur par défaut (préférences à la
+    racine du fichier)."""
+    from blanci.core import detecteurs
+
+    return None if detecteurs.is_default() else detecteurs.detector_name()
+
+
+def _section(raw: dict) -> dict:
+    """Préférences de projet du détecteur du processus : `raw` lui-même pour le détecteur par
+    défaut, sinon `raw["detecteurs"][<nom>]` (vide s'il n'y en a pas encore)."""
+    key = _detector_key()
+    if key is None:
+        return raw
+    every = raw.get(DETECTORS_KEY) if isinstance(raw.get(DETECTORS_KEY), dict) else {}
+    found = every.get(key)
+    return found if isinstance(found, dict) else {}
+
+
+def _styles(section: dict, legacy: bool) -> dict:
+    """Style de chaque projet ; `legacy` : relire aussi l'ancien fichier à un seul style, celui
+    du projet de départ (détecteur par défaut seulement)."""
+    styles = section.get("styles") if isinstance(section.get("styles"), dict) else {}
+    if legacy and section.get("style") in STYLES:
+        styles = {DEFAULT_PROJECT: section["style"], **styles}
+    return dict(styles)
+
+
 def read_prefs() -> dict[str, str | None]:
     """{"theme": "light" | "dark" | None (celui du système), "projet": nom du projet actif,
-    "style": style du projet actif}. Chaque projet a son style (un projet = un préréglage)."""
+    "style": style du projet actif}. Chaque projet a son style (un projet = un préréglage). Le
+    projet actif et les styles sont ceux du détecteur du processus (`_section`) ; le thème est
+    commun à tous les détecteurs."""
     raw = _read_raw()
+    section = _section(raw)
     theme = raw.get("theme")
-    project = raw.get("projet")
+    project = section.get("projet")
     project = project if isinstance(project, str) and project else DEFAULT_PROJECT
-    styles = raw.get("styles") if isinstance(raw.get("styles"), dict) else {}
-    if raw.get("style") in STYLES:  # ancien fichier : un seul style, celui du projet de départ
-        styles = {DEFAULT_PROJECT: raw["style"], **styles}
-    style = styles.get(project)
+    style = _styles(section, legacy=section is raw).get(project)
     return {
         "theme": theme if theme in ("light", "dark") else None,
         "projet": project,
@@ -259,31 +294,50 @@ def read_prefs() -> dict[str, str | None]:
     }
 
 
+def _store(raw: dict, section: dict) -> dict:
+    """Le fichier entier, `section` remise à sa place : à la racine pour le détecteur par
+    défaut, sous `detecteurs/<nom>` pour un autre (le reste de `raw` gardé)."""
+    key = _detector_key()
+    if key is None:
+        return section
+    every = raw.get(DETECTORS_KEY) if isinstance(raw.get(DETECTORS_KEY), dict) else {}
+    return {**raw, DETECTORS_KEY: {**every, key: section}}
+
+
+def _save_raw(raw: dict) -> None:
+    """Écrit le fichier des préférences ; un dossier en lecture seule est ignoré."""
+    try:
+        path = prefs_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(raw), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def write_prefs(
     theme: str | None = None, style: str | None = None, projet: str | None = None
 ) -> None:
     """Retient `theme`, `projet` (le projet actif) et/ou `style` (celui du projet actif, après
-    changement de projet éventuel) ; ce qui n'est pas donné reste comme avant. Un dossier en
-    lecture seule n'empêche pas d'annoter : le choix vaut alors pour la séance seulement."""
+    changement de projet éventuel) ; ce qui n'est pas donné reste comme avant. Projet et style
+    vont au détecteur du processus, le thème vaut pour tous. Un dossier en lecture seule
+    n'empêche pas d'annoter : le choix vaut alors pour la séance seulement."""
     raw = _read_raw()
     prefs = read_prefs()
-    styles = raw.get("styles") if isinstance(raw.get("styles"), dict) else {}
-    if raw.get("style") in STYLES:
-        styles = {DEFAULT_PROJECT: raw["style"], **styles}
-    out = {k: v for k, v in raw.items() if k != "style"}  # le reste (`confirm_off`) est gardé
-    out |= {"theme": raw.get("theme"), "projet": prefs["projet"], "styles": styles}
-    if theme in ("light", "dark"):
-        out["theme"] = theme
+    section = _section(raw)
+    legacy = section is raw  # détecteur par défaut : même fichier qu'avant le gabarit
+    styles = _styles(section, legacy)
+    out = {k: v for k, v in section.items() if not (legacy and k == "style")}  # reste gardé
+    if legacy:
+        out["theme"] = raw.get("theme")
+    out |= {"projet": prefs["projet"], "styles": styles}
     if projet:
         out["projet"] = projet
     if style in STYLES:
         out["styles"][out["projet"]] = style
-    try:
-        path = prefs_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(out), encoding="utf-8")
-    except OSError:
-        pass
+    full = _store(raw, out)
+    if theme in ("light", "dark"):
+        full["theme"] = theme
+    _save_raw(full)
 
 
 # Fenêtres « Êtes-vous sûr ? » du poste : « valider » (envoi qui diffère de ceux déjà faits),
@@ -311,16 +365,18 @@ def confirm_off(name: str) -> None:
 
 
 def rename_style(old: str, new: str) -> None:
-    """Un projet renommé garde son style, et reste le projet actif s'il l'était."""
+    """Un projet renommé garde son style, et reste le projet actif s'il l'était (projets du
+    détecteur du processus)."""
     raw = _read_raw()
-    styles = raw.get("styles") if isinstance(raw.get("styles"), dict) else {}
+    section = dict(_section(raw))
+    styles = section.get("styles") if isinstance(section.get("styles"), dict) else {}
     if old in styles:
         styles[new] = styles.pop(old)
-    raw["styles"] = styles
-    if raw.get("projet") == old:
-        raw["projet"] = new
+    section["styles"] = styles
+    if section.get("projet") == old:
+        section["projet"] = new
     try:
-        prefs_path().write_text(json.dumps(raw), encoding="utf-8")
+        prefs_path().write_text(json.dumps(_store(raw, section)), encoding="utf-8")
     except OSError:
         pass
 

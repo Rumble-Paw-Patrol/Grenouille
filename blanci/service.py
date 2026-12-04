@@ -43,7 +43,7 @@ from blanci.evaluation.evaluate import (
     to_recordings,
     wilson_interval,
 )
-from blanci.heads.head import Head, oof_scores, train_head
+from blanci.heads.head import oof_scores, train_head
 from blanci.heads.regularization import (
     cross_fitted_threshold,
     fold_ids,
@@ -86,13 +86,15 @@ from blanci.inputs.labels import (
     resolve_target,
     signal_of,
 )
-from blanci.inputs.qc import apply_annotation_flags, is_excluded
+from blanci.inputs.qc import apply_annotation_flags, excluding_flags, is_excluded
 from blanci.results.activity import (
+    activity_stem,
     curve_correlation,
     daily_probability,
     detections_table,
     diel_index,
     reference_checks,
+    reference_notes,
 )
 from blanci.results.aggregate import aggregate_recording, rank_points
 
@@ -103,18 +105,42 @@ def _target_part(target: str | None, sep: str = ":") -> str:
     return "" if len(TARGET_CODES) == 1 else f"{sep}{resolve_target(target)}"
 
 
-def head_id(encoder_id: str, version: str, target: str | None = None) -> str:
-    return f"{encoder_id}:head:{version}{_target_part(target)}"
+# Tête d'une autre méthode que la logistique (registre des têtes, `blanci train --methods`) :
+# « head-<méthode> » dans l'identifiant, « <méthode>- » dans le dossier ; la logistique garde
+# exactement les identifiants et dossiers d'avant (lignes `models`, scores, files d'écoute).
+DEFAULT_HEAD = "logistic"
+
+
+def _method_part(method: str, sep: str) -> str:
+    return "" if method == DEFAULT_HEAD else f"{sep}{method}"
+
+
+def head_id(
+    encoder_id: str, version: str, target: str | None = None, method: str = DEFAULT_HEAD
+) -> str:
+    """`<enc>:head:<v>[:<cible>]` (logistique) ou `<enc>:head-<méthode>:<v>[:<cible>]`."""
+    return f"{encoder_id}:head{_method_part(method, '-')}:{version}{_target_part(target)}"
 
 
 def threshold_id(
-    encoder_id: str, version: str, min_precision: float, target: str | None = None
+    encoder_id: str,
+    version: str,
+    min_precision: float,
+    target: str | None = None,
+    method: str = DEFAULT_HEAD,
 ) -> str:
-    return f"{head_id(encoder_id, version, target)}:p{min_precision}"
+    return f"{head_id(encoder_id, version, target, method)}:p{min_precision}"
 
 
-def head_directory(cfg: dict, encoder_id: str, version: str, target: str | None = None) -> Path:
-    name = f"{encoder_id}-{version}{_target_part(target, '-')}"
+def head_directory(
+    cfg: dict,
+    encoder_id: str,
+    version: str,
+    target: str | None = None,
+    method: str = DEFAULT_HEAD,
+) -> Path:
+    """`models/head/<enc>-<v>[-<cible>]` (logistique) ou `<enc>-<méthode>-<v>[-<cible>]`."""
+    name = f"{encoder_id}{_method_part(method, '-')}-{version}{_target_part(target, '-')}"
     return config_path(cfg, "models") / "head" / name
 
 
@@ -141,14 +167,16 @@ class TrainResult:
     metrics: dict[str, Any] = field(default_factory=dict)
     target: str = ""
     others: list[TrainResult] = field(default_factory=list)
+    method: str = DEFAULT_HEAD
 
     def summary(self) -> str:
         return "\n".join(r._one() for r in [self, *self.others])
 
     def _one(self) -> str:
         which = f" (cible {self.target})" if len(TARGET_CODES) > 1 else ""
+        kind = "" if self.method == DEFAULT_HEAD else f" {self.method}"
         text = (
-            f"tête {self.encoder_id} {self.version}{which} : "
+            f"tête{kind} {self.encoder_id} {self.version}{which} : "
             f"{self.metrics.get('n_pos', 0)} positifs, {self.metrics.get('n_neg', 0)} négatifs, "
             f"AP {self.metrics.get('ap', float('nan')):.3f} (enregistrements) ; "
             f"seuil {self.threshold:.3f} à précision ≥ {self.min_precision} "
@@ -169,14 +197,26 @@ def train_and_register(
     cfg: dict,
     filters: dict | None = None,
     min_precision: float | None = None,
+    methods: tuple[str, ...] | list[str] = (DEFAULT_HEAD,),
 ) -> TrainResult:
-    """Entraîne une tête par cible du détecteur (`config/cible.yaml`, un contre les autres) sur
-    tous les labels, calibre le seuil de chacune, enregistre le tout sous une même version.
-    Renvoie la tête de la première cible, les autres dans `others`.
+    """Entraîne une tête par cible du détecteur (son `cibles.yaml`, un contre les autres) et
+    par méthode de `methods` (têtes déployables du registre, `registre.deployable_methods` ;
+    défaut : la logistique seule, comme avant) sur tous les labels, calibre le seuil de
+    chacune, enregistre le tout sous une même version. Renvoie la première tête (première
+    méthode, première cible), les autres dans `others`.
 
-    Le seuil est calculé sur les scores **hors-fold** : un seuil calibré sur des scores en-fold
-    serait optimiste, la tête ayant vu chacun de ses exemples (§6).
+    Le seuil est calculé sur les scores **hors-fold** de la même méthode : un seuil calibré sur
+    des scores en-fold serait optimiste, la tête ayant vu chacun de ses exemples (§6).
+    Une méthode inconnue, non déployable (dann, têtes à jetons…) ou dont torch manque est
+    refusée avant tout calcul, avec la liste des têtes possibles.
     """
+    from blanci.heads.registre import check_deployable
+
+    if isinstance(methods, str):  # « random_forest » seul, pas découpé lettre par lettre
+        methods = (methods,)
+    methods = list(dict.fromkeys(methods or (DEFAULT_HEAD,)))
+    for method in methods:
+        check_deployable(method)
     params = encoder_params(con, encoder_id)
     bench, head_cfg = cfg["benchmark"], cfg["head"]
     min_precision = bench["precisions"][0] if min_precision is None else min_precision
@@ -197,7 +237,8 @@ def train_and_register(
             raise ValueError(f"{encoder_id}{which} : une seule classe dans le jeu étiqueté")
     version = next_version(con, "head", encoder_id)
     results = [
-        _train_target(con, cfg, encoder_id, version, target, data, X, min_precision)
+        _train_target(con, cfg, encoder_id, version, target, data, X, min_precision, method)
+        for method in methods
         for target in TARGET_CODES
     ]
     return dataclasses.replace(results[0], others=results[1:])
@@ -212,9 +253,12 @@ def _train_target(
     data: pd.DataFrame,
     X: np.ndarray,
     min_precision: float,
+    method: str = DEFAULT_HEAD,
 ) -> TrainResult:
-    """Tête d'une cible (`train_and_register`) : scores hors-fold, seuil, tête finale,
-    enregistrement."""
+    """Tête `method` d'une cible (`train_and_register`) : scores hors-fold de cette méthode,
+    seuil, tête finale, enregistrement. La logistique passe par `head.train_head`, inchangée
+    (5 folds internes pour C : `head.n_splits` n'y est pas transmis) ; une autre méthode par
+    `registre.fit_deployable`, réglage choisi sur `head.n_splits` folds internes groupés."""
     bench, head_cfg = cfg["benchmark"], cfg["head"]
     y = target_y(data, target)
     groups = data["point"].to_numpy()
@@ -226,7 +270,7 @@ def _train_target(
         y,
         groups,
         n_splits=head_cfg["n_splits"],
-        method="logistic",
+        method=method,
         C_grid=head_cfg["C_grid"],
         seed=head_cfg["seed"],
         gated=gated,
@@ -253,9 +297,23 @@ def _train_target(
         seed=head_cfg["seed"],
     )
 
-    head = train_head(X, y, groups, head_cfg["C_grid"], seed=head_cfg["seed"], gated=gated)
-    tid = threshold_id(encoder_id, version, min_precision, target)
-    model_id = head_id(encoder_id, version, target)
+    if method == DEFAULT_HEAD:
+        head = train_head(X, y, groups, head_cfg["C_grid"], seed=head_cfg["seed"], gated=gated)
+    else:
+        from blanci.heads.registre import fit_deployable
+
+        keep = ~np.asarray(gated, dtype=bool)  # fenêtres arrêtées par une porte : écartées
+        head = fit_deployable(
+            method,
+            X[keep],
+            y[keep],
+            groups[keep],
+            C_grid=head_cfg["C_grid"],
+            n_splits=head_cfg["n_splits"],
+            seed=head_cfg["seed"],
+        )
+    tid = threshold_id(encoder_id, version, min_precision, target, method)
+    model_id = head_id(encoder_id, version, target, method)
     head.meta |= {
         "encoder_id": encoder_id,
         "version": version,
@@ -277,7 +335,7 @@ def _train_target(
         # Jeux gelés exclus à l'entraînement : seuls eux peuvent juger cette tête (§6).
         "frozen_excluded": sorted(frozen_versions(cfg)),
     }
-    directory = head_directory(cfg, encoder_id, version, target)
+    directory = head_directory(cfg, encoder_id, version, target, method)
     head.save(directory)
 
     register_model(
@@ -300,10 +358,12 @@ def _train_target(
             "threshold": threshold,
             "min_precision": min_precision,
             "recall_at_threshold": recall,
+            **({} if method == DEFAULT_HEAD else {"method": method}),
         },
     )
-    stem = f"{encoder_id}_{version}{_target_part(target, '_')}"
-    write_regularization_path(cfg, head, f"chemin_C_{stem}")
+    stem = f"{encoder_id}{_method_part(method, '_')}_{version}{_target_part(target, '_')}"
+    if head.meta.get("cv_ap"):  # têtes à réglage choisi par validation groupée
+        write_regularization_path(cfg, head, f"chemin_{head.meta.get('param', 'C')}_{stem}")
     write_operating_curve(cfg, y, oof.values, head.meta, f"seuils_{stem}")
     return TrainResult(
         encoder_id,
@@ -317,6 +377,7 @@ def _train_target(
         metrics
         | {"crossfit_recall": crossfit["recall"], "crossfit_precision": crossfit["precision"]},
         target,
+        method=method,
     )
 
 
@@ -412,19 +473,21 @@ def estimate_prevalence(
     }
 
 
-def write_regularization_path(cfg: dict, head: Head, stem: str) -> Path:
+def write_regularization_path(cfg: dict, head: Any, stem: str) -> Path:
     """R76 : chemin de régularisation de la tête (AP moyenne ± erreur type selon C, C retenu)
-    en CSV, et en PNG si matplotlib est là : un optimum plat dit que le choix de C importe peu."""
+    en CSV, et en PNG si matplotlib est là : un optimum plat dit que le choix de C importe peu.
+    Têtes classiques : le réglage nommé par `meta["param"]` (alpha, max_depth…) au lieu de C."""
     reports = config_path(cfg, "reports")
     reports.mkdir(parents=True, exist_ok=True)
+    param = head.meta.get("param", "C")
     path = pd.DataFrame(
         {
-            "C": [float(c) for c in head.meta["cv_ap"]],
+            param: [float(c) for c in head.meta["cv_ap"]],
             "ap": list(head.meta["cv_ap"].values()),
             "se": [head.meta.get("cv_se", {}).get(c, float("nan")) for c in head.meta["cv_ap"]],
         }
-    ).sort_values("C")
-    path["chosen"] = np.isclose(path["C"], float(head.meta["C"]))
+    ).sort_values(param)
+    path["chosen"] = np.isclose(path[param], float(head.meta[param]))
     csv = reports / f"{stem}.csv"
     path.to_csv(csv, index=False)
     try:
@@ -435,18 +498,18 @@ def write_regularization_path(cfg: dict, head: Head, stem: str) -> Path:
     except ImportError:  # pragma: no cover - groupe app ou notebook absent
         return csv
     fig, ax = plt.subplots(figsize=(6, 3.5))
-    ax.errorbar(path["C"], path["ap"], yerr=path["se"], marker="o", capsize=3)
+    ax.errorbar(path[param], path["ap"], yerr=path["se"], marker="o", capsize=3)
     chosen = path[path["chosen"]]
     ax.scatter(
-        chosen["C"],
+        chosen[param],
         chosen["ap"],
         s=120,
         facecolors="none",
         edgecolors="black",
-        label=f"C retenu ({cfg['head'].get('selection_rule', 'one_se')})",
+        label=f"{param} retenu ({cfg['head'].get('selection_rule', 'one_se')})",
     )
     ax.set_xscale("log")
-    ax.set_xlabel("C (plus petit = plus régularisé)")
+    ax.set_xlabel("C (plus petit = plus régularisé)" if param == "C" else param)
     ax.set_ylabel("AP moyenne des folds internes")
     ax.legend(frameon=False)
     fig.tight_layout()
@@ -456,29 +519,68 @@ def write_regularization_path(cfg: dict, head: Head, stem: str) -> Path:
 
 
 def load_head(
-    con: sqlite3.Connection, encoder_id: str, version: str, target: str | None = None
-) -> tuple[Head, dict]:
+    con: sqlite3.Connection,
+    encoder_id: str,
+    version: str,
+    target: str | None = None,
+    method: str = DEFAULT_HEAD,
+) -> tuple[Any, dict]:
     """Tête sauvegardée + sa ligne de registre. `version` : v1, v2…, « latest » (la plus
     récente), « adopted » (celle qu'a retenue `blanci retrain`), « default » (l'adoptée s'il
     y en a une, sinon la plus récente). `target` : la cible dont on veut la tête
-    (`labels.resolve_target` : facultative s'il n'y en a qu'une)."""
+    (`labels.resolve_target` : facultative s'il n'y en a qu'une). `method` : la tête du
+    registre (`registre.deployable_methods`), la logistique par défaut ; « latest » est alors la
+    plus récente de cette méthode, et « default » l'adoptée si cette version a une tête de
+    cette méthode, sinon la plus récente (l'adoption, `blanci retrain`, juge la logistique).
+    La tête rendue a une méthode `decision(X)` (`registre.load_saved_head`)."""
+    from blanci.heads.registre import load_saved_head
+
     target = resolve_target(target)
     if version in ("adopted", "default"):
         adopted = adopted_version(con, encoder_id)
         if adopted is None and version == "adopted":
             raise ValueError(f"aucune tête adoptée pour {encoder_id} (lancer `blanci retrain`)")
+        if (
+            method != DEFAULT_HEAD
+            and version == "default"
+            and adopted is not None
+            and not _has_head(con, head_id(encoder_id, adopted, target, method))
+        ):
+            adopted = None
         version = adopted or "latest"
     if version == "latest":
-        row = con.execute(
-            "SELECT version FROM models WHERE kind = 'head' AND name = ? "
-            "ORDER BY created_at DESC, model_id DESC LIMIT 1",
-            (encoder_id,),
-        ).fetchone()
-        if row is None:
-            raise ValueError(f"aucune tête entraînée pour {encoder_id} (lancer `blanci train`)")
-        version = row["version"]
-    params = model_params(con, head_id(encoder_id, version, target), kind="head")
-    return Head.load(Path(params["path"])), {"target": target, **params}
+        version = _latest_head_version(con, encoder_id, method)
+    params = model_params(con, head_id(encoder_id, version, target, method), kind="head")
+    head = load_saved_head(Path(params["path"]))
+    if method == DEFAULT_HEAD:
+        return head, {"target": target, **params}
+    return head, {"target": target, "method": method, **params}
+
+
+def _has_head(con: sqlite3.Connection, model_id: str) -> bool:
+    row = con.execute(
+        "SELECT 1 FROM models WHERE model_id = ? AND kind = 'head'", (model_id,)
+    ).fetchone()
+    return row is not None
+
+
+def _latest_head_version(con: sqlite3.Connection, encoder_id: str, method: str) -> str:
+    """Version de la tête `method` la plus récente de cet encodeur. Les identifiants
+    `<enc>:head:` (logistique) et `<enc>:head-<méthode>:` partagent les versions (une version =
+    un entraînement) : on ne garde que ceux de la méthode demandée."""
+    prefix = f"{encoder_id}:head{_method_part(method, '-')}:"
+    for row in con.execute(
+        "SELECT model_id, version FROM models WHERE kind = 'head' AND name = ? "
+        "ORDER BY created_at DESC, model_id DESC",
+        (encoder_id,),
+    ):
+        if str(row["model_id"]).startswith(prefix):
+            return row["version"]
+    which = "" if method == DEFAULT_HEAD else f" {method}"
+    hint = "" if method == DEFAULT_HEAD else f" --methods {method}"
+    raise ValueError(
+        f"aucune tête{which} entraînée pour {encoder_id} (lancer `blanci train{hint}`)"
+    )
 
 
 # --- Score et décisions -----------------------------------------------------------------------
@@ -518,10 +620,13 @@ def score_and_decide(
     filters: dict | None = None,
     fusion: bool = False,
     target: str | None = None,
+    method: str = DEFAULT_HEAD,
 ) -> ScoreResult:
     """Score toutes les fenêtres du stock, puis décide par enregistrement (§1), pour chaque
     cible du détecteur (un score et des décisions par cible), ou pour `target` seule. Renvoie
-    les décisions de la première, les autres dans `others`.
+    les décisions de la première, les autres dans `others`. `method` : la tête du registre qui
+    score (`blanci train --methods`), la logistique par défaut ; ses scores sont rangés sous
+    `<enc>:head-<méthode>:<v>[:<cible>]` et ses décisions sous son propre seuil.
 
     Avec `fusion`, le score de décision est celui de la fusion enregistrée pour cette tête
     (`blanci fusion`) : tête + rythme + persistance, à son propre seuil.
@@ -530,8 +635,12 @@ def score_and_decide(
     sites en place) : elles sont reproductibles, contrairement aux labels qui ne s'écrasent
     jamais (§13.7).
     """
+    if fusion and method != DEFAULT_HEAD:
+        raise ValueError(
+            f"--fusion : la fusion est enregistrée pour la logistique seulement, pas pour {method}"
+        )
     targets = [resolve_target(target)] if target is not None else list(TARGET_CODES)
-    heads = {t: load_head(con, encoder_id, version, t) for t in targets}
+    heads = {t: load_head(con, encoder_id, version, t, method) for t in targets}
     store = store_for(cfg, encoder_id)
     frames: dict[str, list] = {t: [] for t in targets}
     total = 0
@@ -539,7 +648,7 @@ def score_and_decide(
         meta, emb = store.read(path)
         for t, (head, params) in heads.items():
             scores = apply_gate(head.decision(emb), ~gated_mask(meta))
-            model_id = head_id(encoder_id, params["version"], t)
+            model_id = head_id(encoder_id, params["version"], t, method)
             con.executemany(
                 "INSERT INTO scores (window_id, model_id, score) VALUES (?, ?, ?) "
                 "ON CONFLICT(window_id, model_id) DO UPDATE SET score = excluded.score",
@@ -1282,8 +1391,25 @@ def evaluate_holdout(
 # --- Clustering (§5 bis) ----------------------------------------------------------------------
 
 
-def _qc_flagged(qc: Any, keys: tuple[str, ...] = ("saturation", "rain", "muffled")) -> bool:
+CLUSTER_FLAGS = ("saturation", "rain", "muffled")  # colonne « flagged » des groupes (§5 bis)
+
+
+def _qc_flagged(qc: Any, keys: tuple[str, ...] = CLUSTER_FLAGS) -> bool:
     return is_excluded(qc, keys)
+
+
+def cluster_flags(cfg: dict) -> tuple[str, ...]:
+    """Drapeaux qui marquent une fenêtre « signalée » dans les groupes (`CLUSTER_FLAGS`), pour ce
+    détecteur : sans `muffled` s'il garde les micros étouffés (`qc.exclude` sans lui : cible
+    basse fréquence), sans un drapeau que `annotations.correspondances` lit comme une de ses
+    cibles (Rain : `rain` → `pluie`), qui serait alors la cible elle-même. Blanci : les trois."""
+    kept = set(excluding_flags(cfg))
+    meaning = (cfg.get("annotations") or {}).get("correspondances") or {}
+    return tuple(
+        f
+        for f in CLUSTER_FLAGS
+        if (f != "muffled" or f in kept) and meaning.get(f) not in TARGET_CODES
+    )
 
 
 def run_clustering(
@@ -1293,8 +1419,8 @@ def run_clustering(
     mode: str = "c0",
     n: int | None = None,
 ) -> tuple[dict[str, Any], pd.DataFrame, pd.DataFrame]:
-    """C0 : échantillon global du stock. C1 : positifs du site de `cluster.c1_site` + fenêtres
-    des mêmes micros aux mêmes heures (négatifs appariés présumés).
+    """C0 : échantillon global du stock. C1 : positifs du site de `cluster.c1_site` (vide : de
+    tous les sites) + fenêtres des mêmes micros aux mêmes heures (négatifs appariés présumés).
 
     Renvoie (résumé, tableau par groupe, groupe de chaque fenêtre).
     """
@@ -1328,7 +1454,7 @@ def run_clustering(
             per_positive=max(1, -(-n_neg // max(1, n_pos_rec))),
             **pairing_options(cfg),
             seed=ccfg["seed"],
-            filters={"site": ccfg["c1_site"]},
+            filters={"site": site} if (site := ccfg.get("c1_site")) else None,
             exclude_recordings=frozen_recordings(cfg),
         )
         open_rows = ~meta["gated"].to_numpy()
@@ -1338,7 +1464,8 @@ def run_clustering(
 
     rec = recordings.loc[meta["recording_id"]]
     mics = rec["point"].to_numpy()
-    flagged = rec["qc_flags"].map(_qc_flagged).to_numpy()
+    keys = cluster_flags(cfg)
+    flagged = rec["qc_flags"].map(lambda qc: _qc_flagged(qc, keys)).to_numpy()
     assignments = cluster_embeddings(
         X,
         n_components=ccfg["pca_components"],
@@ -1916,11 +2043,21 @@ def activity_curves(
     reference: dict[str, pd.DataFrame] | None = None,
     include_suspect: bool = False,
     target: str | None = None,
+    method: str = DEFAULT_HEAD,
 ) -> dict[str, Any]:
     """Courbes journalières et saisonnières des décisions de la tête d'une cible (`target`,
-    facultative s'il n'y en a qu'une), ou de sa fusion, confrontées aux patrons publiés et, si
-    fournies, à des courbes de référence numérisées (`reference` : {"hour": ..., "month": ...})."""
-    _, params = load_head(con, encoder_id, version, target)
+    facultative s'il n'y en a qu'une), ou de sa fusion, confrontées aux patrons publiés
+    (`activity.reference`, facultative et partielle : seul ce qu'elle donne est jugé, `notes`
+    dit le reste) et, si fournies, à des courbes de référence numérisées (`reference` :
+    {"hour": ..., "month": ...}). `method` : la tête du registre dont on lit les décisions
+    (`blanci score --method`), sous son propre seuil ; la logistique par défaut, seule à avoir
+    une fusion. Rend aussi `stem` (nom des sorties, `activity_stem` : la méthode y entre hors
+    logistique) et `description`."""
+    if fusion and method != DEFAULT_HEAD:
+        raise ValueError(
+            f"--fusion : la fusion est enregistrée pour la logistique seulement, pas pour {method}"
+        )
+    _, params = load_head(con, encoder_id, version, target, method)
     version, target = params["version"], params["target"]
     tid = params["threshold_id"]
     if fusion:
@@ -1937,7 +2074,8 @@ def activity_curves(
     )
     diel = diel_index(detections, by)
     seasonal = daily_probability(detections, by)
-    checks = reference_checks(diel, seasonal, cfg["activity"]["reference"], by)
+    published = (cfg.get("activity") or {}).get("reference")
+    checks = reference_checks(diel, seasonal, published, by)
     correlations = None
     if reference:
         parts = [
@@ -1949,16 +2087,23 @@ def activity_curves(
             else None,
         ]
         correlations = pd.concat([p for p in parts if p is not None], ignore_index=True)
+    head = "tête" if method == DEFAULT_HEAD else f"tête {method}"
     return {
         "encoder_id": encoder_id,
         "target": target,
         "head_version": version,
+        "method": method,
         "threshold_id": tid,
         "detections": detections,
         "diel": diel,
         "seasonal": seasonal,
         "checks": checks,
         "correlations": correlations,
+        "notes": reference_notes(published),
+        "stem": activity_stem(
+            encoder_id, version, target, dataset, method, several_targets=len(TARGET_CODES) > 1
+        ),
+        "description": f"{encoder_id} {head} {version}" + (f", jeu {dataset}" if dataset else ""),
     }
 
 

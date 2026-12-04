@@ -1,0 +1,28 @@
+# Modèle des réglages propres à une machine, communs à tous les détecteurs : copier en
+# config/machine.yaml (ignoré par git) et adapter. Pris d'office s'il existe, après le
+# detecteur.yaml du détecteur et avant son fichier local (config/local.yaml pour Blanci,
+# detecteurs/<Nom>/local.yaml pour les autres) ou le fichier de --config, qui l'emportent.
+# Ce qui est propre à un détecteur sur cette machine (racine de ses enregistrements, sa base)
+# va dans son fichier local, pas ici.
+
+paths:
+  # Poids des encodeurs (bacpipe, paquets ONNX, BirdNET 3.0), téléchargés une fois et partagés
+  # entre détecteurs. Vide (défaut) : paths.models du détecteur. Un chemin absolu ; un chemin
+  # relatif partirait de la racine de chaque détecteur (paths.root), donc d'un dossier différent
+  # pour chacun.
+  weights: "C:/Users/<vous>/models_pc"
+
+# Calcul d'un encodeur sur le processeur graphique Intel (OpenVINO, groupe research), si la
+# machine en a un : même réglage pour tous les détecteurs. Un stock encodé avec ce réglage se
+# reprend avec lui (sinon la reprise est refusée : la précision est rangée avec le stock).
+# - BirdNET 3.0 final (birdnet_v3_0) : float32 seulement, jamais f16 (cosinus minimal 0,79
+#   avec les embeddings en float32, DECISIONS n° 221) ; deux requêtes de 4 fenêtres à la fois :
+#   34,6 fenêtres/s sur l'Iris Xe du PC du stage contre 11 sur le processeur (n° 221-222 ;
+#   mesures bruitées, processeur chargé).
+# - AudioProtoPNet : f16, environ 10 fois plus rapide que torch (n° 208), cosinus 0,99998.
+# encoders:
+#   models:
+#     birdnet_v3_0:
+#       openvino: {device: GPU, batch_size: 4, precision: f32, requests: 2}
+#     audioprotopnet:
+#       openvino: {device: GPU, batch_size: 4, precision: f16}

@@ -1,0 +1,70 @@
+# Détecteurs
+
+Le dépôt est un gabarit de détecteurs bioacoustiques : un seul code (le paquet `blanci`), un dossier par détecteur ici. A. blanci (`Blanci/`) est le cas d'étude d'origine et le détecteur par défaut.
+
+## Ce qu'est un détecteur
+
+Un détecteur, c'est un dossier `detecteurs/<Nom>/` qui reconnaît une ou plusieurs cibles (espèces, ou taxons au sens large : un genre, les coups de feu, la pluie) dans des enregistrements. Il contient :
+
+- `cibles.yaml` : ses cibles, une liste (`espece`, `code`, `nom_court`, zones tampons, bloc `signal` : bande, durée des notes, rythme), au format de `Blanci/cibles.yaml`. Un code de cible ne doit pas produire une étiquette hors cibles ni un drapeau (`rain`, `muffled`…), ni la pseudo-étiquette `edge`, ni une colonne de comptage déjà prise (`n_positive`, `n_windows`…) : `blanci` le refuse et propose un autre code ;
+- `detecteur.yaml` : ses réglages, par-dessus `config/default.yaml` (seulement ce qui change, chaque valeur avec sa source et sa limite) ;
+- `README.md` : ses cibles et leurs sources, quoi déposer où, les clics, les contrôles retenus, les limites ;
+- les cinq lanceurs en un clic (ci-dessous), en `.cmd` (Windows) et en `.command` (macOS, Linux) ;
+- `audio/` et `annotations_recues/` : À DÉPOSER, les enregistrements (`audio/<jeu>/<site>/<micro>/*.wav`) et les bases annotées reçues (tables Raven, CSV) ; le `LISEZMOI.md` de chacun dit quoi y mettre ;
+- produits par la chaîne : `data/` (base SQLite, stocks d'embeddings, têtes, rapports) et `annotations/` (projet du poste d'annotation : en-tête, étiquettes, files d'écoute) ;
+- `local.yaml`, facultatif : ce qui est propre à la machine pour ce détecteur.
+
+Le choisir à la main : `blanci --detecteur <Nom ou dossier> <commande>` (ou `-d`, avant le nom de la commande), ou la variable `BLANCI_DETECTEUR`. Sans rien : `Blanci`. `blanci detecteurs` liste les détecteurs et leurs cibles.
+
+## Les huit détecteurs
+
+| Dossier | Cibles (code) | Sources | État |
+|---|---|---|---|
+| `Blanci/` | Anomaloglossus blanci (`blanci`) | mesures publiées et annotations du stage | cas d'étude : base, stocks et têtes en service ; inventaire à la main |
+| `Surinamensis/` | Anomaloglossus surinamensis (`surinamensis`) | Fouquet et al. 2018 (n = 20) | réglages de départ, sans données |
+| `Degranvillei/` | Anomaloglossus degranvillei (`degranvillei`) | Fouquet et al. 2018 (n = 2) | réglages de départ, sans données ; confiance faible |
+| `Dewynteri/` | Anomaloglossus dewynteri (`dewynteri`) | Fouquet et al. 2018 (n = 3) | réglages de départ, sans données |
+| `Espedeus/` | Pristimantis espedeus (`espedeus`) | Fouquet et al. 2013 (3 enregistrements) | réglages de départ, sans données |
+| `Kwata/` | Ateles paniscus, le kwata (`kwata`) | aucune mesure de l'espèce : A. geoffroyi en proxy | réglages de départ, sans données ; confiance faible |
+| `Gunshot/` | coups de feu (`coup_de_feu`) | Katsis et al. 2022, Prince et al. 2019, Hedley et al. 2022 | réglages de départ, sans données |
+| `Rain/` | pluie (`pluie` ; `rain` est déjà une classe et un drapeau) | Metcalf et al. 2020 (hardRain) | réglages de départ, sans données |
+
+Contrôle du son étouffé (`muffled`) : il écarte les enregistrements pour les grenouilles (notes au-dessus de 2 kHz) ; il est calculé sans rien écarter pour les cibles basses (coups de feu, pluie, kwata, ce dernier à revoir). Détail et sources : le README et les commentaires de `cibles.yaml` de chaque dossier, et `documentation/biblio/etat-de-l-art-coups-de-feu-pluie-kwata.md` pour les trois cibles qui ne sont pas des grenouilles.
+
+## Les cinq clics
+
+Dans chaque dossier, double-cliquer (Windows : `.cmd` ; macOS : `.command`) :
+
+1. `1_inventaire_qc` : inventaire de `audio/`, import de `annotations_recues/`, contrôles de qualité (`qc.checks`, `qc.exclude`), rapport d'inventaire (`blanci --detecteur <dossier> pipeline inventaire`) ;
+2. `2_encodage_tetes` : encodage par les encodeurs de `pipeline.encoders` (Perch 2.0, BirdNET 2.4, BirdNET 3.0 final, AudioProtoPNet), par défaut des seules fenêtres annotées et de leurs négatifs (`pipeline.encode: annotated`), un sous-processus par encodeur relancé s'il plante ; puis benchmark des têtes comparées (`pipeline.heads`), avec la meilleure et la façon de la déployer, et entraînement des têtes qui scorent (`pipeline.score_heads`, défaut : logistic) (`pipeline encodage tetes`) ;
+3. `3_scores` : encodage de ce qui manque au corpus entier (tout le corpus après un clic 2 en `pipeline.encode: annotated`, le reste d'un encodage inachevé en `all`), puis scores, points classés et activité de chaque tête de `pipeline.score_heads` ; un encodeur dont le corpus reste incomplet n'est pas scoré (`pipeline scores`) ;
+4. `4_annoter` : poste d'annotation du détecteur dans le navigateur (`annotate`) ;
+5. `5_visualiser` : tableau de bord du détecteur, emplacement seulement (`pipeline visualisation`, « pas encore fait »).
+
+Chaque passage s'écrit dans `data/reports/pipeline.md` (réglages lus, résultats, échecs, durée) ; l'encodage de chaque encodeur dans `data/reports/pipeline/encodage_<nom>.log`. Une étape ou un encodeur qui échoue rend le code de sortie 1 sans arrêter les suivants ; un réglage faux (encodeur ou tête inconnus) arrête la commande avant toute étape, code 2. La machine est tenue éveillée de la première étape à la dernière. Pour voir ce qu'un clic ferait sans rien lancer : `blanci --detecteur <Nom> pipeline encodage tetes --dry-run`. Pour télécharger les poids des encodeurs une fois, avec un réseau : `blanci --detecteur <Nom> poids`.
+
+Un lanceur retrouve seul son dossier (celui du fichier) et la racine du dépôt (deux niveaux au-dessus), vérifie que [uv](https://docs.astral.sh/uv/getting-started/installation/) est installé, lance `uv run --project <dépôt> blanci --detecteur <dossier> …`, affiche le code de sortie, « Terminé » ou « Échec », et attend une touche. Les lanceurs sont identiques d'un dossier à l'autre, octet pour octet : aucun nom de détecteur n'y est écrit. Fins de ligne fixées par `.gitattributes` (`.cmd` en CRLF, `.command` en LF). Le bit exécutable des `.command` se pose au commit : `git update-index --chmod=+x detecteurs/<Nom>/*.command`.
+
+## Créer un détecteur
+
+1. Copier un dossier de détecteur proche (pas `Blanci/`, dont la config pointe vers les données d'A. blanci) sous un nouveau nom, sans `data/` ni `annotations/`, et en ne gardant de `audio/` et `annotations_recues/` que leurs `LISEZMOI.md`.
+2. Changer `cibles.yaml` : les cibles, leur code (choisi une fois pour toutes : le changer rendrait les étiquettes posées inconnues), leur bande et leurs durées, avec leurs sources.
+3. Changer `detecteur.yaml` : ce qui diffère de `config/default.yaml` (heure du site, contrôles, heures de pic, agrégation…), chaque valeur justifiée. Ne jamais y copier la section `paths` de `Blanci/detecteur.yaml` : `paths.root: ../..` et `data/db/blanci.sqlite` mènent aux données d'A. blanci, et `blanci` refuse un autre détecteur qui y pointe (sans `paths`, tout est dans son dossier).
+4. Réécrire son `README.md` (cibles, sources, contrôles retenus, limites), puis vérifier : `blanci --detecteur <Nom> detecteurs` lit ses cibles, et le clic 1 sur un petit jeu d'essai.
+
+Les lanceurs n'ont rien à changer : ils prennent le dossier où ils sont.
+
+## Les couches de configuration
+
+Fusionnées clé par clé, dans l'ordre (`blanci/core/config.py`) :
+
+1. `config/default.yaml` : générique, rien d'un détecteur, d'une région ni d'une machine ;
+2. `detecteurs/<Nom>/detecteur.yaml` : les réglages du détecteur ;
+3. `config/machine.yaml`, s'il existe (modèle `config/machine.example.yaml`) : les réglages de la machine communs à tous les détecteurs, surtout `paths.weights` (poids des encodeurs, partagés) et les options OpenVINO ;
+4. le fichier de `--config`, sinon le fichier local du détecteur : `detecteurs/<Nom>/local.yaml` (pour Blanci : `config/local.yaml`).
+
+Les chemins relatifs de `paths` partent du dossier du détecteur (`paths.root` vide) : `audio/`, `data/db/detecteur.sqlite`, `data/embeddings/`…
+
+## Ce qui n'est jamais committé
+
+Dans chaque dossier : `audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/`, `local.yaml`, `annotations/a_envoyer/` (copie de qui annote, envoyée par mail). À la racine : `config/machine.yaml`, `config/local.yaml`. Le reste d'un dossier de détecteur (cibles, réglages, lanceurs, README, projet d'annotation) se committe avec lui.

@@ -1,0 +1,49 @@
+# Cibles du détecteur : une ou plusieurs espèces, ou taxons (un genre, une famille…). Pour en
+# étudier d'autres, on change ce fichier et la base annotée, pas le code
+# (`blanci/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
+# cibles y chante ; l'export compte les fenêtres tracées de chacune (`n_<code>`).
+#
+# code : préfixe des étiquettes de la cible en base. Le détecteur en tire <code> (chant),
+# <code>_chorus (plusieurs individus), <code>_solo (ancien label de fenêtre), positifs tous
+# trois, et <code>_uncertain (douteux, écarté de l'apprentissage). Changer le code d'une cible
+# déjà annotée rendrait ses étiquettes inconnues : il se choisit au début.
+# espece : son nom (espèce ou taxon) ; nom_court : dans les libellés (déduit du nom : genre
+# abrégé, s'il manque).
+
+# signal : réglages du traitement du signal propres à la cible, mêmes clés que la section
+# `signal` de la config (`config/default.yaml`, surchargée par le `detecteur.yaml` du détecteur :
+# valeurs d'A. blanci pour Blanci), qui donne les valeurs d'une cible qui n'en dit pas, clé par
+# clé : bande de la note (`band_hz`), durée max d'une note (`note_max_s`), durées
+# acceptées pour un début de note (`note_dur_s`), intervalles entre notes du chant
+# (`ioi_range_s`), seuil de l'enveloppe (`onset_k_mad`, médiane + k × MAD en dB). Chaque cible a
+# ainsi ses débuts de notes (table `onsets`), son rythme et sa fusion, et ses portes en amont.
+# Changer le bloc d'une cible demande de recalculer ses débuts de notes (`blanci onsets`).
+
+# Zones tampons de l'apprentissage, au bord de chaque intervalle annoté : une fenêtre qui ne
+# couvre qu'un bord plus court que ceci est écartée (« edge »). Début : l'attaque d'une note ;
+# fin : sa traîne. Valeurs par défaut, pour toute cible qui ne donne pas les siennes et pour
+# les étiquettes hors cibles (faux amis, autres taxons).
+tampons_s:
+  debut: 0.07
+  fin: 0.2
+
+# Sources (recherche du 02/12/2026, valeurs de départ à revoir sur les premières annotations) :
+# Fouquet A., Martinez Q., Courtois E.A. et al. 2013, Zootaxa 3750(5) : 569-586 (description de
+# l'espèce, trois enregistrements) : cri = grappe de 0,33 s (0,24-0,5) de 4 notes (3-5), notes
+# de 0,02 s, 0,09 s (0,066-0,124) entre notes de la grappe, 3,21 s (1,58-5,29) entre grappes ;
+# fondamentale 2,68-2,84 kHz, harmoniques à 5,4 et 8,2 kHz. Le rythme se règle DANS la grappe.
+# Faux amis (même source) : P. inguinalis (une note vers 3 kHz toutes les 3-5 s), Pristimantis
+# sp. 1 (grappes de 7-10 notes vers 4 kHz) ; P. chiastonotus, P. zeuctotylus, P. gutturalis
+# syntopiques, non comparés. Confiance moyenne (n = 3). À vérifier : des notes de 0,02 s se
+# séparent-elles malgré le lissage de 0,01 s des débuts de notes (`blanci onsets`) ?
+cibles:
+  - espece: Pristimantis espedeus
+    code: espedeus
+    nom_court: P. espedeus
+    tampons_s: {debut: 0.05, fin: 0.15}   # grappe de 0,24-0,5 s ; non sourcé
+    signal:
+      band_hz: [2550, 2950]       # fondamentale 2,68-2,84 kHz, n = 3 (Fouquet 2013)
+      note_max_s: 0.025           # note 0,019-0,025 s ; grappe 0,24-0,5 s (Fouquet 2013)
+      note_dur_s: [0.012, 0.04]   # marge autour de 0,019-0,025 s, non sourcée
+      ioi_range_s: [0.06, 0.15]   # dans la grappe : 0,066-0,124 s + note (Fouquet 2013)
+      onset_k_mad: 4.0            # repris d'A. blanci, non sourcé : à régler (blanci onsets)

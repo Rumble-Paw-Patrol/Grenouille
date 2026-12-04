@@ -15,7 +15,13 @@ changent ; sans eux, le bandeau garde son titre (sans `chant.mp3`, pas de bouton
 sous-titre et un chant (WAV, MP3, FLAC, OGG) avec sa bande de fréquences ; le spectrogramme
 est calculé ici, cadré sur la bande (pointillés), et le bouton d'écoute joue ce chant. La
 grenouille 8-bit est celle d'A. blanci : elle n'apparaît qu'avec l'en-tête d'origine. Le tout
-est rangé dans `annotations/entete/` (`entete.json`, `chant.wav`, `spectrogramme.png`).
+est rangé dans `entete/` du dossier d'annotations du détecteur (`annotations/entete/` du dépôt
+pour Blanci ; `entete.json`, `chant.wav`, `spectrogramme.png`).
+
+**En-tête d'un autre détecteur** (`detector_header`) : celui d'A. blanci et sa grenouille ne
+valent que pour Blanci. Un autre détecteur part d'un en-tête tiré de ses cibles (titre : son nom ;
+taxons : ses cibles ; ni chant, ni spectrogramme, ni sprite), écrit dans son projet de départ au
+premier lancement du poste (`projets.ensure_start_project`) ; `start_header` le donne à défaut.
 
 **Références supplémentaires** (`add_reference`, annotation multi-espèces) : d'autres chants
 de référence, chacun avec son espèce, son spectrogramme (calculé d'après le son et cadré sur sa
@@ -35,14 +41,15 @@ from pathlib import Path
 
 from blanci.annotation.habillage import look
 from blanci.annotation.style import FONTS
-from blanci.core.config import PROJECT_ROOT, project_path
+from blanci.core import detecteurs
+from blanci.core.config import PROJECT_ROOT
 
 BANDEAU_DIR = Path(tempfile.gettempdir()) / "blanci_bandeau"
 SOURCES = PROJECT_ROOT / "documentation" / "tableau-de-bord"
 FILES = ("spectrogramme.jpg", "chant.mp3", "grenouille.json")
 REFERENCES_FILE = "references.json"
 MAX_REFERENCES = 12
-HEADER_DIR = project_path("annotations/entete")
+HEADER_DIR = detecteurs.annotations_dir() / "entete"
 MAX_SONG_S = 30.0  # chant du bandeau : les 30 premières secondes au plus
 
 # En-tête d'origine : A. blanci, le chant et le spectrogramme du tableau de bord (3–6 kHz, bande
@@ -589,6 +596,54 @@ def _prepare() -> Path:
     return BANDEAU_DIR
 
 
+def detector_header() -> dict:
+    """En-tête de départ d'un détecteur autre que Blanci, tiré de ses cibles : titre = son nom,
+    espèce = sa première cible (`espece` de `cibles.yaml`), `taxa` = toutes ses cibles (elles
+    entrent dans les taxons du projet, `header_taxa`), sous-titre qui les nomme ; ni chant, ni
+    spectrogramme, ni grenouille (le sprite et le chant de Molokoi sont ceux d'A. blanci).
+    `band_khz` : la bande la plus large des blocs `signal` des cibles qui en donnent une (pour
+    pré-remplir « Modifier le projet »), None sinon."""
+    from blanci.inputs.labels import TARGET_SIGNALS, TARGETS
+
+    species = [str(t["espece"]) for t in TARGETS]
+    bands = [TARGET_SIGNALS.get(t["code"], {}).get("band_hz") for t in TARGETS]
+    bands = [sorted(float(f) for f in b) for b in bands if b]
+    band = [min(b[0] for b in bands) / 1000, max(b[1] for b in bands) / 1000] if bands else None
+    plural = "Cibles" if len(species) > 1 else "Cible"
+    return {
+        "title": f"{detecteurs.detector_name()} ·",
+        "species": species[0],
+        "taxa": species,
+        "subtitle": f"{plural} : " + ", ".join(t["nom_court"] for t in TARGETS),
+        "image": None,
+        "sound": None,
+        "alt": "",
+        "legend": "",
+        "top_khz": None,
+        "bottom_khz": None,
+        "band_top": 0,
+        "band_height": 0,
+        "cycle_ms": 1000,
+        "sprite": False,
+        "band_khz": band,
+    }
+
+
+def start_header() -> dict:
+    """En-tête quand le projet n'en a pas : celui d'origine (A. blanci, `DEFAULT_HEADER`) pour
+    Blanci, celui tiré des cibles (`detector_header`) pour un autre détecteur."""
+    return dict(DEFAULT_HEADER) if detecteurs.is_default() else detector_header()
+
+
+def header_taxa(folder: Path | None = None) -> list[str]:
+    """Taxons du projet, sans doublon : l'espèce de son en-tête (`start_header` s'il n'en a
+    pas), les cibles qu'il nomme (`taxa`, en-tête tiré des cibles) et ses références."""
+    found = read_header(folder) or start_header()
+    names = [found["species"], *(found.get("taxa") or [])]
+    names += [r["species"] for r in read_references(folder)]
+    return list(dict.fromkeys(str(n) for n in names if n))
+
+
 def read_header(folder: Path | None = None) -> dict | None:
     """En-tête du projet (`save_header`), ou None : celui d'origine."""
     folder = folder or HEADER_DIR
@@ -600,8 +655,9 @@ def read_header(folder: Path | None = None) -> dict | None:
 
 
 def header(folder: Path | None = None) -> dict:
-    """Arguments du bandeau : l'en-tête du projet s'il y en a un, sinon celui d'origine."""
-    return read_header(folder) or dict(DEFAULT_HEADER)
+    """Arguments du bandeau : l'en-tête du projet s'il y en a un, sinon celui de départ du
+    détecteur (`start_header`)."""
+    return read_header(folder) or start_header()
 
 
 def _khz(f: float) -> str:
@@ -670,6 +726,9 @@ def save_header(
         "band_khz": [lo, hi],
         "legend_text": legend.strip(),  # la légende telle que tapée, pour la modifier
     }
+    taxa = (read_header(folder) or {}).get("taxa")
+    if taxa:  # cibles d'un en-tête tiré du détecteur : gardées quand on lui donne un chant
+        data["taxa"] = taxa
     (folder / "entete.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

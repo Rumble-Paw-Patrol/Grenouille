@@ -49,7 +49,7 @@ from blanci.inputs.dataset import (
 )
 from blanci.inputs.frozen import frozen_recordings
 from blanci.inputs.labels import POSITIVE_LABELS
-from blanci.inputs.qc import is_excluded
+from blanci.inputs.qc import excluding_flags, is_excluded
 
 PAIRING_ORDER = {"same_recording": 0, "same_day": 1, "other_day": 2}
 
@@ -69,7 +69,8 @@ def open_readonly(path: Path) -> sqlite3.Connection:
 
 def recordings_overview(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     """Un enregistrement par ligne, avec de quoi choisir : heure locale, fenêtres annotées
-    (positives, négatives), exclusion par les drapeaux QC, jeu gelé. Les positifs d'abord."""
+    (positives, négatives), exclusion par les drapeaux QC du détecteur
+    (`qc.excluding_flags`), jeu gelé. Les positifs d'abord."""
     rec = recordings_table(con)
     rec = rec[~rec["recording_id"].duplicated()].copy()
     offset_h = cfg["recorder"]["filename_utc_offset_h"]
@@ -85,7 +86,8 @@ def recordings_overview(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     rec = rec.join(counts, on="recording_id")
     rec[["n_positive", "n_labelled"]] = rec[["n_positive", "n_labelled"]].fillna(0).astype(int)
     rec["n_negative"] = rec["n_labelled"] - rec["n_positive"]
-    rec["excluded"] = rec["qc_flags"].map(is_excluded)
+    keys = excluding_flags(cfg)
+    rec["excluded"] = rec["qc_flags"].map(lambda q: is_excluded(q, keys))
     rec["frozen"] = rec["recording_id"].isin(frozen_recordings(cfg))
     return rec.sort_values(["n_positive", "path"], ascending=[False, True]).reset_index(drop=True)
 
@@ -377,7 +379,10 @@ def paired_for_recording(
         options["min_gap_min"],
         utc_offset_h,
     )
-    flagged = set(recordings.loc[recordings["qc_flags"].map(is_excluded), "recording_id"])
+    keys = excluding_flags(cfg)
+    flagged = set(
+        recordings.loc[recordings["qc_flags"].map(lambda q: is_excluded(q, keys)), "recording_id"]
+    )
     barred = flagged | frozen_recordings(cfg) | positive_recordings
     pool = [r for r in other_day + [r for rank in same_day for r in rank] if r not in barred]
 

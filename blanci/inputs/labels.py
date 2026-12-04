@@ -1,9 +1,11 @@
 """Schéma de labels (§5) et analyse des commentaires libres.
 
-Les cibles du détecteur (une ou plusieurs espèces, ou taxons) viennent de `config/cible.yaml` :
-code, nom, nom court, zones tampons de l'apprentissage et réglages du signal (bande, durée des
-notes, rythme : `signal_of`) de chacune. Les labels qui les disent en dérivent
-(`POSITIVE_LABELS`, `CHORUS_LABELS`, `UNCERTAIN_LABELS`, `target_of`). Pour en étudier
+Les cibles du détecteur (une ou plusieurs espèces, ou taxons) viennent du `cibles.yaml` de son
+dossier (`detecteurs/<Nom>/cibles.yaml`, `core/detecteurs.targets_file`), lu à l'import : le
+détecteur du processus doit donc être connu avant (`blanci --detecteur X`, variable
+`BLANCI_DETECTEUR`). Pour chaque cible : code, nom, nom court, zones tampons de l'apprentissage et
+réglages du signal (bande, durée des notes, rythme : `signal_of`). Les labels qui les disent en
+dérivent (`POSITIVE_LABELS`, `CHORUS_LABELS`, `UNCERTAIN_LABELS`, `target_of`). Pour en étudier
 d'autres, on change ce fichier et la base annotée, pas le code.
 """
 
@@ -15,10 +17,87 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-TARGET_FILE = Path(__file__).resolve().parents[2] / "config" / "cible.yaml"
-# Sans fichier : la cible de ce dépôt, A. blanci, et ses zones tampons.
+from blanci.core import detecteurs
+
+TARGET_FILE = detecteurs.targets_file()
+# Sans fichier, pour le détecteur par défaut seulement : sa cible, A. blanci, et ses zones
+# tampons (un autre détecteur sans cibles.yaml est une erreur : `read_targets`).
 _EDGES_DEFAULT = {"debut": 0.07, "fin": 0.2}
 _TARGETS_DEFAULT = [{"espece": "Anomaloglossus blanci", "code": "blanci", "nom_court": "A. blanci"}]
+# Étiquettes hors cibles (faux amis, autres taxons, fond…) : aucun code de cible ne doit en
+# produire une (`check_target_code`).
+OTHER_LABELS = (
+    "bird",
+    "amphibian",
+    "orthoptera",
+    "amphibian_contact_call",
+    "false_friend",
+    "rain",
+    "artefact_muffled",
+    "artefact_in_bag",  # ancien nom de artefact_muffled (n° 203), encore lu
+    "background",
+    "other",
+    "uncertain",
+)
+# Pseudo-étiquettes de la chaîne : `edge` = fenêtre au bord d'un intervalle tracé, mise de côté
+# (`workbench.interval_labels`).
+PSEUDO_LABELS = ("edge",)
+# Colonnes de comptage déjà prises (`n_<x>` des exports, descripteurs, accords, rapports) : la
+# colonne `n_<code>` d'une cible ne doit pas en être une (n_positive, n_edge, n_windows…).
+RESERVED_COUNTS = (
+    "pos",
+    "neg",
+    "positive",
+    "negative",
+    "positive_first",
+    "positive_second",
+    "windows",
+    "recordings",
+    "mics",
+    "sites",
+    "calls",
+    "isolated",
+    "gaps",
+    "edge",
+    "boot",
+    "splits",
+    "targets",
+    "species",
+    "listened",
+    "labelled",
+    "verified",
+    "unknown",
+    "missing",
+    "normal",
+    "tokens",
+    "slots",
+    "inputs",
+    "clusters",
+)
+# Clés de `recordings.qc_flags` (drapeaux, `inputs/qc.py`, qui importe ce module : la liste est
+# donc tenue ici, et un test vérifie qu'elle contient tous ceux de qc.py). Un code de cible égal
+# à l'une d'elles (« rain », « muffled »…) mêlerait l'étiquette et le drapeau.
+FLAG_NAMES = (
+    "silent",
+    "muffled",
+    "muffled_0",
+    "muffled_1",
+    "in_bag",
+    "duration_off",
+    "off_campaign",
+    "clock_off",
+    "clock_corrected",
+    "survey_edge",
+    "rain",
+    "keep",
+    "annotated",
+    "confirmed_muffled",
+    "confirmed_duration_off",
+    "confirmed_off_campaign",
+)
+# Codes de remplacement proposés quand un code de cible est pris (ex. « rain » : déjà une
+# étiquette hors cibles et un drapeau d'écoute → « pluie », le code du détecteur Rain).
+_SUGGESTIONS = {"rain": "pluie", "background": "fond", "other": "autre", "bird": "oiseau"}
 
 
 def _short(name: str) -> str:
@@ -31,27 +110,81 @@ def _default_targets(edges: dict) -> list[dict]:
     return [{**t, "tampons_s": dict(edges), "signal": {}} for t in _TARGETS_DEFAULT]
 
 
-def read_targets(path: Path | None = None) -> dict:
-    """Les cibles du détecteur (`config/cible.yaml`) : {"tampons_s" : par défaut, "cibles" :
-    [{espece, code, nom_court, tampons_s, signal}, …]}, chaque cible complétée (nom : son code ;
-    nom court : tiré du nom ; tampons : ceux par défaut ; signal : les seules clés qu'elle donne,
-    le reste venant de la config, `signal_of`). Fichier manquant ou sans cible : A. blanci.
+def target_labels(code: str) -> tuple[str, ...]:
+    """Les étiquettes qu'un code de cible produit : chant, ancien label de fenêtre, chœur,
+    douteux."""
+    return (code, f"{code}_solo", f"{code}_chorus", f"{code}_uncertain")
+
+
+def check_target_code(code: str, taken: set[str] | frozenset[str] = frozenset()) -> None:
+    """ValueError si une étiquette du code `code` (`target_labels`) est déjà une étiquette hors
+    cibles (`OTHER_LABELS`), une pseudo-étiquette (`PSEUDO_LABELS`), un drapeau (`FLAG_NAMES`)
+    ou une étiquette d'une autre cible (`taken`), ou si sa colonne `n_<code>` est déjà prise
+    (`RESERVED_COUNTS`) ; le message propose un autre code."""
+    other = _SUGGESTIONS.get(code.lower(), f"{code}_cible")
+    if code.lower() in RESERVED_COUNTS:
+        raise ValueError(
+            f"code de cible {code!r} refusé : sa colonne n_{code} est déjà un comptage de la "
+            f"chaîne (n_positive, n_windows, n_edge…). Choisir un autre code, par exemple "
+            f"{other!r}."
+        )
+    for label in target_labels(code):
+        clash = label.lower()
+        if clash in taken:
+            what = "une étiquette d'une autre cible"
+        elif clash in OTHER_LABELS:
+            what = "une étiquette hors cibles"
+        elif clash in PSEUDO_LABELS:
+            what = "une pseudo-étiquette de la chaîne"
+        elif clash in FLAG_NAMES:
+            what = "un drapeau du contrôle qualité"
+        else:
+            continue
+        raise ValueError(
+            f"code de cible {code!r} refusé : son étiquette {label!r} est déjà {what} "
+            f"(étiquettes hors cibles : {', '.join(OTHER_LABELS)} ; drapeaux : "
+            f"{', '.join(FLAG_NAMES)}). Choisir un autre code, par exemple {other!r}."
+        )
+
+
+def read_targets(path: Path | None = None, detecteur: str | Path | None = None) -> dict:
+    """Les cibles du détecteur (`cibles.yaml` ; défaut : celui du détecteur `detecteur`, sinon du
+    processus) : {"tampons_s" : par défaut, "cibles" : [{espece, code, nom_court, tampons_s,
+    signal}, …]}, chaque cible complétée (nom : son code ; nom court : tiré du nom ; tampons :
+    ceux par défaut ; signal : les seules clés qu'elle donne, le reste venant de la config,
+    `signal_of`). Fichier manquant ou sans cible : A. blanci pour le détecteur par défaut,
+    FileNotFoundError ou ValueError pour un autre (jamais une cible d'emprunt). Un code en
+    collision avec une étiquette hors cibles ou un drapeau est refusé (`check_target_code`).
     L'ancien format, une seule cible à la racine (`code`, `espece`…), est relu."""
     import yaml
 
+    if path is None:
+        path = TARGET_FILE if detecteur is None else detecteurs.targets_file(detecteur)
+    fallback = detecteurs.is_default(detecteur)
     try:
-        data = yaml.safe_load((path or TARGET_FILE).read_text(encoding="utf-8")) or {}
-    except OSError:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except OSError as error:
+        if not fallback:
+            raise FileNotFoundError(
+                f"cibles du détecteur {detecteurs.detector_name(detecteur)} introuvables : "
+                f"{path} (liste `cibles:` de {{espece, code}}, modèle "
+                "detecteurs/Blanci/cibles.yaml)"
+            ) from error
         data = {}
     edges = {**_EDGES_DEFAULT, **(data.get("tampons_s") or {})}
     items = data.get("cibles")
     if items is None and data.get("code"):
         items = [data]
+    if not items and not fallback:
+        raise ValueError(f"aucune cible dans {path} (liste `cibles:` de {{espece, code}})")
     targets = []
+    taken: set[str] = set()
     for item in items or _TARGETS_DEFAULT:
         code = str(item.get("code") or "").strip()
         if not code or code in {t["code"] for t in targets}:
             continue
+        check_target_code(code, taken)
+        taken |= {label.lower() for label in target_labels(code)}
         name = str(item.get("espece") or code).strip()
         targets.append(
             {
@@ -86,7 +219,7 @@ DEFAULT_EDGES_S = (
 TARGET_EDGES_S = {
     t["code"]: (float(t["tampons_s"]["debut"]), float(t["tampons_s"]["fin"])) for t in TARGETS
 }
-# Réglages du signal propres à chaque cible (`cible.yaml`, bloc `signal`) : les seules clés
+# Réglages du signal propres à chaque cible (`cibles.yaml`, bloc `signal`) : les seules clés
 # données ; les autres viennent de la section `signal` de la config (`signal_of`).
 TARGET_SIGNALS = {t["code"]: dict(t["signal"]) for t in TARGETS}
 _TARGET_OF = {x: c for c in TARGET_CODES for x in (c, f"{c}_solo", f"{c}_chorus", f"{c}_uncertain")}
@@ -119,15 +252,15 @@ def target_part(target: str | None, sep: str = ":") -> str:
 
 def signal_of(cfg: dict, target: str | None = None) -> dict:
     """Réglages du signal d'une cible (bande, durée des notes, intervalles entre notes, seuil des
-    débuts de notes) : la section `signal` de la config (`config/default.yaml`, valeurs par
-    défaut), remplacée clé par clé par le bloc `signal` de la cible dans `config/cible.yaml`.
-    `target` facultatif s'il n'y a qu'une cible (`resolve_target`)."""
+    débuts de notes) : la section `signal` de la config (`config/default.yaml`, surchargée par
+    le `detecteur.yaml` du détecteur), remplacée clé par clé par le bloc `signal` de la cible
+    dans son `cibles.yaml`. `target` facultatif s'il n'y a qu'une cible (`resolve_target`)."""
     code = resolve_target(target)
     return {**(cfg.get("signal") or {}), **TARGET_SIGNALS.get(code, {})}
 
 
 def signals_of(cfg: dict) -> dict[str, dict]:
-    """{code : réglages du signal} de toutes les cibles, dans l'ordre de `cible.yaml`."""
+    """{code : réglages du signal} de toutes les cibles, dans l'ordre de `cibles.yaml`."""
     return {code: signal_of(cfg, code) for code in TARGET_CODES}
 
 
@@ -137,23 +270,7 @@ def edges_of(label) -> tuple[float, float]:
     return TARGET_EDGES_S.get(target_of(label), DEFAULT_EDGES_S)
 
 
-LABELS = (
-    POSITIVE_LABELS
-    + UNCERTAIN_LABELS
-    + (
-        "bird",
-        "amphibian",
-        "orthoptera",
-        "amphibian_contact_call",
-        "false_friend",
-        "rain",
-        "artefact_muffled",
-        "artefact_in_bag",  # ancien nom de artefact_muffled (n° 203), encore lu
-        "background",
-        "other",
-        "uncertain",
-    )
-)
+LABELS = POSITIVE_LABELS + UNCERTAIN_LABELS + OTHER_LABELS
 QUALITIES = ("A", "B", "C")
 # Origine d'un label = méthode de sélection qui a proposé la fenêtre (DECISIONS n° 99) : les
 # tours d'annotation se comparent par source (lesquels trouvent des positifs, lesquels des

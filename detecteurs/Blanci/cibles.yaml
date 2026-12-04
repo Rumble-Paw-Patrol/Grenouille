@@ -11,8 +11,9 @@
 # abrégé, s'il manque).
 
 # signal : réglages du traitement du signal propres à la cible, mêmes clés que la section
-# `signal` de `config/default.yaml` (qui donne les valeurs par défaut d'une cible qui n'en dit
-# pas, clé par clé) : bande de la note (`band_hz`), durée max d'une note (`note_max_s`), durées
+# `signal` de la config (`config/default.yaml`, surchargée par le `detecteur.yaml` du détecteur :
+# valeurs d'A. blanci pour Blanci), qui donne les valeurs d'une cible qui n'en dit pas, clé par
+# clé : bande de la note (`band_hz`), durée max d'une note (`note_max_s`), durées
 # acceptées pour un début de note (`note_dur_s`), intervalles entre notes du chant
 # (`ioi_range_s`), seuil de l'enveloppe (`onset_k_mad`, médiane + k × MAD en dB). Chaque cible a
 # ainsi ses débuts de notes (table `onsets`), son rythme et sa fusion, et ses portes en amont.

@@ -110,12 +110,17 @@ def build_package(
     from blanci.annotation.workbench import (
         CHANNELS,
         INTERVAL_ANSWERS,
+        color_floor_hz,
         extract_comments,
         extract_intervals,
+        label_bands,
+        listening_band,
         local_time,
         mic_names,
         read_annotators,
+        view_top_hz,
     )
+    from blanci.core import detecteurs
     from blanci.core.config import config_path
     from blanci.inputs.labels import QUALITIES, TARGET_INTERVAL_LABELS, target_of
 
@@ -144,6 +149,7 @@ def build_package(
     audio.mkdir(parents=True)
     offset_h = cfg["recorder"]["filename_utc_offset_h"]
     authors = ["Léonard", "L"] if author in ("Léonard", "L") else [author]
+    band, bands = listening_band(cfg), label_bands(cfg)
     items = []
     for i, row in enumerate(queue.itertuples(index=False), start=1):
         rid, start, dur = row.recording_id, float(row.offset_s), float(row.dur_s)
@@ -196,8 +202,15 @@ def build_package(
         "cibles": {label: target_of(label) for label in TARGET_INTERVAL_LABELS},
         "channels": [CHANNELS[c] for c in sorted(CHANNELS)],
         "channel": int(cfg["audio"]["channel"] == 1),
-        "band": [float(f) for f in cfg["signal"]["band_hz"]],
-        "fview": 10_000.0,
+        # Bandes des cibles du détecteur (`workbench.listening_band`, `label_bands`) : A. blanci,
+        # 4,4–5,5 kHz et la vue 0–10 kHz d'avant le gabarit ; une cible plus haute monte la vue,
+        # une plus basse descend le calage des couleurs.
+        "band": [float(f) for f in band],
+        "bands": {k: [float(f) for f in v] for k, v in bands.items()},
+        "fview": view_top_hz([band, *bands.values()]),
+        "fcolor": color_floor_hz([band, *bands.values()]),
+        # Le visualiseur retient le passe-bande réglé sous ce nom (`viewer_args`, `detector`).
+        "detector": detecteurs.detector_name(),
         "custom": read_custom(),
         "items": items,
     }

@@ -3,9 +3,10 @@ seuillage spectral, fusionnés (§3, n° 103) : débuts de notes, rythme, persis
 du signal calculés hors encodeur, placés là où `signal_processing.position` le dit.
 
 - Rythme : onsets de notes en bande, intervalles entre notes (IOI), selon les réglages du
-  signal de chaque cible (`config/cible.yaml`, `labels.signal_of`) : chaque cible a ses débuts
-  de notes, son rythme et sa fusion. A. blanci : bande 4,4–5,5 kHz, note de 0,090–0,103 s,
-  IOI 1,200–1,906 s (moyenne 1,414 s).
+  signal de chaque cible (son `cibles.yaml`, `labels.signal_of`) : chaque cible a ses débuts
+  de notes, son rythme (colonne `frac_ioi_<code>`) et sa fusion. A. blanci : bande 4,4–5,5 kHz,
+  note de 0,090–0,103 s, IOI 1,200–1,906 s (moyenne 1,414 s). Une fonction appelée sans réglage
+  prend ceux de la cible dans la config du détecteur courant (`default_signal`).
 - Persistance : fraction de fenêtres positives, plus longue série, détections isolées (faux
   positifs suspects), trous (fenêtres négatives encadrées de positives : faux négatifs suspects).
 - Solo contre chœur [HYPOTHÈSE H21] : IOI courts (< 0,6 s) et densité d'onsets élevée
@@ -35,6 +36,18 @@ from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, hilbert, istft, sosfiltfilt, stft
 
 
+def default_signal(target: str | None = None) -> dict[str, Any]:
+    """Réglages du signal d'une cible (`labels.signal_of` sur la config du détecteur courant,
+    `load_config`) : ce que prennent les fonctions de ce module appelées sans bande, durée de
+    note, seuil ou plage d'intervalles. `target` facultative s'il n'y a qu'une cible. Les
+    chaînes de production passent toujours les réglages de leur config ; Blanci : ceux de son
+    `cibles.yaml`, les valeurs d'avant (4 400–5 500 Hz, 0,07–0,13 s, k = 4, 1,2–1,906 s)."""
+    from blanci.core.config import load_config
+    from blanci.inputs.labels import signal_of
+
+    return signal_of(load_config(), target)
+
+
 def band_envelope_db(
     wav: np.ndarray, sr: int, band: tuple[int, int], smooth_s: float = 0.01
 ) -> np.ndarray:
@@ -53,17 +66,24 @@ def band_envelope_db(
 def detect_onsets(
     wav: np.ndarray,
     sr: int,
-    band: tuple[int, int] = (4400, 5500),
-    note_dur_s: tuple[float, float] = (0.07, 0.13),
-    k_mad: float = 4.0,
+    band: tuple[float, float] | None = None,
+    note_dur_s: tuple[float, float] | None = None,
+    k_mad: float | None = None,
     smooth_s: float = 0.01,
+    target: str | None = None,
 ) -> np.ndarray:
     """Instants (s) de début des événements en bande dont la durée est celle d'une note.
 
     Seuil adaptatif : médiane + k × MAD de l'enveloppe en dB (robuste au fond de chaque
     enregistrement), enveloppe lissée sur `smooth_s`. Sert au traitement du signal, jamais de
-    filtre amont (bande saturée, §3).
+    filtre amont (bande saturée, §3). Bande, durées et k non donnés : ceux de la cible `target`
+    (`default_signal`).
     """
+    if band is None or note_dur_s is None or k_mad is None:
+        signal = default_signal(target)
+        band = tuple(signal["band_hz"]) if band is None else band
+        note_dur_s = tuple(signal["note_dur_s"]) if note_dur_s is None else note_dur_s
+        k_mad = signal["onset_k_mad"] if k_mad is None else k_mad
     env = band_envelope_db(np.asarray(wav, dtype=np.float64), sr, band, smooth_s)
     median = np.median(env)
     mad = np.median(np.abs(env - median)) + 1e-6
@@ -75,23 +95,64 @@ def detect_onsets(
     return starts[keep] / sr
 
 
+def frac_ioi_column(target: str | None = None) -> str:
+    """Nom de la colonne « part des intervalles dans la plage de la cible » : `frac_ioi_<code>`
+    (Blanci : `frac_ioi_blanci`, le nom d'avant, lu par sa fusion enregistrée et sa config)."""
+    from blanci.inputs.labels import resolve_target
+
+    return f"frac_ioi_{resolve_target(target)}"
+
+
+def rhythm_columns(target: str | None = None) -> tuple[str, ...]:
+    """Colonnes de rythme d'une cible, dans l'ordre de `rhythm_features`."""
+    return ("onset_rate_hz", "ioi_median_s", "ioi_cv", frac_ioi_column(target), "frac_ioi_short")
+
+
+def all_rhythm_columns() -> tuple[str, ...]:
+    """Colonnes de rythme de toutes les cibles du détecteur (une `frac_ioi_<code>` par cible) :
+    ce que `signal_processing.columns` peut nommer. Blanci : les cinq colonnes d'avant."""
+    from blanci.inputs.labels import TARGET_CODES
+
+    per_target = tuple(frac_ioi_column(c) for c in TARGET_CODES)
+    return ("onset_rate_hz", "ioi_median_s", "ioi_cv", *per_target, "frac_ioi_short")
+
+
+# Intervalle « court » (plusieurs chanteurs, H21) : sous la moitié de l'intervalle minimal d'un
+# chanteur seul (`ioi_range_s[0]` de la cible). A. blanci : 1,2 s → 0,6 s, le seuil d'H21. La
+# moitié suppose deux chanteurs à peu près en alternance ; hypothèse non vérifiée, et pour une
+# cible sans rythme (plage large, 0,05 s en générique) la colonne ne dit presque rien.
+SHORT_IOI_FRACTION = 0.5
+
+
 def rhythm_features(
-    onsets: np.ndarray, duration_s: float, ioi_range_s: tuple[float, float] = (1.2, 1.906)
+    onsets: np.ndarray,
+    duration_s: float,
+    ioi_range_s: tuple[float, float] | None = None,
+    target: str | None = None,
 ) -> dict[str, float]:
+    """Rythme d'une suite de débuts de notes, pour une cible (`target`, facultative s'il n'y en a
+    qu'une) : débit, intervalle médian, CV des intervalles, part des intervalles dans sa plage
+    (`frac_ioi_<code>`, plage `ioi_range_s`, à défaut celle de la cible : `default_signal`), part
+    des intervalles courts (`frac_ioi_short`, sous `SHORT_IOI_FRACTION` × le bas de la plage)."""
+    if ioi_range_s is None:
+        ioi_range_s = tuple(default_signal(target)["ioi_range_s"])
+    short_s = SHORT_IOI_FRACTION * ioi_range_s[0]
     iois = np.diff(np.sort(onsets))
+    in_range = (iois >= ioi_range_s[0]) & (iois <= ioi_range_s[1])
     out = {
         "onset_rate_hz": len(onsets) / duration_s if duration_s > 0 else 0.0,
         "ioi_median_s": float(np.median(iois)) if len(iois) else float("nan"),
         "ioi_cv": float(iois.std() / iois.mean()) if len(iois) > 1 else float("nan"),
-        "frac_ioi_blanci": float(np.mean((iois >= ioi_range_s[0]) & (iois <= ioi_range_s[1])))
-        if len(iois)
-        else 0.0,
-        "frac_ioi_short": float(np.mean(iois < 0.6)) if len(iois) else 0.0,  # chœur ? (H21)
+        frac_ioi_column(target): float(np.mean(in_range)) if len(iois) else 0.0,
+        "frac_ioi_short": float(np.mean(iois < short_s)) if len(iois) else 0.0,  # chœur ? (H21)
     }
     return out
 
 
-GAP_RADIUS_S = 6.0  # ≈ 4 notes d'A. blanci (intervalle moyen 1,414 s)
+# Rayon des trous par défaut (config `signal_processing.gap_radius_s`, 6,0 dans default.yaml) :
+# ≈ 4 notes d'A. blanci (intervalle moyen 1,414 s). Valeur d'A. blanci gardée comme générique : un
+# détecteur au rythme différent règle `gap_radius_s` dans son detecteur.yaml.
+GAP_RADIUS_S = 6.0
 
 
 def surrounded_by_positives(
@@ -152,10 +213,12 @@ def signal_features(
     threshold: float = 0.5,
     duration_s: float = 120.0,
     offsets_s: np.ndarray | None = None,
-    ioi_range_s: tuple[float, float] = (1.2, 1.906),
+    ioi_range_s: tuple[float, float] | None = None,
+    target: str | None = None,
 ) -> dict[str, float]:
-    """Descripteurs d'un enregistrement : rythme (audio) + persistance (scores de fenêtres)."""
-    return rhythm_features(onsets, duration_s, ioi_range_s) | persistence_features(
+    """Descripteurs d'un enregistrement : rythme (audio) + persistance (scores de fenêtres).
+    Plage d'intervalles non donnée : celle de la cible (`default_signal`)."""
+    return rhythm_features(onsets, duration_s, ioi_range_s, target) | persistence_features(
         window_scores, threshold, offsets_s
     )
 
@@ -163,17 +226,24 @@ def signal_features(
 def note_snr_db(
     wav: np.ndarray,
     sr: int,
-    band: tuple[int, int] = (4400, 5500),
-    note_dur_s: tuple[float, float] = (0.07, 0.13),
-    k_mad: float = 4.0,
+    band: tuple[float, float] | None = None,
+    note_dur_s: tuple[float, float] | None = None,
+    k_mad: float | None = None,
     neighbour_s: float = 0.5,
+    target: str | None = None,
 ) -> float:
     """RSB estimé du chant (§6) : énergie en bande pendant les notes détectées, contre les
     `neighbour_s` voisines de part et d'autre (notes exclues). NaN sans note détectée.
+    Bande, durées et k non donnés : ceux de la cible (`default_signal`).
 
     Sert à ventiler le rappel par RSB : un détecteur qui ne rate que les chants à < 6 dB
     n'a pas le même défaut qu'un détecteur qui rate des chants nets.
     """
+    if band is None or note_dur_s is None or k_mad is None:
+        signal = default_signal(target)
+        band = tuple(signal["band_hz"]) if band is None else band
+        note_dur_s = tuple(signal["note_dur_s"]) if note_dur_s is None else note_dur_s
+        k_mad = signal["onset_k_mad"] if k_mad is None else k_mad
     wav = np.asarray(wav, dtype=np.float64)
     onsets = detect_onsets(wav, sr, band, note_dur_s, k_mad)
     if not len(onsets):
@@ -260,7 +330,6 @@ def load_onsets(
     return {rid: np.asarray(json.loads(text), dtype=float) for rid, text in rows}
 
 
-RHYTHM_COLUMNS = ("onset_rate_hz", "ioi_median_s", "ioi_cv", "frac_ioi_blanci", "frac_ioi_short")
 PERSISTENCE_COLUMNS = (
     "frac_windows",
     "n_positive",
@@ -274,21 +343,26 @@ PERSISTENCE_COLUMNS = (
 def window_rhythm(
     windows: pd.DataFrame,
     onsets: dict[str, np.ndarray],
-    ioi_range_s: tuple[float, float] = (1.2, 1.906),
+    ioi_range_s: tuple[float, float] | None = None,
+    target: str | None = None,
 ) -> pd.DataFrame:
-    """Rythme dans chaque fenêtre (recording_id, offset_s, dur_s) : débuts de notes tombant
-    dans la fenêtre. NaN si l'enregistrement n'a pas de débuts de notes calculés."""
+    """Rythme d'une cible (`target`, facultative s'il n'y en a qu'une) dans chaque fenêtre
+    (recording_id, offset_s, dur_s) : débuts de notes tombant dans la fenêtre, colonnes
+    `rhythm_columns(target)`. NaN si l'enregistrement n'a pas de débuts de notes calculés."""
+    if ioi_range_s is None:
+        ioi_range_s = tuple(default_signal(target)["ioi_range_s"])
+    columns = rhythm_columns(target)
     rows = []
     for rid, offset, dur in zip(
         windows["recording_id"], windows["offset_s"], windows["dur_s"], strict=True
     ):
         if rid not in onsets:
-            rows.append(dict.fromkeys(RHYTHM_COLUMNS, np.nan))
+            rows.append(dict.fromkeys(columns, np.nan))
             continue
         times = onsets[rid]
         inside = times[(times >= offset) & (times < offset + dur)] - offset
-        rows.append(rhythm_features(inside, dur, ioi_range_s))
-    return pd.DataFrame(rows, index=windows.index, columns=list(RHYTHM_COLUMNS))
+        rows.append(rhythm_features(inside, dur, ioi_range_s, target))
+    return pd.DataFrame(rows, index=windows.index, columns=list(columns))
 
 
 def recording_persistence(scores: pd.DataFrame, threshold: float = 0.0) -> pd.DataFrame:
@@ -497,7 +571,9 @@ def upstream_from_cfg(cfg: dict, only: str | list[str] | None = None) -> Upstrea
     """Fonctionnalités amont activées (`enabled`) dans `signal_processing.upstream`.
 
     `only` (option `--upstream`) remplace les interrupteurs : liste de noms (« bandpass,notes »)
-    ou « none » ; les réglages (bande, seuils) restent ceux de la config.
+    ou « none » ; les réglages (bande, seuils) restent ceux de la config. ValueError si la
+    porte `band_contrast` est active pour une cible sans bande voisine (`baselines.
+    contrast_bands`) : son contraste vaudrait NaN et laisserait tout passer.
     """
     section = _upstream_section(cfg)
     gate_section = section.get("gates", {}) or {}
@@ -512,7 +588,7 @@ def upstream_from_cfg(cfg: dict, only: str | list[str] | None = None) -> Upstrea
         enabled = {n for n in TRANSFORMS if (section.get(n) or {}).get("enabled")}
         enabled |= {n for n in GATES if (gate_section.get(n) or {}).get("enabled")}
     defaults = {
-        "bandpass": {"band_hz": [3000, 7000], "order": 4},
+        "bandpass": {"band_hz": targets_band(cfg), "order": 4},
         "denoise": {"strength": 1.0, "floor": 0.1},
     }
     transforms = {
@@ -523,7 +599,31 @@ def upstream_from_cfg(cfg: dict, only: str | list[str] | None = None) -> Upstrea
     gates = {n: gate_threshold(cfg, n) for n in GATES if n in enabled}
     from blanci.inputs.labels import signals_of
 
-    return Upstream(transforms, gates, str(gate_section.get("combine", "all")), signals_of(cfg))
+    signals = signals_of(cfg)
+    if "band_contrast" in gates:
+        from blanci.heads.baselines import contrast_bands
+
+        # Sans bande voisine, le contraste vaut NaN et la porte laisserait tout passer.
+        flat = [code for code, signal in signals.items() if not contrast_bands(signal)[1]]
+        if flat:
+            raise ValueError(
+                f"porte band_contrast : pas de bande voisine pour {', '.join(flat)} (note trop "
+                "large ou trop près de 0 Hz et de 12 kHz) ; donner `flanks_hz` dans le bloc "
+                "`signal` de la cible, ou couper la porte"
+            )
+    return Upstream(transforms, gates, str(gate_section.get("combine", "all")), signals)
+
+
+def targets_band(cfg: dict) -> list[float]:
+    """Bande du passe-bande en amont quand `signal_processing.upstream.bandpass.band_hz` n'est
+    pas donnée : l'enveloppe des bandes de toutes les cibles (`labels.signals_of`), du plus bas
+    au plus haut. Le stock d'embeddings est commun aux cibles : aucune ne doit perdre sa bande.
+    Limite : un Butterworth d'ordre 4 atténue de 3 dB aux bornes ; une marge (Blanci : 3–7 kHz
+    autour de 4,4–5,5 kHz, écrite dans son detecteur.yaml) s'écrit dans `band_hz`."""
+    from blanci.inputs.labels import signals_of
+
+    bands = [signal["band_hz"] for signal in signals_of(cfg).values()]
+    return [min(b[0] for b in bands), max(b[1] for b in bands)]
 
 
 def gate_threshold(cfg: dict, name: str) -> float:
@@ -574,7 +674,8 @@ def gate_values(
     """Valeurs des quatre portes pour un lot de fenêtres (n, échantillons), à la f_e native,
     selon les réglages du signal d'une cible (`signal_cfg`, `labels.signal_of`).
 
-    Énergie et contraste : calculés sur le son de chaque fenêtre, comme les baselines. Notes et
+    Énergie et contraste : calculés sur le son de chaque fenêtre, comme les baselines (bandes
+    voisines de la cible, `baselines.contrast_bands` ; contraste NaN sans elles). Notes et
     rythme : comptés sur les débuts de notes de l'enregistrement (`onsets`, avec `offsets_s` et
     `dur_s` des fenêtres) — les mêmes que le module en parallèle ; à défaut, détectés dans la
     fenêtre seule.

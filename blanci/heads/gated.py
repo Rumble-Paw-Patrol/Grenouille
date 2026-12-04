@@ -15,8 +15,10 @@ Entraînement avec torch (groupe `research`), application en numpy, comme l'atte
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -44,6 +46,27 @@ class GatedHead:
     def decision(self, X: np.ndarray) -> np.ndarray:
         x = (np.asarray(X, dtype=np.float32) - self.mean) / self.scale
         return (x * _sigmoid((x @ self.down) @ self.up + self.gate_bias)) @ self.weight + self.bias
+
+    ARRAYS: ClassVar[tuple[str, ...]] = ("mean", "scale", "down", "up", "gate_bias", "weight")
+
+    def save(self, directory: Path) -> None:
+        """npz + manifest.json (`format: gated`), sans pickle : tête déployable (lot 2-D)."""
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        np.savez(directory / "weights.npz", **{name: getattr(self, name) for name in self.ARRAYS})
+        manifest = {**self.meta, "format": "gated", "bias": self.bias}  # réservées en dernier
+        (directory / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    @classmethod
+    def load(cls, directory: Path) -> GatedHead:
+        directory = Path(directory)
+        meta = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        if meta.pop("format", None) != "gated":
+            raise ValueError(f"{directory} : pas une sonde à portes (format gated)")
+        bias = float(meta.pop("bias"))
+        with np.load(directory / "weights.npz") as weights:
+            arrays = [weights[name] for name in cls.ARRAYS]
+        return cls(*arrays, bias, meta)
 
 
 def fit_gated(

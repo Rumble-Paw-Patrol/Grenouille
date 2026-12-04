@@ -15,7 +15,7 @@ Entrées de niveau 1 d'une fusion, toutes hors-fold, sur les folds communs (`dat
 Emplacement du traitement du signal (`signal_processing.position`, une liste, vide = pas du tout) :
 
 - `upstream` (amont) : le rythme sert de porte — une fenêtre sans assez de débuts de notes, ou
-  d'intervalles d'A. blanci, prend le score le plus bas (portes `notes`, `rhythm` de
+  d'intervalles dans la plage de la cible, prend le score le plus bas (portes `notes`, `rhythm` de
   `signal_processing.upstream`, les mêmes qu'à l'encodage ; module et seuillage ne font qu'un,
   DECISIONS n° 103). Les portes spectrales agissent à l'encodage (stock `+g-…`) ;
 - `parallel` : les descripteurs de rythme (audio, indépendants de l'encodeur) entrent dans la
@@ -53,7 +53,7 @@ from blanci.heads.head import OOFScores, _choose_C, calibration_options, fit_log
 from blanci.heads.signal_processing import (
     GATED_SCORE,
     PERSISTENCE_COLUMNS,
-    RHYTHM_COLUMNS,
+    all_rhythm_columns,
     apply_gate,
     gate_mask,
     load_onsets,
@@ -131,18 +131,24 @@ def signal_features(
 ) -> pd.DataFrame:
     """Rythme dans chaque fenêtre, sur les débuts de notes (`onsets`) et la plage d'intervalles
     d'une cible (`labels.signal_of` ; `target` facultative s'il n'y en a qu'une), + persistance
-    de son enregistrement."""
-    rhythm = window_rhythm(windows, onsets, tuple(signal_of(cfg, target)["ioi_range_s"]))
+    de son enregistrement. Colonnes de rythme au nom de la cible (`frac_ioi_<code>`)."""
+    ioi_range = tuple(signal_of(cfg, target)["ioi_range_s"])
+    rhythm = window_rhythm(windows, onsets, ioi_range, resolve_target(target))
     persist = persistence.reindex(windows["recording_id"]).set_index(windows.index)
     return pd.concat([rhythm, persist], axis=1)
 
 
-def seq_columns(position: list[str], cfg: dict) -> list[str]:
-    """Descripteurs de `fusion.columns` que l'emplacement fait entrer dans la fusion."""
+def seq_columns(position: list[str], cfg: dict, available=None) -> list[str]:
+    """Descripteurs de `fusion.columns` que l'emplacement fait entrer dans la fusion. Avec
+    `available` (les colonnes calculées pour une cible), la `frac_ioi_<code>` d'une autre
+    cible du détecteur est laissée de côté : elle n'a pas de sens pour celle-ci."""
     columns = signal_columns(cfg)
+    rhythm = set(all_rhythm_columns())
+    if available is not None:
+        rhythm &= set(available)
     out = []
     if "parallel" in position:
-        out += [c for c in columns if c in RHYTHM_COLUMNS]
+        out += [c for c in columns if c in rhythm]
     if "downstream" in position:
         out += [c for c in columns if c in PERSISTENCE_COLUMNS]
     return out
@@ -321,7 +327,7 @@ def design_matrix(
     la remplace par la moyenne), puis la porte est réappliquée à la sortie."""
     head = level1.head.values.astype(float).copy()
     head[head <= GATED_SCORE] = np.nan
-    columns = ["head", *seq_columns(position, cfg)]
+    columns = ["head", *seq_columns(position, cfg, level1.features.columns)]
     parts = [head] + [level1.features[c].to_numpy(dtype=float) for c in columns[1:]]
     for source in sources:
         kind, eid = _source_kind(source)

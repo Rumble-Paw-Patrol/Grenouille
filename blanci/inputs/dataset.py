@@ -10,7 +10,7 @@ Labels courants, transfert vers la grille, négatifs appariés.
   de l'intervalle (`MIN_INTERVAL_OVERLAP`), la moitié de la fenêtre, et un seuil de bord :
   le tampon de début de la cible de l'intervalle (0,07 s pour A. blanci, l'attaque) si elle
   coupe le début de l'intervalle, son tampon de fin (0,2 s) si elle en coupe la fin
-  (`labels.edges_of`, `config/cible.yaml`)**. Un cri court doit donc être à moitié
+  (`labels.edges_of`, `cibles.yaml` du détecteur)**. Un cri court doit donc être à moitié
   dans la fenêtre ; d'un long chant, la fenêtre doit tenir sa première note (le début, tracé
   au ras de l'attaque, est sûr) ou les 0,2 s de sa dernière (la fin, tracée dans la
   décroissance de la note, l'est bien moins). **« Bord »** si elle ne fait qu'effleurer
@@ -64,7 +64,7 @@ from blanci.inputs.labels import (
     edges_of,
     target_of,
 )
-from blanci.inputs.qc import EXCLUDING_FLAGS, is_excluded
+from blanci.inputs.qc import EXCLUDING_FLAGS, excluding_flags, is_excluded
 
 # « edge » : fenêtre qui ne fait qu'effleurer un intervalle annoté (jamais rangé dans labels).
 EXCLUDED_LABELS = (*UNCERTAIN_LABELS, "uncertain", "edge")
@@ -73,7 +73,7 @@ EXCLUDED_LABELS = (*UNCERTAIN_LABELS, "uncertain", "edge")
 # garantit, avec des fenêtres recouvrantes de moitié, au moins une fenêtre positive par
 # intervalle ; les plafonds suivent la précision du tracé : le début d'un intervalle est posé
 # sur l'attaque d'une note (0,07 s : l'attaque, qui porte l'essentiel), la fin dans sa
-# décroissance, bien moins nette (0,2 s). Propres à chaque cible (`config/cible.yaml`,
+# décroissance, bien moins nette (0,2 s). Propres à chaque cible (`cibles.yaml` du détecteur,
 # `labels.edges_of`) ; ceux-ci, par défaut, valent pour les étiquettes hors cibles.
 MIN_INTERVAL_OVERLAP = 0.5
 # Sources de labels qui sont le verdict d'un autre détecteur, pas une écoute du projet : les
@@ -943,8 +943,12 @@ def benchmark_recordings(
 def benchmark_subset(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     """Enregistrements à encoder pour le benchmark : annotés + candidats des **deux**
     stratégies de négatifs appariés (autre jour et même jour). Changer `benchmark.pairing`
-    ne demande alors pas de nouvel encodage."""
-    return benchmark_recordings(con, **(pairing_options(cfg) | {"strategy": "mixed"}))
+    ne demande alors pas de nouvel encodage. Candidats écartés selon les drapeaux du détecteur
+    (`qc.excluding_flags`)."""
+    return benchmark_recordings(
+        con,
+        **(pairing_options(cfg) | {"strategy": "mixed", "exclude_flags": excluding_flags(cfg)}),
+    )
 
 
 def benchmark_folds(

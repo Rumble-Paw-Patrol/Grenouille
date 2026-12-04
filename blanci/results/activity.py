@@ -1,9 +1,12 @@
 """Courbes d'activité (§1, §6 niveau 3, jalon M4) : reproduire les patrons publiés.
 
-Validation sans étiquettes : notre détecteur, appliqué aux enregistrements de 2023, doit
-retrouver les patrons de Courtois et al. 2025 — pics 7–9 h et 15–17 h, activité forte de
-janvier à avril, quasi nulle de juillet à octobre, Kaw_B faible. Un désaccord signale un
-problème de généralisation (autre année, autres capteurs) ou un artefact (§11, risque 6).
+Validation sans étiquettes : le détecteur, appliqué à un jeu d'enregistrements, doit retrouver
+les patrons publiés de sa cible, s'il y en a (`activity.reference` du détecteur, facultative et
+partielle : heures de pic, mois forts et mois creux). A. blanci (jeu 2023) : Courtois et al.
+2025 — pics 7–9 h et 15–17 h, activité forte de janvier à avril, quasi nulle de juillet à
+octobre, Kaw_B faible. Un désaccord signale un problème de généralisation (autre année, autres
+capteurs) ou un artefact (§11, risque 6). Sans référence, les courbes sont tracées et rien
+n'est jugé.
 
 Indices, par site ou par micro, à partir des décisions par enregistrement (`blanci score`) :
 - indice horaire : part des enregistrements détectés à chaque heure locale ; l'effort
@@ -29,6 +32,24 @@ import pandas as pd
 from blanci.evaluation.evaluate import wilson_interval
 
 DETECTED = ("positive", "verified_positive")
+DEFAULT_HEAD = "logistic"  # comme `service.DEFAULT_HEAD` : la tête aux noms d'avant le registre
+
+
+def activity_stem(
+    encoder_id: str,
+    head_version: str,
+    target: str | None = None,
+    dataset: str | None = None,
+    method: str = DEFAULT_HEAD,
+    several_targets: bool = False,
+) -> str:
+    """Nom des sorties d'activité : `activite_<enc>_<v>[_<cible>][_<jeu>]` pour la logistique
+    (noms d'avant le registre des têtes, inchangés), `activite_<enc>_<méthode>_<v>…` pour une
+    autre tête, comme `points_<enc>_<méthode>_<v>` : deux têtes d'une version ne s'écrasent
+    pas. La cible n'entre dans le nom que si le détecteur en a plusieurs."""
+    which = f"_{target}" if several_targets else ""
+    head = "" if method == DEFAULT_HEAD else f"_{method}"
+    return f"activite_{encoder_id}{head}_{head_version}{which}" + (f"_{dataset}" if dataset else "")
 
 
 def detections_table(
@@ -105,8 +126,42 @@ def _pooled(frame: pd.DataFrame, mask: pd.Series, k: str, n: str) -> tuple[float
     return (hits / total if total else np.nan), lo, hi
 
 
+def _ratio(a: float, b: float) -> float:
+    return a / b if b > 0 else np.inf if a > 0 else np.nan
+
+
+def reference_parts(reference: dict[str, Any] | None) -> tuple[bool, bool]:
+    """(heures de pic jugées, saison jugée) selon ce que `activity.reference` donne : les pics
+    demandent `peak_hours` non vide ; la saison, `high_months` et `low_months` non vides tous
+    les deux (le contraste est mois forts contre mois creux, jamais contre « le reste »)."""
+    reference = reference or {}
+    peaks = bool(reference.get("peak_hours"))
+    season = bool(reference.get("high_months")) and bool(reference.get("low_months"))
+    return peaks, season
+
+
+def reference_notes(reference: dict[str, Any] | None) -> list[str]:
+    """Ce que `reference_checks` ne juge pas, et pourquoi (une phrase par patron) ; vide pour
+    une référence complète."""
+    reference = reference or {}
+    peaks, season = reference_parts(reference)
+    notes = []
+    if not peaks:
+        notes.append("heures de pic non jugées : pas de `activity.reference.peak_hours`")
+    if not season:
+        missing = [k for k in ("high_months", "low_months") if not reference.get(k)]
+        notes.append(
+            "saison non jugée : `activity.reference` demande high_months et low_months "
+            f"(absent : {', '.join(missing)})"
+        )
+    return notes
+
+
 def reference_checks(
-    diel: pd.DataFrame, seasonal: pd.DataFrame, reference: dict[str, Any], by: str = "site"
+    diel: pd.DataFrame,
+    seasonal: pd.DataFrame,
+    reference: dict[str, Any] | None,
+    by: str = "site",
 ) -> pd.DataFrame:
     """Confronte chaque courbe aux patrons publiés (config `activity.reference`).
 
@@ -114,34 +169,62 @@ def reference_checks(
     - saison : part des jours avec détection les mois forts contre les mois creux.
     Un patron est retrouvé quand les deux intervalles de Wilson sont disjoints, dans le bon
     sens : un simple rapport > 1 se lèverait au hasard sur une activité plate.
+
+    Référence facultative et partielle (`reference_parts`) : un patron qu'elle ne donne pas
+    n'est pas jugé (ses colonnes valent NaN, son verdict None, `reference_notes` le dit) ;
+    sans référence, seuls le groupe et le nombre d'enregistrements sont remplis.
     """
-    peaks = _hours(reference["peak_hours"])
-    high, low = set(reference["high_months"]), set(reference["low_months"])
+    reference = reference or {}
+    judge_peaks, judge_season = reference_parts(reference)
+    peaks = _hours(reference.get("peak_hours") or [])
+    high = set(reference.get("high_months") or [])
+    low = set(reference.get("low_months") or [])
     rows = []
     for group in sorted(set(diel[by]) | set(seasonal[by])):
         d = diel[diel[by] == group]
         s = seasonal[seasonal[by] == group]
-        in_peak = d["hour"].isin(peaks)
-        peak, peak_lo, _ = _pooled(d, in_peak, "detected", "n")
-        off, _, off_hi = _pooled(d, ~in_peak, "detected", "n")
-        months = s["month"].str[5:].astype(int)
-        strong, strong_lo, _ = _pooled(s, months.isin(high), "days_detected", "days")
-        weak, _, weak_hi = _pooled(s, months.isin(low), "days_detected", "days")
-        rows.append(
-            {
-                by: group,
-                "recordings": int(d["n"].sum()),
+        row: dict[str, Any] = {by: group, "recordings": int(d["n"].sum())}
+        if judge_peaks:
+            in_peak = d["hour"].isin(peaks)
+            peak, peak_lo, _ = _pooled(d, in_peak, "detected", "n")
+            off, _, off_hi = _pooled(d, ~in_peak, "detected", "n")
+            row |= {
                 "index_peak_hours": peak,
                 "index_other_hours": off,
-                "peak_ratio": peak / off if off > 0 else np.inf if peak > 0 else np.nan,
+                "peak_ratio": _ratio(peak, off),
                 "peaks_found": bool(peak_lo > off_hi),
+            }
+        else:
+            row |= dict.fromkeys(("index_peak_hours", "index_other_hours", "peak_ratio"), np.nan)
+            row["peaks_found"] = None
+        if judge_season:
+            months = s["month"].str[5:].astype(int)
+            strong, strong_lo, _ = _pooled(s, months.isin(high), "days_detected", "days")
+            weak, _, weak_hi = _pooled(s, months.isin(low), "days_detected", "days")
+            row |= {
                 "prob_high_months": strong,
                 "prob_low_months": weak,
-                "season_ratio": strong / weak if weak > 0 else np.inf if strong > 0 else np.nan,
+                "season_ratio": _ratio(strong, weak),
                 "season_found": bool(strong_lo > weak_hi),
             }
-        )
+        else:
+            row |= dict.fromkeys(("prob_high_months", "prob_low_months", "season_ratio"), np.nan)
+            row["season_found"] = None
+        rows.append(row)
     return pd.DataFrame(rows)
+
+
+def pattern_verdict(row: dict[str, Any]) -> str:
+    """Verdict d'une ligne de `reference_checks` : « patrons retrouvés » ou « À EXAMINER »
+    sur les patrons jugés (« (heures seules) », « (saison seule) » si la référence est
+    partielle), « non jugé (pas de référence) » sans référence."""
+    judged = [bool(row[k]) for k in ("peaks_found", "season_found") if not pd.isna(row[k])]
+    if not judged:
+        return "non jugé (pas de référence)"
+    text = "patrons retrouvés" if all(judged) else "À EXAMINER"
+    if len(judged) == 2:
+        return text
+    return text + (" (saison seule)" if pd.isna(row["peaks_found"]) else " (heures seules)")
 
 
 def curve_correlation(
@@ -201,6 +284,15 @@ def plot_activity(diel: pd.DataFrame, seasonal: pd.DataFrame, path: Path, by: st
     return path
 
 
+def _cell(value: float, verdict: bool | None) -> str:
+    """Valeur d'un patron jugé (deux décimales), « — » pour un patron non jugé."""
+    return "—" if pd.isna(verdict) else f"{value:.2f}"
+
+
+def _found(verdict: bool | None) -> str:
+    return "non jugé" if pd.isna(verdict) else "oui" if verdict else "NON"
+
+
 def write_activity_report(
     directory: Path,
     stem: str,
@@ -210,8 +302,10 @@ def write_activity_report(
     correlations: pd.DataFrame | None,
     min_correlation: float,
     description: str,
+    notes: list[str] | None = None,
 ) -> list[Path]:
-    """CSV des courbes et des contrôles, figure, résumé Markdown."""
+    """CSV des courbes et des contrôles, figure, résumé Markdown. `notes` : ce qui n'est pas
+    jugé faute de référence (`reference_notes`), écrit sous le titre."""
     directory.mkdir(parents=True, exist_ok=True)
     paths = []
     for name, frame in (("horaire", diel), ("mensuel", seasonal), ("controles", checks)):
@@ -223,17 +317,20 @@ def write_activity_report(
     except ImportError:  # matplotlib : groupe `app`
         pass
     lines = [f"# Courbes d'activité — {description}", ""]
+    if notes:
+        lines += [f"- {n}" for n in notes] + [""]
     if not checks.empty:
         lines += ["| groupe | enregistrements | pics / autres heures | mois forts / creux | "
                   "mois creux | pics | saison |", "|---|---|---|---|---|---|---|"]  # fmt: skip
         key = checks.columns[0]
         for r in checks.itertuples(index=False):
             row = r._asdict()
+            peaks, season = row["peaks_found"], row["season_found"]
             lines.append(
-                f"| {row[key]} | {row['recordings']} | {row['peak_ratio']:.2f} | "
-                f"{row['season_ratio']:.2f} | {row['prob_low_months']:.2f} | "
-                f"{'oui' if row['peaks_found'] else 'NON'} | "
-                f"{'oui' if row['season_found'] else 'NON'} |"
+                f"| {row[key]} | {row['recordings']} | {_cell(row['peak_ratio'], peaks)} | "
+                f"{_cell(row['season_ratio'], season)} | "
+                f"{_cell(row['prob_low_months'], season)} | "
+                f"{_found(peaks)} | {_found(season)} |"
             )
     if correlations is not None and not correlations.empty:
         path = directory / f"{stem}_correlations.csv"

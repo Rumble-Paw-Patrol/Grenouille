@@ -11,6 +11,22 @@ data/
 # Configuration propre à une machine (chemin du disque externe) : voir config/local.example.yaml.
 config/local.yaml
 
+# Gabarit de détecteurs : réglages de la machine communs à tous les détecteurs (modèle
+# config/machine.example.yaml) et fichier local de chaque détecteur.
+config/machine.yaml
+detecteurs/*/local.yaml
+# Dépôts d'un détecteur : audio et bases annotées reçues (données de terrain, jamais sur
+# GitHub) ; seul le LISEZMOI.md de chaque dossier, qui dit quoi y déposer, est suivi.
+detecteurs/*/audio/*
+!detecteurs/*/audio/LISEZMOI.md
+detecteurs/*/annotations_recues/*
+!detecteurs/*/annotations_recues/LISEZMOI.md
+# Projet d'annotation d'un détecteur : comme annotations/ à la racine, la copie de qui annote,
+# réécrite par le poste après chaque envoi et envoyée par mail, reste hors du dépôt ; le reste
+# (en-tête, étiquettes, files_ecoute/, projets/<nom>/) se committe pour suivre le détecteur
+# d'une machine à l'autre, un projet d'essai pouvant rester non suivi.
+detecteurs/*/annotations/a_envoyer/
+
 # Exports reçus (annotations, détections) : données de l'ONF, pas les nôtres. Ils restent en
 # local, jamais sur GitHub.
 documentation/*.xlsx

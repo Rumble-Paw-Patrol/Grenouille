@@ -3,8 +3,10 @@ kNN cosinus, régression logistique, attentive probe et cascade (DECISIONS n° 9
 tirée vers le prototype (R30) et LDA à covariance rétrécie (R31), DECISIONS n° 108 ; sonde à
 portes (R85, n° 110).
 
-La tête retenue (logistique L2) est stockée sans pickle (JSON + npz, calcul en numpy) : elle se
-recharge sur n'importe quelle machine, quelle que soit la version de scikit-learn.
+La tête logistique L2 est stockée sans pickle (JSON + npz, calcul en numpy) : elle se recharge
+sur n'importe quelle machine, quelle que soit la version de scikit-learn. Les listes de têtes et
+l'ajustement + score de chacune viennent du registre (`blanci/heads/registre.py`) ; les têtes
+scikit-learn du gabarit et les autres têtes déployables sont dans `blanci/heads/classiques.py`.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from sklearn.preprocessing import StandardScaler
 
 from blanci.embedding.index import l2_normalize
 from blanci.evaluation.evaluate import average_precision, grouped_folds
+from blanci.heads import registre
 from blanci.heads.regularization import (
     bias_sigmas,
     group_bias_scale,
@@ -521,28 +524,13 @@ def train_head(
     return head
 
 
-METHODS = (
-    "exemplar_medoid",
-    "exemplar",
-    "knn",
-    "simple_prototype",
-    "prototype",
-    "logistic",
-    "logistic_to_prototype",  # R30
-    "lda_shrunk",  # R31
-    "gated",  # R85 (torch)
-    "dann",  # R66 (torch)
-    "multiclass",  # R67
-    "attentive",
-    "proto_probe",  # n° 151 : prototypes sur les jetons (Bird-MAE, AudioProtoPNet)
-    "cascade",
-)
-# Têtes à C, et leur ajustement. `loss:<nom>` : benchmark des pertes (`blanci/heads/losses.py`).
-FITTERS = {
-    "logistic": fit_logistic,
-    "cascade": fit_logistic,
-    "logistic_to_prototype": fit_logistic_to_prototype,
-}
+# Listes de têtes : toutes dérivées du registre (`blanci/heads/registre.py`). METHODS : les 14
+# têtes d'avant le gabarit (liste par défaut de `blanci heads`, inchangée) ; ALL_METHODS : tout
+# le registre, têtes classiques comprises. FITTERS : têtes à C et leur ajustement. `loss:<nom>` :
+# benchmark des pertes (`blanci/heads/losses.py`).
+METHODS = registre.METHODS
+ALL_METHODS = tuple(registre.REGISTRY)
+FITTERS = registre.FITTERS
 
 
 def _loss_fitter(name: str):
@@ -558,7 +546,7 @@ def _fitter(method: str):
     """Ajustement d'une tête à C, ou None."""
     if method.startswith("loss:"):
         return _loss_fitter(method.split(":", 1)[1])
-    return FITTERS.get(method)
+    return FITTERS.get(method) if method in registre.REGISTRY else None
 
 
 def _choose_multiclass_C(X, y, classes, groups, C_grid, n_splits, seed, sw, min_count) -> float:
@@ -622,6 +610,56 @@ def choose_C(
     )
 
 
+@dataclass
+class Fold:
+    """Ce qu'une tête reçoit pour apprendre sur `train` et scorer `test` (`fit_and_score`) : X
+    après les régularisations, poids et options de la logistique, C choisi ou fixé."""
+
+    method: str
+    X: np.ndarray
+    y: np.ndarray
+    groups: np.ndarray
+    train: np.ndarray
+    test: np.ndarray
+    C: float | None
+    C_grid: list[float] | None
+    n_splits: int | str
+    seed: int
+    tokens: np.ndarray | None
+    cascade_fraction: float
+    regularizer: Any
+    sw: np.ndarray | None
+    fit_kw: dict[str, Any]
+    fitter: Any
+
+    @property
+    def Xtr(self) -> np.ndarray:
+        return self.X[self.train]
+
+    @property
+    def ytr(self) -> np.ndarray:
+        return self.y[self.train]
+
+
+def _unknown(method: str) -> ValueError:
+    return ValueError(
+        f"méthode inconnue : {method} (connues : {ALL_METHODS} ; variantes knn:k=5, "
+        "exemplar:k=3, knn:k=5:w, loss:<perte>)"
+    )
+
+
+def _scorer(method: str):
+    """Ajustement + score d'une tête du registre, d'une variante `loss:<nom>` ou à k voisins."""
+    spec = registre.REGISTRY.get(method)
+    if spec is not None:
+        return registre.resolve(spec.score)
+    if method.startswith("loss:"):
+        return score_linear
+    if _NEIGHBORS.match(method):
+        return score_neighbors
+    raise _unknown(method)
+
+
 def fit_and_score(
     method: str,
     X: np.ndarray,
@@ -643,7 +681,8 @@ def fit_and_score(
     interne sur `C_grid`). Brique commune de la validation croisée (`oof_scores`) et de la
     courbe selon le nombre d'annotations (`head_benchmark.annotation_curve`).
     `regularizer` (`blanci/heads/regularization/`) : transformations de X ajustées sur `train`,
-    poids des fenêtres et pénalité des têtes logistiques.
+    poids des fenêtres et pénalité des têtes logistiques. L'ajustement et le score de chaque
+    tête viennent du registre (`blanci/heads/registre.py`, champ `score`).
     """
     X, sw, fit_kw = _prepared(X, y, train, regularizer, seed)
     Xtr, ytr = X[train], y[train]
@@ -662,113 +701,166 @@ def fit_and_score(
             sample_weight=sw,
             **fit_kw,
         )
-    if method == "logistic" or method == "logistic_to_prototype" or method.startswith("loss:"):
-        kw = {} if method == "logistic_to_prototype" else fit_kw
+    scorer = _scorer(method)
+    fold = Fold(
+        method, X, y, groups, train, test, C, C_grid, n_splits, seed, tokens, cascade_fraction,
+        regularizer, sw, fit_kw, fitter,
+    )  # fmt: skip
+    return scorer(fold)
 
-        def fit_rows(rows, weights):
-            return fitter(Xtr[rows], ytr[rows], C, seed, sample_weight=weights, **kw)
 
-        bags = regularizer.bags if regularizer is not None else 0
-        if regularizer is not None and 81 in regularizer.regs:  # R81
-            from blanci.heads.regularization import with_pseudo_labels
+# --- Ajustement + score de chaque tête (champ `score` du registre) -------------------------------
 
-            model = with_pseudo_labels(
-                lambda Xa, ya, wa: fitter(Xa, ya, C, seed, sample_weight=wa, **kw),
-                Xtr,
-                ytr,
-                sw,
-                regularizer.pool_prepared,
-                **regularizer.pseudo_options(),
-            )
-        elif bags:  # R79
-            from blanci.heads.regularization import bagged
 
-            model = bagged(fit_rows, ytr, groups[train], bags, seed, sw)
-        else:
-            model = fit_rows(np.arange(len(ytr)), sw)
-        return model.decision(X[test])
-    if method == "multiclass":  # R67
-        ctx = None if regularizer is None else regularizer.context
-        if ctx is None or ctx.classes is None:
-            raise ValueError("multiclass : classes des fenêtres manquantes (Context.classes)")
-        classes = np.asarray(ctx.classes, dtype=object)[train]
-        min_count = int(regularizer.param(67, "min_count", 10))
-        if C is None:
-            C = _choose_multiclass_C(
-                Xtr, ytr, classes, groups[train], C_grid, n_splits, seed, sw, min_count
-            )
-        return fit_multiclass(Xtr, classes, C, seed, sw, min_count).decision(X[test])
-    if method == "lda_shrunk":
-        return lda_shrunk_scores(Xtr, ytr, X[test])
-    torch_options = {} if regularizer is None else regularizer.torch_options()
-    if method == "gated":
-        from blanci.heads.gated import fit_gated
-        from blanci.heads.regularization import fit_with_options
+def score_linear(f: Fold) -> np.ndarray:
+    """Têtes linéaires à C : logistic, logistic_to_prototype, loss:<nom> et les têtes à C du
+    registre (logistic_l1, svm_linear…) ; R79 (bagging), R81 (pseudo-étiquettes)."""
+    Xtr, ytr, regularizer, fitter, C, seed = f.Xtr, f.ytr, f.regularizer, f.fitter, f.C, f.seed
+    kw = {} if f.method == "logistic_to_prototype" else f.fit_kw
 
-        return fit_with_options(fit_gated, Xtr, ytr, groups[train], seed, **torch_options).decision(
-            X[test]
-        )
-    if method == "dann":  # R66 : le micro (groupe du contexte) est le domaine à effacer
-        from blanci.heads.dann import fit_dann
-        from blanci.heads.regularization import fit_with_options
+    def fit_rows(rows, weights):
+        return fitter(Xtr[rows], ytr[rows], C, seed, sample_weight=weights, **kw)
 
-        domains = np.asarray(regularizer.context.groups)[train]
-        options = regularizer.dann_options() | torch_options
-        return fit_with_options(fit_dann, Xtr, ytr, domains, seed, **options).decision(X[test])
-    if method == "prototype":
-        w, b = differential_prototype(Xtr[ytr == 1], Xtr[ytr == 0])
-        return prototype_scores(X[test], w, b)
-    if method == "attentive":  # X = jetons (fenêtres, jetons, dim) ou grille 4-D
-        from blanci.heads.attentive import fit_attentive
-        from blanci.heads.pooling import flat_tokens
-        from blanci.heads.regularization import fit_with_options
+    bags = regularizer.bags if regularizer is not None else 0
+    if regularizer is not None and 81 in regularizer.regs:  # R81
+        from blanci.heads.regularization import with_pseudo_labels
 
-        T = flat_tokens(Xtr)
-        if torch_options.get("shrink"):  # R47 : C de la logistique de départ, même grille
-            torch_options["shrink_C"] = _choose_C(
-                T.mean(axis=1), ytr, groups[train], C_grid, n_splits, seed, fit_logistic
-            )
-        return fit_with_options(
-            fit_attentive, T, ytr, groups[train], seed, **torch_options
-        ).decision(flat_tokens(X[test]))
-    if method == "proto_probe":  # X = jetons, comme attentive (n° 151)
-        from blanci.heads.pooling import flat_tokens
-        from blanci.heads.proto_probe import fit_proto_probe
-
-        return fit_proto_probe(flat_tokens(Xtr), ytr, seed=seed).decision(flat_tokens(X[test]))
-    if method == "cascade":
-        if tokens is None:
-            raise ValueError("la cascade a besoin des jetons (tokens=…)")
-        return cascade_scores(
+        model = with_pseudo_labels(
+            lambda Xa, ya, wa: fitter(Xa, ya, C, seed, sample_weight=wa, **kw),
             Xtr,
             ytr,
-            tokens[train],
-            X[test],
-            tokens[test],
-            C,
-            cascade_fraction,
-            seed,
-            sample_weight=sw,
-            **fit_kw,
+            f.sw,
+            regularizer.pool_prepared,
+            **regularizer.pseudo_options(),
         )
-    if method == "exemplar":
-        return exemplar_scores(Xtr[ytr == 1], X[test])
-    if method == "exemplar_medoid":
-        return medoid_scores(Xtr[ytr == 1], X[test])
-    if method == "simple_prototype":
-        return simple_prototype_scores(Xtr[ytr == 1], X[test])
-    if method == "knn":
-        return knn_scores(Xtr, ytr, X[test])
-    neighbors = neighbor_options(method)
-    if neighbors is not None:  # R39 : knn:k=5, exemplar:k=3, knn:k=5:w
-        base, k, weighted = neighbors
-        if base == "knn":
-            return knn_scores(Xtr, ytr, X[test], k, weighted)
-        return exemplar_scores(Xtr[ytr == 1], X[test], k, weighted)
-    raise ValueError(
-        f"méthode inconnue : {method} (connues : {METHODS} ; variantes knn:k=5, exemplar:k=3, "
-        "knn:k=5:w)"
+    elif bags:  # R79
+        from blanci.heads.regularization import bagged
+
+        model = bagged(fit_rows, ytr, f.groups[f.train], bags, seed, f.sw)
+    else:
+        model = fit_rows(np.arange(len(ytr)), f.sw)
+    return model.decision(f.X[f.test])
+
+
+def score_multiclass(f: Fold) -> np.ndarray:  # R67
+    regularizer = f.regularizer
+    ctx = None if regularizer is None else regularizer.context
+    if ctx is None or ctx.classes is None:
+        raise ValueError("multiclass : classes des fenêtres manquantes (Context.classes)")
+    classes = np.asarray(ctx.classes, dtype=object)[f.train]
+    min_count = int(regularizer.param(67, "min_count", 10))
+    C = f.C
+    if C is None:
+        C = _choose_multiclass_C(
+            f.Xtr, f.ytr, classes, f.groups[f.train], f.C_grid, f.n_splits, f.seed, f.sw,
+            min_count,
+        )  # fmt: skip
+    return fit_multiclass(f.Xtr, classes, C, f.seed, f.sw, min_count).decision(f.X[f.test])
+
+
+def score_lda_shrunk(f: Fold) -> np.ndarray:
+    return lda_shrunk_scores(f.Xtr, f.ytr, f.X[f.test])
+
+
+def _torch_options(f: Fold) -> dict[str, Any]:
+    return {} if f.regularizer is None else f.regularizer.torch_options()
+
+
+def score_gated(f: Fold) -> np.ndarray:
+    from blanci.heads.gated import fit_gated
+    from blanci.heads.regularization import fit_with_options
+
+    return fit_with_options(
+        fit_gated, f.Xtr, f.ytr, f.groups[f.train], f.seed, **_torch_options(f)
+    ).decision(f.X[f.test])
+
+
+def score_dann(f: Fold) -> np.ndarray:  # R66 : le micro (groupe du contexte) est le domaine
+    from blanci.heads.dann import fit_dann
+    from blanci.heads.regularization import fit_with_options
+
+    if f.regularizer is None:  # avant le registre : AttributeError brute
+        raise ValueError(
+            "dann : micros des fenêtres et réglages R66 manquants (régularisation avec Context, "
+            "`regularization.regularizer_for`)"
+        )
+    domains = np.asarray(f.regularizer.context.groups)[f.train]
+    options = f.regularizer.dann_options() | _torch_options(f)
+    return fit_with_options(fit_dann, f.Xtr, f.ytr, domains, f.seed, **options).decision(
+        f.X[f.test]
     )
+
+
+def score_prototype(f: Fold) -> np.ndarray:
+    Xtr, ytr = f.Xtr, f.ytr
+    w, b = differential_prototype(Xtr[ytr == 1], Xtr[ytr == 0])
+    return prototype_scores(f.X[f.test], w, b)
+
+
+def score_attentive(f: Fold) -> np.ndarray:  # X = jetons (fenêtres, jetons, dim) ou grille 4-D
+    from blanci.heads.attentive import fit_attentive
+    from blanci.heads.pooling import flat_tokens
+    from blanci.heads.regularization import fit_with_options
+
+    torch_options = _torch_options(f)
+    T = flat_tokens(f.Xtr)
+    if torch_options.get("shrink"):  # R47 : C de la logistique de départ, même grille
+        torch_options["shrink_C"] = _choose_C(
+            T.mean(axis=1), f.ytr, f.groups[f.train], f.C_grid, f.n_splits, f.seed, fit_logistic
+        )
+    return fit_with_options(
+        fit_attentive, T, f.ytr, f.groups[f.train], f.seed, **torch_options
+    ).decision(flat_tokens(f.X[f.test]))
+
+
+def score_proto_probe(f: Fold) -> np.ndarray:  # X = jetons, comme attentive (n° 151)
+    from blanci.heads.pooling import flat_tokens
+    from blanci.heads.proto_probe import fit_proto_probe
+
+    return fit_proto_probe(flat_tokens(f.Xtr), f.ytr, seed=f.seed).decision(
+        flat_tokens(f.X[f.test])
+    )
+
+
+def score_cascade(f: Fold) -> np.ndarray:
+    if f.tokens is None:
+        raise ValueError("la cascade a besoin des jetons (tokens=…)")
+    return cascade_scores(
+        f.Xtr,
+        f.ytr,
+        f.tokens[f.train],
+        f.X[f.test],
+        f.tokens[f.test],
+        f.C,
+        f.cascade_fraction,
+        f.seed,
+        sample_weight=f.sw,
+        **f.fit_kw,
+    )
+
+
+def score_exemplar(f: Fold) -> np.ndarray:
+    return exemplar_scores(f.Xtr[f.ytr == 1], f.X[f.test])
+
+
+def score_medoid(f: Fold) -> np.ndarray:
+    return medoid_scores(f.Xtr[f.ytr == 1], f.X[f.test])
+
+
+def score_simple_prototype(f: Fold) -> np.ndarray:
+    return simple_prototype_scores(f.Xtr[f.ytr == 1], f.X[f.test])
+
+
+def score_knn(f: Fold) -> np.ndarray:
+    return knn_scores(f.Xtr, f.ytr, f.X[f.test])
+
+
+def score_neighbors(f: Fold) -> np.ndarray:
+    """R39 : knn:k=5, exemplar:k=3, knn:k=5:w."""
+    base, k, weighted = neighbor_options(f.method)
+    if base == "knn":
+        return knn_scores(f.Xtr, f.ytr, f.X[f.test], k, weighted)
+    return exemplar_scores(f.Xtr[f.ytr == 1], f.X[f.test], k, weighted)
 
 
 def oof_scores(
@@ -830,8 +922,9 @@ def oof_scores(
 
 
 FOLD_CALIBRATIONS = ("platt",)
-# Têtes entraînées sans C mais dont l'échelle dépend de l'entraînement du fold (recalibrées).
-TRAINED_METHODS = ("gated", "dann", "multiclass", "attentive")
+# Têtes entraînées sans C mais dont l'échelle dépend de l'entraînement du fold (recalibrées) :
+# champ `refit` du registre. proto_probe y manquait avant le registre (jamais recalibrée).
+TRAINED_METHODS = registre.TRAINED_METHODS
 
 
 def calibration_options(cfg: dict) -> dict[str, Any]:

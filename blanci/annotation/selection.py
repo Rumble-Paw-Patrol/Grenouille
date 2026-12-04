@@ -339,7 +339,10 @@ def negative_mining_candidates(
         rec = recordings_table(con).set_index("recording_id")
         offset = cfg["recorder"]["filename_utc_offset_h"]
         local = pd.to_datetime(rec["start_utc"], utc=True) + pd.Timedelta(hours=offset)
-        low = set(cfg["activity"]["reference"]["low_months"])
+        # Mois creux de la référence d'activité, facultative (`activity.reference: {}` d'un
+        # détecteur sans référence connue) : sans elle, seules les heures hors pic comptent.
+        reference = (cfg.get("activity") or {}).get("reference") or {}
+        low = set(reference.get("low_months") or [])
         peak = cfg["peak_hours_local"]
         off_peak = ~np.logical_or.reduce(
             [(local.dt.hour >= a) & (local.dt.hour < b) for a, b in peak]
@@ -385,10 +388,11 @@ def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -
     l'étude de phénologie (Courtois et al. 2025) quand l'inventaire 2023 sera fini."""
     from blanci.embedding.embed import select_recordings
     from blanci.embedding.grid import window_grid
+    from blanci.inputs.qc import excluding_flags
 
     pcfg = cfg.get("selection", {}).get("phenology", {})
     rng = np.random.default_rng(seed)
-    recordings = select_recordings(con)
+    recordings = select_recordings(con, exclude_flags=excluding_flags(cfg))
     if sites:
         recordings = recordings[recordings["site"].str.lower().isin({s.lower() for s in sites})]
     if recordings.empty:
@@ -432,17 +436,23 @@ def suspect_candidates(
     """Enregistrements « suspect » (détection isolée, §1) des décisions de la tête d'une cible :
     la fenêtre qui a déclenché. Faux positif probable, ou chant ponctuel (à demander au
     tuteur)."""
-    from blanci.service import _target_part
+    from blanci.service import fusion_id
 
     model_id, params = _head_model(con, encoder_id, version, target)
-    # Plusieurs cibles : les décisions de celle-ci (son seuil porte son nom), tête ou fusion.
-    part = _target_part(params["target"])
-    pattern = f"%{part}:p%" if part else "%"
+    # Seules les décisions de la logistique de cette cible (`<enc>:head:<v>[:<cible>]:p…`) et
+    # de sa fusion (`<enc>:fusion:<v>[:<cible>]:p…`) : le noyau de cette file (`_head_model`)
+    # est la logistique. Celles d'une autre tête de la même version (`<enc>:head-<méthode>:…`,
+    # `score_and_decide(..., method=)`) ou d'une autre cible sont écartées, même avec une seule
+    # cible (avant le registre des têtes, le motif « % » suffisait : seules la logistique et la
+    # fusion écrivaient des décisions). Préfixe exact (`substr`), pas LIKE : un « _ » des noms
+    # d'encodeurs (perch_v2) y serait un joker.
+    prefixes = (f"{model_id}:p", f"{fusion_id(encoder_id, params['version'], params['target'])}:p")
     rows = pd.read_sql_query(
         "SELECT DISTINCT recording_id FROM decisions WHERE encoder_id = ? AND head_version = ? "
-        "AND status = 'suspect' AND threshold_id LIKE ?",
+        "AND status = 'suspect' AND (substr(threshold_id, 1, ?) = ? OR substr(threshold_id, 1, ?) "
+        "= ?)",
         con,
-        params=(encoder_id, params["version"], pattern),
+        params=(encoder_id, params["version"], *(x for p in prefixes for x in (len(p), p))),
     )
     if rows.empty:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
@@ -563,9 +573,17 @@ def select_candidates(
 
 
 def queue_dir(cfg: dict) -> Path:
-    """`paths.queues` (une file par dossier), à défaut `paths.reports/files/`."""
+    """`paths.queues` (une file par dossier) ; à défaut, `files_ecoute/` du dossier d'annotations
+    pour un détecteur autre que Blanci (`detecteurs/<Nom>/annotations/files_ecoute/` : le poste
+    de chaque détecteur a ses files), `paths.reports/files/` pour Blanci, comme avant le
+    gabarit."""
+    from blanci.core import detecteurs
+
     if cfg["paths"].get("queues"):
         return config_path(cfg, "queues")
+    owner = (cfg.get("detecteur") or {}).get("dossier")
+    if owner and not detecteurs.is_default(owner):
+        return detecteurs.annotations_dir(owner) / "files_ecoute"
     return config_path(cfg, "reports") / "files"
 
 

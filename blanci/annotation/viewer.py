@@ -1090,6 +1090,7 @@ function filtered(x, rate, lo, hi) {
 function setBand(lo, hi) {
   lo = Math.max(0, Math.min(lo, hi - 100)); hi = Math.max(hi, lo + 100);
   S.band = [Math.round(lo / 10) * 10, Math.round(hi / 10) * 10];
+  S.bandBy = Object.assign({}, S.bandBy, {[S.bandFor || "Blanci"]: S.band});
   showSettings(); applyAudio(); saveSettings();
   if (S.bandOnly) moved(); else draw();  // spectrogramme filtré : recalculé une fois au repos
 }
@@ -1387,10 +1388,20 @@ function render(args) {
   D = args;
   takeToolbox();
   showPending();
+  // Passe-bande (pointillés, « Bande seule ») retenu par détecteur (`S.bandBy`) : le
+  // navigateur garde les réglages par adresse, donc par port, pas par détecteur ; un poste de
+  // coups de feu ouvert sur le port de Blanci aurait gardé 4,4–5,5 kHz. Les autres réglages
+  // d'oreille (volume, gain, contraste, pente, zones tampons) restent communs. Celui gardé
+  // avant le gabarit est celui d'A. blanci.
+  if (S.band !== undefined && !S.bandBy) { S.bandBy = {Blanci: S.band}; S.bandFor = "Blanci"; }
   if (S.band === undefined) {
     S = {band: D.band, bandOnly: false, gain: 0, range: 60, channel: D.channel,
          tools: S.tools, labelsOn: S.labelsOn};
   }
+  const detector = D.detector || "Blanci";
+  S.bandBy = S.bandBy || {};
+  if (S.bandFor !== detector) { S.band = S.bandBy[detector] || D.band; S.bandFor = detector; }
+  S.bandBy[detector] = S.band;
   if (fresh) forcedTrack = D.track ?? null;
   if (![12, 24, 48, 96, "fft"].includes(S.slope)) S.slope = "fft";
   D.audios.forEach((a, i) => mic(i));
@@ -1537,6 +1548,9 @@ function decode(i) {
     decoding[i] = (p?.x ? Promise.resolve(p) : decodeTrack(raw[i])).then(r => {
       if (token !== loading) return;
       buffers[i] = r.x; buffers.rate = r.rate; vmax[i] = r.vmax;
+      // Vue d'ouverture (`D.fview`) plus haute que la moitié de la fréquence d'échantillonnage
+      // (cible haute, enregistrement à 32 kHz) : ramenée sous elle, comme le double-clic.
+      if (view && view.f1 > fmax()) clampView();
       if (fmeOn() || $("bubble").hidden === false) list();  // FME mesurables
       // Paquet d'écoute (pas de poste pour la remesurer) : la FME des fenêtres de cette piste,
       // mesurable maintenant, repart avec elles.
@@ -1595,7 +1609,8 @@ async function prepareOne(next, token) {
   if (!p.x) { await idle(); Object.assign(p, await decodeTrack(p.raw)); }
   await idle();
   if (token !== prepToken) return false;
-  const v = {t0: a.start, t1: a.start + p.x.length / p.rate, f0: 0, f1: D.fview};
+  const top = Math.min(D.fview, Math.min(p.rate / 2, 24000));  // comme `fmax` après décodage
+  const v = {t0: a.start, t1: a.start + p.x.length / p.rate, f0: 0, f1: top};
   const cols = Math.max(1, Math.round(W())), rows = Math.max(1, Math.round(PH()));
   const n = fftSize(v, p.rate), m = mic(ch), flt = specFilter();
   const key = specKeyOf(a.src, v, cols, rows, n, m, flt);
@@ -1654,11 +1669,13 @@ function spectrum(x, center, n) {  // dB de la trame centrée sur l'échantillon
   return P.db;
 }
 // Haut de l'échelle de couleurs, fixe pour l'extrait et propre à chaque micro : le centile
-// 99,5 des niveaux entre 500 Hz et le haut de la vue par défaut, comme les figures de la
-// présentation (un claquement isolé n'assombrit plus tout le reste).
+// 99,5 des niveaux entre 500 Hz (`D.fcolor` : plus bas pour une cible plus basse) et le haut
+// de la vue par défaut, comme les figures de la présentation (un claquement isolé n'assombrit
+// plus tout le reste).
 function reference(x, rate) {
   const n = 1024, cols = 600, binHz = rate / n;
-  const k0 = Math.ceil(500 / binHz), k1 = Math.min(n / 2, Math.floor(D.fview / binHz));
+  const k0 = Math.max(1, Math.ceil((D.fcolor ?? 500) / binHz));
+  const k1 = Math.min(n / 2, Math.floor(D.fview / binHz));
   const levels = new Float32Array(cols * (k1 - k0 + 1));
   let m = 0;
   for (let c = 0; c < cols; c++) {
@@ -2005,9 +2022,11 @@ const ivTop = iv => isBox(iv) ? yOf(iv.f1) : M.t;
 const ivBot = iv => isBox(iv) ? yOf(iv.f0) : M.t + PH();
 const khz = f => (f / 1000).toFixed(f < 10000 ? 2 : 1).replace(".", ",");
 // FME : sommet du spectre de puissance moyen de la fenêtre (trames de Hann de 2048 points,
-// recouvrement de moitié, 400 au plus), dans sa bande, ou dans la bande du signal (`D.band`)
-// pour une fenêtre en temps seulement ; parabole sur les trois raies du sommet. Même calcul
-// que `workbench.peak_frequency`. Gardée en mémoire par fenêtre (clé : piste, bornes, bande).
+// recouvrement de moitié, 400 au plus), dans sa bande, ou, pour une fenêtre en temps
+// seulement, dans la bande de la cible de son étiquette (`D.bands`), sinon dans la bande
+// d'écoute (`D.band`) ; parabole sur les trois raies du sommet. Même calcul que
+// `workbench.peak_frequency` (et `with_peak_frequencies` pour le choix de la bande). Gardée
+// en mémoire par fenêtre (clé : piste, bornes, bande).
 const fmeCache = new Map();
 function fmeOf(iv) {
   // Sur la piste de la fenêtre (décodée à la demande), sinon celle affichée.
@@ -2016,7 +2035,7 @@ function fmeOf(iv) {
   const x = buffers[ch], rate = buffers.rate, a0 = D && D.audios[ch];
   if (!x || !rate || !a0) return iv.fme ?? null;
   const band = isBox(iv) ? [Math.min(iv.f0, iv.f1), Math.max(iv.f0, iv.f1)]
-    : (D.band || [0, rate / 2]);
+    : ((D.bands && D.bands[iv.label]) || D.band || [0, rate / 2]);
   const key = [a0.src, iv.t0.toFixed(3), iv.t1.toFixed(3), Math.round(band[0]),
                Math.round(band[1])].join();
   if (fmeCache.has(key)) return fmeCache.get(key);
@@ -2745,6 +2764,9 @@ def viewer_args(
     project: str | None = None,
     toolbox: dict | None = None,
     gap_choices: list[tuple[str, float]] | None = None,
+    bands: dict[str, tuple[float, float]] | None = None,
+    color_floor_hz: float = 500.0,
+    detector: str | None = None,
 ) -> dict:
     """Arguments du composant. `audios` : (nom, chemin rendu par `asset`, début en s dans
     l'enregistrement), couvrant [t0, t1] ; `candidate` : (début, fin) du candidat de la file,
@@ -2779,7 +2801,16 @@ def viewer_args(
     fenêtres des encodeurs du projet, proposées pour les pointillés autour du curseur (vide :
     durée libre, 3 s au départ) ; `comment_reset` : compteur de validations, qui affiche la
     zone de commentaire global sur l'extrait sous le spectrogramme (absent : pas de zone) et la
-    vide quand il change ; la valeur renvoyée porte `comment` et ce `reset`."""
+    vide quand il change ; la valeur renvoyée porte `comment` et ce `reset` ; `bands` :
+    {étiquette : bande en Hz} de chaque cible (`workbench.label_bands`), où se cherche la FME
+    d'une fenêtre en temps seulement de cette étiquette (sinon dans `band_hz`) ; `fview_hz` :
+    haut de la vue à l'ouverture (`workbench.view_top_hz`) ; `color_floor_hz` : bas de la bande
+    où se cale l'échelle des couleurs (`workbench.color_floor_hz`, 500 Hz pour A. blanci) ;
+    `detector` : nom du détecteur (défaut : celui du processus, `detecteurs.detector_name`),
+    sous lequel le navigateur retient le passe-bande réglé (les autres réglages d'oreille sont
+    communs à tous les détecteurs)."""
+    from blanci.core import detecteurs
+
     return {
         "t0": float(t0),
         "t1": float(t1),
@@ -2789,6 +2820,9 @@ def viewer_args(
         ],
         "candidate": None if candidate is None else [float(c) for c in candidate],
         "band": [float(f) for f in band_hz],
+        "bands": {str(k): [float(f) for f in v] for k, v in (bands or {}).items()},
+        "fcolor": float(color_floor_hz),
+        "detector": str(detector if detector is not None else detecteurs.detector_name()),
         "extract": key,
         "labels": [list(label) for label in labels],
         "colors": {

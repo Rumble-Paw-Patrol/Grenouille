@@ -1,8 +1,24 @@
 # Config
 
-Les réglages et les chemins d'accès aux données. Les chemins relatifs sont lus depuis la racine du dépôt.
+Les réglages et les chemins d'accès aux données, lus en couches par `blanci/core/config.py` (`load_config`), chacune fusionnée clé par clé par-dessus la précédente :
 
-- `default.yaml` : la configuration par défaut. Se surcharge avec `blanci --config mon_fichier.yaml <commande>` (fusion clé par clé).
-- `local.example.yaml` : modèle de configuration propre à une machine (racine du disque externe, par exemple). À copier en `config/local.yaml`, ignoré par git et pris d'office s'il existe.
-- `plan/` : les plans de tirage.
+1. `default.yaml` : la configuration par défaut, générique (rien d'un détecteur, d'une région ni d'une machine) ;
+2. `detecteurs/<Nom>/detecteur.yaml` : les réglages du détecteur choisi (`blanci --detecteur <Nom>`, défaut : `Blanci`) ;
+3. `machine.yaml`, s'il existe : les réglages de la machine communs à tous les détecteurs (poids des encodeurs partagés `paths.weights`, OpenVINO) ;
+4. le fichier passé à `blanci --config mon_fichier.yaml <commande>`, sinon le fichier local du détecteur s'il existe (`config/local.yaml` pour Blanci, `detecteurs/<Nom>/local.yaml` pour les autres). `--config` remplace le fichier local, il ne s'y ajoute pas.
+
+Les chemins relatifs de `paths` partent de `paths.root`, elle-même relative au dossier du détecteur (vide : ce dossier ; Blanci écrit `../..`, la racine du dépôt, comme avant le gabarit).
+
+- `default.yaml` : la configuration par défaut, générique.
+- `machine.example.yaml` : modèle de `machine.yaml` (ignoré par git).
+- `local.example.yaml` : modèle de configuration propre à une machine pour Blanci (racine du disque externe, par exemple). À copier en `config/local.yaml`, ignoré par git et pris d'office s'il existe.
+- `plan/` : les plans de tirage d'A. blanci.
   - `partition_v1.csv` : la partition des sites et des micros en entraînement et niveau 3, pour le tirage du lot 1.
+
+Sections lues par la chaîne en un clic (`blanci pipeline`, `blanci/pipeline.py`) ; chaque détecteur les reprend dans son `detecteur.yaml` :
+
+- `pipeline` : `ingest` (`auto` : chaque sous-dossier de `paths.raw` est un jeu inventorié au clic 1 ; `off` : rien, Blanci), `encoders` (encodés au clic 2 ; un nom absent de `encoders.models` arrête la commande, code 2), `encode` (`annotated`, défaut : les seules fenêtres du benchmark au clic 2, le reste du corpus au clic 3 ; `all` : tout au clic 2, et le clic 3 finit un corpus inachevé, encodage en échec ou interrompu ; dans les deux modes, un encodeur dont le corpus reste incomplet n'est pas scoré), `heads` (têtes COMPARÉES par le benchmark, groupes `classiques` et `toutes` admis ; vide : la liste de `blanci heads` ; un groupe demande `benchmark.n_boot` ≈ 10 × 2M/α, Holm sur M comparaisons), `score_heads` (têtes ENTRAÎNÉES et qui scorent, déployables seulement ; défaut `[logistic]`). Ces listes s'écrivent `[a, b]` ; une chaîne `a, b` est découpée aux virgules ; une tête inconnue (faute de frappe) arrête la commande, code 2, `score_encoders` (encodeurs scorés au clic 3 ; vide : `encoders`), `retries` (relances d'un encodeur qui plante, défaut 2 : règle de `scripts/encodage/encode_modele.ps1`, seul compte un échec rapide, essai de moins de 10 min, et un essai plus long remet le compte à zéro ; abandon quand les échecs rapides d'affilée dépassent `retries`, soit 3 comme le .ps1 ; 0 : aucune relance ; plafond de 50 essais). Pendant toute la chaîne (clics 1 à 3 : encodage, benchmark et entraînement des têtes, scores), la machine est tenue éveillée, écran compris (Windows : le PC du stage n'a que la veille moderne S0, où l'écran éteint endort la machine). Les sous-processus d'encodage n'ont pas `HF_HUB_OFFLINE=1`, à la différence de `scripts/encodage/encode_modele.ps1` : un détecteur neuf doit pouvoir télécharger ses poids ; sans réseau, lancer d'abord `blanci poids` sur une machine connectée.
+- `annotations.correspondances` : étiquettes des tables reçues (`annotations_recues/`) à lire comme une cible ou une classe, en plus des noms des cibles (`blanci/inputs/externes.py`) ; vide par défaut.
+- `inventaire.datasets` : jeux du rapport d'inventaire (`blanci/exploration/inventaire.py`) ; `null` : tous ceux de la base. Blanci : `["2023", "2026"]`.
+
+Les cibles d'un détecteur ne sont plus ici : elles sont dans `detecteurs/<Nom>/cibles.yaml` (celles d'A. blanci dans `detecteurs/Blanci/cibles.yaml`, ex-`config/cible.yaml`).

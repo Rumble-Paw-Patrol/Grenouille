@@ -287,7 +287,7 @@ def _enregistrements(con: sqlite3.Connection) -> pd.DataFrame:
 
 
 def main() -> None:
-    cfg = load_config(ROOT / "config" / "local.yaml")  # default.yaml + local.yaml
+    cfg = load_config(ROOT / "config" / "local.yaml")  # default.yaml + detecteur.yaml + local.yaml
     extraits = _extraits(ROOT / "annotations")
     con = sqlite3.connect(f"file:{config_path(cfg, 'db').as_posix()}?mode=ro", uri=True)
     enreg = _enregistrements(con)

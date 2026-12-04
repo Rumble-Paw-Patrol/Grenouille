@@ -1,0 +1,96 @@
+# Détecteur Rain : la pluie, pour l'analyse phénologique des grenouilles (cibles.yaml, à côté ;
+# mode d'emploi : README.md). Surcouche de config/default.yaml (générique) : seulement ce qui en
+# diffère, ou ce qui est un choix propre à la cible et doit se lire ici ; chaque valeur dit sur
+# quoi elle repose et sa limite. Fusion clé par clé (`core/config.load_config`) : default.yaml,
+# puis ce fichier, puis config/machine.yaml, puis local.yaml (à côté, ignoré par git) ou
+# --config. Pas de section `paths` : le générique met tout dans ce dossier (audio/ à déposer,
+# data/ produit). Sources : documentation/biblio/etat-de-l-art-coups-de-feu-pluie-kwata.md,
+# section 2 ; réglages de départ, à revoir sur les premières annotations.
+
+recorder:
+  # Heure locale du site − UTC. Guyane : UTC−3 toute l'année, sans heure d'été (fuseau
+  # America/Cayenne). Toutes les heures et tous les jours locaux en dépendent (heures de pic,
+  # phénologie, relevés, activité).
+  filename_utc_offset_h: -3
+  # Heure écrite dans les NOMS de fichiers, quand elle n'est pas l'heure locale : absente = celle
+  # du site (enregistreur réglé à l'heure de Guyane, comme les Song Meter de l'ONF). Un AudioMoth
+  # réglé en UTC (son réglage recommandé) demande `filename_tz_h: 0`. À fixer AVANT le premier
+  # inventaire, d'après le réglage des enregistreurs déposés ; une erreur se voit au drapeau
+  # `clock_off` du rapport d'inventaire (heure du nom contre heure de l'en-tête).
+  # filename_tz_h: 0
+
+qc:
+  # Contrôles calculés : la liste générique, écrite ici pour se changer ici. `muffled` reste
+  # calculé, à titre d'information (rapport d'inventaire) et pour lire l'autre piste d'un
+  # enregistreur à deux micros quand une seule est étouffée. `duration_off` est sans effet tant
+  # que `expected_duration_s` est vide ; `off_campaign` n'écarte rien sans relevés déclarés.
+  checks: [silent, muffled, duration_off, off_campaign, clock_off]
+  # Drapeaux qui écartent un enregistrement de l'encodage, de l'entraînement et des scores :
+  # `muffled` RETIRÉ (demande de Léonard ; recherche du 02/12/2026). Une des deux bandes de la
+  # pluie est sous la coupure de 2 kHz du rapport « étouffé » (0,6-1,2 kHz, Bedoya et al. 2017,
+  # Metcalf et al. 2020), et de l'eau sur le micro peut elle-même faire un épisode « étouffé »,
+  # qui est alors de la pluie. Le drapeau d'écoute `rain` (« pluie entendue ») ne doit JAMAIS
+  # figurer ici : il écarterait les positifs de ce détecteur.
+  exclude: [silent, duration_off, off_campaign]
+
+# Bases annotées reçues (annotations_recues/) : étiquette reçue → code de la cible. « rain » est
+# le même sens que la cible `pluie` (la classe hors cibles « rain » du poste s'affiche
+# « pluie », `annotation/workbench.meaning_duplicates`) ; sans cette ligne, une table en
+# anglais rangerait ses intervalles en `custom_rain`, que l'entraînement ignore.
+annotations:
+  correspondances: {rain: pluie}
+
+# Heures de pic : la valeur générique [[0, 24]] est gardée, aucun cycle journalier de la pluie
+# n'étant sourcé pour la Guyane.
+# Saisons (Météo-France, « Les climats en outre-mer ») : grande saison des pluies d'avril-mai à
+# août, mai et juin les plus pluvieux ; petite saison des pluies de novembre-décembre à
+# janvier-février ; « petit été de mars » ; grande saison sèche de juillet à novembre (les
+# bornes se chevauchent selon les années). Pas de section `activity.reference` : elle demande
+# aussi des heures de pic, inconnues ici.
+
+aggregate:
+  # Règle enregistrement : moins de 5 fenêtres positives, ou étalées sur moins de 10 s, et
+  # l'enregistrement est « suspect ». Soit environ 15 s de pluie : 5 fenêtres de 5 s au pas de
+  # 2,5 s (Perch 2.0), 8 fenêtres de 3 s au pas de 1,5 s (BirdNET). L'unité de 15 s est celle des
+  # fichiers de hardRain (Metcalf et al. 2020) ; la règle elle-même n'est pas sourcée. Une
+  # averse dure des minutes ; une fenêtre isolée est plus probablement de l'égouttement, un
+  # insecte ou un ruisseau. Limite : des enregistrements de moins de 15 s seraient tous suspects.
+  min_positive_windows: 5
+  min_span_s: 10.0
+
+# Fusion avec le traitement du signal : coupée. Pas de notes ni de rythme ; une averse couvre
+# d'ordinaire tout l'enregistrement, et les descripteurs de persistance n'y ajoutent guère à la
+# part de fenêtres positives, chacun demandant ~10 enregistrements positifs indépendants. La
+# tête seule d'abord ; `blanci fusion-bench` compare les emplacements plus tard.
+signal_processing:
+  position: []
+
+benchmark:
+  # Holm sur M comparaisons à la référence (`toutes` = 26 têtes, M = 25, α = 0,05) : la plus
+  # petite p, 2/(n + 1), doit passer sous α/M, soit n_boot ≥ 2M/α = 1 000 au strict minimum,
+  # où un seul tirage contraire ou indéfini fait perdre l'écart. 10 000 ≈ 10 × 2M/α : la
+  # meilleure tête reste significative avec jusqu'à 9 tirages contraires (`n_valid` du tableau
+  # de comparaisons : tirages valides ; default.yaml, section `head`). Écrit ici parce que
+  # `pipeline.heads` en dépend. Limite : le bootstrap prend ≈ 10 fois le temps de 1 000
+  # tirages (non mesuré) ; à monter encore si l'on ajoute des têtes ou des variantes.
+  n_boot: 10000
+
+pipeline:
+  # Têtes comparées (benchmark du clic 2) : toutes celles du registre sans jetons (demande de
+  # Léonard : le plus de têtes possible), 26. Celles qui sont entraînées et scorent sont dans
+  # `score_heads` (défaut : logistic, config/default.yaml) : y ajouter la meilleure du benchmark
+  # pour la déployer (dann et multiclass ne se déploient pas). Coût
+  # (`heads/classiques.COST_NOTES`, mesures du 02/12/2026 sur 2·10⁴
+  # fenêtres de 1 536 dimensions, processeur chargé) : la plupart en secondes ou en minutes, mais
+  # mlp ≈ 1 h 30 par apprentissage avec sa grille (six fois : 5 folds et la tête finale) et
+  # gradient_boosting ≈ 21 min. Pour les retirer, remplacer la ligne par celle-ci (24 têtes,
+  # M = 23 : garder n_boot à 10 000, même marge) :
+  # heads: [logistic, logistic_l1, logistic_elasticnet, svm_linear, ridge, lda, qda, gaussian_nb,
+  #         nearest_centroid, svm_rbf, decision_tree, random_forest, extra_trees, adaboost,
+  #         exemplar_medoid, exemplar, knn, simple_prototype, prototype, logistic_to_prototype,
+  #         lda_shrunk, gated, dann, multiclass]
+  # Encodeurs : les quatre du générique. Sur ESC-50 (dont pluie et orage), une logistique sur
+  # leurs embeddings atteint 0,906 (Perch 2.0), 0,880 (BirdNET+ V3.0), 0,828 (AudioProtoPNet) et
+  # 0,809 (BirdNET 2.4) d'exactitude (probeBench) : extraits propres, pas de la pluie sous
+  # canopée. Ajouter un encodeur appris sur AudioSet (`beats`) est une option de l'état de l'art.
+  heads: [toutes]

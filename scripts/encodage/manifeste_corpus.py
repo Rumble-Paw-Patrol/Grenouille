@@ -123,7 +123,8 @@ def main() -> None:
         f"- inventaire : `{fp['inventory_sha256']}`",
         f"- drapeaux : `{fp['flags_sha256']}`",
         f"- dernière annotation : extrait {fp['last_span']}, fenêtre {fp['last_label']}",
-        f"- code : commit `{commit}` ; configuration : `config/default.yaml` de ce commit",
+        f"- code : commit `{commit}` ; configuration : `config/default.yaml` et "
+        f"`detecteurs/{cfg['detecteur']['nom']}/detecteur.yaml` de ce commit",
         "",
         "Une base dont l'empreinte des drapeaux diffère n'a plus ce corpus : ne relancer ni "
         "`blanci flag`, ni `blanci qc`, ni `blanci ingest`. Une annotation sur l'autre piste d'un "

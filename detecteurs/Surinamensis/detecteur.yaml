@@ -1,0 +1,76 @@
+# Détecteur Surinamensis : Anomaloglossus surinamensis (cibles.yaml, à côté ; mode d'emploi :
+# README.md). Surcouche de config/default.yaml (générique) : seulement ce qui en diffère, ou ce
+# qui est un choix propre à la cible et doit se lire ici ; chaque valeur dit sur quoi elle repose
+# et sa limite. Fusion clé par clé (`core/config.load_config`) : default.yaml, puis ce fichier,
+# puis config/machine.yaml, puis local.yaml (à côté, ignoré par git) ou --config. Pas de section
+# `paths` : le générique met tout dans ce dossier (audio/ à déposer, data/ produit). Réglages de
+# départ (recherche du 02/12/2026) : à revoir sur les premières annotations.
+
+recorder:
+  # Heure locale du site − UTC. Guyane : UTC−3 toute l'année, sans heure d'été (fuseau
+  # America/Cayenne). Toutes les heures et tous les jours locaux en dépendent (heures de pic,
+  # phénologie, relevés, activité).
+  filename_utc_offset_h: -3
+  # Heure écrite dans les NOMS de fichiers, quand elle n'est pas l'heure locale : absente = celle
+  # du site (enregistreur réglé à l'heure de Guyane, comme les Song Meter de l'ONF). Un AudioMoth
+  # réglé en UTC (son réglage recommandé) demande `filename_tz_h: 0`. À fixer AVANT le premier
+  # inventaire, d'après le réglage des enregistreurs déposés ; une erreur se voit au drapeau
+  # `clock_off` du rapport d'inventaire (heure du nom contre heure de l'en-tête).
+  # filename_tz_h: 0
+
+qc:
+  # Contrôles calculés : la liste générique, écrite ici pour se changer ici. `duration_off` est
+  # sans effet tant que `expected_duration_s` est vide (programme des enregistreurs inconnu) ;
+  # `off_campaign` n'écarte rien sans relevés déclarés (`surveys`) ni règle de repli.
+  checks: [silent, muffled, duration_off, off_campaign, clock_off]
+  # Drapeaux qui écartent un enregistrement de l'encodage, de l'entraînement et des scores.
+  # `muffled` reste (décision du gabarit, recherche du 02/12/2026) : la note (4,55-5,35 kHz,
+  # Fouquet et al. 2018) est entièrement au-dessus de la coupure de 2 kHz du rapport « étouffé »
+  # (`muffled_hf_hz`) ; un micro étouffé la perd. Limite : seuils du son étouffé calibrés sur
+  # les Song Meter de l'ONF (A. blanci), à revoir sur un autre enregistreur.
+  exclude: [muffled, silent, duration_off, off_campaign]
+
+# Heures de pic : la valeur générique [[0, 24]] est gardée, aucune heure de chant n'étant
+# publiée (diurne comme le genre, non sourcé). À régler sur les premières annotations.
+
+aggregate:
+  # Règle enregistrement : moins de 3 fenêtres positives, ou étalées sur moins de 5 s, et
+  # l'enregistrement est « suspect ». Non sourcée. 5 s contiennent 4 à 8 notes d'après Fouquet
+  # et al. 2015 (50-100 notes/min), 6 à 13 d'après les intervalles de Fouquet et al. 2018
+  # (0,37-0,86 s, n = 20, `ioi_range_s` de cibles.yaml) : les deux sources divergent, la règle de
+  # 3 fenêtres sur 5 s tient dans les deux cas. Une fenêtre isolée est plus probablement un faux
+  # ami (A. blanci dans la même bande, pluie dans 4,4-5,6 kHz). À calibrer sur les
+  # enregistrements écoutés.
+  min_positive_windows: 3
+  min_span_s: 5.0
+
+# Fusion avec le traitement du signal : le générique (aval seul, persistance des scores) est
+# gardé. Le rythme (`parallel`, intervalles `ioi_range_s`) supposerait des débuts de notes de
+# 0,03 s bien détectés : à vérifier d'abord (`blanci onsets`, notebooks), puis à comparer par
+# `blanci fusion-bench`.
+
+benchmark:
+  # Holm sur M comparaisons à la référence (`toutes` = 26 têtes, M = 25, α = 0,05) : la plus
+  # petite p, 2/(n + 1), doit passer sous α/M, soit n_boot ≥ 2M/α = 1 000 au strict minimum,
+  # où un seul tirage contraire ou indéfini fait perdre l'écart. 10 000 ≈ 10 × 2M/α : la
+  # meilleure tête reste significative avec jusqu'à 9 tirages contraires (`n_valid` du tableau
+  # de comparaisons : tirages valides ; default.yaml, section `head`). Écrit ici parce que
+  # `pipeline.heads` en dépend. Limite : le bootstrap prend ≈ 10 fois le temps de 1 000
+  # tirages (non mesuré) ; à monter encore si l'on ajoute des têtes ou des variantes.
+  n_boot: 10000
+
+pipeline:
+  # Têtes comparées (benchmark du clic 2) : toutes celles du registre sans jetons (demande de
+  # Léonard : le plus de têtes possible), 26. Celles qui sont entraînées et scorent sont dans
+  # `score_heads` (défaut : logistic, config/default.yaml) : y ajouter la meilleure du benchmark
+  # pour la déployer (dann et multiclass ne se déploient pas). Coût
+  # (`heads/classiques.COST_NOTES`, mesures du 02/12/2026 sur 2·10⁴
+  # fenêtres de 1 536 dimensions, processeur chargé) : la plupart en secondes ou en minutes, mais
+  # mlp ≈ 1 h 30 par apprentissage avec sa grille (six fois : 5 folds et la tête finale) et
+  # gradient_boosting ≈ 21 min. Pour les retirer, remplacer la ligne par celle-ci (24 têtes,
+  # M = 23 : garder n_boot à 10 000, même marge) :
+  # heads: [logistic, logistic_l1, logistic_elasticnet, svm_linear, ridge, lda, qda, gaussian_nb,
+  #         nearest_centroid, svm_rbf, decision_tree, random_forest, extra_trees, adaboost,
+  #         exemplar_medoid, exemplar, knn, simple_prototype, prototype, logistic_to_prototype,
+  #         lda_shrunk, gated, dann, multiclass]
+  heads: [toutes]

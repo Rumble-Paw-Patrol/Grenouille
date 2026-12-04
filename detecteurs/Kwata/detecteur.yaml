@@ -1,0 +1,99 @@
+# Détecteur Kwata : Ateles paniscus, le kwata (cibles.yaml, à côté ; mode d'emploi : README.md).
+# Surcouche de config/default.yaml (générique) : seulement ce qui en diffère, ou ce qui est un
+# choix propre à la cible et doit se lire ici ; chaque valeur dit sur quoi elle repose et sa
+# limite. Fusion clé par clé (`core/config.load_config`) : default.yaml, puis ce fichier, puis
+# config/machine.yaml, puis local.yaml (à côté, ignoré par git) ou --config. Pas de section
+# `paths` : le générique met tout dans ce dossier (audio/ à déposer, data/ produit). Aucune
+# mesure acoustique publiée d'A. paniscus : réglages tirés d'A. geoffroyi (espèce proxy,
+# documentation/biblio/etat-de-l-art-coups-de-feu-pluie-kwata.md, section 3), à revoir sur les
+# premières annotations.
+
+recorder:
+  # Heure locale du site − UTC. Guyane : UTC−3 toute l'année, sans heure d'été (fuseau
+  # America/Cayenne). Toutes les heures et tous les jours locaux en dépendent (heures de pic,
+  # phénologie, relevés, activité).
+  filename_utc_offset_h: -3
+  # Heure écrite dans les NOMS de fichiers, quand elle n'est pas l'heure locale : absente = celle
+  # du site (enregistreur réglé à l'heure de Guyane, comme les Song Meter de l'ONF). Un AudioMoth
+  # réglé en UTC (son réglage recommandé) demande `filename_tz_h: 0`. À fixer AVANT le premier
+  # inventaire, d'après le réglage des enregistreurs déposés ; une erreur se voit au drapeau
+  # `clock_off` du rapport d'inventaire (heure du nom contre heure de l'en-tête).
+  # filename_tz_h: 0
+
+qc:
+  # Contrôles calculés : la liste générique, écrite ici pour se changer ici. `muffled` reste
+  # calculé, à titre d'information (rapport d'inventaire) et pour lire l'autre piste d'un
+  # enregistreur à deux micros quand une seule est étouffée. `duration_off` est sans effet tant
+  # que `expected_duration_s` est vide ; `off_campaign` n'écarte rien sans relevés déclarés.
+  checks: [silent, muffled, duration_off, off_campaign, clock_off]
+  # Drapeaux qui écartent un enregistrement de l'encodage, de l'entraînement et des scores :
+  # `muffled` RETIRÉ, à revoir. Pour : le hennissement descend à 0,3 kHz (A. geoffroyi,
+  # Ordóñez-Gómez et al. 2019, 566 cris), sous la coupure de 2 kHz du rapport « étouffé » ; un
+  # micro étouffé l'entend encore. Contre (recommandation de la recherche du 02/12/2026) : il
+  # perd les montées aiguës du cri (jusqu'à 5,3 kHz), ce qui peut brouiller l'apprentissage. À
+  # trancher sur les premières annotations : compter les cris entendus sur des micros `muffled`
+  # (rapport d'inventaire), et remettre `muffled` ici s'ils sont mal reconnus.
+  exclude: [silent, duration_off, off_campaign]
+
+# Heures de pic : la valeur générique [[0, 24]] est gardée : aucun rythme journalier d'émission
+# n'est publié pour Ateles (le suivi d'Osa enregistrait de 05 h 00 à 09 h 30, de 14 h 00 à
+# 18 h 30 et de 21 h 00 à 03 h 00 : un programme, pas des heures de pic ; Lawson et al. 2023).
+
+# Grille de CONTRÔLE, pas d'encodage : le cri dure jusqu'à 3,5 s (cibles.yaml), plus qu'une
+# fenêtre de 3 s ; dans une fenêtre de 5 s, il n'est jamais coupé si le pas est au plus
+# 5 − 3,5 = 1,5 s (`embedding/grid.max_hop_without_cut`). Cette grille ne sert qu'à
+# `blanci check-grid` (et aux fonctions d'exploration qui prennent une grille par son nom) :
+# aucun encodeur ne découpe selon elle. Les encodeurs découpent selon `encoders.overlap` (0,5) :
+# Perch 2.0 et AudioProtoPNet en fenêtres de 5 s au pas de 2,5 s, qui peuvent couper les cris
+# de plus de 2,5 s ; BirdNET 2.4 et 3.0 (fenêtres de 3 s) coupent toujours un cri de 3,5 s,
+# quel que soit le pas. Garder entier un hennissement dans les encodeurs de 5 s demande
+# `encoders: {overlap: 0.7}` ici (pas de 1,5 s, 1,7 fois plus de fenêtres, stock séparé
+# <encodeur>@o70) : non mis, à décider si les cris longs sont mal reconnus.
+grids:
+  w5_kwata: {window_s: 5.0, hop_s: 1.5}
+
+aggregate:
+  # Règle enregistrement : moins de 2 fenêtres positives et l'enregistrement est « suspect » ;
+  # pas de durée minimale. Un hennissement de 1 à 3,5 s couvre 2 à 3 fenêtres au pas de 1,5 s ;
+  # les cris se répondent (écart 1,87 ± 1,43 s, Ordóñez-Gómez et al. 2019). Non sourcée pour le
+  # kwata. À passer à 3 si les faux positifs pèsent : le seul détecteur d'Ateles publié a une
+  # précision de 53 % sur des sites de test et d'environ 5 % en déploiement (Lawson et al. 2023).
+  min_positive_windows: 2
+  min_span_s: 0.0
+
+# Fusion avec le traitement du signal : coupée. Pas de rythme exploitable (réponses en
+# 0,44-3,30 s, écarts très variables), et chaque descripteur de persistance demande ~10
+# enregistrements positifs indépendants ; les cris seront rares (591 hennissements pour 600 h
+# d'écoute à Osa, Rizos et al. 2021), d'autant plus là où l'on chasse. La tête seule d'abord ;
+# `blanci fusion-bench` compare les emplacements quand les positifs seront assez nombreux.
+signal_processing:
+  position: []
+
+benchmark:
+  # Holm sur M comparaisons à la référence (`toutes` = 26 têtes, M = 25, α = 0,05) : la plus
+  # petite p, 2/(n + 1), doit passer sous α/M, soit n_boot ≥ 2M/α = 1 000 au strict minimum,
+  # où un seul tirage contraire ou indéfini fait perdre l'écart. 10 000 ≈ 10 × 2M/α : la
+  # meilleure tête reste significative avec jusqu'à 9 tirages contraires (`n_valid` du tableau
+  # de comparaisons : tirages valides ; default.yaml, section `head`). Écrit ici parce que
+  # `pipeline.heads` en dépend. Limite : le bootstrap prend ≈ 10 fois le temps de 1 000
+  # tirages (non mesuré) ; à monter encore si l'on ajoute des têtes ou des variantes.
+  n_boot: 10000
+
+pipeline:
+  # Têtes comparées (benchmark du clic 2) : toutes celles du registre sans jetons (demande de
+  # Léonard : le plus de têtes possible), 26. Celles qui sont entraînées et scorent sont dans
+  # `score_heads` (défaut : logistic, config/default.yaml) : y ajouter la meilleure du benchmark
+  # pour la déployer (dann et multiclass ne se déploient pas). Coût
+  # (`heads/classiques.COST_NOTES`, mesures du 02/12/2026 sur 2·10⁴
+  # fenêtres de 1 536 dimensions, processeur chargé) : la plupart en secondes ou en minutes, mais
+  # mlp ≈ 1 h 30 par apprentissage avec sa grille (six fois : 5 folds et la tête finale) et
+  # gradient_boosting ≈ 21 min. Pour les retirer, remplacer la ligne par celle-ci (24 têtes,
+  # M = 23 : garder n_boot à 10 000, même marge) :
+  # heads: [logistic, logistic_l1, logistic_elasticnet, svm_linear, ridge, lda, qda, gaussian_nb,
+  #         nearest_centroid, svm_rbf, decision_tree, random_forest, extra_trees, adaboost,
+  #         exemplar_medoid, exemplar, knn, simple_prototype, prototype, logistic_to_prototype,
+  #         lda_shrunk, gated, dann, multiclass]
+  # Encodeurs : les quatre du générique. Pour les primates, leur classement change d'une tâche à
+  # l'autre (probeBench, gibbons : AudioProtoPNet 0,919 et BirdNET+ V3.0 0,909 d'AUC devant
+  # Perch 2.0, 0,765) : les comparer tous est justement l'objet du benchmark.
+  heads: [toutes]

@@ -19,7 +19,9 @@ from __future__ import annotations
 import functools
 import io
 import json
+import math
 import sqlite3
+import unicodedata
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -28,7 +30,8 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from blanci.core.config import project_path
+from blanci.core import detecteurs
+from blanci.core.config import config_path
 from blanci.core.db import window_id_for
 from blanci.embedding.embed import select_recordings
 from blanci.embedding.grid import window_grid
@@ -39,6 +42,7 @@ from blanci.inputs.labels import (
     TARGETS,
     TARGETS_TEXT,
     comment_fields,
+    signals_of,
     target_of,
 )
 from blanci.service import INTERVAL_LABELS, append_span
@@ -64,18 +68,8 @@ def _uncertain_of(*labels) -> str:
     return f"{code}_uncertain"
 
 
-# Réponses proposées à l'écoute : labels du schéma (§5), dans l'ordre des boutons.
-ANSWERS = (
-    # Chaque cible du détecteur : son chant, plusieurs individus, douteux (`config/cible.yaml`).
-    *(
-        answer
-        for code, name in ((t["code"], t["nom_court"]) for t in TARGETS)
-        for answer in (
-            (code, name),
-            (f"{code}_chorus", f"{name}, plusieurs"),
-            (f"{code}_uncertain", f"{name} ?"),
-        )
-    ),
+# Classes hors cibles proposées à l'écoute (§5), après celles des cibles, dans l'ordre des boutons.
+OTHER_ANSWERS = (
     ("false_friend", "faux ami"),
     ("amphibian", "autre amphibien"),
     ("amphibian_contact_call", "cri de contact"),
@@ -85,6 +79,56 @@ ANSWERS = (
     ("artefact_muffled", "son étouffé"),
     ("background", "rien"),
     ("other", "autre"),
+)
+
+
+def _plain(text: object) -> str:
+    """Texte comparable : sans accents, en minuscules, « _ » et « - » lus comme des espaces."""
+    flat = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode()
+    return " ".join(flat.casefold().replace("_", " ").replace("-", " ").split())
+
+
+def meaning_duplicates(
+    targets: list[dict] | None = None, others: tuple = OTHER_ANSWERS
+) -> dict[str, str]:
+    """{code de la classe hors cibles : code de la cible} des classes hors cibles qui disent la
+    même chose qu'une cible du détecteur : même code ou même nom (code, espèce ou nom court de
+    la cible ; code ou nom affiché de la classe), aux accents, à la casse et aux « _ » près.
+    Ex. la classe « rain » (« pluie ») et la cible `pluie` du détecteur Rain. Aucune pour
+    A. blanci. Limite : un synonyme qui ne s'écrit pas pareil (« averse ») n'est pas vu."""
+    targets = TARGETS if targets is None else targets
+    found = {}
+    for t in targets:
+        names = {_plain(t.get(k)) for k in ("code", "espece", "nom_court") if t.get(k)}
+        for code, name in others:
+            if code not in found and ({_plain(code), _plain(name)} & names):
+                found[code] = t["code"]
+    return found
+
+
+# Classes hors cibles en double de sens avec une cible (`meaning_duplicates`) : la cible passe
+# en premier (ses boutons sont devant, et `ordered_classes` la retient d'abord) ; la classe reste
+# connue (labels de la base, `LABELS` inchangé), sous un nom qui la distingue de la cible.
+DUPLICATES = meaning_duplicates()
+
+# Réponses proposées à l'écoute : labels du schéma (§5), dans l'ordre des boutons.
+ANSWERS = (
+    # Chaque cible du détecteur : son chant, plusieurs individus, douteux (son `cibles.yaml`).
+    *(
+        answer
+        for code, name in ((t["code"], t["nom_court"]) for t in TARGETS)
+        for answer in (
+            (code, name),
+            (f"{code}_chorus", f"{name}, plusieurs"),
+            (f"{code}_uncertain", f"{name} ?"),
+        )
+    ),
+    *(
+        (code, f"{name} (classe {code}, hors cibles : voir {DUPLICATES[code]})")
+        if code in DUPLICATES
+        else (code, name)
+        for code, name in OTHER_ANSWERS
+    ),
 )
 
 
@@ -132,11 +176,14 @@ def random_candidates(
 
     La strate aléatoire mesure les faux négatifs : ce qu'aucun modèle n'a proposé (§5).
     """
+    from blanci.inputs.qc import excluding_flags
+
     rng = np.random.default_rng(seed)
     recordings = select_recordings(
         con,
         peak_hours=cfg["peak_hours_local"] if peak_hours else None,
         utc_offset_h=cfg["recorder"]["filename_utc_offset_h"],
+        exclude_flags=excluding_flags(cfg),
     )
     if sites:
         wanted = {s.lower() for s in sites}
@@ -177,11 +224,14 @@ def recording_candidates(
     les fenêtres de la grille (annotation par enregistrement, §5). Source « audit ».
     Les enregistrements qui portent déjà un label d'enregistrement entier sont écartés.
     """
+    from blanci.inputs.qc import excluding_flags
+
     rng = np.random.default_rng(seed)
     recordings = select_recordings(
         con,
         peak_hours=cfg["peak_hours_local"] if peak_hours else None,
         utc_offset_h=cfg["recorder"]["filename_utc_offset_h"],
+        exclude_flags=excluding_flags(cfg),
     )
     if sites:
         wanted = {s.lower() for s in sites}
@@ -214,17 +264,22 @@ def _split_quota(n: int, parts: int) -> list[int]:
 
 
 def flagged_candidates(
-    con: sqlite3.Connection, flag: str, sites: list[str] | None = None, seed: int = 0
+    con: sqlite3.Connection,
+    flag: str,
+    sites: list[str] | None = None,
+    seed: int = 0,
+    cfg: dict | None = None,
 ) -> pd.DataFrame:
     """Enregistrements écartés par le drapeau `flag` (ex. `clock_off`), à écouter en entier
     pour juger ce qu'ils valent (DECISIONS n° 154). Écartés, ils ne sont jamais encodés : seule
     l'écoute les rend utiles. Source « flag », motif = le drapeau. Sautés : ceux qu'un autre
     drapeau écarte aussi (un test de quelques secondes resterait écarté quoi qu'on entende), et
-    ceux qui portent déjà un label d'enregistrement entier."""
-    from blanci.inputs.qc import EXCLUDING_FLAGS, flag_raised, is_excluded, parse_flags
+    ceux qui portent déjà un label d'enregistrement entier. Les drapeaux qui écartent sont ceux
+    du détecteur (`qc.excluding_flags(cfg)` : `qc.exclude` ; sans `cfg`, ceux par défaut)."""
+    from blanci.inputs.qc import excluding_flags, flag_raised, is_excluded, parse_flags
 
     recordings = recordings_table(con)
-    others = tuple(k for k in EXCLUDING_FLAGS if k != flag)
+    others = tuple(k for k in excluding_flags(cfg) if k != flag)
     raised = recordings["qc_flags"].map(
         lambda q: flag_raised(parse_flags(q), flag) and not is_excluded(q, others)
     )
@@ -400,9 +455,27 @@ def queue_track(candidate: Any) -> int | None:
 
 # --- Annotateurs ---------------------------------------------------------------------------------
 
-# Liste des annotateurs du projet, une personne par ligne, versionnée avec les annotations :
-# le poste la propose dans son menu et y ajoute les nouveaux venus.
-ANNOTATORS_FILE = project_path("annotations/annotateurs.txt")
+# Liste des annotateurs du détecteur, une personne par ligne, versionnée avec ses annotations
+# (`annotations/` du dépôt pour Blanci, `detecteurs/<Nom>/annotations/` pour un autre) : le poste
+# la propose dans son menu et y ajoute les nouveaux venus.
+ANNOTATORS_FILE = detecteurs.annotations_dir() / "annotateurs.txt"
+
+
+def require_database(cfg: dict) -> Path:
+    """Base du détecteur (`paths.db`). Pour un détecteur autre que Blanci, FileNotFoundError
+    avec la marche à suivre si elle n'existe pas encore : l'inventaire la crée, le poste ne
+    doit pas en ouvrir une vide (`connect` la créerait). Pour Blanci, rien ne change (la base
+    est renvoyée telle quelle, même absente)."""
+    path = config_path(cfg, "db")
+    owner = (cfg.get("detecteur") or {}).get("dossier")
+    if path.is_file() or detecteurs.is_default(owner):
+        return path
+    name = detecteurs.detector_name(owner)
+    raise FileNotFoundError(
+        f"le détecteur {name} n'a pas encore de base ({path}) : lancer d'abord l'inventaire et "
+        f"le contrôle qualité (lanceur 1_inventaire_qc de son dossier, ou `blanci --detecteur "
+        f"{name} pipeline`), puis relancer."
+    )
 
 
 def read_annotators(path: Path | None = None) -> list[str]:
@@ -494,10 +567,16 @@ CONTENT_FILTERS = {
 
 
 def content_filter_names(taxa: list[str]) -> dict[str, str]:
-    """`CONTENT_FILTERS` avec les taxons du projet (noms courts) à leur place."""
-    from blanci.annotation.etiquettes import short_name
+    """`CONTENT_FILTERS` avec les taxons du projet (noms courts) à leur place : le nom court
+    d'une cible du détecteur (`etiquettes.target_named` : « kwata » pour « Ateles paniscus »),
+    sinon le nom au genre abrégé (`short_name`)."""
+    from blanci.annotation.etiquettes import short_name, target_named
 
-    names = ", ".join(dict.fromkeys(short_name(s) for s in taxa if s.strip())) or "aucun"
+    def short(name: str) -> str:
+        target = target_named(name)
+        return str(target["nom_court"]) if target else short_name(name)
+
+    names = ", ".join(dict.fromkeys(short(s) for s in taxa if s.strip())) or "aucun"
     return {k: v.format(taxons=names) for k, v in CONTENT_FILTERS.items()}
 
 
@@ -708,19 +787,26 @@ def with_peak_frequencies(
     channel: int = 0,
     default_band: tuple[float, float] | None = None,
     n_fft: int = 2048,
+    bands_by_label: dict[str, tuple[float, float]] | None = None,
 ) -> list[list]:
     """Fenêtres du poste ([début, fin, label, qualité, piste, f basse, f haute, FME,
     commentaire], les dernières facultatives) avec leur FME mesurée dans l'enregistrement
     `path` (`peak_frequency`), sur la piste de chaque fenêtre (sinon `channel`), dans sa bande ;
-    une fenêtre en temps seulement est mesurée dans `default_band` (la bande du signal de la
-    configuration, celle de l'espèce : le bruit grave du vent ou de la pluie ne l'emporte pas),
-    ou sur toute la hauteur sans elle. Une FME que la lecture n'a pas pu mesurer reste vide."""
+    une fenêtre en temps seulement est mesurée dans la bande de la cible que dit son label
+    (`bands_by_label`, tiré de `label_bands(cfg)`), sinon dans `default_band` (la bande d'écoute
+    du projet, `listening_band` : le bruit grave du vent ou de la pluie ne l'emporte pas), ou
+    sur toute la hauteur sans elles. Une FME que la lecture n'a pas pu mesurer reste vide."""
     out = []
     path = Path(path)
     for iv in intervals:
         row = [*iv, *[None] * (9 - len(iv))][:9]
         t0, t1, ch, f0, f1 = float(row[0]), float(row[1]), row[4], row[5], row[6]
-        band = (float(f0), float(f1)) if f0 is not None and f1 is not None else default_band
+        own = (bands_by_label or {}).get(str(row[2]))
+        band = (
+            (float(f0), float(f1))
+            if f0 is not None and f1 is not None
+            else (own if own is not None else default_band)
+        )
         try:
             wav, sr, _ = read_clip(
                 path.parent, path.name, t0, t1 - t0, 0.0, int(channel if ch is None else ch)
@@ -730,6 +816,77 @@ def with_peak_frequencies(
             row[7] = None
         out.append(row)
     return out
+
+
+# --- Bandes des cibles ----------------------------------------------------------------------------
+
+# Haut de la vue du spectrogramme à l'ouverture d'un extrait (Hz) : 0–10 kHz, la vue d'A. blanci
+# (note vers 5 kHz, oiseaux et insectes au-dessus), gardée comme plancher pour tout détecteur ;
+# elle monte au-dessus d'une cible plus haute (`view_top_hz`).
+VIEW_TOP_HZ = 10_000.0
+# Bas de l'échelle des couleurs du visualiseur (Hz) : le centile 99,5 se prend au-dessus de
+# 500 Hz (bruit grave du vent hors calcul), sauf pour une cible plus basse (`color_floor_hz`).
+COLOR_FLOOR_HZ = 500.0
+
+
+def target_bands(cfg: dict) -> dict[str, tuple[float, float]]:
+    """{code : (f basse, f haute) en Hz} de chaque cible du détecteur : `band_hz` de son bloc
+    `signal` (`labels.signals_of` : celui de `cibles.yaml`, sinon celui de la config)."""
+    return {
+        code: tuple(sorted(float(f) for f in signal["band_hz"]))
+        for code, signal in signals_of(cfg).items()
+    }
+
+
+def project_targets(taxa: list[str], path: Path | None = None) -> tuple[str, ...]:
+    """Cibles du détecteur que nomment les taxons d'un projet (`bandeau.header_taxa`), par leur
+    étiquette (`etiquettes.species_code` dans le fichier d'étiquettes `path`) ; toutes les
+    cibles si aucun taxon n'en est une (projet d'une autre espèce : la bande reste celle du
+    détecteur, comme avant le gabarit)."""
+    from blanci.annotation.etiquettes import species_code
+
+    codes = (target_of(species_code(t, path)) for t in taxa)
+    found = tuple(dict.fromkeys(c for c in codes if c))
+    return found or TARGET_CODES
+
+
+def listening_band(cfg: dict, targets: tuple[str, ...] | None = None) -> tuple[float, float]:
+    """Bande d'écoute du poste (Hz) : de la plus basse à la plus haute des bandes de `targets`
+    (défaut : toutes les cibles du détecteur). Elle règle le passe-bande de départ du
+    visualiseur et la FME d'une fenêtre en temps seulement hors cibles. A. blanci : 4 400–5 500,
+    la bande d'avant le gabarit (`signal.band_hz`). Limite : deux cibles éloignées donnent une
+    bande qui couvre aussi l'entre-deux."""
+    bands = target_bands(cfg)
+    chosen = [bands[c] for c in (targets or TARGET_CODES) if c in bands] or list(bands.values())
+    return (min(b[0] for b in chosen), max(b[1] for b in chosen))
+
+
+def label_bands(cfg: dict, targets: tuple[str, ...] | None = None) -> dict[str, tuple]:
+    """{étiquette : bande de sa cible} pour les étiquettes de chaque cible de `targets` (défaut :
+    toutes) : chant, plusieurs, solo, douteux. La FME d'une fenêtre en temps seulement se cherche
+    dans la bande de sa cible (`with_peak_frequencies`, `fmeOf` du visualiseur)."""
+    bands = target_bands(cfg)
+    return {
+        label: bands[code]
+        for code in (targets or TARGET_CODES)
+        if code in bands
+        for label in (code, f"{code}_chorus", f"{code}_solo", f"{code}_uncertain")
+    }
+
+
+def view_top_hz(bands: list[tuple[float, float]], floor: float = VIEW_TOP_HZ) -> float:
+    """Haut de la vue par défaut du spectrogramme (Hz) : `floor` (10 kHz), ou plus si une bande
+    monte au-dessus : sa borne haute + 10 %, arrondie au kHz supérieur (la cible entière et un
+    peu d'air au-dessus). Une cible basse (coup de feu, 250–2 000 Hz) reste visible sous 10 kHz.
+    Le visualiseur le borne à la moitié de la fréquence d'échantillonnage."""
+    top = max((float(b[1]) for b in bands), default=0.0)
+    return max(float(floor), math.ceil(top * 1.1 / 1000) * 1000.0)
+
+
+def color_floor_hz(bands: list[tuple[float, float]], floor: float = COLOR_FLOOR_HZ) -> float:
+    """Bas de l'échelle des couleurs (Hz) : `floor` (500 Hz), ou la borne basse d'une cible plus
+    basse, pour que son énergie compte dans le calage des couleurs. A. blanci : 500 Hz."""
+    return min([float(floor), *(float(b[0]) for b in bands)])
 
 
 # --- Réponses -------------------------------------------------------------------------------------

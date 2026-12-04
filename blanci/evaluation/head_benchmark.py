@@ -20,7 +20,11 @@ Têtes comparées sur les embeddings gelés d'un encodeur (`head.METHODS`, `pool
 | cascade | logistic, puis attentive sur les meilleurs candidats |
 
 Groupes de têtes pour `--methods` : `losses` (logistique + toutes les pertes), `neighbors`
-(logistique, prototype et toutes les variantes par similarité, R39).
+(logistique, prototype et toutes les variantes par similarité, R39), `classiques` (logistique
+de référence + les têtes scikit-learn du gabarit : SVM, ridge, forêts, boosting, QDA, LDA,
+Bayes naïf, MLP, centroïdes… `blanci/heads/classiques.py`), `toutes` (toutes les têtes du
+registre qui n'ont pas besoin des jetons ; sans torch, sans celles qui le demandent). Liste et
+besoins de chaque tête : `blanci/heads/registre.py` (`describe_methods`).
 
 Régularisations (`blanci/heads/regularization/`, DECISIONS n° 108) : dans le nom de la tête,
 `logistic+R18=16+R19`. Le nom canonique figure dans les tableaux et les scores hors-fold ;
@@ -72,6 +76,7 @@ from blanci.evaluation.evaluate import (
     with_holm,
 )
 from blanci.evaluation.oof import labels_fingerprint, oof_frame, save_oof
+from blanci.heads import registre
 from blanci.heads.attentive import TokenStore
 from blanci.heads.head import METHODS, calibration_options, choose_C, fit_and_score, oof_scores
 from blanci.heads.pooling import as_grid, available_poolings, pool
@@ -90,7 +95,7 @@ from blanci.heads.regularization import (
 from blanci.inputs.dataset import embedded_training_set, folds_for, pairing_options
 from blanci.inputs.frozen import frozen_recordings
 
-TOKEN_METHODS = ("attentive", "proto_probe", "cascade")
+TOKEN_METHODS = registre.TOKEN_METHODS  # attentive, proto_probe, cascade
 LEVELS = ("window", "recording")
 # R39 (DECISIONS n° 115) : k voisins dans la liste par défaut, juste après `knn` ; toutes les
 # variantes dans le groupe `neighbors`, pour amorcer un nouveau site avec quelques exemples.
@@ -114,26 +119,44 @@ NEIGHBORS = (
 
 def head_methods(tokens: np.ndarray | None, variants: list[str] | None = None) -> list[str]:
     """Têtes possibles : celles des embeddings, plus celles des jetons s'il y en a, plus les
-    variantes régularisées de la config (`regularization.variants`)."""
-    base = [m for m in METHODS if m not in TOKEN_METHODS]
-    if importlib.util.find_spec("torch") is None:  # R85, R66 s'entraînent avec torch
-        base.remove("gated")
-        base.remove("dann")
+    variantes régularisées de la config (`regularization.variants`). Les têtes qui demandent
+    torch (`registre.TORCH_METHODS` : gated, dann et les têtes à jetons) sont retirées s'il
+    manque ; avant le registre, les têtes à jetons restaient et plantaient à l'entraînement."""
+    torch = importlib.util.find_spec("torch") is not None
+    base = registre.available([m for m in METHODS if m not in TOKEN_METHODS], torch)
     at = base.index("knn") + 1
     base[at:at] = NEIGHBOR_DEFAULTS
     if tokens is not None:
-        base += [f"logistic:{p}" for p in available_poolings(tokens)] + list(TOKEN_METHODS)
+        base += [f"logistic:{p}" for p in available_poolings(tokens)]
+        base += registre.available(TOKEN_METHODS, torch)
     return base + [v for v in variants or [] if v not in base]
+
+
+def method_groups() -> dict[str, list[str]]:
+    """Groupes de têtes de `--methods` (`expand_methods`)."""
+    from blanci.heads.losses import LOSSES
+
+    return {
+        "losses": ["logistic", *(f"loss:{name}" for name in LOSSES)],
+        "neighbors": list(NEIGHBORS),
+        "classiques": ["logistic", *registre.CLASSIC_METHODS],
+        "toutes": registre.available(registre.all_methods(tokens=False)),
+    }
 
 
 def expand_methods(methods: list[str] | None) -> list[str] | None:
     """Groupes de têtes : « losses » → la logistique (référence) et toutes les têtes
-    `loss:<nom>` (R34, R35) ; « neighbors » → les têtes par similarité (R39, `NEIGHBORS`)."""
+    `loss:<nom>` (R34, R35) ; « neighbors » → les têtes par similarité (R39, `NEIGHBORS`) ;
+    « classiques » → la logistique (référence) et les têtes scikit-learn du gabarit ;
+    « toutes » → toutes les têtes du registre sans jetons (torch : seulement s'il est là).
+    Ces groupes ne sont jamais dans la liste par défaut (`head_methods`) : avec Holm sur M
+    comparaisons, la plus petite p, 2/(n + 1), doit passer sous α/M, donc `benchmark.n_boot`
+    ≥ 2M/α au strict minimum ; à 1 000 tirages et M = 25 (`toutes`), la meilleure tête ne passe
+    qu'avec zéro tirage contraire ou indéfini, et plus aucune dès M = 26. Viser ≈ 10 × 2M/α
+    (10 000 pour `toutes` : jusqu'à 9 tirages contraires)."""
     if methods is None:
         return None
-    from blanci.heads.losses import LOSSES
-
-    groups = {"losses": ["logistic", *(f"loss:{name}" for name in LOSSES)], "neighbors": NEIGHBORS}
+    groups = method_groups()
     out: list[str] = []
     for spec in methods:
         out += [m for m in groups.get(spec, [spec]) if m not in out]

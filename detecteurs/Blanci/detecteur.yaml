@@ -1,0 +1,301 @@
+# Détecteur Blanci : Anomaloglossus blanci, cas d'étude d'origine du gabarit (stage ONF Guyane).
+# Surcouche de config/default.yaml (générique) : tout ce qui, dans l'ancien default.yaml, était
+# propre à A. blanci, aux données de l'ONF, à la Guyane ou à ce PC, avec ses justifications
+# d'origine (n° = DECISIONS.md). Fusion clé par clé (`core/config.load_config`) : default.yaml,
+# puis ce fichier, puis config/machine.yaml, puis config/local.yaml (ou --config). Ses cibles :
+# cibles.yaml, à côté. Ses données restent où elles étaient (README.md, à côté).
+
+paths:
+  # Racine des chemins relatifs, relative à ce dossier : la racine du dépôt. Les chemins
+  # relatifs d'A. blanci (data/db/blanci.sqlite…) gardent ainsi le sens qu'ils avaient avant le
+  # gabarit (data/ = jonction vers le disque de données).
+  root: ../..
+  raw: data/raw                    # data/raw/{2023,2026}/<site>/<micro>/*.wav — lecture seule
+  db: data/db/blanci.sqlite
+
+audio:
+  # Canal lu : 0 = premier micro (gain 6 dB), 1 = second micro (gain 18 dB), mean = moyenne.
+  # Mesuré sur 91 enregistrements (DECISIONS n° 50) : deux micros distincts, même lisibilité
+  # des notes d'A. blanci (écart médian +0,2 dB), mais le micro à 18 dB sature 3 fois plus.
+  channel: 0
+  # Piste lue à la place de `channel`, par micro (et, s'ils sont dits, jeu, site, période) : la
+  # première règle qui s'applique l'emporte. `from` / `to` : début de l'enregistrement en UTC
+  # (comme start_utc), [from, to[. Le repli du son étouffé s'applique ensuite : piste choisie
+  # étouffée et l'autre non → l'autre (n° 203). Les règles entrent dans l'identité du stock ;
+  # un stock qui contient des enregistrements encodés sur une autre piste que celle de la règle
+  # est refusé par `embed` tant qu'ils n'en sont pas retirés (`blanci pistes`, puis `--apply`).
+  channel_rules:
+    # Kaw D SMA14079 : piste 0 sourde, gains inchangés (6 / 18 dB), hf_ratio normal. Écart entre
+    # pistes (piste 0 − piste 1 − écart réglé, 30 premières s de chaque enregistrement, lu sur
+    # le disque le 19/11/2026) : +2,4 dB de médiane du 01 au 22/05/2024 ; +3,5 dB le 23/05 à
+    # 10 h 30 UTC, −16 dB à 11 h 00, puis −22 à −28 dB jusqu'au 21/07 ; remontée progressive
+    # (−12,6 dB de médiane le 23/07, −8 le 26, −5,6 le 30) ; −6,1 dB le 31/07 à 18 h 00,
+    # −2,2 dB à 18 h 30. Fin retenue : premier enregistrement à moins de 6 dB de l'écart
+    # habituel du micro. Mais à 18 h 30 c'est la piste 1 qui baisse (−34 → −39 dBFS), la piste
+    # 0 ne remonte pas : en août, les deux pistes sont plus basses qu'en mai (à vérifier à
+    # l'écoute, file kaw_d_micro_sourd). Écoutée (20/11) : la piste 0 est bien cassée mais passe
+    # les filtres ; `broken` : sur toute la casse mesurée on garde la piste 1, même pour un
+    # enregistrement annoté sur la piste 0. Hors de cette période, la piste 0 est viable.
+    # Fin repoussée (20/11, tri des files) : la piste 0 ne revient pas, −50 dBFS de médiane
+    # du 01/08 jusqu'au dernier fichier du micro (28/08/2024 22 h 30 UTC, relevé 5) au lieu
+    # de −31 en mai ; la casse va donc de la chute au bout de la pose. Avant le 23/05, la
+    # piste 0 est normale : les extraits commentés « garder piste 1 » y sont lus sur la piste 1
+    # par leur commentaire (`channels.comment_channel`), le reste sur la piste 0.
+    - {mic_id: SMA14079, from: "2024-05-23T11:00Z", to: "2024-08-29T00:00Z", channel: 1,
+       reason: piste 0 sourde, broken: true}
+    # Gain inversé : piste 0 réglée à 18 dB, piste 1 à 6 dB, sur tout le relevé (en-têtes de
+    # l'échantillon des pistes, `inventaire.gain_settings` : 21 points sur 164, réglage
+    # constant). On lit la piste à 6 dB, comme partout ailleurs.
+    - {dataset: "2026", site: PatawaEst, channel: 1, reason: gain inversé,
+       mic_id: [2MA07933, 2MA07942, 2MA08002, 2MA08026, 2MA08067, 2MA10139, 2MA10210, 2MA10509]}
+    - {dataset: "2026", site: RNRT, channel: 1, reason: gain inversé,
+       mic_id: [2MA05015, 2MA07933, 2MA07936, 2MA07942, 2MA08002, 2MA08026, 2MA08067, 2MA10139,
+                2MA10210, 2MA10509, SMA13417, SMA13599, SMA14801]}
+    # R4 (Gabaret, Pai) et R7 (Mataroni, mai 2026) : tous les micros à 18 / 6 dB (en-têtes de
+    # trois fichiers par micro lus sur le disque Seagate le 23/11/2026). À Mataroni, seul le
+    # relevé 7 : les mêmes micros étaient à 6 / 18 dB en janvier (aucune règle au relevé 3).
+    - {dataset: "2026", site: Gabaret, channel: 1, reason: gain inversé,
+       mic_id: [2LA03021, 2LA03595, 2LA04115, 2LA04134, 2LA04168, 2LA04378, 2LA05017, 2LA05190,
+                2LA05206]}
+    - {dataset: "2026", site: Pai, channel: 1, reason: gain inversé,
+       mic_id: [2LA03021, 2LA04118, 2LA04171, 2LA04179, 2LA04185, 2LA04443, 2LA04513, 2LA05206,
+                2LA05209, 2LA05244]}
+    - {dataset: "2026", site: Mataroni, from: "2026-05-01T00:00Z", channel: 1,
+       reason: gain inversé,
+       mic_id: [2LA03595, 2LA04111, 2LA04118, 2LA04134, 2LA04168, 2LA04171, 2LA04179, 2LA04186,
+                2LA04378, 2LA04443, 2LA04445, 2LA04513, 2LA05017, 2LA05190, 2LA05206]}
+  # Dossiers renommés à la copie sur les disques du stage (scripts/02 : BLANCI_2023-24,
+  # scripts/04 : BLANCI_2025-26). La base garde le chemin d'origine (disque Biophonia) ;
+  # l'annotation cherche aussi l'enregistrement sous le nouveau nom.
+  renamed:
+    "Projet Phénologie blanci/Premier relevé_décembre 2023": audio/R1_2023-12_decembre
+    "Projet Phénologie blanci/Second relevé_février 2024": audio/R2_2024-02_fevrier
+    "Projet Phénologie blanci/Troisième relevé_avril 2024": audio/R3_2024-04_avril
+    "Projet Phénologie blanci/Quatrième relevé_juin 2024": audio/R4_2024-06_juin
+    "Projet Phénologie blanci/Cinquième relevé_septembre 2024": audio/R5_2024-09_septembre
+    "Projet Phénologie blanci/Sixième relevé_novembre 2024": audio/R6_2024-11_novembre
+    "Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025": audio/R1_2025-12_CDR
+    "Projet blanci 2025/RELEVE 2 Patawa - 30 dec 2025 -04 janv 2026": audio/R2_2025-12_Patawa
+    "Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026": audio/R3_2026-01_Mataroni
+    "Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026": audio/R5_2026-02_RNRT
+    "Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026": audio/R6_2026-02_PatawaEst
+
+
+recorder:
+  # Heure locale du site − UTC : toutes les heures et jours locaux en dépendent ; sert aussi à
+  # lire l'heure du nom de fichier quand l'en-tête GUANO est absent ou sans fuseau (toujours en
+  # FLAC). Heure des noms de fichiers Song Meter = heure locale réglée sur l'enregistreur.
+  # [À VÉRIFIER]
+  filename_utc_offset_h: -3        # Guyane : UTC−3, pas d'heure d'été
+  # Horloges corrigées : pour ce micro et ces dates (horodatage du nom de fichier, [from, to[),
+  # l'heure de début se lit dans le nom de fichier, pas dans l'en-tête GUANO. Molokoï SMA14636,
+  # fichiers du 20/02/2024 16 h 30 au 11/04/2024 11 h 30 (entre deux relèves) : en-tête écrit en
+  # UTC−4, une heure d'avance. Vérifié sur le son : le niveau de SMA14636 ne se superpose à celui
+  # du micro voisin SMA14163 (150 m) qu'une fois reculé d'une heure (corrélation 0,57 contre 0,34
+  # sans décalage, profil journalier retiré ; notebook 05).
+  clock_corrections:
+    - {mic_id: SMA14636, from: "2024-02-20T16:30", to: "2024-04-11T12:00"}
+  # Identifiant d'un enregistrement : le nom du fichier (comportement d'avant le gabarit) ; les
+  # stocks d'embeddings, les labels et les têtes d'A. blanci en dépendent : ne pas changer.
+  recording_id: name
+
+# Réglages du signal par défaut, d'une cible du détecteur qui ne donne pas les siens dans
+# `cibles.yaml` (bloc `signal`, clé par clé : `labels.signal_of`). Valeurs d'A. blanci.
+signal:
+  note_max_s: 0.103                # durée max d'une note d'A. blanci (0,090–0,103 s)
+  note_dur_s: [0.07, 0.13]         # durées acceptées pour un onset (marge autour de 0,090–0,103 s)
+  band_hz: [4400, 5500]            # bande de la note (fréquence dominante 4,48–5,41 kHz)
+  ioi_range_s: [1.2, 1.906]        # intervalle entre notes d'A. blanci (moyenne 1,414 s)
+  onset_k_mad: 4.0                 # seuil d'enveloppe = médiane + k × MAD (en dB)
+
+# Heures locales à traiter en priorité (Courtois et al. 2025) : [début, fin[.
+peak_hours_local: [[7, 9], [15, 17]]
+
+# Tirage par plan du lot 1 (`blanci candidates --plan`, DECISIONS §5.2–5.5, n° 196).
+plan:
+  seed: 2026
+  partition_file: config/plan/partition_v1.csv   # versionnée : relue, jamais retirée
+  labels_before: "2026-10-08T00:00:00Z"  # tirage du 07/10 (n° 196) : labels antérieurs exclus, écoutes postérieures sans effet sur le tirage
+  level2_site: RNRT                # site 2026 tenu à l'écart en entier (Léonard, 07/10)
+  level1_fraction: 0.2             # part des points de chacun des autres sites 2026
+  # 2023 : le point est la station, avec ses micros successifs (dates et dossiers SM4 C/D/E/F).
+  stations_2023:
+    Kaw: {C: [SMA13599], D: [SMA14079, SMA15429]}
+    Molokoi: {F: [SMA14163], E: [SMA14157, SMA14636]}
+    Tresor: {A: [SMA13417], B: [SMA13496]}
+  tranches:                        # heure locale, [début, fin[ (§5.3)
+    aube: [5, 7]
+    pic_matin: [7, 9]
+    journee: [9, 15]
+    pic_soir: [15, 17]
+    soir: [17, 20]
+  periods_2023:                    # mois locaux (§5.3)
+    haute_fevmars: [2, 3]
+    haute: [12, 1, 4]
+    transition: [5, 6, 11]
+    basse: [7, 8, 9, 10]
+  lot1:
+    extract_s: 30
+    per_point_2026: 3              # pic du matin, pic du soir, une autre tranche au hasard
+    per_station_2023: 50
+    periods_2023: {haute_fevmars: 0.3333, haute: 0.1667, transition: 0.2, basse: 0.3}
+    peak_share: 0.6
+  test:
+    n: 250                         # réparti à parts égales entre les trois niveaux
+    peak_weight: 2                 # strates surreprésentées deux fois (§5.5)
+    high_weight: 2
+    high_periods: [haute_fevmars, haute]
+    extract_s: 30                  # écoute en extraits consécutifs (120 s → 4) ; vide = entier
+
+qc:
+  # Seuils du son étouffé (`muffled_*`, config/default.yaml) : calibrés le 19/11/2026 sur les
+  # écoutes des Song Meter de l'ONF (data/reports/son_etouffe/cusum.md).
+  # Drapeaux calculés sur l'inventaire seul (sans lire l'audio), recalculés après chaque
+  # inventaire ou par `blanci flag`. Un enregistrement signalé n'est jamais encodé.
+  expected_duration_s: 120.0       # programme des Song Meter : 2 min toutes les 30 min
+  # Hors relevé (`off_campaign`) : un enregistrement daté hors des dates de son relevé. Un relevé
+  # est son dossier d'origine (`survey`, les deux premiers dossiers du chemin en base) avec le
+  # jour de la pose (`start`) et le jour de la relève (`end`), en jours locaux, inclus ; `site`
+  # (facultatif) donne ses propres dates à un site du relevé. Les essais de réglage d'avant la
+  # pose, les restes de carte SD et ce qui suit la relève sortent du relevé, quel que soit leur
+  # écart aux dates (la règle des 7 jours devinait la pose : elle laissait passer les essais de
+  # Mataroni des 30-31/12/2025, à 5,8-6,9 jours, et écartait le relevé 7). Zone tampon : un
+  # fichier à moins de `survey_buffer_h` heures des dates reste dans le corpus, signalé
+  # `survey_edge` (micro posé la veille ou récupéré le lendemain : 2MA07942 de CDR, 14 fichiers le
+  # 28/12/2025). Un relevé absent de cette table garde la règle de repli `campaign_gap_days`
+  # (`blanci flag` les liste). 2026 : dates du nom des dossiers. 2023-24 : la date de relève est
+  # celle du sous-dossier de chaque site, la pose celle de la relève précédente ; la pose du
+  # relevé 1 est le premier fichier du programme de chaque site (aucune relève avant). Dates
+  # proposées à Léonard le 20/11/2026, à remplacer par celles des tuteurs si elles diffèrent.
+  surveys:
+    - {survey: "Projet Phénologie blanci/Premier relevé_décembre 2023", site: Kaw, start: 2023-11-06, end: 2023-12-26}
+    - {survey: "Projet Phénologie blanci/Premier relevé_décembre 2023", site: Molokoi, start: 2023-11-14, end: 2023-12-28}
+    - {survey: "Projet Phénologie blanci/Premier relevé_décembre 2023", site: Tresor, start: 2023-11-08, end: 2023-12-26}
+    - {survey: "Projet Phénologie blanci/Second relevé_février 2024", site: Kaw, start: 2023-12-26, end: 2024-02-19}
+    - {survey: "Projet Phénologie blanci/Second relevé_février 2024", site: Molokoi, start: 2023-12-28, end: 2024-02-20}
+    - {survey: "Projet Phénologie blanci/Second relevé_février 2024", site: Tresor, start: 2023-12-26, end: 2024-02-20}
+    - {survey: "Projet Phénologie blanci/Troisième relevé_avril 2024", site: Kaw, start: 2024-02-19, end: 2024-04-09}
+    - {survey: "Projet Phénologie blanci/Troisième relevé_avril 2024", site: Molokoi, start: 2024-02-20, end: 2024-04-11}
+    - {survey: "Projet Phénologie blanci/Troisième relevé_avril 2024", site: Tresor, start: 2024-02-20, end: 2024-04-09}
+    - {survey: "Projet Phénologie blanci/Quatrième relevé_juin 2024", site: Kaw, start: 2024-04-09, end: 2024-06-25}
+    - {survey: "Projet Phénologie blanci/Quatrième relevé_juin 2024", site: Molokoi, start: 2024-04-11, end: 2024-06-25}
+    - {survey: "Projet Phénologie blanci/Quatrième relevé_juin 2024", site: Tresor, start: 2024-04-09, end: 2024-06-25}
+    - {survey: "Projet Phénologie blanci/Cinquième relevé_septembre 2024", site: Kaw, start: 2024-06-25, end: 2024-09-03}
+    - {survey: "Projet Phénologie blanci/Cinquième relevé_septembre 2024", site: Molokoi, start: 2024-06-25, end: 2024-09-03}
+    - {survey: "Projet Phénologie blanci/Cinquième relevé_septembre 2024", site: Tresor, start: 2024-06-25, end: 2024-09-03}
+    - {survey: "Projet Phénologie blanci/Sixième relevé_novembre 2024", site: Kaw, start: 2024-09-03, end: 2024-11-27}
+    - {survey: "Projet Phénologie blanci/Sixième relevé_novembre 2024", site: Molokoi, start: 2024-09-03, end: 2024-11-26}
+    - {survey: "Projet Phénologie blanci/Sixième relevé_novembre 2024", site: Tresor, start: 2024-09-03, end: 2024-11-27}
+    - {survey: "Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025", start: 2025-12-21, end: 2025-12-27}
+    - {survey: "Projet blanci 2025/RELEVE 2 Patawa - 30 dec 2025 -04 janv 2026", start: 2025-12-30, end: 2026-01-04}
+    - {survey: "Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026", start: 2026-01-06, end: 2026-01-13}
+    - {survey: "Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026", start: 2026-02-09, end: 2026-02-16}
+    - {survey: "Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026", start: 2026-02-20, end: 2026-03-03}
+    # R4 et R7 complet : disque Seagate Basic de Biophonia, copiés et inventoriés le 23/11/2026
+    # (scripts/copie/07). Dates : premier et dernier fichier du programme de chaque site.
+    # Gabaret : GAB_166 du 12 au 26/02, puis GAB_164 du 25/03 au 15/04 (trois micros reposés).
+    - {survey: "audio/R4_2026-02_RHOZACE", site: Pai, start: 2026-02-11, end: 2026-02-26}
+    - {survey: "audio/R4_2026-02_RHOZACE", site: Gabaret, start: 2026-02-12, end: 2026-04-15}
+    - {survey: "audio/R7_2026-05_Mataroni", start: 2026-05-19, end: 2026-05-28}
+  # Règle de repli des relevés sans dates déclarées (vide dans config/default.yaml) : un trou de
+  # plus de 7 jours dans la série d'un micro en sort les blocs autres que le plus long.
+  # Heuristique d'avant les dates déclarées (programme 2 min / 30 min des Song Meter de l'ONF,
+  # relevés d'une à huit semaines) ; `blanci flag` liste les relevés qui y passent encore.
+  campaign_gap_days: 7
+
+encoders:
+  models:
+    # BirdNET+ V3.0, préversion 3.1 (32 kHz, 3 s dans bacpipe) ; CC BY-SA 4.0, déployable.
+    birdnet_v3:
+      # Probabilités de son classifieur rangées dans `scores` (n° 151) : quatre espèces
+      # d'AnuraSet (PITAZU n'y est pas).
+      logit_classes: [Dendropsophus minutus, Leptodactylus latrans, Physalaemus cuvieri,
+                      Hypsiboas faber]
+
+# Négatifs appariés (`benchmark`, config/default.yaml) : `slot_tolerance_min` et
+# `same_day_min_gap_min` à 30 = l'enregistrement voisin du programme des Song Meter (2 min
+# toutes les 30 min). Risques propres à A. blanci : si elle chante tout l'enregistrement (H20),
+# les voisines d'un positif en contiennent (pairing nearest) ; elle chante par épisodes, donc le
+# même jour le plus proche est aussi le plus susceptible de la contenir (same_day). Courbe des
+# têtes (`head.curve.by: point`) : par micro tant que les positifs sont tous à Mataroni.
+
+# Courbes d'activité (§6 niveau 3, M4) : patrons publiés par Courtois et al. 2025 (jeu 2023).
+activity:
+  reference:
+    peak_hours: [[7, 9], [15, 17]]     # heures locales de pic
+    high_months: [1, 2, 3, 4]          # activité forte
+    low_months: [7, 8, 9, 10]          # activité quasi nulle
+
+aggregate:
+  # Règle enregistrement (§1), à calibrer sur les 20 enregistrements écoutés en entier. Chant
+  # en épisodes de plusieurs notes (H20) : une fenêtre positive isolée est suspecte.
+  min_positive_windows: 3          # en dessous : « suspect » (détection isolée)
+  min_span_s: 10.0                 # fenêtres positives étalées sur moins : « suspect »
+
+# Fusion avec le traitement du signal : la fusion telle qu'elle était (parallèle + aval), avec les
+# descripteurs de rythme du chant d'A. blanci (notes régulières, H20).
+signal_processing:
+  position: [parallel, downstream]
+  # Descripteurs fusionnés avec la tête (§3) : ≤ 4, car il faut ~10 enregistrements positifs
+  # indépendants par coefficient (51 aujourd'hui → 5 coefficients). L'emplacement dit lesquels
+  # entrent vraiment. Rythme (fenêtre) : onset_rate_hz, ioi_median_s, ioi_cv,
+  # frac_ioi_blanci, frac_ioi_short. Persistance (enregistrement) : frac_windows, n_positive,
+  # longest_run, n_isolated (faux positifs suspects), span, n_gaps (faux négatifs suspects).
+  columns: [frac_ioi_blanci, onset_rate_hz, frac_windows, longest_run]
+  upstream:
+    # Passe-bande autour de la note d'A. blanci (4,4–5,5 kHz) ; l'étiquette du stock (bp3-7k) en
+    # dépend.
+    bandpass: {band_hz: [3000, 7000]}
+
+detectors:
+  distilled: {band_hz: [3000, 7000]}   # distillation de la chaîne gelée (§3, après M4)
+  homemade: {band_hz: [3000, 7000]}    # modèle fait maison, entraîné sur les labels
+
+cluster:
+  c1_site: Mataroni                # C1 (§5 bis) : le site où sont les positifs annotés
+
+selection:
+  # Gabarit d'échantillonnage phénologique (à affiner avec Courtois et al. 2025) : strates
+  # priorité (heures × mois forts), secondaire (heures × mois secondaires), hors strates.
+  phenology:
+    priority_hours: [[7, 9], [15, 17]]
+    priority_months: [1, 2, 3, 4]
+    secondary_months: [11, 12]
+    site_hours: {Molokoi: [[7, 17]]}   # probabilité de détection ≈ 1 de 7 à 17 h (§5)
+    shares: {priority: 0.6, secondary: 0.2, outside: 0.2}
+
+# Rapport d'inventaire (`blanci inventaire`, clic 1) : les jeux du projet, 2023 (phénologie) et
+# 2026 (Projet blanci 2025) ; la base contient aussi 2018 (tests d'un ancien enregistreur) et
+# reference (chants dirigés), que les chiffres de la présentation n° 4 ne comptent pas.
+inventaire:
+  datasets: ["2023", "2026"]
+
+# Chaîne en un clic (`blanci pipeline`, lanceurs de ce dossier). Elle travaille sur la base, les
+# stocks et les têtes réels d'A. blanci (config/local.yaml) : chaque réglage est choisi pour
+# qu'aucun clic ne lance un encodage de plusieurs jours sans le dire (`--dry-run` donne le plan,
+# et chaque encodeur annonce ce qu'il a à faire, avec la durée au débit déjà mesuré).
+pipeline:
+  # A. blanci est inventorié relevé par relevé, à la main, dans l'ordre chronologique
+  # (documentation/commandes.md), pas d'un bloc depuis paths.raw.
+  ingest: "off"
+  # BirdNET 2.4 seul : l'encodeur de Blancibird, le modèle de référence (tête logistique
+  # birdnet-bacpipe1.3.5 v1 en base, documentation/modeles/registre.yaml), dont le stock couvre
+  # le corpus. Les autres stocks (Perch 2.0, BirdNET 3.0 final, AudioProtoPNet) se remplissent
+  # par scripts/encodage/ depuis une copie figée du code (plusieurs jours chacun ; BirdNET 3.0
+  # final en cours depuis le 02/12/2026) : deux encodages d'un même stock écriraient les mêmes
+  # partitions. Ne pas lancer le clic 2 pendant qu'un script encode BirdNET 2.4.
+  encoders: [birdnet]
+  # Seuls les enregistrements du benchmark (annotés et candidats aux négatifs appariés) : la
+  # reprise n'encode que ceux qui manquent au stock, quelques-uns après une session d'annotation.
+  encode: annotated
+  # Vide : la liste par défaut de `blanci heads` (toutes les têtes que le stock permet), donc le
+  # même benchmark et le même rapport (tetes_birdnet-bacpipe1.3.5.md) que `blanci heads
+  # --encoder birdnet-bacpipe1.3.5` ; une liste plus courte remplacerait ce rapport par un plus
+  # petit. Coût : 14 têtes et plus, dont la sonde attentive, sur toutes les fenêtres annotées.
+  heads: []
+  # La logistique, comme `blanci train` : le clic 2 en enregistre une nouvelle version (v2…),
+  # que le clic 3 prend si aucune tête n'est adoptée (`blanci retrain`), comme `blanci score`.
+  score_heads: [logistic]
+  # Le clic 3 encode d'abord tout le corpus pour BirdNET 2.4 (la reprise saute ce qui est fait :
+  # il ne reste que ce que la file « bonnes pistes » n'a pas encore réencodé), puis le score.
+  score_encoders: [birdnet]

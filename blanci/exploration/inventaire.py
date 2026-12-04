@@ -38,12 +38,20 @@ from blanci.core.locate import locate, variants
 from blanci.inputs.ingest import (
     AUDIO_SUFFIXES,
     SONGMETER_NAME,
+    filename_tz,
     iter_audio_files,
     parse_guano_timestamp,
     read_guano,
 )
 from blanci.inputs.qc import (
+    AUDIO_FLAGS,
+    CHECKS,
+    CONFIRMED_FLAGS,
     EXCLUDING_FLAGS,
+    METADATA_FLAGS,
+    effective_checks,
+    enabled_checks,
+    excluding_flags,
     flag_raised,
     is_excluded,
     metadata_flags,
@@ -56,9 +64,40 @@ from blanci.inputs.qc import (
 # Un point d'écoute : le micro à un site, pour un jeu (en 2023, la station garde ses micros
 # successifs : `station_successions`, `empty_days(level="station")`).
 POINT = ["dataset", "site", "mic_id"]
-# Jeux du projet ; la base contient aussi `2018` (tests d'un ancien enregistreur) et `reference`
-# (chants dirigés), que la présentation n° 4 ne compte pas (`dataset_counts` les montre).
+# Jeux du projet A. blanci ; la base contient aussi `2018` (tests d'un ancien enregistreur) et
+# `reference` (chants dirigés), que la présentation n° 4 ne compte pas (`dataset_counts` les
+# montre). Un autre détecteur compte tous ses jeux, sauf `inventaire.datasets` (`project_datasets`).
 PROJECT_DATASETS = ("2023", "2026")
+# Valeur par défaut de `datasets` : les jeux du détecteur, lus dans la configuration.
+FROM_CONFIG: Any = object()
+
+
+def project_datasets(cfg: dict[str, Any] | None) -> tuple[str, ...] | None:
+    """Jeux que comptent les chiffres du détecteur (`None` : tous).
+
+    Question : quels jeux de la base sont ceux du projet ? Entrée : la configuration. Sortie :
+    `inventaire.datasets` quand la clé est là (liste ; null ou vide : tous) : null dans
+    `config/default.yaml`, donc tous les jeux pour un détecteur du gabarit, et 2023 et 2026 pour
+    Blanci (son detecteur.yaml). Clé absente (configuration faite à la main) : `PROJECT_DATASETS`
+    pour Blanci (le détecteur par défaut, ou une configuration sans détecteur), `None` pour un
+    autre détecteur. Règle : un détecteur du gabarit inventorie chaque sous-dossier de son audio
+    comme un jeu, qui est donc le sien. Limite : une configuration copiée de celle de Blanci
+    garde ses deux jeux tant qu'on ne remet pas `inventaire.datasets` à null.
+    """
+    section = (cfg or {}).get("inventaire") or {}
+    if "datasets" in section:
+        chosen = section["datasets"]
+        return tuple(str(d) for d in chosen) if chosen else None
+    detector = (cfg or {}).get("detecteur") or {}
+    if not detector:
+        return PROJECT_DATASETS
+    from blanci.core import detecteurs
+
+    try:
+        default = detecteurs.is_default(detector.get("dossier") or detector.get("nom"))
+    except ValueError:  # dossier disparu : pas le détecteur par défaut
+        default = False
+    return PROJECT_DATASETS if default else None
 
 
 # =============================================================================================
@@ -123,20 +162,22 @@ def database_fingerprint(con: sqlite3.Connection) -> dict[str, Any]:
 def load_recordings(
     con: sqlite3.Connection,
     cfg: dict[str, Any],
-    datasets: Sequence[str] | None = PROJECT_DATASETS,
+    datasets: Sequence[str] | None = FROM_CONFIG,
 ) -> pd.DataFrame:
     """La table `recordings`, une ligne par enregistrement, avec ce que toutes les autres
     fonctions lisent.
 
     Question : quels enregistrements a-t-on, à quelle heure locale, avec quels drapeaux ?
-    Entrée : connexion, configuration, jeux gardés (`None` = tous, y compris `2018` et
-    `reference`). Sortie : les colonnes de la table, plus `fl` (dict lu par
-    `qc.parse_flags`), `t` (début en UTC, sans fuseau), `local` (heure locale à
+    Entrée : connexion, configuration, jeux gardés (défaut : `project_datasets(cfg)`, soit
+    `inventaire.datasets` : 2023 et 2026 pour Blanci, tous les jeux pour un détecteur du
+    gabarit ; `None` = tous, y compris `2018` et `reference`). Sortie : les colonnes de la
+    table, plus `fl` (dict lu par `qc.parse_flags`), `t` (début en UTC, sans fuseau), `local`
+    (heure locale à
     `recorder.filename_utc_offset_h`), `day`, `slot` (« HH:MM » local), `excluded`
-    (`qc.is_excluded`), `campaign` (sans `off_campaign`), `normal` (durée à
-    `qc.duration_tolerance_s` de `qc.expected_duration_s`), `survey` (les deux premiers dossiers
-    du chemin : le relevé d'origine), `family` (trois premiers caractères du micro : SMA, 2LA,
-    2MA).
+    (`qc.is_excluded` aux drapeaux du détecteur, `qc.excluding_flags`), `campaign` (sans
+    `off_campaign`), `normal` (durée à `qc.duration_tolerance_s` de `qc.expected_duration_s` ;
+    toujours vrai sans durée attendue), `survey` (les deux premiers dossiers du chemin : le
+    relevé d'origine), `family` (trois premiers caractères du micro : SMA, 2LA, 2MA).
     Règle : reprise de `charger()` (`documentation/prez/scripts/presentation_4_figures.py`) et
     des cellules d'ouverture des notebooks 05 et 06 ; `campaign` lit `off_campaign` comme
     elles (`flags.get`).
@@ -149,6 +190,8 @@ def load_recordings(
         "channels, sha256, qc_flags FROM recordings"
     )
     params: list[str] = []
+    if datasets is FROM_CONFIG:
+        datasets = project_datasets(cfg)
     if datasets is not None:
         query += f" WHERE dataset IN ({', '.join('?' * len(datasets))})"
         params = [str(d) for d in datasets]
@@ -160,22 +203,27 @@ def load_recordings(
     rec["local"] = rec["t"] + offset
     rec["day"] = rec["local"].dt.normalize()
     rec["slot"] = rec["local"].dt.strftime("%H:%M")
-    rec["excluded"] = rec["qc_flags"].map(is_excluded)
+    keys = excluding_flags(cfg)
+    rec["excluded"] = rec["qc_flags"].map(lambda q: is_excluded(q, keys))
     rec["campaign"] = ~rec["fl"].map(lambda f: bool(f.get("off_campaign")))
     qc = cfg["qc"]
-    rec["normal"] = (rec["duration_s"] - float(qc["expected_duration_s"])).abs() <= float(
-        qc["duration_tolerance_s"])
+    if qc.get("expected_duration_s") is None:  # pas de programme connu : toute durée va
+        rec["normal"] = True
+    else:
+        rec["normal"] = (rec["duration_s"] - float(qc["expected_duration_s"])).abs() <= float(
+            qc["duration_tolerance_s"])
     rec["survey"] = rec["path"].str.split("/").str[:2].str.join("/")
     rec["family"] = rec["mic_id"].str[:3]
     return rec
 
 
-def dataset_counts(con: sqlite3.Connection) -> pd.DataFrame:
+def dataset_counts(con: sqlite3.Connection, cfg: dict[str, Any] | None = None) -> pd.DataFrame:
     """Tous les jeux de la base, y compris ceux que les chiffres du projet ne comptent pas.
 
-    Question : qu'y a-t-il dans la base hors des jeux 2023 et 2026 ? Entrée : connexion.
-    Sortie : une ligne par jeu (`dataset`, `recordings`, `hours`, `recorders`, `in_project`).
-    Règle : `in_project` = jeu de `PROJECT_DATASETS`. Limite : aucune.
+    Question : qu'y a-t-il dans la base hors des jeux 2023 et 2026 ? Entrée : connexion,
+    configuration (facultative). Sortie : une ligne par jeu (`dataset`, `recordings`, `hours`,
+    `recorders`, `in_project`). Règle : `in_project` = jeu de `project_datasets(cfg)` (tous si
+    `None`) ; sans configuration, `PROJECT_DATASETS`. Limite : aucune.
     """
     out = pd.read_sql_query(
         "SELECT dataset, COUNT(*) AS recordings, SUM(duration_s) / 3600.0 AS hours, "
@@ -183,7 +231,8 @@ def dataset_counts(con: sqlite3.Connection) -> pd.DataFrame:
         con,
     )
     out["dataset"] = out["dataset"].astype(str)
-    out["in_project"] = out["dataset"].isin(PROJECT_DATASETS)
+    chosen = PROJECT_DATASETS if cfg is None else project_datasets(cfg)
+    out["in_project"] = True if chosen is None else out["dataset"].isin(chosen)
     return out
 
 
@@ -1076,11 +1125,13 @@ def series_ends(rec: pd.DataFrame, days: pd.DataFrame, cfg_qc: dict[str, Any]) -
     Règle : sans champ de batterie dans le GUANO (`parse_guano_fields`), l'arrêt en fin de
     batterie ne se lit qu'indirectement : fin anticipée, dernier jour partiel, dernier fichier
     coupé. Limite : un indice, pas une preuve ; une carte pleine ou un retrait anticipé donnent
-    la même signature ; la relève d'un site peut s'étaler sur deux jours.
+    la même signature ; la relève d'un site peut s'étaler sur deux jours. Sans durée attendue
+    (`expected_duration_s` vide), `cut_at_end` est toujours faux.
     """
     camp = rec[rec["campaign"]].sort_values("local")
     last = camp.groupby(POINT).tail(1).set_index(POINT)
-    short = float(cfg_qc["expected_duration_s"]) - float(cfg_qc["duration_tolerance_s"])
+    expected = cfg_qc.get("expected_duration_s")
+    short = -np.inf if expected is None else float(expected) - float(cfg_qc["duration_tolerance_s"])
     by_day = days.set_index([*POINT, "day"])["completeness"]
     out = pd.DataFrame({
         "last_local": last["local"],
@@ -1116,8 +1167,11 @@ def duration_classes(
     `expected_duration_s`), recalculée ici. Reprise du § 8 du notebook 05. `test_max_s` = 30 s
     n'est pas dans la configuration : choix de lecture.
     Limite : un test lancé pile sur un créneau passe pour du programme ; la cadence de 30 min
-    est supposée (`recording_programme` la lit).
+    est supposée (`recording_programme` la lit). Sans durée attendue (`expected_duration_s`
+    vide), aucune durée n'est anormale : rien n'est rendu.
     """
+    if cfg_qc.get("expected_duration_s") is None:
+        return rec.iloc[:0].assign(duration_class=pd.Series(dtype=object), on_slot=False)
     expected, tol = float(cfg_qc["expected_duration_s"]), float(cfg_qc["duration_tolerance_s"])
     off = rec[(rec["duration_s"] - expected).abs() > tol].copy()
     off["duration_class"] = np.select(
@@ -1554,20 +1608,24 @@ def exclusion_cause(flags: dict[str, Any]) -> str:
     return "autre"
 
 
-def flag_counts(rec: pd.DataFrame) -> dict[str, Any]:
+def flag_counts(rec: pd.DataFrame, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """Les drapeaux de la base, comptés : levés, écartants, causes d'exclusion.
 
     Question : combien d'enregistrements sont écartés, pour quelle cause, combien portent
-    chaque drapeau ? Entrée : `load_recordings`. Sortie : dict `recordings`, `excluded`,
-    `kept` (encodables), `kept_by_keep` (un drapeau écartant levé, mais `keep`), `raised`
-    (par drapeau, `qc.flag_raised`), `causes` (écartés par `exclusion_cause`).
+    chaque drapeau ? Entrée : `load_recordings`, configuration (facultative : drapeaux
+    écartants du détecteur, `qc.excluding_flags` ; `EXCLUDING_FLAGS` sans elle). Sortie : dict
+    `recordings`, `excluded`, `kept` (encodables), `kept_by_keep` (un drapeau écartant levé,
+    mais `keep`), `raised` (par drapeau, `qc.flag_raised`), `causes` (écartés par
+    `exclusion_cause`).
     Règle : `qc.is_excluded` décide, comme partout dans la chaîne. Limite : compte ce qui est
     rangé (`stale_flags` dit si c'est à jour).
     """
-    keys = (*EXCLUDING_FLAGS, "clock_off", "survey_edge", "clock_corrected", "rain", "muffled_0",
-            "muffled_1", "keep")
+    excluding = EXCLUDING_FLAGS if cfg is None else excluding_flags(cfg)
+    keys = tuple(dict.fromkeys((*excluding, *EXCLUDING_FLAGS, "clock_off", "survey_edge",
+                                "clock_corrected", "rain", "muffled_0", "muffled_1", "keep")))
     raised = {k: int(rec["fl"].map(lambda f, k=k: flag_raised(f, k)).sum()) for k in keys}
-    no_keep = rec["fl"].map(lambda f: is_excluded({k: v for k, v in f.items() if k != "keep"}))
+    no_keep = rec["fl"].map(
+        lambda f: is_excluded({k: v for k, v in f.items() if k != "keep"}, excluding))
     causes = rec.loc[rec["excluded"], "fl"].map(exclusion_cause).value_counts()
     return {"recordings": int(len(rec)), "excluded": int(rec["excluded"].sum()),
             "kept": int((~rec["excluded"]).sum()),
@@ -1605,11 +1663,13 @@ def campaign_blocks(rec: pd.DataFrame, cfg_qc: dict[str, Any]) -> pd.DataFrame:
     campagne ; les « petits blocs » ne sont plus comparables à ceux d'avant les dates déclarées
     (un reste de carte étalé sur des mois fait un seul bloc avant la pose). En repli, le seuil
     n'est pas estimé (pas de dates de pose du terrain) et un micro reposé au même site après
-    une pause de plus de `campaign_gap_days` fait deux vrais blocs.
+    une pause de plus de `campaign_gap_days` fait deux vrais blocs. Sans `campaign_gap_days`
+    (vide : pas de règle de repli), la série d'un micro sans dates déclarées est un seul bloc.
     """
     side = _declared_side(rec, cfg_qc)
     declared = survey_windows(rec, cfg_qc)[0].notna()
-    gap = pd.Timedelta(days=float(cfg_qc["campaign_gap_days"]))
+    gap_days = cfg_qc.get("campaign_gap_days")
+    gap = pd.Timedelta.max if gap_days is None else pd.Timedelta(days=float(gap_days))
     dated = rec.dropna(subset=["t"])
 
     def row(key: tuple, part: pd.DataFrame, campaign: bool, survey: str, where: str) -> dict:
@@ -1694,7 +1754,8 @@ def stale_flags(rec: pd.DataFrame, cfg: dict[str, Any]) -> pd.DataFrame:
     (`muffled`…) ne se recalculent pas ici (ils demandent la carte CUSUM,
     `qc.apply_audio_flags`, qui écrit en base).
     """
-    flags = metadata_flags(rec, cfg["qc"], float(cfg["recorder"]["filename_utc_offset_h"]))
+    flags = metadata_flags(rec, cfg["qc"], float(cfg["recorder"]["filename_utc_offset_h"]),
+                           filename_tz(cfg["recorder"]))
     rows = []
     for k in ("duration_off", "off_campaign", "clock_off", "survey_edge"):
         stored = rec["fl"].map(lambda f, k=k: bool(f.get(k))).to_numpy()
@@ -1870,16 +1931,20 @@ def excluded_with_detections(rec: pd.DataFrame, detections: pd.DataFrame) -> pd.
     return df.assign(cause=df["fl"].map(exclusion_cause))
 
 
-def protected_positives(rec: pd.DataFrame, positives: Iterable[str]) -> dict[str, int]:
-    """Les enregistrements où A. blanci a été entendu face aux drapeaux.
+def protected_positives(rec: pd.DataFrame, positives: Iterable[str],
+                        cfg: dict[str, Any] | None = None) -> dict[str, int]:
+    """Les enregistrements où une cible a été entendue face aux drapeaux.
 
     Question : un enregistrement positif est-il écarté ? Entrée : `load_recordings`,
-    `qc.positive_recordings(con)`. Sortie : dict `positive` (positifs dans `rec`),
-    `flag_raised` (portent un drapeau écartant, `keep` ignoré), `excluded` (écartés malgré
-    tout ; attendu : 0). Règle : `qc.is_excluded`. Limite : ne protège que ce qui a été écouté.
+    `qc.positive_recordings(con)`, configuration (facultative : `qc.excluding_flags`). Sortie :
+    dict `positive` (positifs dans `rec`), `flag_raised` (portent un drapeau écartant, `keep`
+    ignoré), `excluded` (écartés malgré tout ; attendu : 0). Règle : `qc.is_excluded`. Limite :
+    ne protège que ce qui a été écouté.
     """
+    keys = EXCLUDING_FLAGS if cfg is None else excluding_flags(cfg)
     pos = rec[rec["recording_id"].isin(set(positives))]
-    raised = pos["fl"].map(lambda f: is_excluded({k: v for k, v in f.items() if k != "keep"}))
+    raised = pos["fl"].map(
+        lambda f: is_excluded({k: v for k, v in f.items() if k != "keep"}, keys))
     return {"positive": int(len(pos)), "flag_raised": int(raised.sum()),
             "excluded": int(pos["excluded"].sum())}
 
@@ -2309,3 +2374,279 @@ def window_counts(rec: pd.DataFrame, windows: Sequence[float] = (3, 5, 6),
         out[w] = {"per_120s": int(np.floor((120 - w) / hop) + 1), "hop_s": hop,
                   "total": int(n.sum())}
     return out
+
+
+# =============================================================================================
+# 19. Rapport d'inventaire en un clic (gabarit de détecteurs)
+# =============================================================================================
+
+# Drapeaux montrés par le rapport, dans cet ordre : audio, inventaire, confirmés à l'écoute,
+# pistes, remarques. `rain` vient de l'écoute ; `keep` sauve un enregistrement de tout drapeau.
+REPORT_FLAGS = tuple(dict.fromkeys((*AUDIO_FLAGS, "muffled_0", "muffled_1", *METADATA_FLAGS,
+                                    *CONFIRMED_FLAGS, "clock_corrected", "rain", "keep")))
+
+
+def inventory_totals(rec: pd.DataFrame) -> dict[str, Any]:
+    """Les totaux d'un inventaire de détecteur.
+
+    Question : combien de jeux, de sites, de micros, d'enregistrements, d'heures, sur quelles
+    dates ? Entrée : `load_recordings`. Sortie : dict `datasets`, `sites` (couples jeu, site),
+    `mics` (triplets jeu, site, micro : les points), `recordings`, `hours`, `first_day`,
+    `last_day` (jours locaux, `None` sans date).
+    Règle : un site de même nom dans deux jeux compte deux fois (rien ne dit que c'est le même
+    lieu) ; les heures somment les durées réelles, écartés compris. Limite : un enregistrement
+    sans date (`start_utc` vide) compte, mais ne borne pas les dates.
+    """
+    days = rec["day"].dropna()
+    return {
+        "datasets": int(rec["dataset"].nunique()),
+        "sites": int(rec.groupby(["dataset", "site"]).ngroups),
+        "mics": int(rec.groupby(POINT).ngroups),
+        "recordings": int(len(rec)),
+        "hours": float(rec["duration_s"].fillna(0).sum() / 3600),
+        "first_day": days.min().date().isoformat() if len(days) else None,
+        "last_day": days.max().date().isoformat() if len(days) else None,
+    }
+
+
+def inventory_by_dataset(rec: pd.DataFrame) -> pd.DataFrame:
+    """Les mêmes totaux, jeu par jeu.
+
+    Question : que contient chaque jeu ? Entrée : `load_recordings`. Sortie : une ligne par jeu :
+    `dataset`, `sites`, `mics`, `recordings`, `hours`, `first_day`, `last_day`, `excluded`.
+    Règle : `inventory_totals` sur chaque jeu ; `excluded` selon `load_recordings` (drapeaux
+    du détecteur, avant la protection des positifs). Limite : comme `inventory_totals`.
+    """
+    rows = []
+    for dataset, g in rec.groupby("dataset"):
+        tot = inventory_totals(g)
+        rows.append({"dataset": str(dataset), "sites": tot["sites"], "mics": tot["mics"],
+                     "recordings": tot["recordings"], "hours": tot["hours"],
+                     "first_day": tot["first_day"], "last_day": tot["last_day"],
+                     "excluded": int(g["excluded"].sum())})
+    return pd.DataFrame(rows, columns=["dataset", "sites", "mics", "recordings", "hours",
+                                       "first_day", "last_day", "excluded"])
+
+
+def flag_table(rec: pd.DataFrame, cfg: dict[str, Any],
+               positives: Iterable[str] = ()) -> pd.DataFrame:
+    """Chaque drapeau : combien le portent, s'il écarte, combien il écarte.
+
+    Question : quels drapeaux sont levés, lesquels écartent pour ce détecteur, et combien
+    d'enregistrements chacun sort-il du corpus ? Entrée : `load_recordings`, configuration,
+    enregistrements où une cible a été entendue (`qc.positive_recordings`). Sortie : une ligne
+    par drapeau de `REPORT_FLAGS` (plus ceux de `qc.exclude` qui n'y sont pas) : `flag`,
+    `raised` (`qc.flag_raised` : calcul ou écoute), `excludes` (dans `qc.excluding_flags(cfg)`),
+    `excluded` (écartés qui le portent : drapeau écartant levé, sans `keep`, hors positifs).
+    Règle : la décision est celle de `embed.select_recordings` (`qc.is_excluded`, positifs
+    gardés). Limite : un écarté à plusieurs drapeaux compte sous chacun ; la somme de la colonne
+    `excluded` dépasse donc le nombre d'écartés.
+    """
+    keys = excluding_flags(cfg)
+    heard = rec["recording_id"].isin(set(positives))
+    out_of_corpus = rec["excluded"] & ~heard
+    rows = []
+    for flag in dict.fromkeys((*REPORT_FLAGS, *keys)):
+        raised = rec["fl"].map(lambda f, k=flag: flag_raised(f, k))
+        rows.append({"flag": flag, "raised": int(raised.sum()), "excludes": flag in keys,
+                     "excluded": int((raised & out_of_corpus).sum()) if flag in keys else 0})
+    return pd.DataFrame(rows, columns=["flag", "raised", "excludes", "excluded"])
+
+
+def exclusion_summary(rec: pd.DataFrame, positives: Iterable[str] = (),
+                      cfg: dict[str, Any] | None = None) -> dict[str, int]:
+    """Ce que les drapeaux sortent du corpus.
+
+    Question : combien d'enregistrements seront encodés, combien sont écartés, combien sont
+    gardés malgré un drapeau ? Entrée : `load_recordings`, enregistrements où une cible a été
+    entendue, configuration (facultative : drapeaux écartants du détecteur,
+    `qc.excluding_flags` ; `EXCLUDING_FLAGS` sans elle). Sortie : dict `recordings`,
+    `excluded` (jamais encodés), `kept`, `saved_by_positive` (drapeau écartant, gardés car une
+    cible y a été entendue), `saved_by_keep` (un drapeau écartant du détecteur levé, mais
+    `keep` posé à l'écoute : le `kept_by_keep` de `flag_counts`).
+    Règle : celle de `embed.select_recordings`. Limite : compte les drapeaux rangés
+    (`stale_flags` dit s'ils sont à jour).
+    """
+    keys = EXCLUDING_FLAGS if cfg is None else excluding_flags(cfg)
+    heard = rec["recording_id"].isin(set(positives))
+    out = rec["excluded"] & ~heard
+    keep = rec["fl"].map(lambda f: bool(f.get("keep")))
+    raised = rec["fl"].map(lambda f: any(flag_raised(f, k) for k in keys))
+    return {"recordings": int(len(rec)), "excluded": int(out.sum()), "kept": int((~out).sum()),
+            "saved_by_positive": int((rec["excluded"] & heard).sum()),
+            "saved_by_keep": int((keep & raised & ~rec["excluded"]).sum())}
+
+
+def checks_status(cfg: dict[str, Any]) -> pd.DataFrame:
+    """Les contrôles calculés et ceux qui ne le sont pas, avec la raison.
+
+    Question : quels contrôles ce détecteur fait-il ? Entrée : la configuration. Sortie : une
+    ligne par contrôle de `qc.CHECKS` : `check`, `computed`, `reason` (vide s'il est calculé ;
+    « absent de qc.checks » ; « qc.expected_duration_s vide » pour la durée). Règle :
+    `qc.effective_checks`. Limite : ne dit pas si `blanci qc` a déjà tourné (voir les drapeaux
+    levés).
+    """
+    chosen, effective = enabled_checks(cfg), effective_checks(cfg)
+    rows = []
+    for check in CHECKS:
+        if check in effective:
+            reason = ""
+        elif check not in chosen:
+            reason = "absent de qc.checks"
+        else:
+            reason = "qc.expected_duration_s vide"
+        rows.append({"check": check, "computed": check in effective, "reason": reason})
+    return pd.DataFrame(rows, columns=["check", "computed", "reason"])
+
+
+def annotated_by_target(con: sqlite3.Connection,
+                        recordings: Iterable[str] | None = None) -> pd.DataFrame:
+    """Les annotations de chaque cible du détecteur.
+
+    Question : combien de chants de chaque cible sont annotés, dans combien d'enregistrements ?
+    Entrée : connexion, enregistrements comptés (`recording_id` ; None : toute la base ; le
+    rapport passe ceux du périmètre, `load_recordings`). Sortie : une ligne par mesure
+    (`intervalles` : intervalles encore valables d'un chant sûr, `<code>` ou `<code>_chorus` ;
+    `douteux` : `<code>_uncertain` ; `fenetres` : fenêtres dont le dernier label est un
+    positif de la cible, annotation d'avant les intervalles ; `enregistrements` :
+    enregistrements où la cible est entendue, intervalle ou fenêtre), une colonne `n_<code>`
+    par cible de `cibles.yaml`.
+    Règle : `dataset.current_intervals` (un extrait réécouté remplace l'ancien) et
+    `dataset.current_labels` ; la cible d'une étiquette est `labels.target_of`. Limite : un
+    chœur compte pour un intervalle ; les extraits écoutés sans la cible n'apparaissent pas ici.
+    """
+    from blanci.inputs.dataset import current_intervals, current_labels, load_spans
+    from blanci.inputs.labels import POSITIVE_LABELS, TARGET_CODES, UNCERTAIN_LABELS, target_of
+
+    spans, intervals = load_spans(con)
+    valid = current_intervals(spans, intervals)
+    labels = current_labels(con)
+    if recordings is not None:  # après `current_intervals` : la validité ne dépend pas du filtre
+        wanted = set(recordings)
+        valid = valid[valid["recording_id"].isin(wanted)]
+        labels = labels[labels["recording_id"].isin(wanted)]
+    sure = valid[valid["label"].isin(POSITIVE_LABELS)]
+    doubtful = valid[valid["label"].isin(UNCERTAIN_LABELS)]
+    windows = labels[labels["label"].isin(POSITIVE_LABELS)]
+    out = {}
+    for code in TARGET_CODES:
+        mine = sure[sure["label"].map(target_of) == code]
+        theirs = windows[windows["label"].map(target_of) == code]
+        out[f"n_{code}"] = {
+            "intervalles": int(len(mine)),
+            "douteux": int((doubtful["label"].map(target_of) == code).sum()),
+            "fenetres": int(len(theirs)),
+            "enregistrements": int(len(set(mine["recording_id"]) | set(theirs["recording_id"]))),
+        }
+    index = ["intervalles", "douteux", "fenetres", "enregistrements"]
+    return pd.DataFrame(out, index=index).rename_axis("mesure")
+
+
+def inventory_summary(con: sqlite3.Connection, cfg: dict[str, Any]) -> dict[str, Any]:
+    """Tout ce que dit le rapport d'inventaire, en données.
+
+    Question : que contient la base de ce détecteur, que garde le contrôle qualité, qu'est-ce
+    qui est annoté ? Entrée : connexion (lecture seule de préférence, `open_database`),
+    configuration. Sortie : dict `detector` (nom), `fingerprint` (`database_fingerprint`),
+    `datasets_kept` (`project_datasets`, `None` = tous), `other_datasets` (jeux de la base hors
+    projet), `totals` (`inventory_totals`), `by_dataset`, `flags` (`flag_table`), `exclusion`
+    (`exclusion_summary`), `exclude` (`qc.excluding_flags`), `checks` (`checks_status`),
+    `annotated` (`annotated_by_target`, sur les enregistrements du périmètre).
+    Règle : chaque chiffre sort d'une fonction de ce module, testée. Limite : les drapeaux sont
+    ceux rangés : relancer `blanci flag` après un changement de `qc` (`stale_flags`).
+    """
+    from blanci.inputs.qc import positive_recordings
+
+    rec = load_recordings(con, cfg)
+    positives = positive_recordings(con)
+    counts = dataset_counts(con, cfg)
+    return {
+        "detector": ((cfg.get("detecteur") or {}).get("nom")) or "Blanci",
+        "fingerprint": database_fingerprint(con),
+        "datasets_kept": project_datasets(cfg),
+        "other_datasets": counts.loc[~counts["in_project"].astype(bool), "dataset"].tolist(),
+        "totals": inventory_totals(rec),
+        "by_dataset": inventory_by_dataset(rec),
+        "flags": flag_table(rec, cfg, positives),
+        "exclusion": exclusion_summary(rec, positives, cfg),
+        "exclude": excluding_flags(cfg),
+        "checks": checks_status(cfg),
+        "annotated": annotated_by_target(con, rec["recording_id"]),
+    }
+
+
+def _md_table(df: pd.DataFrame) -> list[str]:
+    """Tableau Markdown d'un DataFrame (valeurs telles quelles, flottants à une décimale)."""
+    def cell(v: Any) -> str:
+        if isinstance(v, bool | np.bool_):
+            return "oui" if v else "non"
+        if isinstance(v, float | np.floating):
+            return f"{v:.1f}"
+        return "" if v is None else str(v)
+
+    lines = ["| " + " | ".join(map(str, df.columns)) + " |",
+             "|" + "|".join("---" for _ in df.columns) + "|"]
+    lines += ["| " + " | ".join(cell(v) for v in row) + " |"
+              for row in df.itertuples(index=False)]
+    return lines
+
+
+def format_inventory_report(summary: dict[str, Any]) -> str:
+    """Le rapport d'inventaire en Markdown, depuis `inventory_summary`.
+
+    Question : comment lire l'inventaire d'un coup d'œil ? Entrée : `inventory_summary`.
+    Sortie : du Markdown (un paragraphe par ligne). Règle : aucun calcul ici, seulement la mise
+    en forme des chiffres reçus. Limite : aucune.
+    """
+    fp, tot, exc = summary["fingerprint"], summary["totals"], summary["exclusion"]
+    kept = summary["datasets_kept"]
+    lines = [f"# Inventaire du détecteur {summary['detector']}", ""]
+    lines.append(
+        f"Base : schéma {fp['user_version']}, inventaire `{fp['inventory_sha256'][:16]}`, "
+        f"drapeaux `{fp['flags_sha256'][:16]}`, dernière annotation {fp['last_span'] or '—'} "
+        "(`inventaire.database_fingerprint`).")
+    scope = "tous les jeux" if kept is None else "jeux " + ", ".join(kept)
+    other = summary["other_datasets"]
+    lines.append(f"Périmètre : {scope}" + (f" (hors périmètre : {', '.join(other)})." if other
+                                            else "."))
+    lines += ["", "## Corpus", ""]
+    lines.append(
+        f"{tot['datasets']} jeux, {tot['sites']} sites, {tot['mics']} micros, "
+        f"{tot['recordings']} enregistrements, {tot['hours']:.1f} h, du {tot['first_day'] or '—'} "
+        f"au {tot['last_day'] or '—'} (jours locaux).")
+    lines += [""] + _md_table(summary["by_dataset"])
+    lines += ["", "## Contrôle qualité", ""]
+    checks = summary["checks"]
+    off = checks[~checks["computed"]]
+    lines.append("Contrôles calculés : "
+                 + (", ".join(checks.loc[checks["computed"], "check"]) or "aucun") + ".")
+    lines.append("Contrôles non calculés : "
+                 + (", ".join(f"{c} ({r})" for c, r in zip(off["check"], off["reason"],
+                                                         strict=True)) or "aucun") + ".")
+    lines.append("Drapeaux qui écartent (qc.exclude et leurs confirmations) : "
+                 + (", ".join(summary["exclude"]) or "aucun") + ".")
+    lines.append(
+        f"Écartés (jamais encodés) : {exc['excluded']} sur {exc['recordings']} ; gardés : "
+        f"{exc['kept']}, dont {exc['saved_by_positive']} malgré un drapeau écartant parce qu'une "
+        f"cible y a été entendue, et {exc['saved_by_keep']} jugés bons à l'écoute (`keep`).")
+    lines += [""] + _md_table(summary["flags"])
+    lines += ["", "## Annotations par cible", ""]
+    lines += _md_table(summary["annotated"].reset_index())
+    lines.append("")
+    return "\n".join(lines)
+
+
+def inventory_report(cfg: dict[str, Any]) -> str:
+    """Le rapport d'inventaire du détecteur, en un clic.
+
+    Question : que contient la base de ce détecteur, que garde le contrôle qualité, qu'est-ce
+    qui est annoté ? Entrée : la configuration chargée. Sortie : du Markdown
+    (`format_inventory_report` de `inventory_summary`). Règle : la base s'ouvre en lecture
+    seule (`open_database`) : rien n'est écrit. Limite : la base doit exister
+    (`FileNotFoundError` sinon : lancer l'inventaire d'abord).
+    """
+    con = open_database(cfg)
+    try:
+        return format_inventory_report(inventory_summary(con, cfg))
+    finally:
+        con.close()

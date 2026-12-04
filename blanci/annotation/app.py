@@ -7,7 +7,9 @@ Le poste sert à n'importe quel projet d'écoute : l'en-tête (titre, espèces, 
 sa bande ; « ➕ Ajouter un taxon » pour en reconnaître plusieurs, chacun devient une
 étiquette) se règle dans la fenêtre « Nouveau projet… » ou « Modifier ce projet… » du menu
 « Projet » ; les étiquettes et les qualités dans le visualiseur, dont la boîte à outils (🧰)
-choisit les boutons affichés ; tout se garde dans `annotations/`.
+choisit les boutons affichés ; tout se garde dans le dossier d'annotations du détecteur
+(`annotations/` du dépôt pour Blanci, `detecteurs/<Nom>/annotations/` pour un autre, ouvert par
+`blanci --detecteur <Nom> annotate`).
 
 - **File d'écoute** (panneau de gauche) : une file déjà écrite, ou une nouvelle file tirée sur
   place par n'importe quelle méthode de l'outil de sélection (`blanci/annotation/selection.py` :
@@ -26,8 +28,9 @@ choisit les boutons affichés ; tout se garde dans `annotations/`.
   sans valider ce qu'on y a tracé ou écrit, ou valider des intervalles différents de ceux d'un
   collègue (ou remplacer son propre envoi masqué), demande d'abord « Êtes-vous sûr ? » (oui,
   non, ou oui et ne plus afficher, retenu dans ~/.blanci/poste.json).
-- **Annotateurs** : on se choisit dans le menu « Annotateur » (liste du projet,
-  `annotations/annotateurs.txt`, où « Ajouter quelqu'un… » inscrit un nouveau venu). En
+- **Annotateurs** : on se choisit dans le menu « Annotateur » (liste du détecteur,
+  `annotateurs.txt` de son dossier d'annotations : `annotations/annotateurs.txt` du dépôt pour
+  Blanci, où « Ajouter quelqu'un… » inscrit un nouveau venu). En
   rouvrant un extrait, on part d'une page blanche : ses propres envois passés et ceux de chaque
   autre annotateur sont dessinés en lecture seule (pointillés), rien n'est repris dans ce qu'on
   trace ; un nouvel envoi remplace le précédent (« Êtes-vous sûr ? » le rappelle) ; un envoi
@@ -86,15 +89,16 @@ import streamlit.components.v1 as components
 
 from blanci.annotation import projets
 from blanci.annotation.bandeau import (
-    DEFAULT_HEADER,
     MAX_REFERENCES,
     add_reference,
     bandeau,
+    header_taxa,
     read_header,
     read_references,
     remove_reference,
     reset_header,
     save_header,
+    start_header,
 )
 from blanci.annotation.etiquettes import (
     add_label,
@@ -115,31 +119,38 @@ from blanci.annotation.viewer import HELP, asset, asset_src, viewer, viewer_args
 from blanci.annotation.workbench import (
     ANSWERS,
     add_annotator,
+    color_floor_hz,
     content_filter_names,
     extract_comments,
     extract_history,
     extract_intervals,
+    label_bands,
+    listening_band,
     load_candidates,
     local_time,
     local_times,
     mic_names,
     next_position,
     progress,
+    project_targets,
     queue_mask,
     queue_track,
     read_annotators,
     read_channels,
+    require_database,
     save_span,
+    view_top_hz,
     visible_annotators,
     wav_bytes,
     with_peak_frequencies,
 )
+from blanci.core import detecteurs
 from blanci.core.config import (
     DEFAULT_CONFIG,
+    MACHINE_CONFIG,
     config_path,
     default_user_config,
     load_config,
-    project_path,
 )
 from blanci.core.db import connect
 from blanci.core.locate import locate, remember_root, remembered_roots, variants
@@ -181,11 +192,20 @@ def _config_file() -> Path | None:
 def _setup(config: Path | None):
     """Config et connexion, rouvertes à chaque rafraîchissement : Streamlit change de fil
     d'exécution entre deux clics, et une connexion SQLite ne se partage pas entre fils. La
-    config n'est relue que si un des deux YAML a changé (l'analyser coûtait 0,3 s par clic)."""
-    files = (DEFAULT_CONFIG, *([Path(config)] if config else []))
+    config n'est relue que si une de ses couches a changé (l'analyser coûtait 0,3 s par clic) :
+    default.yaml, detecteur.yaml du détecteur, machine.yaml et le fichier local, y compris
+    celles qui n'existent pas encore (date 0 : leur création se voit)."""
+    files = (
+        DEFAULT_CONFIG,
+        detecteurs.config_file(),
+        MACHINE_CONFIG,
+        *([Path(config)] if config else []),
+    )
     stamps = tuple(p.stat().st_mtime_ns if p.is_file() else 0 for p in files)
     cfg = _cached_config(str(config) if config else None, stamps)
-    return cfg, connect(config_path(cfg, "db"))
+    # Un détecteur sans base (inventaire pas encore fait) : FileNotFoundError, dite par `main`,
+    # plutôt qu'une base vide créée par `connect`. Blanci : inchangé.
+    return cfg, connect(require_database(cfg))
 
 
 @st.cache_data(show_spinner=False)
@@ -838,16 +858,27 @@ def _comment_key(form_key: str) -> str:
 
 
 def _save_extract(
-    con, candidate, t0, t1, intervals, annotator, channel, comment, full=None, band_hz=None
+    con,
+    candidate,
+    t0,
+    t1,
+    intervals,
+    annotator,
+    channel,
+    comment,
+    full=None,
+    band_hz=None,
+    bands=None,
 ) -> bool:
     """Enregistre l'extrait écouté et ses fenêtres ; vrai si c'est fait. `full` :
     l'enregistrement, où la FME de chaque fenêtre est mesurée (`with_peak_frequencies` ; une
-    fenêtre en temps seulement, dans `band_hz`)."""
+    fenêtre en temps seulement, dans la bande de sa cible, `bands` : {étiquette : bande}, sinon
+    dans `band_hz`)."""
     if not annotator.strip():
         st.error(_NO_ANNOTATOR)
         return False
     if full is not None and intervals:
-        intervals = with_peak_frequencies(intervals, full, channel, band_hz)
+        intervals = with_peak_frequencies(intervals, full, channel, band_hz, bands_by_label=bands)
     try:
         save_span(
             con,
@@ -927,9 +958,10 @@ _ADD_ANNOTATOR = "➕ Ajouter quelqu'un…"
 
 
 def _annotator_input(names: list[str]) -> str:
-    """Menu « Annotateur » parmi `names` (`annotations/annotateurs.txt`), vide à chaque
-    ouverture du poste (plusieurs personnes annotent sur la même base) : sans lui, l'envoi est
-    impossible. « Ajouter quelqu'un… » inscrit un nouveau nom dans la liste du projet."""
+    """Menu « Annotateur » parmi `names` (`annotateurs.txt` du dossier d'annotations du
+    détecteur, `workbench.ANNOTATORS_FILE`), vide à chaque ouverture du poste (plusieurs
+    personnes annotent sur la même base) : sans lui, l'envoi est impossible. « Ajouter
+    quelqu'un… » inscrit un nouveau nom dans la liste du projet."""
     if "annotator_added" in st.session_state:  # un menu ne se change qu'avant d'être affiché
         st.session_state["annotator_pick"] = st.session_state.pop("annotator_added")
     picked = st.selectbox(
@@ -958,7 +990,7 @@ def _annotator_input(names: list[str]) -> str:
 # Copie des annotations de chacun, réécrite après chaque validation : un seul fichier par
 # annotateur, « Nom_reponses.json » (`service.write_answers`), à envoyer tel quel ; `blanci
 # import-labels` le relit sur une autre machine. Pour les lire, « Voir mes annotations ».
-SEND_FOLDER = project_path("annotations/a_envoyer")
+SEND_FOLDER = detecteurs.annotations_dir() / "a_envoyer"
 
 
 def _send_prefix(annotator: str) -> str:
@@ -1351,7 +1383,7 @@ def _project_fields(kind: str, active: str) -> None:
     new = kind == "new"
     folder = None if new else projets.header_dir(active)
     current = None if new else read_header(folder)
-    base = current or DEFAULT_HEADER
+    base = current or start_header()
     band = list(base.get("band_khz") or [None, None]) if not new else [None, None]
     default = not new and active == projets.DEFAULT_PROJECT
     name = st.text_input(
@@ -1664,10 +1696,13 @@ def _confirm_leave_dialog(key: str, target: int, direction: str) -> None:
 
 
 def main() -> None:
+    # Un détecteur autre que Blanci : son projet de départ (en-tête et étiquettes tirés de ses
+    # cibles), créé au premier lancement dans son dossier d'annotations.
+    projets.ensure_start_project()
     prefs = read_prefs()
     project = str(prefs["projet"])
     queues_dir = projets.activate(project)
-    species = (read_header() or DEFAULT_HEADER)["species"]
+    species = (read_header() or start_header())["species"]
     st.set_page_config(page_title=f"Annotation · {species}", page_icon="🐸", layout="wide")
     st.markdown(NO_GREY + "\n" + css(prefs["theme"], prefs["style"]), unsafe_allow_html=True)
     if hasattr(st, "iframe"):  # `components.html` est retiré des Streamlit récents
@@ -1680,14 +1715,17 @@ def main() -> None:
         write_prefs(theme=choice.get("theme"), style=choice.get("style"))
         st.rerun()
     config = _config_file()
-    cfg, con = _setup(config)
+    try:
+        cfg, con = _setup(config)
+    except FileNotFoundError as exc:  # détecteur sans base : l'inventaire d'abord
+        st.error(str(exc))
+        return
     if queues_dir is not None:  # les files d'écoute du projet, pas celles du projet de départ
         queues_dir.mkdir(parents=True, exist_ok=True)
         cfg = {**cfg, "paths": {**cfg["paths"], "queues": str(queues_dir)}}
     _apply_pending_queue()
     raw = config_path(cfg, "raw")
     extra = _recordings_root(cfg)
-    band_hz = tuple(float(f) for f in cfg["signal"]["band_hz"])
     spectro_default = int(cfg["audio"]["channel"] == 1)
 
     # Étiquettes et qualités du projet ; noms et couleurs de toutes les étiquettes connues.
@@ -1704,9 +1742,18 @@ def main() -> None:
         default_label = None
     # Taxons de l'en-tête du projet (espèces, genres…, tous ceux qu'il montre) : le filtre de
     # contenu les nomme tous, et un extrait est positif dès que l'un d'eux y a été entendu.
-    project_taxa = list(dict.fromkeys([species, *(r["species"] for r in read_references())]))
+    # Un en-tête tiré des cibles d'un détecteur les nomme toutes (`taxa`).
+    project_taxa = header_taxa()
     content_names = content_filter_names(project_taxa)
     positives = species_positives(project_taxa) or None
+    # Bandes : celles des cibles du projet (leur bloc `signal`, `labels.signals_of`), toutes
+    # celles du détecteur si le projet n'en nomme aucune. Passe-bande de départ et FME d'une
+    # fenêtre en temps seulement ; la vue s'ouvre assez haut pour les montrer toutes. A. blanci :
+    # 4,4–5,5 kHz, vue 0–10 kHz, comme avant le gabarit.
+    targets = project_targets(project_taxa)
+    band_hz = listening_band(cfg, targets)
+    bands = label_bands(cfg, targets)
+    every_band = [band_hz, *bands.values()]
 
     with st.sidebar:
         # Marque, puis le mode d'emploi juste dessous (sa fenêtre s'ouvre en haut de la page).
@@ -1941,7 +1988,17 @@ def main() -> None:
             comment = (st.session_state.get(_comment_key(form_key)) or "").strip() or None
             channel = st.session_state.get(f"ch::{extract}", start_channel)
             if _save_extract(
-                con, candidate, t0, t1, intervals, annotator, channel, comment, full, band_hz
+                con,
+                candidate,
+                t0,
+                t1,
+                intervals,
+                annotator,
+                channel,
+                comment,
+                full,
+                band_hz,
+                bands,
             ):
                 _advance(con, queue, pos, nav_args, key, end)
                 st.rerun()
@@ -1982,6 +2039,9 @@ def main() -> None:
                 (cand_offset, cand_offset + cand_dur),
                 band_hz,
                 key=extract,
+                fview_hz=view_top_hz(every_band),
+                bands=bands,
+                color_floor_hz=color_floor_hz(every_band),
                 labels=[(e["code"], e["name"]) for e in label_set["labels"]],
                 colors={c: v["color"] for c, v in known.items()},
                 intervals=st.session_state[ikey],
@@ -2032,7 +2092,17 @@ def main() -> None:
             (submit_now or confirmed)
             and not tried
             and _save_extract(
-                con, candidate, t0, t1, intervals, annotator, channel, comment, full, band_hz
+                con,
+                candidate,
+                t0,
+                t1,
+                intervals,
+                annotator,
+                channel,
+                comment,
+                full,
+                band_hz,
+                bands,
             )
         ):
             _advance(con, queue, pos, nav_args, key, end)

@@ -236,8 +236,10 @@ def paired_bootstrap(
     enregistrement ou micro (DECISIONS n° 139). `p` : p-valeur bilatérale du bootstrap,
     2 × (min(k(Δ ≤ 0), k(Δ ≥ 0)) + 1) / (n + 1) (Davison & Hinkley), à corriger par `with_holm`
     quand un tableau aligne plusieurs comparaisons (n° 139). Jamais nulle : la plus petite p
-    atteignable est 2/(n + 1), donc avec Holm sur M comparaisons il faut n_boot ≳ 2M/α pour
-    qu'une différence puisse rester significative.
+    atteignable est 2/(n + 1), n tirages valides, donc avec Holm sur M comparaisons il faut au
+    strict minimum n_boot ≳ 2M/α pour qu'une différence puisse rester significative ; à ce
+    minimum, un seul tirage contraire ou indéfini (métrique NaN, écarté) suffit à la perdre.
+    `n_valid` : nombre de tirages valides (≤ n_boot), pour juger la p-valeur sur pièce.
     """
     y, a, b = np.asarray(y), np.asarray(scores_a), np.asarray(scores_b)
     blocks = _unit_index(units)
@@ -255,6 +257,7 @@ def paired_bootstrap(
             "hi": float("nan"),
             "significant": False,
             "p": float("nan"),
+            "n_valid": 0,
         }
     lo, hi = np.quantile(diffs, [alpha / 2, 1 - alpha / 2])
     p = bootstrap_p(diffs)
@@ -264,6 +267,7 @@ def paired_bootstrap(
         "hi": float(hi),
         "significant": bool(lo > 0 or hi < 0),
         "p": p,
+        "n_valid": int(len(diffs)),
     }
 
 

@@ -2,11 +2,11 @@
 
 Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git log -1 --format=%h`), arbre de travail sans modification dans ce dossier. Pour savoir si elle est périmée : `git diff --stat 9473508 -- blanci/heads/regularization` ; une sortie vide veut dire que le code de ce dossier n'a pas bougé.
 
-`regularization/` : 11 fichiers, 2 463 lignes. C'est la boîte à outils des régularisations des têtes (numéros R du catalogue `documentation/regularizations/regularizations.md`). Le dossier ne lit ni n'écrit la base ni aucun fichier, à deux exceptions près, en lecture seule : `store_domain_statistics` et `sample_pool` parcourent le stock d'embeddings et la table `recordings`. Une régularisation est un moyen de brider une tête pour qu'elle apprenne le chant et non les particularités de ses micros d'entraînement. Le reste de l'étape 3 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
+`regularization/` : 11 fichiers, 2 470 lignes. C'est la boîte à outils des régularisations des têtes (numéros R du catalogue `documentation/regularizations/regularizations.md`). Le dossier ne lit ni n'écrit la base ni aucun fichier, à deux exceptions près, en lecture seule : `store_domain_statistics` et `sample_pool` parcourent le stock d'embeddings et la table `recordings`. Une régularisation est un moyen de brider une tête pour qu'elle apprenne le chant et non les particularités de ses micros d'entraînement. Le reste de l'étape 3 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
 
 | Fichier | Lignes | Rôle |
 |---|---|---|
-| [`__init__.py`](__init__.py) | 333 | index (docstring de 125 lignes) et réexport de 91 noms |
+| [`__init__.py`](__init__.py) | 335 | index (docstring de 125 lignes) et réexport de 91 noms |
 | [`names.py`](names.py) | 179 | lire un nom de tête `logistic+R18=16+R13`, le mettre en forme canonique, refuser les combinaisons sans objet |
 | [`assembly.py`](assembly.py) | 301 | `Context` (ce qu'on sait des fenêtres), `Regularizer` (application dans l'ordre), `regularizer_for` |
 | [`windows.py`](windows.py) | 224 | statistiques du stock par micro (R19, R20), directions du micro (R21), poids des exemples (R13, R15, R36), indicatrices de biais (R37) |
@@ -15,7 +15,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 | [`torch_training.py`](torch_training.py) | 441 | boucle d'entraînement commune des têtes torch et leurs options (R40 à R47, R59, R61 à R64, R66) |
 | [`fusion_logistic.py`](fusion_logistic.py) | 385 | fusion logistique régularisée (R50, R52 à R56) |
 | [`decision.py`](decision.py) | 106 | R73 : courbe d'exploitation, seuil à la prévalence du stock, Platt ; recalibration par fold |
-| [`classes.py`](classes.py) | 55 | R67 : classe de son de chaque fenêtre |
+| [`classes.py`](classes.py) | 60 | R67 : classe de son de chaque fenêtre |
 | [`neighbors.py`](neighbors.py) | 23 | R39 : similarité aux k plus proches références |
 
 ## La chaîne
@@ -60,7 +60,7 @@ Vérifié en remontant chaque appel jusqu'à `cli.py`. « Suffixe » = régulari
 
 ## `__init__.py` : l'index et les réexports
 
-Une docstring de 125 lignes (l'index des régularisations programmées, par sous-module, par ordre d'application, par tête torch, et celles qui vivent ailleurs), puis l'import de 91 noms des dix sous-modules et la liste `__all__` ([\_\_init\_\_.py:241](__init__.py#L241)) des mêmes 91 noms. Aucun autre code. Tout le reste du projet importe d'ici (`from blanci.heads.regularization import …`), sauf `heads/proto_probe.py`, qui importe de `regularization.torch_training`, et `anuraset/calcul/global_bench.py`, qui prend en plus la classe privée `_Accumulator` dans `regularization.windows`. Tests : [`tests/heads/test_regularization.py`](../../../tests/heads/test_regularization.py), [`tests/heads/test_new_heads.py`](../../../tests/heads/test_new_heads.py), et pour une partie `tests/heads/test_attentive.py`, `tests/heads/test_head.py`, `tests/heads/test_losses.py`, `tests/combination/test_stacking.py`.
+Une docstring de 125 lignes (l'index des régularisations programmées, par sous-module, par ordre d'application, par tête torch, et celles qui vivent ailleurs), puis l'import de 91 noms des dix sous-modules et la liste `__all__` ([\_\_init\_\_.py:242](__init__.py#L242)) des mêmes 91 noms. Aucun autre code. Tout le reste du projet importe d'ici (`from blanci.heads.regularization import …`), sauf `heads/proto_probe.py`, qui importe de `regularization.torch_training`, et `anuraset/calcul/global_bench.py`, qui prend en plus la classe privée `_Accumulator` dans `regularization.windows`. Tests : [`tests/heads/test_regularization.py`](../../../tests/heads/test_regularization.py), [`tests/heads/test_new_heads.py`](../../../tests/heads/test_new_heads.py), et pour une partie `tests/heads/test_attentive.py`, `tests/heads/test_head.py`, `tests/heads/test_losses.py`, `tests/combination/test_stacking.py`.
 
 - Ce que dit la docstring, en bref : tout est coupé par défaut ; une tête du benchmark active une régularisation dans son nom ; « =v » remplace le réglage principal de la section `regularization` de la configuration ; le nom canonique (régularisations triées par numéro) est celui des rapports et des scores hors-fold.
 - Ordre d'application annoncé : R19 ou R20, R17, R18, R21, R37, puis les poids (R13, R15, R36) et la pénalité (R27, R28). C'est bien l'ordre de `Regularizer.prepare`.
@@ -79,7 +79,7 @@ Des chaînes de caractères seulement : ne lit et n'écrit rien. Sert à `assemb
 
 #### `head_name(base, regs)` et `canonical(spec)` — [names.py:102](names.py#L102)
 
-- Quand : `head_name` dans [`regularizer_for`](assembly.py#L290) et `canonical`. `canonical` ([names.py:116](names.py#L116)) pour mettre en forme la tête de référence `head.reference` : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L228), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L451), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L341).
+- Quand : `head_name` dans [`regularizer_for`](assembly.py#L290) et `canonical`. `canonical` ([names.py:116](names.py#L116)) pour mettre en forme la tête de référence `head.reference` : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L251), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L474), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342).
 - Renvoie : le nom canonique : la tête, puis les régularisations triées par numéro. `R13` sans valeur, `R42=ap` pour un mot, `R18=16` pour un nombre entier (sans décimale), `R28=0.25` sinon.
 - `canonical(spec)` = `head_name(*parse_head(spec))` : `logistic+R18=16+R13` devient `logistic+R13+R18=16`.
 
@@ -91,42 +91,42 @@ Des chaînes de caractères seulement : ne lit et n'écrit rien. Sert à `assemb
 
 #### `needs_domain(specs)` et `needs_pool(specs)` — [names.py:174](names.py#L174)
 
-- Quand : avant de construire le contexte des fenêtres, pour ne lire le stock que si une tête le demande : [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L143), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L341), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`.
+- Quand : avant de construire le contexte des fenêtres, pour ne lire le stock que si une tête le demande : [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`.
 - Renvoient : vrai si une des têtes de la liste porte R19 ou R20 (`needs_domain`), R81 (`needs_pool`, [names.py:178](names.py#L178)).
 
 #### `IMPLEMENTED` et les autres constantes — [names.py:8](names.py#L8)
 
 - `IMPLEMENTED` ([names.py:8](names.py#L8)) : les 23 numéros admis comme suffixe : 13, 15, 17, 18, 19, 20, 21, 27, 28, 36, 37 ; 40, 41, 42, 43, 45, 46, 47, 59, 64 ; 76, 79, 81. Lue par `validate` seulement.
 - `MAIN_PARAMETER` ([names.py:37](names.py#L37)) : pour chaque numéro, le réglage que « =v » remplace : R15 `hard_weight`, R18 `components`, R21 `iterations`, R28 `l1_ratio`, R36 `power`, R37 `scale`, R41 `weight_decay`, R42 `monitor`, R43 `strength`, R45 et R46 `p`, R47 `strength`, R59 `warmup`, R64 `method`, R76 `points`, R79 `bags`, R81 `weight`. Lue par `Regularizer.param`. R13, R17, R19, R20, R27 et R40 n'y sont pas : une valeur donnée à ces suffixes est acceptée, reste dans le nom canonique, et n'est lue nulle part.
-- `WEIGHTED_HEADS`, `PENALIZED_HEADS`, `GROUP_BIAS_HEADS`, `C_HEADS`, `PSEUDO_HEADS`, `BAGGED_HEADS` ([names.py:56](names.py#L56)) : les familles de têtes qui acceptent chaque groupe de suffixes ; lues par `validate`. `CONTEXT_HEADS` ([names.py:60](names.py#L60)) = `multiclass`, `dann` : têtes qui ont besoin du contexte même sans suffixe ; lue par `regularizer_for`.
+- `WEIGHTED_HEADS`, `PENALIZED_HEADS`, `GROUP_BIAS_HEADS`, `C_HEADS`, `PSEUDO_HEADS`, `BAGGED_HEADS` ([names.py:62](names.py#L62)) : les familles de têtes qui acceptent chaque groupe de suffixes ; lues par `validate`. `CONTEXT_HEADS` ([names.py:60](names.py#L60)) = `multiclass`, `dann` : têtes qui ont besoin du contexte même sans suffixe ; lue par `regularizer_for`.
 - `TORCH_REGULARIZATIONS` ([names.py:64](names.py#L64)) : `attentive` accepte 40, 41, 42, 43, 45, 46, 47, 59, 64 ; `gated` et `dann` acceptent 40, 42, 46, 59, 64.
 - `DESCRIPTIONS` ([names.py:11](names.py#L11)) : une phrase par numéro. Réexportée, mais lue par aucun code ni aucun test (écart n° 6).
 
 ## `assembly.py` : appliquer les régularisations dans l'ordre
 
-Le fichier qui relie un nom de tête aux calculs. Ne lit et n'écrit rien : il reçoit les embeddings et le contexte déjà chargés. Utilisé par les benchmarks des têtes, qui passent le `Regularizer` à [`head.oof_scores`](../head.py#L768), [`head.fit_and_score`](../head.py#L619) et [`head.choose_C`](../head.py#L587). Tests : `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`, `tests/heads/test_attentive.py`, `tests/heads/test_losses.py`.
+Le fichier qui relie un nom de tête aux calculs. Ne lit et n'écrit rien : il reçoit les embeddings et le contexte déjà chargés. Utilisé par les benchmarks des têtes, qui passent le `Regularizer` à [`head.oof_scores`](../head.py#L866), [`head.fit_and_score`](../head.py#L663) et [`head.choose_C`](../head.py#L581). Tests : `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`, `tests/heads/test_attentive.py`, `tests/heads/test_losses.py`.
 
 #### `regularizer_for(spec, cfg, context)` — [assembly.py:290](assembly.py#L290)
 
-- Quand : une fois par tête d'un benchmark : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L228) (`blanci heads`), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L451) (`blanci heads-curve`), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L341) (`blanci anuraset heads`, `blanci anuraset campaign`), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`. Aucun appel dans `service.py` : `blanci train` n'y passe pas.
+- Quand : une fois par tête d'un benchmark : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L251) (`blanci heads`), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L474) (`blanci heads-curve`), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342) (`blanci anuraset heads`, `blanci anuraset campaign`), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`. Aucun appel dans `service.py` : `blanci train` n'y passe pas.
 - Reçoit : le nom de la tête, la configuration, le contexte des fenêtres. Renvoie : `(nom canonique, tête de base, Regularizer ou None)`.
 - Fait : 1. `parse_head` ; 2. `validate` ; 3. `head_name` ; 4. sans suffixe et pour une tête hors `CONTEXT_HEADS`, renvoie `None` à la place du `Regularizer` ; 5. sinon, sans contexte, `ValueError` « … : contexte des fenêtres manquant » ; 6. sinon construit `Regularizer(regs, cfg["regularization"], context)`.
 - Détail : les têtes `multiclass` et `dann` reçoivent toujours un `Regularizer`, même sans suffixe : la première y lit les classes des fenêtres, la seconde les micros.
 
 #### `Context` — [assembly.py:32](assembly.py#L32)
 
-- Quand : construit par [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L143), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L341), `anuraset/calcul/global_bench.py`, `amorcage.py`.
+- Quand : construit par [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342), `anuraset/calcul/global_bench.py`, `amorcage.py`.
 - Contient, une valeur par fenêtre évaluée : `groups` (le groupe `regularization.by`, `point` par défaut : site/micro), `hard` (vrai pour un négatif annoté, R15), `domain` et `domain_rows` (statistiques du stock par groupe et indice du groupe de chaque fenêtre, R19 et R20), `classes` (classe du son, R67) ; et pour R81 le réservoir de fenêtres non annotées : `pool`, `pool_groups`, `pool_domain_rows`.
 - `subset(rows)` ([assembly.py:45](assembly.py#L45)) : le même contexte réduit aux lignes `rows` ; les statistiques et le réservoir sont gardés entiers. Appelée seulement par `anuraset/calcul/global_bench.py`, qui traite un site par paquets.
 
 #### `Regularizer(regs, params, context)` — [assembly.py:59](assembly.py#L59)
 
 - Les régularisations d'une tête : `regs` (numéro → valeur du suffixe), `params` (la section `regularization` de la configuration), `context`. Deux champs de travail, remplis par `prepare` : `pool_prepared` et `pool_prepared_groups` ([assembly.py:131](assembly.py#L131)), le réservoir de R81 une fois transformé.
-- `param(number, key, default)` ([assembly.py:66](assembly.py#L66)) : la valeur d'un réglage. La valeur du suffixe l'emporte si `key` est le réglage principal de ce numéro (`MAIN_PARAMETER`) ; sinon la section `R<numéro>` de la configuration ; sinon `default`. Appelée aussi de l'extérieur par [`head.fit_and_score`](../head.py#L619) pour `R67.min_count`.
+- `param(number, key, default)` ([assembly.py:66](assembly.py#L66)) : la valeur d'un réglage. La valeur du suffixe l'emporte si `key` est le réglage principal de ce numéro (`MAIN_PARAMETER`) ; sinon la section `R<numéro>` de la configuration ; sinon `default`. Appelée aussi de l'extérieur par [`head.fit_and_score`](../head.py#L663) pour `R67.min_count`.
 
 #### `Regularizer.prepare(X, y, train, seed=0)` — [assembly.py:256](assembly.py#L256)
 
-- Quand : au début de chaque ajustement d'une tête régularisée, par `head._prepared` ([head.py:580](../head.py#L580)), elle-même appelée par [`head.fit_and_score`](../head.py#L619) et [`head.choose_C`](../head.py#L587). Dans une validation croisée, une fois par fold.
+- Quand : au début de chaque ajustement d'une tête régularisée, par `head._prepared` ([head.py:574](../head.py#L574)), elle-même appelée par [`head.fit_and_score`](../head.py#L663) et [`head.choose_C`](../head.py#L581). Dans une validation croisée, une fois par fold.
 - Reçoit : les embeddings de toutes les fenêtres, les labels, les indices des fenêtres d'entraînement. Renvoie : `(X transformé pour toutes les fenêtres, poids des fenêtres d'entraînement ou None, options de l'ajustement logistique)`.
 - Fait : 1. `window_transform` sur toutes les fenêtres (R19 ou R20, puis R17) ; 2. `fit_projection` ajustée sur les seules fenêtres d'entraînement (R18 puis R21), appliquée à toutes ; 3. avec R81, `pool_windows` prépare le réservoir par les mêmes transformations ; 4. avec R37, `bias_indicators` ajoute à droite de X une colonne par micro de l'entraînement (et par site, si deux σ sont réglés et si tous les groupes d'entraînement contiennent un `/`) ; le réservoir reçoit les mêmes colonnes ; 5. `sample_weights` calcule les poids (R13, R15, R36) avec `R15.hard_weight` (3 par défaut) et `R36.power` (0 par défaut) ; 6. `fit_options` rend les options de pénalité et de biais.
 - Détail : `prepare` range le réservoir préparé dans l'objet lui-même (`pool_prepared`), que `fit_and_score` relit juste après ; le même `Regularizer` sert à tous les folds, chaque appel remplace le précédent.
@@ -134,12 +134,12 @@ Le fichier qui relie un nom de tête aux calculs. Ne lit et n'écrit rien : il r
 - `window_transform(X, domain_rows=None)` ([assembly.py:72](assembly.py#L72)) : fenêtre par fenêtre, sans apprentissage. R19 : retire la moyenne du stock du micro ; R20 : divise en plus par son écart-type (+ `R20.eps`, 1e-6) ; R17 : ramène chaque vecteur à la norme 1 (`embedding/index.l2_normalize`). Sans les statistiques du stock : `ValueError` « R19/R20 demandent les statistiques du stock (Context.domain) ».
 - `fit_projection(X, y, groups, seed=0)` ([assembly.py:91](assembly.py#L91)) : renvoie une fonction de projection, ou `None` sans R18 ni R21. R18 : ACP de scikit-learn à `R18.components` composantes (32 par défaut, jamais plus que le nombre de fenêtres ni de dimensions). R21 : sur les seuls négatifs, calcule les directions qui distinguent les micros (`mean_directions` si `R21.method` vaut `means`, le défaut ; `nuisance_directions` si `inlp`) et les retire ; une autre méthode lève `ValueError`.
 - `pool_windows(project, train)` ([assembly.py:134](assembly.py#L134)) : R81. Garde du réservoir les fenêtres des micros d'entraînement (`R81.pool_from: train`, le défaut) ou tout (`all`), leur applique `window_transform` et la projection. Sans réservoir : `ValueError` « R81 demande un réservoir de fenêtres non annotées (Context.pool) ».
-- `fit_options(bias_columns=0, bias_levels=None)` ([assembly.py:231](assembly.py#L231)) : R27 → `l1_ratio = 1` ; R28 → `l1_ratio = R28.l1_ratio` (0,5) ; avec des colonnes de biais : `bias_columns`, `bias_scale`, et au besoin `bias_levels` et `glmm_grid` (`R37.glmm_grid`, sinon `GLMM_GRID`). Ces options vont telles quelles à [`head.fit_logistic`](../head.py#L251) ou [`losses.fit_loss`](../losses.py#L69).
+- `fit_options(bias_columns=0, bias_levels=None)` ([assembly.py:231](assembly.py#L231)) : R27 → `l1_ratio = 1` ; R28 → `l1_ratio = R28.l1_ratio` (0,5) ; avec des colonnes de biais : `bias_columns`, `bias_scale`, et au besoin `bias_levels` et `glmm_grid` (`R37.glmm_grid`, sinon `GLMM_GRID`). Ces options vont telles quelles à [`head.fit_logistic`](../head.py#L254) ou [`losses.fit_loss`](../losses.py#L69).
 - `bias_scales()` ([assembly.py:220](assembly.py#L220)) : R37 : `(σ du micro,)` ou `(σ du micro, σ du site)` selon `R37.scale` (3 par défaut) et `R37.site_scale` (`None` par défaut) ; chaque valeur est un nombre ou le mot `glmm`.
 
 #### `grid`, `bags`, `pseudo_options`, `torch_options`, `dann_options` : les autres méthodes de `Regularizer` — [assembly.py:155](assembly.py#L155)
 
-- `grid(C_grid)` ([assembly.py:155](assembly.py#L155)) : avec R76, remplace la grille de C par `fine_grid(C_grid, R76.points)` (13 points) ; sinon la rend telle quelle. Appelée par [`head.fit_and_score`](../head.py#L619) et [`head.choose_C`](../head.py#L587).
+- `grid(C_grid)` ([assembly.py:155](assembly.py#L155)) : avec R76, remplace la grille de C par `fine_grid(C_grid, R76.points)` (13 points) ; sinon la rend telle quelle. Appelée par [`head.fit_and_score`](../head.py#L663) et [`head.choose_C`](../head.py#L581).
 - `bags` ([assembly.py:183](assembly.py#L183)) : propriété ; le nombre de tirages de R79 (`R79.bags`, 20), 0 sans R79.
 - `pseudo_options()` ([assembly.py:161](assembly.py#L161)) : les réglages de R81 pour `with_pseudo_labels` : `min_score` 3, `max_fraction` 0,01, `weight` 0,3, `rounds` 1.
 - `torch_options()` ([assembly.py:187](assembly.py#L187)) : les options des têtes torch selon les suffixes présents. R40 : `weight_decays` (`R40.grid`, 1e-4 à 1e-1) et `n_splits` (3) ; R41 : `optimizer="adamw"`, `weight_decay` (1e-2) ; R42 : `early_stopping`, `monitor` (`ap`), `epochs` (`R42.max_epochs`, 300), `n_splits` ; R43 : `entropy` (0,01) ; R45 : `token_dropout` (0,2) ; R46 : `dim_dropout` (0,2) ; R47 : `shrink` (1e-2) ; R59 : `warmup` (20), `clip_norm` (1,0) ; R64 : `average` (`ema`), `ema_decay` (0,99), `swa_start` (0,75). Sans suffixe : un dictionnaire vide.
@@ -151,7 +151,7 @@ Les calculs de R19, R20, R21, R13, R15, R36 et les indicatrices de R37. Lit : se
 
 #### `store_domain_statistics(con, store, filters, by="point")` — [windows.py:68](windows.py#L68)
 
-- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L143), seulement si une tête demandée porte R19 ou R20 (`blanci heads`, `blanci heads-curve`).
+- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), seulement si une tête demandée porte R19 ou R20 (`blanci heads`, `blanci heads-curve`).
 - Reçoit : la connexion, le stock (`EmbeddingStore`), les filtres de partition, la colonne de regroupement. Renvoie : un `DomainStats`.
 - Fait : 1. lit dans `recordings` (`inputs/dataset.recordings_table`) le groupe de chaque enregistrement ; 2. parcourt le stock fichier par fichier (`store.fragments`, `store.read`) ; 3. écarte les fenêtres arrêtées par une porte (`gated_mask`) ; 4. cumule par groupe la somme et la somme des carrés des embeddings ; 5. un stock vide lève `ValueError` « stock vide pour … : pas de statistiques (R19/R20) ».
 - Pourquoi (docstring de `__init__.py`) : aucune étiquette n'est lue, ce que la chaîne aura aussi sur un nouveau site.
@@ -159,7 +159,7 @@ Les calculs de R19, R20, R21, R13, R15, R36 et les indicatrices de R37. Lit : se
 
 #### `domain_statistics(emb, groups, by="point")` — [windows.py:62](windows.py#L62)
 
-- Quand : quand les embeddings sont déjà en mémoire : [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L341) et `amorcage.py`, avec `by="site"`.
+- Quand : quand les embeddings sont déjà en mémoire : [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342) et `amorcage.py`, avec `by="site"`.
 - Renvoie : le `DomainStats` de ces embeddings, en un seul paquet.
 
 #### `DomainStats` — [windows.py:14](windows.py#L14)
@@ -201,7 +201,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `grouped_search(score, grid, y, groups, n_splits=5, seed=0, rule=None, more_regularized="low")` — [selection.py:98](selection.py#L98)
 
-- Quand : pour choisir la force d'une régularisation : [`head.select_C`](../head.py#L459) (le C des têtes logistiques, R26 : donc `blanci train`, `retrain`, `evaluate`, `heads`, `benchmark`, `fusion`…), `head._choose_multiclass_C` ([head.py:558](../head.py#L558)), [`fit_with_options`](torch_training.py#L361) (weight decay, R40), [`choose_fusion_C`](fusion_logistic.py#L15) (R50).
+- Quand : pour choisir la force d'une régularisation : [`head.select_C`](../head.py#L468) (le C des têtes logistiques, R26 : donc `blanci train`, `retrain`, `evaluate`, `heads`, `benchmark`, `fusion`…), `head._choose_multiclass_C` ([head.py:552](../head.py#L552)), [`fit_with_options`](torch_training.py#L361) (weight decay, R40), [`choose_fusion_C`](fusion_logistic.py#L15) (R50).
 - Reçoit : une fonction `score(valeur, train, test)` qui rend l'AP sur `test` d'un modèle appris sur `train`, la grille de valeurs, les labels, les groupes. Renvoie : `(valeur retenue ou None, {valeur: AP moyenne}, {valeur: erreur type})`.
 - Fait : 1. `usable_folds` donne les folds internes ; 2. pour chaque valeur, l'AP de chaque fold, leur moyenne, et l'erreur type (écart-type des AP ÷ √nombre de folds ; 0 avec un seul fold) ; 3. `pick` retient une valeur.
 - Détail : sans fold utilisable, toutes les moyennes sont `nan` et la valeur retenue est `None` ; `head.select_C` prend alors la première valeur de la grille.
@@ -209,7 +209,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `usable_folds(y, groups, n_splits, seed)` — [selection.py:42](selection.py#L42)
 
-- Quand : `grouped_search`, [`fit_with_options`](torch_training.py#L361) (R42), [`choose_fusion_C`](fusion_logistic.py#L15), [`head.calibrated_fold_scores`](../head.py#L842) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)) pour les folds internes de la recalibration.
+- Quand : `grouped_search`, [`fit_with_options`](torch_training.py#L361) (R42), [`choose_fusion_C`](fusion_logistic.py#L15), [`head.calibrated_fold_scores`](../head.py#L941) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)) pour les folds internes de la recalibration.
 - Renvoie : les folds groupés (micros entiers, `evaluation/evaluate.grouped_folds`) dont l'entraînement et le test ont chacun les deux classes ; une liste vide s'il n'y a qu'un groupe.
 
 #### `pick(means, ses, rule=None, more_regularized="low")` — [selection.py:74](selection.py#L74)
@@ -220,7 +220,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `configure(cfg)` — [selection.py:66](selection.py#L66)
 
-- Quand : au début de chaque commande, par [`cli.main`](../../cli.py#L117). Aucun autre appelant hors tests.
+- Quand : au début de chaque commande, par [`cli.main`](../../cli.py#L147). Aucun autre appelant hors tests.
 - Fait : lit `head.selection_rule` (`one_se` dans `config/default.yaml`) et le range dans `_SELECTION` ; une valeur hors de `SELECTION_RULES` ([selection.py:62](selection.py#L62) : `one_se`, `best`) lève `ValueError`.
 - À savoir : les programmes qui ne passent pas par `cli.main` (ceux de `anuraset/`) n'appellent pas `configure` : ils gardent `one_se`, quel que soit le fichier de configuration.
 
@@ -231,38 +231,38 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `fold_ids(n, folds)` — [selection.py:136](selection.py#L136)
 
-- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L135), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L228) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L72), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L341).
+- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L194), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L251) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L72), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342).
 - Renvoie : un tableau de `n` entiers, le fold de test de chaque fenêtre, −1 pour une fenêtre jamais testée.
 
 #### `cross_fitted_threshold(y, scores, folds, min_precision)` — [selection.py:144](selection.py#L144)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L135) (`blanci train`, `retrain`), à chaque entraînement.
+- Quand : dans [`service.train_and_register`](../../service.py#L194) (`blanci train`, `retrain`), à chaque entraînement.
 - Fait : appelle `evaluation/evaluate.cross_fitted_recall` ([evaluate.py:147](../../evaluation/evaluate.py#L147)), sans rien ajouter : pour chaque fold, le seuil est choisi sur les scores hors-fold des autres folds, puis appliqué à ce fold. `train_and_register` en range le rappel et la précision dans les métadonnées de la tête (`crossfit_recall`, `crossfit_precision`).
 - Pourquoi (docstring, DECISIONS n° 140) : un seuil choisi et jugé sur les mêmes scores est optimiste.
 
 #### `selection_estimate(scores, y, folds, recordings=None)` — [selection.py:157](selection.py#L157)
 
-- Quand : à la fin d'un benchmark de têtes qui en compare plusieurs : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L228), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L341).
+- Quand : à la fin d'un benchmark de têtes qui en compare plusieurs : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L251), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342).
 - Reçoit : les scores hors-fold de chaque tête, les labels, le fold de chaque fenêtre, et au besoin l'enregistrement de chaque fenêtre (l'AP se calcule alors par enregistrement). Renvoie : `winner` (la tête de meilleure AP sur tout), `winner_ap`, `chosen` (la tête choisie pour chaque fold), `fold_ap_winner` et `fold_ap_selection` ; un dictionnaire vide si aucune tête n'a d'AP.
 - Fait : pour chaque fold, choisit la meilleure tête sur les autres folds, puis mesure son AP sur ce fold ; compare à l'AP, sur les mêmes folds, de la gagnante du tableau.
 - Pourquoi (docstring, R74 et R80) : dit combien la gagnante doit à la chance, puisque le choix ne voit jamais les labels qu'on mesure.
 
 #### `sample_pool(con, store, filters, by, exclude, size, seed=0)` — [selection.py:12](selection.py#L12)
 
-- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L143), seulement si une tête porte R81.
+- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), seulement si une tête porte R81.
 - Renvoie : `(embeddings, groupe)` d'au plus `size` fenêtres non annotées du stock (`R81.pool`, 20 000).
 - Fait : dans chaque fichier du stock, tire au hasard sans remise au plus `size ÷ nombre de fichiers` fenêtres (arrondi au-dessus), hors fenêtres du benchmark (`exclude`) et fenêtres arrêtées par une porte ; coupe le tout à `size`. Un stock sans fenêtre utilisable lève `ValueError` « … : pas de réservoir (R81) ».
 
 #### `with_pseudo_labels(fit_rows, X, y, sample_weight, pool, min_score=3.0, max_fraction=0.01, weight=0.3, rounds=1)` — [selection.py:223](selection.py#L223)
 
-- Quand : dans [`head.fit_and_score`](../head.py#L619), pour les têtes `logistic`, `logistic_to_prototype` et `loss:<nom>` qui portent R81.
+- Quand : dans [`head.fit_and_score`](../head.py#L663), pour les têtes `logistic`, `logistic_to_prototype` et `loss:<nom>` qui portent R81.
 - Fait : 1. apprend une tête sur les labels ; 2. note le réservoir ; 3. `pseudo_positives` retient les fenêtres sûres ; 4. réapprend la tête avec ces fenêtres ajoutées comme positifs, au poids `weight` ; 5. recommence `rounds` fois, ou s'arrête dès qu'aucune fenêtre n'est retenue ; 6. range le nombre de pseudo-positifs du dernier tour dans `model.meta["pseudo_positives"]`.
 - Pourquoi (docstring) : auto-apprentissage (Lee 2013) ; pas de pseudo-négatifs, les fenêtres notées bas étant aussi incertaines que les négatifs présumés (DECISIONS n° 106) ; risque : le biais de confirmation.
 - `pseudo_positives(scores, min_score=3.0, max_fraction=0.01)` ([selection.py:209](selection.py#L209)) : les indices des fenêtres dont le score (logit) atteint `min_score`, au plus la fraction `max_fraction` du réservoir, les mieux notées d'abord.
 
 #### `bagged(fit, y, groups, bags, seed=0, sample_weight=None)` — [selection.py:280](selection.py#L280)
 
-- Quand : dans [`head.fit_and_score`](../head.py#L619), pour les têtes légères qui portent R79 (et pas R81).
+- Quand : dans [`head.fit_and_score`](../head.py#L663), pour les têtes légères qui portent R79 (et pas R81).
 - Renvoie : un `Bagged` ([selection.py:271](selection.py#L271)), dont `decision(X)` est la moyenne des scores de ses têtes.
 - Fait : jusqu'à avoir `bags` têtes (20), tire les micros au hasard avec remise (`bootstrap_weights`), saute un tirage où il manque une classe, apprend une tête sur les fenêtres tirées, pondérées par le nombre de tirages de leur micro (× `sample_weight` s'il y en a). S'arrête après `10 × bags` essais ; aucune tête : `ValueError` « R79 : aucun tirage bootstrap n'a les deux classes ».
 - Détail : si les essais s'épuisent, le résultat peut compter moins de `bags` têtes, sans message.
@@ -270,11 +270,11 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 ## `glmm.py` : R37, l'échelle des biais de micro
 
-Des calculs seulement. Appelé par [`head.fit_logistic`](../head.py#L251) et [`losses.fit_loss`](../losses.py#L69). Tests : `tests/heads/test_regularization.py`.
+Des calculs seulement. Appelé par [`head.fit_logistic`](../head.py#L254) et [`losses.fit_loss`](../losses.py#L69). Tests : `tests/heads/test_regularization.py`.
 
 #### `group_bias_scale(sigma, C)` — [glmm.py:10](glmm.py#L10)
 
-- Quand : à chaque ajustement de [`head.fit_logistic`](../head.py#L251) et de [`losses.fit_loss`](../losses.py#L69), juste avant `head.standardize`, même sans R37 (le tableau des σ est alors vide).
+- Quand : à chaque ajustement de [`head.fit_logistic`](../head.py#L254) et de [`losses.fit_loss`](../losses.py#L69), juste avant `head.standardize`, même sans R37 (le tableau des σ est alors vide).
 - Renvoie : σ ÷ √C, pour un σ ou un tableau de σ.
 - Pourquoi (docstring) : avec cette échelle, le biais b d'un micro coûte b² / 2σ² quel que soit C : c'est un a priori N(0, σ²).
 
@@ -285,7 +285,7 @@ Des calculs seulement. Appelé par [`head.fit_logistic`](../head.py#L251) et [`l
 
 #### `glmm_scales(fit, X, y, C, bias_columns, bias_scale, bias_levels=None, sample_weight=None, grid=GLMM_GRID)` — [glmm.py:63](glmm.py#L63)
 
-- Quand : dans [`head.fit_logistic`](../head.py#L251), quand il y a des colonnes de biais et qu'un σ vaut `glmm` (`logistic+R37=glmm`, ou `R37.scale: glmm`). `fit_logistic` réajuste ensuite la tête avec les σ trouvés et range le tableau des essais dans `meta["glmm_evidence"]`.
+- Quand : dans [`head.fit_logistic`](../head.py#L254), quand il y a des colonnes de biais et qu'un σ vaut `glmm` (`logistic+R37=glmm`, ou `R37.scale: glmm`). `fit_logistic` réajuste ensuite la tête avec les σ trouvés et range le tableau des essais dans `meta["glmm_evidence"]`.
 - Reçoit : `fit(σ par niveau)`, qui rend la tête ajustée avec ces σ, les données, C, le nombre de colonnes de biais. Renvoie : `(σ retenu par niveau, {essai: log-vraisemblance approchée})`.
 - Fait : 1. part de σ = 1 pour chaque niveau à estimer ; 2. pour chaque niveau à estimer, essaie chaque valeur de `grid` en gardant les autres niveaux, et retient celle de plus grande `glmm_evidence` ; 3. avec deux niveaux à estimer, refait une seconde passe ; 4. un essai déjà fait n'est pas recalculé.
 - `GLMM_GRID` ([glmm.py:30](glmm.py#L30)) : les σ essayés faute de `R37.glmm_grid` : 0,1, 0,3, 1, 3, 10.
@@ -293,11 +293,11 @@ Des calculs seulement. Appelé par [`head.fit_logistic`](../head.py#L251) et [`l
 
 ## `torch_training.py` : la mécanique des têtes torch
 
-Ne lit et n'écrit rien. `torch` n'est importé qu'à l'intérieur des fonctions. Appelé par [`attentive.fit_attentive`](../attentive.py#L102), [`gated.fit_gated`](../gated.py#L49), [`dann.fit_dann`](../dann.py#L53), [`proto_probe.fit_proto_probe`](../proto_probe.py#L49) et [`head.fit_and_score`](../head.py#L619). Tests : `tests/heads/test_attentive.py`, `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`.
+Ne lit et n'écrit rien. `torch` n'est importé qu'à l'intérieur des fonctions. Appelé par [`attentive.fit_attentive`](../attentive.py#L102), [`gated.fit_gated`](../gated.py#L72), [`dann.fit_dann`](../dann.py#L53), [`proto_probe.fit_proto_probe`](../proto_probe.py#L49) et [`head.fit_and_score`](../head.py#L663). Tests : `tests/heads/test_attentive.py`, `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`.
 
 #### `fit_with_options(fit, X, y, groups, seed=0, *, weight_decays=None, early_stopping=False, monitor="ap", n_splits=3, **options)` — [torch_training.py:361](torch_training.py#L361)
 
-- Quand : dans [`head.fit_and_score`](../head.py#L619), pour les têtes `gated`, `dann` et `attentive`, avec les options de `Regularizer.torch_options` (aucune sans suffixe). `proto_probe` et la cascade n'y passent pas.
+- Quand : dans [`head.fit_and_score`](../head.py#L663), pour les têtes `gated`, `dann` et `attentive`, avec les options de `Regularizer.torch_options` (aucune sans suffixe). `proto_probe` et la cascade n'y passent pas.
 - Reçoit : la fonction d'entraînement (`fit_gated`, `fit_dann`, `fit_attentive`), les données, les groupes. Renvoie : la tête entraînée, avec dans `meta` ce qui a été choisi.
 - Fait : 1. R40, s'il y a au moins deux valeurs dans `weight_decays` : chaque valeur est jugée par `grouped_search` (AP moyenne sur des folds internes par micro ; avec la règle `one_se`, la plus grande valeur parmi celles à moins d'une erreur type de la meilleure) ; la valeur retenue remplace `weight_decay`, le tableau va dans `meta["weight_decay_cv"]` ; 2. R42, si `early_stopping` : dans chaque fold interne, la tête est entraînée sans arrêt (`patience=None`) et sa courbe de validation relevée ; l'époque qui minimise la courbe moyenne est retenue ; la tête est réentraînée sur tout pour ce nombre d'époques ; `meta["early_stopping"]` garde l'époque, le critère et le nombre de folds ; 3. sinon, un entraînement simple.
 - Détails : faute de deux micros ou d'un fold à deux classes, R40 et R42 sont sautées (docstring). Une fonction `fit` qui porte l'attribut `needs_groups` (c'est le cas de `fit_dann`) reçoit en plus les groupes des lignes.
@@ -380,7 +380,7 @@ Des calculs seulement. Appelé par `combination/fusion.py` et `combination/ensem
 - `blocks()` ([fusion_logistic.py:220](fusion_logistic.py#L220)) : les colonnes (début, fin) de chaque entrée.
 - `penalty(smoothness=1.0, order=2)` ([fusion_logistic.py:241](fusion_logistic.py#L241)) : la matrice P de R55 : 1 pour une entrée linéaire ; pour un bloc de spline, sa taille plus `smoothness` × la courbure (différences d'ordre 2 des coefficients voisins).
 - `amplitudes(coef)` ([fusion_logistic.py:261](fusion_logistic.py#L261)) : l'amplitude de la contribution de chaque entrée entre −2 et +2 écarts-types ; appelée par `FusionModel.weights` pour donner la part de chaque entrée.
-- `to_dict()` et `from_dict(d)` ([fusion_logistic.py:289](fusion_logistic.py#L289)) : aller-retour JSON ; appelées par `FusionModel.to_dict` et `FusionModel.from_dict`.
+- `to_dict()` et `from_dict(d)` ([fusion_logistic.py:297](fusion_logistic.py#L297)) : aller-retour JSON ; appelées par `FusionModel.to_dict` et `FusionModel.from_dict`.
 - `curve(j, coef, x)` ([fusion_logistic.py:279](fusion_logistic.py#L279)) : la contribution de l'entrée `j` ; appelée par les tests seulement.
 - `_raw(spec, x)` ([fusion_logistic.py:210](fusion_logistic.py#L210)) : les colonnes d'une entrée avant centrage.
 - `fit_descriptor_basis(kind, z, sign, expand, bins=5, segments=8, degree=3)` ([fusion_logistic.py:301](fusion_logistic.py#L301)) : apprend la base sur l'entraînement : seuils aux quantiles (`bins` classes de même effectif) ou nœuds de `segments` intervalles égaux ; une entrée constante n'est pas développée ; un `kind` inconnu lève `ValueError`. Appelée par `fit_fusion_logistic` seulement.
@@ -391,7 +391,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `operating_curve(y, scores)` — [decision.py:11](decision.py#L11)
 
-- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L263), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `blanci train`.
+- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L384), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `blanci train`.
 - Renvoie : pour chaque seuil possible (les scores distincts, du plus haut au plus bas) : `threshold`, `tpr` (rappel), `fpr` (taux de fausses alertes), `precision` dans cet échantillon.
 
 #### `precision_at_prevalence(tpr, fpr, prevalence)` — [decision.py:26](decision.py#L26)
@@ -402,12 +402,12 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `threshold_at_prevalence(y, scores, min_precision, prevalence)` — [decision.py:36](decision.py#L36)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L135), seulement si `decision.prevalence` est renseignée ; le seuil et le rappel rendus remplacent alors ceux du benchmark.
+- Quand : dans [`service.train_and_register`](../../service.py#L194), seulement si `decision.prevalence` est renseignée ; le seuil et le rappel rendus remplacent alors ceux du benchmark.
 - Renvoie : `recall`, `threshold`, `precision` : le seuil de plus grand rappel dont la précision à la prévalence du stock atteint `min_precision` (à rappel égal, le seuil le plus haut) ; rappel 0 et seuil infini si aucun seuil n'y arrive.
 
 #### `platt(scores, y)` — [decision.py:56](decision.py#L56)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L135), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
+- Quand : dans [`service.train_and_register`](../../service.py#L194), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
 - Renvoie : `(a, b)` tels que σ(a·score + b) soit la probabilité d'être un positif, à la proportion de positifs de l'échantillon. Une logistique à une variable, presque sans pénalité (C = 1e6).
 - À savoir : aucune lecture de la clé `platt` n'a été trouvée dans `blanci/` (écart n° 9).
 
@@ -418,7 +418,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `fold_platt(scores, y)` — [decision.py:82](decision.py#L82)
 
-- Quand : dans [`head.calibrated_fold_scores`](../head.py#L842) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)), donc seulement si `benchmark.fold_calibration: platt`.
+- Quand : dans [`head.calibrated_fold_scores`](../head.py#L941) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)), donc seulement si `benchmark.fold_calibration: platt`.
 - Renvoie : `(a, b)` : a·score + b est la cote « A. blanci contre fond » à classes équilibrées, apprise sur des scores hors-fold.
 - Fait : centre et réduit les scores, puis ajuste une logistique à une variable faiblement pénalisée (C = 100, classes équilibrées). Sans les deux classes, ou si la pente n'est pas un nombre strictement positif, se replie sur le seul centrage-réduction.
 - Pourquoi (docstring, DECISIONS n° 133 et 135) : mettre les folds sur une même échelle avant de les mettre bout à bout ; le classement d'un fold n'est jamais retourné.
@@ -427,16 +427,16 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 Des calculs seulement. Tests : `tests/heads/test_new_heads.py`.
 
-#### `window_classes(labels, y, presumed=None)` — [classes.py:26](classes.py#L26)
+#### `window_classes(labels, y, presumed=None)` — [classes.py:31](classes.py#L31)
 
-- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L143), à chaque `blanci heads` et `blanci heads-curve`, que la tête `multiclass` soit demandée ou non.
+- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), à chaque `blanci heads` et `blanci heads-curve`, que la tête `multiclass` soit demandée ou non.
 - Renvoie : la classe de chaque fenêtre : sa cible pour un positif (`blanci`…, `labels.target_of`) ; `fond` pour un négatif présumé ou sans label ; sinon la classe de son label d'après `CLASS_OF_LABEL` ; `autre` pour un label inconnu.
-- `CLASS_OF_LABEL` ([classes.py:11](classes.py#L11)) : `bird` → oiseau ; `amphibian`, `amphibian_contact_call` → amphibien ; `false_friend` → faux ami ; `orthoptera` → orthoptère ; `rain` → pluie ; `background` → fond ; `artefact_muffled`, `artefact_in_bag` → artefact ; `other` → autre. `POSITIVE_CLASSES` ([classes.py:28](classes.py#L28)) : une classe par cible du détecteur (`labels.TARGET_CODES`, `config/cible.yaml`), et `cible` (`ANY_TARGET`) pour un positif dont le label ne dit pas laquelle ; `Head.decision` somme les cibles contre le reste.
+- `CLASS_OF_LABEL` ([classes.py:13](classes.py#L13)) : `bird` → oiseau ; `amphibian`, `amphibian_contact_call` → amphibien ; `false_friend` → faux ami ; `orthoptera` → orthoptère ; `rain` → pluie ; `background` → fond ; `artefact_muffled`, `artefact_in_bag` → artefact ; `other` → autre. `POSITIVE_CLASSES` ([classes.py:28](classes.py#L28)) : une classe par cible du détecteur (`labels.TARGET_CODES`, `cibles.yaml` du détecteur), et `cible` (`ANY_TARGET`) pour un positif dont le label ne dit pas laquelle ; `Head.decision` somme les cibles contre le reste.
 - Pourquoi (commentaire) : les négatifs présumés rejoignent le fond, aucun événement n'y ayant été noté (n° 124) ; `artefact_in_bag` est l'ancien nom, d'avant le n° 203.
 
-#### `merge_rare_classes(classes, min_count=10)` — [classes.py:44](classes.py#L44)
+#### `merge_rare_classes(classes, min_count=10)` — [classes.py:49](classes.py#L49)
 
-- Quand : dans [`head.fit_multiclass`](../head.py#L428), à chaque ajustement de la tête `multiclass`, avec `R67.min_count`.
+- Quand : dans [`head.fit_multiclass`](../head.py#L437), à chaque ajustement de la tête `multiclass`, avec `R67.min_count`.
 - Fait : une classe de moins de `min_count` fenêtres (hors `blanci`, `fond`, `autre`) rejoint `autre` ; si `autre` reste sous le seuil, elle rejoint `fond`.
 - Pourquoi (docstring) : une classe de 3 exemples ne s'apprend pas, elle ajoute du bruit.
 
@@ -446,7 +446,7 @@ Une fonction. Tests : `tests/heads/test_head.py`.
 
 #### `nearest_similarity(sims, k=1, weighted=False)` — [neighbors.py:10](neighbors.py#L10)
 
-- Quand : dans [`head.exemplar_scores`](../head.py#L71) et [`head.knn_scores`](../head.py#L133), donc pour les têtes `exemplar`, `knn` et leurs variantes `knn:k=5`, `exemplar:k=3`, `knn:k=5:w`.
+- Quand : dans [`head.exemplar_scores`](../head.py#L74) et [`head.knn_scores`](../head.py#L136), donc pour les têtes `exemplar`, `knn` et leurs variantes `knn:k=5`, `exemplar:k=3`, `knn:k=5:w`.
 - Reçoit : la matrice des similarités cosinus (fenêtres × références). Renvoie : pour chaque fenêtre, sa similarité au plus proche (k = 1) ou la moyenne de ses `k` plus proches ; avec `weighted`, moyenne pondérée par l'inverse de la distance euclidienne.
 - Détail : `k` est ramené entre 1 et le nombre de références.
 - Pourquoi (docstring, DECISIONS n° 115) : la moyenne de k voisins est plus lisse et moins sensible à une référence bizarre.

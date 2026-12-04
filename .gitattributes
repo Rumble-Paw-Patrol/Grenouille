@@ -1,0 +1,6 @@
+# Lanceurs en un clic des détecteurs (detecteurs/README.md) : fins de ligne fixées quel que soit
+# core.autocrlf. Windows (.cmd) : CRLF ; macOS et Linux (.command, bash) : LF, sans quoi bash
+# lit un « \r » au bout de chaque ligne. Bit exécutable des .command : `git update-index
+# --chmod=+x` au premier commit (detecteurs/README.md).
+detecteurs/*/*.cmd text eol=crlf
+detecteurs/*/*.command text eol=lf

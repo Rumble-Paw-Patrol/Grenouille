@@ -2,9 +2,13 @@
 files d'écoute, boîte à outils du visualiseur, style), choisi dans le panneau de gauche à côté
 de l'annotateur.
 
-Le projet de départ (`DEFAULT_PROJECT`) est celui d'origine : ses fichiers sont ceux de
-`annotations/` (`entete/`, `etiquettes.json`, `files_ecoute/`, `boite_a_outils.json`). Un autre
-projet vit dans `annotations/projets/<nom>/` (mêmes noms de fichiers). La boîte à outils (🧰 du
+Le projet de départ (`DEFAULT_PROJECT`) est celui d'origine : ses fichiers sont ceux du dossier
+d'annotations du détecteur (`detecteurs.annotations_dir` : `annotations/` du dépôt pour Blanci,
+`detecteurs/<Nom>/annotations/` pour un autre ; `entete/`, `etiquettes.json`, `files_ecoute/`,
+`boite_a_outils.json`). Un autre projet vit dans son sous-dossier `projets/<nom>/` (mêmes noms
+de fichiers). Un détecteur autre que Blanci reçoit au premier lancement du poste un projet de
+départ tiré de ses cibles (`ensure_start_project` : son en-tête ; ses étiquettes sont celles
+des cibles tant que le projet n'en change pas). La boîte à outils (🧰 du
 visualiseur : boutons et étiquettes affichés) est un préréglage du projet, le même pour tous
 ses annotateurs ; les réglages d'oreille (bande, volume, zones tampons) restent à chacun,
 dans son navigateur. Le style de chaque projet, lui, est
@@ -23,15 +27,18 @@ from pathlib import Path
 
 from blanci.annotation import bandeau, etiquettes
 from blanci.annotation.habillage import DEFAULT_PROJECT
-from blanci.core.config import project_path
+from blanci.core import detecteurs
 
-PROJECTS_DIR = project_path("annotations/projets")
+# Dossier d'annotations du détecteur du processus (Blanci : `annotations/` du dépôt, comme avant
+# le gabarit) ; les globales ci-dessous en partent, les tests les remplacent.
+ANNOTATIONS_DIR = detecteurs.annotations_dir()
+PROJECTS_DIR = ANNOTATIONS_DIR / "projets"
 QUEUES_NAME = "files_ecoute"
 TOOLBOX_NAME = "boite_a_outils.json"
-DEFAULT_TOOLBOX = project_path("annotations") / TOOLBOX_NAME
+DEFAULT_TOOLBOX = ANNOTATIONS_DIR / TOOLBOX_NAME
 # Réglages du projet hors en-tête et étiquettes : ses encodeurs (apprentissage automatique).
 SETTINGS_NAME = "projet.json"
-DEFAULT_SETTINGS = project_path("annotations") / SETTINGS_NAME
+DEFAULT_SETTINGS = ANNOTATIONS_DIR / SETTINGS_NAME
 
 # Fichiers du projet de départ, à remettre quand on y revient.
 _default_files: dict[str, Path] = {}
@@ -43,7 +50,7 @@ def project_dir(name: str) -> Path | None:
 
 
 def list_projects() -> list[str]:
-    """Le projet de départ, puis les projets de `annotations/projets/` par ordre alphabétique."""
+    """Le projet de départ, puis les projets de `PROJECTS_DIR` par ordre alphabétique."""
     found = (
         sorted(p.name for p in PROJECTS_DIR.iterdir() if p.is_dir())
         if PROJECTS_DIR.is_dir()
@@ -53,12 +60,13 @@ def list_projects() -> list[str]:
 
 
 def label(name: str) -> str:
-    """Nom affiché du projet ; le projet de départ prend celui de l'espèce de son en-tête."""
+    """Nom affiché du projet ; le projet de départ prend celui de l'espèce de son en-tête (à
+    défaut, celui de l'en-tête de départ du détecteur, `bandeau.start_header`)."""
     if name != DEFAULT_PROJECT:
         return name
-    from blanci.annotation.bandeau import DEFAULT_HEADER, read_header
+    from blanci.annotation.bandeau import read_header, start_header
 
-    return (read_header(header_dir(name)) or DEFAULT_HEADER)["species"]
+    return (read_header(header_dir(name)) or start_header())["species"]
 
 
 def _valid_name(name: str, keep: str | None = None) -> str:
@@ -229,3 +237,28 @@ def save_toolbox(name: str, data) -> dict:
     tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
     return clean
+
+
+def ensure_start_project() -> Path | None:
+    """Projet de départ d'un détecteur autre que Blanci, créé au premier lancement du poste dans
+    `ANNOTATIONS_DIR` (`detecteurs/<Nom>/annotations/`) : `entete/entete.json`, l'en-tête tiré
+    des cibles du détecteur (titre : son nom ; taxons : ses cibles ; ni chant ni sprite,
+    `bandeau.detector_header`), s'il n'en a pas encore ; un en-tête déjà là n'est jamais
+    réécrit. Renvoie le dossier, ou None pour Blanci (rien n'est créé : ses fichiers sont ceux
+    d'avant le gabarit).
+
+    Rien d'autre n'est écrit d'avance : sans `etiquettes.json`, `etiquettes.read_set` tire à
+    chaque lecture les étiquettes des cibles (chant, plusieurs, douteux de chacune, puis faux
+    ami), et le fichier n'est écrit qu'au premier changement d'étiquette dans le poste. Limite :
+    une fois ce fichier écrit, une cible ajoutée plus tard à `cibles.yaml` n'entre plus d'office
+    dans la liste proposée (à y remettre au crayon ✎ du visualiseur). Les files d'écoute
+    (`files_ecoute/`, ou `paths.queues`) se créent avec la première file écrite
+    (`selection.write_queue`)."""
+    if detecteurs.is_default():
+        return None
+    head = header_dir(DEFAULT_PROJECT)
+    if bandeau.read_header(head) is None:
+        head.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(bandeau.detector_header(), ensure_ascii=False, indent=2) + "\n"
+        (head / "entete.json").write_text(text, encoding="utf-8")
+    return ANNOTATIONS_DIR

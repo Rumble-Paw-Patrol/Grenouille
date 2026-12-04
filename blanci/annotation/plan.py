@@ -40,7 +40,7 @@ import pandas as pd
 
 from blanci.annotation.workbench import CANDIDATE_COLUMNS
 from blanci.inputs.dataset import local_days, local_minutes, recordings_table
-from blanci.inputs.qc import is_excluded
+from blanci.inputs.qc import excluding_flags, is_excluded
 
 TRAIN = "entrainement"
 LEVELS = ("niveau1", "niveau2", "niveau3")
@@ -83,13 +83,14 @@ def station_of(cfg: dict) -> dict[tuple[str, str], str]:
 def eligible_recordings(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     """Enregistrements tirables, avec point, jour, tranche et période locaux.
 
-    Écartés : drapeau d'exclusion, hors tranche horaire, labellisés avant le tirage (une
-    fenêtre ou un intervalle créé avant `plan.labels_before`, quelle qu'en soit la source ; sans
-    cette date, tout label). Les écoutes postérieures ne changent pas le vivier."""
+    Écartés : drapeau d'exclusion (`qc.excluding_flags`), hors tranche horaire, labellisés avant
+    le tirage (une fenêtre ou un intervalle créé avant `plan.labels_before`, quelle qu'en soit la
+    source ; sans cette date, tout label). Les écoutes postérieures ne changent pas le vivier."""
     plan = cfg["plan"]
     offset = cfg["recorder"]["filename_utc_offset_h"]
     rec = recordings_table(con)
-    rec = rec[~rec["qc_flags"].map(is_excluded)].copy()
+    keys = excluding_flags(cfg)
+    rec = rec[~rec["qc_flags"].map(lambda q: is_excluded(q, keys))].copy()
     cutoff = plan.get("labels_before")
     before, params = ("", ()) if cutoff is None else (" WHERE {0} IS NULL OR {0} < ?", (cutoff,))
     labelled = {

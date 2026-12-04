@@ -229,7 +229,7 @@ def legacy_channels(
 
 
 # Intervalles qui disent où A. blanci a été entendu (les faux amis et étiquettes ajoutées non).
-HEARD_LABELS = TARGET_INTERVAL_LABELS  # `config/cible.yaml`
+HEARD_LABELS = TARGET_INTERVAL_LABELS  # `cibles.yaml` du détecteur
 
 
 # Piste dite dans un commentaire (texte normalisé, `labels.normalize`) : « piste 1 », ou
