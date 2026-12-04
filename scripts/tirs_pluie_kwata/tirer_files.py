@@ -1,0 +1,247 @@
+"""Files d'écoute des cibles tirs, pluie et kwata, tirées sur les logits Perch 2.0 par un plan
+stratifié à probabilités d'inclusion connues (documentation/tirs-pluie-kwata/protocole.md).
+
+Base de sondage : les fenêtres de 5 s des enregistrements déjà passés par
+`scripts/encodage/logits_perch_v2.py`, un préfixe de son ordre aléatoire, donc un échantillon
+aléatoire simple de n enregistrements sur les N du corpus. Pour chaque cible (`--plans`, JSON
+rendu par le protocole) : un score par fenêtre (une colonne de logits, ou le max, la somme, la
+différence de plusieurs), des strates en quantiles de ce score, n_h fenêtres tirées au hasard
+sans remise dans chaque strate de N_h fenêtres. Probabilité d'inclusion d'une fenêtre :
+π = n/N × n_h/N_h (DECISIONS, repondération de Horvitz–Thompson). En plus, des enregistrements
+entiers tirés au hasard parmi les n (π = m/N).
+
+Écrit, pour chaque cible, `<dossier>/<cible>_<nom>/` :
+- `candidats.csv` : la file du poste d'annotation (références seulement ; ordre mélangé, sans
+  score ni strate, pour une écoute à l'aveugle ; colonne `channel` : la piste lue par Perch) ;
+- `tirage.csv` : le plan, ligne à ligne (fenêtre tirée, strate, score, N_h, n_h, π) ;
+- `LISEZMOI.md` : d'où vient la file.
+
+Avec `une_fenetre_par_enregistrement`, une strate tire des fenêtres jusqu'à en avoir n_h
+d'enregistrements différents (et différents de ceux des strates déjà tirées, de la plus haute à
+la plus basse) : π n'est plus exactement n_h/N_h ; le nombre de fenêtres sautées est écrit
+dans `tirage.csv` et le LISEZMOI.
+
+    uv run python scripts/tirs_pluie_kwata/tirer_files.py --plans plans.json --nom perch_v1
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+REPO = Path(__file__).resolve().parents[2]
+CLES = ["recording_id", "rang", "window_id", "offset_s"]
+FENETRE_S = 5.0
+ENCODEUR = "perch_v2-bacpipe1.3.5"
+
+
+def score(d: pd.DataFrame, spec: dict) -> pd.Series:
+    cols = spec["colonnes"]
+    absentes = [c for c in cols if c not in d.columns]
+    if absentes:
+        raise SystemExit(f"colonnes absentes des logits : {absentes}")
+    f = spec["formule"]
+    if f == "colonne":
+        return d[cols[0]]
+    if f == "max":
+        return d[cols].max(axis=1)
+    if f == "somme":
+        return d[cols].sum(axis=1)
+    if f == "difference":
+        return d[cols[0]] - d[cols[1:]].max(axis=1)
+    raise SystemExit(f"formule inconnue : {f}")
+
+
+def bornes(strates: list[dict]) -> None:
+    """Les strates doivent paver [0, 1] sans trou ni chevauchement."""
+    s = sorted(strates, key=lambda x: x["quantile_bas"])
+    if abs(s[0]["quantile_bas"]) > 1e-12 or abs(s[-1]["quantile_haut"] - 1) > 1e-12:
+        raise SystemExit("les strates ne vont pas de 0 à 1")
+    for a, b in zip(s, s[1:], strict=False):
+        if abs(a["quantile_haut"] - b["quantile_bas"]) > 1e-12:
+            raise SystemExit(f"trou ou chevauchement entre {a['nom']} et {b['nom']}")
+
+
+def tirer(d: pd.DataFrame, plan: dict, rng: np.random.Generator, n_pref: int, n_corpus: int):
+    """Fenêtres tirées (une ligne par fenêtre, avec sa strate et son π)."""
+    s = score(d, plan["score"]).to_numpy()
+    ordre = np.argsort(s, kind="stable")  # rang croissant du score
+    n = len(s)
+    lignes = []
+    pris: set[str] = set()
+    strates = sorted(plan["strates"], key=lambda x: -x["quantile_haut"])  # de la plus haute
+    for st in strates:
+        lo, hi = round(st["quantile_bas"] * n), round(st["quantile_haut"] * n)
+        membres = ordre[lo:hi]
+        n_h, big_n = int(st["n"]), len(membres)
+        if n_h > big_n:
+            raise SystemExit(f"{plan['cible']}/{st['nom']} : {n_h} demandés, {big_n} fenêtres")
+        sautees = 0
+        if plan.get("une_fenetre_par_enregistrement"):
+            choix = []
+            for i in rng.permutation(membres):
+                rid = d["recording_id"].iat[i]
+                if rid in pris:
+                    sautees += 1
+                    continue
+                choix.append(i)
+                pris.add(rid)
+                if len(choix) == n_h:
+                    break
+        else:
+            choix = list(rng.choice(membres, size=n_h, replace=False))
+        seuil_bas = float(s[membres[0]]) if big_n else np.nan
+        seuil_haut = float(s[membres[-1]]) if big_n else np.nan
+        for i in choix:
+            lignes.append(
+                {
+                    "cible": plan["cible"],
+                    "unite": "fenetre",
+                    "recording_id": d["recording_id"].iat[i],
+                    "window_id": d["window_id"].iat[i],
+                    "fenetre_offset_s": float(d["offset_s"].iat[i]),
+                    "strate": st["nom"],
+                    "score": round(float(s[i]), 4),
+                    "score_min_strate": round(seuil_bas, 4),
+                    "score_max_strate": round(seuil_haut, 4),
+                    "N_h": big_n,
+                    "n_h": n_h,
+                    "sautees_meme_enregistrement": sautees,
+                    "prob_tirage": n_pref / n_corpus * n_h / big_n,
+                }
+            )
+    m = int(plan.get("enregistrements_entiers") or 0)
+    if m:
+        ids = np.sort(d["recording_id"].unique())
+        for rid in rng.choice(ids, size=m, replace=False):
+            lignes.append(
+                {
+                    "cible": plan["cible"],
+                    "unite": "enregistrement",
+                    "recording_id": rid,
+                    "strate": "enregistrement_entier",
+                    "N_h": len(ids),
+                    "n_h": m,
+                    "prob_tirage": m / n_corpus,
+                }
+            )
+    return pd.DataFrame(lignes)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--plans", type=Path, required=True, help="JSON : liste des plans par cible")
+    p.add_argument("--nom", default="perch_v1", help="suffixe des files (<cible>_<nom>)")
+    p.add_argument("--graine", type=int, default=20261204)
+    p.add_argument("--logits", type=Path, default=REPO / "data/logits" / ENCODEUR)
+    p.add_argument("--db", type=Path, default=Path("C:/Users/ll34272/base_blanci/blanci.sqlite"))
+    p.add_argument("--dossier", type=Path, default=REPO / "annotations/files_ecoute")
+    a = p.parse_args()
+
+    plans = json.loads(a.plans.read_text(encoding="utf-8"))
+    plans = plans["plans"] if isinstance(plans, dict) else plans
+    for plan in plans:
+        bornes(plan["strates"])
+    lots = sorted(a.logits.glob("lot_*.parquet"))
+    d = pd.concat([pd.read_parquet(f) for f in lots], ignore_index=True)
+    n_corpus = len(pd.read_csv(a.logits / "ordre.csv"))
+    n_pref = d["recording_id"].nunique()
+    con = sqlite3.connect(f"file:{a.db.as_posix()}?mode=ro", uri=True, timeout=60)
+    try:
+        rec = pd.read_sql_query(
+            "SELECT r.recording_id, r.path, r.site, r.mic_id, r.start_utc, r.duration_s, "
+            "s.channel FROM recordings r JOIN stock_channels s USING (recording_id) "
+            "WHERE s.encoder_id = ?",
+            con,
+            params=(ENCODEUR,),
+        )
+    finally:
+        con.close()
+    rec = rec.set_index("recording_id")
+    print(f"base de sondage : {n_pref} enregistrements sur {n_corpus}, {len(d)} fenêtres")
+
+    for k, plan in enumerate(plans):
+        rng = np.random.default_rng(a.graine + k)
+        t = tirer(d, plan, rng, n_pref, n_corpus)
+        t = t.join(rec, on="recording_id")
+        avant, apres = float(plan["contexte_avant_s"]), float(plan["contexte_apres_s"])
+        fen = t["unite"] == "fenetre"
+        t["offset_s"] = np.where(fen, (t["fenetre_offset_s"] - avant).clip(lower=0), 0.0)
+        fin = np.where(fen, t["fenetre_offset_s"] + FENETRE_S + apres, t["duration_s"])
+        t["dur_s"] = (np.minimum(fin, t["duration_s"]) - t["offset_s"]).round(2)
+        t = t.sample(frac=1, random_state=a.graine + k).reset_index(drop=True)  # aveugle
+        nom = f"{plan['cible']}_{a.nom}"
+        dossier = a.dossier / nom
+        dossier.mkdir(parents=True, exist_ok=True)
+        cand = pd.DataFrame(
+            {
+                "recording_id": t["recording_id"],
+                "path": t["path"],
+                "site": t["site"],
+                "mic_id": t["mic_id"],
+                "start_utc": t["start_utc"],
+                "offset_s": t["offset_s"].round(2),
+                "dur_s": t["dur_s"],
+                "score": np.nan,
+                "reason": nom,
+                "source": "plan",
+                "channel": t["channel"],
+                "prob_tirage": t["prob_tirage"],
+            }
+        )
+        cand.to_csv(dossier / "candidats.csv", index=False)
+        t.to_csv(dossier / "tirage.csv", index=False)
+        comptes = t.groupby("strate", sort=False).agg(
+            tires=("recording_id", "size"),
+            N_h=("N_h", "first"),
+            sautees=("sautees_meme_enregistrement", "max"),
+        )
+        lignes = [
+            f"# File d'écoute « {nom} »",
+            "",
+            f"Écrite le {datetime.now():%d/%m/%Y à %H:%M} par "
+            "`scripts/tirs_pluie_kwata/tirer_files.py` selon "
+            "`documentation/tirs-pluie-kwata/protocole.md`. "
+            f"{len(t)} extraits, {t['recording_id'].nunique()} enregistrements.",
+            "",
+            "`candidats.csv` ne contient que des références : le poste d'annotation retrouve "
+            "l'audio sur les disques branchés, sur la piste lue par Perch (`channel`). Ordre "
+            "mélangé, sans score ni strate, pour écouter à l'aveugle. Le plan est dans "
+            "`tirage.csv` (strate, score, N_h, n_h, probabilité d'inclusion).",
+            "",
+            "## Plan",
+            "",
+            f"- score : {plan['score']['formule']} de {', '.join(plan['score']['colonnes'])}",
+            f"- base de sondage : {n_pref} enregistrements sur {n_corpus} (préfixe de l'ordre "
+            f"aléatoire, {n_pref / n_corpus:.1%}), {len(d)} fenêtres de 5 s",
+            f"- extrait : fenêtre tirée de 5 s, plus {avant:g} s avant et {apres:g} s après",
+            f"- graine : {a.graine + k}",
+            f"- justification : {plan.get('justification', '')}",
+            "",
+            "## Strates",
+            "",
+            "| strate | tirés | N_h | fenêtres sautées (même enregistrement) |",
+            "|---|---|---|---|",
+            *[
+                f"| {s} | {int(r.tires)} | {int(r.N_h)} | "
+                f"{'' if pd.isna(r.sautees) else int(r.sautees)} |"
+                for s, r in comptes.iterrows()
+            ],
+            "",
+            "## Sites",
+            "",
+            *[f"- {s} : {c}" for s, c in t["site"].value_counts().items()],
+            "",
+        ]
+        (dossier / "LISEZMOI.md").write_text("\n".join(lignes), encoding="utf-8")
+        print(f"{nom} : {len(t)} extraits -> {dossier}")
+
+
+if __name__ == "__main__":
+    main()
