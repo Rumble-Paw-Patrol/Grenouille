@@ -14,10 +14,12 @@ où A. blanci est entendu (jamais écartés). Sans `--ecrire`, ne fait que compt
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.inputs.qc import (
     confirm_flags,

@@ -10,7 +10,7 @@ micro, jour), positifs touchés, piste encodée qui change.
 Calibration (même copie) : pour une grille de références et de seuils, `muffled_cusum` sur la
 piste 0 et sur les deux pistes, comparée aux cas écoutés :
 - étouffés à l'oreille : extraits dont le commentaire dit « étouffé », « poubelle », « dans un
-  sac »… (`annotations/extraits_annotes.csv`, « idem » résolu par le commentaire précédent,
+  sac »… (`detecteurs/Blanci/annotations/extraits_annotes.csv`, « idem » résolu par le commentaire précédent,
   comme le § 4 du notebook 06), qui ont des indices audio ;
 - tirage au hasard parmi les gardés (lots 1 et 2, jeu de test : 674 écoutés) : étouffés à
   l'oreille et jugés bons ;
@@ -26,6 +26,7 @@ piste 0 et sur les deux pistes, comparée aux cas écoutés :
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sqlite3
 import subprocess
@@ -36,6 +37,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.embedding.channels import channel_rules, recording_channel
 from kit.exploration import inventaire as inv
@@ -91,7 +93,7 @@ def table(con: sqlite3.Connection) -> pd.DataFrame:
 
 def listened_sets() -> dict[str, set[str]]:
     """Étouffés à l'oreille, « une seule piste étouffée », tirages au hasard écoutés."""
-    spans = pd.read_csv(ROOT / "annotations" / "extraits_annotes.csv")
+    spans = pd.read_csv(ROOT / "detecteurs" / "Blanci" / "annotations" / "extraits_annotes.csv")
     spans = spans[spans["remplace_par"].isna()].sort_values(["recording_id", "created_at"])
     resolved, last = [], {}
     for r in spans.itertuples():
@@ -106,7 +108,7 @@ def listened_sets() -> dict[str, set[str]]:
     one = set(spans.loc[noted & spans["c"].str.contains(ONE_TRACK), "recording_id"])
     draws = set()
     for q in DRAWS:
-        draws |= set(pd.read_csv(ROOT / "annotations" / "files_ecoute" / q / "candidats.csv")
+        draws |= set(pd.read_csv(ROOT / "detecteurs" / "Blanci" / "annotations" / "files_ecoute" / q / "candidats.csv")
                      ["recording_id"])
     return {"bad": set(spans.loc[noted, "recording_id"]) - one, "one": one,
             "draws": draws & set(spans["recording_id"])}

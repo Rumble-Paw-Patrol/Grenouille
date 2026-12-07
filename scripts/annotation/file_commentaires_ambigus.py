@@ -3,9 +3,9 @@ prêter à confusion, plus les deux enregistrements du relevé 7 de Mataroni éc
 
 Le tri des commentaires est fait à la main (lecture des 115 commentaires des extraits écoutés,
 dernière version de chaque extrait) : la liste `EXTRAITS` dit, pour chaque `span_id` de
-`annotations/extraits_annotes.csv`, pourquoi il est là. Les `span_id` sont ceux de l'export du
-24/11/2026 ; ils changent si la base est reconstruite : relire alors la liste par recording_id et
-début d'extrait (colonnes écrites dans `candidats.csv`).
+`detecteurs/Blanci/annotations/extraits_annotes.csv`, pourquoi il est là. Les `span_id` sont ceux
+de l'export du 24/11/2026 ; ils changent si la base est reconstruite : relire alors la liste par
+recording_id et début d'extrait (colonnes écrites dans `candidats.csv`).
 
 Motifs (colonne `reason`, du plus net au plus léger) :
 
@@ -27,12 +27,13 @@ les extraits cités (« voisin, référence ») et ceux qui renvoient (« candid
 ami (extrait 1185 : rien d'obscur).
 
 Lancer : `uv run python scripts/annotation/file_commentaires_ambigus.py` (lecture seule de la
-base ; écrit `annotations/files_ecoute/commentaires_ambigus/`). Relancer `kit blanci export-labels`
-avant, pour que les commentaires soient ceux de la base.
+base ; écrit `detecteurs/Blanci/annotations/files_ecoute/commentaires_ambigus/`). Relancer
+`kit blanci export-labels` avant, pour que les commentaires soient ceux de la base.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 import sys
@@ -44,6 +45,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import _queue_readme  # noqa: E402
 from kit.core.config import config_path, load_config  # noqa: E402
 
@@ -288,13 +290,13 @@ def _enregistrements(con: sqlite3.Connection) -> pd.DataFrame:
 
 def main() -> None:
     cfg = load_config(ROOT / "config" / "local.yaml")  # default.yaml + detecteur.yaml + local.yaml
-    extraits = _extraits(ROOT / "annotations")
+    extraits = _extraits(ROOT / "detecteurs" / "Blanci" / "annotations")
     con = sqlite3.connect(f"file:{config_path(cfg, 'db').as_posix()}?mode=ro", uri=True)
     enreg = _enregistrements(con)
     queue = pd.concat([extraits, enreg], ignore_index=True)
     for col in ("span_id", "groupe"):
         queue[col] = queue[col].astype("Int64")
-    folder = ROOT / "annotations" / "files_ecoute" / NAME
+    folder = ROOT / "detecteurs" / "Blanci" / "annotations" / "files_ecoute" / NAME
     folder.mkdir(parents=True, exist_ok=True)
     queue.to_csv(folder / "candidats.csv", index=False)
     about = {

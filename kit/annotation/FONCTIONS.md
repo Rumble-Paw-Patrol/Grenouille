@@ -1,17 +1,17 @@
 # `kit/annotation/` : le code fonction par fonction (partiel)
 
-Fiche commencée le 02/12/2026 avec le template de détecteurs (lot 2-F, poste d'annotation par détecteur), sur l'arbre de travail du commit `7e6f9f3` du dépôt public. Elle ne décrit encore que les fonctions et les globales ajoutées ou changées par ce lot ; le reste du dossier (13 fichiers, environ 10 320 lignes) reste à décrire dans la même forme que [`kit/core/FONCTIONS.md`](../core/FONCTIONS.md). Pour savoir si elle est périmée : `git diff --stat <commit du lot> -- kit/annotation`.
+Fiche commencée le 02/12/2026 avec le template de détecteurs (lot 2-F, poste d'annotation par détecteur), sur l'arbre de travail du commit `7e6f9f3` du dépôt public. Elle ne décrit encore que les fonctions et les globales ajoutées ou changées par ce lot ; le reste du dossier (13 fichiers, environ 10 320 lignes) reste à décrire dans la même forme que [`kit/core/FONCTIONS.md`](../core/FONCTIONS.md). Pour savoir si elle est périmée : `git diff --stat <commit du lot> -- kit/annotation`. Mise à jour le 07/12/2026 au n° 228 (Blanci rangé comme les autres détecteurs, plus aucun détecteur par défaut ; numéros de ligne recalés).
 
-Le poste d'annotation sert un détecteur par processus : celui de `KIT_DETECTEUR`, posé par `kit <Nom> annotate` (lanceur, [`core/detecteurs.py`](../core/detecteurs.py)). Tous ses fichiers partent du dossier d'annotations du détecteur, `detecteurs.annotations_dir()` : `annotations/` à la racine du dépôt pour Blanci (chemins d'avant le template, au caractère près), `detecteurs/<Nom>/annotations/` pour un autre. Tests : [`tests/annotation/test_poste_detecteur.py`](../../tests/annotation/test_poste_detecteur.py), plus un cas dans `test_selection.py` et `test_paquet.py`.
+Le poste d'annotation sert un détecteur par processus : celui de `KIT_DETECTEUR`, posé par `kit <Nom> annotate` (lanceur, [`core/detecteurs.py`](../core/detecteurs.py)). Tous ses fichiers partent du dossier d'annotations du détecteur, `detecteurs.annotations_dir()` : `detecteurs/<Nom>/annotations/`, pour tous les détecteurs. Jusqu'au n° 228, Blanci gardait les chemins d'avant le template, `annotations/` à la racine du dépôt ; ce dossier a été déplacé tel quel dans `detecteurs/Blanci/annotations/`, et le code ne fait plus de cas d'aucun détecteur. Tests : [`tests/annotation/test_poste_detecteur.py`](../../tests/annotation/test_poste_detecteur.py), plus un cas dans `test_selection.py` et `test_paquet.py`.
 
 | Fichier | Ce qui a changé |
 |---|---|
-| [`projets.py`](projets.py) | globales tirées du dossier d'annotations du détecteur ; en-tête de départ d'un nouveau détecteur |
+| [`projets.py`](projets.py) | globales tirées du dossier d'annotations du détecteur ; en-tête de départ de tout détecteur qui n'en a pas (n° 228 : Blanci compris) |
 | [`etiquettes.py`](etiquettes.py) | `LABELS_FILE` du détecteur ; une espèce retrouve l'étiquette de sa cible |
-| [`bandeau.py`](bandeau.py) | `HEADER_DIR` du détecteur ; en-tête tiré des cibles ; taxons du projet |
-| [`habillage.py`](habillage.py) | projet actif et styles retenus par détecteur |
-| [`workbench.py`](workbench.py) | `ANNOTATORS_FILE` du détecteur ; exclusions du détecteur ; doublons de sens ; bandes des cibles ; base exigée ; noms du filtre de contenu |
-| [`selection.py`](selection.py) | files d'écoute d'un autre détecteur ; exclusions ; référence d'activité facultative |
+| [`bandeau.py`](bandeau.py) | `HEADER_DIR` du détecteur ; en-tête tiré des cibles ; taxons du projet ; `ORIGINAL_HEADER` (n° 228 : l'en-tête d'A. blanci est un fichier du projet de Blanci) |
+| [`habillage.py`](habillage.py) | projet actif et styles retenus par détecteur (n° 228 : sous `detecteurs/<Nom>` pour tous) |
+| [`workbench.py`](workbench.py) | `ANNOTATORS_FILE` du détecteur ; exclusions du détecteur ; doublons de sens ; bandes des cibles ; base exigée (n° 228 : pour tous, disque débranché signalé) ; noms du filtre de contenu |
+| [`selection.py`](selection.py) | files d'écoute dans le dossier d'annotations du détecteur (n° 228 : Blanci compris) ; exclusions ; référence d'activité facultative |
 | [`app.py`](app.py) | `SEND_FOLDER` du détecteur ; bandes des cibles du projet ; détecteur sans base ; poste lancé seulement comme script (un import ne l'ouvre plus) |
 | [`viewer.py`](viewer.py), [`web/poste.html`](web/poste.html), [`paquet.py`](paquet.py) | bande de chaque cible, haut de la vue, calage des couleurs et nom du détecteur passés au visualiseur ; passe-bande retenu par détecteur ; vue bornée à f_e / 2 |
 
@@ -19,31 +19,31 @@ Le poste d'annotation sert un détecteur par processus : celui de `KIT_DETECTEUR
 
 Lecture : `a → b` veut dire « `a` appelle `b` ».
 
-- **`kit <détecteur> annotate [--port N]`** : `cli.annotate` → `_annotation_db` → `workbench.require_database` (code 1 et message si un autre détecteur n'a pas de base) ; puis `streamlit run annotation/app.py` avec `KIT_DETECTEUR`. Dans le poste : `app.main` → `projets.ensure_start_project` → `bandeau.detector_header` ; `habillage.read_prefs` → `_section` ; `projets.activate` ; `_setup` → `require_database` ; `bandeau.header_taxa` ; `workbench.project_targets` → `etiquettes.species_code` → `target_named` ; `listening_band`, `label_bands` → `target_bands` → `labels.signals_of` ; `view_top_hz`, `color_floor_hz` ; `viewer.viewer_args` (avec `detector`).
+- **`kit <détecteur> annotate [--port N]`** : `cli.annotate` → `_annotation_db` → `workbench.require_database` → `detecteurs.inside` (code 1 et message si le détecteur n'a pas de base, Blanci compris) ; puis `streamlit run annotation/app.py` avec `KIT_DETECTEUR`. Dans le poste : `app.main` → `projets.ensure_start_project` → `bandeau.detector_header` ; `habillage.read_prefs` → `_section` ; `projets.activate` ; `_setup` → `require_database` ; `bandeau.header_taxa` ; `workbench.project_targets` → `etiquettes.species_code` → `target_named` ; `listening_band`, `label_bands` → `target_bands` → `labels.signals_of` ; `view_top_hz`, `color_floor_hz` ; `viewer.viewer_args` (avec `detector`).
 - **Valider un extrait** : `app._save_extract` → `workbench.with_peak_frequencies` (bande de la cible de chaque étiquette) → `save_span`.
-- **`kit <détecteur> export-labels`, `import-labels`, `paquet`** : `_annotation_db` d'abord ; `import-labels` → `workbench.register_imported` → `add_annotator(name, <dossier>/annotateurs.txt)`, `etiquettes.add_custom(…, <dossier>/etiquettes.json)` pour un autre détecteur (le clic 1 fait de même pour les fichiers de réponses déposés dans `annotations_recues/`) ; `paquet` → `paquet.build_package` → `listening_band`, `label_bands`, `view_top_hz`, `color_floor_hz`, `detecteurs.detector_name`.
+- **`kit <détecteur> export-labels`, `import-labels`, `paquet`** : `_annotation_db` d'abord ; `import-labels` → `workbench.register_imported` → `add_annotator(name, <dossier>/annotateurs.txt)`, `etiquettes.add_custom(…, <dossier>/etiquettes.json)`, pour tout détecteur depuis le n° 228 (le clic 1 fait de même pour les fichiers de réponses déposés dans `annotations_recues/`) ; `paquet` → `paquet.build_package` → `listening_band`, `label_bands`, `view_top_hz`, `color_floor_hz`, `detecteurs.detector_name`.
 
 ## Les fichiers du poste
 
-#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:32](etiquettes.py#L32) ; `HEADER_DIR` — [bandeau.py:52](bandeau.py#L52) ; `ANNOTATORS_FILE` — [workbench.py:461](workbench.py#L461) ; `SEND_FOLDER` — [app.py:1001](app.py#L1001)
+#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:32](etiquettes.py#L32) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:461](workbench.py#L461) ; `SEND_FOLDER` — [app.py:1000](app.py#L1000)
 
 - Quand : calculées à l'import de chaque module, donc pour le détecteur du processus ; les tests les remplacent par `monkeypatch`.
-- Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous. `SEND_FOLDER` est tiré de `projets.ANNOTATIONS_DIR` (même valeur), relu à chaque exécution du script du poste : un test qui remplace `projets.ANNOTATIONS_DIR` par un dossier temporaire y reçoit aussi les copies à envoyer. Avant le 07/12/2026, `SEND_FOLDER` était calculé à part, et les tests lents du poste (`test_app.py`) réécrivaient le vrai `annotations/a_envoyer/Léonard_reponses.json` avec un annotateur « léonard » et un extrait fictif (même fichier sous Windows, qui ne distingue pas la casse).
-- Pourquoi : chaque détecteur écrit dans son dossier (ses annotateurs, ses étiquettes, ses envois, ses projets) ; avant le template, tout était dans `annotations/` du dépôt (`project_path("annotations/…")`), qui reste le dossier de Blanci. Vérifié par `test_the_station_files_of_blanci_are_those_of_before` (mêmes chaînes qu'avant) et `test_another_detector_reads_and_writes_in_its_own_folder` (sous-processus lancé sur un détecteur temporaire, dépôt inchangé).
-- Limite : `a_envoyer/` d'un autre détecteur (`detecteurs/<Nom>/annotations/a_envoyer/`) n'est pas couvert par le motif `annotations/a_envoyer/` de `.gitignore`, ancré à la racine (à ajouter au lot 3).
+- Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous. `SEND_FOLDER` est tiré de `projets.ANNOTATIONS_DIR` (même valeur), relu à chaque exécution du script du poste : un test qui remplace `projets.ANNOTATIONS_DIR` par un dossier temporaire y reçoit aussi les copies à envoyer. Avant le 07/12/2026, `SEND_FOLDER` était calculé à part, et les tests lents du poste (`test_app.py`) réécrivaient le vrai `annotations/a_envoyer/Léonard_reponses.json` (aujourd'hui sous `detecteurs/Blanci/`) avec un annotateur « léonard » et un extrait fictif (même fichier sous Windows, qui ne distingue pas la casse).
+- Pourquoi : chaque détecteur écrit dans son dossier (ses annotateurs, ses étiquettes, ses envois, ses projets) ; avant le template, tout était dans `annotations/` du dépôt (`project_path("annotations/…")`), resté le dossier de Blanci jusqu'au n° 228. Vérifié par `test_the_station_files_of_blanci_are_in_its_folder` (Blanci, le détecteur de la suite : chaque globale sous `detecteurs/Blanci/annotations/`, en-tête d'origine lu dans son projet) et `test_another_detector_reads_and_writes_in_its_own_folder` (sous-processus lancé sur un détecteur temporaire, dépôt inchangé).
+- `.gitignore` : `detecteurs/*/annotations/a_envoyer/` couvre les envois de tous les détecteurs ; l'ancien motif `annotations/a_envoyer/`, ancré à la racine, a été retiré au n° 228.
 
 #### `ensure_start_project()` — [projets.py:242](projets.py#L242)
 
-- Quand : au début de chaque passage de [`app.main`](app.py#L1706), avant `activate`.
-- Reçoit : rien (le détecteur du processus). Renvoie : le dossier d'annotations du détecteur, ou None pour Blanci (rien n'est créé).
-- Fait : pour un détecteur autre que Blanci, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
+- Quand : au début de chaque passage de [`app.main`](app.py#L1705), avant `activate`.
+- Reçoit : rien (le détecteur du processus). Renvoie : le dossier d'annotations du détecteur.
+- Fait : pour tout détecteur, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Celui de Blanci est l'en-tête d'origine (A. blanci et sa grenouille, `bandeau.ORIGINAL_HEADER`), versionné dans `detecteurs/Blanci/annotations/entete/entete.json` : rien n'est écrit pour lui. Avant le n° 228 : rien pour Blanci (None), l'en-tête d'origine venant du code. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
 - Pourquoi : un nouveau détecteur ne doit hériter ni de l'en-tête d'A. blanci (chant et sprite de Molokoi) ni de ses étiquettes ; écrire d'avance `etiquettes.json` aurait figé la liste des cibles du premier lancement.
 - Limite : une fois `etiquettes.json` écrit (premier changement), une cible ajoutée plus tard à `cibles.yaml` n'entre plus d'office dans la liste proposée ; elle reste connue (schéma) et se remet au crayon ✎ du visualiseur.
 
 #### `label(name)` — [projets.py:62](projets.py#L62)
 
 - Quand : menu « Projet » du panneau de gauche.
-- Fait : nom affiché d'un projet ; sans en-tête, le projet de départ prend le nom d'espèce de `bandeau.start_header()` (A. blanci pour Blanci, la première cible pour un autre détecteur ; avant : `DEFAULT_HEADER` seul).
+- Fait : nom affiché d'un projet ; sans en-tête, le projet de départ prend le nom d'espèce de `bandeau.start_header()` (la première cible du détecteur, pour tous depuis le n° 228 ; Blanci a son en-tête, A. blanci ; avant le template : `DEFAULT_HEADER` seul).
 
 ## Étiquettes
 
@@ -61,29 +61,35 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## En-tête
 
-#### `detector_header()` — [bandeau.py:599](bandeau.py#L599)
+#### `detector_header()` — [bandeau.py:602](bandeau.py#L602)
 
-- Quand : `projets.ensure_start_project`, et `start_header` pour un autre détecteur.
-- Renvoie : l'en-tête de départ d'un détecteur autre que Blanci : `title` « <Nom> · », `species` = `espece` de sa première cible, `taxa` = toutes ses cibles, `subtitle` qui les nomme (`nom_court`), `band_khz` = de la plus basse à la plus haute des bandes données par les blocs `signal` de `cibles.yaml` (None si aucune n'en donne), ni image, ni son, ni sprite.
+- Quand : `projets.ensure_start_project`, et `start_header`.
+- Renvoie : l'en-tête de départ d'un détecteur (de tout détecteur depuis le n° 228) : `title` « <Nom> · », `species` = `espece` de sa première cible, `taxa` = toutes ses cibles, `subtitle` qui les nomme (`nom_court`), `band_khz` = de la plus basse à la plus haute des bandes données par les blocs `signal` de `cibles.yaml` (None si aucune n'en donne), ni image, ni son, ni sprite.
 - Pourquoi : « titre = nom du détecteur, taxons = ses cibles » ; le bandeau affiche alors le titre seul, sans spectrogramme.
 
-#### `start_header()` — [bandeau.py:632](bandeau.py#L632) ; `header(folder=None)` — [bandeau.py:657](bandeau.py#L657)
+#### `start_header()` — [bandeau.py:635](bandeau.py#L635) ; `header(folder=None)` — [bandeau.py:661](bandeau.py#L661)
 
 - Quand : quand un projet n'a pas d'en-tête : `header`, `projets.label`, `app._project_fields`, `app.main`.
-- Renvoie : `DEFAULT_HEADER` pour Blanci, `detector_header()` pour un autre détecteur. `header` y retombe (avant : toujours `DEFAULT_HEADER`).
+- Renvoie : `detector_header()`, pour tous les détecteurs. `header` y retombe (avant le template : toujours `DEFAULT_HEADER` ; du template au n° 228 : `DEFAULT_HEADER` pour Blanci, `detector_header()` pour un autre).
 
-#### `header_taxa(folder=None)` — [bandeau.py:638](bandeau.py#L638)
+#### `ORIGINAL_HEADER` — [bandeau.py:60](bandeau.py#L60)
+
+- L'en-tête d'origine du poste (l'ancien `DEFAULT_HEADER`) : A. blanci, le chant et le spectrogramme du tableau de bord (3–6 kHz, bande 4,4–5,5 kHz), la grenouille 8-bit (`sprite`, image et son servis depuis `SOURCES`). Depuis le n° 228, c'est le fichier `entete/entete.json` du projet de Blanci, comme l'en-tête de tout projet ; la constante est gardée pour le réécrire et pour les tests (`test_the_station_files_of_blanci_are_in_its_folder` : `read_header() == header() == ORIGINAL_HEADER`).
+- Pourquoi : le code ne fait de cas d'aucun détecteur ; la grenouille n'apparaît qu'avec cet en-tête, donc que pour Blanci.
+
+#### `header_taxa(folder=None)` — [bandeau.py:642](bandeau.py#L642)
 
 - Quand : `app.main` (filtre « Ce qui y a été entendu », étiquettes positives, cibles du projet).
 - Renvoie : les taxons du projet, sans doublon : l'espèce de l'en-tête, ses `taxa` (cibles d'un en-tête tiré du détecteur), puis les espèces de ses références. Pour Blanci, la même liste qu'avant (`[espèce, *références]`).
-- `save_header` ([bandeau.py:667](bandeau.py#L667)) garde les `taxa` d'un en-tête tiré du détecteur quand on lui donne un chant.
+- `save_header` ([bandeau.py:671](bandeau.py#L671)) garde les `taxa` d'un en-tête tiré du détecteur quand on lui donne un chant.
 
 ## Préférences par détecteur
 
-#### `read_prefs()`, `write_prefs(theme, style, projet)`, `rename_style(old, new)` — [habillage.py:279](habillage.py#L279), [habillage.py:317](habillage.py#L317), [habillage.py:367](habillage.py#L367)
+#### `read_prefs()`, `write_prefs(theme, style, projet)`, `rename_style(old, new)` — [habillage.py:271](habillage.py#L271), [habillage.py:305](habillage.py#L305), [habillage.py:352](habillage.py#L352)
 
 - Quand : `app.main` (projet actif, thème, style), menu « Projet », bandeau.
-- Fait : le projet actif et le style de chaque projet sont ceux du détecteur du processus (`_section`, [habillage.py:259](habillage.py#L259)) : à la racine de `~/.blanci/poste.json` pour Blanci (le fichier d'avant le template, relu tel quel, ancienne clé `style` comprise), sous `detecteurs/<Nom>` pour un autre (`DETECTORS_KEY`, [habillage.py:248](habillage.py#L248)). Le thème et les fenêtres « Ne plus afficher » (`confirm_on`, `confirm_off`) restent communs.
+- Fait : le projet actif et le style de chaque projet sont ceux du détecteur du processus (`_section`, [habillage.py:257](habillage.py#L257)) : sous `detecteurs/<Nom>` de `~/.blanci/poste.json` (`DETECTORS_KEY`, [habillage.py:247](habillage.py#L247)), pour tous les détecteurs, Blanci compris. Le thème et les fenêtres « Ne plus afficher » (`confirm_on`, `confirm_off`) restent communs, à la racine du fichier.
+- Changé au n° 228 : Blanci gardait son projet actif et ses styles à la racine du fichier (le fichier d'avant le template, ancienne clé `style` à un seul style comprise) ; ces clés ne sont plus lues (`test_project_and_style_at_the_root_of_the_file_are_no_longer_read` : projet `defaut`, style par défaut). Le fichier du PC du stage a été migré le 07/12 (docstring du test) ; un autre poste qui garde l'ancien fichier repart du projet de départ et du style par défaut.
 - Pourquoi : les projets d'un détecteur n'existent pas dans un autre (le projet « defaut » de chacun est le sien) ; le thème est une préférence de la personne.
 - Réglages d'oreille du visualiseur : gardés par le navigateur, par adresse (donc par port). Le passe-bande y est en plus retenu par détecteur (`S.bandBy`, voir `viewer_args`) ; volume, gain, contraste, pente et zones tampons restent communs à tous les détecteurs d'un même port.
 
@@ -96,7 +102,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Fait (`ANSWERS`) : les cibles d'abord (chant, plusieurs, douteux), puis `OTHER_ANSWERS` ; une classe en double de sens garde son code (`LABELS` inchangé, les labels de la base restent lisibles) sous un nom qui la distingue : « pluie (classe rain, hors cibles : voir pluie) ». Pour Blanci, `ANSWERS` est le même qu'avant.
 - Limite : un synonyme écrit autrement (« averse ») n'est pas vu. Le doublon est à signaler dans le README du détecteur (lot 3).
 
-#### `random_candidates`, `recording_candidates` — [workbench.py:167](workbench.py#L167), [workbench.py:167](workbench.py#L167) ; `flagged_candidates(con, flag, sites=None, seed=0, cfg=None)` — [workbench.py:266](workbench.py#L266)
+#### `random_candidates`, `recording_candidates` — [workbench.py:167](workbench.py#L167), [workbench.py:210](workbench.py#L210) ; `flagged_candidates(con, flag, sites=None, seed=0, cfg=None)` — [workbench.py:266](workbench.py#L266)
 
 - Quand : panneau de sélection du poste, `kit <détecteur> candidates`.
 - Changé : les drapeaux qui écartent un enregistrement sont ceux du détecteur, `qc.excluding_flags(cfg)` (`qc.exclude`, avec les versions confirmées) ; avant, `EXCLUDING_FLAGS` en dur. `flagged_candidates` reçoit `cfg` en mot-clé (sans lui : les drapeaux par défaut, comme avant).
@@ -105,21 +111,22 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 #### `require_database(cfg)` — [workbench.py:464](workbench.py#L464)
 
 - Quand : `app._setup` (le poste affiche le message au lieu d'ouvrir une base vide que `connect` créerait), `cli._annotation_db` (annotate, export-labels, import-labels, paquet).
-- Reçoit : la configuration. Renvoie : `config_path(cfg, "db")`. Pour un détecteur autre que Blanci dont la base n'existe pas encore : FileNotFoundError « le détecteur X n'a pas encore de base (…) : lancer d'abord l'inventaire et le contrôle qualité (lanceur 1_inventaire_qc de son dossier, ou `kit X pipeline`), puis relancer. » Pour Blanci, le chemin tel quel, même absent (rien ne change).
+- Reçoit : la configuration. Renvoie : `config_path(cfg, "db")` si la base existe, ou pour une configuration sans détecteur (dictionnaire fait à la main). Base absente, pour tout détecteur : FileNotFoundError, de deux sortes selon `detecteurs.inside`. Base hors du dossier du détecteur (déclarée dans son `local.yaml` : disque externe) : « base du détecteur X introuvable : … (paths.db de son local.yaml) ; disque de données branché ? ». Base dans son dossier : « le détecteur X n'a pas encore de base (…) : lancer d'abord l'inventaire et le contrôle qualité (lanceur 1_inventaire_qc de son dossier, ou `kit X pipeline`), puis relancer. »
+- Changé au n° 228 : avant, Blanci recevait le chemin tel quel, même absent ; le message « pas encore de base » valait pour les autres détecteurs seulement.
 - Limite : le message nomme la commande `pipeline` et le lanceur `1_inventaire_qc`, écrits au lot 3.
 
-#### `content_filter_names(taxa)` — [workbench.py:569](workbench.py#L569)
+#### `content_filter_names(taxa)` — [workbench.py:605](workbench.py#L605)
 
 - Quand : `app.main`, filtre « Ce qui y a été entendu ».
 - Renvoie : `CONTENT_FILTERS` avec les taxons du projet à leur place : le `nom_court` d'une cible (`etiquettes.target_named` : « kwata » pour « Ateles paniscus »), sinon le nom au genre abrégé (`short_name`). Pour Blanci, le même texte qu'avant (« A. blanci »).
 
-#### `with_peak_frequencies(intervals, path, channel=0, default_band=None, n_fft=2048, bands_by_label=None)` — [workbench.py:784](workbench.py#L784)
+#### `with_peak_frequencies(intervals, path, channel=0, default_band=None, n_fft=2048, bands_by_label=None)` — [workbench.py:820](workbench.py#L820)
 
 - Quand : `app._save_extract`, avant `save_span`.
 - Changé : une fenêtre en temps seulement est mesurée dans la bande de la cible de son étiquette (`bands_by_label`, de `label_bands`), sinon dans `default_band` (la bande d'écoute), sinon sur toute la hauteur ; une boîte garde sa bande. Même règle dans `fmeOf` du visualiseur (`D.bands`).
 - Pourquoi : la FME d'un coup de feu (250–2 000 Hz) cherchée dans la bande d'A. blanci serait fausse.
 
-#### `VIEW_TOP_HZ`, `COLOR_FLOOR_HZ`, `target_bands(cfg)`, `project_targets(taxa, path=None)`, `listening_band(cfg, targets=None)`, `label_bands(cfg, targets=None)` — [workbench.py:826](workbench.py#L826), [workbench.py:826](workbench.py#L826), [workbench.py:826](workbench.py#L826), [workbench.py:826](workbench.py#L826), [workbench.py:826](workbench.py#L826)
+#### `VIEW_TOP_HZ`, `COLOR_FLOOR_HZ`, `target_bands(cfg)`, `project_targets(taxa, path=None)`, `listening_band(cfg, targets=None)`, `label_bands(cfg, targets=None)` — [workbench.py:862](workbench.py#L862), [workbench.py:865](workbench.py#L865), [workbench.py:868](workbench.py#L868), [workbench.py:877](workbench.py#L877), [workbench.py:889](workbench.py#L889), [workbench.py:900](workbench.py#L900)
 
 - Quand : `app.main` et `paquet.build_package`.
 - `target_bands` : {cible : (f basse, f haute)} tirée de `labels.signals_of(cfg)` (bloc `signal` de `cibles.yaml`, sinon celui de la config).
@@ -127,7 +134,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - `listening_band` : de la plus basse à la plus haute des bandes de ces cibles. Passe-bande de départ du visualiseur et bande par défaut de la FME. A. blanci : 4 400–5 500 Hz, comme `signal.band_hz` avant. Limite : deux cibles éloignées donnent une bande qui couvre l'entre-deux.
 - `label_bands` : {étiquette : bande de sa cible} (chant, plusieurs, solo, douteux de chaque cible).
 
-#### `view_top_hz(bands, floor=VIEW_TOP_HZ)`, `color_floor_hz(bands, floor=COLOR_FLOOR_HZ)` — [workbench.py:877](workbench.py#L877), [workbench.py:886](workbench.py#L886)
+#### `view_top_hz(bands, floor=VIEW_TOP_HZ)`, `color_floor_hz(bands, floor=COLOR_FLOOR_HZ)` — [workbench.py:913](workbench.py#L913), [workbench.py:922](workbench.py#L922)
 
 - Quand : `app.main`, `paquet.build_package`.
 - `view_top_hz` : haut de la vue à l'ouverture d'un extrait : 10 kHz (la vue d'A. blanci, gardée comme plancher), ou la plus haute borne des bandes + 10 %, arrondie au kHz supérieur (une pluie à 16 kHz : 18 kHz). Le visualiseur la ramène sous la moitié de la fréquence d'échantillonnage dès la piste décodée. Une cible basse (coup de feu, 250–2 000 Hz) reste visible sous 10 kHz.
@@ -139,7 +146,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 #### `queue_dir(cfg)` — [selection.py:575](selection.py#L575)
 
 - Quand : tout ce qui lit ou écrit une file (`write_queue`, poste, `kit <détecteur> candidates`, `paquet`).
-- Changé : sans `paths.queues`, `files_ecoute/` du dossier d'annotations pour un détecteur autre que Blanci (le détecteur de `cfg["detecteur"]`) ; `paths.reports/files/` pour Blanci, comme avant.
+- Changé : sans `paths.queues`, `files_ecoute/` du dossier d'annotations du détecteur de `cfg["detecteur"]`, pour tous ; une configuration sans détecteur (faite à la main) : `paths.reports/files/`. Avant le n° 228, Blanci gardait `paths.reports/files/` ; ses files du lot 1 sont dans `detecteurs/Blanci/annotations/files_ecoute/`. Les tests ne peuvent plus écrire une file sans `paths.queues` : `tests/conftest.py` refuse un `write_queue` dont le dossier est dans le dépôt.
 
 #### `phenology_candidates`, `negative_mining_candidates` — [selection.py:384](selection.py#L384), [selection.py:317](selection.py#L317)
 
@@ -154,10 +161,10 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Interface
 
-#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:192](app.py#L192), [app.py:865](app.py#L865), [app.py:1706](app.py#L1706)
+#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:191](app.py#L191), [app.py:864](app.py#L864), [app.py:1705](app.py#L1705)
 
 - `_setup` surveille toutes les couches de la config et ouvre `require_database(cfg)` ; `main` crée l'en-tête de départ (`ensure_start_project`), affiche le message et s'arrête si la base manque, lit les taxons du projet (`header_taxa`), en tire les cibles (`project_targets`), la bande d'écoute, les bandes par étiquette, le haut de la vue et le calage des couleurs, passés au visualiseur et à `_save_extract` (FME).
-- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2171](app.py#L2171)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
+- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2170](app.py#L2170)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
 
 #### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2739](viewer.py#L2739) ; `paquet.build_package` — [paquet.py:96](paquet.py#L96)
 
@@ -168,8 +175,8 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:2476](../cli.py#L2476), [cli.py:507](../cli.py#L507), [cli.py:537](../cli.py#L537), [cli.py:610](../cli.py#L610), [cli.py:583](../cli.py#L583)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:2473](../cli.py#L2473), [cli.py:510](../cli.py#L510), [cli.py:537](../cli.py#L537), [cli.py:591](../cli.py#L591), [cli.py:564](../cli.py#L564)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
-- `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base : « Erreur : … pas encore de base … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.
-- `export-labels` et `import-labels` : dossier par défaut `detecteurs.annotations_dir()`. `import-labels` : un nouvel annotateur et une étiquette ajoutée (`custom_…`) vont dans `annotateurs.txt` et `etiquettes.json` du dossier d'annotations du détecteur ; Blanci garde les fichiers par défaut du poste (`annotations/` du dépôt). Depuis le 07/12/2026, ce travail est fait par `workbench.register_imported` (partagé avec le clic 1), et les étiquettes ajoutées se lisent aussi dans les fichiers de réponses (`service.imported_label_codes`), plus seulement dans les CSV ; `MY_NAMES` est passé de `cli.py` à `workbench.py`.
+- `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.
+- `export-labels` et `import-labels` : dossier par défaut `detecteurs.annotations_dir()` (`detecteurs/<Nom>/annotations/`). `import-labels` : un nouvel annotateur et une étiquette ajoutée (`custom_…`) vont dans `annotateurs.txt` et `etiquettes.json` du dossier d'annotations du détecteur, même si `--dossier` lit ailleurs, pour tous les détecteurs (avant le n° 228 : Blanci gardait les fichiers par défaut du poste, ceux d'`annotations/` du dépôt). Depuis le 07/12/2026, ce travail est fait par `workbench.register_imported` (partagé avec le clic 1), et les étiquettes ajoutées se lisent aussi dans les fichiers de réponses (`service.imported_label_codes`), plus seulement dans les CSV ; `MY_NAMES` est passé de `cli.py` à `workbench.py`.

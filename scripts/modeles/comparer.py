@@ -24,6 +24,7 @@ d'usage. Seules les unités notées par tous les modèles comparés sont gardée
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -33,6 +34,7 @@ import pandas as pd
 import yaml
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 
 RACINE = Path(__file__).resolve().parents[2]

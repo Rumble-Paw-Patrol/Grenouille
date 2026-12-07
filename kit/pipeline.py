@@ -337,22 +337,28 @@ def _duration(seconds: float) -> str:
 # --- Base, stocks, encodage ------------------------------------------------------------------
 
 
-def _is_default(cfg: dict[str, Any]) -> bool:
+def _unplugged(cfg: dict[str, Any]) -> bool:
+    """La base est-elle déclarée hors du dossier du détecteur (son `local.yaml` : disque externe,
+    autre dossier) dans un dossier qui n'existe pas ? C'est un disque non branché, pas un
+    détecteur neuf. Même règle pour tous les détecteurs (n° 228)."""
     folder = (cfg.get("detecteur") or {}).get("dossier")
+    path = config_path(cfg, "db")
     try:
-        return detecteurs.is_default(folder)
+        external = bool(folder) and not detecteurs.inside(path, folder)
     except detecteurs.DetecteurInconnu:
-        return False
+        external = False
+    return external and not path.parent.is_dir()
 
 
 def open_database(cfg: dict[str, Any], create: bool = False) -> sqlite3.Connection | None:
     """Base du détecteur (`paths.db`), ouverte en écriture (`core.db.connect`). Absente : créée
-    si `create` (inventaire d'un détecteur du template), sinon None. Jamais créée pour Blanci :
-    sa base absente veut dire un disque non branché, pas un détecteur neuf."""
+    si `create` (inventaire), sinon None. Jamais créée sur un disque non branché (`_unplugged` :
+    base déclarée hors du dossier du détecteur, dans un dossier absent). Limite : une base hors
+    du dossier dont le dossier existe mais qui a été déplacée est recréée vide par l'inventaire."""
     from kit.core.db import connect
 
     path = config_path(cfg, "db")
-    if not path.exists() and (not create or _is_default(cfg)):
+    if not path.exists() and (not create or _unplugged(cfg)):
         return None
     return connect(path)
 
@@ -385,7 +391,7 @@ def _missing_database(cfg: dict[str, Any]) -> str:
     return (
         f"base introuvable : {config_path(cfg, 'db')} (paths.db) ; lancer d'abord "
         "1_inventaire_qc (kit <dossier> pipeline inventaire)"
-        + (" ; Blanci : disque de données branché ?" if _is_default(cfg) else "")
+        + (" ; disque de données branché ?" if _unplugged(cfg) else "")
     )
 
 
@@ -871,7 +877,9 @@ def _import_received_answers(chain: Chain, result: StepResult, con, cfg, receive
         + (", ".join(report["annotators"]) or "aucun"),
     )
     owner = (cfg.get("detecteur") or {}).get("dossier")
-    own = None if detecteurs.is_default(owner) else detecteurs.annotations_dir(owner)
+    own = detecteurs.annotations_dir(owner)
+    if own == detecteurs.annotations_dir():  # détecteur du processus : fichiers du poste
+        own = None
     for line in register_imported(report["annotators"], imported_label_codes(received), own):
         chain.say(result, f"  {line}")
 
@@ -887,7 +895,9 @@ def step_inventaire(chain: Chain) -> StepResult:
     puis le contrôle audio comme `kit … qc` (enregistrements pas encore contrôlés,
     exclusions `qc.excluding_flags` sans `muffled`, qui se rejuge) ; puis les drapeaux comme
     `kit … flag` ; puis `inventaire.inventory_report`, écrit dans `<reports>/inventaire.md`.
-    Base absente : créée pour un détecteur du template, jamais pour Blanci."""
+    Base absente : créée, sauf si `paths.db` est hors du dossier du détecteur dans un dossier
+    absent (disque débranché : `_unplugged`)."""
+
     from kit.inputs.externes import (
         format_import_report,
         import_external,
@@ -1401,8 +1411,9 @@ def plan(cfg: dict[str, Any], steps: list[str] | None = None) -> list[str]:
     lines = [
         f"Plan de la chaîne du détecteur {name} ({', '.join(steps)}) : rien n'est écrit.",
         f"base : {config_path(cfg, 'db')}"
-        + ("" if con is not None else " (absente" + (" : disque branché ?)" if _is_default(cfg)
+        + ("" if con is not None else " (absente" + (" : disque branché ?)" if _unplugged(cfg)
                                                      else " : créée par l'inventaire)")),
+
     ]  # fmt: skip
     raw = config_path(cfg, "raw")
     subset = settings["encode"] == "annotated"

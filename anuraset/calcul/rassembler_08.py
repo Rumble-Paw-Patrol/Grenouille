@@ -15,6 +15,7 @@ Encodeurs : ceux dont les cinq espèces ont une sortie `<encodeur>_<ESPECE>_tran
 - `courbe.csv` : les runs de la courbe d'amorçage.
 """
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apparie import minutes, paired, site_mean_ap, windows  # noqa: E402
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.evaluation.evaluate import average_precision, holm  # noqa: E402
 
 src, dst = Path(sys.argv[1]), Path(sys.argv[2]) / "donnees"

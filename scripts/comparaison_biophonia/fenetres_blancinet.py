@@ -28,11 +28,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
 from scipy.special import expit
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect
 from kit.embedding.store import gated_mask

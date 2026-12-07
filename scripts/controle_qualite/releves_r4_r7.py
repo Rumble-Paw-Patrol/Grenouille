@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import PROJECT_ROOT, config_path, load_config
 from kit.exploration import inventaire as inv
 from kit.inputs.qc import parse_flags

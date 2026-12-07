@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
 import sqlite3
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
@@ -30,6 +31,7 @@ from time import perf_counter
 import pandas as pd
 import soundfile as sf
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.locate import locate
 from kit.exploration.inventaire import third_octave_bands, track_band_levels

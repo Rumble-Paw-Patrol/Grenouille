@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import sqlite3
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
@@ -40,6 +41,7 @@ import pandas as pd
 import soundfile as sf
 from scipy.signal import coherence
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.locate import locate
 from kit.inputs.ingest import read_guano

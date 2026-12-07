@@ -18,6 +18,7 @@ Usage : global_bench.py <encodeur> <ESPECE> <sortie> [--curve] [--tokens] [--nat
 (`<sortie>/<encodeur>_<ESPECE>.delegue` présent : tâche sautée, confiée à une autre machine.)
 """
 
+import os
 import sys
 import time
 from dataclasses import replace
@@ -27,6 +28,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, load_config, project_path
 from kit.core.db import connect
 from kit.evaluation.anuraset import (

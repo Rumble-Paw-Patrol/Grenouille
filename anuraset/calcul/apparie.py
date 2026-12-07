@@ -2,9 +2,12 @@
 moyenne par site, bootstrap apparié qui tire les enregistrements dans chaque site (l'AP d'un
 tirage se calcule sur des scores triés une fois, pondérés par le nombre de tirages)."""
 
+import os
+
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.evaluation.evaluate import average_precision, bootstrap_p
 
 

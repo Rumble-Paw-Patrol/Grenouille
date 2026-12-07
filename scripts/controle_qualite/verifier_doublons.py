@@ -22,11 +22,13 @@ Sortie : `paths.reports/doublons/verification_doublons[_<disque>].csv` (une lign
 from __future__ import annotations
 
 import argparse
+import os
 from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.locate import locate
 from kit.inputs.ingest import iter_audio_files, same_recording

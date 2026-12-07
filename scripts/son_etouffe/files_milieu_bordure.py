@@ -23,7 +23,8 @@ Rôle d'un voisin : « voisin sain » dès qu'une piste lue est saine (non reten
 seuil : l'enregistrement s'encode sur elle), même si l'autre piste est retenue ; sinon « voisin
 retenu » (une piste retenue) ou « voisin douteux » (une piste lue sous le seuil sans épisode).
 
-Lecture seule de la base ; n'écrit que les trois files dans `annotations/files_ecoute/`.
+Lecture seule de la base ; n'écrit que les trois files dans
+`detecteurs/Blanci/annotations/files_ecoute/`.
 
     uv run python scripts/son_etouffe/files_milieu_bordure.py [--config <fichier>]
 """
@@ -32,12 +33,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.config import config_path, default_user_config, load_config
 from kit.inputs.qc import _programme_ranks, cusum_settings

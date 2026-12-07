@@ -15,8 +15,11 @@ Lecture seule de la base ; écrit la file dans `paths.queues`.
 
 from __future__ import annotations
 
+import os
+
 from files_apres_prez4 import entiers
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.config import default_user_config, load_config
 from kit.exploration import inventaire as inv

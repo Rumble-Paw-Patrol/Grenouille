@@ -9,7 +9,7 @@ La calibration calcule les indices de chaque enregistrement étiqueté (et de ch
 étiquetée), les range par groupe — cible du drapeau (`artefact_muffled`, `rain` ou mention
 de pluie) ; à protéger (A. blanci) ; autres — et propose pour chaque drapeau le seuil qui
 signale le plus de cibles sans signaler aucun enregistrement à A. blanci. Elle n'écrit
-rien dans la config : le seuil proposé se reporte à la main dans `config/local.yaml`.
+rien dans la config : le seuil proposé se reporte à la main dans le `local.yaml` du détecteur.
 """
 
 from __future__ import annotations

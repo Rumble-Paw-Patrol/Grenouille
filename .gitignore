@@ -8,11 +8,13 @@ __pycache__/
 # Données : jamais sous git (audio, embeddings, base). Les labels sont sauvegardés à part (§9, risque 10).
 data/
 
-# Configuration propre à une machine (chemin du disque externe) : voir config/local.example.yaml.
+# Ancien fichier local de Blanci, devenu detecteurs/Blanci/local.yaml (n° 228) : ignoré par
+# sûreté sur une machine qui l'aurait encore.
 config/local.yaml
 
 # Template de détecteurs : réglages de la machine communs à tous les détecteurs (modèle
-# config/machine.example.yaml) et fichier local de chaque détecteur.
+# config/machine.example.yaml) et fichier local de chaque détecteur (modèle :
+# config/local.example.yaml).
 config/machine.yaml
 detecteurs/*/local.yaml
 # Dépôts d'un détecteur : audio et bases annotées reçues (données de terrain, jamais sur
@@ -21,8 +23,9 @@ detecteurs/*/audio/*
 !detecteurs/*/audio/LISEZMOI.md
 detecteurs/*/annotations_recues/*
 !detecteurs/*/annotations_recues/LISEZMOI.md
-# Projet d'annotation d'un détecteur : comme annotations/ à la racine, la copie de qui annote,
-# réécrite par le poste après chaque envoi et envoyée par mail, reste hors du dépôt ; le reste
+# Projet d'annotation d'un détecteur : la copie de qui annote, réécrite par le poste après
+# chaque envoi et envoyée par mail (les CSV reçus se déposent dans annotations_recues/), reste
+# hors du dépôt ; le reste
 # (en-tête, étiquettes, files_ecoute/, projets/<nom>/) se committe pour suivre le détecteur
 # d'une machine à l'autre, un projet d'essai pouvant rester non suivi.
 detecteurs/*/annotations/a_envoyer/
@@ -40,7 +43,3 @@ documentation/tableau-de-bord/fichiers.json
 
 # Journaux de copie et d'encodage de cette machine (scripts/ les écrit dans rapports/).
 rapports/
-
-# Copie des annotations de qui annote, réécrite par le poste après chaque envoi, à envoyer
-# par mail (les CSV reçus se déposent, eux, dans annotations/ : voir LISEZMOI).
-annotations/a_envoyer/

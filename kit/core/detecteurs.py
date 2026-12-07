@@ -2,17 +2,19 @@
 
 Un détecteur a son nom (celui de son dossier), ses cibles (`cibles.yaml`), ses réglages
 (`detecteur.yaml`, surcouche de `config/default.yaml`), son fichier propre à la machine
-(`local.yaml`, ignoré par git) et son projet d'annotation (`annotations/`). `Blanci`, le cas
-d'étude d'origine, garde son fichier local `config/local.yaml` et ses annotations
-`annotations/` à la racine du dépôt, comme avant le template.
+(`local.yaml`, ignoré par git : où sont ses données sur cette machine), son projet d'annotation
+(`annotations/`), ses enregistrements (`audio/`) et ses données (`data/`). Tous suivent les
+mêmes règles, Blanci (le cas d'étude d'origine) compris : aucun détecteur par défaut, aucun
+cas à part (DECISIONS n° 228).
 
 Un processus = un détecteur : il est choisi par la variable d'environnement `KIT_DETECTEUR`
 (nom ou chemin de dossier), que le lanceur (`kit <détecteur> <commande>`, `kit/lanceur.py`)
-pose avant tout import, car les cibles sont lues à l'import de `kit.inputs.labels`. La
-commande nomme toujours son détecteur ; sans la variable (tests, scripts et notebooks qui
-importent le paquet), c'est `Blanci` (`DEFAULT_DETECTOR`).
+pose avant tout import, car les cibles sont lues à l'import de `kit.inputs.labels`. Sans la
+variable, `current()` refuse : un script ou un notebook nomme son détecteur
+(`os.environ.setdefault("KIT_DETECTEUR", "Blanci")` avant d'importer `kit`).
 
 Un détecteur ne peut pas porter le nom d'une commande (`COMMANDS`) : `kit qc` serait ambigu.
+`kit/nouveau.py` en crée un (`kit <nom> nouveau`).
 
 Aucun import de `kit.core.config` au chargement : `config` importe ce module.
 """
@@ -24,25 +26,26 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DETECTORS_DIR = PROJECT_ROOT / "detecteurs"
-DEFAULT_DETECTOR = "Blanci"
 ENV_VAR = "KIT_DETECTEUR"
 CONFIG_NAME = "detecteur.yaml"
 TARGETS_NAME = "cibles.yaml"
-# Fichier propre à la machine d'un détecteur autre que celui par défaut (les tests le
-# remplacent par un nom absent, comme `config.LOCAL_CONFIG`).
+ANNOTATIONS_NAME = "annotations"
+# Fichier propre à la machine (les tests le remplacent par un nom absent).
 LOCAL_NAME = "local.yaml"
 
-# Commandes de `kit <détecteur> <commande>` (`kit/cli.py`, groupe `anuraset` compris) : noms
-# interdits à un détecteur. Ici et non lus de la CLI, que ce module ne peut pas importer (elle
-# lit les cibles à l'import) ; tests/interfaces/test_lanceur.py vérifie qu'ils sont les mêmes.
+# Commandes de `kit <détecteur> <commande>` (`kit/cli.py`, groupe `anuraset` compris, plus
+# `nouveau`, que le lanceur passe à `kit/nouveau.py` sans importer la CLI) : noms interdits à un
+# détecteur. Ici et non lus de la CLI, que ce module ne peut pas importer (elle lit les cibles à
+# l'import) ; tests/interfaces/test_lanceur.py vérifie qu'ils sont les mêmes.
 COMMANDS = frozenset(
     {
         "activity", "agreement", "annotate", "anuraset", "baselines", "benchmark",
         "benchmark-all", "candidates", "check-grid", "clips-export", "cluster", "cluster-label",
         "cluster-status", "detecteurs", "detector-bench", "embed", "ensemble", "evaluate",
         "export-labels", "flag", "freeze", "fusion", "fusion-bench", "heads", "heads-curve",
-        "import-annotations", "import-labels", "ingest", "inventaire", "onsets", "paquet", "pca",
-        "pipeline", "pistes", "poids", "prevalence", "qc", "qc-calibrate", "retrain", "score",
+        "import-annotations", "import-labels", "ingest", "inventaire", "nouveau", "onsets",
+        "paquet", "pca", "pipeline", "pistes", "poids", "prevalence", "qc", "qc-calibrate",
+        "retrain", "score",
         "select", "sources", "status", "throughput", "tokens", "train", "upstream-bench",
     }
 )  # fmt: skip
@@ -64,10 +67,17 @@ def check_name(name: str) -> None:
 
 
 def current() -> str:
-    """Le détecteur du processus : `KIT_DETECTEUR` s'il est posé (nom ou chemin de dossier),
-    sinon `DEFAULT_DETECTOR`."""
+    """Le détecteur du processus : `KIT_DETECTEUR` (nom ou chemin de dossier). Absent :
+    `DetecteurInconnu`, qui dit comment le choisir (il n'y a pas de détecteur par défaut)."""
     value = os.environ.get(ENV_VAR, "").strip()
-    return value or DEFAULT_DETECTOR
+    if not value:
+        known = ", ".join(name.lower() for name in list_detectors()) or "aucun"
+        raise DetecteurInconnu(
+            "aucun détecteur choisi : lancer `kit <détecteur> <commande>`, ou poser la variable "
+            f"{ENV_VAR} (nom d'un dossier de detecteurs/, ou chemin) avant d'importer kit "
+            f"(détecteurs : {known})"
+        )
+    return value
 
 
 def _looks_like_path(value: str | Path) -> bool:
@@ -132,11 +142,6 @@ def _same(a: Path, b: Path) -> bool:
     return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(Path(b).resolve()))
 
 
-def is_default(name: str | Path | None = None) -> bool:
-    """Le détecteur est-il celui par défaut (`Blanci`), désigné par son nom ou par son dossier ?"""
-    return _same(detector_dir(name), DETECTORS_DIR / DEFAULT_DETECTOR)
-
-
 def targets_file(name: str | Path | None = None) -> Path:
     """`<dossier>/cibles.yaml` : les cibles du détecteur (lu par `inputs/labels.py`)."""
     return detector_dir(name) / TARGETS_NAME
@@ -148,18 +153,22 @@ def config_file(name: str | Path | None = None) -> Path:
 
 
 def local_file(name: str | Path | None = None) -> Path:
-    """Fichier propre à la machine : `config/local.yaml` pour le détecteur par défaut (inchangé,
-    DECISIONS n° 192), `<dossier>/local.yaml` pour les autres. Il peut ne pas exister."""
-    if is_default(name):
-        from kit.core import config  # import tardif : config importe ce module
-
-        return config.LOCAL_CONFIG
+    """`<dossier>/local.yaml` : ce qui est propre à cette machine (où sont l'audio, la base, les
+    stocks quand ils ne sont pas dans le dossier du détecteur ; réglages de l'encodeur). Ignoré
+    par git ; il peut ne pas exister."""
     return detector_dir(name) / LOCAL_NAME
 
 
 def annotations_dir(name: str | Path | None = None) -> Path:
-    """Projet d'annotation du détecteur : `annotations/` à la racine du dépôt pour le détecteur
-    par défaut (inchangé), `<dossier>/annotations` pour les autres."""
-    if is_default(name):
-        return PROJECT_ROOT / "annotations"
-    return detector_dir(name) / "annotations"
+    """`<dossier>/annotations` : le projet d'annotation du détecteur (étiquettes, annotateurs,
+    files d'écoute, en-tête du poste, exports d'annotations versionnés)."""
+    return detector_dir(name) / ANNOTATIONS_NAME
+
+
+def inside(path: str | Path, name: str | Path | None = None) -> bool:
+    """`path` est-il dans le dossier du détecteur ? Un chemin hors du dossier vient de son
+    `local.yaml` (disque externe, autre dossier de la machine) : absent, il veut dire un disque
+    non branché plutôt qu'un détecteur neuf."""
+    folder = os.path.normcase(os.path.abspath(detector_dir(name)))
+    target = os.path.normcase(os.path.abspath(path))
+    return target == folder or target.startswith(folder + os.sep)

@@ -1,12 +1,14 @@
 """Rassemble les sorties de bench.py (une espèce par processus) en `donnees/` d'un rapport.
 Usage : rassembler.py <sorties bench> <dossier du rapport>"""
 
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.evaluation.anuraset import _holm_by_level
 from kit.evaluation.evaluate import average_precision, recall_at_precision
 

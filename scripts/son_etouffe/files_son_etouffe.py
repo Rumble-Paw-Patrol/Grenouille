@@ -20,12 +20,14 @@ supprimées une fois les nouvelles écrites.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sqlite3
 from pathlib import Path
 
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import queue_dir, write_queue
 from kit.core.config import config_path, default_user_config, load_config
 from kit.inputs.qc import flag_raised, parse_flags, positive_recordings

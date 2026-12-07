@@ -13,14 +13,15 @@ Colonnes de `corpus.csv` : recording_id, dataset, site, mic_id, start_utc, durat
 cassée », « intervalles », « envoi », « règle : <raison> », « repli son étouffé », « défaut »),
 positif (A. blanci entendu). `LISEZMOI.md` : comptes, empreinte (`database_fingerprint`), commit.
 
-Lecture seule de la base. Écrit `annotations/corpus_<aaaammjj>/`.
+Lecture seule de la base. Écrit `detecteurs/Blanci/annotations/corpus_<aaaammjj>/`.
 
-    uv run python scripts/encodage/manifeste_corpus.py [--config config/local.yaml]
+    uv run python scripts/encodage/manifeste_corpus.py [--config <fichier>]
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import subprocess
 from datetime import date
@@ -28,6 +29,7 @@ from pathlib import Path
 
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.embedding.channels import (
     channel_key,
@@ -81,7 +83,8 @@ def corpus(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--config", type=Path, help="défaut : config/local.yaml")
+    ap.add_argument("--config", type=Path, help="défaut : le local.yaml du détecteur")
+
     args = ap.parse_args()
     cfg = load_config(args.config or default_user_config())
     db = config_path(cfg, "db")
@@ -92,7 +95,7 @@ def main() -> None:
     commit = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True
     ).stdout.strip()
-    out = REPO / "annotations" / f"corpus_{date.today():%Y%m%d}"
+    out = REPO / "detecteurs" / "Blanci" / "annotations" / f"corpus_{date.today():%Y%m%d}"
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / "corpus.csv", index=False)
     hours = table["duration_s"].sum() / 3600

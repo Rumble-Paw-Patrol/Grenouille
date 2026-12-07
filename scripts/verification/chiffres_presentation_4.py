@@ -18,6 +18,7 @@ personnes qui obtiennent la même empreinte ont la même base, et doivent trouve
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import unicodedata
 from datetime import datetime
@@ -26,6 +27,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.exploration import inventaire as inv
 

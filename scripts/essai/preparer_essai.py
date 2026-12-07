@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import shutil
 import sqlite3
 from pathlib import Path
@@ -38,6 +39,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import PROJECT_ROOT, config_path, load_config
 from kit.core.locate import locate
 from kit.service import ANSWERS_FORMAT
@@ -114,7 +116,7 @@ def main() -> None:
     parser.add_argument(
         "--reponses",
         type=Path,
-        default=PROJECT_ROOT / "annotations" / "a_envoyer" / "Léonard_reponses.json",
+        default=PROJECT_ROOT / "detecteurs/Blanci/annotations/a_envoyer/Léonard_reponses.json",
     )
     parser.add_argument("--positifs", type=int, default=60)
     parser.add_argument("--negatifs", type=int, default=60)

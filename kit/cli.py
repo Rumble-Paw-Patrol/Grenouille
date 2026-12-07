@@ -24,7 +24,13 @@ from kit.annotation.workbench import (
 )
 from kit.annotation.workbench import agreement as annotator_agreement
 from kit.core import detecteurs
-from kit.core.config import config_path, default_user_config, load_config, project_path
+from kit.core.config import (
+    config_path,
+    default_user_config,
+    detector_path,
+    load_config,
+    project_path,
+)
 from kit.core.db import connect
 from kit.embedding.embed import embed_recordings, select_recordings
 from kit.embedding.encoders import get_encoder
@@ -154,7 +160,7 @@ def main(
             "--config",
             "-c",
             help="Fichier YAML surchargeant la config (défaut : le fichier local du détecteur, "
-            "config/local.yaml pour Blanci).",
+            "detecteurs/<Nom>/local.yaml).",
         ),
     ] = None,
 ) -> None:
@@ -509,10 +515,7 @@ def export_labels(
     ] = None,
     dossier: Annotated[
         Path | None,
-        typer.Option(
-            help="Dossier de sortie (défaut : annotations/ du détecteur, celle du dépôt pour "
-            "Blanci)."
-        ),
+        typer.Option(help="Dossier de sortie (défaut : annotations/ du dossier du détecteur)."),
     ] = None,
 ) -> None:
     """Ses propres annotations en CSV, à pousser sur GitHub après chaque session. Rien
@@ -535,9 +538,7 @@ def import_labels(
     ctx: typer.Context,
     dossier: Annotated[
         Path | None,
-        typer.Option(
-            help="Dossier des CSV (défaut : annotations/ du détecteur, celle du dépôt pour Blanci)."
-        ),
+        typer.Option(help="Dossier des CSV (défaut : annotations/ du dossier du détecteur)."),
     ] = None,
 ) -> None:
     """Recharge dans la base de cette machine les annotations exportées ailleurs : celles
@@ -546,15 +547,15 @@ def import_labels(
     du poste Streamlit ; les déposer dans annotations/). Le poste d'annotation reprend alors là
     où l'écoute s'était arrêtée et montre les intervalles de chacun.
     Un nom encore inconnu rejoint la liste des annotateurs du détecteur (`annotateurs.txt` de
-    son dossier d'annotations ; `annotations/annotateurs.txt` pour Blanci), une étiquette
-    ajoutée (`custom_…`) ses étiquettes (`etiquettes.json`, même dossier).
+    son dossier d'annotations), une étiquette ajoutée (`custom_…`) ses étiquettes
+    (`etiquettes.json`, même dossier).
     Sans doublon : on peut relancer après chaque `git pull`."""
     cfg = _cfg(ctx)
     folder = dossier or detecteurs.annotations_dir()
     report = import_annotations(connect(_annotation_db(cfg)), folder)
-    # Liste des annotateurs et étiquettes du détecteur : Blanci garde les fichiers par défaut du
-    # poste (annotations/ du dépôt) ; un autre détecteur, ceux de son dossier d'annotations.
-    own = None if detecteurs.is_default() else detecteurs.annotations_dir()
+    # Liste des annotateurs et étiquettes du détecteur : ceux de son dossier d'annotations, même
+    # dossier pour tous (Blanci compris), même si `--dossier` lit ailleurs.
+    own = detecteurs.annotations_dir()
     for line in register_imported(report["annotators"], imported_label_codes(folder), own):
         typer.echo(line)
     _echo_import(report)
@@ -562,9 +563,9 @@ def import_labels(
 
 def _annotation_db(cfg: dict[str, Any]) -> Path:
     """Base du détecteur pour les commandes du poste (annotate, export-labels, import-labels,
-    paquet) : `workbench.require_database`. Un détecteur autre que Blanci sans base (inventaire
-    pas encore fait) arrête la commande sur un message clair, code 1, au lieu d'ouvrir une base
-    vide. Blanci : inchangé."""
+    paquet) : `workbench.require_database`. Un détecteur sans base (inventaire pas encore fait,
+    disque de la base débranché) arrête la commande sur un message clair, code 1, au lieu
+    d'ouvrir une base vide."""
     from kit.annotation.workbench import require_database
 
     try:
@@ -2427,7 +2428,8 @@ def _plan_queues(con, cfg: dict[str, Any], force: bool = False) -> None:
     from kit.annotation.plan import draw_plan
     from kit.annotation.selection import queue_dir, write_queue
 
-    partition_path = project_path(cfg["plan"]["partition_file"])
+    partition_path = detector_path(cfg, cfg["plan"]["partition_file"])
+
     drawn = draw_plan(con, cfg, partition_path)
     partition = drawn["partition"]
     typer.echo(
@@ -2481,9 +2483,8 @@ def annotate(
     """Ouvre le poste d'annotation dans le navigateur (groupe `app` : uv sync --group app),
     avec le thème du tableau de bord (`annotation/style.py`) ; une variable STREAMLIT_THEME_…
     déjà posée garde la main. Le poste ouvre le même détecteur (variable KIT_DETECTEUR) et
-    écrit dans son dossier d'annotations (`annotations/` du dépôt pour Blanci,
-    `detecteurs/<Nom>/annotations/` pour un autre). Un détecteur sans base : l'inventaire
-    d'abord (message, code 1)."""
+    écrit dans son dossier d'annotations (`detecteurs/<Nom>/annotations/`). Un détecteur sans
+    base : l'inventaire d'abord (message, code 1)."""
     import os
     import subprocess
 

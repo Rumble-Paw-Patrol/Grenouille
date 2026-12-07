@@ -43,7 +43,7 @@ Le plan a deux phases, sur le modèle du tirage en deux phases pour stratifier (
 | une fenêtre par enregistrement | non | non | non |
 
 - **Pourquoi ces scores.** Coups de feu : `Gunshot_and_gunfire` est la classe nommée. Les plus hautes fenêtres ont aussi `Explosion` vers 9 à 11, et les deux classes sont corrélées à 0,787 (`correlations.csv`) : le max des deux est l'alternative. Pluie : `Rain` est peu sélectif (corrélé à 0,947 avec `Water`), mais un score n'a pas besoin d'être sélectif quand la cible est fréquente. Kwata : `Ateles paniscus`, dont le quantile 99,9 % vaut 2,36.
-- **Ce que `tirer_files.py` ne fait pas encore.** Il écrit par défaut dans `annotations/files_ecoute/` (le dossier de Blanci), avec les identifiants de la base de Blanci : il faut le rediriger (`--dossier`) si l'on annote dans la base d'un détecteur (§ 7, option A). Il ne calcule pas non plus la probabilité d'une fenêtre tirée par plusieurs files (formules du § 4 et du § 7, option C).
+- **Ce que `tirer_files.py` ne fait pas encore.** Il écrit par défaut dans `detecteurs/Blanci/annotations/files_ecoute/` (le dossier de Blanci), avec les identifiants de la base de Blanci : il faut le rediriger (`--dossier`) si l'on annote dans la base d'un détecteur (§ 7, option A). Il ne calcule pas non plus la probabilité d'une fenêtre tirée par plusieurs files (formules du § 4 et du § 7, option C).
 
 ### 3. Estimateurs et intervalles
 
@@ -1241,7 +1241,7 @@ Temps : 150 extraits de 10 s font 25 min d'audio, un peu moins une fois les extr
 ### Apprentissage et évaluation : des jeux séparés
 
 - Les étiquettes de cette file évaluent le logit zéro-shot et amorcent l'apprentissage. Elles n'évaluent jamais une tête apprise sur elles.
-- Jeu tenu à l'écart : il est à définir avant toute tête (un site entier ou un relevé entier). Kwata n'a pas de partition, et `config/plan/partition_v1.csv` de Blanci ne convient pas : il est fait par micro et ne couvre ni Pai ni Gabaret.
+- Jeu tenu à l'écart : il est à définir avant toute tête (un site entier ou un relevé entier). Kwata n'a pas de partition, et `annotations/plan/partition_v1.csv` de Blanci ne convient pas : il est fait par micro et ne couvre ni Pai ni Gabaret.
 - Folds : le README (clic 2) les groupe par micro, comme `config/default.yaml` (section `head` : micro, ou « lomo »). Pour Kwata, on propose de les grouper par site × relevé, ou par site × jour. Sinon, un même événement entendu par trois micros de Mataroni (07/01/2026 à 8 h) tomberait à la fois en apprentissage et en test, et l'AP serait optimiste. C'est un écart avec le README, à coder.
 - Tout seuil choisi sur ces étiquettes se juge sur d'autres données : une autre file ou d'autres sites (DECISIONS n° 140).
 

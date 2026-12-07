@@ -1,6 +1,6 @@
 """Étiquettes d'intervalle et qualités proposées par le poste d'annotation, propres au projet :
-`etiquettes.json` du dossier d'annotations du détecteur (`annotations/` du dépôt pour Blanci,
-`detecteurs/<Nom>/annotations/` pour un autre : `detecteurs.annotations_dir`).
+`etiquettes.json` du dossier d'annotations du détecteur (`detecteurs/<Nom>/annotations/` :
+`detecteurs.annotations_dir`).
 
 - **Étiquettes** : celles du schéma (chant, plusieurs, ? de chaque cible du détecteur, faux ami,
   `workbench.INTERVAL_ANSWERS`) et celles ajoutées par

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -30,6 +31,7 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.ahead import ahead
 from kit.core.config import config_path, default_user_config, load_config

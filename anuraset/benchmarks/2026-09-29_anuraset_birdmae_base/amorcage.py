@@ -13,12 +13,14 @@ Un processus à la fois (le CSV est relu puis réécrit).
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, load_config, project_path
 from kit.core.db import connect
 from kit.evaluation.anuraset import (

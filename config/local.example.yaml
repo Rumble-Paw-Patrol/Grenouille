@@ -1,9 +1,17 @@
-# Modèle de configuration locale : copier en config/local.yaml (ignoré par git) et adapter.
-# Pris d'office s'il existe (DECISIONS n° 192). Le poste d'annotation s'en passe : il cherche
-# les enregistrements sur les disques branchés (n° 195).
+# Modèle du fichier propre à une machine d'un détecteur : copier en detecteurs/<Nom>/local.yaml
+# (ignoré par git) et adapter. Pris d'office s'il existe (DECISIONS n° 192, n° 228). Le poste
+# d'annotation s'en passe : il cherche les enregistrements sur les disques branchés (n° 195).
 #
-# paths.raw = racine du disque externe. Les chemins des enregistrements sont stockés relatifs
-# à cette racine : ils restent valables quand le disque change de lettre (Windows) ou de point
-# de montage (/Volumes/<nom>/ sur Mac), il suffit de modifier cette ligne.
+# Sans ce fichier, les chemins partent du dossier du détecteur (audio/, data/). Des données
+# rangées ailleurs (disque externe, autre dossier de la machine) se déclarent ici, chemin par
+# chemin, en absolu. Jamais ceux d'un autre détecteur : refusé au chargement (base, stocks,
+# rapports, têtes) ; l'audio seul peut être partagé. Une base déclarée hors du dossier et
+# introuvable (disque débranché) arrête les commandes sans être recréée.
+#
+# paths.raw = racine de l'audio. Les chemins des enregistrements sont stockés relatifs à cette
+# racine : ils restent valables quand le disque change de lettre (Windows) ou de point de
+# montage (/Volumes/<nom>/ sur Mac), il suffit de modifier cette ligne.
 paths:
   raw: "D:/"
+  # db: "D:/donnees/detecteur.sqlite"
+  # embeddings: "D:/donnees/embeddings"

@@ -3,13 +3,14 @@
 #   1. ce fichier ;
 #   2. detecteurs/<Nom>/detecteur.yaml, les réglages du détecteur (Blanci : A. blanci, l'ONF) ;
 #   3. config/machine.yaml s'il existe (ignoré par git ; modèle config/machine.example.yaml) ;
-#   4. le fichier de --config, sinon le fichier local du détecteur (Blanci : config/local.yaml).
+#   4. le fichier de --config, sinon le fichier local du détecteur (detecteurs/<Nom>/local.yaml).
 # Les valeurs d'ici valent pour un détecteur qui ne dit rien : choisies pour ne rien supposer de
 # la cible (aucune heure de pic, aucun relevé daté…), elles se remplacent dans detecteur.yaml.
 
 paths:
   # Racine des chemins relatifs ci-dessous, relative au dossier du détecteur ; vide = ce dossier
-  # (detecteurs/<Nom>/). Blanci écrit `../..` (la racine du dépôt).
+  # (detecteurs/<Nom>/), pour tous (n° 228). Des données rangées ailleurs se déclarent en absolu
+  # dans le local.yaml du détecteur ; la racine du dépôt est refusée.
   root:
   # Enregistrements déposés : audio/<jeu>/<site>/<micro>/*.wav, dans le dossier du détecteur.
   # Lecture seule : rien n'y est jamais écrit.
@@ -26,7 +27,7 @@ paths:
   # Rapports ; aussi le journal de la chaîne (pipeline.md, `kit <détecteur> pipeline`) et l'emplacement
   # du tableau de bord du détecteur (tableau-de-bord/, pas encore fait).
   reports: data/reports
-  queues:                           # files d'écoute ; vide = annotations/files_ecoute/ du détecteur (Blanci : <reports>/files)
+  queues:                           # files d'écoute ; vide = annotations/files_ecoute/ du détecteur
   exports: data/exports             # extraits audio pour un outil externe (Raven, Audacity…)
 
 audio:

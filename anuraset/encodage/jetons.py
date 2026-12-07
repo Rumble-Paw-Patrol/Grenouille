@@ -10,11 +10,14 @@ Lecture : `charger(<stock>, window_ids)` (utilisé par global_bench.py --tokens)
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 
 ROOT = Path("data/tokens_anuraset")
 PACK = 50  # enregistrements par paquet

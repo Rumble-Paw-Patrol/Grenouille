@@ -3,17 +3,15 @@
 Les réglages et les chemins d'accès aux données, lus en couches par `kit/core/config.py` (`load_config`), chacune fusionnée clé par clé par-dessus la précédente :
 
 1. `default.yaml` : la configuration par défaut, générique (rien d'un détecteur, d'une région ni d'une machine) ;
-2. `detecteurs/<Nom>/detecteur.yaml` : les réglages du détecteur choisi (`kit <Nom>`, défaut : `Blanci`) ;
+2. `detecteurs/<Nom>/detecteur.yaml` : les réglages du détecteur choisi (`kit <Nom>` ; il n'y a pas de détecteur par défaut) ;
 3. `machine.yaml`, s'il existe : les réglages de la machine communs à tous les détecteurs (poids des encodeurs partagés `paths.weights`, OpenVINO) ;
-4. le fichier passé à `kit <détecteur> --config mon_fichier.yaml <commande>`, sinon le fichier local du détecteur s'il existe (`config/local.yaml` pour Blanci, `detecteurs/<Nom>/local.yaml` pour les autres). `--config` remplace le fichier local, il ne s'y ajoute pas.
+4. le fichier passé à `kit <détecteur> --config mon_fichier.yaml <commande>`, sinon le fichier local du détecteur s'il existe (`detecteurs/<Nom>/local.yaml`). `--config` remplace le fichier local, il ne s'y ajoute pas.
 
-Les chemins relatifs de `paths` partent de `paths.root`, elle-même relative au dossier du détecteur (vide : ce dossier ; Blanci écrit `../..`, la racine du dépôt, comme avant le template).
+Les chemins relatifs de `paths` partent de `paths.root`, elle-même relative au dossier du détecteur (vide : ce dossier), pour tous les détecteurs, Blanci compris (n° 228). Des données rangées ailleurs (disque externe, autre dossier de la machine) se déclarent chemin par chemin, en absolu, dans le `local.yaml` du détecteur. Une racine qui mène à celle du dépôt, ou un chemin écrit (base, stocks, rapports, têtes) qui est celui d'un autre détecteur, est refusé au chargement.
 
 - `default.yaml` : la configuration par défaut, générique.
 - `machine.example.yaml` : modèle de `machine.yaml` (ignoré par git).
-- `local.example.yaml` : modèle de configuration propre à une machine pour Blanci (racine du disque externe, par exemple). À copier en `config/local.yaml`, ignoré par git et pris d'office s'il existe.
-- `plan/` : les plans de tirage d'A. blanci.
-  - `partition_v1.csv` : la partition des sites et des micros en entraînement et niveau 3, pour le tirage du lot 1.
+- `local.example.yaml` : modèle du fichier propre à une machine d'un détecteur (où sont ses données). À copier en `detecteurs/<Nom>/local.yaml`, ignoré par git et pris d'office s'il existe.
 
 Sections lues par la chaîne en un clic (`kit <détecteur> pipeline`, `kit/pipeline.py`) ; chaque détecteur les reprend dans son `detecteur.yaml` :
 

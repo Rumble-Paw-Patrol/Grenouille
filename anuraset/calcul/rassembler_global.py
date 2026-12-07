@@ -13,6 +13,7 @@ Usage : rassembler_global.py <sorties> <dossier du rapport>
 """
 
 import json
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.embedding.store import EmbeddingStore
 from kit.evaluation.evaluate import average_precision, holm, recall_at_precision
 

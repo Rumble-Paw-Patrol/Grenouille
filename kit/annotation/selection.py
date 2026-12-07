@@ -574,15 +574,14 @@ def select_candidates(
 
 def queue_dir(cfg: dict) -> Path:
     """`paths.queues` (une file par dossier) ; à défaut, `files_ecoute/` du dossier d'annotations
-    pour un détecteur autre que Blanci (`detecteurs/<Nom>/annotations/files_ecoute/` : le poste
-    de chaque détecteur a ses files), `paths.reports/files/` pour Blanci, comme avant le
-    template."""
+    du détecteur (`detecteurs/<Nom>/annotations/files_ecoute/` : le poste de chaque détecteur a
+    ses files). Une config sans détecteur (faite à la main) : `paths.reports/files/`."""
     from kit.core import detecteurs
 
     if cfg["paths"].get("queues"):
         return config_path(cfg, "queues")
     owner = (cfg.get("detecteur") or {}).get("dossier")
-    if owner and not detecteurs.is_default(owner):
+    if owner:
         return detecteurs.annotations_dir(owner) / "files_ecoute"
     return config_path(cfg, "reports") / "files"
 

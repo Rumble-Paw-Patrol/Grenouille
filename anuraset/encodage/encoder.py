@@ -1,9 +1,11 @@
 """Encode AnuraSet (sélection du n° 141) avec les encodeurs donnés, l'un après l'autre."""
 
+import os
 import sys
 import time
 from pathlib import Path
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.cli import upstream_chain
 from kit.core.config import config_path, load_config, project_path
 from kit.core.db import connect

@@ -11,7 +11,8 @@ sans remise dans chaque strate de N_h fenêtres. Probabilité d'inclusion d'une 
 entiers tirés au hasard parmi les n (π = m/N).
 
 Écrit, pour chaque cible, la file `<cible>_<nom>/` dans le projet du poste que nomme le plan
-(`annotations/projets/<projet>/files_ecoute/`, ou `--dossier` si le plan n'en nomme pas) :
+(`detecteurs/Blanci/annotations/projets/<projet>/files_ecoute/`, ou `--dossier` si le plan n'en
+nomme pas) :
 - `candidats.csv` : la file du poste d'annotation (références seulement ; ordre mélangé, sans
   score, strate ni probabilité, pour une écoute à l'aveugle ; colonne `channel` : la piste lue
   par Perch, que le poste fait écouter) ;
@@ -20,8 +21,8 @@ et, hors du poste pour ne pas lever l'aveugle, `--tirages/<cible>_<nom>/tirage.c
 ligne à ligne (fenêtre tirée, strate, score, N_h, n_h, π).
 
 Enregistrements écartés de la base de sondage (`--exclure`, défaut : le jeu de test gelé
-d'A. blanci, `annotations/files_ecoute/test_v1`) : une nouvelle annotation n'y touche pas au
-test. N et n sont comptés sans eux : π vaut pour la base de sondage ainsi réduite.
+d'A. blanci, `detecteurs/Blanci/annotations/files_ecoute/test_v1`) : une nouvelle annotation n'y
+touche pas au test. N et n sont comptés sans eux : π vaut pour la base de sondage ainsi réduite.
 
 Avec `une_fenetre_par_enregistrement`, une strate tire des fenêtres jusqu'à en avoir n_h
 d'enregistrements différents (et différents de ceux des strates déjà tirées, de la plus haute à
@@ -43,6 +44,7 @@ import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[2]
+ANNOTATIONS = REPO / "detecteurs" / "Blanci" / "annotations"  # projet de Blanci (n° 228)
 CLES = ["recording_id", "rang", "window_id", "offset_s"]
 FENETRE_S = 5.0
 ENCODEUR = "perch_v2-bacpipe1.3.5"
@@ -148,13 +150,13 @@ def main() -> None:
     p.add_argument("--graine", type=int, default=20261204)
     p.add_argument("--logits", type=Path, default=REPO / "data/logits" / ENCODEUR)
     p.add_argument("--db", type=Path, default=Path("C:/Users/ll34272/base_blanci/blanci.sqlite"))
-    p.add_argument("--dossier", type=Path, default=REPO / "annotations/files_ecoute")
+    p.add_argument("--dossier", type=Path, default=ANNOTATIONS / "files_ecoute")
     p.add_argument("--tirages", type=Path, default=REPO / "documentation/tirs-pluie-kwata/tirages")
     p.add_argument(
         "--exclure",
         type=Path,
         nargs="*",
-        default=[REPO / "annotations/files_ecoute/test_v1/candidats.csv"],
+        default=[ANNOTATIONS / "files_ecoute/test_v1/candidats.csv"],
         help="CSV à colonne recording_id : enregistrements hors de la base de sondage",
     )
     a = p.parse_args()
@@ -204,7 +206,7 @@ def main() -> None:
         nom = f"{plan['cible']}_{a.nom}"
         racine = a.dossier
         if plan.get("projet"):
-            racine = REPO / "annotations/projets" / plan["projet"] / "files_ecoute"
+            racine = ANNOTATIONS / "projets" / plan["projet"] / "files_ecoute"
         dossier = racine / nom
         dossier.mkdir(parents=True, exist_ok=True)
         plan_dir = a.tirages / nom

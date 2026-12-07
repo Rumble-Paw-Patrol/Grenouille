@@ -456,21 +456,26 @@ def queue_track(candidate: Any) -> int | None:
 # --- Annotateurs ---------------------------------------------------------------------------------
 
 # Liste des annotateurs du détecteur, une personne par ligne, versionnée avec ses annotations
-# (`annotations/` du dépôt pour Blanci, `detecteurs/<Nom>/annotations/` pour un autre) : le poste
-# la propose dans son menu et y ajoute les nouveaux venus.
+# (`detecteurs/<Nom>/annotations/`) : le poste la propose dans son menu et y ajoute les nouveaux
+# venus.
 ANNOTATORS_FILE = detecteurs.annotations_dir() / "annotateurs.txt"
 
 
 def require_database(cfg: dict) -> Path:
-    """Base du détecteur (`paths.db`). Pour un détecteur autre que Blanci, FileNotFoundError
-    avec la marche à suivre si elle n'existe pas encore : l'inventaire la crée, le poste ne
-    doit pas en ouvrir une vide (`connect` la créerait). Pour Blanci, rien ne change (la base
-    est renvoyée telle quelle, même absente)."""
+    """Base du détecteur (`paths.db`), ou FileNotFoundError avec la marche à suivre si elle
+    n'existe pas : le poste ne doit pas en ouvrir une vide (`connect` la créerait). Base hors du
+    dossier du détecteur (déclarée dans son `local.yaml`) : disque à brancher ; dans son
+    dossier : l'inventaire la crée. Même règle pour tous les détecteurs."""
     path = config_path(cfg, "db")
     owner = (cfg.get("detecteur") or {}).get("dossier")
-    if path.is_file() or detecteurs.is_default(owner):
+    if path.is_file() or not owner:
         return path
     name = detecteurs.detector_name(owner)
+    if not detecteurs.inside(path, owner):
+        raise FileNotFoundError(
+            f"base du détecteur {name} introuvable : {path} (paths.db de son local.yaml) ; "
+            "disque de données branché ?"
+        )
     raise FileNotFoundError(
         f"le détecteur {name} n'a pas encore de base ({path}) : lancer d'abord l'inventaire et "
         f"le contrôle qualité (lanceur 1_inventaire_qc de son dossier, ou `kit "
@@ -514,8 +519,8 @@ def register_imported(
 ) -> list[str]:
     """Après un import d'annotations (`kit … import-labels`, clic 1) : un annotateur inconnu
     rejoint la liste du détecteur, une étiquette ajoutée (`custom_…`) inconnue ses étiquettes.
-    `own` : dossier d'annotations du détecteur, None pour Blanci (fichiers par défaut du poste,
-    `annotations/` du dépôt). Seul le code d'une étiquette ajoutée voyage (custom_crapaud) : son
+    `own` : dossier d'annotations du détecteur (None : fichiers par défaut du poste, ceux du
+    détecteur du processus). Seul le code d'une étiquette ajoutée voyage (custom_crapaud) : son
     nom s'en déduit, sa couleur est celle par défaut (à changer dans le poste). Renvoie les
     messages à afficher."""
     from kit.annotation.etiquettes import DEFAULT_COLOR, add_custom, is_custom, known_labels

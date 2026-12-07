@@ -1,0 +1,19 @@
+# Détecteur $nom : réglages propres, surcouche de config/default.yaml (générique), fusionnée
+# clé par clé (`kit/core/config.py`) : default.yaml, puis ce fichier, puis config/machine.yaml,
+# puis local.yaml (à côté, ignoré par git : où sont ses données sur cette machine), ou --config.
+# Ses cibles : cibles.yaml, à côté. Créé le $date par `kit $nom_bas nouveau`.
+#
+# N'écrire ici que ce qui diffère du générique, chaque valeur avec sa source ou sa raison. Pas
+# de section `paths` : les chemins partent de ce dossier (audio/, data/) ; des données rangées
+# ailleurs se déclarent dans local.yaml.
+#
+# À régler d'abord (sinon, valeurs génériques de config/default.yaml) :
+#   recorder.filename_utc_offset_h : heure des noms de fichiers (0 = UTC) ;
+#   qc.checks et qc.exclude : contrôles de qualité calculés, et ceux qui écartent ;
+#   peak_hours_local : heures de pic d'activité des cibles ;
+#   aggregate : règle de décision par enregistrement ;
+#   pipeline.encoders : encodeurs du clic 2.
+#
+# Exemple :
+# recorder:
+#   filename_utc_offset_h: -3        # Song Meter réglés à l'heure de Guyane (UTC-3)

@@ -6,10 +6,11 @@ Dans l'ordre, chacune fusionnée clé par clé par-dessus la précédente (`_mer
 3. `config/machine.yaml` s'il existe (ignoré par git) : réglages de la machine communs à tous
    les détecteurs (poids des encodeurs, OpenVINO…) ;
 4. le fichier passé à `--config`, sinon le fichier local du détecteur s'il existe
-   (`config/local.yaml` pour Blanci) : `--config` le remplace, il ne s'y ajoute pas.
+   (`detecteurs/<Nom>/local.yaml`) : `--config` le remplace, il ne s'y ajoute pas.
 
 Chemins : un chemin relatif de `paths` part de `paths.root`, elle-même relative au dossier du
-détecteur (vide : ce dossier ; Blanci : `../..`, la racine du dépôt, comme avant le template).
+détecteur (vide : ce dossier, le cas de tous les détecteurs). Des données rangées ailleurs
+(disque externe) se déclarent chemin par chemin, en absolu, dans le fichier local.
 """
 
 from __future__ import annotations
@@ -24,12 +25,11 @@ from kit.core import detecteurs
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.yaml"
-LOCAL_CONFIG = PROJECT_ROOT / "config" / "local.yaml"
 MACHINE_CONFIG = PROJECT_ROOT / "config" / "machine.yaml"
 
 
 def default_user_config(detecteur: str | Path | None = None) -> Path | None:
-    """Fichier local du détecteur s'il existe (`config/local.yaml` pour Blanci) : la commande et
+    """Fichier local du détecteur s'il existe (`detecteurs/<Nom>/local.yaml`) : la commande et
     le poste le prennent sans `--config`."""
     local = detecteurs.local_file(detecteur)
     return local if local.is_file() else None
@@ -78,61 +78,78 @@ def load_config(path: Path | None = None, detecteur: str | Path | None = None) -
     remplace le fichier local du détecteur. Le résultat porte `cfg["detecteur"]` : son nom et
     son dossier (chemin absolu), d'où partent les chemins relatifs (`config_path`)."""
     folder = detecteurs.detector_dir(detecteur)
+    cfg = _load(path, folder)
+    _check_own_data(cfg)
+    return cfg
+
+
+def _load(path: Path | None, folder: Path) -> dict[str, Any]:
+    """Les couches fusionnées du détecteur du dossier `folder`, sans la garde."""
     cfg: dict[str, Any] = {}
     for layer in config_layers(path, folder):
         cfg = _merge(cfg, _read_layer(layer))
     cfg["detecteur"] = {"nom": folder.name, "dossier": str(folder)}
-    if not detecteurs.is_default(folder):
-        _check_own_data(cfg)
     return cfg
 
 
-# Chemins où un détecteur écrit : ils ne doivent jamais être ceux d'A. blanci. `raw` n'y est
-# pas : l'audio n'est que lu, et un détecteur (Rain, Gunshot) peut partager le corpus de l'ONF.
+# Chemins où un détecteur écrit : ils ne doivent être ceux d'aucun autre détecteur. `raw` n'y
+# est pas : l'audio n'est que lu, et deux détecteurs (Rain, Gunshot) peuvent partager un corpus.
 WRITTEN_PATHS = ("db", "embeddings", "reports", "models")
 
 
 def _check_own_data(cfg: dict[str, Any]) -> None:
-    """ValueError si un détecteur autre que Blanci écrirait dans les données d'A. blanci : sa
-    racine des chemins est celle du dépôt (`paths.root: ../..`, copié du detecteur.yaml de
-    Blanci : data/ = jonction vers le disque de données), sa base est `data/db/blanci.sqlite`,
+    """ValueError si le détecteur écrirait dans les données d'un autre : sa racine des chemins
+    est la racine du dépôt (`paths.root: ../..` : le `data/` du dépôt n'est à aucun détecteur),
     ou l'un de ses chemins écrits (`WRITTEN_PATHS` : base, stocks, rapports, têtes) est celui
-    de la configuration résolue de Blanci sur cette machine (`_blanci_paths` : son
-    `config/local.yaml` et `config/machine.yaml` compris). Ce dernier cas est celui d'un
-    `--config config/local.yaml` repris pour un autre détecteur, ou d'un `local.yaml` copié de
-    celui de Blanci : sans lui, l'inventaire de ce détecteur réécrirait les drapeaux de la vraie
-    base d'A. blanci. Limite : deux chemins différents qui mènent au même dossier par une
+    d'un autre détecteur de `detecteurs/` sur cette machine (`_written_paths` : sa configuration
+    résolue, son `local.yaml` et `config/machine.yaml` compris). C'est le cas d'un `local.yaml`
+    copié d'un autre détecteur, ou d'un `--config` repris d'un autre : sans la garde,
+    l'inventaire de l'un réécrirait les drapeaux de la base de l'autre. La même règle vaut pour
+    tous les détecteurs. Limite : deux chemins différents qui mènent au même dossier par une
     jonction ou un lecteur `subst` ne sont pas reconnus."""
     name = cfg["detecteur"]["nom"]
-    blanci_db = PROJECT_ROOT / "data" / "db" / "blanci.sqlite"
-    if _same_path(paths_root(cfg), PROJECT_ROOT) or _same_path(config_path(cfg, "db"), blanci_db):
+    if _same_path(paths_root(cfg), PROJECT_ROOT):
         raise ValueError(
-            f"détecteur {name} : paths.root ou paths.db mène aux données "
-            "d'A. blanci (racine du dépôt, data/db/blanci.sqlite). Ne copier du detecteur.yaml "
-            "de Blanci que ce qui change, jamais `paths` (vide : le dossier du détecteur)."
+            f"détecteur {name} : paths.root mène à la racine du dépôt, dont le data/ n'est à "
+            "aucun détecteur. Vide : le dossier du détecteur ; des données rangées ailleurs se "
+            f"déclarent chemin par chemin, en absolu, dans detecteurs/{name}/local.yaml."
         )
-    for key, theirs in _blanci_paths().items():
-        if (cfg.get("paths") or {}).get(key) and _same_path(config_path(cfg, key), theirs):
-            raise ValueError(
-                f"détecteur {name} : paths.{key} ({config_path(cfg, key)}) est celui "
-                "d'A. blanci sur cette machine. Ne pas reprendre config/local.yaml (le fichier "
-                "local de Blanci) pour un autre détecteur, ni en copier `paths` : son fichier "
-                f"local est detecteurs/{name}/local.yaml, ses chemins vides partent de son "
-                "dossier."
-            )
+    own = cfg["detecteur"]["dossier"]
+    for other in detecteurs.list_detectors():
+        folder = detecteurs.DETECTORS_DIR / other
+        if _same_path(folder, own):
+            continue
+        for key, theirs in _written_paths(folder).items():
+            if (cfg.get("paths") or {}).get(key) and _same_path(config_path(cfg, key), theirs):
+                raise ValueError(
+                    f"détecteur {name} : paths.{key} ({config_path(cfg, key)}) est celui du "
+                    f"détecteur {other} sur cette machine. Ne pas reprendre le local.yaml d'un "
+                    f"autre détecteur, ni en copier `paths` : ceux de {name} vont dans "
+                    f"detecteurs/{name}/local.yaml, et un chemin vide part de son dossier."
+                )
 
 
-def _blanci_paths() -> dict[str, Path]:
-    """Chemins écrits (`WRITTEN_PATHS`) de la configuration résolue de Blanci sur cette machine
-    (`load_config` du détecteur par défaut : default.yaml, son detecteur.yaml, machine.yaml,
-    config/local.yaml ; la garde n'y est pas appelée, pas de récursion). Configuration
-    illisible ou détecteur absent (dossier de détecteurs d'un test) : {} ; la garde de
-    `_check_own_data` sur data/db/blanci.sqlite reste."""
+# Chemins écrits de chaque détecteur, par dossier, avec la date des fichiers lus.
+_WRITTEN: dict[str, tuple[tuple, dict[str, Path]]] = {}
+
+
+def _written_paths(folder: Path) -> dict[str, Path]:
+    """Chemins écrits (`WRITTEN_PATHS`) de la configuration résolue du détecteur de `folder` sur
+    cette machine (default.yaml, son detecteur.yaml, machine.yaml, son local.yaml ; sans la
+    garde : pas de récursion), gardés tant que ces fichiers ne changent pas. Configuration
+    illisible : {} (sa propre commande dira l'erreur)."""
     try:
-        blanci = load_config(detecteur=detecteurs.DETECTORS_DIR / detecteurs.DEFAULT_DETECTOR)
-        return {key: config_path(blanci, key) for key in WRITTEN_PATHS if blanci["paths"].get(key)}
+        layers = config_layers(None, folder)
+        stamp = tuple((str(p), p.stat().st_mtime_ns) for p in layers)
+        known = _WRITTEN.get(str(folder))
+        if known is not None and known[0] == stamp:
+            return known[1]
+        cfg = _load(None, folder)
+        paths = {key: config_path(cfg, key) for key in WRITTEN_PATHS if cfg["paths"].get(key)}
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         return {}
+    _WRITTEN[str(folder)] = (stamp, paths)
+    return paths
 
 
 def _same_path(a: Path, b: Path) -> bool:
@@ -140,7 +157,7 @@ def _same_path(a: Path, b: Path) -> bool:
 
 
 def project_path(value: str | Path) -> Path:
-    """Chemin du code : un chemin relatif (« annotations/etiquettes.json ») part de la racine du
+    """Chemin du code : un chemin relatif (« config/default.yaml ») part de la racine du
     dépôt, pas du dossier d'où la commande est lancée ; lancée depuis D:\\, elle écrirait sinon
     sur le disque externe (DECISIONS n° 144). Les chemins de `paths` passent par
     `config_path`, qui part de la racine du détecteur."""
@@ -148,10 +165,22 @@ def project_path(value: str | Path) -> Path:
     return path if path.is_absolute() else PROJECT_ROOT / path
 
 
+def detector_path(cfg: dict[str, Any], value: str | Path) -> Path:
+    """Fichier d'un réglage du détecteur hors de `paths` (ex. `plan.partition_file`) : tel quel
+    s'il est absolu, sinon relatif au dossier du détecteur (`cfg["detecteur"]["dossier"]`) ; une
+    config sans détecteur (dictionnaire fait à la main) part de la racine du dépôt."""
+    path = Path(value)
+    if path.is_absolute():
+        return path
+    owner = (cfg.get("detecteur") or {}).get("dossier")
+    return (Path(owner) if owner else PROJECT_ROOT) / path
+
+
 def paths_root(cfg: dict[str, Any]) -> Path:
     """Racine des chemins relatifs de `paths` : `paths.root`, relative au dossier du détecteur
     (`cfg["detecteur"]["dossier"]`) ; vide, ce dossier. Une config sans détecteur (dictionnaire
-    fait à la main) part de la racine du dépôt, comme avant le template."""
+    fait à la main, dans les tests) part de la racine du dépôt."""
+
     owner = (cfg.get("detecteur") or {}).get("dossier")
     base = Path(owner) if owner else PROJECT_ROOT
     root = (cfg.get("paths") or {}).get("root")

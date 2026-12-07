@@ -1,7 +1,7 @@
 """Tire au hasard des extraits déjà annotés, à faire vérifier par un encadrant.
 
 Parmi les extraits écoutés dans le poste (à leur dernière version), tire `--n` extraits sans
-remise. Sont exclus : les extraits réécoutés (voir `reannotations.csv` dans `annotations/`),
+remise. Sont exclus : les extraits réécoutés (voir `reannotations.csv` dans le projet de Blanci),
 les extraits des tirages déjà envoyés (`--exclure`) et, par défaut, les extraits de contrôle
 rapide (`flag`). Écrit une file d'écoute dans `paths.queues/<nom>/` ; elle devient un paquet
 avec `kit blanci paquet <nom> --file <nom>`.
@@ -15,9 +15,11 @@ Lecture seule de la base.
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 from pathlib import Path
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import queue_dir, write_queue
 from kit.annotation.verification import DEFAULT_SOURCES, read_sent, verification_sample
 from kit.core.config import config_path, default_user_config, load_config

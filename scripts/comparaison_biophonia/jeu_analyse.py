@@ -27,12 +27,14 @@ score hors-fold de `oof_blancibird_v0.parquet` ; sinon rien n'est écrit.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect, window_id_for
 from kit.embedding.store import gated_mask

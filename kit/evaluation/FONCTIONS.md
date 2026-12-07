@@ -352,7 +352,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 ## `qc_calibration.py` : calibrer les seuils du contrôle qualité
 
-Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_dbfs`) feraient aux enregistrements déjà étiquetés, et propose un seuil. Lit : les tables `labels`, `windows`, `recordings`, `spans`, `intervals` ; l'audio des enregistrements étiquetés, sous `paths.raw`. N'écrit rien, ni dans la base ni dans la configuration : `cli.qc_calibrate` écrit `qc_indices.csv`, `qc_calibration.csv` et `qc_drapeaux_actuels.csv` sous `paths.reports`. Tests : [`tests/evaluation/test_qc_calibration.py`](../../tests/evaluation/test_qc_calibration.py).
+Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_dbfs`) feraient aux enregistrements déjà étiquetés, et propose un seuil. Lit : les tables `labels`, `windows`, `recordings`, `spans`, `intervals` ; l'audio des enregistrements étiquetés, sous `paths.raw`. N'écrit rien, ni dans la base ni dans la configuration (le seuil proposé se reporte à la main dans le `local.yaml` du détecteur) : `cli.qc_calibrate` écrit `qc_indices.csv`, `qc_calibration.csv` et `qc_drapeaux_actuels.csv` sous `paths.reports`. Tests : [`tests/evaluation/test_qc_calibration.py`](../../tests/evaluation/test_qc_calibration.py).
 
 #### `labelled_windows(con)` — [qc_calibration.py:55](qc_calibration.py#L55)
 
@@ -386,7 +386,7 @@ Mesure la vitesse d'un encodeur sur du bruit synthétique à 48 kHz : aucun enre
 - Quand : une fois par encodeur dans `kit <détecteur> throughput` ([`cli.throughput`](../cli.py#L2327)).
 - Fait : lance `python -m kit.evaluation.throughput <nom>` dans un processus neuf et relit la dernière ligne JSON de sa sortie ; en cas d'échec ou au-delà d'une heure, rend une ligne avec l'erreur.
 - Pourquoi (docstring du fichier) : le pic de mémoire est alors celui de cet encodeur seul, et un modèle qui échoue n'arrête pas les autres.
-- `main(argv=None)` ([throughput.py:207](throughput.py#L207)) : le point d'entrée du sous-processus ; charge la configuration (`--config`, sinon `config/local.yaml`) et imprime le résultat de `measure_by_name`. `measure_by_name(name, cfg, n_windows=64)` ([throughput.py:112](throughput.py#L112)) : charge l'encodeur par `get_encoder`, chronomètre le chargement, puis `measure_encoder` avec le pas de `encoders.overlap`.
+- `main(argv=None)` ([throughput.py:207](throughput.py#L207)) : le point d'entrée du sous-processus ; charge la configuration (`--config`, sinon le fichier local du détecteur, `detecteurs/<Nom>/local.yaml`, par `default_user_config` ; `config/local.yaml` pour Blanci avant le n° 228) et imprime le résultat de `measure_by_name`. `measure_by_name(name, cfg, n_windows=64)` ([throughput.py:112](throughput.py#L112)) : charge l'encodeur par `get_encoder`, chronomètre le chargement, puis `measure_encoder` avec le pas de `encoders.overlap`.
 
 #### `measure_encoder(encoder, n_windows=64, hop_ratio=0.5, seed=0, load_s=nan)` — [throughput.py:73](throughput.py#L73)
 

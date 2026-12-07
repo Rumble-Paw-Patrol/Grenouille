@@ -2,16 +2,13 @@
 # Surcouche de config/default.yaml (générique) : tout ce qui, dans l'ancien default.yaml, était
 # propre à A. blanci, aux données de l'ONF, à la Guyane ou à ce PC, avec ses justifications
 # d'origine (n° = DECISIONS.md). Fusion clé par clé (`core/config.load_config`) : default.yaml,
-# puis ce fichier, puis config/machine.yaml, puis config/local.yaml (ou --config). Ses cibles :
-# cibles.yaml, à côté. Ses données restent où elles étaient (README.md, à côté).
+# puis ce fichier, puis config/machine.yaml, puis local.yaml (à côté, ou --config). Ses cibles :
+# cibles.yaml, à côté.
+#
+# Pas de section `paths` : comme tout détecteur, Blanci range par défaut ses données dans ce
+# dossier (audio/, data/). Sur le PC du stage, elles sont ailleurs (PC et disques externes) :
+# local.yaml, à côté, le dit chemin par chemin (n° 228).
 
-paths:
-  # Racine des chemins relatifs, relative à ce dossier : la racine du dépôt. Les chemins
-  # relatifs d'A. blanci (data/db/blanci.sqlite…) gardent ainsi le sens qu'ils avaient avant le
-  # template (data/ = jonction vers le disque de données).
-  root: ../..
-  raw: data/raw                    # data/raw/{2023,2026}/<site>/<micro>/*.wav — lecture seule
-  db: data/db/blanci.sqlite
 
 audio:
   # Canal lu : 0 = premier micro (gain 6 dB), 1 = second micro (gain 18 dB), mean = moyenne.
@@ -114,7 +111,7 @@ peak_hours_local: [[7, 9], [15, 17]]
 # Tirage par plan du lot 1 (`kit blanci candidates --plan`, DECISIONS §5.2–5.5, n° 196).
 plan:
   seed: 2026
-  partition_file: config/plan/partition_v1.csv   # versionnée : relue, jamais retirée
+  partition_file: annotations/plan/partition_v1.csv   # versionnée : relue, jamais retirée ; relative à ce dossier
   labels_before: "2026-10-08T00:00:00Z"  # tirage du 07/10 (n° 196) : labels antérieurs exclus, écoutes postérieures sans effet sur le tirage
   level2_site: RNRT                # site 2026 tenu à l'écart en entier (Léonard, 07/10)
   level1_fraction: 0.2             # part des points de chacun des autres sites 2026
@@ -283,7 +280,7 @@ inventaire:
   datasets: ["2023", "2026"]
 
 # Chaîne en un clic (`kit blanci pipeline`, lanceurs de ce dossier). Elle travaille sur la base, les
-# stocks et les têtes réels d'A. blanci (config/local.yaml) : chaque réglage est choisi pour
+# stocks et les têtes réels d'A. blanci (local.yaml) : chaque réglage est choisi pour
 # qu'aucun clic ne lance un encodage de plusieurs jours sans le dire (`--dry-run` donne le plan,
 # et chaque encodeur annonce ce qu'il a à faire, avec la durée au débit déjà mesuré).
 pipeline:

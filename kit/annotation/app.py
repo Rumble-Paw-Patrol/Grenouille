@@ -8,8 +8,7 @@ sa bande ; « ➕ Ajouter un taxon » pour en reconnaître plusieurs, chacun dev
 étiquette) se règle dans la fenêtre « Nouveau projet… » ou « Modifier ce projet… » du menu
 « Projet » ; les étiquettes et les qualités dans le visualiseur, dont la boîte à outils (🧰)
 choisit les boutons affichés ; tout se garde dans le dossier d'annotations du détecteur
-(`annotations/` du dépôt pour Blanci, `detecteurs/<Nom>/annotations/` pour un autre, ouvert par
-`kit <Nom> annotate`).
+(`detecteurs/<Nom>/annotations/`, ouvert par `kit <Nom> annotate`).
 
 - **File d'écoute** (panneau de gauche) : une file déjà écrite, ou une nouvelle file tirée sur
   place par n'importe quelle méthode de l'outil de sélection (`kit/annotation/selection.py` :
@@ -29,8 +28,8 @@ choisit les boutons affichés ; tout se garde dans le dossier d'annotations du d
   collègue (ou remplacer son propre envoi masqué), demande d'abord « Êtes-vous sûr ? » (oui,
   non, ou oui et ne plus afficher, retenu dans ~/.blanci/poste.json).
 - **Annotateurs** : on se choisit dans le menu « Annotateur » (liste du détecteur,
-  `annotateurs.txt` de son dossier d'annotations : `annotations/annotateurs.txt` du dépôt pour
-  Blanci, où « Ajouter quelqu'un… » inscrit un nouveau venu). En
+  `annotateurs.txt` de son dossier d'annotations, où « Ajouter quelqu'un… » inscrit un nouveau
+  venu). En
   rouvrant un extrait, on part d'une page blanche : ses propres envois passés et ceux de chaque
   autre annotateur sont dessinés en lecture seule (pointillés), rien n'est repris dans ce qu'on
   trace ; un nouvel envoi remplace le précédent (« Êtes-vous sûr ? » le rappelle) ; un envoi
@@ -45,7 +44,7 @@ choisit les boutons affichés ; tout se garde dans le dossier d'annotations du d
   glisser, barre de lecture qui suit l'un ou l'autre micro), volume et bande d'écoute
   réglable ; filtre dynamique et contraste réglés micro par micro ; rien de cela ne touche
   l'audio d'origine.
-- **Étiquettes et qualités** : celles du projet (`annotations/etiquettes.json`,
+- **Étiquettes et qualités** : celles du projet (`etiquettes.json` de son dossier,
   `etiquettes.py`) ; celles affichées sur le poste sont celles cochées dans la boîte à outils.
   Le crayon « ✎ » les modifie : la croix d'une étiquette la masque (la décoche), l'encadré
   affiche celles du projet pas encore affichées, celles déjà connues (retirées, ou vues dans
@@ -179,8 +178,8 @@ HEAD_MODES = ("active", "negative_mining", "suspects", "gaps")
 
 
 def _config_file() -> Path | None:
-    """`--config` après `--` sur la ligne de commande streamlit, sinon $KIT_CONFIG, sinon
-    `config/local.yaml` s'il existe. Pas indispensable pour écouter : les enregistrements sont
+    """`--config` après `--` sur la ligne de commande streamlit, sinon $KIT_CONFIG, sinon le
+    `local.yaml` du détecteur s'il existe. Pas indispensable pour écouter : les enregistrements sont
     aussi cherchés sur les disques branchés (`kit.core.locate`)."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=None)
@@ -1704,8 +1703,8 @@ def _confirm_leave_dialog(key: str, target: int, direction: str) -> None:
 
 
 def main() -> None:
-    # Un détecteur autre que Blanci : son projet de départ (en-tête et étiquettes tirés de ses
-    # cibles), créé au premier lancement dans son dossier d'annotations.
+    # Projet de départ du détecteur (en-tête et étiquettes tirés de ses cibles), créé au premier
+    # lancement dans son dossier d'annotations s'il n'a pas encore d'en-tête.
     projets.ensure_start_project()
     prefs = read_prefs()
     project = str(prefs["projet"])

@@ -64,10 +64,9 @@ from kit.inputs.qc import (
 # Un point d'écoute : le micro à un site, pour un jeu (en 2023, la station garde ses micros
 # successifs : `station_successions`, `empty_days(level="station")`).
 POINT = ["dataset", "site", "mic_id"]
-# Jeux du projet A. blanci ; la base contient aussi `2018` (tests d'un ancien enregistreur) et
-# `reference` (chants dirigés), que la présentation n° 4 ne compte pas (`dataset_counts` les
-# montre). Un autre détecteur compte tous ses jeux, sauf `inventaire.datasets` (`project_datasets`).
-PROJECT_DATASETS = ("2023", "2026")
+# Jeux comptés : `inventaire.datasets` du détecteur (`project_datasets`) ; Blanci y écrit 2023 et
+# 2026, sa base contenant aussi `2018` (tests d'un ancien enregistreur) et `reference` (chants
+# dirigés), que la présentation n° 4 ne compte pas (`dataset_counts` les montre).
 # Valeur par défaut de `datasets` : les jeux du détecteur, lus dans la configuration.
 FROM_CONFIG: Any = object()
 
@@ -76,28 +75,14 @@ def project_datasets(cfg: dict[str, Any] | None) -> tuple[str, ...] | None:
     """Jeux que comptent les chiffres du détecteur (`None` : tous).
 
     Question : quels jeux de la base sont ceux du projet ? Entrée : la configuration. Sortie :
-    `inventaire.datasets` quand la clé est là (liste ; null ou vide : tous) : null dans
-    `config/default.yaml`, donc tous les jeux pour un détecteur du template, et 2023 et 2026 pour
-    Blanci (son detecteur.yaml). Clé absente (configuration faite à la main) : `PROJECT_DATASETS`
-    pour Blanci (le détecteur par défaut, ou une configuration sans détecteur), `None` pour un
-    autre détecteur. Règle : un détecteur du template inventorie chaque sous-dossier de son audio
-    comme un jeu, qui est donc le sien. Limite : une configuration copiée de celle de Blanci
-    garde ses deux jeux tant qu'on ne remet pas `inventaire.datasets` à null.
+    `inventaire.datasets` (liste ; null, vide ou absente : tous) : null dans
+    `config/default.yaml`, donc tous les jeux pour un détecteur, et 2023 et 2026 pour Blanci (son
+    detecteur.yaml). Règle : un détecteur inventorie chaque sous-dossier de son audio comme un
+    jeu, qui est donc le sien ; même règle pour tous (n° 228). Limite : une configuration copiée
+    de celle de Blanci garde ses deux jeux tant qu'on ne remet pas `inventaire.datasets` à null.
     """
-    section = (cfg or {}).get("inventaire") or {}
-    if "datasets" in section:
-        chosen = section["datasets"]
-        return tuple(str(d) for d in chosen) if chosen else None
-    detector = (cfg or {}).get("detecteur") or {}
-    if not detector:
-        return PROJECT_DATASETS
-    from kit.core import detecteurs
-
-    try:
-        default = detecteurs.is_default(detector.get("dossier") or detector.get("nom"))
-    except ValueError:  # dossier disparu : pas le détecteur par défaut
-        default = False
-    return PROJECT_DATASETS if default else None
+    chosen = ((cfg or {}).get("inventaire") or {}).get("datasets")
+    return tuple(str(d) for d in chosen) if chosen else None
 
 
 # =============================================================================================
@@ -169,8 +154,8 @@ def load_recordings(
 
     Question : quels enregistrements a-t-on, à quelle heure locale, avec quels drapeaux ?
     Entrée : connexion, configuration, jeux gardés (défaut : `project_datasets(cfg)`, soit
-    `inventaire.datasets` : 2023 et 2026 pour Blanci, tous les jeux pour un détecteur du
-    template ; `None` = tous, y compris `2018` et `reference`). Sortie : les colonnes de la
+    `inventaire.datasets` : 2023 et 2026 pour Blanci, tous les jeux quand la clé est nulle ;
+    `None` = tous, y compris `2018` et `reference`). Sortie : les colonnes de la
     table, plus `fl` (dict lu par `qc.parse_flags`), `t` (début en UTC, sans fuseau), `local`
     (heure locale à
     `recorder.filename_utc_offset_h`), `day`, `slot` (« HH:MM » local), `excluded`
@@ -223,7 +208,7 @@ def dataset_counts(con: sqlite3.Connection, cfg: dict[str, Any] | None = None) -
     Question : qu'y a-t-il dans la base hors des jeux 2023 et 2026 ? Entrée : connexion,
     configuration (facultative). Sortie : une ligne par jeu (`dataset`, `recordings`, `hours`,
     `recorders`, `in_project`). Règle : `in_project` = jeu de `project_datasets(cfg)` (tous si
-    `None`) ; sans configuration, `PROJECT_DATASETS`. Limite : aucune.
+    `None`, ou sans configuration). Limite : aucune.
     """
     out = pd.read_sql_query(
         "SELECT dataset, COUNT(*) AS recordings, SUM(duration_s) / 3600.0 AS hours, "
@@ -231,7 +216,7 @@ def dataset_counts(con: sqlite3.Connection, cfg: dict[str, Any] | None = None) -
         con,
     )
     out["dataset"] = out["dataset"].astype(str)
-    chosen = PROJECT_DATASETS if cfg is None else project_datasets(cfg)
+    chosen = project_datasets(cfg)
     out["in_project"] = True if chosen is None else out["dataset"].isin(chosen)
     return out
 
@@ -2111,10 +2096,11 @@ def presentation_4_numbers(
         add(_number("3", "lieux (relevés empilés sur leur site)", 4,
                     rec["site"].map(lambda s: lieux.get(s, s)).nunique(),
                     "rec.site.map(lieux).nunique()"))
-    outside = dataset_counts(con)
+    outside = dataset_counts(con, cfg)
     add(_number("—", "lignes hors des jeux 2023 et 2026 (non comptées)", None,
                 int(outside.loc[~outside["in_project"], "recordings"].sum()),
-                "dataset_counts(con)"))
+                "dataset_counts(con, cfg)"))
+
     add(_number("5 bis", "taille de la base (Go)", 6.7, fp["size_bytes"] / 1e9,
                 "database_fingerprint(con)['size_bytes']", 1))
     prog = recording_programme(rec)

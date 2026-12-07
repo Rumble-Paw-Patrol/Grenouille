@@ -241,38 +241,30 @@ def _read_raw() -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
-# Préférences propres à un détecteur autre que celui par défaut : sous cette clé, par nom de
-# détecteur ({"projet", "styles"}). Celles du détecteur par défaut (Blanci) restent à la racine
-# du fichier, comme avant le template ; le thème et les fenêtres « Ne plus afficher » sont
-# communs à tous les détecteurs (préférences de la personne, pas d'un projet).
+# Préférences propres à chaque détecteur, sous cette clé, par nom de détecteur ({"projet",
+# "styles"}) ; le thème et les fenêtres « Ne plus afficher » sont communs à tous les détecteurs
+# (préférences de la personne, pas d'un projet). Même règle pour tous, Blanci compris (n° 228).
 DETECTORS_KEY = "detecteurs"
 
 
-def _detector_key() -> str | None:
-    """Nom du détecteur du processus, None pour le détecteur par défaut (préférences à la
-    racine du fichier)."""
+def _detector_key() -> str:
+    """Nom du détecteur du processus : la clé de ses préférences."""
     from kit.core import detecteurs
 
-    return None if detecteurs.is_default() else detecteurs.detector_name()
+    return detecteurs.detector_name()
 
 
 def _section(raw: dict) -> dict:
-    """Préférences de projet du détecteur du processus : `raw` lui-même pour le détecteur par
-    défaut, sinon `raw["detecteurs"][<nom>]` (vide s'il n'y en a pas encore)."""
-    key = _detector_key()
-    if key is None:
-        return raw
+    """Préférences de projet du détecteur du processus : `raw["detecteurs"][<nom>]` (vide s'il
+    n'y en a pas encore)."""
     every = raw.get(DETECTORS_KEY) if isinstance(raw.get(DETECTORS_KEY), dict) else {}
-    found = every.get(key)
+    found = every.get(_detector_key())
     return found if isinstance(found, dict) else {}
 
 
-def _styles(section: dict, legacy: bool) -> dict:
-    """Style de chaque projet ; `legacy` : relire aussi l'ancien fichier à un seul style, celui
-    du projet de départ (détecteur par défaut seulement)."""
+def _styles(section: dict) -> dict:
+    """Style de chaque projet du détecteur."""
     styles = section.get("styles") if isinstance(section.get("styles"), dict) else {}
-    if legacy and section.get("style") in STYLES:
-        styles = {DEFAULT_PROJECT: section["style"], **styles}
     return dict(styles)
 
 
@@ -286,7 +278,7 @@ def read_prefs() -> dict[str, str | None]:
     theme = raw.get("theme")
     project = section.get("projet")
     project = project if isinstance(project, str) and project else DEFAULT_PROJECT
-    style = _styles(section, legacy=section is raw).get(project)
+    style = _styles(section).get(project)
     return {
         "theme": theme if theme in ("light", "dark") else None,
         "projet": project,
@@ -295,13 +287,9 @@ def read_prefs() -> dict[str, str | None]:
 
 
 def _store(raw: dict, section: dict) -> dict:
-    """Le fichier entier, `section` remise à sa place : à la racine pour le détecteur par
-    défaut, sous `detecteurs/<nom>` pour un autre (le reste de `raw` gardé)."""
-    key = _detector_key()
-    if key is None:
-        return section
+    """Le fichier entier, `section` remise sous `detecteurs/<nom>` (le reste de `raw` gardé)."""
     every = raw.get(DETECTORS_KEY) if isinstance(raw.get(DETECTORS_KEY), dict) else {}
-    return {**raw, DETECTORS_KEY: {**every, key: section}}
+    return {**raw, DETECTORS_KEY: {**every, _detector_key(): section}}
 
 
 def _save_raw(raw: dict) -> None:
@@ -324,11 +312,8 @@ def write_prefs(
     raw = _read_raw()
     prefs = read_prefs()
     section = _section(raw)
-    legacy = section is raw  # détecteur par défaut : même fichier qu'avant le template
-    styles = _styles(section, legacy)
-    out = {k: v for k, v in section.items() if not (legacy and k == "style")}  # reste gardé
-    if legacy:
-        out["theme"] = raw.get("theme")
+    styles = _styles(section)
+    out = dict(section)  # reste gardé
     out |= {"projet": prefs["projet"], "styles": styles}
     if projet:
         out["projet"] = projet

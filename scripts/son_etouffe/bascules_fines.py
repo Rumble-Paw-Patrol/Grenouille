@@ -22,7 +22,7 @@ La file `bascule_plein_enregistrement` (`file_bascules.py`) ne regardait que les
    bord de campagne (10 premières et 6 dernières heures d'une période de pose).
 
 Lecture seule de la base et de l'audio ; n'écrit que `paths.reports/son_etouffe/bascules_fines/`
-et la file `bascules_fines` dans `annotations/files_ecoute/`.
+et la file `bascules_fines` dans `detecteurs/Blanci/annotations/files_ecoute/`.
 
     uv run python scripts/son_etouffe/bascules_fines.py tri      # base seule
     uv run python scripts/son_etouffe/bascules_fines.py mesure   # disques branchés, reprenable
@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
@@ -44,6 +45,7 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.locate import locate

@@ -20,10 +20,9 @@ from typing import Any
 from kit.core import detecteurs
 
 TARGET_FILE = detecteurs.targets_file()
-# Sans fichier, pour le détecteur par défaut seulement : sa cible, A. blanci, et ses zones
-# tampons (un autre détecteur sans cibles.yaml est une erreur : `read_targets`).
+# Zones tampons d'une cible qui n'en donne pas (`tampons_s` de cibles.yaml), en secondes ; un
+# détecteur sans cibles.yaml est une erreur (`read_targets`).
 _EDGES_DEFAULT = {"debut": 0.07, "fin": 0.2}
-_TARGETS_DEFAULT = [{"espece": "Anomaloglossus blanci", "code": "blanci", "nom_court": "A. blanci"}]
 # Étiquettes hors cibles (faux amis, autres taxons, fond…) : aucun code de cible ne doit en
 # produire une (`check_target_code`).
 OTHER_LABELS = (
@@ -106,9 +105,6 @@ def _short(name: str) -> str:
     return f"{words[0][0]}. {' '.join(words[1:])}" if len(words) > 1 else str(name).strip()
 
 
-def _default_targets(edges: dict) -> list[dict]:
-    return [{**t, "tampons_s": dict(edges), "signal": {}} for t in _TARGETS_DEFAULT]
-
 
 def target_labels(code: str) -> tuple[str, ...]:
     """Les étiquettes qu'un code de cible produit : chant, ancien label de fenêtre, chœur,
@@ -152,34 +148,30 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
     processus) : {"tampons_s" : par défaut, "cibles" : [{espece, code, nom_court, tampons_s,
     signal}, …]}, chaque cible complétée (nom : son code ; nom court : tiré du nom ; tampons :
     ceux par défaut ; signal : les seules clés qu'elle donne, le reste venant de la config,
-    `signal_of`). Fichier manquant ou sans cible : A. blanci pour le détecteur par défaut,
-    FileNotFoundError ou ValueError pour un autre (jamais une cible d'emprunt). Un code en
+    `signal_of`). Fichier manquant ou sans cible : FileNotFoundError ou ValueError, pour tout
+    détecteur (jamais une cible d'emprunt). Un code en
     collision avec une étiquette hors cibles ou un drapeau est refusé (`check_target_code`).
     L'ancien format, une seule cible à la racine (`code`, `espece`…), est relu."""
     import yaml
 
     if path is None:
         path = TARGET_FILE if detecteur is None else detecteurs.targets_file(detecteur)
-    fallback = detecteurs.is_default(detecteur)
     try:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     except OSError as error:
-        if not fallback:
-            raise FileNotFoundError(
-                f"cibles du détecteur {detecteurs.detector_name(detecteur)} introuvables : "
-                f"{path} (liste `cibles:` de {{espece, code}}, modèle "
-                "detecteurs/Blanci/cibles.yaml)"
-            ) from error
-        data = {}
+        raise FileNotFoundError(
+            f"cibles du détecteur {detecteurs.detector_name(detecteur)} introuvables : "
+            f"{path} (liste `cibles:` de {{espece, code}} ; `kit <nom> nouveau` en écrit une)"
+        ) from error
     edges = {**_EDGES_DEFAULT, **(data.get("tampons_s") or {})}
     items = data.get("cibles")
     if items is None and data.get("code"):
         items = [data]
-    if not items and not fallback:
+    if not items:
         raise ValueError(f"aucune cible dans {path} (liste `cibles:` de {{espece, code}})")
     targets = []
     taken: set[str] = set()
-    for item in items or _TARGETS_DEFAULT:
+    for item in items:
         code = str(item.get("code") or "").strip()
         if not code or code in {t["code"] for t in targets}:
             continue
@@ -195,7 +187,13 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
                 "signal": dict(item.get("signal") or {}),
             }
         )
-    return {"tampons_s": edges, "cibles": targets or _default_targets(edges)}
+    if not targets:
+        raise ValueError(
+            f"aucune cible avec un code dans {path} (liste `cibles:` de {{espece, code}})"
+        )
+
+    return {"tampons_s": edges, "cibles": targets}
+
 
 
 TARGETS_FILE = read_targets()

@@ -7,7 +7,7 @@ par `scripts/controle_qualite/echantillon_pistes.py`) : une marche d'un facteur 
 règle que le notebook. Chaque candidat est un extrait de 20 s centré sur la marche.
 
 Lecture seule de la base et du CSV de mesures ; n'écrit que la file `bascule_plein_enregistrement`
-dans `annotations/files_ecoute/`.
+dans `detecteurs/Blanci/annotations/files_ecoute/`.
 
     uv run python scripts/controle_qualite/echantillon_pistes.py   # une fois, disques branchés
     uv run python scripts/son_etouffe/file_bascules.py
@@ -16,11 +16,13 @@ dans `annotations/files_ecoute/`.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 
 import numpy as np
 import pandas as pd
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.config import config_path, default_user_config, load_config
 

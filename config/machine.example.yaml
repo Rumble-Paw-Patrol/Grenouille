@@ -1,7 +1,7 @@
 # Modèle des réglages propres à une machine, communs à tous les détecteurs : copier en
 # config/machine.yaml (ignoré par git) et adapter. Pris d'office s'il existe, après le
-# detecteur.yaml du détecteur et avant son fichier local (config/local.yaml pour Blanci,
-# detecteurs/<Nom>/local.yaml pour les autres) ou le fichier de --config, qui l'emportent.
+# detecteur.yaml du détecteur et avant son fichier local (detecteurs/<Nom>/local.yaml) ou le
+# fichier de --config, qui l'emportent.
 # Ce qui est propre à un détecteur sur cette machine (racine de ses enregistrements, sa base)
 # va dans son fichier local, pas ici.
 

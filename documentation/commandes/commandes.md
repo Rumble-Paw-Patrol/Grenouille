@@ -1,6 +1,6 @@
 # Commandes
 
-`uv run kit <détecteur> [--config <fichier>] <commande>` : le détecteur d'abord, nom d'un dossier de `detecteurs/` (casse ignorée : `kit blanci qc`, `kit kwata annotate`) ou chemin de dossier ; une commande sans détecteur (`kit qc`) est refusée. `kit --help` liste les détecteurs et les commandes, `kit <détecteur> <commande> --help` les options de chacune. Sans `--config`, Blanci (*A. blanci*) lit `config/local.yaml`, un autre détecteur le `local.yaml` de son dossier.
+`uv run kit <détecteur> [--config <fichier>] <commande>` : le détecteur d'abord, nom d'un dossier de `detecteurs/` (casse ignorée : `kit blanci qc`, `kit kwata annotate`) ou chemin de dossier ; une commande sans détecteur (`kit qc`) est refusée. `kit --help` liste les détecteurs et les commandes, `kit <détecteur> <commande> --help` les options de chacune. Sans `--config`, un détecteur lit le `local.yaml` de son dossier, Blanci (*A. blanci*) compris (n° 228).
 
 ## Template de détecteurs
 

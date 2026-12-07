@@ -48,10 +48,12 @@ Un lanceur retrouve seul son dossier (celui du fichier) et la racine du dépôt 
 
 ## Créer un détecteur
 
-1. Copier un dossier de détecteur proche (pas `Blanci/`, dont la config pointe vers les données d'A. blanci) sous un nouveau nom (pas celui d'une commande : `kit --help` les liste), sans `data/` ni `annotations/`, et en ne gardant de `audio/` et `annotations_recues/` que leurs `LISEZMOI.md`.
-2. Changer `cibles.yaml` : les cibles, leur code (choisi une fois pour toutes : le changer rendrait les étiquettes posées inconnues), leur bande et leurs durées, avec leurs sources.
-3. Changer `detecteur.yaml` : ce qui diffère de `config/default.yaml` (heure du site, contrôles, heures de pic, agrégation…), chaque valeur justifiée. Ne jamais y copier la section `paths` de `Blanci/detecteur.yaml` : `paths.root: ../..` et `data/db/blanci.sqlite` mènent aux données d'A. blanci, et `kit` refuse un autre détecteur qui y pointe (sans `paths`, tout est dans son dossier).
-4. Réécrire son `README.md` (cibles, sources, contrôles retenus, limites), puis vérifier : `kit <Nom> detecteurs` lit ses cibles, et le clic 1 sur un petit jeu d'essai.
+Une commande crée le dossier : `kit <Nom> nouveau --espece "<espèce>" [--code <code>]` (`--espece` et `--code` répétables, une cible par espèce ou taxon ; le code, préfixe des étiquettes, est tiré du nom s'il manque), ou `kit <Nom> nouveau --modele <détecteur>` pour reprendre les réglages (et, sans `--espece`, les cibles) d'un détecteur proche. Le nom ne peut pas être celui d'une commande (`kit` seul les liste) ni d'un détecteur existant, casse ignorée. La commande écrit `cibles.yaml`, `detecteur.yaml` (réglages commentés de `kit/modele/detecteur.yaml`, ou copie de ceux du modèle), `README.md`, les dix lanceurs et les `LISEZMOI.md` de `audio/` et `annotations_recues/`, puis vérifie que la configuration se charge : en cas d'erreur, aucun dossier ne reste. Elle ne copie jamais `data/`, `annotations/` ni `local.yaml`. Ensuite :
+
+1. Relire `cibles.yaml` : nom court, bande et durées de chaque cible, avec leurs sources ; le code est choisi une fois pour toutes (le changer rendrait les étiquettes posées inconnues).
+2. Relire `detecteur.yaml` : ce qui diffère de `config/default.yaml` (heure du site, contrôles, heures de pic, agrégation…), chaque valeur justifiée. Avec `--modele`, la commande signale ce qui est propre au modèle (jeux de l'inventaire, chemins, `pipeline.ingest`).
+3. Compléter son `README.md` (cibles, sources, contrôles retenus, limites), puis vérifier : `kit <Nom> detecteurs` lit ses cibles, et le clic 1 sur un petit jeu d'essai.
+4. Au premier commit : `git add detecteurs/<Nom>` puis `git update-index --chmod=+x detecteurs/<Nom>/*.command`.
 
 Les lanceurs n'ont rien à changer : ils prennent le dossier où ils sont.
 
@@ -62,10 +64,10 @@ Fusionnées clé par clé, dans l'ordre (`kit/core/config.py`) :
 1. `config/default.yaml` : générique, rien d'un détecteur, d'une région ni d'une machine ;
 2. `detecteurs/<Nom>/detecteur.yaml` : les réglages du détecteur ;
 3. `config/machine.yaml`, s'il existe (modèle `config/machine.example.yaml`) : les réglages de la machine communs à tous les détecteurs, surtout `paths.weights` (poids des encodeurs, partagés) et les options OpenVINO ;
-4. le fichier de `--config`, sinon le fichier local du détecteur : `detecteurs/<Nom>/local.yaml` (pour Blanci : `config/local.yaml`).
+4. le fichier de `--config`, sinon le fichier local du détecteur : `detecteurs/<Nom>/local.yaml` (modèle : `config/local.example.yaml`).
 
-Les chemins relatifs de `paths` partent du dossier du détecteur (`paths.root` vide) : `audio/`, `data/db/detecteur.sqlite`, `data/embeddings/`…
+Les chemins relatifs de `paths` partent du dossier du détecteur (`paths.root` vide) : `audio/`, `data/db/detecteur.sqlite`, `data/embeddings/`… Des données rangées ailleurs se déclarent chemin par chemin, en absolu, dans `local.yaml` : c'est le cas de Blanci, dont la base et les stocks sont sur les disques du stage. Même règle pour tous les détecteurs, sans cas à part (n° 228) : une base déclarée hors du dossier et introuvable (disque débranché) arrête les commandes sans être recréée, et un chemin écrit (base, stocks, rapports, têtes) qui est celui d'un autre détecteur est refusé.
 
 ## Ce qui n'est jamais committé
 
-Dans chaque dossier : `audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/`, `local.yaml`, `annotations/a_envoyer/` (copie de qui annote, envoyée par mail). À la racine : `config/machine.yaml`, `config/local.yaml`. Le reste d'un dossier de détecteur (cibles, réglages, lanceurs, README, projet d'annotation) se committe avec lui.
+Dans chaque dossier : `audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/`, `local.yaml`, `annotations/a_envoyer/` (copie de qui annote, envoyée par mail). À la racine : `config/machine.yaml`. Le reste d'un dossier de détecteur (cibles, réglages, lanceurs, README, projet d'annotation) se committe avec lui.

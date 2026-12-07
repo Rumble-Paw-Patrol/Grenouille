@@ -13,20 +13,23 @@ Lecture seule : la base est ouverte en lecture seule, les stocks ne sont lus que
 `recording_id`. Écrit sous `rapports/encodage_pistes/` (jamais committé) : `<modèle>.csv`
 (recording_id, groupe, à retirer), `resume.csv`, `extraits_annotes.csv`, `LISEZMOI.md`.
 
-Usage : uv run python scripts/encodage/file_pistes.py [--config config/local.yaml]
+Usage : uv run python scripts/encodage/file_pistes.py [--config <fichier>]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
 
-from kit.core.config import LOCAL_CONFIG, PROJECT_ROOT, config_path, load_config
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
+from kit.core.config import PROJECT_ROOT, config_path, load_config
+from kit.core.detecteurs import LOCAL_NAME
 from kit.embedding.channels import (
     annotation_channels,
     channel_key,
@@ -54,7 +57,7 @@ RATES = {
 }
 OTHER = "autre : absent du stock"
 # Où est chaque stock : perch_v2 n'est que sur F: (data/ du dépôt, jonction vers F:\data) ;
-# les autres sous paths.embeddings de config/local.yaml (C:/Users/…/embeddings_pc).
+# les autres sous paths.embeddings du local.yaml de Blanci (C:/Users/…/embeddings_pc).
 STOCKS = {
     "perch_v2": ("data/embeddings", "perch_v2-bacpipe1.3.5"),
     "birdnet": (None, "birdnet-bacpipe1.3.5"),
@@ -63,7 +66,7 @@ STOCKS = {
 }
 # Fenêtre et pas d'un stock pas encore commencé (sinon lus dans la table models).
 GRIDS = {"birdnet": (3.0, 1.5), "birdnet_v3_0": (3.0, 1.5)}
-TEST_QUEUE = Path("annotations") / "files_ecoute" / "test_v1" / "candidats.csv"
+TEST_QUEUE = Path("detecteurs/Blanci/annotations/files_ecoute/test_v1/candidats.csv")
 
 
 def group_of(
@@ -88,11 +91,12 @@ def main() -> None:
         "--repo",
         type=Path,
         default=PROJECT_ROOT,
-        help="dossier du dépôt (rapports/, data/, annotations/, config/local.yaml)",
+        help="dossier du dépôt (rapports/, data/, detecteurs/Blanci/local.yaml)",
     )
-    ap.add_argument("--config", type=Path, help="défaut : <repo>/config/local.yaml")
+    ap.add_argument("--config", type=Path, help="défaut : <repo>/detecteurs/Blanci/local.yaml")
     args = ap.parse_args()
-    cfg = load_config(args.config or args.repo / LOCAL_CONFIG.relative_to(PROJECT_ROOT))
+    local = args.repo / "detecteurs" / "Blanci" / LOCAL_NAME
+    cfg = load_config(args.config or (local if local.is_file() else None), "Blanci")
     out = args.repo / "rapports" / "encodage_pistes"
     raw_rules = cfg["audio"].get("channel_rules") or []
     rules = channel_rules(raw_rules)

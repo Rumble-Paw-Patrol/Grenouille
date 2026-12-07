@@ -27,8 +27,11 @@ celle que `kit blanci train` a enregistrée pour V0 ; sinon rien n'est écrit.
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect, encoder_params, model_params
 from kit.evaluation.evaluate import evaluate, grouped_folds

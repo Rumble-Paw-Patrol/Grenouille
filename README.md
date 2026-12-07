@@ -17,9 +17,8 @@ Le paquet Python s'appelle `kit`, la commande aussi : `kit <détecteur> <command
 ```
 Grenouille/
 ├── kit/                  -> le code : un dossier par étape de la chaîne (voir ci-dessous)
-├── config/               -> les réglages génériques et chemins d’accès aux données (default.yaml), le modèle des réglages de la machine (machine.example.yaml)
-├── detecteurs/           -> un dossier par détecteur (Blanci : le cas d'étude d'origine) : ses cibles (cibles.yaml : une ou plusieurs espèces ou taxons, code des étiquettes, zones tampons de chacune) et ses réglages (detecteur.yaml) ; `kit <détecteur> <commande>` travaille sur l'un d'eux
-├── annotations/          -> mes annotations réalisées et les files d'écoute correspondantes (tout au format csv)
+├── config/               -> les réglages génériques et chemins d’accès aux données (default.yaml), les modèles des réglages de la machine (machine.example.yaml) et du fichier local d'un détecteur (local.example.yaml)
+├── detecteurs/           -> un dossier par détecteur (Blanci : le cas d'étude d'origine) : ses cibles (cibles.yaml : une ou plusieurs espèces ou taxons, code des étiquettes, zones tampons de chacune), ses réglages (detecteur.yaml) et son projet d'annotation (annotations/ : annotations réalisées, files d'écoute, au format csv) ; `kit <détecteur> <commande>` travaille sur l'un d'eux, `kit <nom> nouveau` en crée un
 ├── scripts/              -> essentiellement les scripts de copie du dataset sur disques durs de l'ONF et scripts d'encodage
 ├── anuraset/             -> tout ce qui concerne le pré-benchmark AnuraSet
 └── documentation/

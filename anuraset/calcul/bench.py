@@ -1,12 +1,14 @@
 """Têtes de CAMPAIGN_HEADS sur une espèce et un encodeur (un fold par site) ; garde aussi les
 scores hors-fold (pour l'amorçage d'un site). Usage : bench.py <encoder_id> <ESPECE> <sortie>"""
 
+import os
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 import kit.heads.head as head
 from kit.core.config import config_path, load_config, project_path
 from kit.core.db import connect

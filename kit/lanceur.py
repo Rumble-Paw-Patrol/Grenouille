@@ -8,6 +8,9 @@ Les cibles du détecteur sont lues à l'import de `kit.inputs.labels`, que `kit.
 le détecteur doit donc être choisi avant. `main` le lit, pose la variable `KIT_DETECTEUR`
 (chemin absolu de son dossier), vérifie ses cibles, puis seulement importe la CLI et la lance
 sur le reste des arguments (`--config`, la commande et ses options).
+
+`kit <nom> nouveau …` crée un détecteur (`kit/nouveau.py`) : il passe avant la recherche du
+dossier, qui n'existe pas encore, et sans la CLI.
 """
 
 from __future__ import annotations
@@ -58,6 +61,8 @@ def help_text() -> str:
         "",
         "Aide des commandes : kit <détecteur> --help ; d'une commande : "
         "kit <détecteur> <commande> --help.",
+        "Créer un détecteur : kit <nom> nouveau --espece <espèce> [--code <code>] "
+        "[--modele <détecteur>].",
     ]
     return "\n".join(lines)
 
@@ -116,6 +121,10 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(0 if args else 2)
     first, rest = args[0], args[1:]
     check_first(first)
+    if rest[:1] == ["nouveau"]:
+        from kit.nouveau import main as create
+
+        raise SystemExit(create(first, rest[1:]))
     try:
         folder = detecteurs.detector_dir(first)
     except detecteurs.DetecteurInconnu as error:

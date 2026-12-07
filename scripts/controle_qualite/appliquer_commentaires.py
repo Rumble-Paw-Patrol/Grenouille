@@ -18,8 +18,10 @@ Sans `--ecrire`, montre seulement ce qui changerait.
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 
+os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.inputs.qc import (
     annotation_flags,

@@ -3,10 +3,10 @@ files d'écoute, boîte à outils du visualiseur, style), choisi dans le panneau
 de l'annotateur.
 
 Le projet de départ (`DEFAULT_PROJECT`) est celui d'origine : ses fichiers sont ceux du dossier
-d'annotations du détecteur (`detecteurs.annotations_dir` : `annotations/` du dépôt pour Blanci,
-`detecteurs/<Nom>/annotations/` pour un autre ; `entete/`, `etiquettes.json`, `files_ecoute/`,
-`boite_a_outils.json`). Un autre projet vit dans son sous-dossier `projets/<nom>/` (mêmes noms
-de fichiers). Un détecteur autre que Blanci reçoit au premier lancement du poste un projet de
+d'annotations du détecteur (`detecteurs.annotations_dir` : `detecteurs/<Nom>/annotations/` ;
+`entete/`, `etiquettes.json`, `files_ecoute/`, `boite_a_outils.json`). Un autre projet vit dans
+son sous-dossier `projets/<nom>/` (mêmes noms de fichiers). Un détecteur sans en-tête reçoit au
+premier lancement du poste un projet de
 départ tiré de ses cibles (`ensure_start_project` : son en-tête ; ses étiquettes sont celles
 des cibles tant que le projet n'en change pas). La boîte à outils (🧰 du
 visualiseur : boutons et étiquettes affichés) est un préréglage du projet, le même pour tous
@@ -29,8 +29,8 @@ from kit.annotation import bandeau, etiquettes
 from kit.annotation.habillage import DEFAULT_PROJECT
 from kit.core import detecteurs
 
-# Dossier d'annotations du détecteur du processus (Blanci : `annotations/` du dépôt, comme avant
-# le template) ; les globales ci-dessous en partent, les tests les remplacent.
+# Dossier d'annotations du détecteur du processus (`detecteurs/<Nom>/annotations/`) ; les
+# globales ci-dessous en partent, les tests les remplacent.
 ANNOTATIONS_DIR = detecteurs.annotations_dir()
 PROJECTS_DIR = ANNOTATIONS_DIR / "projets"
 QUEUES_NAME = "files_ecoute"
@@ -239,13 +239,13 @@ def save_toolbox(name: str, data) -> dict:
     return clean
 
 
-def ensure_start_project() -> Path | None:
-    """Projet de départ d'un détecteur autre que Blanci, créé au premier lancement du poste dans
-    `ANNOTATIONS_DIR` (`detecteurs/<Nom>/annotations/`) : `entete/entete.json`, l'en-tête tiré
-    des cibles du détecteur (titre : son nom ; taxons : ses cibles ; ni chant ni sprite,
+def ensure_start_project() -> Path:
+    """Projet de départ du détecteur, créé au premier lancement du poste dans `ANNOTATIONS_DIR`
+    (`detecteurs/<Nom>/annotations/`) : `entete/entete.json`, l'en-tête tiré des cibles du
+    détecteur (titre : son nom ; taxons : ses cibles ; ni chant ni sprite,
     `bandeau.detector_header`), s'il n'en a pas encore ; un en-tête déjà là n'est jamais
-    réécrit. Renvoie le dossier, ou None pour Blanci (rien n'est créé : ses fichiers sont ceux
-    d'avant le template).
+    réécrit (celui de Blanci est l'en-tête d'origine, A. blanci et sa grenouille). Renvoie le
+    dossier. Même règle pour tous les détecteurs (n° 228).
 
     Rien d'autre n'est écrit d'avance : sans `etiquettes.json`, `etiquettes.read_set` tire à
     chaque lecture les étiquettes des cibles (chant, plusieurs, douteux de chacune, puis faux
@@ -254,8 +254,6 @@ def ensure_start_project() -> Path | None:
     dans la liste proposée (à y remettre au crayon ✎ du visualiseur). Les files d'écoute
     (`files_ecoute/`, ou `paths.queues`) se créent avec la première file écrite
     (`selection.write_queue`)."""
-    if detecteurs.is_default():
-        return None
     head = header_dir(DEFAULT_PROJECT)
     if bandeau.read_header(head) is None:
         head.mkdir(parents=True, exist_ok=True)

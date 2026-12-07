@@ -15,13 +15,14 @@ changent ; sans eux, le bandeau garde son titre (sans `chant.mp3`, pas de bouton
 sous-titre et un chant (WAV, MP3, FLAC, OGG) avec sa bande de fréquences ; le spectrogramme
 est calculé ici, cadré sur la bande (pointillés), et le bouton d'écoute joue ce chant. La
 grenouille 8-bit est celle d'A. blanci : elle n'apparaît qu'avec l'en-tête d'origine. Le tout
-est rangé dans `entete/` du dossier d'annotations du détecteur (`annotations/entete/` du dépôt
-pour Blanci ; `entete.json`, `chant.wav`, `spectrogramme.png`).
+est rangé dans `entete/` du dossier d'annotations du détecteur
+(`detecteurs/<Nom>/annotations/entete/` : `entete.json`, `chant.wav`, `spectrogramme.png`).
 
-**En-tête d'un autre détecteur** (`detector_header`) : celui d'A. blanci et sa grenouille ne
-valent que pour Blanci. Un autre détecteur part d'un en-tête tiré de ses cibles (titre : son nom ;
+**En-tête de départ d'un détecteur** (`detector_header`) : tiré de ses cibles (titre : son nom ;
 taxons : ses cibles ; ni chant, ni spectrogramme, ni sprite), écrit dans son projet de départ au
 premier lancement du poste (`projets.ensure_start_project`) ; `start_header` le donne à défaut.
+Celui d'A. blanci et sa grenouille (`ORIGINAL_HEADER`) est l'`entete/entete.json` du projet de
+Blanci, comme l'en-tête de tout projet : le code ne fait de cas d'aucun détecteur (n° 228).
 
 **Références supplémentaires** (`add_reference`, annotation multi-espèces) : d'autres chants
 de référence, chacun avec son espèce, son spectrogramme (calculé d'après le son et cadré sur sa
@@ -52,9 +53,11 @@ MAX_REFERENCES = 12
 HEADER_DIR = detecteurs.annotations_dir() / "entete"
 MAX_SONG_S = 30.0  # chant du bandeau : les 30 premières secondes au plus
 
-# En-tête d'origine : A. blanci, le chant et le spectrogramme du tableau de bord (3–6 kHz, bande
-# 4,4–5,5 kHz), la grenouille 8-bit.
-DEFAULT_HEADER = {
+# En-tête d'origine du poste : A. blanci, le chant et le spectrogramme du tableau de bord
+# (3–6 kHz, bande 4,4–5,5 kHz), la grenouille 8-bit (`sprite` : image et son servis depuis
+# `SOURCES`). C'est l'`entete/entete.json` du projet de Blanci (n° 228) ; gardé ici pour le
+# réécrire et pour les tests.
+ORIGINAL_HEADER = {
     "title": "Poste d'annotation d'",
     "species": "Anomaloglossus blanci",
     "subtitle": "",
@@ -292,8 +295,8 @@ function theme(t) {
   }
   if (base === "light" || base === "dark") document.documentElement.dataset.theme = base;
 }
-// Textes, image, son et grenouille : ceux que le poste passe (`DEFAULT_HEADER`, ou l'en-tête
-// du projet), posés à la première réception et quand ils changent.
+// Textes, image, son et grenouille : ceux que le poste passe (l'en-tête du projet), posés à la
+// première réception et quand ils changent.
 let entete = "";
 function poser(a) {
   const sig = JSON.stringify(a || {});
@@ -597,7 +600,7 @@ def _prepare() -> Path:
 
 
 def detector_header() -> dict:
-    """En-tête de départ d'un détecteur autre que Blanci, tiré de ses cibles : titre = son nom,
+    """En-tête de départ d'un détecteur, tiré de ses cibles : titre = son nom,
     espèce = sa première cible (`espece` de `cibles.yaml`), `taxa` = toutes ses cibles (elles
     entrent dans les taxons du projet, `header_taxa`), sous-titre qui les nomme ; ni chant, ni
     spectrogramme, ni grenouille (le sprite et le chant de Molokoi sont ceux d'A. blanci).
@@ -630,9 +633,10 @@ def detector_header() -> dict:
 
 
 def start_header() -> dict:
-    """En-tête quand le projet n'en a pas : celui d'origine (A. blanci, `DEFAULT_HEADER`) pour
-    Blanci, celui tiré des cibles (`detector_header`) pour un autre détecteur."""
-    return dict(DEFAULT_HEADER) if detecteurs.is_default() else detector_header()
+    """En-tête quand le projet n'en a pas : celui tiré des cibles du détecteur
+    (`detector_header`), pour tous les détecteurs."""
+    return detector_header()
+
 
 
 def header_taxa(folder: Path | None = None) -> list[str]:

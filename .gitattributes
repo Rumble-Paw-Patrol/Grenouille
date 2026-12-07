@@ -4,3 +4,6 @@
 # --chmod=+x` au premier commit (detecteurs/README.md).
 detecteurs/*/*.cmd text eol=crlf
 detecteurs/*/*.command text eol=lf
+# Modèles des lanceurs, copiés par `kit <nom> nouveau` (kit/modele/) : mêmes règles.
+kit/modele/*.cmd text eol=crlf
+kit/modele/*.command text eol=lf
