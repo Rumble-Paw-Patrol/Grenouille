@@ -96,6 +96,7 @@ def main() -> None:
     tab = pd.DataFrame(
         {
             "classe": classes,
+            "min": x.min(0),
             "moyenne": x.mean(0),
             **{f"q{round(v * 100, 2):g}": q[i] for i, v in enumerate(QUANTILES)},
             "max": x.max(0),
