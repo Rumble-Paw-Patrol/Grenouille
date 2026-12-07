@@ -1,0 +1,171 @@
+recording_id,path,site,mic_id,start_utc,offset_s,dur_s,score,reason,source,channel
+328983334468a719,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA15429/SMA15429_20240909_150000.wav,Kaw,SMA15429,2024-09-09T18:00:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+541d710edf1f0b53,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240505_073000.wav,Molokoi,SMA14636,2024-05-05T10:30:00Z,100.0,20.0,,pluie_perch_v1,plan,0
+c825a426deeaea88,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA11393_SAIMIRI/Data/SAIMIRI_20251226_113000.wav,CDR,SMA11393,2025-12-26T14:30:00Z,0.0,25.0,,pluie_perch_v1,plan,0
+111a25c9e0bec28c,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20241007_150000.wav,Molokoi,SMA14636,2024-10-07T18:00:00Z,30.0,25.0,,pluie_perch_v1,plan,0
+3ccb397656348ce7,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA03656_SYL_03/2LA03656_20260215_140000.wav,RNRT,2LA03656,2026-02-15T17:00:00Z,40.0,25.0,,pluie_perch_v1,plan,0
+4fc01e4a654e14d9,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240607_143000.wav,Molokoi,SMA14636,2024-06-07T17:30:00Z,10.0,25.0,,pluie_perch_v1,plan,0
+5d1b7211d927b703,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13417 A/SMA13417_20240429_173000.wav,Tresor,SMA13417,2024-04-29T20:30:00Z,25.0,25.0,,pluie_perch_v1,plan,0
+ec351ba718e7706d,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13417 A/SMA13417_20240518_073000.wav,Tresor,SMA13417,2024-05-18T10:30:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+9f5879db361aca16,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240423_110000.wav,Kaw,SMA13599,2024-04-23T14:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+522f06517b0d3287,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240605_093000.wav,Molokoi,SMA14636,2024-06-05T12:30:00Z,0.0,20.0,,pluie_perch_v1,plan,0
+ed295a4008bf208d,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA13599/SMA13599_20241007_070000.wav,Kaw,SMA13599,2024-10-07T10:00:00Z,5.0,25.0,,pluie_perch_v1,plan,0
+cc768a6ac5c7468f,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA03563_SYL_24/2LA03563_20260212_120000.wav,RNRT,2LA03563,2026-02-12T15:00:00Z,20.0,25.0,,pluie_perch_v1,plan,0
+9463c842ea682eef,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 D/SMA14079/SMA14079_20240104_120000.wav,Kaw,SMA14079,2024-01-04T15:00:00Z,55.0,25.0,,pluie_perch_v1,plan,0
+2b7e611c27a2376b,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240618_180000.wav,Molokoi,SMA14163,2024-06-18T21:00:00Z,35.0,25.0,,pluie_perch_v1,plan,0
+50f6e09db55a3130,Projet blanci 2025/RELEVE 2 Patawa - 30 dec 2025 -04 janv 2026/2MA07942/2MA07942_20260104_080000.wav,PatawaOuest,2MA07942,2026-01-04T11:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+343c6b87b163c9d0,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240606_130000.wav,Kaw,SMA13599,2024-06-06T16:00:00Z,5.0,25.0,,pluie_perch_v1,plan,0
+00346b29cf9fa512,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240619_163000.wav,Molokoi,SMA14636,2024-06-19T19:30:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+b1bf459cc73f846e,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240530_140000.wav,Tresor,SMA13496,2024-05-30T17:00:00Z,90.0,25.0,,pluie_perch_v1,plan,0
+720eaa81a8847a4b,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 A/SMA13417/SMA13417_20231229_110000.wav,Tresor,SMA13417,2023-12-29T14:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+d8cd498fa5e78230,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 D/SMA14079/SMA14079_20240114_120000.wav,Kaw,SMA14079,2024-01-14T15:00:00Z,5.0,25.0,,pluie_perch_v1,plan,0
+7eee627a81746cf7,Projet blanci 2025/RELEVE 2 Patawa - 30 dec 2025 -04 janv 2026/SMA14826/SMA14826_20251230_163000.wav,PatawaOuest,SMA14826,2025-12-30T19:30:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+7b94a907809a504b,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA04179 - GI_02/2LA04179_20260215_103000.wav,Pai,2LA04179,2026-02-15T13:30:00Z,0.0,120.0,,pluie_perch_v1,plan,1
+4733a210c3828161,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240414_120000.wav,Molokoi,SMA14163,2024-04-14T15:00:00Z,5.0,25.0,,pluie_perch_v1,plan,0
+dea8657df5469f4f,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA13599/SMA13599_20241015_113000.wav,Kaw,SMA13599,2024-10-15T14:30:00Z,65.0,25.0,,pluie_perch_v1,plan,0
+42b7c9e80f26d6b3,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA04179 - GI_02/2LA04179_20260215_080000.wav,Pai,2LA04179,2026-02-15T11:00:00Z,65.0,25.0,,pluie_perch_v1,plan,1
+7f6cabfc50972494,Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026/2MA08067/2MA08067_20260302_083000.wav,PatawaEst,2MA08067,2026-03-02T11:30:00Z,30.0,25.0,,pluie_perch_v1,plan,1
+495bd0b226239d7b,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2MA10509/2MA10509_20260211_080000.wav,RNRT,2MA10509,2026-02-11T11:00:00Z,0.0,25.0,,pluie_perch_v1,plan,1
+61c1f252958ab503,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA04168 - GI_05/2LA04168_20260326_120000.wav,Gabaret,2LA04168,2026-03-26T15:00:00Z,10.0,25.0,,pluie_perch_v1,plan,1
+ad46a16f76d37366,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240421_053000.wav,Molokoi,SMA14636,2024-04-21T08:30:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+db8ad0a2f795f6f7,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240605_110000.wav,Molokoi,SMA14163,2024-06-05T14:00:00Z,0.0,20.0,,pluie_perch_v1,plan,0
+1b824772e39580f4,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA05190 - GI_12/2LA05190_20260219_113000.wav,Gabaret,2LA05190,2026-02-19T14:30:00Z,25.0,25.0,,pluie_perch_v1,plan,1
+89648290fc6c977d,Projet blanci 2025/RELEVE 2 Patawa - 30 dec 2025 -04 janv 2026/2MA07942/2MA07942_20251230_180000.wav,PatawaOuest,2MA07942,2025-12-30T21:00:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+4feadc8761cdb34f,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240618_080000.wav,Tresor,SMA13496,2024-06-18T11:00:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+477611c99cbdc1e8,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA04513 - GI_10/2LA04513_20260219_130000.wav,Pai,2LA04513,2026-02-19T16:00:00Z,15.0,25.0,,pluie_perch_v1,plan,1
+88becfc269e9a99c,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM F_SMA14163/SMA14163_20240702_193000.wav,Molokoi,SMA14163,2024-07-02T22:30:00Z,0.0,15.0,,pluie_perch_v1,plan,0
+a297433f0ad9c70a,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM E_SMA14636/SMA14636_20240815_123000.wav,Molokoi,SMA14636,2024-08-15T15:30:00Z,25.0,25.0,,pluie_perch_v1,plan,0
+ef2f8815a3687fb5,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA04115 - GI_06/2LA04115_20260224_163000.wav,Gabaret,2LA04115,2026-02-24T19:30:00Z,70.0,25.0,,pluie_perch_v1,plan,1
+fb4e25f50ce34d3e,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA14636/Data/SMA14636_20251222_110000.wav,CDR,SMA14636,2025-12-22T14:00:00Z,90.0,25.0,,pluie_perch_v1,plan,0
+4fad1e614db1e2bd,Projet Phénologie blanci/Troisième relevé_avril 2024/Trésor 09042024/SM B_SMA13496/Data/SMA13496_20240328_143000.wav,Tresor,SMA13496,2024-03-28T17:30:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+e93fb00e7ec0267a,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 D/SMA14079/SMA14079_20240121_113000.wav,Kaw,SMA14079,2024-01-21T14:30:00Z,5.0,25.0,,pluie_perch_v1,plan,0
+ba5df900264963d0,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA04111/Data/2LA04111_20251227_083000.wav,CDR,2LA04111,2025-12-27T11:30:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+608d6e65be1f871e,Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026/2MA10139/2MA10139_20260222_063000.wav,PatawaEst,2MA10139,2026-02-22T09:30:00Z,10.0,25.0,,pluie_perch_v1,plan,1
+2676133201c07627,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 C/SMA13599_20231127_063000.wav,Kaw,SMA13599,2023-11-27T09:30:00Z,15.0,25.0,,pluie_perch_v1,plan,0
+8186500d06332434,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240504_180000.wav,Molokoi,SMA14636,2024-05-04T21:00:00Z,95.0,25.0,,pluie_perch_v1,plan,0
+339f8af5d9d6b207,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA03021/Data/2LA03021_20251225_103000.wav,CDR,2LA03021,2025-12-25T13:30:00Z,80.0,25.0,,pluie_perch_v1,plan,1
+8e0d849238e6eda4,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20241124_180000.wav,Molokoi,SMA14636,2024-11-24T21:00:00Z,100.0,20.0,,pluie_perch_v1,plan,0
+e17bbef93a9ff2f0,Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026/2MA08002/2MA08002_20260301_183000.wav,PatawaEst,2MA08002,2026-03-01T21:30:00Z,0.0,25.0,,pluie_perch_v1,plan,1
+83fd6c509b9f5a4d,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM F_SMA14163/SMA14163_20240703_123000.wav,Molokoi,SMA14163,2024-07-03T15:30:00Z,0.0,20.0,,pluie_perch_v1,plan,0
+b2f458c6fb2156bf,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240502_083000.wav,Kaw,SMA14079,2024-05-02T11:30:00Z,80.0,25.0,,pluie_perch_v1,plan,0
+f02ab370dbc02299,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Trésor 03092024/SM A_SMA13417/SMA13417_20240704_180000.wav,Tresor,SMA13417,2024-07-04T21:00:00Z,0.0,25.0,,pluie_perch_v1,plan,0
+92dce86571759097,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240601_153000.wav,Kaw,SMA14079,2024-06-01T18:30:00Z,90.0,25.0,,pluie_perch_v1,plan,1
+647a22e06b8cccd9,Projet Phénologie blanci/Troisième relevé_avril 2024/Trésor 09042024/SM B_SMA13496/Data/SMA13496_20240402_113000.wav,Tresor,SMA13496,2024-04-02T14:30:00Z,15.0,25.0,,pluie_perch_v1,plan,0
+29b3a69978c2104d,Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026/2MA10509/2MA10509_20260302_073000.wav,PatawaEst,2MA10509,2026-03-02T10:30:00Z,30.0,25.0,,pluie_perch_v1,plan,1
+757560e5f8b5b7ed,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM E_SMA14636/SMA14636_20240816_193000.wav,Molokoi,SMA14636,2024-08-16T22:30:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+b944c1c870ec2589,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA04378/Data/2LA04378_20251227_100000.wav,CDR,2LA04378,2025-12-27T13:00:00Z,90.0,25.0,,pluie_perch_v1,plan,1
+924e345d811d9fc2,Projet Phénologie blanci/Troisième relevé_avril 2024/Trésor 09042024/SM B_SMA13496/Data/SMA13496_20240227_120000.wav,Tresor,SMA13496,2024-02-27T15:00:00Z,55.0,25.0,,pluie_perch_v1,plan,0
+36da4719ce0e5bd5,Projet Phénologie blanci/Troisième relevé_avril 2024/Molokoi 11042024/SM F_SMA14163/Data/SMA14163_20240331_120000.wav,Molokoi,SMA14163,2024-03-31T15:00:00Z,35.0,25.0,,pluie_perch_v1,plan,0
+94fe638f752ea440,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 A/SMA13417/SMA13417_20240102_183000.wav,Tresor,SMA13417,2024-01-02T21:30:00Z,50.0,25.0,,pluie_perch_v1,plan,0
+6a75aefec845384a,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240424_120000.wav,Molokoi,SMA14163,2024-04-24T15:00:00Z,0.0,15.0,,pluie_perch_v1,plan,0
+74eb031e0f68571f,audio/R7_2026-05_Mataroni/2LA04118_GI15/2LA04118_20260519_123000.wav,Mataroni,2LA04118,2026-05-19T15:30:00Z,25.0,25.0,,pluie_perch_v1,plan,1
+a664637278a381c7,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240422_143000.wav,Molokoi,SMA14163,2024-04-22T17:30:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+523514471f35fcda,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240519_180000.wav,Kaw,SMA13599,2024-05-19T21:00:00Z,45.0,25.0,,pluie_perch_v1,plan,0
+e18105c88886860f,audio/R7_2026-05_Mataroni/2LA04118_GI15/2LA04118_20260527_150000.wav,Mataroni,2LA04118,2026-05-27T18:00:00Z,30.0,25.0,,pluie_perch_v1,plan,1
+9d9a19b06ab2c90b,Projet Phénologie blanci/Second relevé_février 2024/Molokoi 20022024/SM4 amont/SMA14636_20240202_170000.wav,Molokoi,SMA14636,2024-02-02T20:00:00Z,0.0,25.0,,pluie_perch_v1,plan,0
+014568e78d07503e,audio/R7_2026-05_Mataroni/2LA04513_GI10/2LA04513_20260522_093000.wav,Mataroni,2LA04513,2026-05-22T12:30:00Z,0.0,15.0,,pluie_perch_v1,plan,1
+f626edb65f3d0218,audio/R7_2026-05_Mataroni/2LA04111_GI11/2LA04111_20260524_120000.wav,Mataroni,2LA04111,2026-05-24T15:00:00Z,0.0,120.0,,pluie_perch_v1,plan,1
+3e07a9fb80b0c706,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM F_SMA14163/SMA14163_20240728_083000.wav,Molokoi,SMA14163,2024-07-28T11:30:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+1577814c46095ad3,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240409_133000.wav,Kaw,SMA14079,2024-04-09T16:30:00Z,50.0,25.0,,pluie_perch_v1,plan,0
+a1317320a39ddd69,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM F_SMA14163/SMA14163_20241016_163000.wav,Molokoi,SMA14163,2024-10-16T19:30:00Z,105.0,15.0,,pluie_perch_v1,plan,0
+dd0f073ba65d6d6e,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA05206/Data/2LA05206_20251223_053000.wav,CDR,2LA05206,2025-12-23T08:30:00Z,90.0,25.0,,pluie_perch_v1,plan,0
+560ebcffda27cf01,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA04118 - GI_15/2LA04118_20260212_130000.wav,Pai,2LA04118,2026-02-12T16:00:00Z,80.0,25.0,,pluie_perch_v1,plan,1
+9722ef318347baa0,Projet Phénologie blanci/Second relevé_février 2024/Molokoi 20022024/SM4 amont/SMA14636_20240219_140000.wav,Molokoi,SMA14636,2024-02-19T17:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+cf4a5e6f9679a9f0,Projet Phénologie blanci/Troisième relevé_avril 2024/Molokoi 11042024/SM E_SMA14636/Data/SMA14636_20240314_083000.wav,Molokoi,SMA14636,2024-03-14T11:30:00Z,0.0,15.0,,pluie_perch_v1,plan,0
+83580258bdf3bb19,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA05247_SYL_01/2LA05247_20260211_073000.wav,RNRT,2LA05247,2026-02-11T10:30:00Z,50.0,25.0,,pluie_perch_v1,plan,0
+511f4a4c2ae3a07d,Projet Phénologie blanci/Troisième relevé_avril 2024/Molokoi 11042024/SM F_SMA14163/Data/SMA14163_20240308_100000.wav,Molokoi,SMA14163,2024-03-08T13:00:00Z,105.0,15.0,,pluie_perch_v1,plan,0
+283caafe97bcc6e9,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM F_SMA14163/SMA14163_20241002_163000.wav,Molokoi,SMA14163,2024-10-02T19:30:00Z,15.0,25.0,,pluie_perch_v1,plan,0
+89f2043c0ea50b31,Projet Phénologie blanci/Sixième relevé_novembre 2024/Trésor 27112024/SMA13417/SMA13417_20241117_100000.wav,Tresor,SMA13417,2024-11-17T13:00:00Z,105.0,15.0,,pluie_perch_v1,plan,0
+022aa7dd73487a40,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 C/SMA13599/SMA13599_20240117_143000.wav,Kaw,SMA13599,2024-01-17T17:30:00Z,0.0,25.0,,pluie_perch_v1,plan,0
+5a4d8ed24b24917e,audio/R7_2026-05_Mataroni/2LA04443_GI04/2LA04443_20260523_110000.wav,Mataroni,2LA04443,2026-05-23T14:00:00Z,45.0,25.0,,pluie_perch_v1,plan,1
+5ea505b2b5117eb9,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA05017_GI03/Data/2LA05017_20260112_150000.wav,Mataroni,2LA05017,2026-01-12T18:00:00Z,45.0,25.0,,pluie_perch_v1,plan,0
+0a38bf72dd33cd0d,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/SMA13599_RNRT/SMA13599_20260211_070000.wav,RNRT,SMA13599,2026-02-11T10:00:00Z,40.0,25.0,,pluie_perch_v1,plan,1
+22dcfe350ba02afc,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240614_123000.wav,Molokoi,SMA14163,2024-06-14T15:30:00Z,0.0,25.0,,pluie_perch_v1,plan,0
+3451fc1aaa91006d,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240428_163000.wav,Kaw,SMA13599,2024-04-28T19:30:00Z,100.0,20.0,,pluie_perch_v1,plan,0
+ec45ed3793060643,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 D/SMA14079_20231115_050000.wav,Kaw,SMA14079,2023-11-15T08:00:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+fbfc14f50040c5c6,Projet Phénologie blanci/Premier relevé_décembre 2023/Trésor 26122023/SM4 A/SMA13417_20231121_190000.wav,Tresor,SMA13417,2023-11-21T22:00:00Z,10.0,25.0,,pluie_perch_v1,plan,0
+4de1acdaaf04effb,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA10210/2MA10210_20260210_100000.wav,RNRT,2MA10210,2026-02-10T13:00:00Z,45.0,25.0,,pluie_perch_v1,plan,1
+fbd2d6afe54fada3,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 C/SMA13599/SMA13599_20240211_130000.wav,Kaw,SMA13599,2024-02-11T16:00:00Z,105.0,15.0,,pluie_perch_v1,plan,0
+3ce97e946d3acdb4,Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026/2MA01489/2MA01489_20260228_110000.wav,PatawaEst,2MA01489,2026-02-28T14:00:00Z,60.0,25.0,,pluie_perch_v1,plan,0
+ad088f507c454d76,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 B/SMA13496/SMA13496_20240113_193000.wav,Tresor,SMA13496,2024-01-13T22:30:00Z,5.0,25.0,,pluie_perch_v1,plan,0
+1bf36a77c1e7e858,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA11407_ALOUATTA/Data/ALOUATTA_20251224_103000.wav,CDR,SMA11407,2025-12-24T13:30:00Z,65.0,25.0,,pluie_perch_v1,plan,0
+d9f5d35a25453675,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 C/SMA13599_20231121_140000.wav,Kaw,SMA13599,2023-11-21T17:00:00Z,5.0,25.0,,pluie_perch_v1,plan,0
+ea7da952b511dffb,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA08002/2MA08002_20260210_143000.wav,RNRT,2MA08002,2026-02-10T17:30:00Z,75.0,25.0,,pluie_perch_v1,plan,1
+1ad5413eb3e97365,Projet Phénologie blanci/Second relevé_février 2024/Molokoi 20022024/SM4 crique/SMA14163_20231229_170000.wav,Molokoi,SMA14163,2023-12-29T20:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+173c680e57d91ab9,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Trésor 03092024/SM A_SMA13417/SMA13417_20240825_133000.wav,Tresor,SMA13417,2024-08-25T16:30:00Z,80.0,25.0,,pluie_perch_v1,plan,0
+7d2f1d9233da9c53,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA04525_SYL_11/2LA04525_20260215_153000.wav,RNRT,2LA04525,2026-02-15T18:30:00Z,25.0,25.0,,pluie_perch_v1,plan,0
+75e1a21af93865d8,Projet Phénologie blanci/Second relevé_février 2024/Molokoi 20022024/SM4 amont/SMA14636_20240217_120000.wav,Molokoi,SMA14636,2024-02-17T15:00:00Z,20.0,25.0,,pluie_perch_v1,plan,0
+5b85b26a88b70582,Projet Phénologie blanci/Troisième relevé_avril 2024/Trésor 09042024/SM B_SMA13496/Data/SMA13496_20240226_180000.wav,Tresor,SMA13496,2024-02-26T21:00:00Z,100.0,20.0,,pluie_perch_v1,plan,0
+49358f60e34a0d2f,Projet Phénologie blanci/Sixième relevé_novembre 2024/Trésor 27112024/SMA13417/SMA13417_20240919_100000.wav,Tresor,SMA13417,2024-09-19T13:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+24f9b01e9867a8e9,Projet Phénologie blanci/Premier relevé_décembre 2023/Trésor 26122023/SM4 A/SMA13417_20231124_103000.wav,Tresor,SMA13417,2023-11-24T13:30:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+e57a1bf00d31bdb7,Projet Phénologie blanci/Sixième relevé_novembre 2024/Trésor 27112024/SMA13496/SMA13496_20241116_170000.wav,Tresor,SMA13496,2024-11-16T20:00:00Z,80.0,25.0,,pluie_perch_v1,plan,0
+46d19c46bc904bca,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA05190 - GI_12/2LA05190_20260219_103000.wav,Gabaret,2LA05190,2026-02-19T13:30:00Z,40.0,25.0,,pluie_perch_v1,plan,1
+f9120325e63821fd,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20240916_180000.wav,Molokoi,SMA14636,2024-09-16T21:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+5b10e88124413e96,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04448_SYL17/Data/2LA04448_20260110_160000.wav,Mataroni,2LA04448,2026-01-10T19:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+e1d268e51486ff8a,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA03563_SYL_24/2LA03563_20260209_130000.wav,RNRT,2LA03563,2026-02-09T16:00:00Z,105.0,15.0,,pluie_perch_v1,plan,0
+c4908b76f6b39a8a,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA15429/SMA15429_20241109_113000.wav,Kaw,SMA15429,2024-11-09T14:30:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+c20d86aed53a52ba,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 B/SMA13496/SMA13496_20240106_090000.wav,Tresor,SMA13496,2024-01-06T12:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+e60a614dbca2d5d0,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA03595 - GI_07/2LA03595_20260225_130000.wav,Gabaret,2LA03595,2026-02-25T16:00:00Z,90.0,25.0,,pluie_perch_v1,plan,1
+c1eb3e54cb49850f,audio/R7_2026-05_Mataroni/2LA04179_GI02/2LA04179_20260520_113000.wav,Mataroni,2LA04179,2026-05-20T14:30:00Z,30.0,25.0,,pluie_perch_v1,plan,1
+b06f1f9d8437aafc,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA15429/SMA15429_20241113_140000.wav,Kaw,SMA15429,2024-11-13T17:00:00Z,0.0,15.0,,pluie_perch_v1,plan,0
+5d95b867e4ef57d4,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA05213_SYL21/Data/2LA05213_20260112_080000.wav,Mataroni,2LA05213,2026-01-12T11:00:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+f8b339518e70a829,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04171_GI13/Data/2LA04171_20260111_133000.wav,Mataroni,2LA04171,2026-01-11T16:30:00Z,90.0,25.0,,pluie_perch_v1,plan,0
+fe1e1333b5e6b0a4,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA05209 - GI_17/2LA05209_20260224_123000.wav,Pai,2LA05209,2026-02-24T15:30:00Z,0.0,120.0,,pluie_perch_v1,plan,1
+c45c0467171158d0,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA05191_SYL_28/2LA05191_20260212_113000.wav,RNRT,2LA05191,2026-02-12T14:30:00Z,35.0,25.0,,pluie_perch_v1,plan,0
+5684f06cfbed1393,audio/R7_2026-05_Mataroni/2LA04171_GI13/2LA04171_20260525_090000.wav,Mataroni,2LA04171,2026-05-25T12:00:00Z,65.0,25.0,,pluie_perch_v1,plan,1
+a77c87d879053579,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Trésor 03092024/SM A_SMA13417/SMA13417_20240726_050000.wav,Tresor,SMA13417,2024-07-26T08:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+c7848962163d8ecb,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240526_143000.wav,Molokoi,SMA14163,2024-05-26T17:30:00Z,40.0,25.0,,pluie_perch_v1,plan,0
+da722616346f92d7,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA11393_SAIMIRI/Data/SAIMIRI_20251223_163000.wav,CDR,SMA11393,2025-12-23T19:30:00Z,45.0,25.0,,pluie_perch_v1,plan,0
+411068ed838154e7,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240427_153000.wav,Molokoi,SMA14163,2024-04-27T18:30:00Z,0.0,25.0,,pluie_perch_v1,plan,0
+2368f70c98a39a90,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA11393_SAIMIRI/Data/SAIMIRI_20251227_110000.wav,CDR,SMA11393,2025-12-27T14:00:00Z,75.0,25.0,,pluie_perch_v1,plan,0
+e5d047742d0342a7,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240412_100000.wav,Tresor,SMA13496,2024-04-12T13:00:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+c2ecdd018fb4e7b1,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA05213_SYL21/Data/2LA05213_20260107_163000.wav,Mataroni,2LA05213,2026-01-07T19:30:00Z,70.0,25.0,,pluie_perch_v1,plan,0
+8cbdc885043531ae,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Kaw 03092024/SM C_SMA13599/SMA13599_20240714_190000.wav,Kaw,SMA13599,2024-07-14T22:00:00Z,15.0,25.0,,pluie_perch_v1,plan,0
+3fff95cd3084182c,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA07936/2MA07936_20260211_120000.wav,RNRT,2MA07936,2026-02-11T15:00:00Z,25.0,25.0,,pluie_perch_v1,plan,1
+60e74242a9157ad5,Projet Phénologie blanci/Troisième relevé_avril 2024/Kaw 09042024/SM C_SMA13599/Data/SMA13599_20240327_153000.wav,Kaw,SMA13599,2024-03-27T18:30:00Z,65.0,25.0,,pluie_perch_v1,plan,0
+70159bff98c7d68d,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA03560_SYL09/Data/2LA03560_20260110_183000.wav,Mataroni,2LA03560,2026-01-10T21:30:00Z,100.0,20.0,,pluie_perch_v1,plan,0
+23783f55106acf97,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA04525_SYL_11/2LA04525_20260216_070000.wav,RNRT,2LA04525,2026-02-16T10:00:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+f0446a2d9675b581,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240516_113000.wav,Molokoi,SMA14163,2024-05-16T14:30:00Z,0.0,15.0,,pluie_perch_v1,plan,0
+848ef096bbbb4f90,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA03542_MGM04/Data/2LA03542_20260106_130000.wav,Mataroni,2LA03542,2026-01-06T16:00:00Z,45.0,25.0,,pluie_perch_v1,plan,0
+3c2134cf575900b5,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240518_090000.wav,Molokoi,SMA14163,2024-05-18T12:00:00Z,0.0,20.0,,pluie_perch_v1,plan,0
+a7786dadf7d837ff,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2MA07942/Data/2MA07942_20251227_140000.wav,CDR,2MA07942,2025-12-27T17:00:00Z,0.0,25.0,,pluie_perch_v1,plan,0
+4ec7bcdc96b4a3a6,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240619_183000.wav,Tresor,SMA13496,2024-06-19T21:30:00Z,60.0,25.0,,pluie_perch_v1,plan,0
+0e76ad4cfffdfcb7,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2MA10509/2MA10509_20260212_073000.wav,RNRT,2MA10509,2026-02-12T10:30:00Z,5.0,25.0,,pluie_perch_v1,plan,1
+c063d3fc3822bf4f,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20240924_193000.wav,Molokoi,SMA14636,2024-09-24T22:30:00Z,105.0,15.0,,pluie_perch_v1,plan,0
+9f10305f9d954bff,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04468_RB03/Data/2LA04468_20260110_133000.wav,Mataroni,2LA04468,2026-01-10T16:30:00Z,15.0,25.0,,pluie_perch_v1,plan,0
+1cedb55244064264,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04186_GI09/Data/2LA04186_20260108_113000.wav,Mataroni,2LA04186,2026-01-08T14:30:00Z,90.0,25.0,,pluie_perch_v1,plan,0
+1f13267d23323403,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 B/SMA13496/SMA13496_20231227_143000.wav,Tresor,SMA13496,2023-12-27T17:30:00Z,25.0,25.0,,pluie_perch_v1,plan,0
+9fcc5864855cdfce,Projet Phénologie blanci/Troisième relevé_avril 2024/Kaw 09042024/SM C_SMA13599/Data/SMA13599_20240225_070000.wav,Kaw,SMA13599,2024-02-25T10:00:00Z,80.0,25.0,,pluie_perch_v1,plan,0
+8478267d9a5c0758,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240503_123000.wav,Molokoi,SMA14163,2024-05-03T15:30:00Z,0.0,20.0,,pluie_perch_v1,plan,0
+6675ccc3df8000d3,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA04168 - GI_05/2LA04168_20260406_173000.wav,Gabaret,2LA04168,2026-04-06T20:30:00Z,50.0,25.0,,pluie_perch_v1,plan,1
+ef5dc6b387f20f4c,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA04115 - GI_06/2LA04115_20260215_090000.wav,Gabaret,2LA04115,2026-02-15T12:00:00Z,90.0,25.0,,pluie_perch_v1,plan,1
+07e10aa7d736b424,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA04336_SYL_06/2LA04336_20260213_120000.wav,RNRT,2LA04336,2026-02-13T15:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+d6d0a51c6d6065be,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA13599/SMA13599_20240918_053000.wav,Kaw,SMA13599,2024-09-18T08:30:00Z,65.0,25.0,,pluie_perch_v1,plan,0
+aeb572f7482457fb,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA05206/Data/2LA05206_20251223_123000.wav,CDR,2LA05206,2025-12-23T15:30:00Z,35.0,25.0,,pluie_perch_v1,plan,0
+81f5fcb048cfa0de,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Kaw 03092024/SM D_SMA14079 disfonction/SMA14079_20240707_120000.wav,Kaw,SMA14079,2024-07-07T15:00:00Z,5.0,25.0,,pluie_perch_v1,plan,1
+c4f9c1f9d86630fd,Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026/2MA10210/2MA10210_20260228_123000.wav,PatawaEst,2MA10210,2026-02-28T15:30:00Z,0.0,120.0,,pluie_perch_v1,plan,1
+d3cef9de5621cef8,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Kaw 03092024/SM C_SMA13599/SMA13599_20240816_070000.wav,Kaw,SMA13599,2024-08-16T10:00:00Z,0.0,120.0,,pluie_perch_v1,plan,0
+0766092cc4830520,Projet Phénologie blanci/Premier relevé_décembre 2023/Trésor 26122023/SM4 A/SMA13417_20231221_120000.wav,Tresor,SMA13417,2023-12-21T15:00:00Z,15.0,25.0,,pluie_perch_v1,plan,0
+33f8275b4bd2fb6e,Projet Phénologie blanci/Troisième relevé_avril 2024/Kaw 09042024/SM C_SMA13599/Data/SMA13599_20240330_063000.wav,Kaw,SMA13599,2024-03-30T09:30:00Z,65.0,25.0,,pluie_perch_v1,plan,0
+a8e134262fc4881b,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240501_080000.wav,Kaw,SMA13599,2024-05-01T11:00:00Z,55.0,25.0,,pluie_perch_v1,plan,0
+4ba6c89a8fcf68a2,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 A/SMA13417/SMA13417_20240125_103000.wav,Tresor,SMA13417,2024-01-25T13:30:00Z,95.0,25.0,,pluie_perch_v1,plan,0
+e3826e30c7b479b8,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA03563_SYL_24/2LA03563_20260210_083000.wav,RNRT,2LA03563,2026-02-10T11:30:00Z,90.0,25.0,,pluie_perch_v1,plan,0
+e3c69f00c4a64aed,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04468_RB03/Data/2LA04468_20260107_063000.wav,Mataroni,2LA04468,2026-01-07T09:30:00Z,20.0,25.0,,pluie_perch_v1,plan,0
+001468cb7e1f19e7,audio/R7_2026-05_Mataroni/2LA04186_GI09/2LA04186_20260520_110000.wav,Mataroni,2LA04186,2026-05-20T14:00:00Z,80.0,25.0,,pluie_perch_v1,plan,1
+3d6caa51e80eea5a,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 C/SMA13599_20231115_140000.wav,Kaw,SMA13599,2023-11-15T17:00:00Z,45.0,25.0,,pluie_perch_v1,plan,0
+e73dabd7c785602d,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA03656_SYL03/Data/2LA03656_20260107_103000.wav,Mataroni,2LA03656,2026-01-07T13:30:00Z,40.0,25.0,,pluie_perch_v1,plan,0
+9788422450ec8176,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA11393_SAIMIRI/Data/SAIMIRI_20251227_070000.wav,CDR,SMA11393,2025-12-27T10:00:00Z,100.0,20.0,,pluie_perch_v1,plan,0
+fb670fd42aceda2e,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240412_120000.wav,Tresor,SMA13496,2024-04-12T15:00:00Z,65.0,25.0,,pluie_perch_v1,plan,0
+c29c1ed6b6203eeb,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Trésor 03092024/SM B_SMA13496/SMA13496_20240705_083000.wav,Tresor,SMA13496,2024-07-05T11:30:00Z,85.0,25.0,,pluie_perch_v1,plan,0
+06db2326e3e83673,Projet Phénologie blanci/Troisième relevé_avril 2024/Kaw 09042024/SM C_SMA13599/Data/SMA13599_20240224_130000.wav,Kaw,SMA13599,2024-02-24T16:00:00Z,30.0,25.0,,pluie_perch_v1,plan,0
+78ef5e0cc0cb4de4,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2LA04519_SYL23/2LA04519_20260213_100000.wav,RNRT,2LA04519,2026-02-13T13:00:00Z,0.0,20.0,,pluie_perch_v1,plan,0
+c5935d5e9bec2f7e,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA04118/Data/2LA04118_20251225_150000.wav,CDR,2LA04118,2025-12-25T18:00:00Z,100.0,20.0,,pluie_perch_v1,plan,0
+433bb26c9ef591d6,Projet Phénologie blanci/Sixième relevé_novembre 2024/Trésor 27112024/SMA13417/SMA13417_20241110_073000.wav,Tresor,SMA13417,2024-11-10T10:30:00Z,25.0,25.0,,pluie_perch_v1,plan,0
+04cebcbf834cef95,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20241101_083000.wav,Molokoi,SMA14636,2024-11-01T11:30:00Z,70.0,25.0,,pluie_perch_v1,plan,0
+bb5dc8df8a330fc5,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA10210/2MA10210_20260211_150000.wav,RNRT,2MA10210,2026-02-11T18:00:00Z,0.0,15.0,,pluie_perch_v1,plan,1
+6b847bc0bb48ebd6,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA05017_GI03/Data/2LA05017_20260110_113000.wav,Mataroni,2LA05017,2026-01-10T14:30:00Z,35.0,25.0,,pluie_perch_v1,plan,0
+4887c0d88009d43d,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 C/SMA13599/SMA13599_20240125_070000.wav,Kaw,SMA13599,2024-01-25T10:00:00Z,70.0,25.0,,pluie_perch_v1,plan,0
+6cbb9b072bb347f8,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2MA10509/2MA10509_20260215_123000.wav,RNRT,2MA10509,2026-02-15T15:30:00Z,15.0,25.0,,pluie_perch_v1,plan,1
+74946be79cbfb662,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240507_170000.wav,Molokoi,SMA14163,2024-05-07T20:00:00Z,40.0,25.0,,pluie_perch_v1,plan,0
+c8f15888f8af2d2b,Projet Phénologie blanci/Second relevé_février 2024/Molokoi 20022024/SM4 crique/SMA14163_20240212_073000.wav,Molokoi,SMA14163,2024-02-12T10:30:00Z,20.0,25.0,,pluie_perch_v1,plan,0
+d898b445d68218cb,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240502_093000.wav,Tresor,SMA13496,2024-05-02T12:30:00Z,5.0,25.0,,pluie_perch_v1,plan,0

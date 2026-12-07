@@ -10,11 +10,18 @@ sans remise dans chaque strate de N_h fenêtres. Probabilité d'inclusion d'une 
 π = n/N × n_h/N_h (DECISIONS, repondération de Horvitz–Thompson). En plus, des enregistrements
 entiers tirés au hasard parmi les n (π = m/N).
 
-Écrit, pour chaque cible, `<dossier>/<cible>_<nom>/` :
+Écrit, pour chaque cible, la file `<cible>_<nom>/` dans le projet du poste que nomme le plan
+(`annotations/projets/<projet>/files_ecoute/`, ou `--dossier` si le plan n'en nomme pas) :
 - `candidats.csv` : la file du poste d'annotation (références seulement ; ordre mélangé, sans
-  score ni strate, pour une écoute à l'aveugle ; colonne `channel` : la piste lue par Perch) ;
-- `tirage.csv` : le plan, ligne à ligne (fenêtre tirée, strate, score, N_h, n_h, π) ;
-- `LISEZMOI.md` : d'où vient la file.
+  score, strate ni probabilité, pour une écoute à l'aveugle ; colonne `channel` : la piste lue
+  par Perch, que le poste fait écouter) ;
+- `LISEZMOI.md` : d'où vient la file ;
+et, hors du poste pour ne pas lever l'aveugle, `--tirages/<cible>_<nom>/tirage.csv` : le plan,
+ligne à ligne (fenêtre tirée, strate, score, N_h, n_h, π).
+
+Enregistrements écartés de la base de sondage (`--exclure`, défaut : le jeu de test gelé
+d'A. blanci, `annotations/files_ecoute/test_v1`) : une nouvelle annotation n'y touche pas au
+test. N et n sont comptés sans eux : π vaut pour la base de sondage ainsi réduite.
 
 Avec `une_fenetre_par_enregistrement`, une strate tire des fenêtres jusqu'à en avoir n_h
 d'enregistrements différents (et différents de ceux des strates déjà tirées, de la plus haute à
@@ -142,15 +149,30 @@ def main() -> None:
     p.add_argument("--logits", type=Path, default=REPO / "data/logits" / ENCODEUR)
     p.add_argument("--db", type=Path, default=Path("C:/Users/ll34272/base_blanci/blanci.sqlite"))
     p.add_argument("--dossier", type=Path, default=REPO / "annotations/files_ecoute")
+    p.add_argument("--tirages", type=Path, default=REPO / "documentation/tirs-pluie-kwata/tirages")
+    p.add_argument(
+        "--exclure",
+        type=Path,
+        nargs="*",
+        default=[REPO / "annotations/files_ecoute/test_v1/candidats.csv"],
+        help="CSV à colonne recording_id : enregistrements hors de la base de sondage",
+    )
     a = p.parse_args()
 
     plans = json.loads(a.plans.read_text(encoding="utf-8"))
     plans = plans["plans"] if isinstance(plans, dict) else plans
     for plan in plans:
         bornes(plan["strates"])
+    colonnes = list(dict.fromkeys(c for plan in plans for c in plan["score"]["colonnes"]))
     lots = sorted(a.logits.glob("lot_*.parquet"))
-    d = pd.concat([pd.read_parquet(f) for f in lots], ignore_index=True)
-    n_corpus = len(pd.read_csv(a.logits / "ordre.csv"))
+    d = pd.concat([pd.read_parquet(f, columns=CLES + colonnes) for f in lots], ignore_index=True)
+    ordre = pd.read_csv(a.logits / "ordre.csv", dtype={"recording_id": str})
+    exclus: set[str] = set()
+    for f in a.exclure:
+        exclus |= set(pd.read_csv(f, dtype={"recording_id": str})["recording_id"])
+    n_exclus = int(ordre["recording_id"].isin(exclus).sum())
+    n_corpus = len(ordre) - n_exclus
+    d = d[~d["recording_id"].isin(exclus)].reset_index(drop=True)
     n_pref = d["recording_id"].nunique()
     con = sqlite3.connect(f"file:{a.db.as_posix()}?mode=ro", uri=True, timeout=60)
     try:
@@ -164,7 +186,10 @@ def main() -> None:
     finally:
         con.close()
     rec = rec.set_index("recording_id")
-    print(f"base de sondage : {n_pref} enregistrements sur {n_corpus}, {len(d)} fenêtres")
+    print(
+        f"base de sondage : {n_pref} enregistrements sur {n_corpus}, {len(d)} fenêtres "
+        f"({n_exclus} enregistrements écartés)"
+    )
 
     for k, plan in enumerate(plans):
         rng = np.random.default_rng(a.graine + k)
@@ -177,8 +202,13 @@ def main() -> None:
         t["dur_s"] = (np.minimum(fin, t["duration_s"]) - t["offset_s"]).round(2)
         t = t.sample(frac=1, random_state=a.graine + k).reset_index(drop=True)  # aveugle
         nom = f"{plan['cible']}_{a.nom}"
-        dossier = a.dossier / nom
+        racine = a.dossier
+        if plan.get("projet"):
+            racine = REPO / "annotations/projets" / plan["projet"] / "files_ecoute"
+        dossier = racine / nom
         dossier.mkdir(parents=True, exist_ok=True)
+        plan_dir = a.tirages / nom
+        plan_dir.mkdir(parents=True, exist_ok=True)
         cand = pd.DataFrame(
             {
                 "recording_id": t["recording_id"],
@@ -192,11 +222,10 @@ def main() -> None:
                 "reason": nom,
                 "source": "plan",
                 "channel": t["channel"],
-                "prob_tirage": t["prob_tirage"],
             }
         )
         cand.to_csv(dossier / "candidats.csv", index=False)
-        t.to_csv(dossier / "tirage.csv", index=False)
+        t.to_csv(plan_dir / "tirage.csv", index=False)
         comptes = t.groupby("strate", sort=False).agg(
             tires=("recording_id", "size"),
             N_h=("N_h", "first"),
@@ -212,14 +241,16 @@ def main() -> None:
             "",
             "`candidats.csv` ne contient que des références : le poste d'annotation retrouve "
             "l'audio sur les disques branchés, sur la piste lue par Perch (`channel`). Ordre "
-            "mélangé, sans score ni strate, pour écouter à l'aveugle. Le plan est dans "
-            "`tirage.csv` (strate, score, N_h, n_h, probabilité d'inclusion).",
+            "mélangé, sans score ni strate, pour écouter à l'aveugle. Le plan est hors du "
+            f"poste, dans `{plan_dir.relative_to(REPO).as_posix()}/tirage.csv` (strate, score, "
+            "N_h, n_h, probabilité d'inclusion) : ne pas l'ouvrir avant la fin de l'écoute.",
             "",
             "## Plan",
             "",
             f"- score : {plan['score']['formule']} de {', '.join(plan['score']['colonnes'])}",
             f"- base de sondage : {n_pref} enregistrements sur {n_corpus} (préfixe de l'ordre "
-            f"aléatoire, {n_pref / n_corpus:.1%}), {len(d)} fenêtres de 5 s",
+            f"aléatoire, {n_pref / n_corpus:.1%}), {len(d)} fenêtres de 5 s ; {n_exclus} "
+            "enregistrements écartés (`--exclure` : test gelé d'A. blanci)",
             f"- extrait : fenêtre tirée de 5 s, plus {avant:g} s avant et {apres:g} s après",
             f"- graine : {a.graine + k}",
             f"- justification : {plan.get('justification', '')}",

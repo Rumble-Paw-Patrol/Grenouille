@@ -1,0 +1,54 @@
+{
+  "commentaire": "Premières files d'écoute (protocole.md, réglages proposés par défaut, acceptés par Léonard le 07/12/2026). Score : la classe principale de chaque cible, brute. Strates en quantiles du score sur tout le corpus ; une strate basse tirée au hasard pour mesurer ce que Perch rate ; des enregistrements entiers tirés au hasard pour la présence par enregistrement.",
+  "plans": [
+    {
+      "cible": "coup_de_feu",
+      "projet": "Gunshot",
+      "score": {"formule": "colonne", "colonnes": ["Gunshot_and_gunfire"]},
+      "strates": [
+        {"nom": "S1", "quantile_bas": 0.999, "quantile_haut": 1.0, "n": 50},
+        {"nom": "S2", "quantile_bas": 0.99, "quantile_haut": 0.999, "n": 40},
+        {"nom": "S3", "quantile_bas": 0.9, "quantile_haut": 0.99, "n": 30},
+        {"nom": "S4", "quantile_bas": 0.0, "quantile_haut": 0.9, "n": 30}
+      ],
+      "enregistrements_entiers": 10,
+      "contexte_avant_s": 5,
+      "contexte_apres_s": 5,
+      "une_fenetre_par_enregistrement": false,
+      "justification": "Cible rare : la moitié du budget au-dessus du q99, pour trouver des tirs ; S4 (90 % des fenêtres) au hasard pour les tirs que Perch rate. Un tir dure 0,1 à 1,5 s : 5 s de contexte de chaque côté montrent une rafale et les échos (extraits de 15 s)."
+    },
+    {
+      "cible": "pluie",
+      "projet": "Rain",
+      "score": {"formule": "colonne", "colonnes": ["Rain"]},
+      "strates": [
+        {"nom": "P1", "quantile_bas": 0.99, "quantile_haut": 1.0, "n": 30},
+        {"nom": "P2", "quantile_bas": 0.9, "quantile_haut": 0.99, "n": 30},
+        {"nom": "P3", "quantile_bas": 0.7, "quantile_haut": 0.9, "n": 30},
+        {"nom": "P4", "quantile_bas": 0.3, "quantile_haut": 0.7, "n": 30},
+        {"nom": "P5", "quantile_bas": 0.0, "quantile_haut": 0.3, "n": 30}
+      ],
+      "enregistrements_entiers": 20,
+      "contexte_avant_s": 10,
+      "contexte_apres_s": 10,
+      "une_fenetre_par_enregistrement": false,
+      "justification": "Cible fréquente (30 % des fenêtres au-dessus d'un logit Rain de 4 sur le premier regard) : cinq strates régulières. Distinguer une averse de l'égouttement qui la suit demande d'entendre la continuité : 10 s de contexte de chaque côté (extraits de 25 s ; hardRain juge des fichiers de 15 s)."
+    },
+    {
+      "cible": "kwata",
+      "projet": "Kwata",
+      "score": {"formule": "colonne", "colonnes": ["Ateles paniscus"]},
+      "strates": [
+        {"nom": "K1", "quantile_bas": 0.999, "quantile_haut": 1.0, "n": 50},
+        {"nom": "K2", "quantile_bas": 0.99, "quantile_haut": 0.999, "n": 40},
+        {"nom": "K3", "quantile_bas": 0.9, "quantile_haut": 0.99, "n": 30},
+        {"nom": "K4", "quantile_bas": 0.0, "quantile_haut": 0.9, "n": 30}
+      ],
+      "enregistrements_entiers": 10,
+      "contexte_avant_s": 5,
+      "contexte_apres_s": 5,
+      "une_fenetre_par_enregistrement": false,
+      "justification": "Cible rare, même plan que les tirs. Un hennissement d'Ateles dure 0,4 à 3,5 s et la réponse vient 0,4 à 3,3 s plus tard (A. geoffroyi, Ordóñez-Gómez et al. 2019, n = 566) : 5 s de contexte de chaque côté montrent un cri coupé au bord de la fenêtre et ses réponses."
+    }
+  ]
+}

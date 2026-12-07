@@ -1,0 +1,161 @@
+recording_id,path,site,mic_id,start_utc,offset_s,dur_s,score,reason,source,channel
+2d23be3068a6afea,audio/R7_2026-05_Mataroni/2LA04513_GI10/2LA04513_20260525_060000.wav,Mataroni,2LA04513,2026-05-25T09:00:00Z,55.0,15.0,,coup_de_feu_perch_v1,plan,1
+14937c09aa164bb8,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240518_090000.wav,Kaw,SMA14079,2024-05-18T12:00:00Z,60.0,15.0,,coup_de_feu_perch_v1,plan,0
+9272aba11d9aaf0f,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Kaw 03092024/SM D_SMA14079 disfonction/SMA14079_20240815_070000.wav,Kaw,SMA14079,2024-08-15T10:00:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,1
+9ee5e517c6f0d0d9,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA15429/SMA15429_20241126_083000.wav,Kaw,SMA15429,2024-11-26T11:30:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+5ae21d4ad8b165f0,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04118_GI15/Data/2LA04118_20260107_070000.wav,Mataroni,2LA04118,2026-01-07T10:00:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,0
+63de1534ae2be825,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA04285_SYL_26/2LA04285_20260209_103000.wav,RNRT,2LA04285,2026-02-09T13:30:00Z,95.0,15.0,,coup_de_feu_perch_v1,plan,0
+701b490ea0098923,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA05206 - GI_14/2LA05206_20260414_130000.wav,Gabaret,2LA05206,2026-04-14T16:00:00Z,50.0,15.0,,coup_de_feu_perch_v1,plan,1
+254e5dc72d99001e,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04111_GI11/Data/2LA04111_20260107_110000.wav,Mataroni,2LA04111,2026-01-07T14:00:00Z,10.0,15.0,,coup_de_feu_perch_v1,plan,0
+6c8f5642f4fbd854,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA10139/2MA10139_20260212_123000.wav,RNRT,2MA10139,2026-02-12T15:30:00Z,95.0,15.0,,coup_de_feu_perch_v1,plan,1
+7b316bf1619e4965,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240607_190000.wav,Kaw,SMA14079,2024-06-07T22:00:00Z,65.0,15.0,,coup_de_feu_perch_v1,plan,1
+0f9c53ffdd08e7d2,audio/R7_2026-05_Mataroni/2LA04134_GI16/2LA04134_20260523_100000.wav,Mataroni,2LA04134,2026-05-23T13:00:00Z,60.0,15.0,,coup_de_feu_perch_v1,plan,1
+a03c4c1a9a7f928c,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA10210/2MA10210_20260211_090000.wav,RNRT,2MA10210,2026-02-11T12:00:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,1
+582d4b53affae130,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA05017/Data/2LA05017_20251227_153000.wav,CDR,2LA05017,2025-12-27T18:30:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,0
+c24dd01dd2b1a832,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA04378 - GI_01/2LA04378_20260215_140000.wav,Gabaret,2LA04378,2026-02-15T17:00:00Z,40.0,15.0,,coup_de_feu_perch_v1,plan,1
+55f2f556c8c15dc4,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2LA04437_SYL08/2LA04437_20260211_073000.wav,RNRT,2LA04437,2026-02-11T10:30:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,0
+1cde5ac7e45bd3e2,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240624_083000.wav,Kaw,SMA14079,2024-06-24T11:30:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,1
+ee2bcd90e1dff1f7,Projet Phénologie blanci/Troisième relevé_avril 2024/Kaw 09042024/SM D_SMA14079/Data/SMA14079_20240224_120000.wav,Kaw,SMA14079,2024-02-24T15:00:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+c42ce2d8cb89e82b,Projet Phénologie blanci/Premier relevé_décembre 2023/Molokoi 28122023/SM4 F/SMA14163_20231221_073000.wav,Molokoi,SMA14163,2023-12-21T10:30:00Z,45.0,15.0,,coup_de_feu_perch_v1,plan,0
+32eb3f8327a888fa,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA03560_SYL_09/2LA03560_20260209_130000.wav,RNRT,2LA03560,2026-02-09T16:00:00Z,70.0,15.0,,coup_de_feu_perch_v1,plan,0
+299dda734e4b3174,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240621_093000.wav,Kaw,SMA14079,2024-06-21T12:30:00Z,70.0,15.0,,coup_de_feu_perch_v1,plan,1
+20826183134724fa,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA05206 - GI_14/2LA05206_20260402_110000.wav,Gabaret,2LA05206,2026-04-02T14:00:00Z,95.0,15.0,,coup_de_feu_perch_v1,plan,1
+5f758d5c570aba23,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA14636/Data/SMA14636_20251227_150000.wav,CDR,SMA14636,2025-12-27T18:00:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,0
+e171bddb33e71b3c,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA10139/2MA10139_20260209_140000.wav,RNRT,2MA10139,2026-02-09T17:00:00Z,0.0,10.0,,coup_de_feu_perch_v1,plan,1
+67f292dde3dd30e0,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04224_RB02/Data/2LA04224_20260110_093000.wav,Mataroni,2LA04224,2026-01-10T12:30:00Z,65.0,15.0,,coup_de_feu_perch_v1,plan,0
+be256803b307005e,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240623_093000.wav,Kaw,SMA14079,2024-06-23T12:30:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,1
+cf0d44958e4cf47a,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04118_GI15/Data/2LA04118_20260112_070000.wav,Mataroni,2LA04118,2026-01-12T10:00:00Z,50.0,15.0,,coup_de_feu_perch_v1,plan,0
+be92360422b62456,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA05017/Data/2LA05017_20251227_123000.wav,CDR,2LA05017,2025-12-27T15:30:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,0
+6b77365f6f047be5,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA03595/Data/2LA03595_20251222_100000.wav,CDR,2LA03595,2025-12-22T13:00:00Z,10.0,15.0,,coup_de_feu_perch_v1,plan,0
+fb36fcb7605f116f,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM F_SMA14163/SMA14163_20241021_080000.wav,Molokoi,SMA14163,2024-10-21T11:00:00Z,0.0,10.0,,coup_de_feu_perch_v1,plan,0
+656e818ac976d36e,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA05232_SYL_31/2LA05232_20260212_170000.wav,RNRT,2LA05232,2026-02-12T20:00:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+69f617c98271c30c,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04515_SYL22/Data/2LA04515_20260111_140000.wav,Mataroni,2LA04515,2026-01-11T17:00:00Z,5.0,15.0,,coup_de_feu_perch_v1,plan,0
+181557f20eef8d4e,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240613_110000.wav,Molokoi,SMA14636,2024-06-13T14:00:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+d283d2018adafa00,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA05208_RB09/Data/2LA05208_20260109_080000.wav,Mataroni,2LA05208,2026-01-09T11:00:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,0
+4713489d48bd8dc5,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA04370_SYL_25/2LA04370_20260209_103000.wav,RNRT,2LA04370,2026-02-09T13:30:00Z,65.0,15.0,,coup_de_feu_perch_v1,plan,0
+ff33d0a9125fe7a1,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/SMA13417_RNRT/SMA13417_20260209_140000.wav,RNRT,SMA13417,2026-02-09T17:00:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,1
+5c2a32559299f980,audio/R7_2026-05_Mataroni/2LA04179_GI02/2LA04179_20260519_123000.wav,Mataroni,2LA04179,2026-05-19T15:30:00Z,110.0,10.0,,coup_de_feu_perch_v1,plan,1
+58332c5885ef2e02,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2MA07942/Data/2MA07942_20251225_103000.wav,CDR,2MA07942,2025-12-25T13:30:00Z,10.0,15.0,,coup_de_feu_perch_v1,plan,0
+17609574488db9c6,Projet Phénologie blanci/Premier relevé_décembre 2023/Molokoi 28122023/SM4 F/SMA14163_20231226_193000.wav,Molokoi,SMA14163,2023-12-26T22:30:00Z,0.0,15.0,,coup_de_feu_perch_v1,plan,0
+cfb1f2dafcff163b,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA04513/Data/2LA04513_20251227_110000.wav,CDR,2LA04513,2025-12-27T14:00:00Z,0.0,10.0,,coup_de_feu_perch_v1,plan,1
+c4b5f6d1a30f8c71,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240624_133000.wav,Molokoi,SMA14163,2024-06-24T16:30:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,0
+2b14f1be178f097d,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04448_SYL17/Data/2LA04448_20260111_103000.wav,Mataroni,2LA04448,2026-01-11T13:30:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,0
+cd7ecc5aaf63cebc,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA04134/Data/2LA04134_20251227_110000.wav,CDR,2LA04134,2025-12-27T14:00:00Z,0.0,15.0,,coup_de_feu_perch_v1,plan,0
+730e66f86789ec20,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04185_GI19/Data/2LA04185_20260110_110000.wav,Mataroni,2LA04185,2026-01-10T14:00:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,0
+6398cf8e60e8e279,audio/R7_2026-05_Mataroni/2LA04513_GI10/2LA04513_20260520_163000.wav,Mataroni,2LA04513,2026-05-20T19:30:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,1
+47f5fe73ca3a5ba9,Projet Phénologie blanci/Premier relevé_décembre 2023/Trésor 26122023/SM4 A/SMA13417_20231224_103000.wav,Tresor,SMA13417,2023-12-24T13:30:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+b48c681ffa94ada7,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240607_100000.wav,Kaw,SMA14079,2024-06-07T13:00:00Z,55.0,15.0,,coup_de_feu_perch_v1,plan,1
+45d2e95de3d9a6c8,audio/R7_2026-05_Mataroni/2LA05190_GI12/2LA05190_20260520_140000.wav,Mataroni,2LA05190,2026-05-20T17:00:00Z,25.0,15.0,,coup_de_feu_perch_v1,plan,1
+b80a3ff8ad22f31e,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA05244 - GI_20/2LA05244_20260218_070000.wav,Pai,2LA05244,2026-02-18T10:00:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,1
+4db961d14e614c48,audio/R7_2026-05_Mataroni/2LA04443_GI04/2LA04443_20260524_100000.wav,Mataroni,2LA04443,2026-05-24T13:00:00Z,40.0,15.0,,coup_de_feu_perch_v1,plan,1
+091d63454451edff,audio/R7_2026-05_Mataroni/2LA04186_GI09/2LA04186_20260522_163000.wav,Mataroni,2LA04186,2026-05-22T19:30:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,1
+36da4719ce0e5bd5,Projet Phénologie blanci/Troisième relevé_avril 2024/Molokoi 11042024/SM F_SMA14163/Data/SMA14163_20240331_120000.wav,Molokoi,SMA14163,2024-03-31T15:00:00Z,110.0,10.0,,coup_de_feu_perch_v1,plan,0
+9a35544af74e9cf2,Projet blanci 2025/RELEVE 2 Patawa - 30 dec 2025 -04 janv 2026/SAIMIRI/SAIMIRI_20251230_103000.wav,PatawaOuest,SMA11393,2025-12-30T13:30:00Z,10.0,15.0,,coup_de_feu_perch_v1,plan,0
+396c1e60c62621c1,Projet Phénologie blanci/Premier relevé_décembre 2023/Molokoi 28122023/SM4 F/SMA14163_20231224_050000.wav,Molokoi,SMA14163,2023-12-24T08:00:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,0
+01d2e2b00f227117,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240529_153000.wav,Kaw,SMA13599,2024-05-29T18:30:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,0
+5806f1ee692ee770,Projet blanci 2025/RELEVE 6 Patawa Est - 20 fev-3 mars 2026/2MA08026/2MA08026_20260228_063000.wav,PatawaEst,2MA08026,2026-02-28T09:30:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,1
+0e927fa2d38b2130,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13417 A/SMA13417_20240606_170000.wav,Tresor,SMA13417,2024-06-06T20:00:00Z,0.0,10.0,,coup_de_feu_perch_v1,plan,0
+f5b1ac28d911d532,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/SMA11393_SAIMIRI/Data/SAIMIRI_20251227_153000.wav,CDR,SMA11393,2025-12-27T18:30:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,0
+5021ab94fd5c0c95,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA04370_SYL_25/2LA04370_20260211_060000.wav,RNRT,2LA04370,2026-02-11T09:00:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,0
+2b55fe0b785c1be5,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM E_SMA14636/SMA14636_20240727_080000.wav,Molokoi,SMA14636,2024-07-27T11:00:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,0
+762198fe97ba6b58,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 D/SMA14079/SMA14079_20240110_120000.wav,Kaw,SMA14079,2024-01-10T15:00:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+107c2cfbcdeaa6e9,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2LA03680_SYL27/2LA03680_20260209_100000.wav,RNRT,2LA03680,2026-02-09T13:00:00Z,55.0,15.0,,coup_de_feu_perch_v1,plan,0
+b5330d57495cc961,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA03581_MGM07/Data/2LA03581_20260110_073000.wav,Mataroni,2LA03581,2026-01-10T10:30:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,0
+ca54aef495467f03,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA04171 - GI_13/2LA04171_20260212_173000.wav,Pai,2LA04171,2026-02-12T20:30:00Z,0.0,15.0,,coup_de_feu_perch_v1,plan,1
+4c26af98153d4959,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Trésor 03092024/SM A_SMA13417/SMA13417_20240722_143000.wav,Tresor,SMA13417,2024-07-22T17:30:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,0
+57bce486e5086f12,audio/R7_2026-05_Mataroni/2LA05017_GI03/2LA05017_20260519_130000.wav,Mataroni,2LA05017,2026-05-19T16:00:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,1
+098092d3faf3d5b3,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240612_143000.wav,Kaw,SMA14079,2024-06-12T17:30:00Z,60.0,15.0,,coup_de_feu_perch_v1,plan,1
+7bd3a218c62e2193,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA02921_RB01/Data/2LA02921_20260113_110000.wav,Mataroni,2LA02921,2026-01-13T14:00:00Z,40.0,15.0,,coup_de_feu_perch_v1,plan,0
+a35e31429c491758,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA03021 - GI_16/2LA04134_20260218_093000.wav,Gabaret,2LA04134,2026-02-18T12:30:00Z,70.0,15.0,,coup_de_feu_perch_v1,plan,1
+7e70b00742efc613,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA05017 - GI_03/2LA05017_20260221_150000.wav,Gabaret,2LA05017,2026-02-21T18:00:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,1
+eb4d71b4ae0650de,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 D/SMA14079_20231222_133000.wav,Kaw,SMA14079,2023-12-22T16:30:00Z,0.0,10.0,,coup_de_feu_perch_v1,plan,0
+587ad0940fd0c181,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240622_183000.wav,Kaw,SMA14079,2024-06-22T21:30:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,1
+5a32b84101462a9f,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240604_173000.wav,Molokoi,SMA14163,2024-06-04T20:30:00Z,5.0,15.0,,coup_de_feu_perch_v1,plan,0
+a5c19277d0f01b1e,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA05206 - GI_14/2LA05206_20260407_060000.wav,Gabaret,2LA05206,2026-04-07T09:00:00Z,110.0,10.0,,coup_de_feu_perch_v1,plan,1
+82d26eaf7b9b8004,audio/R7_2026-05_Mataroni/2LA04513_GI10/2LA04513_20260520_100000.wav,Mataroni,2LA04513,2026-05-20T13:00:00Z,65.0,15.0,,coup_de_feu_perch_v1,plan,1
+67c7650a16212e86,audio/R7_2026-05_Mataroni/2LA03595_GI07/2LA03595_20260524_143000.wav,Mataroni,2LA03595,2026-05-24T17:30:00Z,95.0,15.0,,coup_de_feu_perch_v1,plan,1
+05a88ce5f53a981c,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04513_GI10/Data/2LA04513_20260108_183000.wav,Mataroni,2LA04513,2026-01-08T21:30:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,0
+b6696ed1fdf9da25,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA03021 - GI_18/2LA03021_20260221_163000.wav,Pai,2LA03021,2026-02-21T19:30:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,1
+2268ce8d45ec548c,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240416_090000.wav,Kaw,SMA13599,2024-04-16T12:00:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,0
+fa543117a6639428,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA03634_MGM05/Data/2LA03634_20260109_063000.wav,Mataroni,2LA03634,2026-01-09T09:30:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,0
+e8a89dad3d204e3c,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA15429/SMA15429_20241110_160000.wav,Kaw,SMA15429,2024-11-10T19:00:00Z,5.0,15.0,,coup_de_feu_perch_v1,plan,0
+5b45505e17bbb75f,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA04115/Data/2LA04115_20251221_093000.wav,CDR,2LA04115,2025-12-21T12:30:00Z,10.0,15.0,,coup_de_feu_perch_v1,plan,0
+6123ef948bb1db9c,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240515_093000.wav,Tresor,SMA13496,2024-05-15T12:30:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,0
+ad4ad3fb69f097c6,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04513_GI10/Data/2LA04513_20260109_090000.wav,Mataroni,2LA04513,2026-01-09T12:00:00Z,15.0,15.0,,coup_de_feu_perch_v1,plan,0
+1c6f518d3ffe7e50,Projet Phénologie blanci/Troisième relevé_avril 2024/Trésor 09042024/SM B_SMA13496/Data/SMA13496_20240329_133000.wav,Tresor,SMA13496,2024-03-29T16:30:00Z,105.0,15.0,,coup_de_feu_perch_v1,plan,0
+28166d347940f944,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2LA04336_SYL_06/2LA04336_20260209_103000.wav,RNRT,2LA04336,2026-02-09T13:30:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,0
+cd4dc21f5f3cc228,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA05206 - GI_14/2LA05206_20260414_150000.wav,Gabaret,2LA05206,2026-04-14T18:00:00Z,50.0,15.0,,coup_de_feu_perch_v1,plan,1
+e22d273cec4fb5f4,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240524_193000.wav,Kaw,SMA14079,2024-05-24T22:30:00Z,110.0,10.0,,coup_de_feu_perch_v1,plan,1
+ca21320fc474b430,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Trésor 03092024/SM B_SMA13496/SMA13496_20240727_170000.wav,Tresor,SMA13496,2024-07-27T20:00:00Z,70.0,15.0,,coup_de_feu_perch_v1,plan,0
+f555b4f9074222d3,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20241031_143000.wav,Molokoi,SMA14636,2024-10-31T17:30:00Z,70.0,15.0,,coup_de_feu_perch_v1,plan,0
+e4788e8a6863eae6,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20241125_170000.wav,Molokoi,SMA14636,2024-11-25T20:00:00Z,85.0,15.0,,coup_de_feu_perch_v1,plan,0
+afce7d6bbd7a3dc1,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 D/SMA14079_20231217_073000.wav,Kaw,SMA14079,2023-12-17T10:30:00Z,95.0,15.0,,coup_de_feu_perch_v1,plan,0
+8dd8672a4fd0606b,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240509_163000.wav,Kaw,SMA14079,2024-05-09T19:30:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,0
+dfa6ff6dee1d44fe,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA05190/Data/2LA05190_20251227_110000.wav,CDR,2LA05190,2025-12-27T14:00:00Z,0.0,15.0,,coup_de_feu_perch_v1,plan,0
+71c586d8ff182786,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14163 F/SMA14163_20240528_190000.wav,Molokoi,SMA14163,2024-05-28T22:00:00Z,105.0,15.0,,coup_de_feu_perch_v1,plan,0
+44e40d1b4b038ee8,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240509_103000.wav,Molokoi,SMA14636,2024-05-09T13:30:00Z,0.0,10.0,,coup_de_feu_perch_v1,plan,0
+c8e59e2f1da9d3af,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240602_143000.wav,Kaw,SMA13599,2024-06-02T17:30:00Z,45.0,15.0,,coup_de_feu_perch_v1,plan,0
+dc085aaf7da66153,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2MA05015/2MA05015_20260209_113000.wav,RNRT,2MA05015,2026-02-09T14:30:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,1
+23b68f8f8951391c,Projet Phénologie blanci/Sixième relevé_novembre 2024/Kaw 27112024/SMA13599/SMA13599_20241107_193000.wav,Kaw,SMA13599,2024-11-07T22:30:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,0
+ebd42ceb6fab1e10,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM F_SMA14163/SMA14163_20240630_113000.wav,Molokoi,SMA14163,2024-06-30T14:30:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+547cb9756c836576,Projet Phénologie blanci/Troisième relevé_avril 2024/Kaw 09042024/SM C_SMA13599/Data/SMA13599_20240220_113000.wav,Kaw,SMA13599,2024-02-20T14:30:00Z,70.0,15.0,,coup_de_feu_perch_v1,plan,0
+3b74e5856e443808,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240410_053000.wav,Kaw,SMA14079,2024-04-10T08:30:00Z,25.0,15.0,,coup_de_feu_perch_v1,plan,0
+1214d3f3ed60fe66,Projet Phénologie blanci/Sixième relevé_novembre 2024/Trésor 27112024/SMA13496/SMA13496_20241102_060000.wav,Tresor,SMA13496,2024-11-02T09:00:00Z,35.0,15.0,,coup_de_feu_perch_v1,plan,0
+6eed45aee29958ca,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 A/SMA13417/SMA13417_20240128_160000.wav,Tresor,SMA13417,2024-01-28T19:00:00Z,55.0,15.0,,coup_de_feu_perch_v1,plan,0
+f1d409018aa712fd,Projet Phénologie blanci/Troisième relevé_avril 2024/Molokoi 11042024/SM F_SMA14163/Data/SMA14163_20240224_140000.wav,Molokoi,SMA14163,2024-02-24T17:00:00Z,55.0,15.0,,coup_de_feu_perch_v1,plan,0
+972d32723875ca8c,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 A/SMA13417/SMA13417_20240212_063000.wav,Tresor,SMA13417,2024-02-12T09:30:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,0
+5df6d2b0b4fc5eed,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240614_113000.wav,Kaw,SMA14079,2024-06-14T14:30:00Z,10.0,15.0,,coup_de_feu_perch_v1,plan,1
+d31b1734e68ba817,Projet Phénologie blanci/Second relevé_février 2024/Kaw 19022024/SM4 D/SMA14079/SMA14079_20240119_180000.wav,Kaw,SMA14079,2024-01-19T21:00:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+a9022038b780e88b,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA05017 - GI_03/2LA05017_20260220_110000.wav,Gabaret,2LA05017,2026-02-20T14:00:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,1
+c126b6d94bc9fc11,audio/R7_2026-05_Mataroni/2LA04168_GI05/2LA04168_20260524_153000.wav,Mataroni,2LA04168,2026-05-24T18:30:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,1
+48303f16e709dfe2,audio/R7_2026-05_Mataroni/2LA04134_GI16/2LA04134_20260523_083000.wav,Mataroni,2LA04134,2026-05-23T11:30:00Z,15.0,15.0,,coup_de_feu_perch_v1,plan,1
+f25842f45eb25fc1,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA03021 - GI_18/2LA03021_20260327_133000.wav,Gabaret,2LA03021,2026-03-27T16:30:00Z,50.0,15.0,,coup_de_feu_perch_v1,plan,1
+c28d7d7842afd691,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04118_GI15/Data/2LA04118_20260108_080000.wav,Mataroni,2LA04118,2026-01-08T11:00:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+3ffe8a668ee77158,audio/R7_2026-05_Mataroni/2LA04179_GI02/2LA04179_20260524_170000.wav,Mataroni,2LA04179,2026-05-24T20:00:00Z,25.0,15.0,,coup_de_feu_perch_v1,plan,1
+acd4ac4764753851,Projet Phénologie blanci/Sixième relevé_novembre 2024/Molokoi 26112024/SM E_SMA14636/SMA14636_20241019_173000.wav,Molokoi,SMA14636,2024-10-19T20:30:00Z,105.0,15.0,,coup_de_feu_perch_v1,plan,0
+ed67ccde41a7b096,Projet Phénologie blanci/Premier relevé_décembre 2023/Trésor 26122023/SM4 A/SMA13417_20231215_110000.wav,Tresor,SMA13417,2023-12-15T14:00:00Z,25.0,15.0,,coup_de_feu_perch_v1,plan,0
+67def89be0205ef7,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240607_193000.wav,Kaw,SMA13599,2024-06-07T22:30:00Z,0.0,15.0,,coup_de_feu_perch_v1,plan,0
+c944ff74042245bb,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2LA04437_SYL08/2LA04437_20260211_130000.wav,RNRT,2LA04437,2026-02-11T16:00:00Z,65.0,15.0,,coup_de_feu_perch_v1,plan,0
+30f4ce8634c83da6,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240602_080000.wav,Kaw,SMA14079,2024-06-02T11:00:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,1
+d770ad4b0dd385e8,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13417 A/SMA13417_20240531_123000.wav,Tresor,SMA13417,2024-05-31T15:30:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+7da2bab1ffa37ecb,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA05206/Data/2LA05206_20251225_193000.wav,CDR,2LA05206,2025-12-25T22:30:00Z,0.0,15.0,,coup_de_feu_perch_v1,plan,0
+e7bf1c6a24d9dd9b,audio/R4_2026-02_RHOZACE/GAB_164 MàJ le 22_04_2026/2LA05206 - GI_14/2LA05206_20260408_140000.wav,Gabaret,2LA05206,2026-04-08T17:00:00Z,15.0,15.0,,coup_de_feu_perch_v1,plan,1
+4173fcad1158c0ac,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240620_120000.wav,Kaw,SMA14079,2024-06-20T15:00:00Z,5.0,15.0,,coup_de_feu_perch_v1,plan,1
+3eef7f8b496649fc,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04530_MGM06/Data/2LA04530_20260112_090000.wav,Mataroni,2LA04530,2026-01-12T12:00:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+8852b11273cd8bef,Projet Phénologie blanci/Troisième relevé_avril 2024/Kaw 09042024/SM D_SMA14079/Data/SMA14079_20240329_110000.wav,Kaw,SMA14079,2024-03-29T14:00:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+6d1c244618e9783e,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2MA027726_LAGOTHRIX/Data/LAGOTHRIX_20251221_100000.wav,CDR,2MA02726,2025-12-21T13:00:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+407530b56c0f9362,Projet blanci 2025/RELEVE 1 CDR - 21-27 décembre 2025/2LA04513/Data/2LA04513_20251227_080000.wav,CDR,2LA04513,2025-12-27T11:00:00Z,5.0,15.0,,coup_de_feu_perch_v1,plan,1
+5994630ac3c15965,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA02921_RB01/Data/2LA02921_20260109_093000.wav,Mataroni,2LA02921,2026-01-09T12:30:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,0
+0ada2a732fc7c1e3,Projet Phénologie blanci/Cinquième relevé_septembre 2024/Molokoi 03092024/SM E_SMA14636/SMA14636_20240811_090000.wav,Molokoi,SMA14636,2024-08-11T12:00:00Z,95.0,15.0,,coup_de_feu_perch_v1,plan,0
+0cda8687a01b2b07,Projet Phénologie blanci/Quatrième relevé_juin 2024/Molokoi 25062024/SMA14636 E/SMA14636_20240427_130000.wav,Molokoi,SMA14636,2024-04-27T16:00:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,0
+1fe9c8ce62277f15,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240613_133000.wav,Tresor,SMA13496,2024-06-13T16:30:00Z,40.0,15.0,,coup_de_feu_perch_v1,plan,0
+f0525673a3e4c2fa,audio/R7_2026-05_Mataroni/2LA04186_GI09/2LA04186_20260526_183000.wav,Mataroni,2LA04186,2026-05-26T21:30:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,1
+a9ce6b8fe656ee17,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA05206_GI14/Data/2LA05206_20260108_110000.wav,Mataroni,2LA05206,2026-01-08T14:00:00Z,45.0,15.0,,coup_de_feu_perch_v1,plan,0
+7ea031c399a478a2,audio/R7_2026-05_Mataroni/2LA04171_GI13/2LA04171_20260524_153000.wav,Mataroni,2LA04171,2026-05-24T18:30:00Z,5.0,15.0,,coup_de_feu_perch_v1,plan,1
+772f208747ce0c3a,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA13599 C/SMA13599_20240504_133000.wav,Kaw,SMA13599,2024-05-04T16:30:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+65d0d0c48516124e,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA04443 - GI_04/2LA04443_20260225_100000.wav,Pai,2LA04443,2026-02-25T13:00:00Z,45.0,15.0,,coup_de_feu_perch_v1,plan,1
+fdad74e67b8fee51,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240519_100000.wav,Kaw,SMA14079,2024-05-19T13:00:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,0
+a29b6033aed3eb95,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240614_100000.wav,Kaw,SMA14079,2024-06-14T13:00:00Z,40.0,15.0,,coup_de_feu_perch_v1,plan,1
+0fc68c3e95bac432,Projet Phénologie blanci/Troisième relevé_avril 2024/Trésor 09042024/SM A_SMA13417/Data/SMA13417_20240326_083000.wav,Tresor,SMA13417,2024-03-26T11:30:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+745459b25bda76af,Projet Phénologie blanci/Second relevé_février 2024/Trésor 20022024/SM4 B/SMA13496/SMA13496_20240128_113000.wav,Tresor,SMA13496,2024-01-28T14:30:00Z,60.0,15.0,,coup_de_feu_perch_v1,plan,0
+991c274a4205be54,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04444_SYL14/Data/2LA04444_20260106_133000.wav,Mataroni,2LA04444,2026-01-06T16:30:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,0
+e2e1e7e303445794,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA03595 - GI_07/2LA03595_20260218_180000.wav,Gabaret,2LA03595,2026-02-18T21:00:00Z,45.0,15.0,,coup_de_feu_perch_v1,plan,1
+b4198d0347f41f18,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_Crique_Roche/2MA05015/2MA05015_20260209_150000.wav,RNRT,2MA05015,2026-02-09T18:00:00Z,65.0,15.0,,coup_de_feu_perch_v1,plan,1
+77a3248cbc84a004,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13417 A/SMA13417_20240427_113000.wav,Tresor,SMA13417,2024-04-27T14:30:00Z,75.0,15.0,,coup_de_feu_perch_v1,plan,0
+d43c25fbc6f0cad5,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 C/SMA13599_20231225_120000.wav,Kaw,SMA13599,2023-12-25T15:00:00Z,100.0,15.0,,coup_de_feu_perch_v1,plan,0
+299dda734e4b3174,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240621_093000.wav,Kaw,SMA14079,2024-06-21T12:30:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,1
+3e3a0290573f3e67,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240418_083000.wav,Kaw,SMA14079,2024-04-18T11:30:00Z,85.0,15.0,,coup_de_feu_perch_v1,plan,0
+e171f422020f8086,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA03021 - GI_16/2LA04134_20260215_073000.wav,Gabaret,2LA04134,2026-02-15T10:30:00Z,10.0,15.0,,coup_de_feu_perch_v1,plan,1
+f85732840d9dced0,Projet blanci 2025/RELEVE 5 RNRT - 9-16 fev 2026/Secteur_crique_Favard/2MA01489/2MA01489_20260209_133000.wav,RNRT,2MA01489,2026-02-09T16:30:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,0
+8c9afe684bf6ae51,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13417 A/SMA13417_20240601_173000.wav,Tresor,SMA13417,2024-06-01T20:30:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+799a0ce20c49f19d,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04443_GI04/Data/2LA04443_20260111_080000.wav,Mataroni,2LA04443,2026-01-11T11:00:00Z,30.0,15.0,,coup_de_feu_perch_v1,plan,0
+7d7d456f6d1fa854,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240417_053000.wav,Tresor,SMA13496,2024-04-17T08:30:00Z,90.0,15.0,,coup_de_feu_perch_v1,plan,0
+01053bdb68c78a0d,audio/R4_2026-02_RHOZACE/PAI_124 MàJ le 22_04_2026/2LA04179 - GI_02/2LA04179_20260219_103000.wav,Pai,2LA04179,2026-02-19T13:30:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,1
+1272b373531288a4,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04168_GI05/Data/2LA04168_20260110_060000.wav,Mataroni,2LA04168,2026-01-10T09:00:00Z,70.0,15.0,,coup_de_feu_perch_v1,plan,0
+b1a127611c4bc4c5,Projet Phénologie blanci/Quatrième relevé_juin 2024/Kaw 25062024/SMA14079 D/SMA14079_20240526_123000.wav,Kaw,SMA14079,2024-05-26T15:30:00Z,20.0,15.0,,coup_de_feu_perch_v1,plan,1
+1e5ec187e8eeb82f,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04445_GI08/Data/2LA04445_20260107_113000.wav,Mataroni,2LA04445,2026-01-07T14:30:00Z,80.0,15.0,,coup_de_feu_perch_v1,plan,0
+86814f2d97f315f4,Projet Phénologie blanci/Premier relevé_décembre 2023/Kaw 26122023/SM4 D/SMA14079_20231121_140000.wav,Kaw,SMA14079,2023-11-21T17:00:00Z,50.0,15.0,,coup_de_feu_perch_v1,plan,0
+de0d9f177f906a8b,Projet Phénologie blanci/Quatrième relevé_juin 2024/Trésor 25062024/SMA13496 B/SMA13496_20240504_130000.wav,Tresor,SMA13496,2024-05-04T16:00:00Z,60.0,15.0,,coup_de_feu_perch_v1,plan,0
+9a89c6483139bbd0,Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA02707_MGM10/Data/2LA02707_20260113_060000.wav,Mataroni,2LA02707,2026-01-13T09:00:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,0
+8b0970e07488229a,audio/R4_2026-02_RHOZACE/GAB_166 MàJ le 22_04_2026/2LA05190 - GI_12/2LA05190_20260215_110000.wav,Gabaret,2LA05190,2026-02-15T14:00:00Z,40.0,15.0,,coup_de_feu_perch_v1,plan,1
+a08243b6d251d148,audio/R7_2026-05_Mataroni/2LA04179_GI02/2LA04179_20260519_103000.wav,Mataroni,2LA04179,2026-05-19T13:30:00Z,0.0,120.0,,coup_de_feu_perch_v1,plan,1
