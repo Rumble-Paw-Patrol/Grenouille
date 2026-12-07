@@ -989,8 +989,11 @@ def _annotator_input(names: list[str]) -> str:
 
 # Copie des annotations de chacun, réécrite après chaque validation : un seul fichier par
 # annotateur, « Nom_reponses.json » (`service.write_answers`), à envoyer tel quel ; `blanci
-# import-labels` le relit sur une autre machine. Pour les lire, « Voir mes annotations ».
-SEND_FOLDER = detecteurs.annotations_dir() / "a_envoyer"
+# import-labels` le relit sur une autre machine. Pour les lire, « Voir mes annotations ». Tirée
+# de `projets.ANNOTATIONS_DIR` (le dossier d'annotations du détecteur) à chaque exécution du
+# script : un test qui remplace ce dossier par un dossier temporaire y envoie aussi ses copies,
+# jamais dans le vrai `a_envoyer/` (des tests y avaient écrit leurs réponses, 03/12/2026).
+SEND_FOLDER = projets.ANNOTATIONS_DIR / "a_envoyer"
 
 
 def _send_prefix(annotator: str) -> str:
@@ -2152,4 +2155,9 @@ def main() -> None:
             st.session_state.pop("confirm_leave", None)
 
 
-main()
+# Streamlit (`blanci annotate`, et `AppTest` dans les tests) exécute ce script comme module
+# `__main__`. Un simple `import blanci.annotation.app` (tests de ses fonctions) ne lance donc pas
+# le poste : sinon l'import ouvrait la base de la config par défaut (`data/db/blanci.sqlite`,
+# c'est-à-dire le disque externe par la jonction `data/`) et réécrivait les préférences.
+if __name__ == "__main__":
+    main()

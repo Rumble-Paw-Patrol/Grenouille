@@ -132,7 +132,7 @@ Définit le schéma de `data/db/blanci.sqlite` (chemin `paths.db`), l'ouvre, la 
 
 #### `connect(path)` — [db.py:204](db.py#L204)
 
-- Quand : au début de 44 commandes de `cli.py` (`connect(config_path(cfg, "db"))`), dans le poste d'annotation ([`app._setup`](../annotation/app.py#L192) à chaque rafraîchissement, [`app._export_job`](../annotation/app.py#L1012)), dans les programmes de `anuraset/`, et dans 61 fonctions de tests.
+- Quand : au début de 44 commandes de `cli.py` (`connect(config_path(cfg, "db"))`), dans le poste d'annotation ([`app._setup`](../annotation/app.py#L192) à chaque rafraîchissement, [`app._export_job`](../annotation/app.py#L1015)), dans les programmes de `anuraset/`, et dans 61 fonctions de tests.
 - Reçoit : le chemin de la base. Renvoie : une connexion `sqlite3` prête, schéma à jour.
 - Fait : 1. crée le dossier de la base s'il manque, et SQLite crée le fichier s'il manque ; 2. ouvre avec une attente du verrou de 30 s ; 3. rend les lignes lisibles par nom de colonne (`row["version"]`) ; 4. active les clés étrangères ; 5. passe le journal en mode WAL ; 6. appelle `migrate`.
 - Pourquoi : `embed` et le poste d'annotation écrivent dans la même base ; on attend le verrou d'écriture plutôt que d'échouer au bout des 5 s par défaut (commentaire du code). Le code ne dit pas pourquoi le mode WAL.
@@ -197,7 +197,7 @@ La base garde le chemin de chaque enregistrement relatif à la racine du disque 
 
 #### `locate(rel, raw, extra=(), renamed=None)` — [locate.py:119](locate.py#L119)
 
-- Quand : au poste, pour le candidat affiché et pour le suivant, chargé d'avance ([`app.main`](../annotation/app.py#L1698)) ; en fabriquant un paquet d'écoute ([`paquet.build_package`](../annotation/paquet.py#L96)) ; dans les scripts de contrôle qualité.
+- Quand : au poste, pour le candidat affiché et pour le suivant, chargé d'avance ([`app.main`](../annotation/app.py#L1701)) ; en fabriquant un paquet d'écoute ([`paquet.build_package`](../annotation/paquet.py#L96)) ; dans les scripts de contrôle qualité.
 - Reçoit : le chemin relatif de la base, `paths.raw`, les racines collées à la main (`extra`), la table des dossiers renommés (`audio.renamed`). Renvoie : le chemin complet du fichier, ou `None` s'il n'est nulle part.
 - Fait : 1. `variants` donne les noms possibles ; 2. pour chaque racine de `candidate_roots`, dans l'ordre, teste chaque nom ; 3. au premier fichier trouvé, sa racine passe en tête de `_FOUND` et le chemin est renvoyé.
 - Détail : `_FOUND` ([locate.py:24](locate.py#L24)) est une liste gardée en mémoire le temps du processus. Après un premier succès, un seul test d'existence suffit pour les fichiers suivants du même disque. À l'inverse, un fichier absent de partout fait parcourir tous les disques à chaque appel.
@@ -206,7 +206,7 @@ La base garde le chemin de chaque enregistrement relatif à la racine du disque 
 
 #### `variants(rel, renamed=None)` — [locate.py:107](locate.py#L107)
 
-- Quand : chaque fois qu'un fichier audio est cherché ; appelée par `locate`, par [`app._missing_recording`](../annotation/app.py#L1240), et par deux étapes qui cherchent sans `locate` : `prepare` dans [`inputs/qc.check_recordings`](../inputs/qc.py#L586) et `find` dans [`embed.embed_recordings`](../embedding/embed.py#L212).
+- Quand : chaque fois qu'un fichier audio est cherché ; appelée par `locate`, par [`app._missing_recording`](../annotation/app.py#L1243), et par deux étapes qui cherchent sans `locate` : `prepare` dans [`inputs/qc.check_recordings`](../inputs/qc.py#L586) et `find` dans [`embed.embed_recordings`](../embedding/embed.py#L212).
 - Reçoit : le chemin relatif et `audio.renamed` (ancien dossier → nouveau dossier). Renvoie : une liste, le chemin d'origine d'abord, puis le même chemin sous chaque nouveau nom dont l'ancien est le début du chemin.
 - Pourquoi : les dossiers ont été renommés à la copie sur les disques du stage, et la base garde le chemin d'origine (commentaire de `detecteurs/Blanci/detecteur.yaml`, section `audio.renamed`). Les `\` sont remplacés par des `/` avant la comparaison.
 
@@ -218,7 +218,7 @@ La base garde le chemin de chaque enregistrement relatif à la racine du disque 
 
 #### `remembered_roots(db)` et `remember_root(db, root)` — [locate.py:32](locate.py#L32)
 
-- Quand : au poste d'annotation seulement. `remembered_roots` à chaque rafraîchissement ([`app._recordings_root`](../annotation/app.py#L1234)), pour donner `extra` à `locate`. `remember_root` quand l'annotateur colle un dossier dans le champ « Dossier des enregistrements » et que le fichier cherché s'y trouve ([`app._missing_recording`](../annotation/app.py#L1240)).
+- Quand : au poste d'annotation seulement. `remembered_roots` à chaque rafraîchissement ([`app._recordings_root`](../annotation/app.py#L1237)), pour donner `extra` à `locate`. `remember_root` quand l'annotateur colle un dossier dans le champ « Dossier des enregistrements » et que le fichier cherché s'y trouve ([`app._missing_recording`](../annotation/app.py#L1243)).
 - Reçoivent : le chemin de la base. `remembered_roots` renvoie la liste des dossiers retenus (vide si le fichier n'existe pas) ; `remember_root` ([locate.py:40](locate.py#L40)) réécrit le fichier avec le nouveau dossier en tête, sans doublon.
 - `remembered_file(db)` ([locate.py:27](locate.py#L27)) : le fichier en question, `racines_audio.txt` dans le dossier de la base. Hors git et propre à chaque poste (docstring).
 

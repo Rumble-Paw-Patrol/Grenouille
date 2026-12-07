@@ -12,7 +12,7 @@ Le poste d'annotation sert un détecteur par processus : celui de `BLANCI_DETECT
 | [`habillage.py`](habillage.py) | projet actif et styles retenus par détecteur |
 | [`workbench.py`](workbench.py) | `ANNOTATORS_FILE` du détecteur ; exclusions du détecteur ; doublons de sens ; bandes des cibles ; base exigée ; noms du filtre de contenu |
 | [`selection.py`](selection.py) | files d'écoute d'un autre détecteur ; exclusions ; référence d'activité facultative |
-| [`app.py`](app.py) | `SEND_FOLDER` du détecteur ; bandes des cibles du projet ; détecteur sans base |
+| [`app.py`](app.py) | `SEND_FOLDER` du détecteur ; bandes des cibles du projet ; détecteur sans base ; poste lancé seulement comme script (un import ne l'ouvre plus) |
 | [`viewer.py`](viewer.py), [`web/poste.html`](web/poste.html), [`paquet.py`](paquet.py) | bande de chaque cible, haut de la vue, calage des couleurs et nom du détecteur passés au visualiseur ; passe-bande retenu par détecteur ; vue bornée à f_e / 2 |
 
 ## La chaîne
@@ -25,16 +25,16 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Les fichiers du poste
 
-#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:32](etiquettes.py#L32) ; `HEADER_DIR` — [bandeau.py:52](bandeau.py#L52) ; `ANNOTATORS_FILE` — [workbench.py:461](workbench.py#L461) ; `SEND_FOLDER` — [app.py:993](app.py#L993)
+#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:32](etiquettes.py#L32) ; `HEADER_DIR` — [bandeau.py:52](bandeau.py#L52) ; `ANNOTATORS_FILE` — [workbench.py:461](workbench.py#L461) ; `SEND_FOLDER` — [app.py:996](app.py#L996)
 
 - Quand : calculées à l'import de chaque module, donc pour le détecteur du processus ; les tests les remplacent par `monkeypatch`.
-- Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous.
+- Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous. `SEND_FOLDER` est tiré de `projets.ANNOTATIONS_DIR` (même valeur), relu à chaque exécution du script du poste : un test qui remplace `projets.ANNOTATIONS_DIR` par un dossier temporaire y reçoit aussi les copies à envoyer. Avant le 07/12/2026, `SEND_FOLDER` était calculé à part, et les tests lents du poste (`test_app.py`) réécrivaient le vrai `annotations/a_envoyer/Léonard_reponses.json` avec un annotateur « léonard » et un extrait fictif (même fichier sous Windows, qui ne distingue pas la casse).
 - Pourquoi : chaque détecteur écrit dans son dossier (ses annotateurs, ses étiquettes, ses envois, ses projets) ; avant le gabarit, tout était dans `annotations/` du dépôt (`project_path("annotations/…")`), qui reste le dossier de Blanci. Vérifié par `test_the_station_files_of_blanci_are_those_of_before` (mêmes chaînes qu'avant) et `test_another_detector_reads_and_writes_in_its_own_folder` (sous-processus lancé sur un détecteur temporaire, dépôt inchangé).
 - Limite : `a_envoyer/` d'un autre détecteur (`detecteurs/<Nom>/annotations/a_envoyer/`) n'est pas couvert par le motif `annotations/a_envoyer/` de `.gitignore`, ancré à la racine (à ajouter au lot 3).
 
 #### `ensure_start_project()` — [projets.py:242](projets.py#L242)
 
-- Quand : au début de chaque passage de [`app.main`](app.py#L1698), avant `activate`.
+- Quand : au début de chaque passage de [`app.main`](app.py#L1701), avant `activate`.
 - Reçoit : rien (le détecteur du processus). Renvoie : le dossier d'annotations du détecteur, ou None pour Blanci (rien n'est créé).
 - Fait : pour un détecteur autre que Blanci, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
 - Pourquoi : un nouveau détecteur ne doit hériter ni de l'en-tête d'A. blanci (chant et sprite de Molokoi) ni de ses étiquettes ; écrire d'avance `etiquettes.json` aurait figé la liste des cibles du premier lancement.
@@ -154,9 +154,10 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Interface
 
-#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:192](app.py#L192), [app.py:860](app.py#L860), [app.py:1698](app.py#L1698)
+#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:192](app.py#L192), [app.py:860](app.py#L860), [app.py:1701](app.py#L1701)
 
 - `_setup` surveille toutes les couches de la config et ouvre `require_database(cfg)` ; `main` crée l'en-tête de départ (`ensure_start_project`), affiche le message et s'arrête si la base manque, lit les taxons du projet (`header_taxa`), en tire les cibles (`project_targets`), la bande d'écoute, les bandes par étiquette, le haut de la vue et le calage des couleurs, passés au visualiseur et à `_save_extract` (FME).
+- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2162](app.py#L2162)) : c'est le cas sous `streamlit run` (`blanci annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import blanci.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
 
 #### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2739](viewer.py#L2739) ; `paquet.build_package` — [paquet.py:96](paquet.py#L96)
 
