@@ -48,7 +48,7 @@ Doublons retirés : 1 tir du Belize. Contrôle audio du clic 1 : 46 clips muets 
 | xavier2024 | 3 | 3 min | 2 | 1 (`fond`) | 1 | contrôle amazonien |
 | **total** | **8 050** | **24,0 h** | **4 076** | **3 974** | | |
 
-Doublons retirés : 79 dans hardrain-bresil, 1 dans htsforest. 201 fins de clips EDANSA en `pluie_uncertain`.
+Doublons retirés : 79 dans hardrain-bresil, 1 dans htsforest. 201 fins de clips EDANSA en `pluie_uncertain`. Contrôle audio du clic 1 : 222 clips muets, tous du fond de BE-Ambient (dossier Silence), écartés ; il reste 7 828 enregistrements.
 
 - **hardRain** (Metcalf et al. 2020) : fichiers de 15 s, pluie forte ou ciel clair, Brésil et Java en **deux jeux** (deux continents, deux équipes). Point = préfixe du nom (site d'enregistrement). 79 fichiers en double dans le jeu brésilien (paires B261T8/T9) retirés. Limite : la cible de hardRain est la pluie **forte** ; la pluie faible n'y est ni positive ni négative.
 - **EDANSA** (Alaska) : clips de 10 s tirés par groupe (pluie 705, eau 92, vent 300, insectes 300). Point = région-site / enregistreur. Quand l'étiquette couvre moins que le clip (201 clips, colonne `Length`), la fin est `pluie_uncertain`.
@@ -66,7 +66,7 @@ Doublons retirés : 79 dans hardrain-bresil, 1 dans htsforest. 201 fins de clips
 | sauim | 11 | 3,1 h | 0 | 11 (`saguinus` 10, `fond` 1) | 1 | fond de forêt urbaine (Manaus) |
 | **total** | **147** | **7,9 h** | **43** | **98** | | |
 
-Sautés : 74 M4A et 1 faux MP3 (de l'AAC) d'iNaturalist ; 1 doublon du Tierstimmenarchiv. Avec 43 positifs, dont 8 *A. paniscus* au mieux, la comparaison Kwata est un premier regard : l'intervalle de son AP sera large.
+Sautés : 74 M4A et 1 faux MP3 (de l'AAC) d'iNaturalist ; 1 doublon du Tierstimmenarchiv. Avec 43 positifs, dont 8 *A. paniscus* au mieux, la comparaison Kwata est un premier regard : l'intervalle de son AP sera large. Contrôle audio du clic 1 : 1 enregistrement de Sauim muet, écarté.
 
 - **Positifs au niveau du genre** : tout *Ateles* est `kwata`. En Guyane, *A. paniscus* est le seul *Ateles* ; un détecteur qui sonne pour un autre *Ateles* ne se trompera donc pas chez nous, et il n'y a que 8 enregistrements publics d'*A. paniscus*. Limite : les cris diffèrent peut-être d'une espèce à l'autre (non mesuré).
 - **Étiquettes faibles** : un enregistrement iNaturalist ou de zoo contient des silences entre les cris, notés `kwata` comme le reste. Les scores par fenêtre en sont tirés vers le bas ; le score par fichier (maximum des fenêtres) ne l'est pas.
