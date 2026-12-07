@@ -809,10 +809,15 @@ def _viewer_fragment(args: dict, extract: str, ikey: str, ckey: str, cmkey: str 
     ranger le commentaire tapé dans la zone de texte du visualiseur."""
     value = viewer(args)
     if value and value.get("key") == extract and value.get("ivkey") == ikey:
-        st.session_state[ikey] = value["intervals"]
+        # Valeur d'avant la dernière validation (le composant renvoie sa dernière valeur à
+        # chaque passage : extrait rouvert par ◀ ▶ ou par la liste, ou resté à l'écran) : ses
+        # intervalles et son commentaire sont déjà enregistrés, rien n'en est repris dans ce
+        # qu'on trace (sinon « Changer d'extrait ? » les croyait à valider).
+        current = value.get("reset") == st.session_state.get("validated", 0)
+        if current:
+            st.session_state[ikey] = value["intervals"]
         st.session_state[ckey] = int(value.get("channel", 0))
-        # Commentaire d'avant la dernière validation (même extrait resté à l'écran) : ignoré.
-        if cmkey and value.get("reset") == st.session_state.get("validated", 0):
+        if cmkey and current:
             st.session_state[cmkey] = value.get("comment") or ""
         request = value.get("action")
         if request and st.session_state.get("last_action_nonce") != request.get("nonce"):
@@ -2003,6 +2008,7 @@ def main() -> None:
                 band_hz,
                 bands,
             ):
+                st.session_state.pop(ikey, None)  # enregistré : plus rien à valider ici
                 _advance(con, queue, pos, nav_args, key, end)
                 st.rerun()
             tried = True
@@ -2108,6 +2114,9 @@ def main() -> None:
                 bands,
             )
         ):
+            # Enregistré : ce qu'on vient de tracer n'est plus à valider. Rouvrir l'extrait le
+            # montre en pointillés (son envoi), la zone de tracé repart vide.
+            st.session_state.pop(ikey, None)
             _advance(con, queue, pos, nav_args, key, end)
             st.rerun()
 
