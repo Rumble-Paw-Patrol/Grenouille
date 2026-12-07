@@ -48,7 +48,7 @@ Premier prototype : sonde linéaire (logistique) sur les embeddings BirdNET 2.4,
 - **choix_C** : validation croisée interne groupée par point d'écoute, règle one_se, grille [0.001, 0.01, 0.1, 1, 10]
 - **C_retenu** : 0,001
 - **graine** : 0
-- **code** : blanci/heads/head.py (train_head, fit_logistic)
+- **code** : kit/heads/head.py (train_head, fit_logistic)
 
 ### Entraînement
 
@@ -64,7 +64,7 @@ Premier prototype : sonde linéaire (logistique) sur les embeddings BirdNET 2.4,
   - 475 vérifications de BV (Excel BlanciNet) apprises comme labels (345 chants, 130 non-chants)
   - 3 180 négatifs présumés (fenêtres jamais écoutées, 20 par enregistrement positif, au plus près du chant)
   - écoutes ciblées comprises (doutes, sons étouffés, bascules, écartés de BlanciNet…)
-- **commande** : blanci train (tête interne v1 en base)
+- **commande** : kit blanci train (tête interne v1 en base)
 
 ### Seuil
 
@@ -137,7 +137,7 @@ Même encodeur et même tête que V0, entraînée selon le plan : lot 1 seul, sa
 - **choix_C** : validation croisée interne groupée par point d'écoute, règle one_se, grille [0.001, 0.01, 0.1, 1, 10]
 - **C_retenu** : 0,001
 - **graine** : 0
-- **code** : blanci/heads/head.py (train_head, fit_logistic)
+- **code** : kit/heads/head.py (train_head, fit_logistic)
 
 ### Entraînement
 
@@ -171,7 +171,7 @@ Même encodeur et même tête que V0, entraînée selon le plan : lot 1 seul, sa
 - **tete** : C:/Users/ll34272/models_pc/head/blancibird-v0.1
 - **sha256** : bf9b3bb5445c6108
 - **sorties** : data/reports/comparaison_biophonia/blancibird_v0_1 (resume.json, test.parquet, oof_lot1.parquet)
-- **base** : non enregistrée dans la table models (blanci score ne la prend pas par défaut)
+- **base** : non enregistrée dans la table models (kit blanci score ne la prend pas par défaut)
 
 ### Particularités
 
@@ -257,7 +257,7 @@ V0.1 plus les vérifications de BV des Excel BlanciNet prises hors des points de
 - **choix_C** : validation croisée interne groupée par point d'écoute, règle one_se, grille [0.001, 0.01, 0.1, 1, 10]
 - **C_retenu** : 0,001
 - **graine** : 0
-- **code** : blanci/heads/head.py (train_head, fit_logistic)
+- **code** : kit/heads/head.py (train_head, fit_logistic)
 
 ### Entraînement
 
@@ -360,7 +360,7 @@ Protocole de V0.1 (lot 1 seul, sans négatifs présumés, jugé sur test_v1) ave
 - **choix_C** : validation croisée interne groupée par point d'écoute, règle one_se, grille [0.001, 0.01, 0.1, 1, 10]
 - **C_retenu** : 0,001
 - **graine** : 0
-- **code** : blanci/heads/head.py (train_head, fit_logistic)
+- **code** : kit/heads/head.py (train_head, fit_logistic)
 
 ### Entraînement
 

@@ -24,7 +24,7 @@ qc:
   # `off_campaign` n'écarte rien sans relevés déclarés (`surveys`) ni règle de repli.
   checks: [silent, muffled, duration_off, off_campaign, clock_off]
   # Drapeaux qui écartent un enregistrement de l'encodage, de l'entraînement et des scores.
-  # `muffled` reste (décision du gabarit, recherche du 02/12/2026) : la note (2,68-2,84 kHz,
+  # `muffled` reste (décision du template, recherche du 02/12/2026) : la note (2,68-2,84 kHz,
   # Fouquet et al. 2013) est au-dessus de la coupure de 2 kHz du rapport « étouffé »
   # (`muffled_hf_hz`), de peu (fondamentale), avec ses harmoniques à 5,4 et 8,2 kHz ; un micro
   # étouffé la perd. Limite : seuils du son étouffé calibrés sur les Song Meter de l'ONF
@@ -37,7 +37,7 @@ qc:
 # d'un suivi en continu ; à vérifier sur les courbes d'activité.
 peak_hours_local: [[5, 7], [18, 20]]
 
-# Courbes d'activité : patrons de référence (`blanci activity`), d'après la même description :
+# Courbes d'activité : patrons de référence (`kit espedeus activity`), d'après la même description :
 # chant le plus intense en début de saison des pluies (janvier-mars), en baisse ensuite, qui
 # cesse apparemment en juin. Mois creux déduits (juillet-novembre) ; avril-juin (en baisse) et
 # décembre (inconnu) hors des deux listes. Limite : une phrase de description, pas une
@@ -58,8 +58,8 @@ aggregate:
 
 # Fusion avec le traitement du signal : le générique (aval seul, persistance des scores) est
 # gardé. Le rythme (`parallel`) se compterait dans la grappe (0,066-0,124 s entre notes de
-# 0,02 s) : vérifier d'abord que les débuts de notes s'y séparent (`blanci onsets`), puis
-# comparer par `blanci fusion-bench`.
+# 0,02 s) : vérifier d'abord que les débuts de notes s'y séparent (`kit espedeus onsets`), puis
+# comparer par `kit espedeus fusion-bench`.
 
 benchmark:
   # Holm sur M comparaisons à la référence (`toutes` = 26 têtes, M = 25, α = 0,05) : la plus

@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.exploration import inventaire as inv
+from kit.core.config import config_path, default_user_config, load_config
+from kit.exploration import inventaire as inv
 
 COULEURS = {"2023": "#2A7F72", "2026": "#C8901E"}
 
@@ -74,9 +74,9 @@ def main() -> None:
                "bilan": bilan.to_dict("records"),
                "sans": sans[["dataset", "site", "mic_id", "nom"]].to_dict("records")}
 
-    gabarit = (Path(__file__).with_name("carte_points.html")).read_text(encoding="utf-8")
+    template = (Path(__file__).with_name("carte_points.html")).read_text(encoding="utf-8")
     sortie = reports / "carte_points_ecoute.html"
-    sortie.write_text(gabarit.replace("/*DONNEES*/null", json.dumps(donnees, default=int)),
+    sortie.write_text(template.replace("/*DONNEES*/null", json.dumps(donnees, default=int)),
                       encoding="utf-8")
     print(f"{len(points)} points, {int(points['terrain'].sum())} avec une position de terrain, "
           f"{len(lieux)} lieux de réglage ({int(reglage['mic_id'].nunique())} micros) → {sortie}")

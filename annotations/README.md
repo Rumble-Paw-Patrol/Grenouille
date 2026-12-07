@@ -12,7 +12,7 @@
 
 Les réglages d'oreille (bande d'écoute, volume, zones tampons) restent à chacun, dans son navigateur.
 
-Mes annotations sont exportées par `blanci export-labels` qui écrit les CSV directement dans ce dossier. À faire après chaque séance d'annotation.
+Mes annotations sont exportées par `kit blanci export-labels` qui écrit les CSV directement dans ce dossier. À faire après chaque séance d'annotation.
 
 - `extraits_annotes.csv` : une ligne par extrait annoté dans le poste d'annotation (files `lot1`, `lot2`…) ;
 - `intervalles_annotes.csv` : une ligne par fenêtre tracée dans le poste (bornes en temps, bande de fréquences, étiquette : A. blanci, chœur, faux ami…, qualité, FME, commentaire) ;
@@ -23,4 +23,4 @@ Mes annotations sont exportées par `blanci export-labels` qui écrit les CSV di
 **Pour l'entraînement, seul le dernier envoi compte, quel que soit l'annotateur** : un extrait envoyé plus tard qui couvre entièrement un intervalle le remplace (`current_intervals`). Un encadrant qui renvoie un extrait sans rien tracer (accord implicite ou simple commentaire) reprend donc nos intervalles sous son nom ; s'il y dit qu'ils sont faux, il faut réannoter l'extrait d'après son commentaire, et c'est cette réannotation qui comptera. Les retours d'encadrants se relisent dans une file à part (ex. `files_ecoute/doutes/`).
 
 
-**Reprendre l'écoute sur une autre machine** : `git pull`, puis `blanci import-labels` (relit les deux CSV `extraits_annotes.csv` et `intervalles_annotes.csv` de ce dossier dans la base de la machine, sans doublon ; à relancer après chaque `git pull`). Le poste d'annotation coche alors les candidats déjà écoutés.
+**Reprendre l'écoute sur une autre machine** : `git pull`, puis `kit blanci import-labels` (relit les deux CSV `extraits_annotes.csv` et `intervalles_annotes.csv` de ce dossier dans la base de la machine, sans doublon ; à relancer après chaque `git pull`). Le poste d'annotation coche alors les candidats déjà écoutés.

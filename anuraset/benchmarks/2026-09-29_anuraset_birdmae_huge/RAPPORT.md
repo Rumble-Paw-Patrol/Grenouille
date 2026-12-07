@@ -69,7 +69,7 @@ Identiques au benchmark 01 : 1 599 enregistrements AnuraSet (1 206 aux chants da
 ## 5. Hypothèses
 
 1. **Des embeddings presque alignés.** Toutes les fenêtres ont la même norme (35,78, trace probable d'une normalisation de couche en sortie) et un cosinus de 0,997 avec leur moyenne. La logistique standardise chaque dimension, mais ne décorrèle pas les dimensions entre elles. La LDA à covariance rétrécie le fait, et c'est elle qui gagne (PHYCUV +0,19 ; DENMIN +0,04, non significatif). Le chant serait porté par des directions de faible variance. Même lecture pour l'ACP à 64 composantes (R18=64), qui s'effondre sur PHYCUV (0,26 contre 0,47) : elle ne garde que les directions de forte variance. Test : logistique sur embeddings blanchis (ACP blanchie, toutes composantes).
-2. **La moyenne des jetons n'est pas la bonne lecture d'un MAE.** Un autoencodeur masqué apprend à reconstruire des patchs, pas à séparer des classes. Une fois moyennés sur toute la fenêtre, ses jetons séparent mal une note brève. Les auteurs de Bird-MAE proposent de le lire par une sonde sur les jetons (prototypes) plutôt que par la moyenne. Test : sonde attentive sur les jetons (`blanci.heads.attentive`, déjà prête pour perch_v2).
+2. **La moyenne des jetons n'est pas la bonne lecture d'un MAE.** Un autoencodeur masqué apprend à reconstruire des patchs, pas à séparer des classes. Une fois moyennés sur toute la fenêtre, ses jetons séparent mal une note brève. Les auteurs de Bird-MAE proposent de le lire par une sonde sur les jetons (prototypes) plutôt que par la moyenne. Test : sonde attentive sur les jetons (`kit.heads.attentive`, déjà prête pour perch_v2).
 3. **Le seuil voyage encore moins.** Sur DENMIN, le rappel à précision 0,5 tombe à 0,12 avec un seuil choisi ailleurs (0,63 sur place). Des scores moins séparés rendent le seuil plus sensible au décalage entre sites (hypothèse 5 du benchmark 01).
 4. **R37 sur PITAZU tient à la structure des données, pas à l'encodeur.** Le biais par site absorbe l'écart de proportion de positifs entre INCT17 (34 %) et INCT41 (0,7 %) quel que soit l'espace d'embeddings : le gain se répète (+0,05, puis +0,07).
 
@@ -99,9 +99,9 @@ Identiques au benchmark 01 : 1 599 enregistrements AnuraSet (1 206 aux chants da
 ```
 # encodage (1 599 enregistrements, sélection du n° 141) : data/runs/encode_birdmae.py,
 # équivalent à l'étape 3 de anuraset campaign avec --encoders birdmae_huge
-uv run blanci --config anuraset/anuraset.yaml anuraset heads \
+uv run kit blanci --config anuraset/anuraset.yaml anuraset heads \
     --encoder birdmae_huge-bacpipe1.3.5@o0 --species DENMIN \
-    --methods "$(python -c 'from blanci.evaluation.anuraset import CAMPAIGN_HEADS as H; print(",".join(H))')"
+    --methods "$(python -c 'from kit.evaluation.anuraset import CAMPAIGN_HEADS as H; print(",".join(H))')"
 uv run --group notebook python anuraset/benchmarks/2026-09-29_anuraset_birdmae_huge/generer.py
 ```
 

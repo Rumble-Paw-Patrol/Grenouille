@@ -56,7 +56,7 @@ aggregate:
 
 # Fusion avec le traitement du signal : coupée. Pas de rythme (un tir isolé), et les
 # descripteurs de persistance (part de fenêtres positives, plus longue suite) jugeraient
-# « isolé » ce qui est justement la cible. `blanci fusion-bench` peut le vérifier plus tard.
+# « isolé » ce qui est justement la cible. `kit gunshot fusion-bench` peut le vérifier plus tard.
 signal_processing:
   position: []
 

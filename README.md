@@ -2,7 +2,7 @@
 
 Stage à l'Office National des Forêts de Guyane (15/09/2026 → 14/03/2027). *Anomaloglossus blanci* est une minuscule grenouille micro-endémique du quart Nord-Est de la Guyane et en danger d'extinction. Elle chante une note de 0,09 s environ, en moyenne toutes les 1,4 secondes dans une bande de fréquences saturée par d'autres espèces (4.4 - 5.5 kHz). L'ONF et ses partenaires ont posé des enregistreurs en forêt (96 292 enregistrements de 2 min, 3 204 h, multi-sites) ; le projet cherche un **détecteur qui fonctionne sur de nouveaux points d'écoute** encore jamais écoutés, qu'un naturaliste utilise **sans écrire de code** et que l'ONF peut réentraîner seul.
 
-Le paquet Python s'appelle `blanci`, la commande aussi : `uv run blanci --help`.
+Le paquet Python s'appelle `kit`, la commande aussi : `kit <détecteur> <commande>`, le détecteur d'abord (`uv run kit blanci qc`, `uv run kit kwata annotate`) ; `uv run kit --help` liste les détecteurs et les commandes.
 
 ## Pour les encadrants : par où commencer
 
@@ -16,9 +16,9 @@ Le paquet Python s'appelle `blanci`, la commande aussi : `uv run blanci --help`.
 
 ```
 Grenouille/
-├── blanci/               -> le code : un dossier par étape de la chaîne (voir ci-dessous)
+├── kit/                  -> le code : un dossier par étape de la chaîne (voir ci-dessous)
 ├── config/               -> les réglages génériques et chemins d’accès aux données (default.yaml), le modèle des réglages de la machine (machine.example.yaml)
-├── detecteurs/           -> un dossier par détecteur (Blanci : le cas d'étude d'origine, détecteur par défaut) : ses cibles (cibles.yaml : une ou plusieurs espèces ou taxons, code des étiquettes, zones tampons de chacune) et ses réglages (detecteur.yaml) ; `blanci --detecteur <Nom> …` en choisit un autre
+├── detecteurs/           -> un dossier par détecteur (Blanci : le cas d'étude d'origine) : ses cibles (cibles.yaml : une ou plusieurs espèces ou taxons, code des étiquettes, zones tampons de chacune) et ses réglages (detecteur.yaml) ; `kit <détecteur> <commande>` travaille sur l'un d'eux
 ├── annotations/          -> mes annotations réalisées et les files d'écoute correspondantes (tout au format csv)
 ├── scripts/              -> essentiellement les scripts de copie du dataset sur disques durs de l'ONF et scripts d'encodage
 ├── anuraset/             -> tout ce qui concerne le pré-benchmark AnuraSet
@@ -30,7 +30,7 @@ Grenouille/
     └── commandes/        -> le glossaire des commandes python du projet
 ```
 
-### Le code : le paquet `blanci/`
+### Le code : le paquet `kit/`
 
 La chaîne, telle qu'elle est dessinée sur le tableau de bord : du fichier audio au score par point d'écoute, puis la boucle d'annotation qui revient aux têtes.
 
@@ -63,11 +63,11 @@ Réentraînement <─ Poste d'annotation <─ File de vérification
 
 Hors de la chaîne : `core/` (réglages, base de données, lecture de l'audio) et `exploration/` (fonctions et graphiques d'exploration).
 
-La commande `blanci` (`cli.py`) donne accès à toutes les étapes. Quelques emplacements sont réservés pour plus tard : réglage fin des encodeurs, distillation, modèle maison, export ONNX.
+La commande `kit <détecteur> <commande>` (`lanceur.py`, puis `cli.py`) donne accès à toutes les étapes. Quelques emplacements sont réservés pour plus tard : réglage fin des encodeurs, distillation, modèle maison, export ONNX.
 
-## Gabarit de détecteurs
+## Template de détecteurs
 
-Le dépôt est un gabarit de détecteur bioacoustique, dont *A. blanci* est le cas d'étude : un dossier par détecteur sous `detecteurs/` (cibles, réglages, audio et annotations reçues), et cinq lanceurs en un clic par dossier (inventaire et contrôles, encodage et têtes, scores, annotation, visualisation), qui appellent `uv run blanci --detecteur <dossier du détecteur> …` : `pipeline <étapes>` pour les clics 1, 2, 3 et 5, `annotate` pour le clic 4. Mode d'emploi, création d'un détecteur et liste des détecteurs : **[detecteurs/README.md](detecteurs/README.md)**.
+Le dépôt est un template de détecteur bioacoustique, dont *A. blanci* est le cas d'étude : un dossier par détecteur sous `detecteurs/` (cibles, réglages, audio et annotations reçues), et cinq lanceurs en un clic par dossier (inventaire et contrôles, encodage et têtes, scores, annotation, visualisation), qui appellent `uv run kit <dossier du détecteur> …` (la forme de toutes les commandes : `kit <détecteur> <commande>`) : `pipeline <étapes>` pour les clics 1, 2, 3 et 5, `annotate` pour le clic 4. Mode d'emploi, création d'un détecteur et liste des détecteurs : **[detecteurs/README.md](detecteurs/README.md)**.
 
 ## Données
 
@@ -83,7 +83,7 @@ Python 3.11 et [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync --inexact             # installe tout
-uv run blanci --help
+uv run kit --help
 ```
 
 Sous Windows, lancer une fois `setx UV_NO_SYNC 1` : sinon chaque `uv run` peut réinstaller torch au milieu d'un encodage.

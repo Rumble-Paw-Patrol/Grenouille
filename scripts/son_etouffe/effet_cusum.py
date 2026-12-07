@@ -2,7 +2,7 @@
 """Effet de la carte CUSUM du son étouffé sur la base, avant de l'y écrire, et sa calibration.
 
 Lecture seule : la table `recordings` est copiée en mémoire et `apply_audio_flags` (la fonction
-même de `blanci flag` et de `blanci qc`, avec le réglage de `qc` de la configuration) y est
+même de `kit blanci flag` et de `kit blanci qc`, avec le réglage de `qc` de la configuration) y est
 appliquée ; la base n'est jamais écrite. On compare les drapeaux rangés (règle d'avant) à ceux
 que la carte poserait : enregistrements qui changent de statut (écarté / gardé), lesquels (site,
 micro, jour), positifs touchés, piste encodée qui change.
@@ -36,10 +36,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.embedding.channels import channel_rules, recording_channel
-from blanci.exploration import inventaire as inv
-from blanci.inputs.qc import (
+from kit.core.config import config_path, default_user_config, load_config
+from kit.embedding.channels import channel_rules, recording_channel
+from kit.exploration import inventaire as inv
+from kit.inputs.qc import (
     _track_hf,
     apply_audio_flags,
     cusum_settings,
@@ -216,7 +216,7 @@ def by_day(df: pd.DataFrame) -> str:
 def commit() -> str:
     out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
                          text=True, check=False).stdout.strip()
-    dirty = subprocess.run(["git", "status", "--porcelain", "--", "blanci/inputs/qc.py"],
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", "kit/inputs/qc.py"],
                            cwd=ROOT, capture_output=True, text=True, check=False).stdout.strip()
     return out + (" (qc.py modifié)" if dirty else "")
 
@@ -282,7 +282,7 @@ Généré le {datetime.now():%d/%m/%Y %H:%M} par `scripts/son_etouffe/effet_cusu
 - Enregistrements dont un drapeau du son étouffé change, par jeu et site : {", ".join(f"{k} {v}" for k, v in per_site.most_common()) or "aucun"}.
 - Positifs connus touchés (un drapeau du son étouffé change) : {len(touched)} (jamais écartés de toute façon).
 - Gardés dont la piste encodée change (`channels.recording_channel`, règles `audio.channel_rules` comprises) : {len(channel)}.
-- Piste 0 retenue mais piste 1 jamais lue : {int(df["unread"].sum())} ; ils gardent leur `muffled` d'avant jusqu'à ce que `blanci qc` lise leur piste 1 (disque du relevé branché).
+- Piste 0 retenue mais piste 1 jamais lue : {int(df["unread"].sum())} ; ils gardent leur `muffled` d'avant jusqu'à ce que `kit blanci qc` lise leur piste 1 (disque du relevé branché).
 
 ### Écartés en plus
 

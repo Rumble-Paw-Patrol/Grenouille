@@ -4,7 +4,7 @@
 Blancibird V0 a été entraîné sur toutes les fenêtres étiquetées (il n'y a pas de jeu gelé) et
 sur des négatifs présumés : son score final sur ces fenêtres, et sur leurs voisines qui les
 chevauchent, est en-échantillon, donc optimiste. On rejoue ici, à l'identique, la validation
-croisée que `blanci train` a faite avant d'entraîner la tête finale (`service._train_target`,
+croisée que `kit blanci train` a faite avant d'entraîner la tête finale (`service._train_target`,
 `head.oof_scores`) : même jeu (`embedded_training_set`, mêmes réglages), mêmes folds groupés
 par point d'écoute (`folds_for`), même choix du C dans chaque fold. On garde, en plus des
 scores hors-fold, **les cinq têtes de fold** : la tête du fold k n'a vu aucune fenêtre des
@@ -13,7 +13,7 @@ points du fold k, elle peut noter n'importe quelle fenêtre de ces points.
 Les labels ajoutés à la base après l'entraînement de V0 sont ignorés dès la constitution du
 jeu (avant le tirage des négatifs présumés), pour retrouver exactement le sien.
 Contrôle : l'AP par enregistrement des scores hors-fold doit retomber sur
-celle que `blanci train` a enregistrée pour V0 ; sinon rien n'est écrit.
+celle que `kit blanci train` a enregistrée pour V0 ; sinon rien n'est écrit.
 
 Écrit dans `<reports>/comparaison_biophonia/` :
 - `oof_blancibird_v0.parquet` : une ligne par fenêtre du jeu d'entraînement (`window_id`,
@@ -29,21 +29,21 @@ from __future__ import annotations
 
 import numpy as np
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.db import connect, encoder_params, model_params
-from blanci.evaluation.evaluate import evaluate, grouped_folds
-from blanci.heads.head import _choose_C, fit_logistic
-from blanci.heads.signal_processing import GATED_SCORE
-from blanci.inputs import dataset
-from blanci.inputs.dataset import (
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.db import connect, encoder_params, model_params
+from kit.evaluation.evaluate import evaluate, grouped_folds
+from kit.heads.head import _choose_C, fit_logistic
+from kit.heads.signal_processing import GATED_SCORE
+from kit.inputs import dataset
+from kit.inputs.dataset import (
     embedded_training_set,
     folds_for,
     pairing_options,
     target_y,
 )
-from blanci.inputs.frozen import frozen_recordings
-from blanci.inputs.labels import TARGET_CODES
-from blanci.service import head_id, store_for
+from kit.inputs.frozen import frozen_recordings
+from kit.inputs.labels import TARGET_CODES
+from kit.service import head_id, store_for
 
 ENCODEUR = "birdnet-bacpipe1.3.5"
 VERSION = "v1"  # Blancibird V0

@@ -4,7 +4,7 @@ for /f "tokens=2 delims=:." %%a in ('chcp') do set "CP_AVANT=%%a"
 chcp 65001 >nul
 rem Page de codes d'origine (CP_AVANT) remise à la sortie : sans effet pour un double-clic,
 rem utile quand le lanceur est appelé depuis une invite de commandes déjà ouverte.
-rem Lanceur en un clic d'un détecteur du gabarit (Windows : double-clic). Mode d'emploi :
+rem Lanceur en un clic d'un détecteur du template (Windows : double-clic). Mode d'emploi :
 rem README.md de ce dossier et detecteurs/README.md.
 rem Étape : 4_annoter = poste d'annotation de ce détecteur, dans le navigateur.
 rem Identique dans chaque dossier de detecteurs/ : le détecteur est le dossier de ce fichier,
@@ -42,10 +42,10 @@ exit /b 9009
 echo %TITRE%
 echo Détecteur : "%DET%"
 echo Dépôt     : "%RACINE%"
-echo Commande  : blanci --detecteur ^<ce dossier^> %ETAPE%
+echo Commande  : kit ^<ce dossier^> %ETAPE%
 if defined NOTE echo %NOTE%
 echo.
-uv run --project "%RACINE%" blanci --detecteur "%DET%" %ETAPE%
+uv run --project "%RACINE%" kit "%DET%" %ETAPE%
 set "CODE=%ERRORLEVEL%"
 echo.
 if "%CODE%"=="0" goto termine

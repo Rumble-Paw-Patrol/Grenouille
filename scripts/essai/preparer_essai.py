@@ -38,9 +38,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from blanci.core.config import PROJECT_ROOT, config_path, load_config
-from blanci.core.locate import locate
-from blanci.service import ANSWERS_FORMAT
+from kit.core.config import PROJECT_ROOT, config_path, load_config
+from kit.core.locate import locate
+from kit.service import ANSWERS_FORMAT
 
 POSITIVE = {"blanci", "blanci_chorus"}  # chant net d'A. blanci
 BLANCI = POSITIVE | {"blanci_uncertain"}  # tout ce qui en évoque un

@@ -7,10 +7,10 @@ from pathlib import Path
 
 import numpy as np
 
-import blanci.heads.head as head
-from blanci.core.config import config_path, load_config, project_path
-from blanci.core.db import connect
-from blanci.evaluation.anuraset import CAMPAIGN_HEADS, read_strong_labels, run_anuraset_heads
+import kit.heads.head as head
+from kit.core.config import config_path, load_config, project_path
+from kit.core.db import connect
+from kit.evaluation.anuraset import CAMPAIGN_HEADS, read_strong_labels, run_anuraset_heads
 
 enc, sp, out = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)

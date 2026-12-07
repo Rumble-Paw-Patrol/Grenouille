@@ -17,9 +17,9 @@ from __future__ import annotations
 
 from files_apres_prez4 import entiers
 
-from blanci.annotation.selection import write_queue
-from blanci.core.config import default_user_config, load_config
-from blanci.exploration import inventaire as inv
+from kit.annotation.selection import write_queue
+from kit.core.config import default_user_config, load_config
+from kit.exploration import inventaire as inv
 
 
 def main() -> None:

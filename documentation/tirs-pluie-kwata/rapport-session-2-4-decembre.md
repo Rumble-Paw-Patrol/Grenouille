@@ -1,6 +1,6 @@
 # Tirs, pluie, kwata : ce qui a été fait du 2 au 4 décembre, et pourquoi
 
-Rapport de la session Claude qui a lancé les trois nouvelles cibles du gabarit (coups de feu, pluie, kwata *Ateles paniscus*), écrit le 04/12/2026 à midi pour Léonard, qui n'a pas pu suivre la session en direct. Il suit l'ordre des demandes ; pour chaque étape : ce qui a été demandé, ce qui a été fait, pourquoi, et ce qui reste fragile. Heures locales de Guyane.
+Rapport de la session Claude qui a lancé les trois nouvelles cibles du template (coups de feu, pluie, kwata *Ateles paniscus*), écrit le 04/12/2026 à midi pour Léonard, qui n'a pas pu suivre la session en direct. Il suit l'ordre des demandes ; pour chaque étape : ce qui a été demandé, ce qui a été fait, pourquoi, et ce qui reste fragile. Heures locales de Guyane.
 
 ## En une minute
 
@@ -38,7 +38,7 @@ Rapport de la session Claude qui a lancé les trois nouvelles cibles du gabarit 
 
 ## 3. Lancement : logits de Perch et jeux de données (03/12, 18 h)
 
-**Demande.** Une autre session venait de faire du dépôt un gabarit de détecteurs (`detecteurs/Gunshot`, `Rain`, `Kwata`). Première étape de notre plan : réunir des enregistrements. Lancer les logits de Perch sur nos trois cibles et, en parallèle, chercher et télécharger des jeux de données.
+**Demande.** Une autre session venait de faire du dépôt un template de détecteurs (`detecteurs/Gunshot`, `Rain`, `Kwata`). Première étape de notre plan : réunir des enregistrements. Lancer les logits de Perch sur nos trois cibles et, en parallèle, chercher et télécharger des jeux de données.
 
 ### 3.1 Pourquoi les logits de Perch d'abord
 

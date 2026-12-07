@@ -2,7 +2,7 @@
 
 Écrite le 23/10/2026 à 13:59. 1000 candidats, 250 enregistrements.
 
-`candidats.csv` ne contient que des références (enregistrement, début, durée) : le poste d'annotation (`blanci annotate`) retrouve l'audio sur les disques branchés.
+`candidats.csv` ne contient que des références (enregistrement, début, durée) : le poste d'annotation (`kit blanci annotate`) retrouve l'audio sur les disques branchés.
 
 ## Réglages
 

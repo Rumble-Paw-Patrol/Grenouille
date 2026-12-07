@@ -29,4 +29,4 @@ Contrôle qualité clos. `corpus.csv` : les enregistrements que garde le corpus 
 - dernière annotation : extrait 2026-11-20T19:31:04Z, fenêtre 2026-10-05T15:00:02Z
 - code : commit `cb38a23` ; configuration : `config/default.yaml` de ce commit
 
-Une base dont l'empreinte des drapeaux diffère n'a plus ce corpus : ne relancer ni `blanci flag`, ni `blanci qc`, ni `blanci ingest`. Une annotation sur l'autre piste d'un enregistrement déjà encodé change sa piste (`blanci pistes`).
+Une base dont l'empreinte des drapeaux diffère n'a plus ce corpus : ne relancer ni `kit blanci flag`, ni `kit blanci qc`, ni `kit blanci ingest`. Une annotation sur l'autre piste d'un enregistrement déjà encodé change sa piste (`kit blanci pistes`).

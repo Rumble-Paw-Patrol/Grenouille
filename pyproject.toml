@@ -1,7 +1,7 @@
 [project]
 name = "grenouille"
 version = "0.1.0"
-description = "Détection acoustique automatique d'Anomaloglossus blanci (stage ONF Guyane)"
+description = "Template de détecteurs bioacoustiques, cas d'étude Anomaloglossus blanci (stage ONF Guyane)"
 readme = "README.md"
 # bacpipe 1.3.5 (recherche, M1) exige Python < 3.13 et numpy 1.26 : voir DECISIONS.md.
 requires-python = "==3.11.*"
@@ -19,9 +19,9 @@ dependencies = [
 ]
 
 [project.scripts]
-# Lanceur : choisit le détecteur (--detecteur) avant d'importer la CLI, qui lit ses cibles à
-# l'import (blanci/lanceur.py).
-blanci = "blanci.lanceur:main"
+# Lanceur : `kit <détecteur> <commande>` ; choisit le détecteur avant d'importer la CLI, qui
+# lit ses cibles à l'import (kit/lanceur.py).
+kit = "kit.lanceur:main"
 
 [dependency-groups]
 dev = [
@@ -70,7 +70,7 @@ constraint-dependencies = [
 ]
 
 [tool.uv.build-backend]
-module-name = "blanci"
+module-name = "kit"
 module-root = ""
 
 [tool.ruff]

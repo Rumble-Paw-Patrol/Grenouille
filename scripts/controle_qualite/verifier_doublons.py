@@ -27,9 +27,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.locate import locate
-from blanci.inputs.ingest import iter_audio_files, same_recording
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.locate import locate
+from kit.inputs.ingest import iter_audio_files, same_recording
 
 
 def recorded_pairs(reports: Path) -> pd.DataFrame:

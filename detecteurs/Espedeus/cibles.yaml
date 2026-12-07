@@ -1,6 +1,6 @@
 # Cibles du détecteur : une ou plusieurs espèces, ou taxons (un genre, une famille…). Pour en
 # étudier d'autres, on change ce fichier et la base annotée, pas le code
-# (`blanci/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
+# (`kit/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
 # cibles y chante ; l'export compte les fenêtres tracées de chacune (`n_<code>`).
 #
 # code : préfixe des étiquettes de la cible en base. Le détecteur en tire <code> (chant),
@@ -17,7 +17,7 @@
 # acceptées pour un début de note (`note_dur_s`), intervalles entre notes du chant
 # (`ioi_range_s`), seuil de l'enveloppe (`onset_k_mad`, médiane + k × MAD en dB). Chaque cible a
 # ainsi ses débuts de notes (table `onsets`), son rythme et sa fusion, et ses portes en amont.
-# Changer le bloc d'une cible demande de recalculer ses débuts de notes (`blanci onsets`).
+# Changer le bloc d'une cible demande de recalculer ses débuts de notes (`kit espedeus onsets`).
 
 # Zones tampons de l'apprentissage, au bord de chaque intervalle annoté : une fenêtre qui ne
 # couvre qu'un bord plus court que ceci est écartée (« edge »). Début : l'attaque d'une note ;
@@ -35,7 +35,7 @@ tampons_s:
 # Faux amis (même source) : P. inguinalis (une note vers 3 kHz toutes les 3-5 s), Pristimantis
 # sp. 1 (grappes de 7-10 notes vers 4 kHz) ; P. chiastonotus, P. zeuctotylus, P. gutturalis
 # syntopiques, non comparés. Confiance moyenne (n = 3). À vérifier : des notes de 0,02 s se
-# séparent-elles malgré le lissage de 0,01 s des débuts de notes (`blanci onsets`) ?
+# séparent-elles malgré le lissage de 0,01 s des débuts de notes (`kit espedeus onsets`) ?
 cibles:
   - espece: Pristimantis espedeus
     code: espedeus
@@ -46,4 +46,4 @@ cibles:
       note_max_s: 0.025           # note 0,019-0,025 s ; grappe 0,24-0,5 s (Fouquet 2013)
       note_dur_s: [0.012, 0.04]   # marge autour de 0,019-0,025 s, non sourcée
       ioi_range_s: [0.06, 0.15]   # dans la grappe : 0,066-0,124 s + note (Fouquet 2013)
-      onset_k_mad: 4.0            # repris d'A. blanci, non sourcé : à régler (blanci onsets)
+      onset_k_mad: 4.0            # repris d'A. blanci, non sourcé : à régler (kit espedeus onsets)

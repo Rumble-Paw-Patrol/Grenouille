@@ -33,12 +33,12 @@ from pathlib import Path
 import pandas as pd
 from scipy.special import expit
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.db import connect
-from blanci.embedding.store import gated_mask
-from blanci.heads.signal_processing import apply_gate
-from blanci.inputs.dataset import current_labels, interval_labels, load_spans, recordings_table
-from blanci.service import load_head, store_for
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.db import connect
+from kit.embedding.store import gated_mask
+from kit.heads.signal_processing import apply_gate
+from kit.inputs.dataset import current_labels, interval_labels, load_spans, recordings_table
+from kit.service import load_head, store_for
 
 UTC_OFFSET_H = -3
 # Noms publics des modèles du projet (encodeur, version interne de la tête) → nom de fichier.

@@ -18,7 +18,7 @@ Ceux de Blanci, avec leurs sources (pistes par micro, heure de Guyane, horloge d
 - pas de relevés déclarés ni de règle de repli des 7 jours : le lot est tiré sur deux ans, les trous entre deux fichiers d'un micro y sont la règle ;
 - fusion avec le traitement du signal : celle du générique (aval, persistance), pas celle de Blanci (parallèle, rythme) ;
 - un seul encodeur, BirdNET 2.4 (celui de Blancibird V0), dont les poids sont déjà sur le PC (`local.yaml`, ignoré par git) ;
-- têtes comparées : la liste par défaut de `blanci heads`, la même que le benchmark de Blanci, pour comparer l'essai à son rapport.
+- têtes comparées : la liste par défaut de `kit essai heads`, la même que le benchmark de Blanci, pour comparer l'essai à son rapport.
 
 ## Faire l'essai
 
@@ -30,7 +30,8 @@ Double-cliquer, dans l'ordre :
 4. `4_annoter` : le poste d'annotation sur Essai (projet à part de celui de Blanci).
 5. `5_visualiser` : pas encore fait.
 
-Chaque passage s'écrit dans `data/reports/pipeline.md`. En ligne de commande : `uv run blanci --detecteur Essai pipeline` (plus tard : `kit essai …`, DECISIONS n° 224). Pour recommencer de zéro : supprimer `data/` et `annotations/` de ce dossier.
+Chaque passage s'écrit dans `data/reports/pipeline.md`. En ligne de commande : `uv run kit essai pipeline` (forme `kit <détecteur> <commande>`, DECISIONS n° 224).
+ Pour recommencer de zéro : supprimer `data/` et `annotations/` de ce dossier.
 
 ## Limites
 

@@ -4,13 +4,13 @@ import sys
 import time
 from pathlib import Path
 
-from blanci.cli import upstream_chain
-from blanci.core.config import config_path, load_config, project_path
-from blanci.core.db import connect
-from blanci.embedding.embed import embed_recordings, select_recordings
-from blanci.embedding.encoders import get_encoder
-from blanci.embedding.grid import overlap_from_cfg
-from blanci.evaluation.anuraset import campaign_recordings, read_strong_labels
+from kit.cli import upstream_chain
+from kit.core.config import config_path, load_config, project_path
+from kit.core.db import connect
+from kit.embedding.embed import embed_recordings, select_recordings
+from kit.embedding.encoders import get_encoder
+from kit.embedding.grid import overlap_from_cfg
+from kit.evaluation.anuraset import campaign_recordings, read_strong_labels
 
 cfg = load_config(Path("anuraset/anuraset.yaml"))
 acfg = cfg["anuraset"]

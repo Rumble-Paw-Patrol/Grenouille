@@ -47,12 +47,12 @@ def charger(stock: str, window_ids, root: Path = ROOT) -> np.ndarray:
 
 
 def main() -> None:
-    from blanci.core.audio import cut_windows, load_audio
-    from blanci.core.config import config_path, load_config
-    from blanci.core.db import connect
-    from blanci.embedding.encoders import get_encoder
-    from blanci.embedding.store import EmbeddingStore
-    from blanci.inputs.dataset import recordings_table
+    from kit.core.audio import cut_windows, load_audio
+    from kit.core.config import config_path, load_config
+    from kit.core.db import connect
+    from kit.embedding.encoders import get_encoder
+    from kit.embedding.store import EmbeddingStore
+    from kit.inputs.dataset import recordings_table
 
     name = sys.argv[1]
     root = Path(sys.argv[sys.argv.index("--sortie") + 1]) if "--sortie" in sys.argv else ROOT

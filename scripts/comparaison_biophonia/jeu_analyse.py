@@ -33,14 +33,14 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.db import connect, window_id_for
-from blanci.embedding.store import gated_mask
-from blanci.heads.head import Head
-from blanci.heads.signal_processing import apply_gate
-from blanci.inputs.dataset import current_labels, interval_labels, load_spans, recordings_table
-from blanci.inputs.qc import is_excluded
-from blanci.service import load_head, store_for
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.db import connect, window_id_for
+from kit.embedding.store import gated_mask
+from kit.heads.head import Head
+from kit.heads.signal_processing import apply_gate
+from kit.inputs.dataset import current_labels, interval_labels, load_spans, recordings_table
+from kit.inputs.qc import is_excluded
+from kit.service import load_head, store_for
 
 ENCODEUR, VERSION, NOM = "birdnet-bacpipe1.3.5", "v1", "Blancibird V0"
 PAS_S = 3.0

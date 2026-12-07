@@ -4,7 +4,7 @@ et l'empreinte de la base qui l'a produit.
 Le contrôle qualité est clos (20/11/2026) : ce manifeste fixe le corpus une fois pour toutes. Un
 enregistrement y est s'il est gardé par les drapeaux (`embed.select_recordings` : inventaire,
 son étouffé, relevés, drapeaux confirmés à l'écoute, `keep`, commentaires « poubelle »…). Sa piste
-est celle que `blanci embed` lira (`channels.expected_channels`, avec `annotation_channels`) :
+est celle que `kit blanci embed` lira (`channels.expected_channels`, avec `annotation_channels`) :
 règle `broken` (Kaw D), puis piste dite en commentaire, piste écoutée (cassée : la piste
 valable), puis `audio.channel_rules` et le repli du son étouffé.
 
@@ -28,17 +28,17 @@ from pathlib import Path
 
 import pandas as pd
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.embedding.channels import (
+from kit.core.config import config_path, default_user_config, load_config
+from kit.embedding.channels import (
     channel_key,
     channel_rules,
     expected_channels,
     listened_channels,
     matching_rule,
 )
-from blanci.embedding.embed import select_recordings
-from blanci.exploration.inventaire import database_fingerprint
-from blanci.inputs.qc import positive_recordings
+from kit.embedding.embed import select_recordings
+from kit.exploration.inventaire import database_fingerprint
+from kit.inputs.qc import positive_recordings
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -127,8 +127,9 @@ def main() -> None:
         f"`detecteurs/{cfg['detecteur']['nom']}/detecteur.yaml` de ce commit",
         "",
         "Une base dont l'empreinte des drapeaux diffère n'a plus ce corpus : ne relancer ni "
-        "`blanci flag`, ni `blanci qc`, ni `blanci ingest`. Une annotation sur l'autre piste d'un "
-        "enregistrement déjà encodé change sa piste (`blanci pistes`).",
+        "`kit blanci flag`, ni `kit blanci qc`, ni `kit blanci ingest`. Une annotation sur "
+        "l'autre piste d'un enregistrement déjà encodé change sa piste (`kit blanci pistes`).",
+
         "",
     ]
     (out / "LISEZMOI.md").write_text("\n".join(lines), encoding="utf-8")

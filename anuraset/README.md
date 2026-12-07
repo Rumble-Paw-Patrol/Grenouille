@@ -1,6 +1,6 @@
 # README AnuraSet
 
-Le module est `blanci/evaluation/anuraset.py`, les commandes `blanci anuraset …`.
+Le module est `kit/evaluation/anuraset.py`, les commandes `kit blanci anuraset …`.
 
 À lancer depuis la racine du dépôt, `anuraset/anuraset.yaml` et bacpipe installés.
 

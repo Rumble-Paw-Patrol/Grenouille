@@ -47,10 +47,10 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from blanci.core.audio import cut_windows, load_audio, resample  # noqa: E402
-from blanci.core.config import load_config  # noqa: E402
-from blanci.core.locate import mounted_disks, variants  # noqa: E402
-from blanci.embedding.grid import window_grid  # noqa: E402
+from kit.core.audio import cut_windows, load_audio, resample  # noqa: E402
+from kit.core.config import load_config  # noqa: E402
+from kit.core.locate import mounted_disks, variants  # noqa: E402
+from kit.embedding.grid import window_grid  # noqa: E402
 
 ENCODEUR = "perch_v2-bacpipe1.3.5"  # stock dont on reprend les enregistrements et les pistes
 SR = 32_000
@@ -214,7 +214,7 @@ def session(coupe: Path, appareil: str, fils: int, cache: Path):
         o.intra_op_num_threads = fils
         s = ort.InferenceSession(str(coupe), sess_options=o, providers=["CPUExecutionProvider"])
         return lambda x: s.run(["spatial_embedding"], {"inputs": x})[0]
-    from blanci.embedding.encoders.openvino_session import OpenVinoSession
+    from kit.embedding.encoders.openvino_session import OpenVinoSession
 
     dev = {"ov-cpu": "CPU", "ov-gpu": "GPU"}[appareil]
     s = OpenVinoSession(
@@ -398,7 +398,7 @@ def main() -> None:
         w = fenetres(len(wav) / SR, a.pas)
         return Audio(rid, rang, w, cut_windows(wav, SR, w))
 
-    from blanci.core.ahead import ahead
+    from kit.core.ahead import ahead
 
     tampon: list[pd.DataFrame] = []
     debut, n_fen, n_fait = time.perf_counter(), 0, 0

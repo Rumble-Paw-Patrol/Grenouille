@@ -11,7 +11,7 @@ data/
 # Configuration propre à une machine (chemin du disque externe) : voir config/local.example.yaml.
 config/local.yaml
 
-# Gabarit de détecteurs : réglages de la machine communs à tous les détecteurs (modèle
+# Template de détecteurs : réglages de la machine communs à tous les détecteurs (modèle
 # config/machine.example.yaml) et fichier local de chaque détecteur.
 config/machine.yaml
 detecteurs/*/local.yaml

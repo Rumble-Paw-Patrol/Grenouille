@@ -1,12 +1,12 @@
 # Pré-benchmark AnuraSet (§2) : base, stocks et rapports séparés des données ONF.
-#   uv run blanci --config anuraset/anuraset.yaml anuraset prepare
-#   uv run blanci --config anuraset/anuraset.yaml anuraset profile
-#   uv run blanci --config anuraset/anuraset.yaml embed --encoder perch_v2
-#   uv run blanci --config anuraset/anuraset.yaml anuraset benchmark --encoders perch_v2-bacpipe1.3.5@o0
-#   uv run blanci --config anuraset/anuraset.yaml anuraset heads --encoder perch_v2-bacpipe1.3.5@o0
+#   uv run kit blanci --config anuraset/anuraset.yaml anuraset prepare
+#   uv run kit blanci --config anuraset/anuraset.yaml anuraset profile
+#   uv run kit blanci --config anuraset/anuraset.yaml embed --encoder perch_v2
+#   uv run kit blanci --config anuraset/anuraset.yaml anuraset benchmark --encoders perch_v2-bacpipe1.3.5@o0
+#   uv run kit blanci --config anuraset/anuraset.yaml anuraset heads --encoder perch_v2-bacpipe1.3.5@o0
 # (fenêtres jointives, encoders.overlap: 0 : le stock porte « @o0 » dans son nom)
 # Ou tout d'un coup (espèces choisies, encodage, encodeurs, têtes ; DECISIONS n° 136) :
-#   uv run blanci --config anuraset/anuraset.yaml anuraset campaign --encoders perch_v2
+#   uv run kit blanci --config anuraset/anuraset.yaml anuraset campaign --encoders perch_v2
 paths:
   raw: data/external/anuraset          # l'archive est extraite sous anuraset/<site>/
   db: data/db/anuraset.sqlite

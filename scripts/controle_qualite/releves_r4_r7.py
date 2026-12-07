@@ -4,7 +4,7 @@ R4 (`audio/R4_2026-02_RHOZACE`) : Gabaret (GAB_164, GAB_166) et sa sous-section 
 du 11/02 au 15/04/2026 ; R7 (`audio/R7_2026-05_Mataroni`) complet, du 19 au 28/05/2026. Copiés
 du disque Seagate Basic de Biophonia sur BLANCI_2025-26 (`scripts/copie/07`).
 
-Tous les chiffres sortent de `blanci.exploration.inventaire` (fonctions testées), sur la base
+Tous les chiffres sortent de `kit.exploration.inventaire` (fonctions testées), sur la base
 citée par son empreinte : effectifs, drapeaux et causes d'exclusion, complétude du programme,
 jours vides, noms de fichiers, doublons de contenu, durées anormales, tailles, et sur un
 échantillon d'en-têtes (un fichier par micro et par jour, le plus proche de 10 h) : gains,
@@ -25,9 +25,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from blanci.core.config import PROJECT_ROOT, config_path, load_config
-from blanci.exploration import inventaire as inv
-from blanci.inputs.qc import parse_flags
+from kit.core.config import PROJECT_ROOT, config_path, load_config
+from kit.exploration import inventaire as inv
+from kit.inputs.qc import parse_flags
 
 SURVEYS = ("audio/R4_2026-02_RHOZACE", "audio/R7_2026-05_Mataroni")
 

@@ -5,7 +5,7 @@ tirage se calcule sur des scores triés une fois, pondérés par le nombre de ti
 import numpy as np
 import pandas as pd
 
-from blanci.evaluation.evaluate import average_precision, bootstrap_p
+from kit.evaluation.evaluate import average_precision, bootstrap_p
 
 
 def minutes(z: dict) -> pd.DataFrame:

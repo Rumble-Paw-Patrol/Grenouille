@@ -6,7 +6,7 @@ Tirage au hasard d'extraits déjà annotés, à envoyer pour vérification.
 
 ```
 uv run python scripts/verification/tirage_verification.py verif_1 --n 50 --seed 1
-uv run blanci paquet verif_1 --file verif_1 --message "..."
+uv run kit blanci paquet verif_1 --file verif_1 --message "..."
 ```
 
 **Jamais tirés** :
@@ -17,7 +17,7 @@ uv run blanci paquet verif_1 --file verif_1 --message "..."
 
 Un tirage est reproductible : mêmes graine, même base, mêmes exclusions, mêmes extraits. Ne pas réexporter ni réannoter entre le tirage et l'envoi.
 
-Le tirage vit dans `blanci/annotation/verification.py`.
+Le tirage vit dans `kit/annotation/verification.py`.
 
 - `entete_wav.py` : affiche les blocs bruts d'un fichier WAV de Song Meter (`fmt `, `data`, GUANO), en lecture seule ; sert à la diapo 5 de la présentation n° 4.
-- `chiffres_presentation_4.py` : rejoue les chiffres de la présentation n° 4 sur la base du jour, chacun par une fonction de `blanci/exploration/inventaire.py`, et écrit `documentation/prez/chiffres_presentation_4.md` (chiffre annoncé, chiffre recalculé, fonction, statut, empreinte de la base, commit). Lecture seule de la base ; lit aussi `paths.reports/pistes/echantillon_pistes.csv` et `paths.reports/ingest_duplicates_*.csv` s'ils sont lisibles, sinon dit lesquels manquent.
+- `chiffres_presentation_4.py` : rejoue les chiffres de la présentation n° 4 sur la base du jour, chacun par une fonction de `kit/exploration/inventaire.py`, et écrit `documentation/prez/chiffres_presentation_4.md` (chiffre annoncé, chiffre recalculé, fonction, statut, empreinte de la base, commit). Lecture seule de la base ; lit aussi `paths.reports/pistes/echantillon_pistes.csv` et `paths.reports/ingest_duplicates_*.csv` s'ils sont lisibles, sinon dit lesquels manquent.

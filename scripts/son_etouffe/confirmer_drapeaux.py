@@ -1,6 +1,6 @@
 """Confirme à l'écoute les drapeaux des files `autres_drapeaux`, `muffled_douteux` et
 `muffled_perdus` : pose `confirmed_<drapeau>` dans `qc_flags` (qui écarte du corpus, comme le
-drapeau calculé, mais que ni `blanci flag` ni `blanci qc` ne réécrivent).
+drapeau calculé, mais que ni `kit blanci flag` ni `kit blanci qc` ne réécrivent).
 
 - `autres_drapeaux` : `confirmed_duration_off` et/ou `confirmed_off_campaign`, selon ce que
   l'enregistrement porte ;
@@ -18,8 +18,8 @@ import sqlite3
 
 import pandas as pd
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.inputs.qc import (
+from kit.core.config import config_path, default_user_config, load_config
+from kit.inputs.qc import (
     confirm_flags,
     flag_raised,
     keep_flags,

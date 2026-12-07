@@ -27,7 +27,7 @@ les extraits cités (« voisin, référence ») et ceux qui renvoient (« candid
 ami (extrait 1185 : rien d'obscur).
 
 Lancer : `uv run python scripts/annotation/file_commentaires_ambigus.py` (lecture seule de la
-base ; écrit `annotations/files_ecoute/commentaires_ambigus/`). Relancer `blanci export-labels`
+base ; écrit `annotations/files_ecoute/commentaires_ambigus/`). Relancer `kit blanci export-labels`
 avant, pour que les commentaires soient ceux de la base.
 """
 
@@ -44,8 +44,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from blanci.annotation.selection import _queue_readme  # noqa: E402
-from blanci.core.config import config_path, load_config  # noqa: E402
+from kit.annotation.selection import _queue_readme  # noqa: E402
+from kit.core.config import config_path, load_config  # noqa: E402
 
 NAME = "commentaires_ambigus"
 CONTREDIT = "1_label_contredit"

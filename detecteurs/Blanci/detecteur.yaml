@@ -1,4 +1,4 @@
-# Détecteur Blanci : Anomaloglossus blanci, cas d'étude d'origine du gabarit (stage ONF Guyane).
+# Détecteur Blanci : Anomaloglossus blanci, cas d'étude d'origine du template (stage ONF Guyane).
 # Surcouche de config/default.yaml (générique) : tout ce qui, dans l'ancien default.yaml, était
 # propre à A. blanci, aux données de l'ONF, à la Guyane ou à ce PC, avec ses justifications
 # d'origine (n° = DECISIONS.md). Fusion clé par clé (`core/config.load_config`) : default.yaml,
@@ -8,7 +8,7 @@
 paths:
   # Racine des chemins relatifs, relative à ce dossier : la racine du dépôt. Les chemins
   # relatifs d'A. blanci (data/db/blanci.sqlite…) gardent ainsi le sens qu'ils avaient avant le
-  # gabarit (data/ = jonction vers le disque de données).
+  # template (data/ = jonction vers le disque de données).
   root: ../..
   raw: data/raw                    # data/raw/{2023,2026}/<site>/<micro>/*.wav — lecture seule
   db: data/db/blanci.sqlite
@@ -23,7 +23,7 @@ audio:
   # (comme start_utc), [from, to[. Le repli du son étouffé s'applique ensuite : piste choisie
   # étouffée et l'autre non → l'autre (n° 203). Les règles entrent dans l'identité du stock ;
   # un stock qui contient des enregistrements encodés sur une autre piste que celle de la règle
-  # est refusé par `embed` tant qu'ils n'en sont pas retirés (`blanci pistes`, puis `--apply`).
+  # est refusé par `embed` tant qu'ils n'en sont pas retirés (`kit blanci pistes`, puis `--apply`).
   channel_rules:
     # Kaw D SMA14079 : piste 0 sourde, gains inchangés (6 / 18 dB), hf_ratio normal. Écart entre
     # pistes (piste 0 − piste 1 − écart réglé, 30 premières s de chaque enregistrement, lu sur
@@ -95,7 +95,7 @@ recorder:
   # sans décalage, profil journalier retiré ; notebook 05).
   clock_corrections:
     - {mic_id: SMA14636, from: "2024-02-20T16:30", to: "2024-04-11T12:00"}
-  # Identifiant d'un enregistrement : le nom du fichier (comportement d'avant le gabarit) ; les
+  # Identifiant d'un enregistrement : le nom du fichier (comportement d'avant le template) ; les
   # stocks d'embeddings, les labels et les têtes d'A. blanci en dépendent : ne pas changer.
   recording_id: name
 
@@ -111,7 +111,7 @@ signal:
 # Heures locales à traiter en priorité (Courtois et al. 2025) : [début, fin[.
 peak_hours_local: [[7, 9], [15, 17]]
 
-# Tirage par plan du lot 1 (`blanci candidates --plan`, DECISIONS §5.2–5.5, n° 196).
+# Tirage par plan du lot 1 (`kit blanci candidates --plan`, DECISIONS §5.2–5.5, n° 196).
 plan:
   seed: 2026
   partition_file: config/plan/partition_v1.csv   # versionnée : relue, jamais retirée
@@ -151,7 +151,7 @@ qc:
   # Seuils du son étouffé (`muffled_*`, config/default.yaml) : calibrés le 19/11/2026 sur les
   # écoutes des Song Meter de l'ONF (data/reports/son_etouffe/cusum.md).
   # Drapeaux calculés sur l'inventaire seul (sans lire l'audio), recalculés après chaque
-  # inventaire ou par `blanci flag`. Un enregistrement signalé n'est jamais encodé.
+  # inventaire ou par `kit blanci flag`. Un enregistrement signalé n'est jamais encodé.
   expected_duration_s: 120.0       # programme des Song Meter : 2 min toutes les 30 min
   # Hors relevé (`off_campaign`) : un enregistrement daté hors des dates de son relevé. Un relevé
   # est son dossier d'origine (`survey`, les deux premiers dossiers du chemin en base) avec le
@@ -163,7 +163,7 @@ qc:
   # fichier à moins de `survey_buffer_h` heures des dates reste dans le corpus, signalé
   # `survey_edge` (micro posé la veille ou récupéré le lendemain : 2MA07942 de CDR, 14 fichiers le
   # 28/12/2025). Un relevé absent de cette table garde la règle de repli `campaign_gap_days`
-  # (`blanci flag` les liste). 2026 : dates du nom des dossiers. 2023-24 : la date de relève est
+  # (`kit blanci flag` les liste). 2026 : dates du nom des dossiers. 2023-24 : la date de relève est
   # celle du sous-dossier de chaque site, la pose celle de la relève précédente ; la pose du
   # relevé 1 est le premier fichier du programme de chaque site (aucune relève avant). Dates
   # proposées à Léonard le 20/11/2026, à remplacer par celles des tuteurs si elles diffèrent.
@@ -200,7 +200,7 @@ qc:
   # Règle de repli des relevés sans dates déclarées (vide dans config/default.yaml) : un trou de
   # plus de 7 jours dans la série d'un micro en sort les blocs autres que le plus long.
   # Heuristique d'avant les dates déclarées (programme 2 min / 30 min des Song Meter de l'ONF,
-  # relevés d'une à huit semaines) ; `blanci flag` liste les relevés qui y passent encore.
+  # relevés d'une à huit semaines) ; `kit blanci flag` liste les relevés qui y passent encore.
   campaign_gap_days: 7
 
 encoders:
@@ -255,7 +255,7 @@ cluster:
   c1_site: Mataroni                # C1 (§5 bis) : le site où sont les positifs annotés
 
 selection:
-  # Gabarit d'échantillonnage phénologique (à affiner avec Courtois et al. 2025) : strates
+  # Template d'échantillonnage phénologique (à affiner avec Courtois et al. 2025) : strates
   # priorité (heures × mois forts), secondaire (heures × mois secondaires), hors strates.
   phenology:
     priority_hours: [[7, 9], [15, 17]]
@@ -264,13 +264,13 @@ selection:
     site_hours: {Molokoi: [[7, 17]]}   # probabilité de détection ≈ 1 de 7 à 17 h (§5)
     shares: {priority: 0.6, secondary: 0.2, outside: 0.2}
 
-# Rapport d'inventaire (`blanci inventaire`, clic 1) : les jeux du projet, 2023 (phénologie) et
+# Rapport d'inventaire (`kit blanci inventaire`, clic 1) : les jeux du projet, 2023 (phénologie) et
 # 2026 (Projet blanci 2025) ; la base contient aussi 2018 (tests d'un ancien enregistreur) et
 # reference (chants dirigés), que les chiffres de la présentation n° 4 ne comptent pas.
 inventaire:
   datasets: ["2023", "2026"]
 
-# Chaîne en un clic (`blanci pipeline`, lanceurs de ce dossier). Elle travaille sur la base, les
+# Chaîne en un clic (`kit blanci pipeline`, lanceurs de ce dossier). Elle travaille sur la base, les
 # stocks et les têtes réels d'A. blanci (config/local.yaml) : chaque réglage est choisi pour
 # qu'aucun clic ne lance un encodage de plusieurs jours sans le dire (`--dry-run` donne le plan,
 # et chaque encodeur annonce ce qu'il a à faire, avec la durée au débit déjà mesuré).
@@ -288,13 +288,13 @@ pipeline:
   # Seuls les enregistrements du benchmark (annotés et candidats aux négatifs appariés) : la
   # reprise n'encode que ceux qui manquent au stock, quelques-uns après une session d'annotation.
   encode: annotated
-  # Vide : la liste par défaut de `blanci heads` (toutes les têtes que le stock permet), donc le
-  # même benchmark et le même rapport (tetes_birdnet-bacpipe1.3.5.md) que `blanci heads
+  # Vide : la liste par défaut de `kit blanci heads` (toutes les têtes que le stock permet), donc le
+  # même benchmark et le même rapport (tetes_birdnet-bacpipe1.3.5.md) que `kit blanci heads
   # --encoder birdnet-bacpipe1.3.5` ; une liste plus courte remplacerait ce rapport par un plus
   # petit. Coût : 14 têtes et plus, dont la sonde attentive, sur toutes les fenêtres annotées.
   heads: []
-  # La logistique, comme `blanci train` : le clic 2 en enregistre une nouvelle version (v2…),
-  # que le clic 3 prend si aucune tête n'est adoptée (`blanci retrain`), comme `blanci score`.
+  # La logistique, comme `kit blanci train` : le clic 2 en enregistre une nouvelle version (v2…),
+  # que le clic 3 prend si aucune tête n'est adoptée (`kit blanci retrain`), comme `kit blanci score`.
   score_heads: [logistic]
   # Le clic 3 encode d'abord tout le corpus pour BirdNET 2.4 (la reprise saute ce qui est fait :
   # il ne reste que ce que la file « bonnes pistes » n'a pas encore réencodé), puis le score.

@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from blanci.evaluation.anuraset import _holm_by_level
-from blanci.evaluation.evaluate import average_precision, recall_at_precision
+from kit.evaluation.anuraset import _holm_by_level
+from kit.evaluation.evaluate import average_precision, recall_at_precision
 
 src, dst = Path(sys.argv[1]), Path(sys.argv[2]) / "donnees"
 dst.mkdir(parents=True, exist_ok=True)

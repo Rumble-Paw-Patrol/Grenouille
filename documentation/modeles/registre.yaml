@@ -25,7 +25,7 @@ jeux:
       Jeu de test du plan : enregistrements de 2 min entiers tirés au hasard par strate (niveau ×
       site × tranche horaire × période), sur les points tenus à l'écart de l'entraînement,
       écoutés en extraits de 30 s par Léonard. 982 extraits, 60 points.
-    script: blanci/annotation/plan.py (evaluation_set)
+    script: kit/annotation/plan.py (evaluation_set)
     niveaux:
       niveau1: nouveau point d'un site connu (CDR, Mataroni, Patawa Est, Patawa Ouest), 2026
       niveau2: site jamais vu (RNRT), 2026 ; aucun chant d'A. blanci entendu
@@ -71,7 +71,7 @@ modeles:
       choix_C: validation croisée interne groupée par point d'écoute, règle one_se, grille [0.001, 0.01, 0.1, 1, 10]
       C_retenu: 0.001
       graine: 0
-      code: blanci/heads/head.py (train_head, fit_logistic)
+      code: kit/heads/head.py (train_head, fit_logistic)
     entrainement:
       jeu: annotations_toutes
       fenetres: 40300
@@ -85,7 +85,7 @@ modeles:
         - 475 vérifications de BV (Excel BlanciNet) apprises comme labels (345 chants, 130 non-chants)
         - 3 180 négatifs présumés (fenêtres jamais écoutées, 20 par enregistrement positif, au plus près du chant)
         - écoutes ciblées comprises (doutes, sons étouffés, bascules, écartés de BlanciNet…)
-      commande: blanci train (tête interne v1 en base)
+      commande: kit blanci train (tête interne v1 en base)
     seuil:
       methode: précision 0,5 visée sur les scores hors-fold, au niveau de l'enregistrement
       logit: 0.3768
@@ -165,7 +165,7 @@ modeles:
       tete: C:/Users/ll34272/models_pc/head/blancibird-v0.1
       sha256: bf9b3bb5445c6108
       sorties: data/reports/comparaison_biophonia/blancibird_v0_1 (resume.json, test.parquet, oof_lot1.parquet)
-      base: non enregistrée dans la table models (blanci score ne la prend pas par défaut)
+      base: non enregistrée dans la table models (kit blanci score ne la prend pas par défaut)
     particularites:
       - C retenu au bord inférieur de la grille (0,001), comme V0
       - 5 fois moins de fenêtres que V0, mais meilleure sur des points jamais vus (0,71 contre 0,38 dans le périmètre de BlanciNet)

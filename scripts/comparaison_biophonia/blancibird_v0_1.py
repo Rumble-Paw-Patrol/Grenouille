@@ -18,7 +18,7 @@ Biophonia aurait traité tout le relevé, à confirmer). Blancibird V0 à titre 
 finale (elle a vu test_v1) et tête hors point.
 
 Écrit `<reports>/comparaison_biophonia/blancibird_v0_1/` : `tete/` (la tête, non enregistrée
-en base : `blanci score` garde sa tête par défaut), `oof_lot1.parquet`, `test.parquet`,
+en base : `kit blanci score` garde sa tête par défaut), `oof_lot1.parquet`, `test.parquet`,
 `resume.json`.
 
 V0.2 (`--bv`) : la même, plus les vérifications de BV (labels `import` des Excel BlanciNet, Benoît)
@@ -46,13 +46,13 @@ import pandas as pd
 from scipy.special import expit
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.db import connect
-from blanci.embedding.store import EmbeddingStore, gated_mask
-from blanci.evaluation.evaluate import recall_at_precision
-from blanci.heads.head import oof_scores, train_head
-from blanci.heads.signal_processing import apply_gate
-from blanci.inputs.dataset import (
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.db import connect
+from kit.embedding.store import EmbeddingStore, gated_mask
+from kit.evaluation.evaluate import recall_at_precision
+from kit.heads.head import oof_scores, train_head
+from kit.heads.signal_processing import apply_gate
+from kit.inputs.dataset import (
     EXCLUDED_LABELS,
     POSITIVE_LABELS,
     current_labels,
@@ -60,7 +60,7 @@ from blanci.inputs.dataset import (
     load_spans,
     recordings_table,
 )
-from blanci.service import encoder_params, store_for
+from kit.service import encoder_params, store_for
 
 ENCODEUR = "birdnet-bacpipe1.3.5"
 ANNOTATEUR = "Léonard"

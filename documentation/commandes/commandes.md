@@ -1,8 +1,8 @@
 # Commandes
 
-`uv run blanci [--detecteur <nom ou dossier>] [--config <fichier>] <commande>` ; `--help` donne les options de chacune. Sans `--detecteur`, le détecteur est Blanci (*A. blanci*) et `--config` vaut `config/local.yaml` ; un autre détecteur lit le `local.yaml` de son dossier.
+`uv run kit <détecteur> [--config <fichier>] <commande>` : le détecteur d'abord, nom d'un dossier de `detecteurs/` (casse ignorée : `kit blanci qc`, `kit kwata annotate`) ou chemin de dossier ; une commande sans détecteur (`kit qc`) est refusée. `kit --help` liste les détecteurs et les commandes, `kit <détecteur> <commande> --help` les options de chacune. Sans `--config`, Blanci (*A. blanci*) lit `config/local.yaml`, un autre détecteur le `local.yaml` de son dossier.
 
-## Gabarit de détecteurs
+## Template de détecteurs
 
 - `detecteurs` : les détecteurs de `detecteurs/`, leurs cibles, et celui de la commande
 - `pipeline` : la chaîne en un clic (`inventaire`, `encodage`, `tetes`, `scores`, `visualisation` ; aucune étape : toutes), appelée par les lanceurs du dossier du détecteur ; `--dry-run` : le plan, sans rien écrire ni lancer ; journal : `<reports>/pipeline.md`
@@ -55,7 +55,7 @@
 
 - `baselines` : références sans encodeur
 - `benchmark` : compare les encodeurs
-- `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du gabarit, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
+- `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
 - `heads-curve` : performance selon le nombre d'annotations du site
 - `fusion-bench` : compare les fusions
 - `ensemble` : combine plusieurs modèles

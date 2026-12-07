@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lanceur en un clic d'un détecteur du gabarit (macOS : double-clic dans le Finder ; Linux :
+# Lanceur en un clic d'un détecteur du template (macOS : double-clic dans le Finder ; Linux :
 # depuis un terminal). Mode d'emploi : README.md de ce dossier et detecteurs/README.md.
 # Étape : 5_visualiser = tableau de bord du détecteur (emplacement : pas encore fait).
 # Identique dans chaque dossier de detecteurs/ : le détecteur est le dossier de ce fichier, la
@@ -42,10 +42,10 @@ fi
 echo "$TITRE"
 echo "Détecteur : \"$DET\""
 echo "Dépôt     : \"$RACINE\""
-echo "Commande  : blanci --detecteur <ce dossier> ${ETAPE[*]}"
+echo "Commande  : kit <ce dossier> ${ETAPE[*]}"
 if [ -n "$NOTE" ]; then echo "$NOTE"; fi
 echo
-uv run --project "$RACINE" blanci --detecteur "$DET" "${ETAPE[@]}"
+uv run --project "$RACINE" kit "$DET" "${ETAPE[@]}"
 CODE=$?
 echo
 if [ "$CODE" -eq 0 ]; then

@@ -3,7 +3,7 @@
 Trois groupes d'enregistrements ne sont pas, ou pas tous, encodés sur la bonne piste :
 (a) piste 0 étouffée et piste 1 valable (`muffled_0` sans `muffled_1`, n° 203) ; (b) Kaw D
 SMA14079 au micro 0 sourd ; (c) les points au gain inversé (piste 0 à 18 dB). La piste de chacun
-vient de `audio.channel_rules` et du repli du son étouffé (`blanci/embedding/channels.py`).
+vient de `audio.channel_rules` et du repli du son étouffé (`kit/embedding/channels.py`).
 
 Pour chaque stock : les enregistrements à retirer (encodés sur une autre piste, `channel_plan`),
 puis la file : les enregistrements gardés par les drapeaux (`select_recordings`) qui ne sont pas
@@ -26,8 +26,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from blanci.core.config import LOCAL_CONFIG, PROJECT_ROOT, config_path, load_config
-from blanci.embedding.channels import (
+from kit.core.config import LOCAL_CONFIG, PROJECT_ROOT, config_path, load_config
+from kit.embedding.channels import (
     annotation_channels,
     channel_key,
     channel_plan,
@@ -35,10 +35,10 @@ from blanci.embedding.channels import (
     expected_channels,
     matching_rule,
 )
-from blanci.embedding.embed import select_recordings
-from blanci.embedding.grid import window_grid
-from blanci.embedding.store import EmbeddingStore
-from blanci.inputs.qc import parse_flags, positive_recordings
+from kit.embedding.embed import select_recordings
+from kit.embedding.grid import window_grid
+from kit.embedding.store import EmbeddingStore
+from kit.inputs.qc import parse_flags, positive_recordings
 
 # Débit mesuré sur ce PC (fenêtres par seconde de durée réelle, lecture comprise, quand elle
 # est connue ; sinon débit de l'encodeur seul, et la durée réelle sera un peu plus longue).

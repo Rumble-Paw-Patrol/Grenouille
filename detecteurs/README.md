@@ -1,12 +1,12 @@
 # Détecteurs
 
-Le dépôt est un gabarit de détecteurs bioacoustiques : un seul code (le paquet `blanci`), un dossier par détecteur ici. A. blanci (`Blanci/`) est le cas d'étude d'origine et le détecteur par défaut.
+Le dépôt est un template de détecteurs bioacoustiques : un seul code (le paquet `kit`), un dossier par détecteur ici. A. blanci (`Blanci/`) est le cas d'étude d'origine.
 
 ## Ce qu'est un détecteur
 
 Un détecteur, c'est un dossier `detecteurs/<Nom>/` qui reconnaît une ou plusieurs cibles (espèces, ou taxons au sens large : un genre, les coups de feu, la pluie) dans des enregistrements. Il contient :
 
-- `cibles.yaml` : ses cibles, une liste (`espece`, `code`, `nom_court`, zones tampons, bloc `signal` : bande, durée des notes, rythme), au format de `Blanci/cibles.yaml`. Un code de cible ne doit pas produire une étiquette hors cibles ni un drapeau (`rain`, `muffled`…), ni la pseudo-étiquette `edge`, ni une colonne de comptage déjà prise (`n_positive`, `n_windows`…) : `blanci` le refuse et propose un autre code ;
+- `cibles.yaml` : ses cibles, une liste (`espece`, `code`, `nom_court`, zones tampons, bloc `signal` : bande, durée des notes, rythme), au format de `Blanci/cibles.yaml`. Un code de cible ne doit pas produire une étiquette hors cibles ni un drapeau (`rain`, `muffled`…), ni la pseudo-étiquette `edge`, ni une colonne de comptage déjà prise (`n_positive`, `n_windows`…) : `kit` le refuse et propose un autre code ;
 - `detecteur.yaml` : ses réglages, par-dessus `config/default.yaml` (seulement ce qui change, chaque valeur avec sa source et sa limite) ;
 - `README.md` : ses cibles et leurs sources, quoi déposer où, les clics, les contrôles retenus, les limites ;
 - les cinq lanceurs en un clic (ci-dessous), en `.cmd` (Windows) et en `.command` (macOS, Linux) ;
@@ -14,7 +14,7 @@ Un détecteur, c'est un dossier `detecteurs/<Nom>/` qui reconnaît une ou plusie
 - produits par la chaîne : `data/` (base SQLite, stocks d'embeddings, têtes, rapports) et `annotations/` (projet du poste d'annotation : en-tête, étiquettes, files d'écoute) ;
 - `local.yaml`, facultatif : ce qui est propre à la machine pour ce détecteur.
 
-Le choisir à la main : `blanci --detecteur <Nom ou dossier> <commande>` (ou `-d`, avant le nom de la commande), ou la variable `BLANCI_DETECTEUR`. Sans rien : `Blanci`. `blanci detecteurs` liste les détecteurs et leurs cibles.
+Toute commande le nomme, en premier : `kit <détecteur> <commande>`, où `<détecteur>` est le nom de son dossier, casse ignorée (`kit kwata qc`, `kit blanci annotate`), ou un chemin de dossier. Une commande sans détecteur (`kit qc`) est refusée ; `kit --help` liste les détecteurs et les commandes, `kit <détecteur> detecteurs` les détecteurs et leurs cibles. Un dossier ne peut pas porter le nom d'une commande (`Qc`, `Score`…) : il serait refusé au chargement.
 
 ## Les neuf détecteurs
 
@@ -36,28 +36,28 @@ Contrôle du son étouffé (`muffled`) : il écarte les enregistrements pour les
 
 Dans chaque dossier, double-cliquer (Windows : `.cmd` ; macOS : `.command`) :
 
-1. `1_inventaire_qc` : inventaire de `audio/`, import de `annotations_recues/`, contrôles de qualité (`qc.checks`, `qc.exclude`), rapport d'inventaire (`blanci --detecteur <dossier> pipeline inventaire`) ;
+1. `1_inventaire_qc` : inventaire de `audio/`, import de `annotations_recues/`, contrôles de qualité (`qc.checks`, `qc.exclude`), rapport d'inventaire (`kit <dossier> pipeline inventaire`) ;
 2. `2_encodage_tetes` : encodage par les encodeurs de `pipeline.encoders` (Perch 2.0, BirdNET 2.4, BirdNET 3.0 final, AudioProtoPNet), par défaut des seules fenêtres annotées et de leurs négatifs (`pipeline.encode: annotated`), un sous-processus par encodeur relancé s'il plante ; puis benchmark des têtes comparées (`pipeline.heads`), avec la meilleure et la façon de la déployer, et entraînement des têtes qui scorent (`pipeline.score_heads`, défaut : logistic) (`pipeline encodage tetes`) ;
 3. `3_scores` : encodage de ce qui manque au corpus entier (tout le corpus après un clic 2 en `pipeline.encode: annotated`, le reste d'un encodage inachevé en `all`), puis scores, points classés et activité de chaque tête de `pipeline.score_heads` ; un encodeur dont le corpus reste incomplet n'est pas scoré (`pipeline scores`) ;
 4. `4_annoter` : poste d'annotation du détecteur dans le navigateur (`annotate`) ;
 5. `5_visualiser` : tableau de bord du détecteur, emplacement seulement (`pipeline visualisation`, « pas encore fait »).
 
-Chaque passage s'écrit dans `data/reports/pipeline.md` (réglages lus, résultats, échecs, durée) ; l'encodage de chaque encodeur dans `data/reports/pipeline/encodage_<nom>.log`. Une étape ou un encodeur qui échoue rend le code de sortie 1 sans arrêter les suivants ; un réglage faux (encodeur ou tête inconnus) arrête la commande avant toute étape, code 2. La machine est tenue éveillée de la première étape à la dernière. Pour voir ce qu'un clic ferait sans rien lancer : `blanci --detecteur <Nom> pipeline encodage tetes --dry-run`. Pour télécharger les poids des encodeurs une fois, avec un réseau : `blanci --detecteur <Nom> poids`.
+Chaque passage s'écrit dans `data/reports/pipeline.md` (réglages lus, résultats, échecs, durée) ; l'encodage de chaque encodeur dans `data/reports/pipeline/encodage_<nom>.log`. Une étape ou un encodeur qui échoue rend le code de sortie 1 sans arrêter les suivants ; un réglage faux (encodeur ou tête inconnus) arrête la commande avant toute étape, code 2. La machine est tenue éveillée de la première étape à la dernière. Pour voir ce qu'un clic ferait sans rien lancer : `kit <Nom> pipeline encodage tetes --dry-run`. Pour télécharger les poids des encodeurs une fois, avec un réseau : `kit <Nom> poids`.
 
-Un lanceur retrouve seul son dossier (celui du fichier) et la racine du dépôt (deux niveaux au-dessus), vérifie que [uv](https://docs.astral.sh/uv/getting-started/installation/) est installé, lance `uv run --project <dépôt> blanci --detecteur <dossier> …`, affiche le code de sortie, « Terminé » ou « Échec », et attend une touche. Les lanceurs sont identiques d'un dossier à l'autre, octet pour octet : aucun nom de détecteur n'y est écrit. Fins de ligne fixées par `.gitattributes` (`.cmd` en CRLF, `.command` en LF). Le bit exécutable des `.command` se pose au commit : `git update-index --chmod=+x detecteurs/<Nom>/*.command`.
+Un lanceur retrouve seul son dossier (celui du fichier) et la racine du dépôt (deux niveaux au-dessus), vérifie que [uv](https://docs.astral.sh/uv/getting-started/installation/) est installé, lance `uv run --project <dépôt> kit <dossier> …`, affiche le code de sortie, « Terminé » ou « Échec », et attend une touche. Les lanceurs sont identiques d'un dossier à l'autre, octet pour octet : aucun nom de détecteur n'y est écrit. Fins de ligne fixées par `.gitattributes` (`.cmd` en CRLF, `.command` en LF). Le bit exécutable des `.command` se pose au commit : `git update-index --chmod=+x detecteurs/<Nom>/*.command`.
 
 ## Créer un détecteur
 
-1. Copier un dossier de détecteur proche (pas `Blanci/`, dont la config pointe vers les données d'A. blanci) sous un nouveau nom, sans `data/` ni `annotations/`, et en ne gardant de `audio/` et `annotations_recues/` que leurs `LISEZMOI.md`.
+1. Copier un dossier de détecteur proche (pas `Blanci/`, dont la config pointe vers les données d'A. blanci) sous un nouveau nom (pas celui d'une commande : `kit --help` les liste), sans `data/` ni `annotations/`, et en ne gardant de `audio/` et `annotations_recues/` que leurs `LISEZMOI.md`.
 2. Changer `cibles.yaml` : les cibles, leur code (choisi une fois pour toutes : le changer rendrait les étiquettes posées inconnues), leur bande et leurs durées, avec leurs sources.
-3. Changer `detecteur.yaml` : ce qui diffère de `config/default.yaml` (heure du site, contrôles, heures de pic, agrégation…), chaque valeur justifiée. Ne jamais y copier la section `paths` de `Blanci/detecteur.yaml` : `paths.root: ../..` et `data/db/blanci.sqlite` mènent aux données d'A. blanci, et `blanci` refuse un autre détecteur qui y pointe (sans `paths`, tout est dans son dossier).
-4. Réécrire son `README.md` (cibles, sources, contrôles retenus, limites), puis vérifier : `blanci --detecteur <Nom> detecteurs` lit ses cibles, et le clic 1 sur un petit jeu d'essai.
+3. Changer `detecteur.yaml` : ce qui diffère de `config/default.yaml` (heure du site, contrôles, heures de pic, agrégation…), chaque valeur justifiée. Ne jamais y copier la section `paths` de `Blanci/detecteur.yaml` : `paths.root: ../..` et `data/db/blanci.sqlite` mènent aux données d'A. blanci, et `kit` refuse un autre détecteur qui y pointe (sans `paths`, tout est dans son dossier).
+4. Réécrire son `README.md` (cibles, sources, contrôles retenus, limites), puis vérifier : `kit <Nom> detecteurs` lit ses cibles, et le clic 1 sur un petit jeu d'essai.
 
 Les lanceurs n'ont rien à changer : ils prennent le dossier où ils sont.
 
 ## Les couches de configuration
 
-Fusionnées clé par clé, dans l'ordre (`blanci/core/config.py`) :
+Fusionnées clé par clé, dans l'ordre (`kit/core/config.py`) :
 
 1. `config/default.yaml` : générique, rien d'un détecteur, d'une région ni d'une machine ;
 2. `detecteurs/<Nom>/detecteur.yaml` : les réglages du détecteur ;

@@ -20,8 +20,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from blanci.embedding.store import EmbeddingStore
-from blanci.evaluation.evaluate import average_precision, holm, recall_at_precision
+from kit.embedding.store import EmbeddingStore
+from kit.evaluation.evaluate import average_precision, holm, recall_at_precision
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apparie import minutes, paired, site_mean_ap, windows  # noqa: E402

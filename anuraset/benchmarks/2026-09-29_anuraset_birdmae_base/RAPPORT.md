@@ -120,7 +120,7 @@ Stock et base : tag `donnees-anuraset-birdmae_base` (`data/LISEZMOI_donnees_anur
 ```
 uv pip install --no-deps bacpipe==1.3.5   # + tqdm librosa huggingface_hub panel matplotlib
 # seaborn plotly torchaudio, torch CPU, "transformers>=4.45,<5"
-OMP_NUM_THREADS=1 uv run blanci --config <config par espèce> anuraset campaign \
+OMP_NUM_THREADS=1 uv run kit blanci --config <config par espèce> anuraset campaign \
     --encoders birdmae_base --species DENMIN      # puis PITAZU, PHYCUV, LEPLAT, BOAFAB
 OMP_NUM_THREADS=1 uv run python anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py birdmae_base
 OMP_NUM_THREADS=1 uv run python anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py perch_v2

@@ -26,8 +26,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.db import connect, model_params, recording_id_for, utc_now, window_id_for
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.db import connect, model_params, recording_id_for, utc_now, window_id_for
 
 MODELE = "blancinet"
 # Remarque d'une fenêtre fausse → (classe, espèce), comme à l'import de dataset1.

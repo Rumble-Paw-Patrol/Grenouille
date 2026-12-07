@@ -1,6 +1,6 @@
 # Cibles du détecteur : une ou plusieurs espèces, ou taxons (un genre, une famille…). Pour en
 # étudier d'autres, on change ce fichier et la base annotée, pas le code
-# (`blanci/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
+# (`kit/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
 # cibles y chante ; l'export compte les fenêtres tracées de chacune (`n_<code>`).
 #
 # code : préfixe des étiquettes de la cible en base. Le détecteur en tire <code> (chant),
@@ -17,7 +17,7 @@
 # acceptées pour un début de note (`note_dur_s`), intervalles entre notes du chant
 # (`ioi_range_s`), seuil de l'enveloppe (`onset_k_mad`, médiane + k × MAD en dB). Chaque cible a
 # ainsi ses débuts de notes (table `onsets`), son rythme et sa fusion, et ses portes en amont.
-# Changer le bloc d'une cible demande de recalculer ses débuts de notes (`blanci onsets`).
+# Changer le bloc d'une cible demande de recalculer ses débuts de notes (`kit blanci onsets`).
 
 # Zones tampons de l'apprentissage, au bord de chaque intervalle annoté : une fenêtre qui ne
 # couvre qu'un bord plus court que ceci est écartée (« edge »). Début : l'attaque d'une note ;

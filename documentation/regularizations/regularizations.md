@@ -1,6 +1,6 @@
 # Régularisations (R1–R85)
 
-Liste des régularisations envisagées, rangées par type, avec leur sort. Numéros stables : ce sont ceux du code, de la config et de `DECISIONS.md`. Mécanique et index côté code : `blanci/heads/regularization/` (`__init__.py`). État en image : `documentation/tableaux/regularisations.png`. Aucune conclusion sur leur efficacité tant que la base complète n'est pas accessible (DECISIONS n° 119).
+Liste des régularisations envisagées, rangées par type, avec leur sort. Numéros stables : ce sont ceux du code, de la config et de `DECISIONS.md`. Mécanique et index côté code : `kit/heads/regularization/` (`__init__.py`). État en image : `documentation/tableaux/regularisations.png`. Aucune conclusion sur leur efficacité tant que la base complète n'est pas accessible (DECISIONS n° 119).
 
 Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **En attente** = outil prêt ou accordée, pas encore utilisée · **Pas encore** = ni programmée ni écartée.
 
@@ -36,11 +36,11 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R | Description | Conservée | Où |
 |---|---|---|---|
 | R17 | Normalisation L2 des embeddings | Oui | `regularization/`, suffixe `+R17` |
-| R18 | ACP avant la tête (16, 32, 64 composantes) | Oui | `regularization/`, suffixe `+R18=k` ; graphe : `blanci pca` |
+| R18 | ACP avant la tête (16, 32, 64 composantes) | Oui | `regularization/`, suffixe `+R18=k` ; graphe : `kit blanci pca` |
 | R19 | Centrage par micro (− moyenne du stock du micro, sans labels) | Oui | `regularization/windows.py`, suffixe `+R19` |
 | R20 | AdaBN : centrage et réduction par micro | Oui | `regularization/windows.py`, suffixe `+R20` |
 | R21 | Retrait des directions qui trahissent le micro (INLP) | Oui | `regularization/`, suffixe `+R21` |
-| R22 | Pooling des jetons : moyenne, max, GeM… | Oui | `blanci/heads/pooling.py`, tête `logistic:gem` |
+| R22 | Pooling des jetons : moyenne, max, GeM… | Oui | `kit/heads/pooling.py`, tête `logistic:gem` |
 | R23 | Choix de la couche de l'encodeur (couches intermédiaires) | Pas encore (coût de stockage, `documentation/encodeurs-bacpipe.md`) | |
 | R24 | Concaténation de plusieurs encodeurs | Pas de régularisation propre ; benchmark des ensembles à part | |
 | R25 | Quantification ou binarisation des embeddings | Pas encore | |
@@ -49,7 +49,7 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 
 | R | Description | Conservée | Où |
 |---|---|---|---|
-| R26 | L2 (ridge), C choisi par validation groupée | Oui | `blanci/heads/head.py` (`fit_logistic`) |
+| R26 | L2 (ridge), C choisi par validation groupée | Oui | `kit/heads/head.py` (`fit_logistic`) |
 | R27 | L1 (lasso) | Oui | suffixe `+R27` |
 | R28 | Elastic Net | Oui | suffixe `+R28` |
 | R29 | Group lasso (un bloc par encodeur ou par groupe de descripteurs) | Pas encore | |
@@ -57,7 +57,7 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R31 | LDA à covariance rétrécie (Ledoit-Wolf) | Oui | `head.py`, tête `lda_shrunk` |
 | R32 | Logistique bayésienne (incertitude par fenêtre) | Pas encore | |
 | R33 | Contrainte de norme maximale | Écartée (équivalente à la L2) | |
-| R34 | SVM linéaire à marge large | Oui | `blanci/heads/losses.py`, `--methods losses` |
+| R34 | SVM linéaire à marge large | Oui | `kit/heads/losses.py`, `--methods losses` |
 | R35 | Pertes robustes (focale, tronquée, symétrique) | Oui | `losses.py`, `--methods losses` |
 | R39 | kNN : choix de k, recherche par l'exemple | Oui | `head.py`, `knn:k=…`, `--methods neighbors` |
 
@@ -84,10 +84,10 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R49 | Attention multi-têtes à paramètres partagés | Pas encore | |
 | R59 | Warm-up et écrêtage du gradient | Oui | idem |
 | R64 | Moyenne des poids (`=ema`, `=swa`) | Oui | idem |
-| R66 | Inversion du gradient contre le micro (DANN) | Oui | `blanci/heads/dann.py` |
+| R66 | Inversion du gradient contre le micro (DANN) | Oui | `kit/heads/dann.py` |
 | R67 | Tête multi-classes (blanci, congénères, faux amis, bruit) | Oui | `head.fit_multiclass`, tête `multiclass` |
 | R67 bis | Sous-classes positives (solo / chœur), qualité A/B/C en tâches auxiliaires | Pas encore (il faut ≥ 30 enregistrements par sous-classe) | |
-| R85 | Sonde à portes : poids par dimension dépendant de la fenêtre, rang faible | Oui | `blanci/heads/gated.py`, tête `gated` |
+| R85 | Sonde à portes : poids par dimension dépendant de la fenêtre, rang faible | Oui | `kit/heads/gated.py`, tête `gated` |
 
 ## Fine-tuning, distillation, modèle maison
 
@@ -110,7 +110,7 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R54 | Descripteurs en marches monotones (5 classes) | Oui | `fusion_logistic.py`, `logistic+R54` |
 | R55 | GAM par P-splines (courbe lisse) | Oui | `fusion_logistic.py`, `logistic+R55` |
 | R56 | Pas de veto : plafond sur le poids des descripteurs séquentiels | Oui | `fusion_logistic.py`, `logistic+R56` |
-| R57 | Score de niveau 1 hors-fold pour l'empilement | Oui (toujours actif) | `blanci/combination/stacking.py` |
+| R57 | Score de niveau 1 hors-fold pour l'empilement | Oui (toujours actif) | `kit/combination/stacking.py` |
 | R58 | Phénologie comme a priori bayésien | Écartée | |
 
 ## Post-traitement (enregistrement, point, temps)
@@ -119,10 +119,10 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 |---|---|---|---|
 | R68 | Lissage temporel des scores | Écartée (efface les faux négatifs suspects, utiles au « positive mining ») | |
 | R69 | HMM / CRF sur la séquence de fenêtres | Écartée (même raison) | |
-| R70 | Agrégation par enregistrement (le maximum) | Oui (défaut de l'évaluation) | `blanci/evaluation/`, `to_recordings` |
+| R70 | Agrégation par enregistrement (le maximum) | Oui (défaut de l'évaluation) | `kit/evaluation/`, `to_recordings` |
 | R71 | Lissage entre créneaux voisins du même micro | Écartée | |
 | R72 | Modèle d'occupation hiérarchique par point | Écartée | |
-| R73 | Calibration (Platt) et seuil selon la prévalence | Oui | `regularization/decision.py`, `decision.prevalence`, `blanci prevalence` |
+| R73 | Calibration (Platt) et seuil selon la prévalence | Oui | `regularization/decision.py`, `decision.prevalence`, `kit blanci prevalence` |
 
 ## Réglage et sélection des hyperparamètres
 
@@ -132,7 +132,7 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R75 | Règle du « 1 écart-type » (défaut) | Oui | `selection.py`, `head.selection_rule` |
 | R76 | Grille de C plus fine, chemin de régularisation | Oui | `selection.py`, suffixe `+R76` |
 | R77 | Leave-one-micro-out | Oui | `head.n_splits: lomo` |
-| R78 | Réglage visant la généralisation entre sites (un fold par site sur AnuraSet) | Oui | `blanci anuraset heads` |
+| R78 | Réglage visant la généralisation entre sites (un fold par site sur AnuraSet) | Oui | `kit blanci anuraset heads` |
 | R79 | Bagging par tirage bootstrap des micros | Oui | `selection.py`, suffixe `+R79` |
 | R80 | Limiter les comparaisons (présélection des variantes, jeu gelé) | Oui (règle de travail) | |
 
@@ -143,4 +143,4 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R81 | Pseudo-étiquetage (seuil haut, poids 0,3) | Oui | `selection.py`, suffixe `+R81` |
 | R82 | Cohérence entre augmentations (Mean Teacher, FixMatch) | Écartée | |
 | R83 | Minimisation d'entropie sur les nouveaux sites | En attente (« plus tard ») | |
-| R84 | Part d'aléatoire dans la file d'annotation 60-20-20 | Oui | `blanci/annotation/selection.py` |
+| R84 | Part d'aléatoire dans la file d'annotation 60-20-20 | Oui | `kit/annotation/selection.py` |

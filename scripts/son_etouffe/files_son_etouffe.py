@@ -26,9 +26,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from blanci.annotation.selection import queue_dir, write_queue
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.inputs.qc import flag_raised, parse_flags, positive_recordings
+from kit.annotation.selection import queue_dir, write_queue
+from kit.core.config import config_path, default_user_config, load_config
+from kit.inputs.qc import flag_raised, parse_flags, positive_recordings
 
 EXTRACT_S = 5.0
 # Ratio d'une piste « franchement valable » : le double du seuil d'étouffement (0,05).

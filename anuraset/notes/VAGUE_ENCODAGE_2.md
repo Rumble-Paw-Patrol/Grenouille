@@ -27,9 +27,9 @@
 | | Prérequis | État |
 |---|---|---|
 | P1 | jetons : Bird-MAE (32 × 8), BEATs et NatureBEATs (31 × 8), AudioProtoPNet (19 × 8), esp-aves2 (EAT 32 × 8, BEATs 31 × 8, EfficientNet 16 × 4) ; `jetons.py` les extrait pour tout le stock, moyennés sur la fréquence | fait, testé sur de vrais enregistrements |
-| P2 | têtes sur jetons dans `global_bench.py --tokens` : `attentive`, `logistic:max`, `proto_probe` (sonde à prototypes, `blanci/heads/proto_probe.py`) ; `simple_prototype` ajouté aux têtes de transfert | fait |
+| P2 | têtes sur jetons dans `global_bench.py --tokens` : `attentive`, `logistic:max`, `proto_probe` (sonde à prototypes, `kit/heads/proto_probe.py`) ; `simple_prototype` ajouté aux têtes de transfert | fait |
 | P3 | birdnet_v3 : probabilités de son classifieur rangées à l'encodage (DENMIN, LEPLAT, PHYCUV, BOAFAB, *A. baeobatrachus*) ; `global_bench.py --native` | fait, testé |
-| P4 | adaptateur esp-aves2 (`blanci/embedding/encoders/avex_encoder.py`, `backend: avex`), fenêtres de 5 s | fait, testé sur trois familles |
+| P4 | adaptateur esp-aves2 (`kit/embedding/encoders/avex_encoder.py`, `backend: avex`), fenêtres de 5 s | fait, testé sur trois familles |
 | P5 | MetaPerch | bloqué : « Instructions on accessing the MetaPerch model checkpoint will be provided here soon » |
 | P6 | rcl_fs_bsed : même protocole sur des trames de 0,2 s, transfert seul, 2 processus | défini |
 
@@ -42,7 +42,7 @@
 2. Environnement : `uv sync`, puis torch, torchvision, torchaudio en roues **CPU** (`uv pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision torchaudio` : les roues CUDA remplissent le disque). Selon les encodeurs :
    - bacpipe : `uv pip install --no-deps bacpipe==1.3.5`, puis seulement les modules que bacpipe réclame à l'import du modèle ; `transformers<5` (n° 147) ; TensorFlow CPU seulement si le modèle l'exige ;
    - esp-aves2 : `uv pip install avex "transformers<5"`. Noter les versions (torch, transformers, onnxruntime, tensorflow, avex, librosa) dans la fiche.
-3. Données : `bash anuraset/encodage/telecharger_anuraset.sh` (7,2 Go, ~6 min), `git archive 6f2ff13^ data | tar -x` (étiquettes, récupérées dans l'historique), `uv run blanci --config anuraset/anuraset.yaml anuraset prepare`, puis supprimer `data/external/anuraset/raw_data.zip`.
+3. Données : `bash anuraset/encodage/telecharger_anuraset.sh` (7,2 Go, ~6 min), `git archive 6f2ff13^ data | tar -x` (étiquettes, récupérées dans l'historique), `uv run kit blanci --config anuraset/anuraset.yaml anuraset prepare`, puis supprimer `data/external/anuraset/raw_data.zip`.
 4. Essai de 5 min d'abord, avec le script de la fin de ce fichier : f_e, fenêtre, dimension, forme des jetons, embeddings ni constants ni NaN. Un écart avec ce fichier ou `encodeurs-bacpipe.md` : s'arrêter et le dire.
 5. Encodage : `uv run python anuraset/encodage/encoder.py <encodeurs…>` en arrière-plan (sélection du n° 141, fenêtres jointives), `OMP_NUM_THREADS=4`. Vérifier toutes les 10 à 15 min, jamais de boucle serrée. Après un redémarrage du conteneur, relancer : l'encodage reprend où il en était.
 6. Pousser chaque stock fini sur la branche `donnees-anuraset-<encodeur>` (branche orpheline, dans un worktree) : `data/embeddings_anuraset/<stock>/` et `data/db/anuraset.sqlite`, `git add -f`. Jamais de données sur `main`.
@@ -66,9 +66,9 @@
 uv run python - <<'EOF'
 from pathlib import Path
 import numpy as np
-from blanci.core.audio import load_audio
-from blanci.core.config import load_config
-from blanci.embedding.encoders import get_encoder
+from kit.core.audio import load_audio
+from kit.core.config import load_config
+from kit.embedding.encoders import get_encoder
 cfg = load_config(Path("anuraset/anuraset.yaml"))
 wav, sr = load_audio(next(Path("data/external/anuraset/anuraset/INCT17").rglob("*.wav")), 0)
 for name in ["<encodeur>"]:

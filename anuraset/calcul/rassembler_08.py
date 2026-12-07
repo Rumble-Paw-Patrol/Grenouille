@@ -25,7 +25,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apparie import minutes, paired, site_mean_ap, windows  # noqa: E402
 
-from blanci.evaluation.evaluate import average_precision, holm  # noqa: E402
+from kit.evaluation.evaluate import average_precision, holm  # noqa: E402
 
 src, dst = Path(sys.argv[1]), Path(sys.argv[2]) / "donnees"
 dst.mkdir(parents=True, exist_ok=True)

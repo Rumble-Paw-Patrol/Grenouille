@@ -42,7 +42,7 @@ qc:
 # Grille de CONTRÔLE, pas d'encodage : le cri dure jusqu'à 3,5 s (cibles.yaml), plus qu'une
 # fenêtre de 3 s ; dans une fenêtre de 5 s, il n'est jamais coupé si le pas est au plus
 # 5 − 3,5 = 1,5 s (`embedding/grid.max_hop_without_cut`). Cette grille ne sert qu'à
-# `blanci check-grid` (et aux fonctions d'exploration qui prennent une grille par son nom) :
+# `kit kwata check-grid` (et aux fonctions d'exploration qui prennent une grille par son nom) :
 # aucun encodeur ne découpe selon elle. Les encodeurs découpent selon `encoders.overlap` (0,5) :
 # Perch 2.0 et AudioProtoPNet en fenêtres de 5 s au pas de 2,5 s, qui peuvent couper les cris
 # de plus de 2,5 s ; BirdNET 2.4 et 3.0 (fenêtres de 3 s) coupent toujours un cri de 3,5 s,
@@ -65,7 +65,7 @@ aggregate:
 # 0,44-3,30 s, écarts très variables), et chaque descripteur de persistance demande ~10
 # enregistrements positifs indépendants ; les cris seront rares (591 hennissements pour 600 h
 # d'écoute à Osa, Rizos et al. 2021), d'autant plus là où l'on chasse. La tête seule d'abord ;
-# `blanci fusion-bench` compare les emplacements quand les positifs seront assez nombreux.
+# `kit kwata fusion-bench` compare les emplacements quand les positifs seront assez nombreux.
 signal_processing:
   position: []
 

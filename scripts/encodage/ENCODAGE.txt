@@ -28,7 +28,7 @@ Get-Content <depot>\rapports\embed_<encodeur>.log -Tail 3
 
 arrêter l'encodage :
 
-Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*encode_modele.ps1*' -or $_.CommandLine -like '*encode_pistes.ps1*' -or $_.Name -eq 'blanci.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*encode_modele.ps1*' -or $_.CommandLine -like '*encode_pistes.ps1*' -or $_.Name -eq 'kit.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
 
 Encodage du corpus entériné (contrôle qualité clos le 20/11/2026, relevés R4 RHOZACE et R7 Mataroni ajoutés le 23/11/2026)
@@ -36,7 +36,7 @@ Encodage du corpus entériné (contrôle qualité clos le 20/11/2026, relevés R
 
 Le corpus : annotations\corpus_20261123\ (corpus.csv : chaque enregistrement retenu et sa piste ; LISEZMOI.md : comptes et empreinte de la base). 107 293 enregistrements retenus, 3 576,6 h.
 Le manifeste du 20/11 (corpus_20261120, 95 633 enregistrements) reste comme trace : les 95 633 n'ont pas changé le 23/11 (chemins, sites, durées, empreintes et sélection identiques à la sauvegarde F:\data\dblanci_sauvegarde_20261123_avant_R4_R7.sqlite).
-Ne lancer blanci ingest (et blanci qc, blanci flag) que pour un nouveau relevé, après une sauvegarde datée de la base ; vérifier ensuite que rien n'a bougé pour les anciens enregistrements, puis refaire le manifeste (scripts/encodage/manifeste_corpus.py) et les listes (étape 2).
+Ne lancer kit blanci ingest (et kit blanci qc, kit blanci flag) que pour un nouveau relevé, après une sauvegarde datée de la base ; vérifier ensuite que rien n'a bougé pour les anciens enregistrements, puis refaire le manifeste (scripts/encodage/manifeste_corpus.py) et les listes (étape 2).
 
 Les deux disques branchés (BLANCI_2023-24, E: le 23/11 : audio 2018, 2023 et reference ; BLANCI_2025-26, F: : audio 2026 et stocks perch_v2 et audioprotopnet), le poste d'annotation fermé, dans PowerShell. Les commandes se tapent l'une après l'autre ; chacune attend la fin de la précédente.
 
@@ -56,15 +56,15 @@ uv run python scripts/encodage/file_pistes.py
 
 3. voir ce qui serait retiré des stocks (rien n'est retiré ; liste dans F:\data\reports\pistes\<stock>.csv) :
 
-uv run blanci pistes --encoder birdnet,birdnet_v3
-uv run blanci pistes --encoder perch_v2 --embeddings data/embeddings
+uv run kit blanci pistes --encoder birdnet,birdnet_v3
+uv run kit blanci pistes --encoder perch_v2 --embeddings data/embeddings
 
    (le 20/11 et encore le 23/11 : ≈ 7 545 enregistrements dans birdnet et birdnet_v3, 7 374 dans perch_v2 ; audioprotopnet repart de zéro sur F:, rien à retirer ; R4 et R7 ne sont dans aucun stock)
 
 4. retirer des stocks, en gardant les anciens embeddings :
 
-uv run blanci pistes --encoder birdnet,birdnet_v3 --apply
-uv run blanci pistes --encoder perch_v2 --embeddings data/embeddings --apply
+uv run kit blanci pistes --encoder birdnet,birdnet_v3 --apply
+uv run kit blanci pistes --encoder perch_v2 --embeddings data/embeddings --apply
 
    Les fenêtres retirées ne sont pas perdues : elles vont, intactes, dans <dossier des stocks>\_mis_de_cote\<stock>_pistes_<aaaammjj>\
    (mêmes partitions que le stock, plus retrait.csv : piste encodée et piste de la règle de chaque enregistrement).
@@ -83,17 +83,17 @@ Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-Execut
    arrêter : la commande « arrêter l'encodage » plus haut
 
    Un fichier introuvable (disque débranché) n'arrête pas l'encodage : il est compté dans les « illisibles » de la ligne de fin de rapports\embed_<encodeur>.log et sera repris au passage suivant. Le 23/11, avec E: et F: branchés, les 107 293 retenus sont tous trouvés ; s'il y a des illisibles, vérifier les deux disques et relancer.
-   Sans l'étape 4, `blanci embed` refuse le stock (« encodés sur une autre piste ») et la file s'arrête au premier modèle.
+   Sans l'étape 4, `kit blanci embed` refuse le stock (« encodés sur une autre piste ») et la file s'arrête au premier modèle.
 
 6. vérifier à la fin : rien à retirer, rien qui manque.
 
-uv run blanci pistes --encoder birdnet,birdnet_v3
-uv run blanci pistes --encoder perch_v2,audioprotopnet --embeddings data/embeddings
+uv run kit blanci pistes --encoder birdnet,birdnet_v3
+uv run kit blanci pistes --encoder perch_v2,audioprotopnet --embeddings data/embeddings
 uv run python scripts/encodage/file_pistes.py
 
    L'ancien petit stock audioprotopnet de C: (C:\Users\ll34272\embeddings_pc\audioprotopnet-bacpipe1.3.5, 101 enregistrements, 9 Mo) ne sert plus.
 
-Une annotation sur l'autre piste d'un enregistrement déjà encodé le rend « à retirer » : `blanci embed` refuse alors le stock jusqu'aux étapes 3 et 4.
+Une annotation sur l'autre piste d'un enregistrement déjà encodé le rend « à retirer » : `kit blanci embed` refuse alors le stock jusqu'aux étapes 3 et 4.
 
 Logits de Perch 2.0 pour les cibles tirs, pluie et kwata, préparé le 03/12/2026
 --------------------------------------------------------------------------------

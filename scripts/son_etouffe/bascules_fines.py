@@ -44,10 +44,10 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from blanci.annotation.selection import write_queue
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.locate import locate
-from blanci.inputs.qc import qc_indices
+from kit.annotation.selection import write_queue
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.locate import locate
+from kit.inputs.qc import qc_indices
 
 TRANCHE_S = 2.0
 BAS = 0.05  # `qc.muffled_hf_ratio`

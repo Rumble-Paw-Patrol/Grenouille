@@ -4,7 +4,7 @@ Parmi les extraits écoutés dans le poste (à leur dernière version), tire `--
 remise. Sont exclus : les extraits réécoutés (voir `reannotations.csv` dans `annotations/`),
 les extraits des tirages déjà envoyés (`--exclure`) et, par défaut, les extraits de contrôle
 rapide (`flag`). Écrit une file d'écoute dans `paths.queues/<nom>/` ; elle devient un paquet
-avec `blanci paquet <nom> --file <nom>`.
+avec `kit blanci paquet <nom> --file <nom>`.
 
 Lecture seule de la base.
 
@@ -18,9 +18,9 @@ import argparse
 import sqlite3
 from pathlib import Path
 
-from blanci.annotation.selection import queue_dir, write_queue
-from blanci.annotation.verification import DEFAULT_SOURCES, read_sent, verification_sample
-from blanci.core.config import config_path, default_user_config, load_config
+from kit.annotation.selection import queue_dir, write_queue
+from kit.annotation.verification import DEFAULT_SOURCES, read_sent, verification_sample
+from kit.core.config import config_path, default_user_config, load_config
 
 MY_NAMES = ("Léonard", "L")
 
@@ -62,7 +62,7 @@ def main() -> None:
     print(f"{info['tires']} extraits tirés sur {info['tirables']} tirables : {path}")
     n_old, n_sent = info["versions_remplacees_exclues"], info["deja_envoyes_exclus"]
     print(f"  écartés : {n_old} versions remplacées, {n_sent} déjà envoyés")
-    print(f"Paquet : uv run blanci paquet {args.nom} --file {args.nom}")
+    print(f"Paquet : uv run kit blanci paquet {args.nom} --file {args.nom}")
     if info["tires"] < args.n:
         print(f"  Attention : {info['tires']} extraits seulement sur {args.n} demandés.")
 

@@ -1,5 +1,5 @@
 # Configuration par défaut, GÉNÉRIQUE : rien d'un détecteur (cibles, sites, relevés), d'une région
-# ni d'une machine. Couches, fusionnées clé par clé dans l'ordre (`blanci/core/config.py`) :
+# ni d'une machine. Couches, fusionnées clé par clé dans l'ordre (`kit/core/config.py`) :
 #   1. ce fichier ;
 #   2. detecteurs/<Nom>/detecteur.yaml, les réglages du détecteur (Blanci : A. blanci, l'ONF) ;
 #   3. config/machine.yaml s'il existe (ignoré par git ; modèle config/machine.example.yaml) ;
@@ -20,10 +20,10 @@ paths:
   models: data/models               # têtes du détecteur (et poids des encodeurs sans `weights`)
   # Poids des encodeurs (bacpipe, paquets ONNX, BirdNET 3.0), partagés entre détecteurs ; vide =
   # `models`. Se règle d'ordinaire dans config/machine.yaml (`core/config.weights_dir`) ;
-  # `blanci poids` y télécharge ceux des encodeurs de `pipeline.encoders`.
+  # `kit <détecteur> poids` y télécharge ceux des encodeurs de `pipeline.encoders`.
   weights:
   frozen_test: data/frozen_test        # jeu gelé, lecture seule
-  # Rapports ; aussi le journal de la chaîne (pipeline.md, `blanci pipeline`) et l'emplacement
+  # Rapports ; aussi le journal de la chaîne (pipeline.md, `kit <détecteur> pipeline`) et l'emplacement
   # du tableau de bord du détecteur (tableau-de-bord/, pas encore fait).
   reports: data/reports
   queues:                           # files d'écoute ; vide = annotations/files_ecoute/ du détecteur (Blanci : <reports>/files)
@@ -60,7 +60,7 @@ recorder:
   # Identifiant d'un enregistrement : `path` = chemin relatif à `paths.raw`, sans extension, en
   # minuscules, sûr pour des enregistreurs aux noms non uniques (AudioMoth : AAAAMMJJ_HHMMSS,
   # le même nom sur chaque carte) ; `name` = nom du fichier seul (Song Meter : préfixe du micro
-  # dans le nom), comportement d'avant le gabarit, gardé par Blanci. Lu par l'inventaire
+  # dans le nom), comportement d'avant le template, gardé par Blanci. Lu par l'inventaire
   # (`core.db.recording_key`, en Unicode NFC). Limite du mode `path` : un fichier déplacé de
   # dossier devient un autre enregistrement (ses annotations et embeddings ne le suivent pas) ;
   # le choix se fait avant le premier inventaire.
@@ -82,7 +82,7 @@ signal:
 # de pic connue (un détecteur dont la phénologie est publiée donne la sienne).
 peak_hours_local: [[0, 24]]
 
-# `plan` (tirage par plan du lot d'annotation, `blanci candidates --plan`) : propre à un
+# `plan` (tirage par plan du lot d'annotation, `kit <détecteur> candidates --plan`) : propre à un
 # détecteur et à ses sites ; voir detecteurs/Blanci/detecteur.yaml. Aucun par défaut.
 
 # Grilles de fenêtres, indépendantes de l'encodeur (§4). Pas ≤ moitié de la fenêtre (§1).
@@ -94,7 +94,7 @@ qc:
   # Drapeaux audio : silencieux et son étouffé (fichiers cassés ou sans rapport avec le projet ;
   # ni pluie ni saturation, DECISIONS n° 174), qui écartent du corpus s'ils sont dans `exclude`
   # ci-dessous. Calculés par
-  # `blanci qc`, avant tout encodage (n° 173) ; `embed` ne contrôle que ce qui ne l'a pas été.
+  # `kit <détecteur> qc`, avant tout encodage (n° 173) ; `embed` ne contrôle que ce qui ne l'a pas été.
   during_embed: true
   silent_dbfs: -70.0               # RMS en dessous : enregistrement muet
   # Son étouffé (micro dans un sac, bonnette contre le sol…), piste par piste : carte CUSUM de
@@ -112,15 +112,15 @@ qc:
   muffled_cusum_h: 4.0
   muffled_max_missed_slots: 1
   # Coupure du rapport « étouffé » ci-dessus : énergie au-dessus de cette fréquence / énergie
-  # totale (`qc.qc_indices` ; 2 kHz en dur avant le gabarit). Seuils calibrés sur les Song Meter
+  # totale (`qc.qc_indices` ; 2 kHz en dur avant le template). Seuils calibrés sur les Song Meter
   # de l'ONF (A. blanci) : à revoir pour un autre enregistreur. Changer la coupure ne recalcule
   # pas les indices déjà rangés. Une cible basse (coups de feu, pluie, Kwata) se juge mieux en
   # retirant `muffled` de `checks` et de `exclude`.
   muffled_hf_hz: 2000
-  # Contrôles calculés par `blanci qc`, `blanci flag`, l'inventaire et `embed` : un contrôle
+  # Contrôles calculés par `kit <détecteur> qc`, `kit <détecteur> flag`, l'inventaire et `embed` : un contrôle
   # absent ne pose pas son drapeau et retire celui d'un calcul d'avant (silent ; muffled, avec
   # muffled_0/1 et le repli de piste qui en dépend ; duration_off ; off_campaign, avec
-  # survey_edge ; clock_off). Sans aucun contrôle audio, `blanci qc` ne lit rien.
+  # survey_edge ; clock_off). Sans aucun contrôle audio, `kit <détecteur> qc` ne lit rien.
   checks: [silent, muffled, duration_off, off_campaign, clock_off]
   # Drapeaux qui écartent un enregistrement de l'encodage, de l'entraînement et des scores ; un
   # drapeau listé écarte aussi sa version confirmée à l'écoute (`confirmed_<drapeau>`). Retirer
@@ -128,7 +128,7 @@ qc:
   # ne compte que s'il est listé ici (`qc.excluding_flags`).
   exclude: [muffled, silent, duration_off, off_campaign]
   # Drapeaux calculés sur l'inventaire seul (sans lire l'audio), recalculés après chaque
-  # inventaire ou par `blanci flag`. Un enregistrement dont un drapeau figure dans `exclude`
+  # inventaire ou par `kit <détecteur> flag`. Un enregistrement dont un drapeau figure dans `exclude`
   # n'est pas encodé ; les autres (clock_off, survey_edge) sont des remarques.
   # Durée attendue d'un enregistrement (programme de l'enregistreur) ; vide = pas de contrôle de
   # durée, faute de programme connu (Blanci : 120 s, Song Meter 2 min toutes les 30 min).
@@ -224,7 +224,7 @@ encoders:
     # coupé à la sortie `embeddings` (1 280 dimensions), le classifieur n'est jamais calculé.
     # Poids sous `weights_dir` (paths.weights, sinon paths.models)/birdnet_v3_0/, téléchargés et
     # vérifiés (taille 345 363 389 octets, md5). Backend `birdnet3`
-    # (blanci/embedding/encoders/birdnet3.py, DECISIONS n° 221).
+    # (kit/embedding/encoders/birdnet3.py, DECISIONS n° 221).
     birdnet_v3_0:
       backend: birdnet3
       version: "3.0.1"
@@ -248,8 +248,8 @@ head:
   # la meilleure AP moyenne.
   selection_rule: one_se
   seed: 0
-  # Benchmark des têtes (`blanci heads`, DECISIONS n° 92–93). Têtes possibles : registre
-  # `blanci/heads/registre.py` (`describe_methods`). La liste par défaut ne change pas ; les
+  # Benchmark des têtes (`kit <détecteur> heads`, DECISIONS n° 92–93). Têtes possibles : registre
+  # `kit/heads/registre.py` (`describe_methods`). La liste par défaut ne change pas ; les
   # groupes `--methods classiques` (têtes scikit-learn : SVM, ridge, forêts, boosting, QDA, LDA,
   # Bayes naïf, MLP, centroïdes, logistiques L1 et Elastic Net) et `--methods toutes` s'ajoutent
   # à la demande. Avec Holm sur M comparaisons à la référence, la plus petite p atteignable,
@@ -261,11 +261,11 @@ head:
   # bootstrap croît comme n_boot (non mesuré). `n_valid` du tableau de comparaisons : tirages
   # valides.
   # Réglages des têtes classiques (grilles ; aucun bridage, 03/12/2026) : en dur dans
-  # `blanci/heads/classiques.py` (`CLASSIC`), chacun justifié. `blanci train` entraîne la
+  # `kit/heads/classiques.py` (`CLASSIC`), chacun justifié. `kit <détecteur> train` entraîne la
   # logistique, ou toute tête déployable demandée (`registre.deployable_methods`).
   reference: logistic              # tête contre laquelle toutes les autres sont comparées
   cascade_fraction: 0.2            # cascade : part des fenêtres reclassées par l'attentive
-  # Courbe selon le nombre d'annotations du site cible (`blanci heads-curve`) : hypothèse du
+  # Courbe selon le nombre d'annotations du site cible (`kit <détecteur> heads-curve`) : hypothèse du
   # prototype différentiel meilleur sur les sites peu annotés.
   curve:
     by: point                      # point (micro) ; site si les positifs couvrent des sites
@@ -277,9 +277,9 @@ head:
     methods: [prototype, logistic, simple_prototype, exemplar, logistic_to_prototype, lda_shrunk,
               exemplar:k=3, knn, knn:k=3]
 
-# Régularisations des têtes (DECISIONS n° 108, `blanci/heads/regularization/`), numérotées comme la
+# Régularisations des têtes (DECISIONS n° 108, `kit/heads/regularization/`), numérotées comme la
 # liste du 25/09/2026 (documentation/regularizations/regularizations.md). Toutes coupées : on les active tête par
-# tête dans le nom, `blanci heads --methods logistic,logistic+R18,logistic+R19+R18=16` (« =v »
+# tête dans le nom, `kit <détecteur> heads --methods logistic,logistic+R18,logistic+R19+R18=16` (« =v »
 # remplace le réglage principal, noté ◆). Le nom canonique (R triées) est celui des rapports et
 # des scores hors-fold : on sait toujours lesquelles ont servi. Ordre : R19/R20 → R17 → R18 →
 # R21 → tête (poids R13/R15, pénalité R27/R28). Benchmark des têtes seulement (heads,
@@ -287,7 +287,7 @@ head:
 # Ailleurs : R22 = pooling `logistic:gem` (gem2, gem5… pour un autre p), R30 = tête
 # logistic_to_prototype, R31 = tête lda_shrunk, R26 = la L2 (défaut).
 regularization:
-  variants: []            # têtes ajoutées à `blanci heads` par défaut, ex. [logistic+R19, prototype+R19]
+  variants: []            # têtes ajoutées à `kit <détecteur> heads` par défaut, ex. [logistic+R19, prototype+R19]
   by: point               # groupe de R13, R19, R20, R21, R37 : point (site/micro) ou site
   R13: {}                 # pondération : chaque micro pèse autant dans sa classe
   R15: {hard_weight: 3.0} # ◆ négatifs annotés (faux amis, espèces) × 3 face aux présumés (n° 106)
@@ -358,8 +358,8 @@ regularization:
 
 # Décision (R73, n° 128). La précision plancher (benchmark.precisions[0], 0,1 : file hebdomadaire
 # ≤ 1 h à 10 s par candidat, §6) se mesure dans le benchmark, où la part de positifs vaut ~1/21.
-# prevalence : part de fenêtres positives dans le stock, mesurée par `blanci prevalence` (strate
-# aléatoire et audit) ; renseignée, `blanci train` choisit le seuil pour la précision attendue
+# prevalence : part de fenêtres positives dans le stock, mesurée par `kit <détecteur> prevalence` (strate
+# aléatoire et audit) ; renseignée, `kit <détecteur> train` choisit le seuil pour la précision attendue
 # dans le stock. null : seuil du benchmark (comportement d'avant).
 decision:
   prevalence: null
@@ -394,7 +394,7 @@ benchmark:
   # ouverte (Léonard, 28/09) : garder des réglages fixes pour tous les folds reste possible.
   fold_calibration: none
   calibration_splits: 3
-  # Référence du benchmark complet (`blanci benchmark-all`), fixée d'avance (n° 139) : choisie
+  # Référence du benchmark complet (`kit <détecteur> benchmark-all`), fixée d'avance (n° 139) : choisie
   # comme la meilleure AP sur ces mêmes enregistrements, elle doit une part de sa place à la
   # chance et les écarts à elle sont gonflés. Vide : la meilleure AP, signalée « après coup ».
   reference:
@@ -420,7 +420,7 @@ aggregate:
   min_span_s: 0.0
 
 fusion:
-  # Fusion à N entrées (DECISIONS n° 94), `blanci fusion` (production) et `blanci fusion-bench`.
+  # Fusion à N entrées (DECISIONS n° 94), `kit <détecteur> fusion` (production) et `kit <détecteur> fusion-bench`.
   # logistic (poids appris, C fixé) | logistic+R50 (poids appris, C par validation groupée) |
   # weighted (poids ci-dessous) | weight_grid (poids cherchés) | mean | rank_mean | max (règle
   # OU) | min (règle ET).
@@ -481,7 +481,7 @@ signal_processing:
   gap_radius_s: 6.0
   # En amont (DECISIONS n° 90, 103). Tout est coupé : `enabled` choisit les fonctionnalités,
   # `position: [upstream, …]` les met en service. Seuils provisoires, à régler avec
-  # `blanci upstream-bench` (positifs perdus contre fenêtres arrêtées).
+  # `kit <détecteur> upstream-bench` (positifs perdus contre fenêtres arrêtées).
   upstream:
     # Transformations : le son donné à l'encodeur change → autre encodeur, stock <nom>+<étiq.>.
     # Bande du passe-bande : `band_hz` (sans elle : l'enveloppe des bandes des cibles,
@@ -500,13 +500,13 @@ signal_processing:
       notes: {enabled: false, min_count: 1}        # débuts de notes de durée compatible
       rhythm: {enabled: false, min_count: 1}       # intervalles entre notes (`ioi_range_s`)
 
-# Détecteurs audio → score, sans encodeur de fondation (DECISIONS n° 97, `blanci/heads/detectors/`).
-# Emplacements réservés, `blanci detector-bench --detector <nom>` les jugera sur les mêmes folds.
+# Détecteurs audio → score, sans encodeur de fondation (DECISIONS n° 97, `kit/heads/detectors/`).
+# Emplacements réservés, `kit <détecteur> detector-bench --detector <nom>` les jugera sur les mêmes folds.
 detectors:
   distilled: {}   # distillation de la chaîne gelée (§3, après M4) ; `band_hz` du détecteur
   homemade: {}    # modèle fait maison, entraîné sur les labels ; `band_hz` du détecteur
 
-# Fine-tuning / LoRA de l'encodeur (DECISIONS n° 97, `blanci/heads/finetune.py`) : emplacement réservé,
+# Fine-tuning / LoRA de l'encodeur (DECISIONS n° 97, `kit/heads/finetune.py`) : emplacement réservé,
 # conditionné (§3). Un encodeur adapté sort en paquet ONNX et se branche comme les autres.
 finetune:
   method: lora                      # lora | full
@@ -540,10 +540,10 @@ active:
   batch_recordings: 40             # lots de 30–50 enregistrements (§5)
   mix: [0.6, 0.2, 0.2]             # incertains, scores maximaux, aléatoire stratifié (micro, heure)
 
-# Outil de sélection (`blanci select`, DECISIONS n° 99) : réglages des méthodes.
+# Outil de sélection (`kit <détecteur> select`, DECISIONS n° 99) : réglages des méthodes.
 selection:
   cluster_min_checked: 10          # écoutes, toutes du même label, avant l'étiquetage en bloc
-  # Gabarit d'échantillonnage phénologique : strates priorité (heures × mois forts), secondaire
+  # Template d'échantillonnage phénologique : strates priorité (heures × mois forts), secondaire
   # (heures × mois secondaires), hors strates. Par défaut aucune saison connue : toute heure et
   # tout mois en priorité, soit un tirage à parts égales entre micros.
   phenology:
@@ -552,7 +552,7 @@ selection:
     secondary_months: []
     shares: {priority: 1.0}
 
-# Bases annotées reçues (`annotations_recues/` du détecteur ; `blanci import-annotations`, clic 1)
+# Bases annotées reçues (`annotations_recues/` du détecteur ; `kit <détecteur> import-annotations`, clic 1)
 # : étiquette reçue → code de cible, étiquette du poste ou `custom_…`, lue par
 # `inputs/externes.label_resolver` (ex. Gunshot : {gunshot: coup_de_feu}). Vide : seules les
 # étiquettes reconnues d'office (code, espèce et nom court d'une cible, étiquettes du poste) ;
@@ -560,14 +560,14 @@ selection:
 annotations:
   correspondances: {}
 
-# Rapport d'inventaire (`blanci inventaire`, clic 1) : jeux que comptent les chiffres du
-# détecteur ; null = tous les jeux de la base (un détecteur du gabarit inventorie chaque
+# Rapport d'inventaire (`kit <détecteur> inventaire`, clic 1) : jeux que comptent les chiffres du
+# détecteur ; null = tous les jeux de la base (un détecteur du template inventorie chaque
 # sous-dossier de audio/ comme un de ses jeux). Blanci : ["2023", "2026"] (sans les jeux de
 # test 2018 et reference).
 inventaire:
   datasets: null
 
-# Chaîne en un clic (`blanci pipeline`, blanci/pipeline.py) et lanceurs du détecteur :
+# Chaîne en un clic (`kit <détecteur> pipeline`, kit/pipeline.py) et lanceurs du détecteur :
 # 1_inventaire_qc = `pipeline inventaire` ; 2_encodage_tetes = `pipeline encodage tetes` ;
 # 3_scores = `pipeline scores` ; 5_visualiser = `pipeline visualisation`. `--dry-run` montre
 # le plan (encodeurs, enregistrements à encoder, têtes) sans rien écrire ; journal :
@@ -587,12 +587,12 @@ pipeline:
   # environ 10 fois plus lent sans OpenVINO), dépensées pour des encodeurs que le benchmark
   # écartera peut-être. Limite : le clic 2 demande des annotations (sinon il le dit et s'arrête).
   encode: annotated
-  # Têtes COMPARÉES par le benchmark du clic 2 (comme `blanci heads --methods`) : noms du
+  # Têtes COMPARÉES par le benchmark du clic 2 (comme `kit <détecteur> heads --methods`) : noms du
   # registre ou groupes (classiques, toutes). Un groupe demande benchmark.n_boot ≈ 10 × 2M/α
   # (Holm sur M comparaisons ; `toutes`, M = 25 : 10 000 ; commentaire de la section `head`).
   # Le journal donne la meilleure par encodeur.
   heads: [logistic]
-  # Têtes ENTRAÎNÉES au clic 2 et qui scorent au clic 3 (les déployables : `blanci train
+  # Têtes ENTRAÎNÉES au clic 2 et qui scorent au clic 3 (les déployables : `kit <détecteur> train
   # --methods`) ; pour déployer la meilleure du benchmark, l'ajouter ici et relancer les clics 2
   # et 3. Une tête chère (mlp, gradient_boosting) s'apprend en heures : annoncé avant.
   score_heads: [logistic]
@@ -605,5 +605,5 @@ pipeline:
   # mémoire ponctuel après des heures d'encodage, dont la reprise garde le travail) remet le
   # compte à zéro. Abandon quand les échecs rapides d'affilée dépassent `retries` : 2, soit
   # 3 échecs rapides comme le .ps1 (seuil choisi à l'usage, jamais mesuré) ; 0 : aucune
-  # relance. Plafond de 50 essais en tout (blanci/pipeline.py, MAX_ATTEMPTS).
+  # relance. Plafond de 50 essais en tout (kit/pipeline.py, MAX_ATTEMPTS).
   retries: 2

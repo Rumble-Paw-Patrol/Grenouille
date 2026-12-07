@@ -21,8 +21,8 @@ import sqlite3
 import numpy as np
 import pandas as pd
 
-from blanci.annotation.selection import write_queue
-from blanci.core.config import config_path, default_user_config, load_config
+from kit.annotation.selection import write_queue
+from kit.core.config import config_path, default_user_config, load_config
 
 SEUIL = 0.05  # `qc.muffled_hf_ratio`
 NOM = "bascule_plein_enregistrement"

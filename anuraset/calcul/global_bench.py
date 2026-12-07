@@ -27,9 +27,9 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from blanci.core.config import config_path, load_config, project_path
-from blanci.core.db import connect
-from blanci.evaluation.anuraset import (
+from kit.core.config import config_path, load_config, project_path
+from kit.core.db import connect
+from kit.evaluation.anuraset import (
     _encoder_windows,
     read_strong_labels,
     read_weak_labels,
@@ -37,11 +37,11 @@ from blanci.evaluation.anuraset import (
     weak_only_files,
     window_labels,
 )
-from blanci.evaluation.evaluate import average_precision, to_recordings
-from blanci.evaluation.head_benchmark import _inputs
-from blanci.heads.head import choose_C, fit_and_score
-from blanci.heads.regularization import Context, needs_domain, regularizer_for
-from blanci.heads.regularization.windows import _Accumulator
+from kit.evaluation.evaluate import average_precision, to_recordings
+from kit.evaluation.head_benchmark import _inputs
+from kit.heads.head import choose_C, fit_and_score
+from kit.heads.regularization import Context, needs_domain, regularizer_for
+from kit.heads.regularization.windows import _Accumulator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "encodage"))
 from jetons import charger, stock_of  # noqa: E402

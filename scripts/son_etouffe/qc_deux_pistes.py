@@ -2,7 +2,7 @@
 signalés `muffled` (calculé, noté à l'écoute ou dit étouffé dans un commentaire), sur toute
 leur campagne, puis la carte CUSUM du son étouffé (`muffled_cusum`) piste par piste.
 
-`blanci qc` ne lit que `audio.channel` (piste 0, micro 1 à 6 dB) : un micro étouffé sur la
+`kit blanci qc` ne lit que `audio.channel` (piste 0, micro 1 à 6 dB) : un micro étouffé sur la
 seule piste 1 n'est jamais vu, et un micro écarté pour sa piste 0 a peut-être une piste 1
 valable. Lecture seule : la base est ouverte en `mode=ro`, rien n'est écrit dans
 `recordings.qc_flags` ni sur les disques d'audio. Sorties : `paths.reports/son_etouffe/`
@@ -30,11 +30,11 @@ import numpy as np
 import pandas as pd
 import soundfile as sf
 
-from blanci.annotation.selection import write_queue
-from blanci.core.ahead import ahead
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.locate import locate
-from blanci.inputs.qc import (
+from kit.annotation.selection import write_queue
+from kit.core.ahead import ahead
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.locate import locate
+from kit.inputs.qc import (
     cusum_settings,
     muffled_candidate,
     muffled_cusum,
@@ -390,7 +390,7 @@ def main() -> None:
     both = rec.dropna(subset=["hf_ratio_0", "hf_ratio_0_base"])
     if len(both):
         gap = (both["hf_ratio_0"] - both["hf_ratio_0_base"]).abs().max()
-        print(f"piste 0 contre les indices de `blanci qc` : écart max {gap:.1e} ({len(both)})")
+        print(f"piste 0 contre les indices de `kit blanci qc` : écart max {gap:.1e} ({len(both)})")
     rec = number_runs(track_flags(rec, qc), qc)
     runs = runs_table(rec, qc)
     rec = number_episodes(rec, runs) if len(runs) else rec.assign(episode="")

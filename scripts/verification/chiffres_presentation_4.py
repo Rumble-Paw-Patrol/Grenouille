@@ -1,6 +1,6 @@
 """Rejoue les chiffres de la présentation n° 4 sur la base d'aujourd'hui, et dit d'où ils viennent.
 
-Chaque chiffre est recalculé par une fonction de `blanci/exploration/inventaire.py`
+Chaque chiffre est recalculé par une fonction de `kit/exploration/inventaire.py`
 (`presentation_4_numbers`) ; ce script ne calcule rien lui-même. Il lit, en lecture seule :
 
 - la base (`paths.db`) ;
@@ -26,8 +26,8 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.exploration import inventaire as inv
+from kit.core.config import config_path, default_user_config, load_config
+from kit.exploration import inventaire as inv
 
 ROOT = Path(__file__).resolve().parents[2]
 SORTIE = ROOT / "documentation" / "prez" / "chiffres_presentation_4.md"
@@ -44,7 +44,7 @@ def commit() -> str:
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
                               check=False).stdout.strip()
 
-    sale = git("status", "--porcelain", "--", "blanci/exploration/inventaire.py")
+    sale = git("status", "--porcelain", "--", "kit/exploration/inventaire.py")
     return git("rev-parse", "--short", "HEAD") + (" (inventaire.py modifié)" if sale else "")
 
 
@@ -93,7 +93,7 @@ def main() -> None:
         f"Rejoué le {datetime.now():%d/%m/%Y à %H h %M} par "
         "`uv run python scripts/verification/chiffres_presentation_4.py`, code au commit "
         f"`{commit()}`. Chaque chiffre vient de la fonction citée, dans "
-        "`blanci/exploration/inventaire.py` (fiches : `blanci/exploration/inventaire.md`).",
+        "`kit/exploration/inventaire.py` (fiches : `kit/exploration/inventaire.md`).",
         "",
         f"Base : `{config_path(cfg, 'db').name}`, schéma v{fp['user_version']}, "
         f"{valeur(fp['rows']['recordings'])} lignes dans `recordings`, empreinte de l'inventaire "

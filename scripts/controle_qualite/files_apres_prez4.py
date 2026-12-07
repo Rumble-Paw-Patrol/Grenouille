@@ -22,9 +22,9 @@ import argparse
 
 import pandas as pd
 
-from blanci.annotation.selection import write_queue
-from blanci.core.config import default_user_config, load_config
-from blanci.exploration import inventaire as inv
+from kit.annotation.selection import write_queue
+from kit.core.config import default_user_config, load_config
+from kit.exploration import inventaire as inv
 
 KAW_D = "SMA14079"
 # Bornes lues sur la série de la piste 0 en base (rms_dbfs, médiane par jour, 19/11/2026) :

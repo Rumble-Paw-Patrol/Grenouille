@@ -1,4 +1,4 @@
-# Modèle de script d'encodage : boucle qui relance `blanci embed` pour un encodeur jusqu'à la fin, en sautant les enregistrements déjà encodés. Le script empêche la mise en veille automatique. Ne pas fermer le clapet, ni VS Code, ni le terminal.
+# Modèle de script d'encodage : boucle qui relance `kit blanci embed` pour un encodeur jusqu'à la fin, en sautant les enregistrements déjà encodés. Le script empêche la mise en veille automatique. Ne pas fermer le clapet, ni VS Code, ni le terminal.
 # Usage : encode_modele.ps1 -Encoder <nom de l'encodeur> [-Recordings <liste.csv>] [-Embeddings <dossier des stocks>]
 #   -Recordings : n'encoder que les enregistrements de cette liste (colonne recording_id), ex. rapports\encodage_pistes\birdnet_pistes.csv
 #   -Embeddings : dossier des stocks, si ce n'est pas paths.embeddings de config/local.yaml (ex. data\embeddings pour perch_v2, sur F:)
@@ -22,8 +22,9 @@ while ($true) {
   $debut = Get-Date
   Note "encodage $Encoder : début $Recordings"
   $journal = Join-Path $repo "rapports\embed_$Encoder.log"
-  if ($Code) { & $python -c 'from blanci.cli import app; app()' --config config/local.yaml embed @options *>> $journal }
-  else { & (Join-Path $repo '.venv\Scripts\blanci.exe') --config config/local.yaml embed @options *>> $journal }
+  if ($Code) { & $python -c 'from kit.cli import app; app()' --config config/local.yaml embed @options *>> $journal }
+  else { & (Join-Path $repo '.venv\Scripts\kit.exe') blanci --config config/local.yaml embed @options *>> $journal }
+
   $code = $LASTEXITCODE
   Note "encodage $Encoder : fin (code $code)"
   if ($code -eq 0) { exit 0 }

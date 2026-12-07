@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lanceur en un clic d'un détecteur du gabarit (macOS : double-clic dans le Finder ; Linux :
+# Lanceur en un clic d'un détecteur du template (macOS : double-clic dans le Finder ; Linux :
 # depuis un terminal). Mode d'emploi : README.md de ce dossier et detecteurs/README.md.
 # Étape : 1_inventaire_qc = inventaire de audio/, import des bases annotées de annotations_recues/,
 # contrôles de qualité choisis dans detecteur.yaml (qc.checks, qc.exclude), rapport d'inventaire.
@@ -43,10 +43,10 @@ fi
 echo "$TITRE"
 echo "Détecteur : \"$DET\""
 echo "Dépôt     : \"$RACINE\""
-echo "Commande  : blanci --detecteur <ce dossier> ${ETAPE[*]}"
+echo "Commande  : kit <ce dossier> ${ETAPE[*]}"
 if [ -n "$NOTE" ]; then echo "$NOTE"; fi
 echo
-uv run --project "$RACINE" blanci --detecteur "$DET" "${ETAPE[@]}"
+uv run --project "$RACINE" kit "$DET" "${ETAPE[@]}"
 CODE=$?
 echo
 if [ "$CODE" -eq 0 ]; then

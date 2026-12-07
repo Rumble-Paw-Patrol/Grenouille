@@ -162,7 +162,7 @@ Tous les enregistrements du corpus commencent entre 5 h et 19 h. Dans le préfix
 
 | Option | Comment | Pour | Contre |
 |---|---|---|---|
-| A. Une base propre à chaque détecteur, sur le corpus de l'ONF | dans `detecteurs/<Nom>/local.yaml` (jamais committé) : `paths.raw` pointe vers la racine des enregistrements de l'ONF (c'est permis : `blanci/core/config.py` ne protège pas `raw`, car « un détecteur (Rain, Gunshot) peut partager le corpus de l'ONF ») ; `audio.renamed` et `audio.channel_rules` sont repris de Blanci, pour retrouver les fichiers et lire la piste de Perch ; `recorder.recording_id` est choisi avant le premier inventaire (`name` : mêmes identifiants que Blanci et les logits ; `path`, le défaut : jointure par chemin). Puis clic 1, file écrite dans `detecteurs/<Nom>/annotations/files_ecoute/`, et clic 4 | le sens est juste : ce qui n'est pas tracé n'est du fond que pour cette cible ; la base de Blanci reste intacte ; la même base sert ensuite aux clics 2 et 3 | trois inventaires du corpus (durée à mesurer) ; l'arborescence que lit l'inventaire générique (`<jeu>/<site>/<micro>/`) n'est sans doute pas celle des disques (`Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04429_RB05/Data/…`) : il faut garder le site de la base de Blanci (colonne `site` de la file) pour les strates et les sites de test ; à vérifier sur un essai |
+| A. Une base propre à chaque détecteur, sur le corpus de l'ONF | dans `detecteurs/<Nom>/local.yaml` (jamais committé) : `paths.raw` pointe vers la racine des enregistrements de l'ONF (c'est permis : `kit/core/config.py` ne protège pas `raw`, car « un détecteur (Rain, Gunshot) peut partager le corpus de l'ONF ») ; `audio.renamed` et `audio.channel_rules` sont repris de Blanci, pour retrouver les fichiers et lire la piste de Perch ; `recorder.recording_id` est choisi avant le premier inventaire (`name` : mêmes identifiants que Blanci et les logits ; `path`, le défaut : jointure par chemin). Puis clic 1, file écrite dans `detecteurs/<Nom>/annotations/files_ecoute/`, et clic 4 | le sens est juste : ce qui n'est pas tracé n'est du fond que pour cette cible ; la base de Blanci reste intacte ; la même base sert ensuite aux clics 2 et 3 | trois inventaires du corpus (durée à mesurer) ; l'arborescence que lit l'inventaire générique (`<jeu>/<site>/<micro>/`) n'est sans doute pas celle des disques (`Projet blanci 2025/RELEVE 3 Mataroni - 06-13 janv 2026/2LA04429_RB05/Data/…`) : il faut garder le site de la base de Blanci (colonne `site` de la file) pour les strates et les sites de test ; à vérifier sur un essai |
 | B. La base de Blanci, dans un projet du poste | un projet du poste (`annotations/projets/<nom>/` : en-tête, étiquettes, files) ; tirs et kwata en étiquettes `custom_…` ; la pluie avec la classe `rain` déjà présente (correspondance `rain → pluie` de Rain) ; export ensuite vers chaque détecteur (`annotations_recues/`, import `--partiel`, correspondance `custom_kwata → kwata`) | immédiat : base, identifiants et `tirer_files.py` servent tels quels | un extrait enregistré déclare fond tout ce qui n'y est pas tracé, A. blanci compris (DECISIONS n° 196 ; `other_label` de `append_span`) : il faut donc aussi tracer chaque A. blanci entendu, sinon de faux négatifs entrent dans les données d'A. blanci ; les annotations ne gardent pas la trace du projet (`projets.py`) ; l'export est à écrire |
 | C. Un dossier d'écoute commun aux trois cibles, jamais entraîné | un dossier de détecteur à trois cibles, servant seulement à écouter ; chaque extrait reçoit les trois réponses ; export ensuite vers les trois détecteurs | une seule écoute pour les trois cibles. Les trois files, tirées indépendamment (graines distinctes), forment pour chaque cible un échantillon de probabilité exacte : π = n/N × [1 − Π_k (1 − n_h,k / N_h,k)]. Chaque cible reçoit ainsi environ 450 fenêtres étiquetées au lieu de 150, pour 450 extraits écoutés. L'annotateur ignore aussi quelle cible la file cherche | une quatrième base ; un extrait plus long à juger, avec un seul contexte pour les trois cibles ; jamais d'apprentissage dessus, puisqu'une fenêtre y est positive dès qu'une des trois cibles y est |
 
@@ -331,7 +331,7 @@ Les corrélations entre parenthèses sont celles de chaque classe avec `Gunshot_
 
 Ce que le poste fait réellement, vérifié dans le code :
 
-- On n'annote qu'en traçant des intervalles. Chaque intervalle a une étiquette, une qualité (A, B ou C, `labels.QUALITIES`) et son propre commentaire (docstring de `blanci/annotation/app.py`).
+- On n'annote qu'en traçant des intervalles. Chaque intervalle a une étiquette, une qualité (A, B ou C, `labels.QUALITIES`) et son propre commentaire (docstring de `kit/annotation/app.py`).
 - Les étiquettes d'intervalle proposées sont `coup_de_feu`, `coup_de_feu_chorus`, `coup_de_feu_uncertain`, `false_friend` (« faux ami ») et les `custom_…` créées au crayon (`workbench.INTERVAL_ANSWERS`, `service.INTERVAL_LABELS`). Les classes pluie, insecte, oiseau et autre de `OTHER_ANSWERS` ne sont jamais proposées en intervalle.
 - À l'envoi, aucune classe d'extrait n'est enregistrée (`save_span(..., [], ...)`, `app.py` l. 883-893). Tout ce qui n'a pas d'intervalle devient `background` (« rien »), c'est-à-dire ici « pas de tir dans l'extrait ».
 - Le commentaire de l'extrait est relu par `labels.comment_fields` :
@@ -512,27 +512,27 @@ Points de lancement :
 
 ### Où annoter : une base propre au détecteur Gunshot
 
-Le poste d'un autre détecteur que Blanci exige sa propre base (`workbench.require_database`), où chaque étiquette référence un enregistrement de cette base (`blanci/core/db.py`). Or les enregistrements ONF sont dans la base de Blanci, et la file tirée porte les identifiants de Blanci. Quatre voies sont possibles ; Léonard tranche.
+Le poste d'un autre détecteur que Blanci exige sa propre base (`workbench.require_database`), où chaque étiquette référence un enregistrement de cette base (`kit/core/db.py`). Or les enregistrements ONF sont dans la base de Blanci, et la file tirée porte les identifiants de Blanci. Quatre voies sont possibles ; Léonard tranche.
 
 - **Option 4, la moins chère, à vérifier d'abord : une copie du fichier de la base de Blanci comme base de Gunshot** (`detecteurs/Gunshot/data/db/detecteur.sqlite`).
-  - La garde `_check_own_data` (`blanci/core/config.py`, l. 95-122) refuse le chemin de la base de Blanci, pas une copie posée ailleurs.
+  - La garde `_check_own_data` (`kit/core/config.py`, l. 95-122) refuse le chemin de la base de Blanci, pas une copie posée ailleurs.
   - Avantages : on garde les identifiants, les sites, les micros et les pistes de la file, sans traduction ni copie d'audio. Les voisins de tous les micros sont présents, et `paths.raw` pointe vers les disques, en lecture seule.
   - À vérifier dans le code :
     - Blanci identifie un enregistrement par son nom (`recorder.recording_id: name`), Gunshot par défaut par son chemin (`path`). Il faut mettre `name` dans `detecteurs/Gunshot/local.yaml` avant tout inventaire sur cette copie ;
     - les tables de labels, d'extraits et d'intervalles d'A. blanci sont à purger, sinon le poste les montre et l'entraînement les lit ;
-    - les drapeaux de Blanci sont à recalculer avec ceux de Gunshot (`blanci --detecteur Gunshot qc`) ;
+    - les drapeaux de Blanci sont à recalculer avec ceux de Gunshot (`kit gunshot qc`) ;
     - le poste doit retrouver l'audio sur les disques branchés ;
     - la taille du fichier est à mesurer.
   - Limite : la copie est figée à sa date.
 - **Option 1 : copier les enregistrements tirés.**
   - On les copie, en lisant le disque sans y écrire, dans `detecteurs/Gunshot/audio/ONF_file1/<site>/<micro>/`, avec les noms de site de Blanci, puis on lance le clic 1 du détecteur.
   - L'identifiant devient le chemin sous `audio/` (`recorder.recording_id: path`). Il faut versionner dès la copie la table de correspondance entre identifiants de Blanci et chemins copiés, et traduire ensemble `candidats.csv` et `tirage.csv`, faute de quoi les π sont perdus.
-  - Taille : ≈ 23 Mo par fichier de 2 min en 48 kHz stéréo (commentaire de `blanci/inputs/ingest.py`), soit ≈ 3,5 Go pour 150 fichiers. Il faut deux passages si les fichiers sont sur les deux disques. `audio/` n'est jamais committé.
+  - Taille : ≈ 23 Mo par fichier de 2 min en 48 kHz stéréo (commentaire de `kit/inputs/ingest.py`), soit ≈ 3,5 Go pour 150 fichiers. Il faut deux passages si les fichiers sont sur les deux disques. `audio/` n'est jamais committé.
   - Copier d'avance les voisins de J1 et P1 coûterait ≈ 30 Go en ordre de grandeur (45 enregistrements × ≈ 30 micros × 23 Mo) : mieux vaut copier après l'écoute, pour les seuls tirs confirmés, en un second passage sur le bon disque.
   - Limite : la base ne contient pas le reste du corpus, donc ni les 50 négatifs présumés par positif du benchmark ni les scores du corpus entier.
   - Pour passer ensuite à l'option 2 : face à un doublon, le premier fichier inventorié l'emporte (`ingest.py`, l. 442-458). En mode `path`, avec une racine qui change, le comportement reste à vérifier.
 - **Option 2, pour l'entraînement : inventorier tout le corpus en lecture seule** par `paths.raw` dans `detecteurs/Gunshot/local.yaml`.
-  - `blanci/core/config.py` le permet : `raw` n'est pas un chemin écrit, et « un détecteur (Rain, Gunshot) peut partager le corpus de l'ONF ».
+  - `kit/core/config.py` le permet : `raw` n'est pas un chemin écrit, et « un détecteur (Rain, Gunshot) peut partager le corpus de l'ONF ».
   - L'inventaire prend pour site le dossier sous le jeu (`ingest.py`), soit le nom du relevé et non l'un des 10 sites : il faut une correspondance entre micro et site.
   - Les deux disques ne sont branchés qu'un à la fois. La durée de l'inventaire est à mesurer. Il faut aussi une table de correspondance entre identifiants pour les logits.
 - **Option 3, déconseillée : annoter dans le poste de Blanci.**
@@ -603,7 +603,7 @@ Chaque chiffre est estimé avec les poids 1/π (DECISIONS §6), affiché avec l'
 
 1. **Perch 2.0, sortie `Gunshot_and_gunfire` utilisée telle quelle, avec un seuil global.** On mesure ses fausses alarmes par micro et par jour sur l'échantillon ONF pondéré, et son rappel sur les jeux externes. Critère commun à toutes les comparaisons : au seuil qui donne le rappel r sur le jeu externe E, fixés d'avance (r = 0,5 sur le Vietnam, jugement), on compare les fausses alarmes sur l'ONF. Une tête doit en faire moins, son rappel étant mesuré sur des groupes qu'elle n'a pas vus.
 2. **Le détecteur de Katsis et al. 2022**, seul détecteur forestier publié : un ResNet18 affiné, avec code et poids publics. Il demande OpenSoundscape 0.5.0 ou 0.6.0 et travaille à 8 kHz sur des extraits de 4,09 s, avec un spectrogramme de 0 à 2 kHz. C'est un second étage, appris sur des extraits retenus par le détecteur embarqué : appliqué à toutes les fenêtres, il sortirait de ses données d'apprentissage. On reproduit donc la chaîne à deux étages, avec en premier étage le détecteur d'impulsions du point 3 (le code du modèle de Markov caché d'AudioMoth reste à chercher). Sinon, le résultat est présenté comme celui du « second étage seul », sans comparaison avec 0,85 ou 0,57. Le coût d'installation est à mesurer.
-3. **Un détecteur d'impulsions sous 2 kHz, sans apprentissage** : les débuts de notes de `blanci onsets` sur la bande 250–2 000 Hz de `cibles.yaml`, dans l'esprit de Prince et al. 2019. Il donne une référence de fausses alarmes par jour, et une voie de repli pour trouver des tirs si Perch n'en met pas en tête.
+3. **Un détecteur d'impulsions sous 2 kHz, sans apprentissage** : les débuts de notes de `kit blanci onsets` sur la bande 250–2 000 Hz de `cibles.yaml`, dans l'esprit de Prince et al. 2019. Il donne une référence de fausses alarmes par jour, et une voie de repli pour trouver des tirs si Perch n'en met pas en tête.
 4. **En option, le logit `Gun` de BirdNET 3.0.1**, non calculé à ce jour.
 
 Les comparaisons se font par enregistrement :
@@ -742,7 +742,7 @@ Le poste ouvre la vue de 0 à 10 kHz (`workbench.VIEW_TOP_HZ`). Le « 2–8 kHz 
 
 ### Où annoter : une base propre au détecteur Rain
 
-`Rain` a sa propre base (`detecteurs/Rain/data/db/detecteur.sqlite`). `blanci` refuse qu'un autre détecteur écrive dans les données d'A. blanci, mais le laisse lire le même audio : `paths.raw` ne fait pas partie des chemins écrits, et le code précise qu'« un détecteur (Rain, Gunshot) peut partager le corpus de l'ONF » (`blanci/core/config.py`, `WRITTEN_PATHS` et `_check_own_data`). Annoter la pluie dans le poste de Blanci est exclu. Avec `multiclass` faux (le défaut), chaque extrait envoyé sans intervalle d'A. blanci y vaut « pas d'A. blanci » (`workbench.save_span`) : on y ajouterait jusqu'à 150 négatifs d'A. blanci non vérifiés, dont des faux négatifs partout où elle chante.
+`Rain` a sa propre base (`detecteurs/Rain/data/db/detecteur.sqlite`). `kit` refuse qu'un autre détecteur écrive dans les données d'A. blanci, mais le laisse lire le même audio : `paths.raw` ne fait pas partie des chemins écrits, et le code précise qu'« un détecteur (Rain, Gunshot) peut partager le corpus de l'ONF » (`kit/core/config.py`, `WRITTEN_PATHS` et `_check_own_data`). Annoter la pluie dans le poste de Blanci est exclu. Avec `multiclass` faux (le défaut), chaque extrait envoyé sans intervalle d'A. blanci y vaut « pas d'A. blanci » (`workbench.save_span`) : on y ajouterait jusqu'à 150 négatifs d'A. blanci non vérifiés, dont des faux négatifs partout où elle chante.
 
 Deux voies sont possibles (à trancher). Dans les deux cas, il faut choisir l'identifiant avant le premier inventaire :
 
@@ -856,7 +856,7 @@ L'allocation est un jugement : les strates rares sont surreprésentées pour avo
 - **Intervalles** : bootstrap stratifié, qui rééchantillonne les couples (micro, jour) dans chaque strate. Analyse de sensibilité par blocs (site × relevé, ou site × semaine en 2023-24) ; on rapporte l'intervalle le plus large. On mesure d'abord la corrélation entre micros d'un même site le même jour et entre jours consécutifs d'un même site. La variance d'un plan à deux phases a aussi un terme de phase 1, petit à n₁ = 16 600 mais à nommer. Écart au projet, signalé : le bootstrap y tire des points (n° 139), et le clic 2 des micros.
 - **Métriques**, dans la ligne de DECISIONS §6, qui rejette pour les modèles l'exactitude, l'AUROC, le F1 au seuil 0,5 et le kappa : AP repondérée par fenêtre (grille des logits) et par enregistrement ; rappel strate par strate ; rappel repondéré avec sa taille effective ; rappel par intensité, indicatif ; fausses alarmes par heure d'enregistrement sec ; erreur sur la part de temps pluvieux par enregistrement (part fractionnaire annotée contre part détectée), agrégée avec les poids. Les douteux (`pluie_uncertain`) et les bords, qui sont les cas difficiles, ne sont pas simplement retirés : AP et rappel sont donnés deux fois, douteux comptés positifs puis négatifs, comme bornes. Les attributs `rumeur` et `mouille` sont comptés à part.
 - **Seuil** : un seuil global, choisi sur les scores hors pli des sites d'entraînement, ou une règle non supervisée fixée d'avance pour chaque micro (par exemple un quantile des scores non étiquetés du micro), validée hors pli. Pas de seuil appris par micro : il y a 164 points (n° 215) pour 150 enregistrements, et les micros du site tenu à l'écart n'ont aucun label. Le seuil par site d'A. blanci demande 5 à 10 positifs vérifiés sur place (§5.9). Un seuil par gain ou par code crique n'est envisageable que si l'effectif le permet.
-- **Accord entre annotateurs, et go.** `blanci agreement` ne compare que « cible ou reste », fenêtre par fenêtre sur la grille w3 (n° 220) : il ne compare ni les qualités ni les bornes. L'accord sur l'intensité et sur l'origine (`egout`, `indecis`) demande du code : tableau croisé des qualités et kappa pondéré (Cohen 1968) sur les fenêtres positives communes ; le kappa n'est rejeté par le §6 que pour les modèles. Échantillon proposé : tous les enregistrements positifs ou douteux de la vague 1 (≈ 20 attendus sous les prévalences supposées), plus 10 négatifs tirés au hasard dans les strates. La comparaison avec le §5.7 est inexacte si on la résume à « 20 % » : le §5.7 vérifie 100 % des positifs et des incertains, 20 % des négatifs, avec un recouvrement de 30 éléments entre deux experts. Seconde personne : à désigner. Une réécoute par Léonard une semaine plus tard ne mesurerait qu'un accord intra-annotateur, avec le site et la date visibles qui aident à se souvenir des orages. L'accord sur l'intensité reste indicatif. Aucun chiffre de performance n'est donné avant que l'accord sur la présence ait été mesuré (règle du go, seuil à fixer).
+- **Accord entre annotateurs, et go.** `kit blanci agreement` ne compare que « cible ou reste », fenêtre par fenêtre sur la grille w3 (n° 220) : il ne compare ni les qualités ni les bornes. L'accord sur l'intensité et sur l'origine (`egout`, `indecis`) demande du code : tableau croisé des qualités et kappa pondéré (Cohen 1968) sur les fenêtres positives communes ; le kappa n'est rejeté par le §6 que pour les modèles. Échantillon proposé : tous les enregistrements positifs ou douteux de la vague 1 (≈ 20 attendus sous les prévalences supposées), plus 10 négatifs tirés au hasard dans les strates. La comparaison avec le §5.7 est inexacte si on la résume à « 20 % » : le §5.7 vérifie 100 % des positifs et des incertains, 20 % des négatifs, avec un recouvrement de 30 éléments entre deux experts. Seconde personne : à désigner. Une réécoute par Léonard une semaine plus tard ne mesurerait qu'un accord intra-annotateur, avec le site et la date visibles qui aident à se souvenir des orages. L'accord sur l'intensité reste indicatif. Aucun chiffre de performance n'est donné avant que l'accord sur la présence ait été mesuré (règle du go, seuil à fixer).
 
 ### Métriques pour la phénologie des grenouilles
 
@@ -895,7 +895,7 @@ Le plan K ne se tire qu'après ces étapes, dans l'ordre.
 5. Code à écrire dans `scripts/tirs_pluie_kwata/tirer_files.py` :
     - réunir en un seul extrait les fenêtres tirées d'un même enregistrement, toutes strates et tous plans confondus ;
     - écrire les deux plans dans une seule file mélangée, sans doublon, avec une colonne `plans` et la π de l'union dans `tirage.csv` ;
-    - retirer `prob_tirage` de `candidats.csv` (l. 195). Le poste ne s'en sert pas : seul `blanci/annotation/plan.py` l'écrit, et seul `blanci/exploration/inventaire.py` le lit ;
+    - retirer `prob_tirage` de `candidats.csv` (l. 195). Le poste ne s'en sert pas : seul `kit/annotation/plan.py` l'écrit, et seul `kit/exploration/inventaire.py` le lit ;
     - ajouter la colonne `point` à `tirage.csv`.
 6. Mesures préalables sur les logits (à mesurer, `explorer_logits.py`) :
     - le q99 et la part au-dessus du q99,9, micro par micro ;
@@ -930,7 +930,7 @@ Conséquences pour l'écoute :
     - on estime sur la fenêtre de 5 s tirée ;
     - l'unité écologique est l'enregistrement (2 min), puis le point × jour et le site × mois.
 - `kwata` : un hennissement qu'un auditeur attribue sans hésiter à *Ateles*, avec un contour lisible qui remplit le critère (voir « Signes à l'écoute »), dans un cri de 0,4 à 3,5 s. Dans la première file, tout autre cri attribué à *Ateles* (cri long, aboiement, cri aigu) passe en `kwata_uncertain`, avec son type en commentaire. Cette restriction suit le README, qui ne règle que le hennissement. La question se rouvrira quand un jeu de cris longs d'*A. paniscus* aura été validé par un naturaliste qui connaît les primates de Guyane.
-- Règle de la fenêtre (`blanci/inputs/dataset.py`, `interval_labels` ; n° 183, 201) :
+- Règle de la fenêtre (`kit/inputs/dataset.py`, `interval_labels` ; n° 183, 201) :
     - une fenêtre est positive si sa durée commune avec un intervalle atteint le plus petit de trois seuils : la moitié de l'intervalle, la moitié de la fenêtre, et le tampon du bord coupé (0,2 s au début, 0,3 s à la fin, valeurs non sourcées de `cibles.yaml`) ;
     - sous ce seuil, la fenêtre reçoit le label `edge` ;
     - pour la précision du logit, une fenêtre tirée `edge` est comptée comme `kwata_uncertain` : positive dans la borne haute, négative dans la borne basse. Le nombre de fenêtres `edge` est donné strate par strate.
@@ -947,7 +947,7 @@ Conséquences pour l'écoute :
     - au moins trois modulations, montées ou descentes comptées une à une. Le motif `/\/` (monte, descend, monte : 3 modulations, 2 changements de sens) compte ; `/\` (2 modulations) ne compte pas ;
     - c'est une lecture littérale de « three or more frequency modulations (rises and falls) », à valider sur les enregistrements de référence ;
     - « tonal » et « chevrotant » ne sont pas sourcés : ils ne servent pas de critère.
-- Vue de décision : le poste choisit la fenêtre de la transformée selon la vue (`fftSize`, `blanci/annotation/viewer.py`). Sur un fichier à 48 kHz (n° 44), cela donne :
+- Vue de décision : le poste choisit la fenêtre de la transformée selon la vue (`fftSize`, `kit/annotation/viewer.py`). Sur un fichier à 48 kHz (n° 44), cela donne :
     - vue de base d'un extrait de 10 s, de 0 à 10 kHz : 2 048 échantillons, soit 43 ms ;
     - vue de 2 s au plus et d'au moins 3 kHz de haut : 1 024 échantillons, soit 21 ms ;
     - zoom en fréquence sous 3 kHz de haut : 85 à 171 ms, une fenêtre qui lisse la modulation.
@@ -986,12 +986,12 @@ Façon de les noter (jugement) :
 - Un primate reconnu se trace avec une étiquette ajoutée au crayon, au niveau du genre, seulement après écoute de références : `custom_hurleur` (*Alouatta*) ou `custom_capucin` (*Sapajus* et *Cebus*, que rien ne sépare dans nos sources). À défaut, `false_friend` avec « primate ? » en commentaire.
 - La voix humaine se trace à part (`custom_voix`), même quand un kwata crie dans la même fenêtre.
 - Tout autre son prend la classe du poste qui lui correspond (`bird`, `orthoptera`…).
-- Pourquoi ces étiquettes ajoutées : les têtes multi-classes et les gabarits de hurleur utilisés comme classe de rejet réduisent les fausses alarmes (van Kuijk et al. 2023 ; Clink et al. 2024 ; état de l'art, section 5). Elles pourront devenir des classes de confusion.
+- Pourquoi ces étiquettes ajoutées : les têtes multi-classes et les templates de hurleur utilisés comme classe de rejet réduisent les fausses alarmes (van Kuijk et al. 2023 ; Clink et al. 2024 ; état de l'art, section 5). Elles pourront devenir des classes de confusion.
 
 ### Étiquettes
 
-- Étiquettes de la cible (`cibles.yaml`) : `kwata`, `kwata_chorus`, `kwata_uncertain`. Les qualités sont celles du poste (`blanci/annotation/viewer.py`, l. 485-486) : A pour un chant net ; B pour un chant chevauché (pluie, bruit, autre espèce) ; C pour un chant lointain. Un `kwata` de qualité C doit encore montrer un contour lisible.
-- Réponses hors cibles du poste (`blanci/annotation/workbench.py`, `OTHER_ANSWERS`) : `false_friend`, `bird`, `orthoptera`, `rain`, `artefact_muffled`, `background` (rien), `other`.
+- Étiquettes de la cible (`cibles.yaml`) : `kwata`, `kwata_chorus`, `kwata_uncertain`. Les qualités sont celles du poste (`kit/annotation/viewer.py`, l. 485-486) : A pour un chant net ; B pour un chant chevauché (pluie, bruit, autre espèce) ; C pour un chant lointain. Un `kwata` de qualité C doit encore montrer un contour lisible.
+- Réponses hors cibles du poste (`kit/annotation/workbench.py`, `OTHER_ANSWERS`) : `false_friend`, `bird`, `orthoptera`, `rain`, `artefact_muffled`, `background` (rien), `other`.
 - Pluie obligatoire : la classe `rain` se note dans chaque extrait où la pluie s'entend, kwata présent ou non, avec son intensité en commentaire dans un vocabulaire fermé (`pluie faible`, `pluie forte`, jugement). La pluie est l'axe qui fausse la stratification (voir « Score ») et une covariable de détection prévue : sans elle, on ne pourra pas mesurer ce que la première file sous-représente.
 - Type de cri : pas d'étiquette séparée. Le type s'écrit en commentaire de chaque fenêtre tracée, dans un vocabulaire fermé : `hennissement`, `cri long`, `aboiement`, `autre`, et `échange` pour un échange sans chevauchement. On suit la règle adoptée pour *A. blanci* (DECISIONS §5.11, recommandation D, point 4) : des sous-classes ne deviennent des tâches auxiliaires que si chacune compte au moins 30 enregistrements indépendants, et elles se replient toujours sur la cible.
 - Étiquettes ajoutées : `custom_hurleur`, `custom_capucin`, `custom_voix`, et `custom_blanci` si Léonard le décide (voir plus bas).
@@ -1006,7 +1006,7 @@ Le poste d'un détecteur autre que Blanci demande une base propre (`detecteurs/R
 2. Les enregistrements qui portent déjà un label sont exclus des tirages par plan suivants (DECISIONS n° 196). Cela changerait les probabilités d'inclusion des prochaines files d'*A. blanci*.
 3. `custom_kwata` ne rend jamais une fenêtre positive.
 
-Le transfert vers Kwata par `annotations_recues/` en import partiel perdrait en plus les négatifs : l'import partiel ne crée aucune fenêtre de fond (`blanci/inputs/externes.py`).
+Le transfert vers Kwata par `annotations_recues/` en import partiel perdrait en plus les négatifs : l'import partiel ne crée aucune fenêtre de fond (`kit/inputs/externes.py`).
 
 **B, copie réduite de la base de Blanci comme base de Kwata : recommandée pour la première file.**
 
@@ -1024,7 +1024,7 @@ Le transfert vers Kwata par `annotations_recues/` en import partiel perdrait en 
 
 **C, inventaire de l'audio ONF dans Kwata** (`audio/ONF/<site>/<micro>/`, par liens de dossiers vers les disques, en lecture seule).
 
-- C'est la voie du gabarit pour les clics 2 et 3. Mais l'arborescence ONF (relevé, point, `Data/`) ne suit pas le schéma `<jeu>/<site>/<micro>`.
+- C'est la voie du template pour les clics 2 et 3. Mais l'arborescence ONF (relevé, point, `Data/`) ne suit pas le schéma `<jeu>/<site>/<micro>`.
 - Il faudrait un lien par micro, soit des centaines (rien qu'à Mataroni, 71 points, DECISIONS n° 196), et les logits se joindraient par chemin.
 - Elle deviendra nécessaire quand il faudra entraîner des têtes.
 
@@ -1091,7 +1091,7 @@ Répartition et extraits :
     - pour une file de source « plan », le poste n'écoute que l'extrait (DECISIONS n° 196) : le reste de l'enregistrement n'est ni positif ni négatif.
 - Extraits qui se recouvrent :
     - le problème : avec `une_fenetre_par_enregistrement: false`, deux fenêtres voisines tirées donnent deux extraits qui se recouvrent de 5 s. Dans `kwata_meilleures.csv`, ffa1be230eb4fae6 a 6 fenêtres dans K1 (0, 5, 10, 15, 20 et 35 s), f5606babb99e5fb3 en a 3 et a708519d20db118b en a 3 ;
-    - pourquoi c'est grave : le gabarit annule tout intervalle couvert en entier par un extrait écouté plus tard, quel que soit l'annotateur (`current_intervals`, n° 182, 204). Le même cri serait jugé deux fois, la seconde sans aveugle ;
+    - pourquoi c'est grave : le template annule tout intervalle couvert en entier par un extrait écouté plus tard, quel que soit l'annotateur (`current_intervals`, n° 182, 204). Le même cri serait jugé deux fois, la seconde sans aveugle ;
     - la correction : avant d'écrire la file, réunir les fenêtres tirées d'un même enregistrement en un seul extrait, la réunion des [t − 2,5 ; t + 7,5], toutes strates et tous plans confondus. Chaque fenêtre tirée reste une unité, avec sa π (condition 5).
 - Une seule file pour les deux plans :
     - `tirer_files.py` écrit un dossier par plan, mélange chaque file à part et ne repère aucun doublon entre plans. Avec deux files, l'auditeur saurait qu'il écoute G1, et une fenêtre tirée deux fois serait écoutée deux fois. On fusionne donc les deux plans en une file mélangée, sans doublon (à coder) ;
@@ -1119,7 +1119,7 @@ Répartition et extraits :
     - K4 et K5 couvrent les heures en proportion. On note l'heure de chaque positif.
 - Base de sondage :
     - c'est le stock Perch de la base de Blanci (`lire_base` dans `logits_perch_v2.py`, `ordre.csv`, N = 107 295) ; `tirer_files.py` n'applique lui-même aucun drapeau ;
-    - ce stock suit les drapeaux de Blanci : `muffled` (deux pistes étouffées), `silent`, `duration_off`, `off_campaign` et leurs versions confirmées ne sont jamais encodés (`EXCLUDING_FLAGS`, `blanci/inputs/qc.py` ; `config/default.yaml`). `in_bag` est l'ancien nom de `muffled` (`LEGACY_FLAGS`, n° 203) ;
+    - ce stock suit les drapeaux de Blanci : `muffled` (deux pistes étouffées), `silent`, `duration_off`, `off_campaign` et leurs versions confirmées ne sont jamais encodés (`EXCLUDING_FLAGS`, `kit/inputs/qc.py` ; `config/default.yaml`). `in_bag` est l'ancien nom de `muffled` (`LEGACY_FLAGS`, n° 203) ;
     - les enregistrements étouffés, que `detecteur.yaml` de Kwata veut garder, manquent donc à la base de sondage. Ils sont surtout à CDR du 24 au 28/12/2025 (n° 194, 217), avec 502 `confirmed_muffled` (n° 209) ; le nombre exact est à compter dans `recordings.qc_flags` ;
     - les estimations ne valent que pour cette base, et cette file ne peut pas trancher la question `muffled` de `detecteur.yaml`. Pour la trancher, il faudrait calculer les logits des étouffés et les tirer dans une strate à part, avec leur propre π.
 - Moment du tirage :
@@ -1211,12 +1211,12 @@ Temps : 150 extraits de 10 s font 25 min d'audio, un peu moins une fois les extr
 
 ### Première écoute gelée, réécoutes à part
 
-- Juste après la file, et avant toute autre écoute des mêmes enregistrements, exporter les étiquettes (`blanci export-labels` : `extraits_annotes.csv`, `intervalles_annotes.csv`), datées, et les joindre à `tirage.csv` par `recording_id` et `window_id`. C'est l'étiquette de première écoute à l'aveugle. Toutes les estimations de Horvitz–Thompson et la règle de décision se font sur elle.
+- Juste après la file, et avant toute autre écoute des mêmes enregistrements, exporter les étiquettes (`kit blanci export-labels` : `extraits_annotes.csv`, `intervalles_annotes.csv`), datées, et les joindre à `tirage.csv` par `recording_id` et `window_id`. C'est l'étiquette de première écoute à l'aveugle. Toutes les estimations de Horvitz–Thompson et la règle de décision se font sur elle.
 - Pourquoi : `current_intervals` annule tout intervalle couvert par un extrait écouté plus tard, quel que soit l'annotateur, et `interval_labels` prend le label de l'intervalle le plus récent. Réécouter les seuls positifs, avec plus de contexte, réviserait les étiquettes d'un seul côté, et l'erreur de classement deviendrait différentielle.
 - Deuxième écoute à l'aveugle, par une personne qui n'a pas lu ce protocole :
     - ce qu'elle écoute : tous les `kwata`, `kwata_chorus` et `kwata_uncertain`, plus 20 % des négatifs de K1 à K3 tirés au hasard (graine fixée, π connue ; même part que pour les négatifs du §5.7) ;
     - comment : dans le paquet web du n° 206 (à vérifier pour un détecteur autre que Blanci), importé après le gel ;
-    - l'accord se mesure avec `blanci agreement` (n° 220 ; il projette sur une grille de 3 s, à vérifier pour 5 s) ;
+    - l'accord se mesure avec `kit blanci agreement` (n° 220 ; il projette sur une grille de 3 s, à vérifier pour 5 s) ;
     - les négatifs réécoutés donnent aussi le taux de kwatas manqués à la première écoute.
 - Les écoutes hors plan (enregistrement entier, fenêtres simultanées) passent par une file à part, après le gel. Elles servent à l'apprentissage, se rapportent à part et ne remplacent jamais l'étiquette d'une fenêtre tirée.
 
@@ -1357,7 +1357,7 @@ Regroupées par section, telles que les rédacteurs les ont laissées (non dédo
 - Tirer les 150 d'un coup et répartir chaque strate au hasard entre deux vagues, sans complément dans la file 1 (proposé, pour garder des π exacts), puis une file 2 tirée hors de la file 1, qui contiendrait le jeu de confirmation gelé ?
 - Évaluation : écrire un script à part (poids 1/π, plis par site, bootstrap stratifié), et marquer toute sortie du clic 2 « développement, non repondéré » ? La tête opposée à hardRain est-elle bien fixée d'avance, la logistique sur Perch 2.0 ?
 - Plis : un site tenu à l'écart par pli, avec les scores hors pli mis bout à bout (proposé ; code à écrire), la partition v1 d'A. blanci (RNRT seul, une semaine), ou les plis par micro du pipeline, en les signalant comme optimistes ?
-- Accord : qui réannote les positifs et douteux de la vague 1 plus 10 négatifs (Élodie ? Benoît ?) ? Faut-il coder la comparaison des qualités (tableau croisé, kappa pondéré), que `blanci agreement` ne fait pas ? Quel seuil d'accord sur la présence pour le go ?
+- Accord : qui réannote les positifs et douteux de la vague 1 plus 10 négatifs (Élodie ? Benoît ?) ? Faut-il coder la comparaison des qualités (tableau croisé, kappa pondéré), que `kit blanci agreement` ne fait pas ? Quel seuil d'accord sur la présence pour le go ?
 - Étiquettes ajoutées : le code (`dataset.interval_labels`) fait de `custom_…` des négatifs durs, alors que le README de Rain et la docstring d'`etiquettes.py` disent « ignorées par l'entraînement ». Faut-il corriger la documentation, ou le code (les ajouter à `EXCLUDED_LABELS`) ?
 - Masquer dans le poste de Rain la classe hors cibles `rain` (« pluie (classe rain, hors cibles) ») ? Cochée pour un extrait, elle crée des négatifs étiquetés `rain` (changement de code).
 - Étendre `inputs/externes.py` pour importer une colonne de qualité ? Aujourd'hui, les intensités d'une base reçue sont perdues, et la règle « B si pluie » (DECISIONS n° 5, l. 464) appartenait à l'ancien import, retiré le 01/12 (n° 219).

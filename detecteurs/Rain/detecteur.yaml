@@ -61,7 +61,7 @@ aggregate:
 # Fusion avec le traitement du signal : coupée. Pas de notes ni de rythme ; une averse couvre
 # d'ordinaire tout l'enregistrement, et les descripteurs de persistance n'y ajoutent guère à la
 # part de fenêtres positives, chacun demandant ~10 enregistrements positifs indépendants. La
-# tête seule d'abord ; `blanci fusion-bench` compare les emplacements plus tard.
+# tête seule d'abord ; `kit rain fusion-bench` compare les emplacements plus tard.
 signal_processing:
   position: []
 

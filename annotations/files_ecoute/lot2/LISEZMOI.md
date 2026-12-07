@@ -2,7 +2,7 @@
 
 Écrite le 07/10/2026 à 14:38 (file « lot1 » d'origine), coupée le 09/10/2026 : seulement les enregistrements de phénologie 2023-24. 150 candidats, 150 enregistrements. Les enregistrements 2025-26 sont restés dans « lot1 ». File d'origine (424 candidats) : `lot1/candidats_avant_coupe_20261009.csv`.
 
-`candidats.csv` ne contient que des références (enregistrement, début, durée) : le poste d'annotation (`blanci annotate`) retrouve l'audio sur les disques branchés.
+`candidats.csv` ne contient que des références (enregistrement, début, durée) : le poste d'annotation (`kit blanci annotate`) retrouve l'audio sur les disques branchés.
 
 ## Réglages
 

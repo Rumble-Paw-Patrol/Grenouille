@@ -33,7 +33,7 @@ import pandas as pd
 import yaml
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from blanci.core.config import config_path, default_user_config, load_config
+from kit.core.config import config_path, default_user_config, load_config
 
 RACINE = Path(__file__).resolve().parents[2]
 REGISTRE = RACINE / "documentation" / "modeles" / "registre.yaml"

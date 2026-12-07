@@ -3,11 +3,11 @@
 Les deux micros d'un Song Meter entendent la même scène : bande par bande, leur écart ne dépend
 que du gain réglé. Ce script mesure, pour chaque enregistrement de `echantillon_pistes.csv`
 (3 607 : un par micro et par jour, plus les bascules d'état), le spectre moyen de chaque piste
-(densité de Welch de `blanci qc`, 2 min entières) rangé en 24 tiers d'octave de 100 Hz à
+(densité de Welch de `kit blanci qc`, 2 min entières) rangé en 24 tiers d'octave de 100 Hz à
 20 kHz (`inventaire.track_band_levels`). Les mesures sont écrites une fois pour toutes : la
 figure (`documentation/prez/scripts/fig_spectre_pistes.py`) ne relit plus le son.
 
-Lecture seule de la base et des disques ; chemins par `blanci.core.locate.locate` (tous les
+Lecture seule de la base et des disques ; chemins par `kit.core.locate.locate` (tous les
 disques branchés). Reprenable : les enregistrements déjà mesurés sont sautés.
 
     uv run python scripts/controle_qualite/spectre_pistes.py            # ~45 min, deux disques
@@ -30,9 +30,9 @@ from time import perf_counter
 import pandas as pd
 import soundfile as sf
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.locate import locate
-from blanci.exploration.inventaire import third_octave_bands, track_band_levels
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.locate import locate
+from kit.exploration.inventaire import third_octave_bands, track_band_levels
 
 BANDS = third_octave_bands(100, 20000)
 

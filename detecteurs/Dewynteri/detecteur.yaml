@@ -24,7 +24,7 @@ qc:
   # `off_campaign` n'écarte rien sans relevés déclarés (`surveys`) ni règle de repli.
   checks: [silent, muffled, duration_off, off_campaign, clock_off]
   # Drapeaux qui écartent un enregistrement de l'encodage, de l'entraînement et des scores.
-  # `muffled` reste (décision du gabarit, recherche du 02/12/2026) : la note (3,45-3,59 kHz,
+  # `muffled` reste (décision du template, recherche du 02/12/2026) : la note (3,45-3,59 kHz,
   # Fouquet et al. 2018) est entièrement au-dessus de la coupure de 2 kHz du rapport « étouffé »
   # (`muffled_hf_hz`) ; un micro étouffé la perd. Limite : seuils du son étouffé calibrés sur
   # les Song Meter de l'ONF (A. blanci), à revoir sur un autre enregistreur.
@@ -45,7 +45,7 @@ aggregate:
 # Fusion avec le traitement du signal : le générique (aval seul, persistance des scores) est
 # gardé. Le rythme (`parallel`, intervalles `ioi_range_s`) repose sur trois individus et une
 # lecture incertaine de l'intervalle publié (cibles.yaml) : à vérifier d'abord sur les
-# annotations (`blanci onsets`, notebooks), puis à comparer par `blanci fusion-bench`.
+# annotations (`kit dewynteri onsets`, notebooks), puis à comparer par `kit dewynteri fusion-bench`.
 
 benchmark:
   # Holm sur M comparaisons à la référence (`toutes` = 26 têtes, M = 25, α = 0,05) : la plus

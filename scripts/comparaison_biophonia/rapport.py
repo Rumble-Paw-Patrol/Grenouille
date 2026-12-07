@@ -1,6 +1,6 @@
 """Page d'analyse du comparatif BlanciNet (Biophonia) contre Blancibird V0 (le nôtre).
 
-Lit le jeu d'analyse (`jeu_analyse.py`), l'encode en tableaux compacts et remplit le gabarit
+Lit le jeu d'analyse (`jeu_analyse.py`), l'encode en tableaux compacts et remplit le template
 `page_analyse.html` : un fichier HTML autonome, sans bibliothèque externe, dont les filtres
 recalculent tout dans le navigateur. Les chiffres de deux préréglages (« tout » et « le plus
 propre ») sont aussi calculés ici, avec scikit-learn et SciPy, sur les mêmes tableaux encodés :
@@ -26,8 +26,8 @@ from scipy.stats import spearmanr
 from sklearn.metrics import average_precision_score, roc_auc_score
 from textes import bref, methode, reserves  # à côté de ce script
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.db import connect, model_params
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.db import connect, model_params
 
 ICI = Path(__file__).parent
 POSITIFS = ["blanci", "blanci_chorus", "blanci_solo"]

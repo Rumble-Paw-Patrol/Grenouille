@@ -12,7 +12,7 @@ micro étouffé, mort ou qui crépite ne ressemble plus à l'autre.
 - les enregistrements où une piste bascule (voisins d'une suite `muffled_0` ou `muffled_1`) :
   le dernier sain avant la suite, le premier et le dernier de la suite, le premier sain après.
 
-Mesures, par piste (0 et 1) : les indices de `blanci qc` (`qc_indices`), `hf_ratio` et RMS par
+Mesures, par piste (0 et 1) : les indices de `kit blanci qc` (`qc_indices`), `hf_ratio` et RMS par
 tranche de 10 s (une bascule en plein enregistrement), et des indices de défaut : facteur de
 crête, aplatissement (kurtosis) de la dérivée, taux de clics, plus longue suite d'échantillons
 identiques (trou numérique). Entre pistes : écart de niveau (dB) et cohérence moyenne sous et
@@ -40,10 +40,10 @@ import pandas as pd
 import soundfile as sf
 from scipy.signal import coherence
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.core.locate import locate
-from blanci.inputs.ingest import read_guano
-from blanci.inputs.qc import parse_flags, qc_indices
+from kit.core.config import config_path, default_user_config, load_config
+from kit.core.locate import locate
+from kit.inputs.ingest import read_guano
+from kit.inputs.qc import parse_flags, qc_indices
 
 SEGMENT_S = 10.0
 CLICK_K = 20.0  # clic : |dérivée| au-delà de 20 fois sa médiane absolue

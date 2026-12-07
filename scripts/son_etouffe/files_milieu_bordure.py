@@ -38,9 +38,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from blanci.annotation.selection import write_queue
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.inputs.qc import _programme_ranks, cusum_settings
+from kit.annotation.selection import write_queue
+from kit.core.config import config_path, default_user_config, load_config
+from kit.inputs.qc import _programme_ranks, cusum_settings
 
 UTC_OFFSET = pd.Timedelta(hours=-3)  # heure locale de Guyane
 EXTRACT_S = 30.0

@@ -20,8 +20,8 @@ from __future__ import annotations
 import argparse
 import sqlite3
 
-from blanci.core.config import config_path, default_user_config, load_config
-from blanci.inputs.qc import (
+from kit.core.config import config_path, default_user_config, load_config
+from kit.inputs.qc import (
     annotation_flags,
     apply_annotation_flags,
     is_excluded,

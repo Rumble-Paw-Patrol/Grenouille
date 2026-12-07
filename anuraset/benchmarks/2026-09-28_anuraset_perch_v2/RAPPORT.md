@@ -122,7 +122,7 @@ Jamais meilleure : les folds internes sont d'autres sites, la calibration ne s'y
 ## Annexe C — Reproduire
 
 ```
-uv run blanci --config anuraset/anuraset.yaml anuraset campaign --encoders perch_v2 \
+uv run kit blanci --config anuraset/anuraset.yaml anuraset campaign --encoders perch_v2 \
     --species DENMIN,PITAZU,PHYCUV,LEPLAT,BOAFAB
 uv run --group notebook python anuraset/benchmarks/2026-09-28_anuraset_perch_v2/generer.py
 ```
