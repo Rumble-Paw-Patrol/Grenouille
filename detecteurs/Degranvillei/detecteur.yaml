@@ -47,6 +47,17 @@ aggregate:
 # nombre de notes par minute, pas mesuré : à vérifier d'abord sur les annotations
 # (`kit degranvillei onsets`, notebooks), puis à comparer par `kit degranvillei fusion-bench`.
 
+# Seuil de décision (n° 229 ; règle et clés : config/default.yaml, section `decision`). Plancher
+# 0,1, comme Blanci, pour le même usage : une présence par point, chaque détection vérifiée à
+# l'oreille (file hebdomadaire du §6, 10 s par candidat, un vrai positif pour 10 candidats au
+# plus). Prévalence du stock inconnue : la précision est lue à la part de positifs du jeu annoté
+# (≈ 1/21 à 20 négatifs par positif : 0,1 y exige un rapport de vraisemblance de 2,2), et le
+# plancher est relevé s'il ne trie rien. Limite : si l'espèce se révèle commune au point de ne
+# plus vérifier chaque détection, le plancher se relève (comme Rain).
+decision:
+  min_precision: 0.1
+  prevalence: null
+
 benchmark:
   # Holm sur M comparaisons à la référence (`toutes` = 26 têtes, M = 25, α = 0,05) : la plus
   # petite p, 2/(n + 1), doit passer sous α/M, soit n_boot ≥ 2M/α = 1 000 au strict minimum,

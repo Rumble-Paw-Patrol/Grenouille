@@ -232,6 +232,18 @@ aggregate:
   min_positive_windows: 3          # en dessous : « suspect » (détection isolée)
   min_span_s: 10.0                 # fenêtres positives étalées sur moins : « suspect »
 
+# Seuil de décision (n° 229 ; règle et clés : config/default.yaml, section `decision`). Plancher
+# 0,1 : la file de vérification hebdomadaire du §6 (10 s par candidat, ≤ 1 h), cible rare
+# (n° 128). Prévalence du stock inconnue : la base n'a aucune fenêtre écoutée au hasard (sources
+# random, audit) ; les extraits du plan (source plan, n° 196) l'estimeraient, pondérés par leur
+# probabilité de tirage, par enregistrement seulement (`inventaire.weighted_prevalence`). D'ici
+# là, la précision se lit à la part de positifs du jeu annoté : 13 % des fenêtres pour la tête v1
+# de BirdNET 2.4, où 0,1 ne triait rien (seuil le plus bas, rappel 1) ; le plancher y est relevé
+# à ≈ 0,23 (rapport de vraisemblance 2).
+decision:
+  min_precision: 0.1
+  prevalence: null
+
 # Fusion avec le traitement du signal : la fusion telle qu'elle était (parallèle + aval), avec les
 # descripteurs de rythme du chant d'A. blanci (notes régulières, H20).
 signal_processing:

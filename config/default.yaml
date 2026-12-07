@@ -356,13 +356,38 @@ regularization:
   # au poids weight ; rounds tours. pool_from: train (micros d'entraînement seulement) ou all.
   R81: {pool: 20000, min_score: 3.0, max_fraction: 0.01, weight: 0.3, rounds: 1, pool_from: train}
 
-# Décision (R73, n° 128). La précision plancher (benchmark.precisions[0], 0,1 : file hebdomadaire
-# ≤ 1 h à 10 s par candidat, §6) se mesure dans le benchmark, où la part de positifs vaut ~1/21.
-# prevalence : part de fenêtres positives dans le stock, mesurée par `kit <détecteur> prevalence` (strate
-# aléatoire et audit) ; renseignée, `kit <détecteur> train` choisit le seuil pour la précision attendue
-# dans le stock. null : seuil du benchmark (comportement d'avant).
+# Seuil de décision (R73, n° 128 ; réglage de chaque détecteur, n° 229). `kit <détecteur> train`
+# (clic 2) retient, sur les scores hors-fold de chaque tête (et `fusion` pour la fusion), le seuil
+# au plus grand rappel dont la précision attendue atteint le plancher. La règle est la même pour
+# tous les encodeurs ; le seuil lui-même est propre à chaque stock et à chaque tête (identifiant
+# `<stock>:head…:vN:p<plancher>`). Chaque détecteur écrit ses valeurs dans son detecteur.yaml.
+#   min_precision : précision plancher, fixée par l'USAGE du détecteur. 0,1 (§6) : chaque fenêtre
+#     signalée est vérifiée à l'oreille (10 s par candidat, file hebdomadaire ≤ 1 h) ; un vrai
+#     positif y coûte au plus 10 candidats. Une détection prise telle quelle, sans vérification
+#     (une covariable), demande une précision haute.
+#   prevalence : part de fenêtres positives dans le stock, là où la précision compte. Un nombre
+#     (tous les encodeurs), ou une valeur par encodeur, {birdnet: 0.004, perch_v2: 0.006} : une
+#     fenêtre de 5 s contient plus souvent la cible qu'une de 3 s. Mesurée par `kit <détecteur>
+#     prevalence --encoder <stock>` (fenêtres écoutées au hasard : sources random, audit) ou par
+#     un plan de sondage pondéré. null : la part de positifs du JEU ANNOTÉ, qui dépend de l'effort
+#     d'annotation et de benchmark.negatives_per_positive, pas du stock ; le seuil le dit.
+#   min_likelihood_ratio : tout signaler a pour précision la prévalence ; un plancher dessous est
+#     tenu sans rien trier (Blanci, tête v1 : 13 % de fenêtres positives annotées, plancher 0,1,
+#     seuil le plus bas, rappel 1). Précision ≥ p à la prévalence π revient à exiger du seuil un
+#     rapport de vraisemblance TPR/FPR ≥ cote(p)/cote(π), cote(x) = x/(1 − x) ; le plancher est
+#     relevé jusqu'à ce que ce rapport vaille au moins 2 : en deçà, un résultat positif ne change
+#     la probabilité que d'un rien (Jaeschke et al. 1994, d'après une table qui reprend leur
+#     échelle ; texte original non relu).
+#   min_positives : enregistrements positifs en dessous desquels le seuil est dit PROVISOIRE (avec
+#     30, l'intervalle de Wilson d'un rappel de 0,9 va de 0,74 à 0,97 ; avec 10, de 0,60 à 0,98).
+#     Il l'est aussi quand la précision hors-fold (seuil choisi sans le micro jugé, intervalle par
+#     bootstrap des micros) a sa borne haute sous le plancher. Le seuil reste appliqué : le statut
+#     dit seulement qu'il faut annoter davantage avant de s'y fier.
 decision:
+  min_precision: 0.1
   prevalence: null
+  min_likelihood_ratio: 2.0
+  min_positives: 30
 
 benchmark:
   negatives_per_positive: 20       # négatifs appariés présumés, ratio 1:20 à 1:50 (§2)
@@ -384,6 +409,9 @@ benchmark:
   slot_tolerance_min: 30           # même micro, créneau horaire à ± 30 min
   same_day_min_gap_min: 30         # écart minimal au positif, même jour
   n_boot: 1000                     # plus petite p 2/(n_boot+1) ; Holm sur M comparaisons : ≥ 2M/α, viser ≈ 10 × 2M/α (section head)
+  # Précisions où les benchmarks lisent le rappel (rapports, comparaisons de têtes et
+  # d'encodeurs), à la part de positifs du jeu annoté. Le plancher du seuil déployé est
+  # decision.min_precision (n° 229).
   precisions: [0.1, 0.5]
   # Mise bout à bout des folds (n° 133, 135). Chaque fold choisit ses réglages (C…) : un C petit
   # resserre ses scores, et l'AP « poolée » (tous les folds ensemble) le paie sans que le

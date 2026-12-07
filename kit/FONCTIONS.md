@@ -151,6 +151,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 
 - Clic 2, seconde moitié. Décision du lot : `pipeline.heads` = têtes COMPARÉES (benchmark, groupes `classiques` et `toutes` développés ; liste vide : celle de `kit <détecteur> heads`) ; `pipeline.score_heads` = têtes ENTRAÎNÉES et qui scorent. Pour chaque encodeur de `pipeline.encoders`, benchmark et meilleure tête ; puis, pour chaque encodeur de `pipeline.score_encoders`, `train_heads` ([pipeline.py:1061](pipeline.py#L1061)) : coût annoncé (`_announce_costs`, [pipeline.py:1043](pipeline.py#L1043) : `registre.describe_methods(head.n_splits)`, `lomo` compris, coût par micro positif ; une annonce qui échoue est dite, « coût non annoncé », et n'empêche jamais l'apprentissage), `service.train_and_register(methods=…)`, erreurs attendues expliquées.
 - Pourquoi deux listes : comparer 26 têtes coûte un benchmark ; en déployer 26 coûterait 26 scores du corpus.
+- Seuil (n° 229) : les réglages `decision.min_precision`, `decision.prevalence`, `decision.min_likelihood_ratio`, `decision.min_positives` du détecteur sont écrits dans le journal de l'étape ([pipeline.py:1146](pipeline.py#L1146)) ; chaque tête entraînée affiche son seuil en clair (`service.threshold_lines` : plancher effectif, prévalence lue, rappel et précision hors-fold avec intervalles, statut fiable, PROVISOIRE ou INATTEIGNABLE et ses raisons).
 
 #### `step_scores(chain)`, `score_one(chain, result, con, stock, method)` — [pipeline.py:1238](pipeline.py#L1238)
 
@@ -235,9 +236,15 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 - Corps déplacé dans `pipeline.head_benchmark_report` (mêmes rapports). L'aide décrit les groupes `classiques` (16 têtes) et `toutes` (26) et le nombre de tirages : `benchmark.n_boot` ≥ 2M/α au strict minimum pour M comparaisons corrigées par Holm (600 pour classiques, 1 000 pour toutes ; en dessous, la plus petite p-valeur que le bootstrap peut donner, 2/(n + 1), ne passe pas le seuil de Holm, et à ce minimum un seul tirage contraire fait perdre l'écart), ≈ 10 × 2M/α conseillé (6 000, 10 000).
 
-#### `train(…, methods="logistic")` — [cli.py:1136](cli.py#L1136)
+#### `train(…, methods="logistic")` — [cli.py:1120](cli.py#L1120)
 
 - `--methods logistic,lda,…` : têtes déployables entraînées sous une même version (`service.train_and_register(methods=…)`) ; une tête non déployable ou inconnue : code 2 avant tout calcul ; le coût annoncé de chaque tête (`registre.describe_methods(head.n_splits)` ; `lomo` : par micro positif) est affiché ; une annonce qui échoue est dite (« coût non annoncé ») et l'apprentissage suit.
+- `--min-precision` : plancher du seuil pour ce passage ; défaut `decision.min_precision` du détecteur (n° 229 ; avant : `benchmark.precisions[0]`). Le seuil est choisi par `regularization/decision.choose_threshold` et affiché en clair (`service.threshold_lines`).
+
+#### `fusion(…)`, `prevalence(…, encoder=None)` — [cli.py:1492](cli.py#L1492), [cli.py:2009](cli.py#L2009)
+
+- `fusion` : le seuil de la fusion suit la règle de la tête (`choose_threshold`, n° 229) et s'affiche par `service.threshold_lines`.
+- `prevalence --encoder <stock>` : compte les fenêtres sur la grille de cet encodeur (fenêtre et pas rangés par `embed`, `db.encoder_params`) au lieu de la grille w3 ; la grille est affichée. Une fenêtre de 5 s contient plus souvent la cible qu'une de 3 s : la valeur se reporte par encodeur dans `decision.prevalence` (`{perch_v2: …}`).
 
 #### `score(…, method="logistic")` — [cli.py:1190](cli.py#L1190)
 

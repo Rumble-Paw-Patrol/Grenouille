@@ -46,12 +46,14 @@ from kit.evaluation.evaluate import (
 )
 from kit.heads.head import oof_scores, train_head
 from kit.heads.regularization import (
-    cross_fitted_threshold,
+    MIN_LIKELIHOOD_RATIO,
+    MIN_POSITIVES,
+    choose_threshold,
     fold_ids,
     operating_curve,
     platt,
     precision_at_prevalence,
-    threshold_at_prevalence,
+    prevalence_for,
 )
 from kit.heads.signal_processing import (
     GATED_SCORE,
@@ -152,6 +154,58 @@ def store_for(cfg: dict, encoder_id: str) -> EmbeddingStore:
 # --- Entraînement -----------------------------------------------------------------------------
 
 
+def decision_settings(
+    cfg: dict, encoder_id: str, min_precision: float | None = None
+) -> dict[str, Any]:
+    """Réglages du seuil de décision d'un stock (section `decision`, n° 229) : précision
+    plancher (`min_precision` donné, sinon `decision.min_precision`), prévalence du stock pour
+    cet encodeur (`prevalence_for` : None si elle n'est pas connue), rapport de vraisemblance
+    minimal du seuil et enregistrements positifs en dessous desquels il est provisoire."""
+    decision = cfg.get("decision") or {}
+    if min_precision is None:
+        min_precision = decision.get("min_precision", cfg["benchmark"]["precisions"][0])
+    ratio = decision.get("min_likelihood_ratio")
+    positives = decision.get("min_positives")
+    return {
+        "min_precision": float(min_precision),
+        "prevalence": prevalence_for(decision, encoder_id),
+        "min_likelihood_ratio": float(MIN_LIKELIHOOD_RATIO if ratio is None else ratio),
+        "min_positives": int(MIN_POSITIVES if positives is None else positives),
+    }
+
+
+_STATUS = {"ok": "fiable", "provisional": "PROVISOIRE", "unreachable": "INATTEIGNABLE"}
+
+
+def threshold_lines(decision: dict[str, Any]) -> list[str]:
+    """Le seuil de décision en clair (`choose_threshold`) : seuil, rappel et précision attendue
+    au plancher effectif, à quelle prévalence ; ce qu'il fera sur des micros qu'il n'a pas vus,
+    avec intervalles ; effectif ; statut et ses raisons."""
+    if not decision:
+        return []
+    source = "stock" if decision["prevalence_source"] == "stock" else "jeu annoté"
+    lines = [
+        f"seuil {decision['threshold']:.3f} : rappel {decision['recall']:.3f}, précision attendue "
+        f"{decision['precision']:.3f} (plancher {decision['floor']:.3f} ; prévalence "
+        f"{decision['prevalence']:.4f}, {source})"
+    ]
+    if math.isfinite(decision.get("crossfit_recall", float("nan"))):
+        lines.append(
+            f"seuil choisi sans le micro jugé : rappel {decision['crossfit_recall']:.3f} "
+            f"[{decision['crossfit_recall_lo']:.3f} ; {decision['crossfit_recall_hi']:.3f}], "
+            f"précision {decision['crossfit_precision']:.3f} "
+            f"[{decision['crossfit_precision_lo']:.3f} ; {decision['crossfit_precision_hi']:.3f}]"
+        )
+    lines.append(
+        f"seuil {_STATUS.get(decision['status'], decision['status'])} : "
+        f"{decision['n_pos_recordings']} enregistrements positifs ({decision['n_pos_windows']} "
+        f"fenêtres) sur {decision['n_pos_units']} micros, {decision['n_neg_windows']} fenêtres "
+        "négatives"
+    )
+    lines += [f"· {note}" for note in decision["notes"]]
+    return lines
+
+
 @dataclass
 class TrainResult:
     """Tête d'une cible ; `others` : celles des autres cibles, entraînées sous la même version
@@ -169,6 +223,7 @@ class TrainResult:
     target: str = ""
     others: list[TrainResult] = field(default_factory=list)
     method: str = DEFAULT_HEAD
+    decision: dict[str, Any] = field(default_factory=dict)  # `choose_threshold` (n° 229)
 
     def summary(self) -> str:
         return "\n".join(r._one() for r in [self, *self.others])
@@ -179,17 +234,13 @@ class TrainResult:
         text = (
             f"tête{kind} {self.encoder_id} {self.version}{which} : "
             f"{self.metrics.get('n_pos', 0)} positifs, {self.metrics.get('n_neg', 0)} négatifs, "
-            f"AP {self.metrics.get('ap', float('nan')):.3f} (enregistrements) ; "
+            f"AP {self.metrics.get('ap', float('nan')):.3f} (enregistrements)"
+        )
+        lines = threshold_lines(self.decision) or [
             f"seuil {self.threshold:.3f} à précision ≥ {self.min_precision} "
             f"(rappel {self.recall_at_threshold:.3f})"
-        )
-        if "crossfit_recall" in self.metrics:  # R74
-            text += (
-                f" ; seuil choisi sans le micro jugé : rappel "
-                f"{self.metrics['crossfit_recall']:.3f}, précision "
-                f"{self.metrics['crossfit_precision']:.3f}"
-            )
-        return text
+        ]
+        return "\n".join([text, *(f"  {line}" for line in lines)])
 
 
 def train_and_register(
@@ -220,7 +271,7 @@ def train_and_register(
         check_deployable(method)
     params = encoder_params(con, encoder_id)
     bench, head_cfg = cfg["benchmark"], cfg["head"]
-    min_precision = bench["precisions"][0] if min_precision is None else min_precision
+    decision_settings(cfg, encoder_id, min_precision)  # réglages faux : refusés avant tout calcul
 
     data, X = embedded_training_set(
         con,
@@ -253,12 +304,13 @@ def _train_target(
     target: str,
     data: pd.DataFrame,
     X: np.ndarray,
-    min_precision: float,
+    min_precision: float | None,
     method: str = DEFAULT_HEAD,
 ) -> TrainResult:
     """Tête `method` d'une cible (`train_and_register`) : scores hors-fold de cette méthode,
-    seuil, tête finale, enregistrement. La logistique passe par `head.train_head`, inchangée
-    (5 folds internes pour C : `head.n_splits` n'y est pas transmis) ; une autre méthode par
+    seuil (`choose_threshold`, réglages `decision_settings`), tête finale, enregistrement. La
+    logistique passe par `head.train_head`, inchangée (5 folds internes pour C :
+    `head.n_splits` n'y est pas transmis) ; une autre méthode par
     `registre.fit_deployable`, réglage choisi sur `head.n_splits` folds internes groupés."""
     bench, head_cfg = cfg["benchmark"], cfg["head"]
     y = target_y(data, target)
@@ -277,17 +329,31 @@ def _train_target(
         gated=gated,
         assignment=folds_for(con, cfg),
     )
-    recall, threshold = recall_at_precision(y, oof.values, min_precision)
-    benchmark_threshold = threshold
-    # R73 : précision voulue dans le stock, où la part de positifs n'est pas celle du benchmark.
-    prevalence = (cfg.get("decision") or {}).get("prevalence")
-    corrected = None
-    if prevalence:
-        corrected = threshold_at_prevalence(y, oof.values, min_precision, float(prevalence))
-        recall, threshold = corrected["recall"], corrected["threshold"]
-    # R74 : le même seuil, choisi fold par fold sur les autres folds : ce qu'il fera sur des micros
-    # qu'il n'a pas vus (le rappel ci-dessus est mesuré sur les scores qui ont fixé le seuil).
-    crossfit = cross_fitted_threshold(y, oof.values, fold_ids(len(y), oof.folds), min_precision)
+    # n° 229 : plancher du détecteur, relevé s'il ne trie rien à la prévalence (celle du stock si
+    # elle est connue pour cet encodeur, R73, sinon celle du jeu annoté) ; R74 : le même seuil
+    # choisi fold par fold sur les autres folds, ce qu'il fera sur des micros qu'il n'a pas vus.
+    settings = decision_settings(cfg, encoder_id, min_precision)
+    min_precision = settings["min_precision"]
+    rule = {k: settings[k] for k in ("min_precision", "min_likelihood_ratio")}
+    decision = choose_threshold(
+        y,
+        oof.values,
+        prevalence=settings["prevalence"],
+        folds=fold_ids(len(y), oof.folds),
+        units=groups,
+        recordings=recordings,
+        min_positives=settings["min_positives"],
+        n_boot=bench["n_boot"],
+        seed=head_cfg["seed"],
+        **rule,
+    )
+    recall, threshold = decision["recall"], decision["threshold"]
+    # R73 : le seuil qu'aurait donné la part de positifs du jeu annoté, pour comparer.
+    benchmark_threshold = (
+        threshold
+        if settings["prevalence"] is None
+        else choose_threshold(y, oof.values, **rule)["threshold"]
+    )
     metrics = evaluate(
         oof.values,
         y,
@@ -322,15 +388,19 @@ def _train_target(
         "threshold": threshold,
         "threshold_id": tid,
         "min_precision": min_precision,
+        "floor": decision["floor"],  # plancher effectif (n° 229)
+        "threshold_status": decision["status"],
         "recall_at_threshold": recall,
-        "crossfit_recall": crossfit["recall"],
-        "crossfit_precision": crossfit["precision"],
-        # R73 : seuil au plancher mesuré dans le benchmark, proportion de positifs du benchmark,
-        # prévalence du stock retenue (config decision.prevalence) et calibration de Platt.
+        "crossfit_recall": decision["crossfit_recall"],
+        "crossfit_precision": decision["crossfit_precision"],
+        # R73 : seuil à la part de positifs du jeu annoté, cette part, prévalence du stock
+        # retenue (decision.prevalence, None si inconnue), précision attendue à la prévalence
+        # lue (stock, sinon jeu annoté) et calibration de Platt.
         "threshold_benchmark": benchmark_threshold,
-        "benchmark_prevalence": float(np.mean(y)),
-        "prevalence": float(prevalence) if prevalence else None,
-        "expected_precision": corrected["precision"] if corrected else None,
+        "benchmark_prevalence": decision["annotated_prevalence"],
+        "prevalence": settings["prevalence"],
+        "expected_precision": decision["precision"],
+        "decision": decision,
         "platt": list(platt(oof.values[np.isfinite(oof.values)], y[np.isfinite(oof.values)])),
         "trained_at": utc_now(),
         # Jeux gelés exclus à l'entraînement : seuls eux peuvent juger cette tête (§6).
@@ -358,6 +428,8 @@ def _train_target(
             "target": target,
             "threshold": threshold,
             "min_precision": min_precision,
+            "floor": decision["floor"],
+            "status": decision["status"],
             "recall_at_threshold": recall,
             **({} if method == DEFAULT_HEAD else {"method": method}),
         },
@@ -376,18 +448,23 @@ def _train_target(
         recall,
         directory,
         metrics
-        | {"crossfit_recall": crossfit["recall"], "crossfit_precision": crossfit["precision"]},
+        | {
+            "crossfit_recall": decision["crossfit_recall"],
+            "crossfit_precision": decision["crossfit_precision"],
+        },
         target,
         method=method,
+        decision=decision,
     )
 
 
 def write_operating_curve(
     cfg: dict, y: np.ndarray, scores: np.ndarray, meta: dict, stem: str
 ) -> Path:
-    """R73 : pour chaque seuil, rappel, précision dans le benchmark et précision attendue dans le
-    stock (si `decision.prevalence` est renseignée), part des fenêtres signalées ; CSV, et PNG
-    si matplotlib est là. De quoi choisir un seuil en connaissance de cause plutôt qu'un point."""
+    """R73 : pour chaque seuil, rappel, précision dans le benchmark, rapport de vraisemblance
+    TPR/FPR (n° 229) et précision attendue dans le stock (si `decision.prevalence` est
+    renseignée), part des fenêtres signalées ; CSV, et PNG si matplotlib est là, avec le plancher
+    effectif. De quoi choisir un seuil en connaissance de cause plutôt qu'un point."""
     reports = config_path(cfg, "reports")
     reports.mkdir(parents=True, exist_ok=True)
     curve = operating_curve(y, scores)
@@ -397,6 +474,10 @@ def write_operating_curve(
             "recall": curve["tpr"],
             "precision_benchmark": curve["precision"],
             "false_alarm_rate": curve["fpr"],
+            "likelihood_ratio": np.divide(
+                curve["tpr"], curve["fpr"], out=np.full(len(curve["tpr"]), np.inf),
+                where=curve["fpr"] > 0,
+            ),
         }
     )
     prevalence = meta.get("prevalence")
@@ -417,7 +498,8 @@ def write_operating_curve(
     if prevalence:
         label = f"stock (prévalence {prevalence:g})"
         ax.plot(frame["recall"], frame["precision_stock"], label=label)
-    ax.axhline(meta.get("min_precision", 0.1), color="grey", linestyle=":", label="plancher")
+    floor = meta.get("floor", meta.get("min_precision", 0.1))
+    ax.axhline(floor, color="grey", linestyle=":", label="plancher")
     ax.set_xlabel("rappel")
     ax.set_ylabel("précision")
     ax.set_ylim(0, 1.02)
@@ -1751,8 +1833,23 @@ def train_fusion(
             "source (fusion.sources) — la tête seule décide déjà"
         )
     y, recordings, head_oof = level1.y, level1.recordings, level1.head.values
-    floor = min(bench["precisions"])
-    recall, threshold = recall_at_precision(y, fused, floor)
+    # Seuil de la fusion : la règle de la tête (n° 229), sur les scores hors-fold de la fusion.
+    settings = decision_settings(cfg, encoder_id)
+    floor = settings["min_precision"]
+    decision = choose_threshold(
+        y,
+        fused,
+        min_precision=floor,
+        prevalence=settings["prevalence"],
+        min_likelihood_ratio=settings["min_likelihood_ratio"],
+        folds=fold_ids(len(y), level1.head.folds),
+        units=level1.groups,
+        recordings=recordings,
+        min_positives=settings["min_positives"],
+        n_boot=bench["n_boot"],
+        seed=head_cfg["seed"],
+    )
+    recall, threshold = decision["recall"], decision["threshold"]
     comparison = {}
     for level in ("recording", "window"):
         for name, values in (("head", head_oof), ("fusion", fused)):
@@ -1792,6 +1889,8 @@ def train_fusion(
             "threshold": threshold,
             "threshold_id": f"{model_id}:p{floor}",
             "min_precision": floor,
+            "floor": decision["floor"],
+            "decision": decision,
             "recall_at_threshold": recall,
             "persistence_threshold": PERSISTENCE_THRESHOLD,
             "head_model_id": head_id(encoder_id, version, target),
@@ -1818,6 +1917,7 @@ def train_fusion(
         "weights": final.weights(),
         "threshold": threshold,
         "recall_at_threshold": recall,
+        "decision": decision,
         "comparison": comparison,
         "paired": paired,
         "n_with_onsets": level1.n_with_onsets,

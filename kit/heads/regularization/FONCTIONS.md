@@ -6,7 +6,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 
 | Fichier | Lignes | Rôle |
 |---|---|---|
-| [`__init__.py`](__init__.py) | 335 | index (docstring de 125 lignes) et réexport de 91 noms |
+| [`__init__.py`](__init__.py) | 345 | index (docstring de 125 lignes) et réexport de 97 noms |
 | [`names.py`](names.py) | 179 | lire un nom de tête `logistic+R18=16+R13`, le mettre en forme canonique, refuser les combinaisons sans objet |
 | [`assembly.py`](assembly.py) | 301 | `Context` (ce qu'on sait des fenêtres), `Regularizer` (application dans l'ordre), `regularizer_for` |
 | [`windows.py`](windows.py) | 224 | statistiques du stock par micro (R19, R20), directions du micro (R21), poids des exemples (R13, R15, R36), indicatrices de biais (R37) |
@@ -14,7 +14,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 | [`glmm.py`](glmm.py) | 109 | R37 : échelle des biais de micro, σ fixé ou estimé |
 | [`torch_training.py`](torch_training.py) | 441 | boucle d'entraînement commune des têtes torch et leurs options (R40 à R47, R59, R61 à R64, R66) |
 | [`fusion_logistic.py`](fusion_logistic.py) | 385 | fusion logistique régularisée (R50, R52 à R56) |
-| [`decision.py`](decision.py) | 106 | R73 : courbe d'exploitation, seuil à la prévalence du stock, Platt ; recalibration par fold |
+| [`decision.py`](decision.py) | 363 | R73 : courbe d'exploitation, seuil à la prévalence du stock, Platt ; recalibration par fold ; seuil de décision d'un détecteur, plancher relevé selon la prévalence (n° 229) |
 | [`classes.py`](classes.py) | 60 | R67 : classe de son de chaque fenêtre |
 | [`neighbors.py`](neighbors.py) | 23 | R39 : similarité aux k plus proches références |
 
@@ -23,7 +23,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare les appels successifs. Les noms sans préfixe sont dans `regularization/`.
 
 - **Toute commande `kit …`** : `cli.main` → `configure`.
-- **`kit <détecteur> train`** : `cli.train` → `service.train_and_register` → `head.oof_scores` → `head.fit_and_score` → `head._choose_C` → `head.select_C` → `grouped_search` → `usable_folds`, `pick` ; `head.fit_logistic` → `bias_sigmas`, `group_bias_scale`. Puis `threshold_at_prevalence` → `operating_curve`, `precision_at_prevalence` (si `decision.prevalence`) ; `cross_fitted_threshold` → `evaluate.cross_fitted_recall` ; `fold_ids` ; `head.train_head` → `head.select_C` → `grouped_search` ; `platt` ; `service.write_regularization_path` ; `service.write_operating_curve` → `operating_curve`, `precision_at_prevalence`.
+- **`kit <détecteur> train`** : `cli.train` → `service.train_and_register` → `head.oof_scores` → `head.fit_and_score` → `head._choose_C` → `head.select_C` → `grouped_search` → `usable_folds`, `pick` ; `head.fit_logistic` → `bias_sigmas`, `group_bias_scale`. Puis `service.decision_settings` → `prevalence_for` → `check_prevalence` ; `fold_ids` ; `choose_threshold` → `floor_at_prevalence`, `evaluate.recall_at_precision` (prévalence du jeu annoté) ou `threshold_at_prevalence` → `operating_curve`, `precision_at_prevalence` (prévalence du stock), le même choix fold par fold, `_unit_counts` ; `head.train_head` → `head.select_C` → `grouped_search` ; `platt` ; `service.write_regularization_path` ; `service.write_operating_curve` → `operating_curve`, `precision_at_prevalence`.
 - **`kit <détecteur> retrain`** : `cli.retrain` → `service.retrain` → `train_and_register` (voir `train`).
 - **`kit <détecteur> evaluate`** : `cli.evaluate` → `service.evaluate_holdout` → `head.oof_scores`, `head.train_head` → `grouped_search`.
 - **`kit <détecteur> heads`** : `cli.heads` → `head_benchmark.run_head_benchmark` → `regularization_context` → `window_classes` ; `needs_domain` ; `store_domain_statistics` ; `DomainStats.rows` ; `needs_pool` ; `sample_pool`. Pour chaque tête : `regularizer_for` → `parse_head`, `validate`, `head_name` ; `head.oof_scores` → `head.fit_and_score` → `head._prepared` → `Regularizer.prepare` → `window_transform` ; `fit_projection` → `mean_directions` ou `nuisance_directions` ; `pool_windows` ; `bias_indicators` → `group_indicators`, `site_of` ; `sample_weights` ; `fit_options` → `bias_scales`. Puis `Regularizer.grid` → `fine_grid` ; et selon la tête : `with_pseudo_labels` → `pseudo_positives` ; `bagged` → `bootstrap_weights` ; `head.fit_logistic` → `glmm_scales` → `glmm_evidence` ; `head.fit_multiclass` → `merge_rare_classes` ; `fit_with_options` → `grouped_search`, `usable_folds`, `fit_gated` / `fit_dann` / `fit_attentive` → `import_torch`, `feature_scaling`, `balanced_bce`, `validation_criterion`, `optimise` → `WeightAverage`. Avec `benchmark.fold_calibration: platt` : `head.calibrated_fold_scores` → `head.choose_C`, `usable_folds`, `fold_platt`. À la fin : `canonical` ; `selection_estimate` ; `fold_ids`.
@@ -43,8 +43,8 @@ Vérifié en remontant chaque appel jusqu'à `cli.py`. « Suffixe » = régulari
 | Régularisation | Code de ce dossier | Appelée hors tests par | Commandes | Quand elle tourne |
 |---|---|---|---|---|
 | R26 (C de la L2) et R75 (règle du choix) | `grouped_search`, `usable_folds`, `pick`, `configure` | `head.select_C`, `head._choose_multiclass_C`, `cli.main` | toutes celles qui ajustent une logistique : `train`, `retrain`, `evaluate`, `heads`, `heads-curve`, `benchmark`, `fusion`, `fusion-bench`, `upstream-bench`, `anuraset …` | toujours |
-| R73 (seuil, Platt) | `operating_curve`, `platt` ; `threshold_at_prevalence`, `precision_at_prevalence` | `service.train_and_register`, `service.write_operating_curve` | `train`, `retrain` | courbe et Platt : toujours ; seuil corrigé et précision attendue : seulement si `decision.prevalence` est renseignée (`null` dans `config/default.yaml`) |
-| R74 (seuil jugé à part) | `cross_fitted_threshold`, `fold_ids` | `service.train_and_register` | `train`, `retrain` | toujours |
+| R73 (seuil, Platt) et n° 229 (seuil du détecteur) | `choose_threshold`, `floor_at_prevalence`, `prevalence_for` ; `operating_curve`, `platt` ; `threshold_at_prevalence`, `precision_at_prevalence` | `service.train_and_register`, `service.train_fusion`, `service.write_operating_curve` | `train`, `retrain`, `fusion`, clic 2 | toujours ; seuil à la prévalence du stock : seulement si `decision.prevalence` est renseignée pour l'encodeur (`null` dans les neuf détecteurs) |
+| R74 (seuil jugé à part) | `choose_threshold` (hors-fold), `fold_ids` ; `cross_fitted_threshold` n'est plus appelé (n° 229) | `service.train_and_register`, `service.train_fusion` | `train`, `retrain`, `fusion` | toujours |
 | R74 (variante jugée à part) | `selection_estimate`, `fold_ids` | `head_benchmark.run_head_benchmark`, `evaluation/anuraset.run_anuraset_heads` | `heads`, `anuraset heads`, `anuraset campaign` | dès qu'il y a plus d'une tête |
 | R37 sans suffixe (échelles vides) | `bias_sigmas`, `group_bias_scale` | `head.fit_logistic`, `losses.fit_loss` | toutes celles qui ajustent une logistique | à chaque ajustement, sans effet s'il n'y a pas de colonne de biais |
 | Suffixes R13, R15, R17, R18, R19, R20, R21, R27, R28, R36, R37, R76, R79, R81 | `regularizer_for`, `Regularizer`, `windows.py`, `selection.py`, `glmm.py` | `head_benchmark.run_head_benchmark` et `annotation_curve`, `evaluation/anuraset.run_anuraset_heads`, `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py` | `heads`, `heads-curve`, `anuraset heads`, `anuraset campaign` | seulement si le nom de la tête porte le suffixe (`--methods`, `regularization.variants` vide par défaut ; la liste `HEADS` de `evaluation/anuraset.py` en contient). Jamais dans `train`, `score`, `benchmark` ni `fusion` : `train_and_register` appelle `oof_scores` et `train_head` sans `regularizer` |
@@ -236,7 +236,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `cross_fitted_threshold(y, scores, folds, min_precision)` — [selection.py:144](selection.py#L144)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L194) (`kit <détecteur> train`, `retrain`), à chaque entraînement.
+- Quand : plus appelé hors des réexports depuis le n° 229 : `choose_threshold` fait le même calcul, avec le plancher effectif et à la prévalence lue. Avant : dans `service.train_and_register` à chaque entraînement.
 - Fait : appelle `evaluation/evaluate.cross_fitted_recall` ([evaluate.py:147](../../evaluation/evaluate.py#L147)), sans rien ajouter : pour chaque fold, le seuil est choisi sur les scores hors-fold des autres folds, puis appliqué à ce fold. `train_and_register` en range le rappel et la précision dans les métadonnées de la tête (`crossfit_recall`, `crossfit_precision`).
 - Pourquoi (docstring, DECISIONS n° 140) : un seuil choisi et jugé sur les mêmes scores est optimiste.
 
@@ -385,38 +385,70 @@ Des calculs seulement. Appelé par `combination/fusion.py` et `combination/ensem
 - `_raw(spec, x)` ([fusion_logistic.py:210](fusion_logistic.py#L210)) : les colonnes d'une entrée avant centrage.
 - `fit_descriptor_basis(kind, z, sign, expand, bins=5, segments=8, degree=3)` ([fusion_logistic.py:301](fusion_logistic.py#L301)) : apprend la base sur l'entraînement : seuils aux quantiles (`bins` classes de même effectif) ou nœuds de `segments` intervalles égaux ; une entrée constante n'est pas développée ; un `kind` inconnu lève `ValueError`. Appelée par `fit_fusion_logistic` seulement.
 
-## `decision.py` : R73 et la recalibration par fold
+## `decision.py` : R73, le seuil de décision et la recalibration par fold
 
 Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusion.py`. Tests : `tests/heads/test_regularization.py`, `tests/heads/test_head.py`.
 
-#### `operating_curve(y, scores)` — [decision.py:11](decision.py#L11)
+#### `operating_curve(y, scores)` — [decision.py:15](decision.py#L15)
 
 - Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L384), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
 - Renvoie : pour chaque seuil possible (les scores distincts, du plus haut au plus bas) : `threshold`, `tpr` (rappel), `fpr` (taux de fausses alertes), `precision` dans cet échantillon.
 
-#### `precision_at_prevalence(tpr, fpr, prevalence)` — [decision.py:26](decision.py#L26)
+#### `precision_at_prevalence(tpr, fpr, prevalence)` — [decision.py:30](decision.py#L30)
 
 - Quand : dans `threshold_at_prevalence`, et dans `service.write_operating_curve` si `decision.prevalence` est renseignée.
 - Renvoie : la précision attendue là où la part de positifs vaut `prevalence` : π·TPR / (π·TPR + (1 − π)·FPR).
 - Limite (docstring) : suppose que les négatifs jugés ressemblent à ceux du stock, alors que le benchmark tire ses négatifs près des positifs.
 
-#### `threshold_at_prevalence(y, scores, min_precision, prevalence)` — [decision.py:36](decision.py#L36)
+#### `threshold_at_prevalence(y, scores, min_precision, prevalence)` — [decision.py:40](decision.py#L40)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L194), seulement si `decision.prevalence` est renseignée ; le seuil et le rappel rendus remplacent alors ceux du benchmark.
+- Quand : dans `choose_threshold`, seulement si la prévalence du stock est connue pour l'encodeur (`decision.prevalence`), au plancher effectif, sur tous les scores puis fold par fold.
 - Renvoie : `recall`, `threshold`, `precision` : le seuil de plus grand rappel dont la précision à la prévalence du stock atteint `min_precision` (à rappel égal, le seuil le plus haut) ; rappel 0 et seuil infini si aucun seuil n'y arrive.
 
-#### `platt(scores, y)` — [decision.py:56](decision.py#L56)
+#### `floor_at_prevalence(min_precision, prevalence, min_likelihood_ratio=2.0)` — [decision.py:76](decision.py#L76)
+
+- Quand : dans `choose_threshold`, à chaque seuil de tête ou de fusion.
+- Reçoit : le plancher du détecteur (`decision.min_precision`), la prévalence lue (celle du stock, sinon celle du jeu annoté), le rapport de vraisemblance minimal L (`decision.min_likelihood_ratio`, 2 par défaut, `MIN_LIKELIHOOD_RATIO`).
+- Renvoie : `floor`, le plancher effectif max(p, L·π / (L·π + 1 − π)) ; `raised` ; `configured_lr`, le rapport TPR/FPR qu'exige p à π, cote(p)/cote(π) ; `required_lr`, celui qu'exige le plancher effectif.
+- Pourquoi (docstring, DECISIONS n° 229) : tout signaler a pour précision la prévalence, un plancher dessous est tenu sans rien trier. Cas réel : la tête v1 de Blanci, 13 % de fenêtres positives annotées, plancher 0,1, seuil le plus bas. Le rapport de vraisemblance ne dépend ni de la prévalence ni de l'encodeur ; en deçà de 2, un positif ne change la probabilité que d'un rien (échelle de Jaeschke et al. 1994).
+- Lève `ValueError` hors de 0 < p < 1, 0 < π < 1 ou L < 1.
+- `_odds(p)` ([decision.py:72](decision.py#L72)) : p / (1 − p).
+
+#### `check_prevalence(value)` — [decision.py:106](decision.py#L106)
+
+- Quand : dans `prevalence_for` et `choose_threshold`.
+- Renvoie : la prévalence en nombre ; `ValueError` (« decision.prevalence … ») si ce n'est pas un nombre strictement entre 0 et 1.
+
+#### `prevalence_for(decision, encoder_id)` — [decision.py:117](decision.py#L117)
+
+- Quand : dans [`service.decision_settings`](../../service.py#L157), pour chaque tête et chaque fusion.
+- Reçoit : la section `decision` de la configuration, l'identifiant du stock (`birdnet-bacpipe1.3.5`).
+- Renvoie : la prévalence du stock pour cet encodeur, ou None. Un nombre vaut pour tous ; un dictionnaire donne une valeur par nom d'encodeur (`birdnet` vaut pour `birdnet-…`, `birdnet+…`, pas pour `birdnet3-…`) ou par identifiant de stock ; un encodeur absent : None.
+- Pourquoi : la prévalence est une part de fenêtres, et une fenêtre de 5 s (Perch 2.0) contient plus souvent la cible qu'une de 3 s (BirdNET). La règle du seuil ne change pas avec l'encodeur ; son entrée, si.
+
+#### `choose_threshold(y, scores, min_precision, prevalence=None, min_likelihood_ratio=2.0, folds=None, units=None, recordings=None, min_positives=30, n_boot=1000, seed=0)` — [decision.py:162](decision.py#L162)
+
+- Quand : dans [`service._train_target`](../../service.py#L299) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L1792) sur ceux de la fusion.
+- Reçoit : labels et scores hors-fold des fenêtres, le plancher, la prévalence du stock (None : inconnue), le fold de test, le micro et l'enregistrement de chaque fenêtre.
+- Fait : (1) prévalence π, celle du stock ou la part de positifs du jeu annoté (`prevalence_source` « stock » ou « annotated ») ; (2) plancher effectif (`floor_at_prevalence`) ; (3) seuil au plus grand rappel dont la précision à π atteint ce plancher, à rappel égal le plus haut : `evaluate.recall_at_precision` à la part du jeu annoté (le seuil d'avant le n° 229 quand le plancher n'est pas relevé), `threshold_at_prevalence` à celle du stock ; (4) hors-fold, si `folds` : le même choix sur les autres folds, appliqué à chaque fold, rappel et précision à π des fenêtres signalées, intervalles à 95 % par bootstrap des micros (`n_boot` tirages, n° 139) ; (5) statut et raisons.
+- Renvoie : `threshold`, `recall`, `precision` (attendue à π), `likelihood_ratio`, `prevalence`, `prevalence_source`, `annotated_prevalence`, `min_precision`, `min_likelihood_ratio`, `floor`, `raised`, `configured_lr`, `required_lr`, effectifs (`n_pos_windows`, `n_neg_windows`, `n_pos_recordings`, `n_pos_units`), `crossfit_recall`, `crossfit_precision` et leurs bornes `_lo`, `_hi`, `crossfit_thresholds` (seuil de chaque fold), `status` et `notes`.
+- Statut : `unreachable` si aucun seuil n'atteint le plancher (seuil +inf : la tête ne signale rien) ; `provisional` si moins de `min_positives` enregistrements positifs (30 : `MIN_POSITIVES`, Wilson ± 0,11 sur un rappel de 0,9) ou si la borne haute de la précision hors-fold reste sous le plancher (seuil optimiste) ; `ok` sinon. Un seuil provisoire reste appliqué.
+- Lève `ValueError` sur une seule classe.
+- Limite (docstring) : toute la lecture « à π » suppose que les négatifs du jeu annoté (appariés, souvent présumés) ressemblent à ceux du stock (n° 128).
+- `_usable(threshold)` ([decision.py:138](decision.py#L138)) : un seuil qui décide, ni NaN ni +inf. `_precision(pi, tpr, fpr)` ([decision.py:143](decision.py#L143)) : π·TPR / (π·TPR + (1 − π)·FPR), NaN sans fenêtre signalée. `_unit_counts(y, decided, units)` ([decision.py:148](decision.py#L148)) : par micro, positifs, positifs signalés, négatifs, négatifs signalés, pour le bootstrap. `_unique_count(values)` ([decision.py:306](decision.py#L306)) : nombre de valeurs distinctes.
+
+#### `platt(scores, y)` — [decision.py:313](decision.py#L313)
 
 - Quand : dans [`service.train_and_register`](../../service.py#L194), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
 - Renvoie : `(a, b)` tels que σ(a·score + b) soit la probabilité d'être un positif, à la proportion de positifs de l'échantillon. Une logistique à une variable, presque sans pénalité (C = 1e6).
 - À savoir : aucune lecture de la clé `platt` n'a été trouvée dans `kit/` (écart n° 9).
 
-#### `prior_shift(p, source_prevalence, target_prevalence)` — [decision.py:68](decision.py#L68)
+#### `prior_shift(p, source_prevalence, target_prevalence)` — [decision.py:325](decision.py#L325)
 
 - Quand : dans les tests seulement.
 - Renvoie : une probabilité ramenée d'une proportion de positifs à une autre (règle de Bayes sur les cotes).
 
-#### `fold_platt(scores, y)` — [decision.py:82](decision.py#L82)
+#### `fold_platt(scores, y)` — [decision.py:339](decision.py#L339)
 
 - Quand : dans [`head.calibrated_fold_scores`](../head.py#L941) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)), donc seulement si `benchmark.fold_calibration: platt`.
 - Renvoie : `(a, b)` : a·score + b est la cote « A. blanci contre fond » à classes équilibrées, apprise sur des scores hors-fold.

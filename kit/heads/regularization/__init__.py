@@ -43,7 +43,7 @@ Sélection des réglages et entraînements légers (DECISIONS n° 122) :
 
 | R | quoi | fonction, activation |
 |---|---|---|
-| R74 | seuil et variante jugés à part | `cross_fitted_threshold`, `selection_estimate` |
+| R74 | seuil et variante jugés à part | `choose_threshold` (n° 229), `selection_estimate` |
 | R75 | règle du « 1 écart-type » (`head.selection_rule`) | `pick`, `grouped_search` |
 | R76 | grille de C plus fine, chemin de régularisation (`train`) | `+R76`, `fine_grid` |
 | R77 | un fold par micro | `head.n_splits: lomo` (`evaluate.lomo_assignment`) |
@@ -94,7 +94,7 @@ ont une mécanique propre :
 | R66 | `dann.py` | tête `dann` ; mécanique ici |
 | R67 | `head.fit_multiclass` | tête `multiclass` ; classes : `window_classes` (ici) |
 | R70 | `evaluate.to_recordings` | le maximum, déjà le défaut |
-| R73 | `service.train_and_register` | `decision.prevalence` ; `threshold_at_prevalence`, `platt` |
+| R73 | `service.train_and_register` | `decision` ; `choose_threshold` (n° 229), `platt` |
 | R78 | `anuraset.run_anuraset_heads` | `kit … anuraset heads`, un fold par site |
 | R85 | `gated.py` | tête `gated` |
 
@@ -139,10 +139,15 @@ from kit.heads.regularization.classes import (
     window_classes,
 )
 from kit.heads.regularization.decision import (
+    MIN_LIKELIHOOD_RATIO,
+    MIN_POSITIVES,
+    choose_threshold,
+    floor_at_prevalence,
     fold_platt,
     operating_curve,
     platt,
     precision_at_prevalence,
+    prevalence_for,
     prior_shift,
     threshold_at_prevalence,
 )
@@ -308,6 +313,7 @@ __all__ = [
     "ANY_TARGET",
     "POSITIVE_CLASSES",
     "precision_at_prevalence",
+    "prevalence_for",
     "prior_shift",
     "PSEUDO_HEADS",
     "pseudo_positives",
@@ -321,6 +327,10 @@ __all__ = [
     "snapshot",
     "store_domain_statistics",
     "threshold_at_prevalence",
+    "choose_threshold",
+    "floor_at_prevalence",
+    "MIN_LIKELIHOOD_RATIO",
+    "MIN_POSITIVES",
     "TORCH_REGULARIZATIONS",
     "unfreeze_top",
     "unfreezing_schedule",

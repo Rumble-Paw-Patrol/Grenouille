@@ -1118,7 +1118,10 @@ def train(
     encoder: Annotated[str, typer.Option(help="Identifiant d'encodeur (nom-version).")],
     min_precision: Annotated[
         float | None,
-        typer.Option(help="Précision plancher du seuil. Défaut : benchmark.precisions[0]."),
+        typer.Option(
+            help="Précision plancher du seuil, relevée si elle ne trie rien à la prévalence "
+            "(n° 229). Défaut : decision.min_precision."
+        ),
     ] = None,
     site: Annotated[str | None, typer.Option(help="N'entraîner que sur un site.")] = None,
     methods: Annotated[
@@ -1524,10 +1527,11 @@ def fusion(
     typer.echo(f"  coefficients (standardisés) : {coefs}")
     parts = ", ".join(f"{k} {v:.0%}" for k, v in result["weights"].items())
     typer.echo(f"  part de chaque entrée : {parts}")
-    typer.echo(
-        f"  seuil {result['threshold']:.3f} (rappel {result['recall_at_threshold']:.2f}) ; "
-        "décider avec : kit <détecteur> score --fusion"
-    )
+    from kit.service import threshold_lines
+
+    for line in threshold_lines(result["decision"]):
+        typer.echo(f"  {line}")
+    typer.echo("  décider avec : kit <détecteur> score --fusion")
 
 
 @app.command("fusion-bench")
@@ -1998,17 +2002,28 @@ def anuraset_prepare(ctx: typer.Context) -> None:
 
 
 @app.command()
-def prevalence(ctx: typer.Context) -> None:
+def prevalence(
+    ctx: typer.Context,
+    encoder: Annotated[
+        str | None,
+        typer.Option(
+            help="Stock d'embeddings (identifiant) dont la grille compte les fenêtres : une "
+            "fenêtre de 5 s contient plus souvent la cible qu'une de 3 s. Défaut : la grille w3."
+        ),
+    ] = None,
+) -> None:
     """R73 : part des fenêtres positives dans le stock, mesurée sur les seules fenêtres écoutées
     sans que le détecteur les ait choisies (strate aléatoire, audit). À reporter dans
-    decision.prevalence de la config pour choisir le seuil (kit <détecteur> train)."""
+    decision.prevalence de la config, par encodeur ({birdnet: …, perch_v2: …}), pour choisir le
+    seuil (kit <détecteur> train, n° 229)."""
+    from kit.core.db import encoder_params
     from kit.service import estimate_prevalence
 
     cfg = _cfg(ctx)
-    w3 = cfg["grids"]["w3"]
-    out = estimate_prevalence(
-        connect(config_path(cfg, "db")), window_s=w3["window_s"], hop_s=w3["hop_s"]
-    )
+    con = connect(config_path(cfg, "db"))
+    grid = encoder_params(con, encoder) if encoder else cfg["grids"]["w3"]
+    out = estimate_prevalence(con, window_s=grid["window_s"], hop_s=grid["hop_s"])
+    typer.echo(f"grille : fenêtres de {grid['window_s']:g} s au pas de {grid['hop_s']:g} s")
     if not out["n_windows"]:
         typer.echo("aucune fenêtre écoutée au hasard (sources random, audit) : rien à estimer")
         return

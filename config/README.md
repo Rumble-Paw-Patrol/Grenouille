@@ -22,3 +22,14 @@ Sections lues par la chaîne en un clic (`kit <détecteur> pipeline`, `kit/pipel
 - `inventaire.datasets` : jeux du rapport d'inventaire (`kit/exploration/inventaire.py`) ; `null` : tous ceux de la base. Blanci : `["2023", "2026"]`.
 
 Les cibles d'un détecteur ne sont plus ici : elles sont dans `detecteurs/<Nom>/cibles.yaml` (celles d'A. blanci dans `detecteurs/Blanci/cibles.yaml`, ex-`config/cible.yaml`).
+
+## Seuil de décision (section `decision`, n° 229)
+
+Chaque tête entraînée (`kit <détecteur> train`, clic 2) et chaque fusion (`kit <détecteur> fusion`) reçoit un seuil, choisi sur ses scores hors-fold : le plus grand rappel dont la précision attendue atteint le plancher. La règle est la même pour tous les encodeurs ; la valeur du seuil est propre à chaque stock et à chaque tête. Chaque `detecteur.yaml` écrit ses valeurs, avec leur justification :
+
+- `min_precision` : le plancher, fixé par l'usage du détecteur. 0,1 quand chaque détection est vérifiée à l'oreille (file hebdomadaire du §6 : Blanci, Essai, les quatre grenouilles, Gunshot, Kwata) ; 0,8 pour Rain, covariable prise telle quelle (précision de hardRain sur un tirage aléatoire).
+- `prevalence` : la part de fenêtres positives du stock, un nombre ou une valeur par encodeur (`{birdnet: 0.004, perch_v2: 0.006}` ; `kit <détecteur> prevalence --encoder <stock>` la mesure sur la grille de cet encodeur). `null` (les neuf détecteurs aujourd'hui) : la précision est lue à la part de positifs du jeu annoté, qui dépend de l'effort d'annotation, pas du stock.
+- `min_likelihood_ratio` (2) : un plancher sous la prévalence est tenu sans rien trier. Il est relevé jusqu'à ce que le seuil exige un rapport de vraisemblance TPR/FPR d'au moins 2.
+- `min_positives` (30) : en dessous de 30 enregistrements positifs, le seuil est dit provisoire ; il l'est aussi quand la précision hors-fold (seuil choisi sans le micro jugé) a sa borne haute sous le plancher. Le seuil reste appliqué.
+
+Le clic 2 affiche, pour chaque tête : le seuil, le plancher effectif et la prévalence lue, le rappel et la précision hors-fold avec leurs intervalles (bootstrap des micros), l'effectif, le statut (fiable, PROVISOIRE, INATTEIGNABLE) et ses raisons. `benchmark.precisions` reste la liste des précisions où les rapports de benchmark lisent le rappel.

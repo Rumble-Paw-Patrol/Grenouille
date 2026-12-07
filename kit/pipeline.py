@@ -1133,6 +1133,11 @@ def step_tetes(chain: Chain) -> StepResult:
         "pipeline.score_encoders": ", ".join(settings["score_encoders"]) or "aucun",
         "benchmark.n_boot": cfg["benchmark"]["n_boot"],
         "head.n_splits": cfg["head"]["n_splits"],
+        # Seuil de décision des têtes entraînées (n° 229) : `service.decision_settings`.
+        **{
+            f"decision.{key}": (cfg.get("decision") or {}).get(key)
+            for key in ("min_precision", "prevalence", "min_likelihood_ratio", "min_positives")
+        },
     }
     con = open_database(cfg)
     if con is None:

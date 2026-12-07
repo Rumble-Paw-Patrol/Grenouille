@@ -60,6 +60,18 @@ aggregate:
 signal_processing:
   position: []
 
+# Seuil de décision (n° 229 ; règle et clés : config/default.yaml, section `decision`). Plancher
+# 0,1 : la file de vérification du §6 (10 s par candidat). Toutes les études de terrain vérifient
+# chaque tir à l'oreille (état de l'art, conclusion ; au Dja, 1 746 détections « de haute
+# confiance » ont donné 3 tirs confirmés après 2,5 h d'écoute), et un tir est rare. À 50 négatifs
+# par positif, la part de positifs du jeu annoté vaut ≈ 0,02 : 0,1 y exige un rapport de
+# vraisemblance de 5,6. Prévalence du stock inconnue : la file du plan `coup_de_feu_perch_v1`
+# l'estimera (protocole tirs-pluie-kwata, repondérée par strate), par fenêtre de 5 s de Perch 2.0,
+# à écrire alors `prevalence: {perch_v2: …}`.
+decision:
+  min_precision: 0.1
+  prevalence: null
+
 benchmark:
   # Négatifs présumés par positif : 50, le haut de la plage du générique (1:20 à 1:50). Au
   # Belize, le volume de fond compte plus que l'architecture : 597 tirs pour 28 195 sons de

@@ -71,6 +71,17 @@ aggregate:
   min_positive_windows: 3          # comme Blanci : chant en épisodes, fenêtre isolée suspecte
   min_span_s: 10.0
 
+# Seuil de décision (n° 229 ; règle et clés : config/default.yaml, section `decision`). Plancher
+# 0,1, celui de Blanci : même cible, même usage (file de vérification du §6). Le lot est enrichi
+# par construction (60 enregistrements sur 120 avec un chant annoté) : 20 % des fenêtres du jeu
+# annoté de BirdNET 2.4 sont positives, et 0,1 n'y trie rien (n° 226 : seuil le plus bas, rappel
+# 1, les 112 enregistrements classés positifs). Le plancher est donc relevé à ≈ 0,33, précision
+# d'un seuil de rapport de vraisemblance 2 : c'est l'essai de cette règle. Aucune prévalence :
+# le lot n'est pas un stock tiré au hasard.
+decision:
+  min_precision: 0.1
+  prevalence: null
+
 # Fusion avec le traitement du signal : celle du générique (aval, persistance seule), pas celle
 # de Blanci (parallèle et rythme), pour ce premier essai : c'est la version que la chaîne a
 # déjà fait tourner de bout en bout sur un détecteur du template. Celle de Blanci est à essayer
