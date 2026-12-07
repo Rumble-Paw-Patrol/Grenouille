@@ -23,8 +23,15 @@ La base n'est lue qu'une fois, en lecture seule (un encodage en cours y écrit).
 dans `<sortie>/lot_<rang>.parquet` (200 enregistrements par fichier) : recording_id, rang,
 window_id, offset_s, puis une colonne float32 par classe. Ce qui est fait est sauté à la reprise.
 
-    uv run python scripts/encodage/logits_perch_v2.py --config config/local.yaml --limite 3 \\
-        --verifier
+    uv run python scripts/encodage/logits_perch_v2.py --limite 3 --verifier
+
+Pour un détecteur du template (`--detecteur Gunshot`) : sa base, son audio et son stock Perch
+(identifiant lu dans `stock_channels`), sorties dans `<data>/logits/<stock>/` du détecteur et
+journal dans ses rapports. Avec `--pas 2.5`, toutes les fenêtres du stock : les logits se
+joignent alors fenêtre à fenêtre aux embeddings (comparaison logits contre têtes,
+`scripts/tirs_pluie_kwata/comparer.py`).
+
+    uv run python scripts/encodage/logits_perch_v2.py --detecteur Gunshot --pas 2.5
 """
 
 from __future__ import annotations
@@ -48,7 +55,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from kit.core.audio import cut_windows, load_audio, resample  # noqa: E402
-from kit.core.config import load_config  # noqa: E402
+from kit.core.config import config_path, load_config, weights_dir  # noqa: E402
 from kit.core.locate import mounted_disks, variants  # noqa: E402
 from kit.embedding.grid import window_grid  # noqa: E402
 
@@ -226,7 +233,27 @@ def session(coupe: Path, appareil: str, fils: int, cache: Path):
 # --- Enregistrements, ordre, fenêtres ----------------------------------------------------------
 
 
-def lire_base(db: Path) -> pd.DataFrame:
+def stock_perch(db: Path) -> str:
+    """Identifiant du stock Perch 2.0 de la base : `ENCODEUR` s'il y est, sinon le seul
+    `perch_v2…` de `stock_channels`."""
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    try:
+        ids = [
+            r[0]
+            for r in con.execute(
+                "SELECT DISTINCT encoder_id FROM stock_channels WHERE encoder_id LIKE 'perch_v2%'"
+            )
+        ]
+    finally:
+        con.close()
+    if ENCODEUR in ids:
+        return ENCODEUR
+    if len(ids) != 1:
+        raise SystemExit(f"stock Perch 2.0 introuvable ou ambigu dans {db} : {ids}")
+    return ids[0]
+
+
+def lire_base(db: Path, encodeur: str = ENCODEUR) -> pd.DataFrame:
     """Enregistrements du stock Perch et leur piste, lus une fois en lecture seule."""
     con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
     try:
@@ -235,7 +262,7 @@ def lire_base(db: Path) -> pd.DataFrame:
             "FROM stock_channels s JOIN recordings r USING (recording_id) "
             "WHERE s.encoder_id = ?",
             con,
-            params=(ENCODEUR,),
+            params=(encodeur,),
         )
     finally:
         con.close()
@@ -297,11 +324,12 @@ class Audio:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--config", type=Path, default=REPO / "config" / "local.yaml")
-    p.add_argument("--onnx", type=Path, help="perch_v2_no_dft.onnx (défaut : paths.models)")
+    p.add_argument("--detecteur", default="Blanci", help="détecteur du template (défaut : Blanci)")
+    p.add_argument("--config", type=Path, help="fichier local (défaut : celui du détecteur)")
+    p.add_argument("--onnx", type=Path, help="perch_v2_no_dft.onnx (défaut : paths.weights)")
     p.add_argument("--cache", type=Path, default=REPO / "data" / "models" / "perch_v2_logits")
-    p.add_argument("--sortie", type=Path, default=REPO / "data" / "logits" / ENCODEUR)
-    p.add_argument("--journal", type=Path, default=REPO / "rapports" / "logits_perch_v2.log")
+    p.add_argument("--sortie", type=Path, help="défaut : <data>/logits/<stock> du détecteur")
+    p.add_argument("--journal", type=Path, help="défaut : rapports/ (Blanci), sinon <reports>")
     p.add_argument("--appareil", choices=["ort-cpu", "ov-cpu", "ov-gpu"], default="ov-gpu")
     p.add_argument("--fils", type=int, default=4, help="fils de calcul du CPU")
     p.add_argument("--pas", type=float, default=5.0, help="pas des fenêtres (multiple de 2,5 s)")
@@ -314,6 +342,15 @@ def main() -> None:
         help="comparer la tête refaite à la sortie label du graphe complet",
     )
     a = p.parse_args()
+    cfg = load_config(a.config, a.detecteur)
+    blanci = cfg["detecteur"]["nom"] == "Blanci"
+    db = config_path(cfg, "db")
+    encodeur = stock_perch(db)
+    if a.sortie is None:
+        a.sortie = (REPO / "data" if blanci else db.parents[1]) / "logits" / encodeur
+    if a.journal is None:
+        journaux = REPO / "rapports" if blanci else config_path(cfg, "reports")
+        a.journal = journaux / "logits_perch_v2.log"
     if abs(a.pas / PAS_STOCK_S - round(a.pas / PAS_STOCK_S)) > 1e-9 or a.pas > FENETRE_S:
         raise SystemExit("--pas doit valoir 2,5 ou 5 s")
 
@@ -327,22 +364,19 @@ def main() -> None:
             logging.FileHandler(a.journal, encoding="utf-8"),
         ],
     )
-    cfg = load_config(a.config)
-    onnx_path = a.onnx or Path(cfg["paths"]["models"]) / "bacpipe/perch_v2/perch_v2_no_dft.onnx"
-    if not onnx_path.is_absolute():
-        onnx_path = REPO / onnx_path
+    onnx_path = a.onnx or weights_dir(cfg) / "bacpipe/perch_v2/perch_v2_no_dft.onnx"
     coupe, tete = preparer_modele(onnx_path, a.cache, NOMS)
     infer = session(coupe, a.appareil, a.fils, a.cache)
 
     a.sortie.mkdir(parents=True, exist_ok=True)
-    recs = lire_base(Path(cfg["paths"]["db"])).set_index("recording_id")
+    recs = lire_base(db, encodeur).set_index("recording_id")
     ordre = ordre_fige(a.sortie, recs.index.to_series(), a.graine)
     manifeste = a.sortie / "manifeste.json"
     if not manifeste.exists():
         manifeste.write_text(
             json.dumps(
                 {
-                    "encodeur": ENCODEUR,
+                    "encodeur": encodeur,
                     "modele": onnx_path.name,
                     "sha256_modele": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
                     "classes": CLASSES,
@@ -371,7 +405,7 @@ def main() -> None:
         a.pas,
     )
 
-    raw = Path(cfg["paths"]["raw"])
+    raw = config_path(cfg, "raw")
     renamed = (cfg.get("audio") or {}).get("renamed") or {}
     racines = [raw, *(d for d in mounted_disks() if d != raw)]
 

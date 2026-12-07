@@ -1,0 +1,421 @@
+"""Jeux annotés publics des détecteurs Gunshot, Rain et Kwata : audio rangé, étiquettes écrites.
+
+Lit les jeux téléchargés dans `data/external/{coups_de_feu,pluie,kwata}/` (lecture seule) et
+prépare pour chaque détecteur ce que le clic 1 (`kit <détecteur> pipeline inventaire`) attend :
+
+- l'audio sous `<paths.root>/audio/<jeu>/<site>/<micro>/` (F:, `detecteurs/<Nom>/local.yaml`) :
+  lien dur pour un WAV (même volume que data/external, aucune copie), FLAC décodé pour un MP3 (les
+  formats inventoriés sont WAV et FLAC). Le M4A (AAC) ne se décode pas sur ce PC : compté, sauté ;
+- une table `detecteurs/<Nom>/annotations_recues/<jeu>.csv` (`fichier, debut, fin, label`),
+  importée par le clic 1 comme fichier annoté en entier (`kit/inputs/externes.py`) ;
+- la provenance de chaque fichier (`<paths.root>/provenance/<jeu>.csv` : source, empreinte).
+
+Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sources) :
+- un jeu public = un dossier `<jeu>` ; site et micro choisis pour que le point (`site/micro`),
+  unité des folds de la validation croisée, soit l'unité de fuite du jeu (jour, enregistrement,
+  enregistreur, auteur) ;
+- nom de fichier refait `<jeu>-<chemin d'origine>`, `_` remplacés par `-` : unique dans tout le
+  détecteur (l'inventaire tient deux noms égaux sous deux sites pour un doublon) et hors du motif
+  Song Meter (`kit/inputs/ingest.SONGMETER_NAME`), qui prendrait un préfixe pour le micro ;
+- étiquettes de clip entier : la cible (`coup_de_feu`, `pluie`, `kwata`) sur toute la durée,
+  `<code>_uncertain` pour un doute (écarté de l'apprentissage), `custom_<nom>` pour le fond et
+  les sosies (négatifs : `dataset.interval_labels` leur donne y = 0) ;
+- doublons de contenu retirés (empreinte BLAKE2 des octets), le premier rencontré gardé.
+
+Sans `--appliquer`, rien n'est écrit : le script compte ce qu'il ferait.
+
+    uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Rain
+    uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Tous --appliquer
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import os
+import random
+import re
+import shutil
+import sys
+import unicodedata
+from collections import Counter
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
+import soundfile as sf
+
+REPO = Path(__file__).resolve().parents[2]
+EXT = REPO / "data" / "external"
+GRAINE = 20261207  # tirages (fond de Belize, orages de Savane) rejouables
+# Fond de Belize gardé par tir : 35 235 fonds pour 747 tirs (47 par tir) ; 10 suffisent à
+# estimer la précision à ±0,01 près et divisent l'encodage et le benchmark des têtes par 4.
+BELIZE_FONDS_PAR_TIR = 10
+# Orages de Savane : 21 204 extraits de 2 s décalés de 1 s, dans 6 enregistrements ; un sur 10.
+SAVANE_ORAGE_PAS = 10
+# Sosies de la pluie dans ESC-50 (bruits d'eau, de crépitement, de souffle, d'insectes).
+ESC50_SOSIES = (
+    "water_drops",
+    "pouring_water",
+    "crackling_fire",
+    "sea_waves",
+    "wind",
+    "insects",
+    "crickets",
+    "toilet_flush",
+)
+EDANSA_GROUPES = {
+    "pluie": "pluie",
+    "eau": "custom_eau",
+    "vent": "custom_vent",
+    "insectes": "custom_insectes",
+}
+
+
+@dataclass
+class Fichier:
+    """Un fichier source, rangé sous `<jeu>/<site>/<micro>/`, et ses intervalles :
+    (début, fin, étiquette), fin None = jusqu'au bout du fichier."""
+
+    src: Path
+    jeu: str
+    site: str
+    micro: str
+    lignes: list[tuple[float, float | None, str]] = field(default_factory=list)
+    base: Path | None = None  # dossier d'origine du jeu, pour refaire le nom
+
+
+def slug(texte: str) -> str:
+    """Nom de dossier ou de fichier sûr : lettres, chiffres et tirets, sans accents."""
+    t = unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode()
+    t = re.sub(r"[^A-Za-z0-9]+", "-", t).strip("-")
+    return t or "inconnu"
+
+
+def entier(label: str) -> list[tuple[float, float | None, str]]:
+    return [(0.0, None, label)]
+
+
+# --- Gunshot -----------------------------------------------------------------------------
+
+
+def belize() -> Iterator[Fichier]:
+    """Katsis et al. 2022 : clips de 4 s, classe par dossier ; point = jour (horodatage hexadécimal
+    des 8 premiers caractères du nom), seule unité lisible (ni site ni enregistreur)."""
+    base = EXT / "coups_de_feu" / "belize" / "x48cwz364j-3"
+    tirs, fonds = [], []
+    for f in sorted(base.glob("*/*/*.WAV")):
+        if f.stat().st_size == 0:
+            continue
+        (tirs if f.parent.name.lower() == "gunshot" else fonds).append(f)
+
+    def jour(f: Path) -> str:
+        return datetime.fromtimestamp(int(f.name[:8], 16), UTC).strftime("%Y-%m-%d")
+
+    rng = random.Random(GRAINE)
+    fonds = sorted(rng.sample(fonds, min(len(fonds), BELIZE_FONDS_PAR_TIR * len(tirs))))
+    for f in tirs:
+        yield Fichier(f, "belize", "belize", jour(f), entier("coup_de_feu"), base)
+    for f in fonds:
+        yield Fichier(f, "belize", "belize", jour(f), entier("custom_fond"), base)
+
+
+def vietnam() -> Iterator[Fichier]:
+    """Vu et al. 2024, sous-ensemble « unbalanced » seul (l'autre redistribue les mêmes clips et
+    contient 510 tirs du Belize) ; point = enregistrement d'origine (date et heure du nom)."""
+    base = EXT / "coups_de_feu" / "vietnam" / "clipsforzenodo" / "imagesvietnamunbalanced_clips"
+    for f in sorted(base.glob("*/*/*.wav")):
+        parts = f.stem.split("_")
+        rec = f"{parts[1]}-{parts[2]}"
+        label = "coup_de_feu" if f.parent.name == "gunshot" else "custom_bruit"
+        yield Fichier(f, "vietnam", "chu-mom-ray", rec, entier(label), base)
+
+
+def albufera() -> Iterator[Fichier]:
+    """EUSIPCO 2023 : 55 tirs de chasse et 171 fonds de 3 s, un seul enregistreur."""
+    base = EXT / "coups_de_feu" / "albufera" / "Audio_test"
+    for f in sorted(base.glob("*/*.wav")):
+        label = "coup_de_feu" if f.parent.name == "shooting" else "custom_fond"
+        yield Fichier(f, "albufera", "albufera", "SMA07394", entier(label), base)
+
+
+def savane() -> Iterator[Fichier]:
+    """Wirén et Nordenram 2025 : tirs par arme et distance (fenêtres de 2 s décalées de 1 s :
+    une sur deux, sans recouvrement) ; orages en sosies, un extrait sur 10 par enregistrement.
+    Point = dossier arme × distance (un enregistrement long chacun), ou enregistrement d'orage."""
+    base = EXT / "coups_de_feu" / "savane"
+    for d in sorted(p for p in base.iterdir() if p.is_dir() and p.name != "storm"):
+        fichiers = []
+        for f in d.glob("*.wav"):
+            m = re.search(r"from_(\d+)s", f.name)
+            if m:
+                fichiers.append((int(m.group(1)), f))
+        dernier = None
+        for debut, f in sorted(fichiers):
+            if dernier is not None and debut < dernier + 2:
+                continue
+            dernier = debut
+            yield Fichier(f, "savane", slug(d.name), slug(d.name), entier("coup_de_feu"), base)
+    for f in sorted((base / "storm").glob("*.wav")):
+        m = re.match(r"(.+)_segment_(\d+)$", f.stem)
+        if m and int(m.group(2)) % SAVANE_ORAGE_PAS == 0:
+            site = "orage-" + slug(m.group(1))
+            yield Fichier(f, "savane", site, site, entier("custom_orage"), base)
+
+
+# --- Rain --------------------------------------------------------------------------------
+
+
+def hardrain(pays: str) -> Iterator[Fichier]:
+    """Metcalf et al. 2020 : fichiers de 15 s, `heavy_rain` ou `clear` (manifeste.tsv) ; point =
+    préfixe du nom (site d'enregistrement)."""
+    base = EXT / "pluie" / "hardrain"
+    man = pd.read_csv(base / "manifeste.tsv", sep="\t")
+    jeu = {"Brazil": "hardrain-bresil", "Java": "hardrain-java"}[pays]
+    for row in man[man.pays == pays].itertuples():
+        f = base / row.chemin
+        site = slug(f.name.split("_")[0])
+        label = "pluie" if row.etiquette == "heavy_rain" else "custom_fond"
+        yield Fichier(f, jeu, site, site, entier(label), base)
+
+
+def edansa() -> Iterator[Fichier]:
+    """EDANSA (Alaska) : clips de 10 s tirés par `selection.tsv` (pluie, eau, vent, insectes) ;
+    point = région-site / enregistreur. Un clip dont l'étiquette couvre moins que sa durée
+    (`Length`) garde la fin en `pluie_uncertain`."""
+    base = EXT / "pluie" / "edansa"
+    sel = pd.read_csv(base / "selection.tsv", sep="\t")
+    lab = pd.read_csv(base / "labels.csv").set_index("Clip Path")
+    for row in sel.itertuples():
+        f = base / "data" / row.clip
+        info = lab.loc[row.clip]
+        h, m, s = str(info["Length"]).split(":")
+        longueur = int(h) * 3600 + int(m) * 60 + float(s)
+        rec = re.search(r"S4A\d+", f.name)
+        site = f"{info['region']}-{info['Site ID']}"
+        label = EDANSA_GROUPES[row.groupe_selection]
+        lignes = [(0.0, longueur, label), (longueur, None, "pluie_uncertain")]
+        yield Fichier(f, "edansa", site, rec.group(0) if rec else site, lignes, base / "data")
+
+
+def coarsesoundnet(jeu: str) -> Iterator[Fichier]:
+    """BE-Ambient et HTS-Forest (CoarseSoundNet) : clips à étiquettes Anth/Bio/Geo/Sil. Geo = 1
+    sans dossier « Rain » (vent, eau, pluie mêlés) : sauté. Point = parcelle ou paquet."""
+    base = EXT / "pluie" / "coarsesoundnet" / jeu
+    table = pd.concat([pd.read_csv(base / f"{p}.csv") for p in ("train", "dev", "test")])
+    nom = {"BEambient": "beambient", "HTSforest": "htsforest"}[jeu]
+    for row in table.drop_duplicates("filename").itertuples():
+        f = base / "default" / row.filename
+        dossier = row.filename.split("/")[0]
+        if dossier == "Rain":
+            label = "pluie"
+        elif dossier == "Wind":
+            label = "custom_vent"
+        elif row.Geo:
+            continue
+        else:
+            label = "custom_anthropophonie" if row.Anth else "custom_fond"
+        if nom == "beambient":
+            site = f"parcelle-{row.plot}"
+        else:
+            site = "paquet-" + re.search(r"package_(\d+)", dossier).group(1)
+        yield Fichier(f, nom, site, site, entier(label), base / "default")
+
+
+def esc50() -> Iterator[Fichier]:
+    """ESC-50 : `rain` en positif, huit sosies en `custom_<classe>` ; point = pli officiel
+    (les extraits d'un même enregistrement Freesound y sont dans le même pli)."""
+    base = EXT / "pluie" / "esc50" / "ESC-50-master"
+    meta = pd.read_csv(base / "meta" / "esc50.csv")
+    for row in meta[meta.category.isin(("rain", *ESC50_SOSIES))].itertuples():
+        label = "pluie" if row.category == "rain" else f"custom_{row.category}"
+        pli = f"pli-{row.fold}"
+        yield Fichier(base / "audio" / row.filename, "esc50", "esc50", pli, entier(label), base)
+
+
+def xavier() -> Iterator[Fichier]:
+    """Xavier et al. 2024 (Mamirauá) : trois minutes d'exemple, sans pluie, légère, forte."""
+    base = EXT / "pluie" / "xavier2024"
+    for f in sorted(base.glob("*.wav")):
+        label = "custom_fond" if f.stem.endswith("223500") else "pluie"
+        yield Fichier(f, "xavier2024", "mamiraua", "SMM00894", entier(label), base)
+
+
+# --- Kwata -------------------------------------------------------------------------------
+
+
+def label_primate(espece: str, lieu: str = "") -> str:
+    """Ateles (tout le genre : seul A. paniscus vit en Guyane) → kwata ; autre genre →
+    custom_<genre>. Les Ateles de Dresde (espèce douteuse, rapport du 07/12) → kwata_uncertain."""
+    genre = espece.split()[0].lower()
+    if genre == "ateles":
+        return "kwata_uncertain" if "Dresden" in lieu else "kwata"
+    return f"custom_{genre}"
+
+
+def inat(dossier: str) -> Iterator[Fichier]:
+    """iNaturalist et observation.org : un son par observation ; point = pays / auteur."""
+    base = EXT / "kwata" / dossier
+    obs = pd.read_csv(base / "observations.csv")
+    for row in obs.dropna(subset=["fichier_local"]).itertuples():
+        f = base / row.fichier_local
+        site = slug(str(row.pays))
+        jeu = "observation-org" if dossier.startswith("obsorg") else "inaturalist"
+        yield Fichier(f, jeu, site, slug(str(row.auteur)), entier(label_primate(row.espece)), base)
+
+
+def tierstimmenarchiv() -> Iterator[Fichier]:
+    """Tierstimmenarchiv (Berlin) : enregistrements de zoo ; point = zoo / bande (V_2119…)."""
+    base = EXT / "kwata" / "tierstimmenarchiv"
+    fiches = pd.read_csv(base / "fiches.csv")
+    for row in fiches.itertuples():
+        lieu = str(row.lieu)
+        bande = re.search(r"_([VS]_\d+)_", str(row.uid))
+        site = slug(lieu.split(";")[0])
+        micro = bande.group(1) if bande else site
+        lignes = entier(label_primate(row.espece, lieu))
+        yield Fichier(base / row.fichier_local, "tierstimmenarchiv", site, micro, lignes, base)
+
+
+def sauim() -> Iterator[Fichier]:
+    """Sauim (parc do Mindú, Manaus) : Saguinus bicolor et fond, hors aire des Ateles."""
+    base = EXT / "kwata" / "sauim" / "records"
+    for f in sorted(base.rglob("*.wav")):
+        label = "custom_fond" if f.stem == "Background" else "custom_saguinus"
+        yield Fichier(f, "sauim", "manaus-mindu", "sauim", entier(label), base)
+
+
+PROJETS: dict[str, list[Callable[[], Iterator[Fichier]]]] = {
+    "Gunshot": [belize, vietnam, albufera, savane],
+    "Rain": [
+        lambda: hardrain("Brazil"),
+        lambda: hardrain("Java"),
+        edansa,
+        lambda: coarsesoundnet("BEambient"),
+        lambda: coarsesoundnet("HTSforest"),
+        esc50,
+        xavier,
+    ],
+    "Kwata": [
+        lambda: inat("inat_ateles_paniscus"),
+        lambda: inat("inat_ateles"),
+        lambda: inat("inat_confusions"),
+        lambda: inat("obsorg_alouatta_macconnelli"),
+        tierstimmenarchiv,
+        sauim,
+    ],
+}
+
+
+# --- Rangement ---------------------------------------------------------------------------
+
+
+def empreinte(path: Path) -> str:
+    h = hashlib.blake2b(digest_size=16)
+    with path.open("rb") as fh:
+        for bloc in iter(lambda: fh.read(1 << 20), b""):
+            h.update(bloc)
+    return h.hexdigest()
+
+
+def nom_cible(f: Fichier) -> str:
+    rel = f.src.relative_to(f.base) if f.base else Path(f.src.name)
+    return slug(f"{f.jeu}-{rel.with_suffix('').as_posix()}")
+
+
+def poser(src: Path, dest: Path) -> float:
+    """Range `src` en `dest` (lien dur, copie à défaut ; MP3 décodé en FLAC) ; rend la durée."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.suffix.lower() == ".mp3":
+        if not dest.exists():
+            data, sr = sf.read(src, always_2d=True)
+            sf.write(dest, data, sr, format="FLAC", subtype="PCM_16")
+    elif not dest.exists():
+        try:
+            os.link(src.resolve(), dest)
+        except OSError:
+            shutil.copy2(src, dest)
+    info = sf.info(dest)
+    return info.frames / info.samplerate
+
+
+def preparer(projet: str, appliquer: bool) -> Counter:
+    sys.path.insert(0, str(REPO))
+    os.environ["KIT_DETECTEUR"] = projet
+    from kit.core.config import config_path, load_config, paths_root
+
+    cfg = load_config(None, projet)
+    audio = config_path(cfg, "raw")
+    prov_dir = paths_root(cfg) / "provenance"
+    recues = REPO / "detecteurs" / projet / "annotations_recues"
+    vus: dict[str, str] = {}
+    bilan: Counter = Counter()
+    par_jeu: dict[str, list[tuple[str, float, float, str]]] = {}
+    prov: dict[str, list[tuple[str, str, str]]] = {}
+    for source in PROJETS[projet]:
+        for f in source():
+            ext = f.src.suffix.lower()
+            if ext == ".m4a":
+                bilan[f"{f.jeu} : m4a sauté"] += 1
+                continue
+            if not f.src.exists() or f.src.stat().st_size == 0:
+                bilan[f"{f.jeu} : introuvable ou vide"] += 1
+                continue
+            h = empreinte(f.src)
+            if h in vus:
+                bilan[f"{f.jeu} : doublon de {vus[h]}"] += 1
+                continue
+            vus[h] = f.jeu
+            suffixe = ".flac" if ext == ".mp3" else ".wav"
+            rel = f"{f.jeu}/{slug(f.site)}/{slug(f.micro)}/{nom_cible(f)}{suffixe}"
+            try:
+                if appliquer:
+                    duree = poser(f.src, audio / rel)
+                else:
+                    info = sf.info(f.src)
+                    duree = info.frames / info.samplerate
+            except sf.LibsndfileError:  # ex. de l'AAC sous l'extension .mp3
+                bilan[f"{f.jeu} : illisible"] += 1
+                (audio / rel).unlink(missing_ok=True)
+                continue
+            for debut, fin, label in f.lignes:
+                fin = duree if fin is None else min(fin, duree)
+                if fin - debut > 1e-3:
+                    par_jeu.setdefault(f.jeu, []).append((rel, debut, fin, label))
+                    bilan[f"{f.jeu} : {label}"] += 1
+            bilan[f"{f.jeu} : fichiers"] += 1
+            bilan[f"{f.jeu} : secondes"] += round(duree)
+            prov.setdefault(f.jeu, []).append((rel, f.src.relative_to(EXT).as_posix(), h))
+    if appliquer:
+        prov_dir.mkdir(parents=True, exist_ok=True)
+        for jeu, lignes in par_jeu.items():
+            with (recues / f"{jeu}.csv").open("w", newline="", encoding="utf-8") as fh:
+                w = csv.writer(fh)
+                w.writerow(["fichier", "debut", "fin", "label"])
+                w.writerows((r, f"{a:.3f}", f"{b:.3f}", lab) for r, a, b, lab in lignes)
+        for jeu, lignes in prov.items():
+            with (prov_dir / f"{jeu}.csv").open("w", newline="", encoding="utf-8") as fh:
+                w = csv.writer(fh)
+                w.writerow(["fichier", "source", "blake2b"])
+                w.writerows(lignes)
+    return bilan
+
+
+def main(argv: list[str] | None = None) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--projet", choices=[*PROJETS, "Tous"], required=True)
+    ap.add_argument("--appliquer", action="store_true", help="écrire (sinon : compter)")
+    args = ap.parse_args(argv)
+    for projet in PROJETS if args.projet == "Tous" else [args.projet]:
+        bilan = preparer(projet, args.appliquer)
+        print(f"\n## {projet}{'' if args.appliquer else ' (à blanc)'}")
+        for cle in sorted(bilan):
+            print(f"{cle} : {bilan[cle]}")
+
+
+if __name__ == "__main__":
+    main()
