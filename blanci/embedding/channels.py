@@ -348,8 +348,11 @@ def listened_channels(
     for col in ("n_0", "n_1", "n_unknown"):
         out[col] = out[col].fillna(0).astype(int) if col in out else 0
     out["last"] = out["recording_id"].map(last)
-    said = sent.assign(track=sent["comment"].map(comment_channel)).dropna(subset=["track"])
-    told = said.groupby("recording_id")["track"].last().astype(str)
+    # Piste en texte dès la lecture : sans « rule » dans la base, la colonne des pistes serait
+    # numérique avec des trous (float) et « 1 » deviendrait « 1.0 » (essai du 07/12/2026).
+    track = sent["comment"].map(lambda c: None if (t := comment_channel(c)) is None else str(t))
+    said = sent.assign(track=track).dropna(subset=["track"])
+    told = said.groupby("recording_id")["track"].last()
     out["comment"] = out["recording_id"].map(told)
     by_intervals = (out["n_0"] + out["n_1"]) > 0
     majority = np.where(out["n_1"] > out["n_0"], "1", "0")

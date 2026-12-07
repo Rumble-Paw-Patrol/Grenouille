@@ -16,11 +16,11 @@ import pandas as pd
 import typer
 
 from blanci.annotation.workbench import (
-    add_annotator,
+    MY_NAMES,
     flagged_candidates,
     random_candidates,
-    read_annotators,
     recording_candidates,
+    register_imported,
 )
 from blanci.annotation.workbench import agreement as annotator_agreement
 from blanci.core import detecteurs
@@ -87,6 +87,7 @@ from blanci.service import (
     evaluate_holdout,
     export_annotations,
     import_annotations,
+    imported_label_codes,
     ranked_points,
     run_clustering,
     score_and_decide,
@@ -518,10 +519,6 @@ def flag(ctx: typer.Context) -> None:
     _echo_annotated(apply_annotation_flags(con), cfg)
 
 
-# Noms sous lesquels Léonard a annoté ; « L » : faute de frappe du 08/10/2026 (un extrait).
-MY_NAMES = ("Léonard", "L")
-
-
 @app.command("export-labels")
 def export_labels(
     ctx: typer.Context,
@@ -577,25 +574,8 @@ def import_labels(
     # Liste des annotateurs et étiquettes du détecteur : Blanci garde les fichiers par défaut du
     # poste (annotations/ du dépôt) ; un autre détecteur, ceux de son dossier d'annotations.
     own = None if detecteurs.is_default() else detecteurs.annotations_dir()
-    listing = own / "annotateurs.txt" if own else None
-    labels_file = own / "etiquettes.json" if own else None
-    known = {n.casefold() for n in read_annotators(listing)}
-    for name in report["annotators"]:
-        if name.casefold() not in known and name not in MY_NAMES:
-            typer.echo(f"Nouvel annotateur ajouté à la liste : {add_annotator(name, listing)}")
-    # Étiquettes ajoutées par un autre annotateur : seul leur code voyage (custom_crapaud), le
-    # nom s'en déduit et la couleur est celle par défaut (à changer dans le poste).
-    from blanci.annotation.etiquettes import DEFAULT_COLOR, add_custom, is_custom, known_labels
-
-    codes = {
-        str(code)
-        for path in folder.glob("*intervalles_annotes.csv")
-        for code in pd.read_csv(path, usecols=["label"])["label"].dropna()
-    }
-    for code in sorted(c for c in codes if is_custom(c) and c not in known_labels(labels_file)):
-        name = code.removeprefix("custom_").replace("_", " ").capitalize()
-        code = add_custom(name, DEFAULT_COLOR, labels_file)
-        typer.echo(f"Nouvelle étiquette ajoutée à la liste : {name} ({code})")
+    for line in register_imported(report["annotators"], imported_label_codes(folder), own):
+        typer.echo(line)
     _echo_import(report)
 
 

@@ -10,17 +10,18 @@ Un détecteur, c'est un dossier `detecteurs/<Nom>/` qui reconnaît une ou plusie
 - `detecteur.yaml` : ses réglages, par-dessus `config/default.yaml` (seulement ce qui change, chaque valeur avec sa source et sa limite) ;
 - `README.md` : ses cibles et leurs sources, quoi déposer où, les clics, les contrôles retenus, les limites ;
 - les cinq lanceurs en un clic (ci-dessous), en `.cmd` (Windows) et en `.command` (macOS, Linux) ;
-- `audio/` et `annotations_recues/` : À DÉPOSER, les enregistrements (`audio/<jeu>/<site>/<micro>/*.wav`) et les bases annotées reçues (tables Raven, CSV) ; le `LISEZMOI.md` de chacun dit quoi y mettre ;
+- `audio/` et `annotations_recues/` : À DÉPOSER, les enregistrements (`audio/<jeu>/<site>/<micro>/*.wav`) et les bases annotées reçues (tables Raven, CSV, fichiers de réponses du poste `<nom>_reponses.json`) ; le `LISEZMOI.md` de chacun dit quoi y mettre ;
 - produits par la chaîne : `data/` (base SQLite, stocks d'embeddings, têtes, rapports) et `annotations/` (projet du poste d'annotation : en-tête, étiquettes, files d'écoute) ;
 - `local.yaml`, facultatif : ce qui est propre à la machine pour ce détecteur.
 
 Le choisir à la main : `blanci --detecteur <Nom ou dossier> <commande>` (ou `-d`, avant le nom de la commande), ou la variable `BLANCI_DETECTEUR`. Sans rien : `Blanci`. `blanci detecteurs` liste les détecteurs et leurs cibles.
 
-## Les huit détecteurs
+## Les neuf détecteurs
 
 | Dossier | Cibles (code) | Sources | État |
 |---|---|---|---|
 | `Blanci/` | Anomaloglossus blanci (`blanci`) | mesures publiées et annotations du stage | cas d'étude : base, stocks et têtes en service ; inventaire à la main |
+| `Essai/` | Anomaloglossus blanci (`blanci`) | réglages de Blanci ; 120 enregistrements du stage et les réponses de Léonard sur eux | premier essai réel de la chaîne, de bout en bout, sur un petit lot (DECISIONS n° 226) |
 | `Surinamensis/` | Anomaloglossus surinamensis (`surinamensis`) | Fouquet et al. 2018 (n = 20) | réglages de départ, sans données |
 | `Degranvillei/` | Anomaloglossus degranvillei (`degranvillei`) | Fouquet et al. 2018 (n = 2) | réglages de départ, sans données ; confiance faible |
 | `Dewynteri/` | Anomaloglossus dewynteri (`dewynteri`) | Fouquet et al. 2018 (n = 3) | réglages de départ, sans données |

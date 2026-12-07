@@ -847,6 +847,35 @@ def points_filename(
 # --- Étapes ------------------------------------------------------------------------------------
 
 
+def _import_received_answers(chain: Chain, result: StepResult, con, cfg, received: Path) -> None:
+    """Fichiers de réponses du poste (« <nom>_reponses.json », le format qui passe d'une
+    personne à l'autre) déposés dans `annotations_recues/` : importés comme par `blanci
+    import-labels` (ajout seul, sans doublon), annotateurs et étiquettes ajoutées inscrits dans
+    le projet d'annotation du détecteur. Sans eux, rien n'est dit."""
+    from blanci.annotation.workbench import register_imported
+    from blanci.service import import_answers, imported_label_codes
+
+    answers = sorted(received.glob("*reponses.json")) if received.is_dir() else []
+    if not answers:
+        return
+    try:
+        report = import_answers(con, received)
+    except (OSError, ValueError, KeyError) as error:
+        chain.fail(result, f"réponses du poste dans {received} : {error}")
+        return
+    chain.say(
+        result,
+        f"réponses du poste ({len(answers)} fichiers) : {report['spans']} extraits "
+        f"({report['intervals']} fenêtres) importés, {report['already']} déjà en base, "
+        f"{report['unknown']} sur des enregistrements absents de la base ; annotateurs : "
+        + (", ".join(report["annotators"]) or "aucun"),
+    )
+    owner = (cfg.get("detecteur") or {}).get("dossier")
+    own = None if detecteurs.is_default(owner) else detecteurs.annotations_dir(owner)
+    for line in register_imported(report["annotators"], imported_label_codes(received), own):
+        chain.say(result, f"  {line}")
+
+
 def step_inventaire(chain: Chain) -> StepResult:
     """Inventaire, import des annotations reçues, contrôle audio, drapeaux, rapport.
 
@@ -854,7 +883,8 @@ def step_inventaire(chain: Chain) -> StepResult:
     jeu), CSV d'erreurs, de doublons et de conflits par jeu sous `paths.reports`
     (`ingest_<type>_<jeu>.csv`, comme `blanci ingest`) ; `off` (Blanci) : rien n'est
     inventorié, et c'est dit. Puis `externes.import_external` si `annotations_recues/` contient
-    des tables ; puis le contrôle audio comme `blanci qc` (enregistrements pas encore contrôlés,
+    des tables, et les fichiers de réponses du poste qui y sont (`_import_received_answers`) ;
+    puis le contrôle audio comme `blanci qc` (enregistrements pas encore contrôlés,
     exclusions `qc.excluding_flags` sans `muffled`, qui se rejuge) ; puis les drapeaux comme
     `blanci flag` ; puis `inventaire.inventory_report`, écrit dans `<reports>/inventaire.md`.
     Base absente : créée pour un détecteur du gabarit, jamais pour Blanci."""
@@ -945,6 +975,7 @@ def step_inventaire(chain: Chain) -> StepResult:
                 chain.fail(result, f"{len(report['erreurs'])} tables reçues en erreur")
     else:
         chain.say(result, f"annotations reçues : aucune table dans {received}")
+    _import_received_answers(chain, result, con, cfg, received)
     if raw.is_dir():
         from blanci.embedding.embed import select_recordings
 
@@ -1377,7 +1408,11 @@ def plan(cfg: dict[str, Any], steps: list[str] | None = None) -> list[str]:
             lines.append(f"  dossier audio introuvable : {raw}")
         received = received_dir(cfg)
         tables = received_tables(received) if received.is_dir() else []
-        lines.append(f"  annotations reçues : {len(tables)} tables dans {received}")
+        answers = sorted(received.glob("*reponses.json")) if received.is_dir() else []
+        lines.append(
+            f"  annotations reçues : {len(tables)} tables et {len(answers)} fichiers de réponses "
+            f"du poste dans {received}"
+        )
         try:
             lines.append(f"  contrôles : {', '.join(sorted(effective_checks(cfg))) or 'aucun'} ; "
                          f"écartent : {', '.join(excluding_flags(cfg)) or 'rien'}")  # fmt: skip

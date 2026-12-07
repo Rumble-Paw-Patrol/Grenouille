@@ -504,6 +504,37 @@ def add_annotator(name: str, path: Path | None = None) -> str:
     return name
 
 
+# Noms sous lesquels Léonard a annoté ; « L » : faute de frappe du 08/10/2026 (un extrait).
+# Jamais ajoutés à la liste des annotateurs par un import.
+MY_NAMES = ("Léonard", "L")
+
+
+def register_imported(
+    annotators: list[str], codes: set[str], own: Path | None
+) -> list[str]:
+    """Après un import d'annotations (`blanci import-labels`, clic 1) : un annotateur inconnu
+    rejoint la liste du détecteur, une étiquette ajoutée (`custom_…`) inconnue ses étiquettes.
+    `own` : dossier d'annotations du détecteur, None pour Blanci (fichiers par défaut du poste,
+    `annotations/` du dépôt). Seul le code d'une étiquette ajoutée voyage (custom_crapaud) : son
+    nom s'en déduit, sa couleur est celle par défaut (à changer dans le poste). Renvoie les
+    messages à afficher."""
+    from blanci.annotation.etiquettes import DEFAULT_COLOR, add_custom, is_custom, known_labels
+
+    listing = own / "annotateurs.txt" if own else None
+    labels_file = own / "etiquettes.json" if own else None
+    known = {n.casefold() for n in read_annotators(listing)}
+    lines = [
+        f"Nouvel annotateur ajouté à la liste : {add_annotator(name, listing)}"
+        for name in annotators
+        if name.casefold() not in known and name not in MY_NAMES
+    ]
+    for code in sorted(c for c in codes if is_custom(c) and c not in known_labels(labels_file)):
+        name = code.removeprefix("custom_").replace("_", " ").capitalize()
+        code = add_custom(name, DEFAULT_COLOR, labels_file)
+        lines.append(f"Nouvelle étiquette ajoutée à la liste : {name} ({code})")
+    return lines
+
+
 def visible_annotators(
     con: sqlite3.Connection,
     hidden: list[str],

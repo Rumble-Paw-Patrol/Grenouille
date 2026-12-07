@@ -1,0 +1,87 @@
+# Détecteur Essai : A. blanci sur un petit lot de vrais enregistrements, premier essai réel de la
+# chaîne de bout en bout (DECISIONS n° 226 ; mode d'emploi : README.md, à côté). Mêmes cibles
+# que Blanci (cibles.yaml, copie de Blanci/cibles.yaml) et mêmes réglages acoustiques, mais un
+# détecteur du template comme les autres : sa base, ses stocks, ses têtes et ses rapports sont
+# sous data/ de ce dossier, jamais ceux d'A. blanci. Pas de section `paths` : tout est ici.
+# Le lot : 120 enregistrements de 2 min (60 avec un chant annoté par Léonard, 60 sans), tirés
+# par scripts/essai/preparer_essai.py (liste et raisons : tirage_essai.csv) ; les réponses de
+# Léonard sur ce lot sont dans annotations_recues/, importées au clic 1.
+
+audio:
+  # Piste lue et règles par micro : celles de Blanci/detecteur.yaml (mesures et raisons y sont,
+  # DECISIONS n° 50 et 203), recopiées telles quelles. Elles s'appliquent ici parce que l'audio
+  # est rangé comme les jeux d'A. blanci : audio/<jeu 2023 ou 2026>/<site>/<micro>/.
+  channel: 0
+  channel_rules:
+    - {mic_id: SMA14079, from: "2024-05-23T11:00Z", to: "2024-08-29T00:00Z", channel: 1,
+       reason: piste 0 sourde, broken: true}
+    - {dataset: "2026", site: PatawaEst, channel: 1, reason: gain inversé,
+       mic_id: [2MA07933, 2MA07942, 2MA08002, 2MA08026, 2MA08067, 2MA10139, 2MA10210, 2MA10509]}
+    - {dataset: "2026", site: RNRT, channel: 1, reason: gain inversé,
+       mic_id: [2MA05015, 2MA07933, 2MA07936, 2MA07942, 2MA08002, 2MA08026, 2MA08067, 2MA10139,
+                2MA10210, 2MA10509, SMA13417, SMA13599, SMA14801]}
+    - {dataset: "2026", site: Gabaret, channel: 1, reason: gain inversé,
+       mic_id: [2LA03021, 2LA03595, 2LA04115, 2LA04134, 2LA04168, 2LA04378, 2LA05017, 2LA05190,
+                2LA05206]}
+    - {dataset: "2026", site: Pai, channel: 1, reason: gain inversé,
+       mic_id: [2LA03021, 2LA04118, 2LA04171, 2LA04179, 2LA04185, 2LA04443, 2LA04513, 2LA05206,
+                2LA05209, 2LA05244]}
+    - {dataset: "2026", site: Mataroni, from: "2026-05-01T00:00Z", channel: 1,
+       reason: gain inversé,
+       mic_id: [2LA03595, 2LA04111, 2LA04118, 2LA04134, 2LA04168, 2LA04171, 2LA04179, 2LA04186,
+                2LA04378, 2LA04443, 2LA04445, 2LA04513, 2LA05017, 2LA05190, 2LA05206]}
+
+recorder:
+  filename_utc_offset_h: -3        # Guyane : UTC−3, pas d'heure d'été (comme Blanci)
+  # Horloge du Molokoï SMA14636 (Blanci/detecteur.yaml : en-tête en UTC−4, vérifié sur le son).
+  clock_corrections:
+    - {mic_id: SMA14636, from: "2024-02-20T16:30", to: "2024-04-11T12:00"}
+  # Identifiant : le nom du fichier, comme Blanci, et non le chemin (générique). Le fichier de
+  # réponses de Léonard porte les identifiants d'A. blanci (empreinte du nom de fichier) : avec
+  # le chemin, aucune de ses annotations ne retrouverait son enregistrement. Limite : deux
+  # fichiers de même nom seraient confondus ; les Song Meter de l'ONF préfixent le nom par le
+  # micro, et le tirage n'a pas de doublon de nom.
+  recording_id: name
+
+# Réglages du signal d'A. blanci (Blanci/detecteur.yaml ; aussi dans cibles.yaml).
+signal:
+  note_max_s: 0.103
+  note_dur_s: [0.07, 0.13]
+  band_hz: [4400, 5500]
+  ioi_range_s: [1.2, 1.906]
+  onset_k_mad: 4.0
+
+peak_hours_local: [[7, 9], [15, 17]]   # Courtois et al. 2025, comme Blanci
+
+qc:
+  # Programme des Song Meter : 2 min toutes les 30 min (Blanci). Pas de relevés déclarés ni de
+  # règle de repli des 7 jours (`campaign_gap_days`) : le lot est tiré sur plusieurs années, un
+  # trou de plus de 7 jours entre deux fichiers d'un micro y est la règle, et la règle de repli
+  # en écarterait presque tout. Sans relevés ni règle de repli, `off_campaign` ne signale rien.
+  expected_duration_s: 120.0
+
+# Courbes d'activité : patrons publiés pour A. blanci (Courtois et al. 2025), comme Blanci.
+activity:
+  reference:
+    peak_hours: [[7, 9], [15, 17]]
+    high_months: [1, 2, 3, 4]
+    low_months: [7, 8, 9, 10]
+
+aggregate:
+  min_positive_windows: 3          # comme Blanci : chant en épisodes, fenêtre isolée suspecte
+  min_span_s: 10.0
+
+# Fusion avec le traitement du signal : celle du générique (aval, persistance seule), pas celle
+# de Blanci (parallèle et rythme), pour ce premier essai : c'est la version que la chaîne a
+# déjà fait tourner de bout en bout sur un détecteur du template. Celle de Blanci est à essayer
+# ensuite (`blanci fusion-bench`).
+
+pipeline:
+  # BirdNET 2.4 seul : l'encodeur de Blancibird V0 (le modèle de référence) ; poids déjà sur le
+  # PC (local.yaml, à côté : paths.weights), rien à télécharger ; ≈ 10 000 fenêtres de 3 s pour
+  # le lot entier, quelques minutes sur le processeur.
+  encoders: [birdnet]
+  # Vide : la liste par défaut de `blanci heads`, celle du benchmark de Blanci, pour comparer
+  # l'essai à son rapport (tetes_birdnet-bacpipe1.3.5.md). Le générique ne compare que la
+  # logistique.
+  heads: []

@@ -1,0 +1,40 @@
+# Cibles du détecteur : une ou plusieurs espèces, ou taxons (un genre, une famille…). Pour en
+# étudier d'autres, on change ce fichier et la base annotée, pas le code
+# (`blanci/inputs/labels.py` le lit au démarrage). Une fenêtre est positive dès qu'une des
+# cibles y chante ; l'export compte les fenêtres tracées de chacune (`n_<code>`).
+#
+# code : préfixe des étiquettes de la cible en base. Le détecteur en tire <code> (chant),
+# <code>_chorus (plusieurs individus), <code>_solo (ancien label de fenêtre), positifs tous
+# trois, et <code>_uncertain (douteux, écarté de l'apprentissage). Changer le code d'une cible
+# déjà annotée rendrait ses étiquettes inconnues : il se choisit au début.
+# espece : son nom (espèce ou taxon) ; nom_court : dans les libellés (déduit du nom : genre
+# abrégé, s'il manque).
+
+# signal : réglages du traitement du signal propres à la cible, mêmes clés que la section
+# `signal` de la config (`config/default.yaml`, surchargée par le `detecteur.yaml` du détecteur :
+# valeurs d'A. blanci pour Blanci), qui donne les valeurs d'une cible qui n'en dit pas, clé par
+# clé : bande de la note (`band_hz`), durée max d'une note (`note_max_s`), durées
+# acceptées pour un début de note (`note_dur_s`), intervalles entre notes du chant
+# (`ioi_range_s`), seuil de l'enveloppe (`onset_k_mad`, médiane + k × MAD en dB). Chaque cible a
+# ainsi ses débuts de notes (table `onsets`), son rythme et sa fusion, et ses portes en amont.
+# Changer le bloc d'une cible demande de recalculer ses débuts de notes (`blanci onsets`).
+
+# Zones tampons de l'apprentissage, au bord de chaque intervalle annoté : une fenêtre qui ne
+# couvre qu'un bord plus court que ceci est écartée (« edge »). Début : l'attaque d'une note ;
+# fin : sa traîne. Valeurs par défaut, pour toute cible qui ne donne pas les siennes et pour
+# les étiquettes hors cibles (faux amis, autres taxons).
+tampons_s:
+  debut: 0.07
+  fin: 0.2
+
+cibles:
+  - espece: Anomaloglossus blanci
+    code: blanci
+    nom_court: A. blanci
+    tampons_s: {debut: 0.07, fin: 0.2}   # attaque nette, traîne de 0,2 s
+    signal:
+      band_hz: [4400, 5500]       # fréquence dominante de la note 4,48–5,41 kHz
+      note_max_s: 0.103           # note de 0,090–0,103 s
+      note_dur_s: [0.07, 0.13]    # marge autour de 0,090–0,103 s
+      ioi_range_s: [1.2, 1.906]   # intervalle entre notes (moyenne 1,414 s)
+      onset_k_mad: 4.0

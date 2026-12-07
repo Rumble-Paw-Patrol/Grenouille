@@ -10,6 +10,7 @@ dire de quel modèle vient un « à vérifier » remonté six mois plus tôt (§
 from __future__ import annotations
 
 import dataclasses
+import io
 import json
 import math
 import re
@@ -1138,18 +1139,44 @@ def import_annotations(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
     enregistrement, bornes, annotateur, date) est sauté, on peut relancer sans risque. Un
     enregistrement absent de la base (pas encore inventorié ici) est compté, pas importé.
     `annotators` : les noms trouvés dans les fichiers."""
+    with tempfile.TemporaryDirectory() as unpacked:
+        _unpack_answers(folder, Path(unpacked))
+        return _import_sources(con, (folder, Path(unpacked)))
+
+
+def import_answers(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
+    """Comme `import_annotations`, mais seulement les fichiers de réponses du poste de `folder`
+    (« <nom>_reponses.json ») : le clic 1 les lit dans `annotations_recues/`, où un CSV est une
+    table d'un autre outil (`externes.import_external`), jamais un export du poste."""
+    with tempfile.TemporaryDirectory() as unpacked:
+        _unpack_answers(folder, Path(unpacked))
+        return _import_sources(con, (Path(unpacked),))
+
+
+def _import_sources(con: sqlite3.Connection, sources: tuple[Path, ...]) -> dict[str, Any]:
+    """Chaque jeu de fichiers d'export de chaque dossier de `sources` (`_export_sets`)."""
     report: dict[str, Any] = {
         "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
     }  # fmt: skip
-    with tempfile.TemporaryDirectory() as unpacked:
-        _unpack_answers(folder, Path(unpacked))
-        for source in (folder, Path(unpacked)):
-            for extracts_csv, intervals_csv in _export_sets(source):
-                part = _import_set(con, extracts_csv, intervals_csv)
-                for key, value in part.items():
-                    report[key] += value
+    for source in sources:
+        for extracts_csv, intervals_csv in _export_sets(source):
+            part = _import_set(con, extracts_csv, intervals_csv)
+            for key, value in part.items():
+                report[key] += value
     report["annotators"] = list(dict.fromkeys(report["annotators"]))
     return report
+
+
+def imported_label_codes(folder: Path) -> set[str]:
+    """Étiquettes des fenêtres à importer de `folder` : celles des « *intervalles_annotes.csv »
+    et des fichiers de réponses du poste (« *reponses.json »)."""
+    frames = [pd.read_csv(p, usecols=["label"]) for p in folder.glob("*intervalles_annotes.csv")]
+    for path in sorted(folder.glob("*reponses.json")):
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if data.get("format") == ANSWERS_FORMAT:
+            table = io.StringIO(data["intervalles_annotes"])
+            frames.append(pd.read_csv(table, usecols=["label"]))
+    return {str(code) for frame in frames for code in frame["label"].dropna()}
 
 
 def _import_set(

@@ -144,40 +144,40 @@ La piste par défaut est `audio.channel` (0 : le micro réglé à 6 dB). Une rè
 - Renvoie : la piste que dit un commentaire d'écoute : 0 ou 1 quand il dit la piste valable (« piste 1 valable », « garder piste 1 », « écouter sur le micro 2 », « annoté via la piste 2 ») ou la piste cassée (« muffled 0 », « seul le micro 1 est étouffé » : l'autre) ; « rule » pour « bascule déjà faite » ; None s'il ne dit rien ou se contredit. Micro n = piste n − 1 ; « piste 2 » ne peut être que la seconde.
 - Pourquoi : « toujours regarder le commentaire » (Léonard, 20/11/2026) : la piste dite en commentaire passe avant la piste écoutée. Vérifié sur les 277 commentaires de la base le 20/11 : 26 enregistrements la disent, aucun faux positif (« micro sain », « deux mâles », « muffled deux pistes » ne disent pas de piste).
 
-#### `listened_channels(con, labels=HEARD_LABELS, thresholds=None)` et `annotation_channels(con)` — [channels.py:285](channels.py#L285), [channels.py:382](channels.py#L382)
+#### `listened_channels(con, labels=HEARD_LABELS, thresholds=None)` et `annotation_channels(con)` — [channels.py:285](channels.py#L285), [channels.py:385](channels.py#L385)
 
 - Renvoie : `listened_channels`, pour chaque enregistrement annoté par extraits (poste, paquet d'écoute), sa piste : d'abord celle que dit le dernier commentaire qui en dit une (`comment_channel` ; « bascule déjà faite » : aucune, la règle et le repli décident) ; sinon la piste écoutée, majorité de ses intervalles A. blanci encore valables (`dataset.current_intervals` ; à égalité, « 0 »), sinon piste du dernier envoi qui la dit ; une piste écoutée cassée (étouffée, l'autre lue et saine, comme le repli du n° 203) cède la place à la piste valable. Colonnes `n_0`, `n_1`, `n_unknown` (intervalles A. blanci par piste), `last`, `comment`, `listened` (« 0 », « 1 » ; vide sans piste connue), `source` (« commentaire », « piste cassée », « intervalles » ou « envoi »), `mixed`. `annotation_channels` : {recording_id : piste} des pistes connues, passé à `recording_channel` par `embed_recordings`, `channel_plan` (et donc `blanci pistes`) et `scripts/encodage/file_pistes.py`. Une règle `broken` (Kaw D) passe encore avant (`recording_channel`).
 - Piste d'un intervalle : celle qu'on écoutait en le plaçant (`intervals.channel`, migration 7 du 20/11/2026, rangée par le poste et le paquet d'écoute) ; avant, celle de l'envoi (`spans.conditions.channel_listened`, la piste affichée au clic sur « Valider »). `HEARD_LABELS` : A. blanci, plusieurs, incertain ; faux amis et étiquettes ajoutées ne comptent pas. Les labels par fenêtres (import de Biophonia) ne disent pas de piste.
 - Pourquoi : la règle de piste depuis le 20/11/2026 : un enregistrement annoté s'encode sur la piste écoutée ; le reste du corpus sur le micro à 6 dB (piste 0, piste 1 aux points à gain inversé), sur l'autre piste si celle-ci est cassée (sourde, étouffée). Le dernier envoi l'emporte pour les extraits « rien » : réécouter sur l'autre piste y fait passer l'enregistrement. Au 20/11 (tri des files) : 26 enregistrements suivent leur commentaire, 20 passent sur la piste valable parce que la piste écoutée était étouffée, 128 suivent leurs intervalles, 685 leur dernier envoi.
 - Limite : une piste par enregistrement, alors qu'on annote des extraits : un enregistrement écouté sur les deux pistes (`mixed`) suit la majorité. La piste « écoutée » est la piste affichée ; rien ne dit qu'on a comparé les deux. Une annotation sur l'autre piste d'un enregistrement déjà encodé le rend à retirer (`blanci pistes --apply`), et `embed` refuse le stock d'ici là.
 
-#### `stock_contents(store)` — [channels.py:393](channels.py#L393)
+#### `stock_contents(store)` — [channels.py:396](channels.py#L396)
 
 - Renvoie : les enregistrements du stock et leurs fenêtres, partition par partition (morceaux d'un passage interrompu compris) : `recording_id`, `dataset`, `site`, `month`, `windows`. Ne lit que la colonne `recording_id`.
 
-#### `recorded_channels(con, encoder_id)` et `record_channels(con, encoder_id, channels, replace=True)` — [channels.py:409](channels.py#L409), [channels.py:421](channels.py#L421)
+#### `recorded_channels(con, encoder_id)` et `record_channels(con, encoder_id, channels, replace=True)` — [channels.py:412](channels.py#L412), [channels.py:424](channels.py#L424)
 
 - Lisent et écrivent la table `stock_channels`. `recorded_channels` rend une série vide si la table n'existe pas (base ouverte en lecture seule d'avant la migration 6, comme dans `file_pistes.py`). `replace=False` garde une piste déjà rangée.
 
-#### `channel_plan(con, store, channel, rules, contents=None)` — [channels.py:440](channels.py#L440)
+#### `channel_plan(con, store, channel, rules, contents=None)` — [channels.py:443](channels.py#L443)
 
 - Quand : dans `check_stock_channels`, `cli.pistes` et `file_pistes.py`.
 - Renvoie : une ligne par (enregistrement, partition) du stock : `encoded` (la piste rangée, sinon `legacy_channels`), `expected` (`expected_channels`), `recorded`, `stale` (les deux diffèrent), avec le micro, la date et les fenêtres. Un enregistrement du stock absent de `recordings` est laissé de côté.
-- `_stored_identity(con, encoder_id)` ([channels.py:433](channels.py#L433)) : `params_json` du stock, `{}` s'il n'est pas rangé.
+- `_stored_identity(con, encoder_id)` ([channels.py:436](channels.py#L436)) : `params_json` du stock, `{}` s'il n'est pas rangé.
 
-#### `check_stock_channels(con, store, channel, rules, command="blanci pistes")` — [channels.py:482](channels.py#L482)
+#### `check_stock_channels(con, store, channel, rules, command="blanci pistes")` — [channels.py:485](channels.py#L485)
 
 - Quand : au début de `embed_recordings`, après `check_stock_identity`.
 - Fait : `ValueError` si le plan a des lignes `stale` (le message dit combien, de quelle piste à quelle piste, combien de fenêtres, et la commande à lancer) ; sinon range la piste des enregistrements encodés avant la table (`record_channels`, sans remplacer). Rend le plan.
 - Pourquoi : la reprise saute un enregistrement déjà présent dans le stock ; sans ce refus, un stock garderait des embeddings d'une piste et en recevrait de l'autre.
 
-#### `drop_recordings(con, store, plan, keep=None)` — [channels.py:595](channels.py#L595)
+#### `drop_recordings(con, store, plan, keep=None)` — [channels.py:598](channels.py#L598)
 
 - Quand : `blanci pistes --apply`, sur les lignes `stale` du plan, avec `keep = archive_store(...)`.
 - Fait : avec `keep`, ajoute le plan à `retrait.csv` dans le stock mis de côté (piste encodée et piste de la règle de chaque enregistrement ; un enregistrement retiré deux fois n'y est qu'une fois) ; pour chaque partition, `drop_from_partition` ; puis efface la piste rangée de ces enregistrements dans `stock_channels`. Rend, par partition, les enregistrements et fenêtres retirés.
 - Ce qui n'est pas touché : la table `windows`. Ses lignes ne dépendent pas de la piste, servent aux autres stocks de même grille et portent les labels ; la reprise de `embed` les réinsère à l'identique (`INSERT OR IGNORE`). Les scores déjà calculés sur ces fenêtres (table `scores`) ne sont pas touchés non plus.
-- `drop_from_partition(store, dataset, site, month, recording_ids, keep=None)` ([channels.py:526](channels.py#L526)) : fond d'abord les morceaux (`consolidate`), recopie la partition groupe de lignes par groupe de lignes sans les fenêtres retirées dans un fichier temporaire ; avec `keep`, les fenêtres retirées sont écrites en même temps dans un morceau de la même partition du stock mis de côté, fondu (`consolidate`) avant que la partition d'origine ne soit remplacée d'un coup. Interrompu, le retrait laisse la partition entière ; refait, il ne double rien (la dernière écriture d'une fenêtre l'emporte). Une partition vidée est supprimée. Rend le nombre de fenêtres retirées.
-- `archive_store(store, day)` ([channels.py:518](channels.py#L518)) : le stock mis de côté, `<racine des stocks>/_mis_de_cote/<stock>_pistes_<jour>`. Pourquoi : garder les anciens embeddings pour comparer les scores avant et après le changement de piste (Léonard, 19/11/2026) ; hors des dossiers que lisent `embed`, les têtes et `blanci pistes`, il se lit comme un stock (`EmbeddingStore(<racine>/_mis_de_cote, <nom>).load()`).
+- `drop_from_partition(store, dataset, site, month, recording_ids, keep=None)` ([channels.py:529](channels.py#L529)) : fond d'abord les morceaux (`consolidate`), recopie la partition groupe de lignes par groupe de lignes sans les fenêtres retirées dans un fichier temporaire ; avec `keep`, les fenêtres retirées sont écrites en même temps dans un morceau de la même partition du stock mis de côté, fondu (`consolidate`) avant que la partition d'origine ne soit remplacée d'un coup. Interrompu, le retrait laisse la partition entière ; refait, il ne double rien (la dernière écriture d'une fenêtre l'emporte). Une partition vidée est supprimée. Rend le nombre de fenêtres retirées.
+- `archive_store(store, day)` ([channels.py:521](channels.py#L521)) : le stock mis de côté, `<racine des stocks>/_mis_de_cote/<stock>_pistes_<jour>`. Pourquoi : garder les anciens embeddings pour comparer les scores avant et après le changement de piste (Léonard, 19/11/2026) ; hors des dossiers que lisent `embed`, les têtes et `blanci pistes`, il se lit comme un stock (`EmbeddingStore(<racine>/_mis_de_cote, <nom>).load()`).
 
 ## `grid.py` : la grille de fenêtres
 
