@@ -323,6 +323,83 @@ modeles:
         metriques: {fenetres: 6057, positives: 87, ap: 0.863, auc: 0.998, ap_extraits: 0.933, faux_positifs_au_seuil: 614, positives_sous_seuil: 0, faux_positifs_a_rappel_0.80: 9, faux_positifs_a_rappel_0.95: 108, faux_positifs_a_rappel_1.0: 141}
         comparaison_blancinet: {ap: 0.748, auc: 0.896, ecart_ap: 0.115, ecart_ic95: [0.014, 0.470], p: 0.002, note: "87 chants sur 2 micros : intervalle bootstrap par point peu fiable"}
 
+  - id: blancibird-v3
+    nom: Blancibird V3
+    statut: prototype, meilleur BirdNET à ce jour
+    date: 2026-12-07
+    parent: blancibird-v0.1
+    resume: >-
+      Protocole de V0.1 (lot 1 seul, sans négatifs présumés, jugé sur test_v1) avec l'encodeur
+      BirdNET+ V3.0.1 à la place de BirdNET 2.4. Seul l'encodeur change. Le 3 du nom désigne
+      l'encodeur, pas une troisième génération : c'est un prototype, comme les V0.
+    encodeur:
+      id: birdnet_v3_0-3.0.1
+      modele: BirdNET+ V3.0.1 finale (Zenodo 24362980), embeddings seulement, ONNX sur OpenVINO en float32
+      dimension: 1280
+      echantillonnage_hz: 32000
+      fenetre_s: 3.0
+      pas_s: 1.5
+      canal: 0 par défaut ; règles de canal de l'encodeur en base (même piste que le stock BirdNET 2.4 sur les 654 enregistrements des deux jeux)
+      portes_amont: aucune
+      stock: F:/data/embeddings_pc/birdnet_v3_0-3.0.1
+    tete: *logistique
+    entrainement:
+      jeu: lot1
+      extraits: 433
+      fenetres: 7352
+      positives: 888
+      negatifs_annotes: 6464
+      negatifs_presumes: 0
+      points: 95
+      annotateurs: [Léonard]
+      empreinte: 37972224221e8a4a
+      details:
+        - mêmes extraits que V0.1, fenêtres de 3 s au pas de 1,5 s, étiquetées par la règle des intervalles
+        - 54 fenêtres négatives de moins que V0.1 (3 enregistrements marqués étouffés à l'annotation, absents du stock BirdNET 3.0.1)
+        - "contrôle : aucun point ni enregistrement commun avec test_v1"
+      commande: uv run python scripts/comparaison_biophonia/blancibird_v0_1.py --encodeur birdnet_v3_0-3.0.1 --nom "Blancibird V3"
+      commit: 6a38792
+    seuil:
+      methode: précision 0,5 visée sur les scores hors-fold du lot 1, au niveau de la fenêtre
+      logit: -0.833
+      probabilite: 0.303
+      rappel_hors_fold: 0.800
+    artefacts:
+      tete: C:/Users/ll34272/models_pc/head/blancibird-v3
+      sha256: a213ce612f3ba3a9
+      sorties: data/reports/comparaison_biophonia/blancibird_v3
+      base: non enregistrée dans la table models
+    particularites:
+      - "C retenu au bord inférieur de la grille (0,001), comme les autres versions ; AP de validation interne 0,74 à C = 0,001"
+      - 3 enregistrements étouffés de test_v1, sans chant, absents du stock (120 fenêtres de 3 s non jugées)
+      - "les derniers chants sont notés très bas : dans le périmètre de BlanciNet, 162 faux positifs à 80 % de rappel, mais 1 042 à 95 % et 3 780 à 100 % sur 5 930 négatifs (Blanciperch V0 : 9, 108 et 141)"
+      - "moins d'alarmes à son seuil sur le site sans A. blanci que les versions précédentes (RNRT : 90 sur 3 262), à un seuil qui n'est pas le leur"
+      - "écarts d'AP sur les fenêtres de 3 s communes, bootstrap apparié par point (B = 1 000) : avec V0.1 +0,12 [+0,01 ; +0,32] ; avec Blanciperch V0 +0,00 [−0,09 ; +0,08] ; les chants de test_v1 ne viennent que de 6 points, aucun écart n'est solide"
+    evaluations:
+      - jeu: lot1
+        protocole: validation croisée 5 plis groupés par point, fenêtres
+        valide: true
+        date: 2026-12-07
+        metriques: {ap: 0.770}
+      - jeu: test_v1
+        protocole: tête finale, fenêtres de 3 s, tous niveaux
+        valide: true
+        date: 2026-12-07
+        commit: 6a38792
+        script: scripts/comparaison_biophonia/blancibird_v0_1.py
+        metriques: {fenetres: 9606, positives: 484, points: 60, ap: 0.783, auc: 0.957, faux_positifs_a_rappel_1.0: 8679}
+        par_niveau:
+          niveau1: {fenetres: 3235, positives: 87, ap: 0.769, auc: 0.951}
+          niveau2: {fenetres: 3262, positives: 0, fausses_alarmes_au_seuil: 90}
+          niveau3: {fenetres: 3109, positives: 397, ap: 0.823, auc: 0.941}
+      - jeu: test_v1_perimetre_blancinet
+        protocole: tête finale, mêmes fenêtres de 3 s que BlanciNet
+        valide: true
+        date: 2026-12-07
+        commit: 6a38792
+        metriques: {fenetres: 6017, positives: 87, ap: 0.7648, auc: 0.966, ap_extraits: 0.909, faux_positifs_au_seuil: 417, positives_sous_seuil: 11, faux_positifs_a_rappel_0.80: 162, faux_positifs_a_rappel_0.95: 1042, faux_positifs_a_rappel_1.0: 3780}
+        comparaison_blancinet: {ap: 0.748, auc: 0.896, ecart_ap: 0.017, ecart_ic95: [-0.047, 0.195], p: 0.61, note: "87 chants sur 2 micros : pas de puissance"}
+
 references_externes:
   - id: blancinet-v0.1.0
     nom: BlanciNet v0.1.0 (Biophonia)
