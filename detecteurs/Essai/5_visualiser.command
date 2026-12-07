@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Lanceur en un clic d'un détecteur du template (macOS : double-clic dans le Finder ; Linux :
 # depuis un terminal). Mode d'emploi : README.md de ce dossier et detecteurs/README.md.
-# Étape : 5_visualiser = tableau de bord du détecteur (emplacement : pas encore fait).
+# Étape : 5_visualiser = tableau de bord de ce détecteur, dans le navigateur.
 # Identique dans chaque dossier de detecteurs/ : le détecteur est le dossier de ce fichier, la
 # racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit.
 ETAPE=(pipeline visualisation)
 TITRE="5. Tableau de bord"
-NOTE=""
+NOTE="Le tableau de bord reste ouvert tant que cette fenêtre l'est : la fermer, ou Ctrl+C, l'arrête."
 
 DET="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 RACINE="$(cd "$DET/../.." && pwd -P)"

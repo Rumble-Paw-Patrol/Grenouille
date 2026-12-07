@@ -1,0 +1,727 @@
+"""Page Streamlit du tableau de bord des encodeurs et des têtes d'un détecteur.
+
+`render(cfg)` dessine la page dans l'application qui l'appelle : `app.py` (lancée seule par
+`kit <détecteur> tableau` et le lanceur 5_visualiser) ou l'application Streamlit du projet, qui
+l'inclut comme une de ses pages. `render` ne pose ni `st.set_page_config` ni `st.navigation`,
+n'écrit rien dans la barre latérale (elle porte la navigation de l'application) et préfixe ses
+clés de widgets par `tenc-` (la séance est partagée avec les autres pages) ; avec
+`habiller=False`, elle laisse l'habillage du poste à l'application, qui le pose une fois.
+
+Six onglets, calculés seulement quand on les ouvre (`st.tabs(on_change="rerun")`, `.open`) :
+vue d'ensemble, encodeurs comparés (bootstrap apparié recalculé, ≈ 40 s sur Blanci la
+première fois), têtes par encodeur, coût et stocks, licences, logits. Chaque calcul est gardé
+en mémoire tant que ses fichiers ne changent pas (`st.cache_data`, clé : dates de
+modification). Tout est lu en lecture seule (`donnees.py`) : la page n'écrit rien, nulle part.
+"""
+
+from __future__ import annotations
+
+import html
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import streamlit as st
+
+from kit.tableau import donnees as d
+from kit.tableau import graphiques as g
+
+TABS = (
+    "Vue d'ensemble",
+    "Encodeurs comparés",
+    "Têtes par encodeur",
+    "Coût et stocks",
+    "Licences",
+    "Logits",
+)
+PAGE_TITLE = "Encodeurs et têtes"
+
+# Tuiles, jauges et légendes de la page, aux variables de l'habillage du poste (`--surface`,
+# `--line`, `--muted`, `--accent` : `annotation/habillage.py`).
+CSS = """<style>
+.gt-eyebrow { font: 500 .72rem/1.2 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.gt-sources { font: .78rem/1.5 'JetBrains Mono', ui-monospace, monospace; color: var(--muted);
+  margin: -.4rem 0 .8rem; overflow-wrap: anywhere; }
+.gt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: .6rem; margin: .4rem 0 1rem; }
+.gt-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: .7rem .9rem; }
+.gt-kpi .gt-label { font-size: .78rem; color: var(--muted); }
+.gt-kpi .gt-value { font: 500 1.6rem/1.2 'Hanken Grotesk', system-ui, sans-serif;
+  color: var(--ink); font-variant-numeric: tabular-nums; }
+.gt-kpi .gt-note { font-size: .72rem; color: var(--muted); }
+.gt-meters { display: grid; grid-template-columns: minmax(120px, auto) 1fr auto;
+  gap: .45rem .8rem; align-items: center; margin: .3rem 0 1rem; }
+.gt-meters .gt-name { font: .82rem 'JetBrains Mono', ui-monospace, monospace; color: var(--ink); }
+.gt-track { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.gt-fill { height: 8px; border-radius: 4px; background: var(--accent); }
+.gt-meters .gt-figure { font-size: .82rem; color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>"""
+
+
+# --- Petits morceaux ---------------------------------------------------------------------------
+
+
+def _theme() -> str | None:
+    """Thème choisi par Streamlit (clair ou sombre), pour les couleurs des graphiques."""
+    try:
+        return st.context.theme.type
+    except AttributeError:  # Streamlit trop ancien : le sombre du poste
+        return None
+
+
+def _chart(chart: Any) -> None:
+    st.altair_chart(chart, theme=None, width="stretch")
+
+
+def _kpis(tiles: list[tuple[str, str, str]]) -> None:
+    """Rangée de tuiles (libellé, valeur, note)."""
+    cells = "".join(
+        f'<div class="gt-kpi"><div class="gt-label">{html.escape(label)}</div>'
+        f'<div class="gt-value">{html.escape(value)}</div>'
+        f'<div class="gt-note">{html.escape(note)}</div></div>'
+        for label, value, note in tiles
+    )
+    st.markdown(f'<div class="gt-kpis">{cells}</div>', unsafe_allow_html=True)
+
+
+def _meters(rows: list[tuple[str, float | None, str]]) -> None:
+    """Liste de jauges : nom, part remplie (0 à 1, None = inconnue), chiffre à droite."""
+    cells = []
+    for name, share, figure in rows:
+        width = 0.0 if share is None else max(0.0, min(1.0, share)) * 100
+        cells.append(
+            f'<div class="gt-name">{html.escape(name)}</div>'
+            f'<div class="gt-track"><div class="gt-fill" style="width:{width:.1f}%"></div></div>'
+            f'<div class="gt-figure">{html.escape(figure)}</div>'
+        )
+    st.markdown(f'<div class="gt-meters">{"".join(cells)}</div>', unsafe_allow_html=True)
+
+
+def _num(value: Any, fmt: str = "{:.3f}") -> str:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "—"
+    return fmt.format(value).replace(".", ",")
+
+
+def _int(value: Any) -> str:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "—"
+    return f"{int(value):,}".replace(",", " ")
+
+
+def _verdicts(frame: pd.DataFrame) -> pd.DataFrame:
+    """Colonnes booléennes de significativité écrites en toutes lettres (jamais la couleur ou la
+    case seule)."""
+    out = frame.copy()
+    for column in ("significant", "significant_holm"):
+        if column in out:
+            out[column] = out[column].map(lambda v: "✓ oui" if bool(v) else "✗ non")
+    return out
+
+
+def _oof_stamp(reports: Path) -> float:
+    folder = reports / "oof"
+    return max((d.modified(p) for p in folder.glob("*.parquet")), default=0.0)
+
+
+def _key(cfg: dict[str, Any]) -> str:
+    """Clé de cache d'un détecteur : son dossier et ses chemins (base, rapports, stocks,
+    logits). Deux détecteurs, ou le même avec une autre `--config`, n'ont jamais le même
+    cache ; la config elle-même n'est pas hachée (`_cfg`)."""
+    return f"{(cfg.get('detecteur') or {}).get('dossier', '')}|{d.places(cfg)!r}"
+
+
+# --- Calculs gardés en mémoire -----------------------------------------------------------------
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _head_report(reports: str, stock: str, stamp: float) -> d.HeadReport:
+    return d.head_report(Path(reports), stock)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _comparison(key: str, stamp: tuple[float, float], _cfg: dict[str, Any]) -> dict | None:
+    con = d.open_database(_cfg)
+    if con is None:
+        return None
+    try:
+        return d.compare_encoders(con, _cfg)
+    finally:
+        con.close()
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _oof_sources(key: str, stamp: float, _cfg: dict[str, Any]) -> pd.DataFrame:
+    return d.oof_sources(_cfg)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _stocks(key: str, stamp: float, disk: bool, _cfg: dict[str, Any]) -> pd.DataFrame:
+    con = d.open_database(_cfg)
+    try:
+        durations = d.encodable_durations(con, _cfg) if (con is not None and disk) else None
+        return d.stocks(con, _cfg, disk=disk, durations=durations)
+    finally:
+        if con is not None:
+            con.close()
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _stock_count(key: str, stock: str, stamp: float, _cfg: dict[str, Any]) -> int:
+    return d.stock_recording_count(_cfg, stock)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _logits(stock: str, classes: tuple[str, ...], stamp: float) -> pd.DataFrame:
+    return d.read_logits(Path(stock), list(classes))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _context(key: str, stamp: float, _cfg: dict[str, Any]) -> pd.DataFrame:
+    con = d.open_database(_cfg)
+    try:
+        return d.recording_context(con)
+    finally:
+        if con is not None:
+            con.close()
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _classifiers(key: str, stamp: float, _cfg: dict[str, Any]) -> pd.DataFrame:
+    con = d.open_database(_cfg)
+    try:
+        return d.classifier_logits(con)
+    finally:
+        if con is not None:
+            con.close()
+
+
+# --- Page --------------------------------------------------------------------------------------
+
+
+def render(cfg: dict[str, Any], habiller: bool = True) -> None:
+    """Dessine le tableau de bord du détecteur `cfg` dans la page Streamlit en cours. `habiller`
+    : pose aussi l'habillage du poste (`annotation.style.css`, thème braise) ; False quand
+    l'application hôte l'a déjà posé. La feuille propre à la page (tuiles, jauges, classes
+    `gt-…`) est toujours posée."""
+    from kit.annotation.style import css
+
+    sheet = (css(None, "braise") if habiller else "") + CSS
+    st.markdown(sheet, unsafe_allow_html=True)
+    theme = _theme()
+    where = d.places(cfg)
+    name = (cfg.get("detecteur") or {}).get("nom", "détecteur")
+    folder = Path(str((cfg.get("detecteur") or {}).get("dossier", name))).name
+    st.markdown(
+        f'<div class="gt-eyebrow">kit {html.escape(folder.lower())} tableau · 5_visualiser</div>',
+        unsafe_allow_html=True,
+    )
+    st.title(f"{PAGE_TITLE} · {name}")
+    st.markdown(
+        f'<div class="gt-sources">rapports : {html.escape(str(where.reports))}<br>'
+        f"base : {html.escape(str(where.db))} (lecture seule)<br>"
+        f"stocks : {html.escape(str(where.embeddings))}</div>",
+        unsafe_allow_html=True,
+    )
+    tabs = st.tabs(list(TABS), on_change="rerun", key="tenc-tableau_onglet")
+    sections = (_overview, _encoders, _heads, _cost, _licences, _logit_tab)
+    for tab, section in zip(tabs, sections, strict=True):
+        if tab.open:
+            with tab:
+                section(cfg, where, theme)
+
+
+# --- Onglets -----------------------------------------------------------------------------------
+
+
+def _overview(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
+    reports = str(where.reports)
+    stocks_db = _stocks(_key(cfg), d.modified(where.db), False, cfg)
+    used = d.used_encoders(cfg, list(stocks_db["encodeur"].dropna()))
+    report_stocks = d.head_report_stocks(where.reports)
+    sources = _oof_sources(_key(cfg), _oof_stamp(where.reports), cfg)
+    licences = d.licence_table(cfg, stock_names=list(stocks_db["encodeur"].dropna()))
+    free = licences[licences["detecteur"] & (licences["usage_commercial"] == "oui")]
+    _kpis(
+        [
+            ("encodeurs du détecteur", str(len(used)), "pipeline.encoders et stocks en base"),
+            ("rapports de têtes", str(len(report_stocks)), "tetes_<stock>.csv"),
+            ("sources hors fold", str(len(sources)), "scores des têtes, mêmes folds"),
+            ("libres d'usage commercial", f"{len(free)} / {len(used)}", "licences.yaml"),
+        ]
+    )
+    if not report_stocks:
+        st.info(
+            f"Aucun rapport de têtes sous {where.reports} : le clic 2 (2_encodage_tetes) ou "
+            "`kit <détecteur> heads` les écrit."
+        )
+        return
+    level = st.radio(
+        "Niveau", list(d.LEVELS), format_func=d.LEVELS.get, horizontal=True, key="tenc-vue_niveau"
+    )
+    reference = (cfg.get("head") or {}).get("reference", "logistic")
+    rows = []
+    for stock in report_stocks:
+        report = _head_report(reports, stock, d.modified(where.reports / f"tetes_{stock}.csv"))
+        part = report.table[report.table["level"] == level]
+        if part.empty:
+            continue
+        best = part.iloc[0]
+        ref = part[part["head"] == reference]
+        for row, role in ((best, "meilleure, après coup"), *((r, "référence") for _, r in
+                                                             ref.iterrows())):  # fmt: skip
+            label = f"{stock} · {row['head']}"
+            if any(r["ligne"] == label for r in rows):
+                rows[-1]["role"] = "meilleure et référence"
+                rows[-1]["reference"] = True
+                continue
+            rows.append(
+                {
+                    "ligne": label,
+                    "role": role,
+                    "reference": role != "meilleure, après coup",
+                    "ap": float(row["ap"]),
+                    "ap_lo": float(row["ap_lo"]),
+                    "ap_hi": float(row["ap_hi"]),
+                    "n_pos": int(row["n_pos"]),
+                    "n_neg": int(row["n_neg"]),
+                }
+            )
+    frame = pd.DataFrame(rows)
+    st.subheader("AP de chaque encodeur, meilleure tête et tête de référence")
+    st.caption(
+        f"IC 95 % bootstrap par micro, lu dans les rapports de têtes. En couleur : la tête de "
+        f"référence (`head.reference` = {reference}), fixée d'avance ; en gris : la meilleure, "
+        "choisie après coup (biais du gagnant). Chaque encodeur sur ses propres "
+        "enregistrements : pour un écart apparié, onglet « Encodeurs comparés »."
+    )
+    _chart(
+        g.forest(
+            frame,
+            "ligne",
+            "ap",
+            "ap_lo",
+            "ap_hi",
+            emphasis="reference",
+            tooltip=["ligne", "role", "ap", "ap_lo", "ap_hi", "n_pos", "n_neg"],
+            theme=theme,
+        )  # fmt: skip
+    )
+    st.dataframe(
+        frame.drop(columns="reference"),
+        hide_index=True,
+        column_config={
+            "ligne": "stock · tête",
+            "role": "rôle",
+            "ap": st.column_config.NumberColumn("AP", format="%.3f"),
+            "ap_lo": st.column_config.NumberColumn("IC bas", format="%.3f"),
+            "ap_hi": st.column_config.NumberColumn("IC haut", format="%.3f"),
+            "n_pos": "positifs",
+            "n_neg": "négatifs",
+        },
+    )
+
+
+def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
+    stamp = (_oof_stamp(where.reports), d.modified(where.db))
+    with st.spinner("Bootstrap apparié sur les scores hors fold (≈ 40 s la première fois)…"):
+        try:
+            out = _comparison(_key(cfg), stamp, cfg)
+        except ValueError as error:  # aucun enregistrement commun, référence inconnue
+            st.warning(f"Comparaison impossible : {error}")
+            return
+    if out is None:
+        st.info(
+            "Il faut au moins deux stocks avec des scores hors fold de la tête de référence "
+            f"(`{(cfg.get('head') or {}).get('reference', 'logistic')}`) sous "
+            f"{where.reports / 'oof'} : `kit <détecteur> heads` sur chaque encodeur les écrit."
+        )
+        return
+    table, comparisons = out["table"], out["comparisons"]
+    names = out["names"]
+    reference = out["reference"]
+    _kpis(
+        [
+            ("enregistrements communs", _int(out["n_common_recordings"]), "jugés par tous"),
+            ("positifs", _int(table["n_pos"].iloc[0]), "enregistrements"),
+            ("référence", names.get(reference, reference),
+             "choisie après coup" if out["reference_post_hoc"] else "fixée par la config"),
+            ("tirages bootstrap", _int(out["n_boot"]),
+             f"Holm sur {out['n_comparisons']} : au moins {_int(out['n_boot_holm'])}"),
+        ]
+    )  # fmt: skip
+    if out["reference_post_hoc"]:
+        st.warning(
+            "Aucune référence fixée d'avance (`benchmark.reference`, `pipeline.encoders`) : la "
+            "meilleure AP sert de référence ; elle doit une part de sa place à la chance."
+        )
+    if out["n_boot"] < out["n_boot_holm"]:
+        st.warning(
+            f"{out['n_boot']} tirages : la plus petite p atteignable, {_num(out['p_floor'])}, "
+            f"ne passe pas sous α/M avec {out['n_comparisons']} comparaisons ; Holm ne peut "
+            "rien conclure. Monter `benchmark.n_boot`."
+        )
+    stale = table[~table["up_to_date"].astype(bool)]
+    if len(stale):
+        st.warning(
+            f"{len(stale)} source(s) calculée(s) sur d'autres labels qu'aujourd'hui (empreinte "
+            "changée depuis) : chiffres à relancer avec `kit <détecteur> heads`. Sources : "
+            + ", ".join(stale["source"])
+        )
+    shown = table.assign(
+        encodeur=table["source"].map(lambda s: names.get(s, s)),
+        reference=table["source"] == reference,
+    )
+    st.subheader(f"AP par enregistrement, tête « {out['head']} »")
+    st.caption(
+        "Mêmes enregistrements pour tous (score = maximum des fenêtres) ; IC 95 % bootstrap par "
+        "micro. En couleur : l'encodeur de référence."
+    )
+    _chart(
+        g.forest(
+            shown,
+            "encodeur",
+            "ap",
+            "ap_lo",
+            "ap_hi",
+            emphasis="reference",
+            tooltip=["encodeur", "source", "ap", "ap_lo", "ap_hi", "n_recordings", "n_pos"],
+            theme=theme,
+        )  # fmt: skip
+    )
+    if not comparisons.empty:
+        diffs = comparisons.assign(encodeur=comparisons["source"].map(lambda s: names.get(s, s)))
+        st.subheader(f"Écart apparié à {names.get(reference, reference)}")
+        st.caption(
+            "AP(encodeur) − AP(référence) sur les mêmes rééchantillonnages ; IC 95 % ; Holm sur "
+            "toutes les comparaisons affichées. En couleur : significatif après Holm."
+        )
+        _chart(g.difference(diffs, "encodeur", theme=theme))
+        st.dataframe(
+            _verdicts(diffs)[
+                [
+                    "encodeur",
+                    "n_recordings",
+                    "diff",
+                    "lo",
+                    "hi",
+                    "p",
+                    "p_holm",
+                    "significant_holm",
+                    "n_valid",
+                ]
+            ],  # fmt: skip
+            hide_index=True,
+            column_config={
+                "n_recordings": "enregistrements",
+                "diff": st.column_config.NumberColumn("écart", format="%+.3f"),
+                "lo": st.column_config.NumberColumn("IC bas", format="%+.3f"),
+                "hi": st.column_config.NumberColumn("IC haut", format="%+.3f"),
+                "p": st.column_config.NumberColumn("p", format="%.4f"),
+                "p_holm": st.column_config.NumberColumn("p (Holm)", format="%.4f"),
+                "significant_holm": "significatif (Holm)",
+                "n_valid": "tirages valides",
+            },
+        )
+    precisions = cfg["benchmark"]["precisions"]
+    recall = [c for p in precisions for c in (f"recall@p{p}", f"recall@p{p}_lo", f"recall@p{p}_hi")]
+    st.subheader("Rappel aux précisions plancher")
+    st.caption(
+        "Seuil choisi sur les autres folds (l'oracle à part), IC de Wilson ; "
+        f"précisions de `benchmark.precisions` : {', '.join(str(p) for p in precisions)}."
+    )
+    columns = ["encodeur", "n_recordings", "n_pos", "ap", "ap_lo", "ap_hi", "ap_fold_mean", *recall]
+    st.dataframe(
+        shown[[c for c in columns if c in shown]],
+        hide_index=True,
+        column_config={c: st.column_config.NumberColumn(c, format="%.3f") for c in columns[3:]},
+    )
+    if isinstance(out["by_site"], pd.DataFrame) and not out["by_site"].empty:
+        st.caption(f"Rappel par site, à la précision {min(precisions)} :")
+        by_site = out["by_site"].rename(index=lambda s: names.get(s, s))
+        st.dataframe(by_site.style.format("{:.2f}"))
+
+
+def _heads(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
+    reports = str(where.reports)
+    report_stocks = d.head_report_stocks(where.reports)
+    if not report_stocks:
+        st.info(f"Aucun rapport `tetes_<stock>.csv` sous {where.reports}.")
+        return
+    left, right = st.columns([2, 1])
+    stock = left.selectbox("Stock", report_stocks, key="tenc-tetes_stock")
+    level = right.radio(
+        "Niveau", list(d.LEVELS), format_func=d.LEVELS.get, horizontal=True, key="tenc-tetes_niveau"
+    )
+    report = _head_report(reports, stock, d.modified(where.reports / f"tetes_{stock}.csv"))
+    part = report.table[report.table["level"] == level].copy()
+    reference = (cfg.get("head") or {}).get("reference", "logistic")
+    if part.empty:
+        st.info(f"Pas de niveau {d.LEVELS[level]} dans ce rapport.")
+        return
+    first = part.iloc[0]
+    _kpis(
+        [
+            ("têtes comparées", str(part["head"].nunique()), f"niveau {d.LEVELS[level]}"),
+            ("positifs", _int(first["n_pos"]), f"{d.LEVELS[level]}s"),
+            ("négatifs", _int(first["n_neg"]), "annotés et appariés"),
+            ("rapport écrit le", f"{report.written:%d/%m/%Y}", f"{report.written:%H:%M}"),
+        ]
+    )
+    part["reference"] = part["head"] == reference
+    st.subheader("AP de chaque tête")
+    st.caption(
+        f"IC 95 % bootstrap par micro. En couleur : la tête de référence ({reference}). Classées "
+        "par AP : la première est choisie après coup."
+    )
+    tips = ["head", "ap", "ap_lo", "ap_hi", "ap_fold_mean", "n_pos", "n_neg"]
+    _chart(g.forest(part, "head", "ap", "ap_lo", "ap_hi", emphasis="reference",
+                    tooltip=[t for t in tips if t in part], theme=theme))  # fmt: skip
+    if report.selection:
+        st.info(f"Sélection honnête (R74, R80) : {report.selection}")
+    if not report.comparisons.empty:
+        st.subheader(f"Écart à {reference} (enregistrements)")
+        st.caption("Écarts appariés du rapport, IC 95 %, Holm sur toutes les têtes du rapport.")
+        _chart(g.difference(report.comparisons, "head", theme=theme))
+        st.dataframe(
+            _verdicts(report.comparisons),
+            hide_index=True,
+            column_config={
+                c: st.column_config.NumberColumn(c, format="%.4f")
+                for c in ("diff", "lo", "hi", "p", "p_holm")
+            },
+        )
+    numeric = [c for c in part.columns if pd.api.types.is_float_dtype(part[c])]
+    st.subheader("Tableau du rapport")
+    st.dataframe(
+        part.drop(columns="reference"),
+        hide_index=True,
+        column_config={c: st.column_config.NumberColumn(c, format="%.3f") for c in numeric},
+    )
+
+
+def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
+    table, machine = d.throughput(where.reports)
+    stocks_db = _stocks(_key(cfg), d.modified(where.db), False, cfg)
+    used = d.used_encoders(cfg, list(stocks_db["encodeur"].dropna()))
+    st.subheader("Débit mesuré")
+    if table.empty:
+        st.info(f"Pas de mesure de débit ({where.reports / d.THROUGHPUT_FILE}) : "
+                "`kit <détecteur> throughput` la fait.")  # fmt: skip
+    else:
+        st.caption(
+            (machine or "Machine non dite.")
+            + " En couleur : les encodeurs du détecteur. Une mesure par encodeur, sans "
+            "répétition : pas d'intervalle."
+        )
+        shown = table.assign(detecteur=table["encoder"].isin(used))
+        _chart(
+            g.ranked_bars(
+                shown,
+                "encoder",
+                "windows_per_s",
+                emphasis="detecteur",
+                title="fenêtres par seconde (CPU seul)",
+                tooltip=[
+                    "encoder",
+                    "windows_per_s",
+                    "realtime_factor",
+                    "min_per_audio_hour",
+                    "campaign_h",
+                ],
+                theme=theme,
+            )  # fmt: skip
+        )
+        st.dataframe(
+            table,
+            hide_index=True,
+            column_config={
+                c: st.column_config.NumberColumn(c, format="%.1f")
+                for c in table.columns
+                if pd.api.types.is_float_dtype(table[c])
+            },
+        )
+    st.subheader("Stocks encodés")
+    if stocks_db.empty:
+        st.info("Aucun stock d'encodeur en base (table `models`) : le clic 2 les encode.")
+        return
+    with st.spinner("Lecture des partitions des stocks (métadonnées seulement)…"):
+        full = _stocks(_key(cfg), d.modified(where.db), True, cfg)
+    encodables = full["encodables"].iloc[0]
+    st.caption(
+        f"Jauge : fenêtres sur disque (métadonnées des partitions, sous {where.embeddings}) sur "
+        f"les fenêtres attendues pour les {_int(encodables)} enregistrements encodables "
+        "(inventaire moins les drapeaux qui écartent, comme `kit … embed`), à la grille du "
+        "stock. Un stock peut garder des fenêtres d'enregistrements écartés depuis : la part "
+        "peut dépasser 100 % (jauge arrêtée à 100 %). Le cumul des passages (table `models`) "
+        "ne compte que les encodages faits par `kit … embed`, pas ceux des scripts."
+    )
+    meters = []
+    for row in full.itertuples():
+        expected = row.fenetres_attendues
+        known = not (pd.isna(expected) or not expected or pd.isna(row.fenetres_disque))
+        share = float(row.fenetres_disque) / float(expected) if known else None
+        figure = f"{_int(row.fenetres_disque)} / {_int(expected)} fenêtres"
+        if share is not None:
+            figure += f" · {share:.0%}".replace(".", ",")
+        meters.append((row.stock, share, figure))
+    _meters(meters)
+    st.dataframe(
+        full,
+        hide_index=True,
+        column_config={
+            "heures_calcul": st.column_config.NumberColumn("heures de calcul", format="%.1f"),
+            "go": st.column_config.NumberColumn("Go", format="%.2f"),
+            "fenetres_par_s": st.column_config.NumberColumn("fenêtres/s", format="%.1f"),
+            "temps_reel": st.column_config.NumberColumn("× temps réel", format="%.1f"),
+        },
+    )
+    with st.expander("Compter les enregistrements distincts d'un stock (lent)"):
+        stock = st.selectbox("Stock", list(full["stock"]), key="tenc-stocks_compte")
+        if st.button("Compter", key="tenc-stocks_compter"):
+            with st.spinner("Lecture de la colonne recording_id de toutes les partitions…"):
+                n = _stock_count(_key(cfg), stock, d.modified(where.embeddings / stock), cfg)
+            st.write(f"{stock} : {_int(n)} enregistrements distincts sur {_int(encodables)} "
+                     "encodables.")  # fmt: skip
+
+
+def _licences(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
+    stocks_db = _stocks(_key(cfg), d.modified(where.db), False, cfg)
+    table = d.licence_table(cfg, stock_names=list(stocks_db["encodeur"].dropna()))
+    st.caption(
+        "Règle du projet (DECISIONS n° 156) : libre = poids publics et licence qui permet "
+        "l'usage par l'ONF (EPIC) ; clause non commerciale ou licence absente = non libre. "
+        "Registre : kit/tableau/licences.yaml (source et date de chaque relevé) ; rien n'y est "
+        "vérifié à nouveau."
+    )
+    only = st.toggle("Seulement les encodeurs du détecteur", value=True, key="tenc-licences_seuls")
+    shown = table[table["detecteur"]] if only else table
+    counts = shown["usage"].value_counts()
+    _kpis([(label, str(int(counts.get(label, 0))), "encodeurs")
+           for label in d.COMMERCIAL_USES.values()])  # fmt: skip
+    st.dataframe(
+        shown[["encodeur", "detecteur", "licence", "usage", "conditions", "source", "releve"]],
+        hide_index=True,
+        column_config={
+            "detecteur": st.column_config.CheckboxColumn("du détecteur"),
+            "usage": "usage commercial",
+            "releve": "relevé le",
+        },
+    )
+
+
+def _logit_tab(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
+    stocks = d.logit_stocks(cfg)
+    if stocks:
+        _logit_stock(cfg, where, stocks, theme)
+    else:
+        st.info(
+            "Pas de stock de logits pour ce détecteur (`<data>/logits/<stock>/`, "
+            "scripts/encodage/logits_perch_v2.py)."
+        )
+    st.subheader("Classifieurs d'origine gardés à l'encodage")
+    st.caption(
+        "Table `scores`, `<stock>:logit:<classe>` (`encoders.models.<nom>.logit_classes`). "
+        "La table n'a pas d'index sur `model_id` : la lecture la parcourt en entier, une fois "
+        "par version de la base."
+    )
+    if not st.toggle("Lire les classifieurs d'origine", value=False, key="tenc-lg_classifieurs"):
+        return
+    with st.spinner("Parcours de la table scores…"):
+        classifiers = _classifiers(_key(cfg), d.modified(where.db), cfg)
+    if classifiers.empty:
+        st.info("Aucun classifieur d'origine gardé à l'encodage dans la base.")
+    else:
+        st.dataframe(classifiers, hide_index=True)
+
+
+def _logit_stock(
+    cfg: dict[str, Any], where: d.Places, stocks: list[Path], theme: str | None
+) -> None:
+    left, right = st.columns([1, 2])
+    stock = left.selectbox(
+        "Stock de logits", stocks, format_func=lambda p: p.name, key="tenc-lg_stock"
+    )
+    classes = d.logit_classes(stock)
+    chosen = right.multiselect(
+        "Classes", classes, default=classes[:1], max_selections=3, key="tenc-lg_classes",
+        help="Trois au plus : chaque classe lue ajoute de l'ordre d'une minute sur un disque "
+        "externe (colonnes seules).",
+    )  # fmt: skip
+    lots = d.logit_lots(stock)
+    st.caption(
+        f"{len(lots)} lots sous {stock}. Un logit n'est pas une probabilité : un quantile dit où "
+        "une fenêtre se range dans le stock, pas si la classe y est."
+    )
+    if not chosen:
+        return
+    stamp = max((d.modified(p) for p in lots), default=0.0)
+    with st.spinner("Lecture des logits (colonnes demandées seulement)…"):
+        frame = _logits(str(stock), tuple(chosen), stamp)
+    summary = d.logit_summary(frame, chosen)
+    first = summary.iloc[0]
+    _kpis(
+        [
+            ("fenêtres", _int(first["fenetres"]), "dans le stock de logits"),
+            ("enregistrements", _int(first["enregistrements"]), "distincts dans le stock"),
+            ("classes lues", f"{len(chosen)} / {len(classes)}", stock.name),
+        ]
+    )
+    st.subheader("Distribution des logits")
+    st.dataframe(
+        summary,
+        hide_index=True,
+        column_config={
+            c: st.column_config.NumberColumn(c, format="%.3f")
+            for c in summary.columns
+            if c not in ("classe", "fenetres", "enregistrements")
+        },
+    )
+    target = st.selectbox("Classe détaillée", chosen, key="tenc-lg_detail")
+    quantile = st.select_slider(
+        "Quantile du seuil", options=[0.99, 0.999, 0.9999], value=0.999, key="tenc-lg_quantile",
+        format_func=lambda q: f"q{q * 100:g}",
+    )  # fmt: skip
+    context = _context(_key(cfg), d.modified(where.db), cfg)
+    offset = float((cfg.get("recorder") or {}).get("filename_utc_offset_h") or 0.0)
+    hours = d.logit_share_by(frame, target, context, "heure", quantile, offset)
+    if hours.empty:
+        st.info("Enregistrements des logits introuvables dans la base : pas de lecture par heure.")
+        return
+    threshold = _num(hours["seuil"].iloc[0])
+    st.subheader(
+        f"{target} : enregistrements au-dessus de q{quantile * 100:g} (logit ≥ {threshold})"
+    )
+    st.caption(
+        "Part des enregistrements dont au moins une fenêtre dépasse le seuil, par heure locale "
+        f"(UTC{offset:+g}) ; bande : IC de Wilson à 95 %. L'enregistrement est l'unité, pas la "
+        "fenêtre (les fenêtres d'un enregistrement ne sont pas indépendantes)."
+    )
+    _chart(g.share_by_hour(hours, theme=theme))
+    sites = d.logit_share_by(frame, target, context, "site", quantile, offset)
+    st.caption("Par site, même seuil :")
+    _chart(
+        g.forest(
+            sites,
+            "site",
+            "part",
+            "part_lo",
+            "part_hi",
+            domain=None,
+            title="part des enregistrements",
+            tooltip=["site", "enregistrements", "au_dessus", "part", "part_lo", "part_hi"],
+            fmt=(".1%", ".2%"),
+            theme=theme,
+        )  # fmt: skip
+    )
+    st.dataframe(
+        pd.concat([hours, sites], ignore_index=True),
+        hide_index=True,
+        column_config={
+            c: st.column_config.NumberColumn(c, format="%.4f")
+            for c in ("part", "part_lo", "part_hi", "seuil")
+        },
+    )

@@ -13,7 +13,8 @@ Cinq étapes, dans cet ordre (`STEPS`), appelées par les lanceurs du dossier du
 4. `scores` : encodage de ce qui manque au corpus entier (tout le corpus après un clic 2 en
    `pipeline.encode: annotated`, le reste d'un encodage inachevé en `all`), scores et
    décisions de chaque tête de `score_heads`, points classés, courbes d'activité ;
-5. `visualisation` : emplacement du tableau de bord (« pas encore fait »).
+5. `visualisation` : ce que montrera le tableau de bord du détecteur (`kit/tableau/`) ;
+   `kit <détecteur> pipeline visualisation` l'ouvre ensuite dans le navigateur.
 
 Chaque étape est une fonction (`step_<nom>`) qui rend un `StepResult` ; `run_pipeline` les
 enchaîne, machine tenue éveillée de la première à la dernière (`keep_awake` : benchmark et
@@ -88,8 +89,6 @@ MAX_ATTEMPTS = 50
 # 02/12/2026 sous charge) : annoncées avant l'entraînement.
 COSTLY_HEADS = ("mlp", "gradient_boosting")
 JOURNAL_NAME = "pipeline.md"
-# Emplacement prévu du tableau de bord d'un détecteur (étape `visualisation`), sous ses rapports.
-DASHBOARD_DIR = "tableau-de-bord"
 NOTHING_ANNOTATED = (
     "rien d'annoté pour l'encodage des seules fenêtres du benchmark (pipeline.encode: "
     "annotated) : annoter d'abord (lanceur 4_annoter), ou déposer des bases annotées dans "
@@ -1345,20 +1344,29 @@ def score_one(
 
 
 def step_visualisation(chain: Chain) -> StepResult:
-    """Emplacement du tableau de bord du détecteur : rien à faire encore (demande de Léonard,
-    02/12/2026), l'étape dit où il sera (`dashboard_dir`) et sort en code 0."""
+    """Le tableau de bord du détecteur (`kit/tableau/`, DECISIONS n° 230) : l'étape dit ce qu'il
+    montrera (`dashboard_lines`) et sort en code 0 ; rien n'est écrit pour lui. La commande
+    `kit <détecteur> pipeline visualisation` (lanceur 5_visualiser) l'ouvre ensuite dans le
+    navigateur, après le journal : la chaîne ne reste jamais bloquée sur Streamlit."""
     result = chain.start("visualisation")
-    chain.say(
-        result,
-        "tableau de bord du détecteur : pas encore fait ; emplacement prévu : "
-        f"{dashboard_dir(chain.cfg)}",
-    )
+    for line in dashboard_lines(chain.cfg):
+        chain.say(result, line)
     return result
 
 
-def dashboard_dir(cfg: dict[str, Any]) -> Path:
-    """`<reports>/tableau-de-bord/` : là où l'étape `visualisation` écrira le tableau de bord."""
-    return config_path(cfg, "reports") / DASHBOARD_DIR
+def dashboard_lines(cfg: dict[str, Any]) -> list[str]:
+    """Ce que montrera le tableau de bord : rapports de têtes lisibles (`tetes_<stock>.csv`, en-tête
+    seul) et sources hors fold (fichiers de `<reports>/oof/`), et la commande qui l'ouvre."""
+    from kit.tableau.donnees import head_report_stocks
+
+    reports = config_path(cfg, "reports")
+    heads = head_report_stocks(reports) if reports.is_dir() else []
+    oof = list((reports / "oof").glob("*.parquet")) if (reports / "oof").is_dir() else []
+    folder = Path(str(cfg["detecteur"]["dossier"])).name.lower()
+    return [
+        f"tableau de bord : kit {folder} tableau (lecture seule, rien d'écrit)",
+        f"  {len(heads)} rapport(s) de têtes, {len(oof)} source(s) hors fold sous {reports}",
+    ]
 
 
 STEP_FUNCTIONS: dict[str, Callable[[Chain], StepResult]] = {
@@ -1477,7 +1485,8 @@ def plan(cfg: dict[str, Any], steps: list[str] | None = None) -> list[str]:
                 lines.append("  corpus entier d'abord : " + _plan_line(con, cfg, enc, False))
             lines.append(f"  {enc} : points et activité sous {reports}")
     if "visualisation" in steps:
-        lines.append(f"[visualisation] pas encore fait ; emplacement prévu : {dashboard_dir(cfg)}")
+        first, *rest = dashboard_lines(cfg)
+        lines += [f"[visualisation] {first}", *rest]
     if con is not None:
         con.close()
     return lines

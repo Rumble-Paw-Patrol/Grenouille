@@ -6,12 +6,12 @@ rem Page de codes d'origine (CP_AVANT) remise à la sortie : sans effet pour un 
 rem utile quand le lanceur est appelé depuis une invite de commandes déjà ouverte.
 rem Lanceur en un clic d'un détecteur du template (Windows : double-clic). Mode d'emploi :
 rem README.md de ce dossier et detecteurs/README.md.
-rem Étape : 5_visualiser = tableau de bord du détecteur (emplacement : pas encore fait).
+rem Étape : 5_visualiser = tableau de bord de ce détecteur, dans le navigateur.
 rem Identique dans chaque dossier de detecteurs/ : le détecteur est le dossier de ce fichier,
 rem la racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit.
 set "ETAPE=pipeline visualisation"
 set "TITRE=5. Tableau de bord"
-set "NOTE="
+set "NOTE=Le tableau de bord reste ouvert tant que cette fenêtre l'est : la fermer, ou Ctrl+C, l'arrête."
 
 rem Dossier du détecteur, sans barre finale (une barre finale avant un guillemet fermant
 rem casserait l'argument), et racine du dépôt.

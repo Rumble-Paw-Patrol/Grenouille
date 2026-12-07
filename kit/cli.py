@@ -224,7 +224,9 @@ def pipeline_command(
     """La chaîne en un clic du détecteur (`kit/pipeline.py`) : inventaire et contrôles,
     encodage (un sous-processus par encodeur de pipeline.encoders, relancé s'il plante),
     têtes (benchmark de pipeline.heads, entraînement de pipeline.score_heads), scores et
-    activité, visualisation (emplacement). Réglages : section `pipeline` du detecteur.yaml.
+    activité, visualisation (ce que montrera le tableau de bord ; demandée par son nom,
+    elle l'ouvre ensuite dans le navigateur, comme `kit <détecteur> tableau`).
+    Réglages : section `pipeline` du detecteur.yaml.
     Journal : <reports>/pipeline.md. Code de sortie 1 si une étape ou un encodeur a échoué
     (les autres continuent). Appelée par les lanceurs du dossier du détecteur."""
     from kit.pipeline import run_pipeline
@@ -238,6 +240,15 @@ def pipeline_command(
     except ValueError as error:  # étape inconnue, réglage de pipeline invalide
         typer.echo(f"Erreur : {error}", err=True)
         raise typer.Exit(2) from error
+    if "visualisation" in (etapes or []) and not dry_run:
+        # Le tableau de bord après la chaîne (lanceur 5_visualiser), une fois le journal
+        # écrit, même si une étape a échoué (le code de sortie le dit) : Streamlit tient
+        # la fenêtre jusqu'à Ctrl+C. Pas pour la chaîne entière (`pipeline` sans étape),
+        # qui ne doit pas rester bloquée.
+        from kit.tableau.lancement import open_dashboard
+
+        opened = open_dashboard(cfg, config)
+        code = code or opened
     raise typer.Exit(code)
 
 
@@ -2510,6 +2521,26 @@ def annotate(
     owner = {detecteurs.ENV_VAR: _cfg(ctx)["detecteur"]["dossier"]}
     env = {**theme_env(), **quiet, **os.environ, **owner}
     raise typer.Exit(subprocess.call(command, env=env))
+
+
+@app.command()
+def tableau(
+    ctx: typer.Context,
+    port: Annotated[
+        int | None,
+        typer.Option(
+            help="Port du tableau de bord (défaut : celui de Streamlit, 8501, ou le suivant libre)."
+        ),
+    ] = None,
+) -> None:
+    """Ouvre le tableau de bord des encodeurs et des têtes du détecteur dans le navigateur
+    (`kit/tableau/`, groupe `app` : uv sync --group app) : vue d'ensemble, encodeurs comparés
+    sur les mêmes enregistrements, têtes par encodeur, coût et stocks, licences, logits. Lecture
+    seule : rien n'est écrit. Le lanceur 5_visualiser l'ouvre aussi. Ctrl+C l'arrête."""
+    from kit.tableau.lancement import open_dashboard
+
+    config = ctx.parent.params.get("config") if ctx.parent else None
+    raise typer.Exit(open_dashboard(_cfg(ctx), config, port))
 
 
 @app.command()

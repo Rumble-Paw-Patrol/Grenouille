@@ -1,0 +1,157 @@
+# Licences des encodeurs de config/default.yaml (encoders.models), lues par le tableau de bord
+# (`kit <détecteur> tableau`, onglet « Licences »). Une entrée par encodeur déclaré : un test
+# (tests/tableau/test_donnees.py) échoue si un encodeur ajouté à la config n'est pas ici.
+#
+# Règle du projet (DECISIONS n° 156) : un encodeur est libre si ses poids sont publics ET si sa
+# licence permet l'usage par l'ONF, établissement public à caractère industriel et commercial.
+# Clause non commerciale ou licence absente = non libre (« non déployable »).
+#
+# usage_commercial :
+#   oui           : la licence permet l'usage commercial (conditions éventuelles : `conditions`) ;
+#   non           : clause non commerciale, ou aucune licence déclarée ;
+#   sous_reserve  : licence relevée mais pas vérifiée jusqu'au bout (poids d'une autre source,
+#                   politique d'usage non lue) ;
+#   non_relevee   : personne n'a encore lu la licence.
+# Sources : documentation/encodeurs-bacpipe.md (« Contraintes du livrable et licences », relevés du
+# 29/09/2026 et du 02/12/2026), DECISIONS n° 141, 148, 151, 152, 156, fiches de
+# anuraset/benchmarks/fiches/ ; reprises du tableau donnees/encodeurs.csv du benchmark 08 (30/09),
+# BirdNET 3.0.1 mis à jour (version finale du 19/11/2026). Rien n'est vérifié par ce fichier :
+# il dit ce qui a été lu, quand, et où.
+
+perch_v2:
+  licence: Apache 2.0
+  usage_commercial: oui
+  conditions: mention de la licence et des modifications
+  source: DECISIONS n° 141 et 156
+  releve: 2026-09-29
+perch_bird:
+  licence: Apache 2.0
+  usage_commercial: sous_reserve
+  conditions: licence du dépôt Perch, non relue pour ces poids-là
+  source: DECISIONS n° 148 et 156
+  releve: 2026-09-29
+birdnet:
+  licence: CC BY-NC-SA 4.0
+  usage_commercial: non
+  conditions: BirdNET 2.4, non commerciale ; référence de benchmark, non déployable
+  source: DECISIONS n° 148 ; encodeurs-bacpipe.md
+  releve: 2026-09-29
+birdnet_v3:
+  licence: CC BY-SA 4.0
+  usage_commercial: oui
+  conditions: >-
+    préversion 3.1 ; attribution « Powered by BirdNET », dérivés sous la même licence ;
+    braconnage et usage militaire interdits (Terms of Use, Zenodo 20703646)
+  source: encodeurs-bacpipe.md (birdnet_v3) ; DECISIONS n° 151 et 156
+  releve: 2026-09-29
+birdnet_v3_0:
+  licence: Apache 2.0 et politique d'usage acceptable
+  usage_commercial: sous_reserve
+  conditions: version finale 3.0.1 (Zenodo 24362980) ; politique d'usage acceptable non lue
+  source: encodeurs-bacpipe.md (birdnet_v3, « Version finale »)
+  releve: 2026-12-02
+protoclr:
+  licence: non relevée
+  usage_commercial: non_relevee
+  conditions: ""
+  source: DECISIONS n° 148
+  releve: 2026-09-29
+birdmae:
+  licence: aucune déclarée
+  usage_commercial: non
+  conditions: Bird-MAE Huge ; aucune licence sur la fiche Hugging Face
+  source: DECISIONS n° 149 et 156
+  releve: 2026-09-29
+birdmae_huge:
+  licence: aucune déclarée
+  usage_commercial: non
+  conditions: aucune licence sur la fiche Hugging Face
+  source: DECISIONS n° 149 et 156
+  releve: 2026-09-29
+birdmae_base:
+  licence: aucune déclarée
+  usage_commercial: non
+  conditions: aucune licence sur la fiche Hugging Face
+  source: DECISIONS n° 147 et 156
+  releve: 2026-09-29
+birdmae_large:
+  licence: aucune déclarée
+  usage_commercial: non
+  conditions: aucune licence sur la fiche Hugging Face
+  source: fiche birdmae_large ; DECISIONS n° 156
+  releve: 2026-09-29
+birdmae_lp8k:
+  licence: aucune déclarée
+  usage_commercial: non
+  conditions: contrôle passe-bas de birdmae (mêmes poids)
+  source: DECISIONS n° 156
+  releve: 2026-09-29
+beats:
+  licence: MIT
+  usage_commercial: sous_reserve
+  conditions: dépôt microsoft/unilm sous MIT ; licence des poids non relue à part
+  source: fiche beats ; DECISIONS n° 156
+  releve: 2026-09-29
+naturebeats:
+  licence: CC BY-NC-SA 4.0
+  usage_commercial: non
+  conditions: encodeur BEATs de NatureLM-audio, non commercial
+  source: fiches naturebeats et esp_aves2_sl_beats ; DECISIONS n° 156
+  releve: 2026-09-29
+convnext_birdset:
+  licence: aucune déclarée
+  usage_commercial: non
+  conditions: licence à demander au laboratoire DBD
+  source: fiche convnext_birdset ; DECISIONS n° 156
+  releve: 2026-09-29
+audioprotopnet:
+  licence: CC BY-NC 4.0
+  usage_commercial: non
+  conditions: non commerciale
+  source: DECISIONS n° 152 et 156
+  releve: 2026-09-29
+avesecho_passt:
+  licence: non relevée
+  usage_commercial: non_relevee
+  conditions: ""
+  source: encodeurs-bacpipe.md
+  releve: 2026-09-29
+biolingual:
+  licence: aucune déclarée
+  usage_commercial: non
+  conditions: aucune licence sur la fiche Hugging Face
+  source: DECISIONS n° 156
+  releve: 2026-09-29
+insect66:
+  licence: non relevée
+  usage_commercial: non_relevee
+  conditions: ""
+  source: fiche insect66
+  releve: 2026-09-29
+insect459:
+  licence: non relevée
+  usage_commercial: non_relevee
+  conditions: ""
+  source: fiche insect66
+  releve: 2026-09-29
+rcl_fs_bsed:
+  licence: non relevée
+  usage_commercial: non_relevee
+  conditions: ""
+  source: fiche rcl_fs_bsed
+  releve: 2026-09-29
+esp_aves2_effnetb0_bio: &esp_aves2
+  licence: CC BY-NC-SA 4.0
+  usage_commercial: non
+  conditions: les dix points de contrôle esp-aves2, non commerciaux ; référence de benchmark
+  source: encodeurs-bacpipe.md (esp-aves2) ; DECISIONS n° 151
+  releve: 2026-09-29
+esp_aves2_effnetb0_all: *esp_aves2
+esp_aves2_effnetb0_audioset: *esp_aves2
+esp_aves2_eat_bio: *esp_aves2
+esp_aves2_eat_all: *esp_aves2
+esp_aves2_sl_eat_bio_ssl_all: *esp_aves2
+esp_aves2_sl_eat_all_ssl_all: *esp_aves2
+esp_aves2_sl_beats_bio: *esp_aves2
+esp_aves2_sl_beats_all: *esp_aves2
+esp_aves2_naturelm_audio_v1_beats: *esp_aves2

@@ -28,7 +28,7 @@ Double-cliquer, dans l'ordre :
 2. `2_encodage_tetes` : encodage BirdNET 2.4 des fenêtres annotées, benchmark des têtes, entraînement de la logistique. À lire : `data/reports/pipeline.md` et le rapport des têtes.
 3. `3_scores` : encodage du reste du lot, scores, points classés, courbes d'activité.
 4. `4_annoter` : le poste d'annotation sur Essai (projet à part de celui de Blanci).
-5. `5_visualiser` : pas encore fait.
+5. `5_visualiser` : le tableau de bord des encodeurs et des têtes, dans le navigateur (lecture seule).
 
 Chaque passage s'écrit dans `data/reports/pipeline.md`. En ligne de commande : `uv run kit essai pipeline` (forme `kit <détecteur> <commande>`, DECISIONS n° 224).
  Pour recommencer de zéro : supprimer `data/` et `annotations/` de ce dossier.

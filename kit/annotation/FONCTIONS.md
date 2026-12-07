@@ -175,7 +175,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:2473](../cli.py#L2473), [cli.py:510](../cli.py#L510), [cli.py:537](../cli.py#L537), [cli.py:591](../cli.py#L591), [cli.py:564](../cli.py#L564)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:2484](../cli.py#L2484), [cli.py:521](../cli.py#L521), [cli.py:548](../cli.py#L548), [cli.py:602](../cli.py#L602), [cli.py:575](../cli.py#L575)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
 - `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.

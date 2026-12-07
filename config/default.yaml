@@ -24,8 +24,8 @@ paths:
   # `kit <détecteur> poids` y télécharge ceux des encodeurs de `pipeline.encoders`.
   weights:
   frozen_test: data/frozen_test        # jeu gelé, lecture seule
-  # Rapports ; aussi le journal de la chaîne (pipeline.md, `kit <détecteur> pipeline`) et l'emplacement
-  # du tableau de bord du détecteur (tableau-de-bord/, pas encore fait).
+  # Rapports ; aussi le journal de la chaîne (pipeline.md, `kit <détecteur> pipeline`). Le
+  # tableau de bord du détecteur (`kit <détecteur> tableau`) les lit, sans rien y écrire.
   reports: data/reports
   queues:                           # files d'écoute ; vide = annotations/files_ecoute/ du détecteur
   exports: data/exports             # extraits audio pour un outil externe (Raven, Audacity…)

@@ -46,7 +46,8 @@ COMMANDS = frozenset(
         "import-annotations", "import-labels", "ingest", "inventaire", "nouveau", "onsets",
         "paquet", "pca", "pipeline", "pistes", "poids", "prevalence", "qc", "qc-calibrate",
         "retrain", "score",
-        "select", "sources", "status", "throughput", "tokens", "train", "upstream-bench",
+        "select", "sources", "status", "tableau", "throughput", "tokens", "train",
+        "upstream-bench",
     }
 )  # fmt: skip
 
