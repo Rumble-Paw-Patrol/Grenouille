@@ -46,6 +46,22 @@ Chaque passage s'écrit dans `data/reports/pipeline.md` (réglages lus, résulta
 
 Un lanceur retrouve seul son dossier (celui du fichier) et la racine du dépôt (deux niveaux au-dessus), vérifie que [uv](https://docs.astral.sh/uv/getting-started/installation/) est installé, lance `uv run --project <dépôt> kit <dossier> …`, affiche le code de sortie, « Terminé » ou « Échec », et attend une touche. Les lanceurs sont identiques d'un dossier à l'autre, octet pour octet : aucun nom de détecteur n'y est écrit. Fins de ligne fixées par `.gitattributes` (`.cmd` en CRLF, `.command` en LF). Le bit exécutable des `.command` se pose au commit : `git update-index --chmod=+x detecteurs/<Nom>/*.command`.
 
+## Un encodeur, une tête : le lanceur
+
+Les clics font tous les encodeurs et toutes les têtes de la config. Pour un seul modèle de fondation, `scripts/lancer.py` (depuis la racine du dépôt) :
+
+```powershell
+uv run python scripts/lancer.py kwata perch_v2
+uv run python scripts/lancer.py kwata perch_v2 logit
+uv run python scripts/lancer.py kwata perch_v2 logistic
+```
+
+- sans action : encodage des fenêtres du benchmark par cet encodeur (le clic 2, réduit à lui) ;
+- `logit` : encodage puis logits du modèle pour la cible, sans entraînement. Il faut que la cible nomme la classe du modèle dans son `cibles.yaml` (bloc `modeles_fondation` : `classe`, `variante`, `voisines`) et qu'un extracteur existe (Perch 2.0 seulement pour l'instant) ; sinon le lanceur refuse et dit pourquoi ;
+- une tête (`logistic`, `svm_rbf`, `toutes`…) : ici l'encodeur désigne le stock d'embeddings du détecteur ; refus s'il n'existe pas. Benchmark en validation croisée par point, puis entraînement de la tête.
+
+`--plan` montre ce qui serait fait sans rien lancer. Même journal, mêmes reprises et relances que les clics.
+
 ## Créer un détecteur
 
 Une commande crée le dossier : `kit <Nom> nouveau --espece "<espèce>" [--code <code>]` (`--espece` et `--code` répétables, une cible par espèce ou taxon ; le code, préfixe des étiquettes, est tiré du nom s'il manque), ou `kit <Nom> nouveau --modele <détecteur>` pour reprendre les réglages (et, sans `--espece`, les cibles) d'un détecteur proche. Le nom ne peut pas être celui d'une commande (`kit` seul les liste) ni d'un détecteur existant, casse ignorée. La commande écrit `cibles.yaml`, `detecteur.yaml` (réglages commentés de `kit/modele/detecteur.yaml`, ou copie de ceux du modèle), `README.md`, les dix lanceurs et les `LISEZMOI.md` de `audio/` et `annotations_recues/`, puis vérifie que la configuration se charge : en cas d'erreur, aucun dossier ne reste. Elle ne copie jamais `data/`, `annotations/` ni `local.yaml`. Ensuite :

@@ -6,10 +6,10 @@
 Vérité : les annotations des jeux publics importées dans la base du détecteur
 (`scripts/tirs_pluie_kwata/preparer_jeux.py`, puis le clic 1). Concurrents :
 
-1. **logits de Perch 2.0 sans entraînement** : la classe principale de la cible, et une
-   variante (`VARIANTES`), lues dans `<data>/logits/<stock Perch>/`
-   (`scripts/encodage/logits_perch_v2.py --detecteur <Nom> --pas 2.5`, toutes les fenêtres du
-   stock) ;
+1. **logits de Perch 2.0 sans entraînement** : la classe de la cible et sa variante, celles du
+   bloc `modeles_fondation` de `cibles.yaml` (`labels.foundation_classes`), lues dans
+   `<data>/logits/<stock Perch>/` (`uv run python scripts/lancer.py <Nom> perch_v2 logit`,
+   toutes les fenêtres du stock) ;
 2. **têtes sur embeddings, validation croisée par point** (site/micro, 5 plis) : les scores hors
    pli que le benchmark du clic 2 a rangés (`<reports>/oof/`), pour la logistique et la
    meilleure tête de chaque encodeur ;
@@ -45,26 +45,6 @@ RACINE = Path(__file__).resolve().parents[2]
 SORTIES = RACINE / "documentation" / "tirs-pluie-kwata" / "comparaison"
 RAPPELS = (0.5, 0.8, 0.9, 0.95, 1.0)
 N_BOOT = 1000
-# Classe principale de chaque cible, et une variante de score tirée du premier regard sur le
-# corpus (protocole.md) : tirs avec Explosion (les fenêtres les plus hautes le sont dans les
-# deux), pluie moins Stream (un cours d'eau fait monter Rain), kwata = le plus haut des Ateles
-# (Perch a peu entendu A. paniscus ; ses cris peuvent sortir sous un autre Ateles).
-PRINCIPALES = {"coup_de_feu": "Gunshot_and_gunfire", "pluie": "Rain", "kwata": "Ateles paniscus"}
-VARIANTES = {
-    "coup_de_feu": ("max", ["Gunshot_and_gunfire", "Explosion"]),
-    "pluie": ("difference", ["Rain", "Stream"]),
-    "kwata": (
-        "max",
-        [
-            "Ateles paniscus",
-            "Ateles belzebuth",
-            "Ateles chamek",
-            "Ateles fusciceps",
-            "Ateles geoffroyi",
-            "Ateles marginatus",
-        ],
-    ),
-}
 NOMS_ENCODEURS = {
     "perch_v2": "Perch 2.0",
     "birdnet_v3_0": "BirdNET 3.0.1",
@@ -136,13 +116,11 @@ def main() -> None:
     from kit.evaluation.head_benchmark import benchmark_data
     from kit.evaluation.oof import load_oof
     from kit.heads.head import oof_scores
-    from kit.inputs.labels import TARGET_CODES
+    from kit.inputs.labels import TARGET_CODES, foundation_classes
 
     cfg = load_config(a.config, a.detecteur)
     nom = cfg["detecteur"]["nom"]
     code = TARGET_CODES[0]
-    if code not in PRINCIPALES:
-        raise SystemExit(f"{nom} : cible {code}, pas une des cibles tirs, pluie, kwata")
     db = config_path(cfg, "db")
     con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
     con.row_factory = sqlite3.Row
@@ -210,24 +188,27 @@ def main() -> None:
             except ValueError as e:
                 print(f"{enc} : logistique hors jeu impossible ({e})")
         # 1. logits de Perch, sur les fenêtres de son stock
-        if enc.startswith("perch_v2"):
+        spec = foundation_classes(enc, code)
+        if enc.startswith("perch_v2") and spec:
             dossier = db.parents[1] / "logits" / enc
             lots = sorted(dossier.glob("lot_*.parquet"))
             if lots:
                 lg = pd.concat([pd.read_parquet(f) for f in lots], ignore_index=True)
                 logits_lus = len(lg)
                 d = base.merge(lg.drop(columns=["recording_id"]), on="window_id")
-                principale = PRINCIPALES[code]
-                c = f"Perch 2.0, logit {principale} (sans entraînement)"
-                fenetres[c] = d[list(base.columns)].assign(score=d[principale])
-                evaluation[c] = "sortie de Perch telle quelle"
-                formule, cols = VARIANTES[code]
-                c = f"Perch 2.0, {'max' if formule == 'max' else 'différence'} de {', '.join(cols)} (sans entraînement)"
-                fenetres[c] = d[list(base.columns)].assign(score=score_logits(d, formule, cols))
-                evaluation[c] = "combinaison de sorties de Perch, sans entraînement"
+                c = f"{en}, logit {spec['classe']} (sans entraînement)"
+                fenetres[c] = d[list(base.columns)].assign(score=d[spec["classe"]])
+                evaluation[c] = "sortie du modèle telle quelle"
+                if "variante" in spec:
+                    formule, cols = spec["variante"]["formule"], spec["variante"]["classes"]
+                    quoi = "max" if formule == "max" else "différence"
+                    c = f"{en}, {quoi} de {', '.join(cols)} (sans entraînement)"
+                    fenetres[c] = d[list(base.columns)].assign(score=score_logits(d, formule, cols))
+                    evaluation[c] = "combinaison de sorties du modèle, sans entraînement"
             else:
                 print(
-                    f"pas de logits dans {dossier} : lancer logits_perch_v2.py --detecteur {nom} --pas 2.5"
+                    f"pas de logits dans {dossier} : uv run python scripts/lancer.py {nom} "
+                    "perch_v2 logit"
                 )
     con.close()
     if not fenetres:

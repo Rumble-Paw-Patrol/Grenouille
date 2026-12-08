@@ -55,3 +55,19 @@ cibles:
       note_dur_s: [0.01, 0.5]     # sans objet
       ioi_range_s: [0.05, 5.0]    # sans objet
       onset_k_mad: 4.0            # sans objet
+    # Classes des modèles de fondation qui disent la cible, lues sans entraînement
+    # (`labels.foundation_classes`) : `scripts/lancer.py <détecteur> <encodeur> logit` en tire les
+    # logits, scripts/tirs_pluie_kwata/comparer.py les compare aux têtes. Par encodeur (nom de
+    # `encoders.models`) : `classe`, la sortie du modèle ; `variante`, une combinaison (max ou
+    # difference : le premier moins le plus haut des suivants) ; `voisines`, sosies et classes
+    # proches, pour mémoire. Encodeur absent : aucune classe (AudioProtoPNet : oiseaux seulement).
+    # Vérifié dans les fichiers d'étiquettes : labels.txt de Perch 2.0 et Labels_en_uk.txt de
+    # BirdNET 2.4 (bacpipe), BirdNET+_V3.0_Global_12K_Labels.csv de BirdNET 3.0.1 (Zenodo
+    # 24362980 ; documentation/biblio/notes/coups-de-feu-pluie-kwata/modeles_fondation.md).
+    # BirdNET : aucune classe de pluie, dans aucune version (2.4 : Environmental et Noise jamais
+    # prédites ; 3.0.1 : seule géophonie, Fire).
+    modeles_fondation:
+      perch_v2:
+        classe: Rain                               # ligne 11828 de labels.txt
+        variante: {difference: [Rain, Stream]}     # un cours d'eau fait monter Rain
+        voisines: [Raindrop, Thunder, Thunderstorm, Wind, Stream, Water, Drip]

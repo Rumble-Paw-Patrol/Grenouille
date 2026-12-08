@@ -54,3 +54,24 @@ cibles:
       note_dur_s: [0.1, 1.5]      # idem
       ioi_range_s: [0.05, 5.0]    # sans objet (pas de rythme) : valeur générique de default.yaml
       onset_k_mad: 4.0            # non sourcé : à régler (kit gunshot onsets)
+    # Classes des modèles de fondation qui disent la cible, lues sans entraînement
+    # (`labels.foundation_classes`) : `scripts/lancer.py <détecteur> <encodeur> logit` en tire les
+    # logits, scripts/tirs_pluie_kwata/comparer.py les compare aux têtes. Par encodeur (nom de
+    # `encoders.models`) : `classe`, la sortie du modèle ; `variante`, une combinaison (max ou
+    # difference : le premier moins le plus haut des suivants) ; `voisines`, sosies et classes
+    # proches, pour mémoire. Encodeur absent : aucune classe (AudioProtoPNet : oiseaux seulement).
+    # Vérifié dans les fichiers d'étiquettes : labels.txt de Perch 2.0 et Labels_en_uk.txt de
+    # BirdNET 2.4 (bacpipe), BirdNET+_V3.0_Global_12K_Labels.csv de BirdNET 3.0.1 (Zenodo
+    # 24362980 ; documentation/biblio/notes/coups-de-feu-pluie-kwata/modeles_fondation.md).
+    modeles_fondation:
+      perch_v2:
+        classe: Gunshot_and_gunfire                # ligne 5737 de labels.txt
+        variante: {max: [Gunshot_and_gunfire, Explosion]}  # les plus hautes fenêtres : les deux
+        voisines: [Explosion, Fireworks, Boom, Crack]
+      birdnet:
+        classe: Gun_Gun                            # indice 2609
+        voisines: [Fireworks_Fireworks]
+      birdnet_v3_0:
+        classe: Gun                                # indice 11709
+        variante: {max: [Gun, Explosion]}
+        voisines: [Explosion, Fireworks]

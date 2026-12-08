@@ -105,7 +105,6 @@ def _short(name: str) -> str:
     return f"{words[0][0]}. {' '.join(words[1:])}" if len(words) > 1 else str(name).strip()
 
 
-
 def target_labels(code: str) -> tuple[str, ...]:
     """Les étiquettes qu'un code de cible produit : chant, ancien label de fenêtre, chœur,
     douteux."""
@@ -141,6 +140,46 @@ def check_target_code(code: str, taken: set[str] | frozenset[str] = frozenset())
             f"(étiquettes hors cibles : {', '.join(OTHER_LABELS)} ; drapeaux : "
             f"{', '.join(FLAG_NAMES)}). Choisir un autre code, par exemple {other!r}."
         )
+
+
+# Combinaisons de logits d'une variante (`modeles_fondation`, clé `variante`) : le plus haut des
+# logits, ou le premier moins le plus haut des suivants (pluie moins cours d'eau).
+FOUNDATION_FORMULAS = ("max", "difference")
+
+
+def _foundation_block(code: str, block: Any) -> dict[str, dict]:
+    """Bloc `modeles_fondation` d'une cible, contrôlé : {encodeur : {classe, variante,
+    voisines}}. `classe` (obligatoire) : la sortie du modèle qui dit la cible ; `variante`
+    (facultative) : {max | difference : [≥ 2 classes]} ; `voisines` (facultatif) : sosies et
+    classes proches, pour mémoire. Encodeur absent : le modèle n'a aucune classe de la cible.
+    ValueError pour une forme inattendue : une faute de frappe ne doit pas faire lire un autre
+    logit sans le dire."""
+    out: dict[str, dict] = {}
+    for encoder, spec in (block or {}).items():
+        where = f"cible {code}, modeles_fondation.{encoder}"
+        if not isinstance(spec, dict) or not str(spec.get("classe") or "").strip():
+            raise ValueError(f"{where} : `classe` manquante (la sortie du modèle pour la cible)")
+        entry: dict[str, Any] = {"classe": str(spec["classe"]).strip()}
+        variant = spec.get("variante")
+        if variant is not None:
+            if not isinstance(variant, dict) or len(variant) != 1:
+                raise ValueError(
+                    f"{where}.variante : une seule clé, {' ou '.join(FOUNDATION_FORMULAS)}"
+                )
+            ((formula, classes),) = variant.items()
+            if (
+                formula not in FOUNDATION_FORMULAS
+                or not isinstance(classes, list)
+                or len(classes) < 2
+            ):
+                raise ValueError(
+                    f"{where}.variante : {formula!r} sur {classes!r} (attendu : "
+                    f"{' ou '.join(FOUNDATION_FORMULAS)} sur une liste d'au moins 2 classes)"
+                )
+            entry["variante"] = {"formule": formula, "classes": [str(c) for c in classes]}
+        entry["voisines"] = [str(c) for c in spec.get("voisines") or []]
+        out[str(encoder)] = entry
+    return out
 
 
 def read_targets(path: Path | None = None, detecteur: str | Path | None = None) -> dict:
@@ -185,6 +224,7 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
                 "nom_court": str(item.get("nom_court") or _short(name)).strip(),
                 "tampons_s": {**edges, **(item.get("tampons_s") or {})},
                 "signal": dict(item.get("signal") or {}),
+                "modeles_fondation": _foundation_block(code, item.get("modeles_fondation")),
             }
         )
     if not targets:
@@ -193,7 +233,6 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
         )
 
     return {"tampons_s": edges, "cibles": targets}
-
 
 
 TARGETS_FILE = read_targets()
@@ -220,6 +259,9 @@ TARGET_EDGES_S = {
 # Réglages du signal propres à chaque cible (`cibles.yaml`, bloc `signal`) : les seules clés
 # données ; les autres viennent de la section `signal` de la config (`signal_of`).
 TARGET_SIGNALS = {t["code"]: dict(t["signal"]) for t in TARGETS}
+# Classes des modèles de fondation qui disent chaque cible (`cibles.yaml`, bloc
+# `modeles_fondation` ; `foundation_classes`).
+TARGET_FOUNDATION = {t["code"]: t["modeles_fondation"] for t in TARGETS}
 _TARGET_OF = {x: c for c in TARGET_CODES for x in (c, f"{c}_solo", f"{c}_chorus", f"{c}_uncertain")}
 
 
@@ -255,6 +297,16 @@ def signal_of(cfg: dict, target: str | None = None) -> dict:
     dans son `cibles.yaml`. `target` facultatif s'il n'y a qu'une cible (`resolve_target`)."""
     code = resolve_target(target)
     return {**(cfg.get("signal") or {}), **TARGET_SIGNALS.get(code, {})}
+
+
+def foundation_classes(encoder: str, target: str | None = None) -> dict | None:
+    """Classes du modèle de fondation `encoder` qui disent la cible (`cibles.yaml`, bloc
+    `modeles_fondation`) : {classe, variante, voisines}, ou None si le modèle n'en a aucune.
+    `encoder` : nom de `encoders.models` (« perch_v2 ») ou identifiant de stock, dont seul le
+    nom compte (« perch_v2-…@o70 » → « perch_v2 »). `target` facultatif s'il n'y a qu'une
+    cible (`resolve_target`)."""
+    name = str(encoder).split("@")[0].split("+")[0].split("-")[0]
+    return TARGET_FOUNDATION.get(resolve_target(target), {}).get(name)
 
 
 def signals_of(cfg: dict) -> dict[str, dict]:

@@ -49,3 +49,28 @@ cibles:
       note_dur_s: [0.3, 4.0]      # marge autour de 0,4-3,5 s, non sourcée
       ioi_range_s: [0.4, 5.0]     # réponse 0,44-3,30 s, écart 1,87 ± 1,43 s (ibid.) : pas de rythme
       onset_k_mad: 4.0            # non sourcé : à régler (kit kwata onsets)
+    # Classes des modèles de fondation qui disent la cible, lues sans entraînement
+    # (`labels.foundation_classes`) : `scripts/lancer.py <détecteur> <encodeur> logit` en tire les
+    # logits, scripts/tirs_pluie_kwata/comparer.py les compare aux têtes. Par encodeur (nom de
+    # `encoders.models`) : `classe`, la sortie du modèle ; `variante`, une combinaison (max ou
+    # difference : le premier moins le plus haut des suivants) ; `voisines`, sosies et classes
+    # proches, pour mémoire. Encodeur absent : aucune classe (AudioProtoPNet : oiseaux seulement).
+    # Vérifié dans les fichiers d'étiquettes : labels.txt de Perch 2.0 et Labels_en_uk.txt de
+    # BirdNET 2.4 (bacpipe), BirdNET+_V3.0_Global_12K_Labels.csv de BirdNET 3.0.1 (Zenodo
+    # 24362980 ; documentation/biblio/notes/coups-de-feu-pluie-kwata/modeles_fondation.md).
+    # BirdNET 2.4 : aucun Ateles (un seul primate, Alouatta pigra).
+    modeles_fondation:
+      perch_v2:
+        classe: Ateles paniscus                    # ligne 1297 de labels.txt
+        # Le plus haut des six Ateles : Perch a peu entendu A. paniscus, ses cris peuvent sortir
+        # sous un autre Ateles.
+        variante:
+          max: [Ateles paniscus, Ateles belzebuth, Ateles chamek, Ateles fusciceps,
+                Ateles geoffroyi, Ateles marginatus]
+        voisines: [Alouatta macconnelli, Sapajus apella, Cebus olivaceus, Saimiri sciureus,
+                   Saguinus midas, Pithecia pithecia, Chiropotes satanas]
+      birdnet_v3_0:
+        classe: Ateles paniscus                    # indice 1107, « Guiana Spider Monkey »
+        variante: {max: [Ateles paniscus, Ateles belzebuth, Ateles chamek, Ateles geoffroyi]}
+        voisines: [Alouatta macconnelli, Saguinus midas, Sapajus apella, Cebus olivaceus,
+                   Pithecia pithecia, Chiropotes satanas, Saimiri sciureus]
