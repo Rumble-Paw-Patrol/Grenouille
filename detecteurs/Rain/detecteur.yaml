@@ -109,3 +109,6 @@ pipeline:
   # 0,809 (BirdNET 2.4) d'exactitude (probeBench) : extraits propres, pas de la pluie sous
   # canopée. Ajouter un encodeur appris sur AudioSet (`beats`) est une option de l'état de l'art.
   heads: [toutes]
+  # AudioProtoPNet retiré le 08/12/2026 (demande de Léonard : pas pour l'instant ; ses poids ne
+  # sont pas sur le PC). Pour le remettre, ajouter audioprotopnet à la liste.
+  encoders: [perch_v2, birdnet, birdnet_v3_0]

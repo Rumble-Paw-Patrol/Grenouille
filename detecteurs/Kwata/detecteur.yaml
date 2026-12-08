@@ -108,3 +108,6 @@ pipeline:
   # l'autre (probeBench, gibbons : AudioProtoPNet 0,919 et BirdNET+ V3.0 0,909 d'AUC devant
   # Perch 2.0, 0,765) : les comparer tous est justement l'objet du benchmark.
   heads: [toutes]
+  # AudioProtoPNet retiré le 08/12/2026 (demande de Léonard : pas pour l'instant ; ses poids ne
+  # sont pas sur le PC). Pour le remettre, ajouter audioprotopnet à la liste.
+  encoders: [perch_v2, birdnet, birdnet_v3_0]
