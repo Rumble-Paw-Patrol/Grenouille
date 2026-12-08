@@ -107,6 +107,3 @@ pipeline:
   # d'AudioSet : ajouter un encodeur généraliste (`beats`, appris sur AudioSet) est une option
   # de l'état de l'art (section 5), pas faite ici (coût d'un encodage de plus).
   heads: [toutes]
-  # AudioProtoPNet retiré le 08/12/2026 (demande de Léonard : pas pour l'instant ; ses poids ne
-  # sont pas sur le PC). Pour le remettre, ajouter audioprotopnet à la liste.
-  encoders: [perch_v2, birdnet, birdnet_v3_0]
