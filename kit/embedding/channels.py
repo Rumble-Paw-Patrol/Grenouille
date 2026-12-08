@@ -347,7 +347,9 @@ def listened_channels(
         out = out.merge(counts, on="recording_id", how="left")
     for col in ("n_0", "n_1", "n_unknown"):
         out[col] = out[col].fillna(0).astype(int) if col in out else 0
-    out["last"] = out["recording_id"].map(last)
+    # En objets : sans aucun envoi qui dise sa piste (annotations reçues), la colonne serait en
+    # flottants vides et np.where plus bas en ferait la chaîne « nan » (Kwata, 08/12/2026).
+    out["last"] = out["recording_id"].map(last).astype(object)
     # Piste en texte dès la lecture : sans « rule » dans la base, la colonne des pistes serait
     # numérique avec des trous (float) et « 1 » deviendrait « 1.0 » (essai du 07/12/2026).
     track = sent["comment"].map(lambda c: None if (t := comment_channel(c)) is None else str(t))
