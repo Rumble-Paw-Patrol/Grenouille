@@ -20,8 +20,8 @@ Vérité : les annotations des jeux publics importées dans la base du détecteu
 Unités : le **fichier** (score = maximum de ses fenêtres ; positif s'il contient une fenêtre de
 la cible), commun à tous les concurrents, seuls les fichiers notés par tous gardés ; et la
 **fenêtre native** de chaque encodeur (Perch 5 s au pas de 2,5 s, BirdNET 3 s), qui ne se
-compare pas d'un encodeur à l'autre. AP = précision moyenne ; intervalle à 95 % par bootstrap
-des points (site/micro), `N_BOOT` tirages. Fausses alarmes à rappel égal : pour chaque
+compare pas d'un encodeur à l'autre. AP = précision moyenne ; intervalle à 95 % par tirage avec
+remise des points (site/micro), `N_BOOT` tirages. Fausses alarmes à rappel égal : pour chaque
 concurrent, le seuil qui trouve la part voulue des fichiers positifs, puis le nombre de
 fichiers négatifs au-dessus (seuil lu sur ces données : outil de comparaison, pas seuil
 d'usage).
@@ -45,6 +45,13 @@ RACINE = Path(__file__).resolve().parents[2]
 SORTIES = RACINE / "documentation" / "tirs-pluie-kwata" / "comparaison"
 RAPPELS = (0.5, 0.8, 0.9, 0.95, 1.0)
 N_BOOT = 1000
+# Jeux qui viennent des sources d'apprentissage de Perch 2.0 (ESC-50 : extraits de Freesound,
+# comme FSD50K, d'où un recouvrement possible) : scores de Perch optimistes sur eux.
+CONTAMINES = {
+    "inaturalist": "iNaturalist",
+    "tierstimmenarchiv": "Tierstimmenarchiv",
+    "esc50": "ESC-50, tiré de Freesound comme FSD50K",
+}
 NOMS_ENCODEURS = {
     "perch_v2": "Perch 2.0",
     "birdnet_v3_0": "BirdNET 3.0.1",
@@ -68,7 +75,7 @@ def ap(y: np.ndarray, s: np.ndarray) -> float:
 
 
 def ap_ic(t: pd.DataFrame, rng: np.random.Generator) -> tuple[float, float, float]:
-    """AP et intervalle à 95 % par bootstrap des points (grappes)."""
+    """AP et intervalle à 95 % par tirage avec remise des points (grappes)."""
     est = ap(t["y"], t["score"])
     groupes = {p: g.index.to_numpy() for p, g in t.groupby("point")}
     cles = list(groupes)
@@ -239,7 +246,13 @@ def main() -> None:
         "",
         f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {nom}` (ne pas éditer). Vérité : les annotations des jeux publics importées dans la base de {nom} (cible `{code}`), jamais celles de nos sites. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare à la part de positifs (ce qu'obtiendrait un tirage au hasard). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({n_pos / max(len(ref), 1):.0%}), {ref['point'].nunique()} points, {ref['jeu'].nunique()} jeux.",
         "",
-        "**Réserve générale** : ces jeux ne sont pas nos sites. La validation croisée par point garde des points du même jeu de part et d'autre (même lieu, même équipe, même protocole) : elle est optimiste. La colonne « jeu tenu à l'écart » est la mesure hors site. Le vrai juge reste les files d'écoute de nos sites (`annotations/projets/`), une fois écoutées.",
+        "**Réserve générale** : ces jeux ne sont pas nos sites. "
+        + (
+            "La validation croisée par point garde des points du même jeu de part et d'autre (même lieu, même équipe, même protocole) : elle est optimiste. "
+            if any("CV par point" in c for c in fenetres)
+            else f"Aucune tête n'est encore évaluée en validation croisée par point (`uv run python scripts/lancer.py {nom} <encodeur> logistic`, puis relancer ce script). "
+        )
+        + "La colonne « jeu tenu à l'écart » est la mesure hors site. Le vrai juge reste les files d'écoute de nos sites (`annotations/projets/`), une fois écoutées.",
         "",
         "## Résumé",
         "",
@@ -254,7 +267,7 @@ def main() -> None:
         )
     lignes += [
         "",
-        f"Intervalle : bootstrap des {ref['point'].nunique()} points, {N_BOOT} tirages ; « — » quand l'AP n'est pas définie (une seule classe). Les fenêtres natives ne se comparent pas d'un encodeur à l'autre (durées différentes).",
+        f"Intervalle : tirage avec remise des {ref['point'].nunique()} points, {N_BOOT} tirages ; « — » quand l'AP n'est pas définie (une seule classe). Les fenêtres natives ne se comparent pas d'un encodeur à l'autre (durées différentes).",
         "",
         "## AP par jeu (fichiers)",
         "",
@@ -303,7 +316,12 @@ def main() -> None:
         "",
         "- Les jeux publics ne ressemblent pas à nos enregistrements (micros, distances, forêt) : un bon classement ici ne promet rien sur nos sites.",
         "- Le seuil des fausses alarmes est lu sur les données évaluées : il compare les concurrents, il ne se déploie pas.",
-        "- Perch 2.0 a appris sur xeno-canto, iNaturalist, le Tierstimmenarchiv et FSD50K (`protocole.md`) : sur les jeux qui en viennent (iNaturalist et Tierstimmenarchiv de Kwata), ses logits et ses embeddings ont pu entendre ces enregistrements mêmes, et sont optimistes.",
+        "- Perch 2.0 a appris sur xeno-canto, iNaturalist, le Tierstimmenarchiv et FSD50K (`protocole.md`) : "
+        + (
+            f"sur les jeux qui en viennent ({', '.join(contamines)}), ses logits et ses embeddings ont pu entendre ces enregistrements mêmes, et sont optimistes."
+            if (contamines := [v for k, v in CONTAMINES.items() if k in set(ref["jeu"])])
+            else f"aucun jeu de {nom} n'en vient, à notre connaissance."
+        ),
         "- Les doublons entre jeux et les fuites connues sont traités à la préparation (`preparer_jeux.py`, voir `documentation/tirs-pluie-kwata/jeux-importes.md`).",
     ]
     if logits_lus is None:
