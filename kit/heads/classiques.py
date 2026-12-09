@@ -70,7 +70,7 @@ INNER_SPLITS = 3
 
 # Coût d'un apprentissage au réglage du milieu de la grille (forme déployée, `_fit_once`) et
 # débit du score, mesurés le 02/12/2026 sur données synthétiques : 20 000 fenêtres de 1 536
-# dimensions dont 952 positives (1/21, `benchmark.negatives_per_positive` = 20), 20 micros ;
+# dimensions dont 952 positives (1/21, ancien `negatives_per_positive` = 20), 20 micros ;
 # PC du stage, 8 cœurs, 16 Go, processeur occupé à 100 % par d'autres calculs pendant la mesure
 # (les durées sont donc hautes ; script lot2d_cout.py du lot 2-D, hors dépôt). Une tête à
 # grille coûte, dans `fit_classic`, ≈ (taille de la grille × INNER_SPLITS × 2/3 + 1) fois

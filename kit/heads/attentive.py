@@ -235,7 +235,7 @@ def fit_attentive(
 
 @dataclass
 class TokenStore:
-    """Jetons des seules fenêtres du benchmark (étiquetées + négatifs appariés) : un stock
+    """Jetons des seules fenêtres du benchmark (étiquetées, n° 231) : un stock
     complet serait trop lourd (perch_v2 : 16 × 1 536 valeurs par fenêtre)."""
 
     root: Path  # data/tokens

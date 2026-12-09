@@ -70,8 +70,8 @@ from kit.inputs.dataset import (
     current_labels,
     embedded_training_set,
     folds_for,
+    gap_radius_of,
     local_minutes,
-    pairing_options,
     reannotations,
     recordings_table,
     target_y,
@@ -270,18 +270,15 @@ def train_and_register(
     for method in methods:
         check_deployable(method)
     params = encoder_params(con, encoder_id)
-    bench, head_cfg = cfg["benchmark"], cfg["head"]
     decision_settings(cfg, encoder_id, min_precision)  # réglages faux : refusés avant tout calcul
 
     data, X = embedded_training_set(
         con,
         store_for(cfg, encoder_id),
         params["window_s"],
-        per_positive=bench["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=head_cfg["seed"],
         filters=filters,
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     for target in TARGET_CODES:
         if len(np.unique(target_y(data, target))) < 2:
@@ -1367,31 +1364,29 @@ def similarity_search(
     cfg: dict,
     k: int = 300,
     filters: dict | None = None,
-    use_paired_negatives: bool = True,
+    use_negatives: bool = True,
 ) -> pd.DataFrame:
     """Fenêtres les plus proches des positifs annotés (§5, récolte hors Mataroni).
 
-    Avec `use_paired_negatives`, la similarité aux négatifs est retranchée : c'est le
-    prototype différentiel appliqué à la recherche, il retire le fond sonore partagé (§3).
+    Avec `use_negatives`, la similarité aux négatifs annotés (fenêtres écoutées, n° 231) est
+    retranchée : c'est le prototype différentiel appliqué à la recherche, il retire le fond
+    sonore partagé (§3).
     """
     params = encoder_params(con, encoder_id)
     store = store_for(cfg, encoder_id)
-    bench = cfg["benchmark"]
     data, X = embedded_training_set(
         con,
         store,
         params["window_s"],
-        per_positive=bench["negatives_per_positive"] if use_paired_negatives else 0,
-        **pairing_options(cfg),
-        seed=cfg["head"]["seed"],
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     open_rows = ~data["gated"].to_numpy()  # une fenêtre arrêtée n'a pas d'embedding
     data, X = data[open_rows].reset_index(drop=True), X[open_rows]
     y = data["y"].to_numpy()
     if not (y == 1).any():
         raise ValueError("aucun positif annoté : la recherche par similarité a besoin de requêtes")
-    negatives = X[y == 0] if use_paired_negatives and (y == 0).any() else None
+    negatives = X[y == 0] if use_negatives and (y == 0).any() else None
     found = search(X[y == 1], store, k=k, filters=filters, negatives=negatives)
     recordings = recordings_table(con)
     return found.merge(
@@ -1421,10 +1416,8 @@ def evaluate_holdout(
         con,
         store_for(cfg, encoder_id),
         params["window_s"],
-        per_positive=bench["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=head_cfg["seed"],
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     y = data["y"].to_numpy()
     recordings = data["recording_id"].to_numpy()
@@ -1532,7 +1525,7 @@ def run_clustering(
     n: int | None = None,
 ) -> tuple[dict[str, Any], pd.DataFrame, pd.DataFrame]:
     """C0 : échantillon global du stock. C1 : positifs du site de `cluster.c1_site` (vide : de
-    tous les sites) + fenêtres des mêmes micros aux mêmes heures (négatifs appariés présumés).
+    tous les sites) + au plus `n` négatifs annotés (fenêtres écoutées, n° 231).
 
     Renvoie (résumé, tableau par groupe, groupe de chaque fenêtre).
     """
@@ -1557,20 +1550,24 @@ def run_clustering(
     elif mode == "c1":
         params = encoder_params(con, encoder_id)
         n_neg = n or ccfg["c1_negatives"]
-        labels = current_labels(con)
-        n_pos_rec = labels[labels["label"].isin(POSITIVE_LABELS)]["recording_id"].nunique()
         meta, X = embedded_training_set(
             con,
             store,
             params["window_s"],
-            per_positive=max(1, -(-n_neg // max(1, n_pos_rec))),
-            **pairing_options(cfg),
-            seed=ccfg["seed"],
             filters={"site": site} if (site := ccfg.get("c1_site")) else None,
             exclude_recordings=frozen_recordings(cfg),
+            gap_radius_s=gap_radius_of(cfg),
         )
         open_rows = ~meta["gated"].to_numpy()
         meta, X = meta[open_rows].reset_index(drop=True), X[open_rows]
+        # Tous les positifs, au plus n_neg négatifs annotés (fenêtres écoutées, n° 231).
+        y = meta["y"].to_numpy()
+        negative = np.flatnonzero(y == 0)
+        if len(negative) > n_neg:
+            rng = np.random.default_rng(ccfg["seed"])
+            drawn = rng.choice(negative, n_neg, replace=False)
+            kept = np.sort(np.concatenate([np.flatnonzero(y == 1), drawn]))
+            meta, X = meta.iloc[kept].reset_index(drop=True), X[kept]
     else:
         raise ValueError(f"mode inconnu : {mode!r} (c0 ou c1)")
 
@@ -1735,7 +1732,7 @@ def evaluate_frozen(
     grid = (
         meta[keep].reset_index(drop=True).assign(dur_s=encoder_params(con, encoder_id)["window_s"])
     )
-    data = training_set(con, grid, per_positive=0)
+    data = training_set(con, grid)
     if data.empty or len(np.unique(target_y(data, target))) < 2:
         raise ValueError(f"jeu gelé {frozen_version} : labels absents ou d'une seule classe")
     rows = data["row"].to_numpy()
@@ -1986,7 +1983,7 @@ def fused_scores(
 def compute_tokens(
     con: sqlite3.Connection, encoder: Any, cfg: dict, overlap: float = 0.5
 ) -> dict[str, int]:
-    """Jetons des fenêtres du benchmark (étiquetées + négatifs appariés, jeu gelé exclu) pour
+    """Jetons des fenêtres du benchmark (étiquetées, jeu gelé exclu) pour
     un encodeur déjà passé par `embed` : seules ces fenêtres servent à la sonde attentive.
 
     Relit l'audio des enregistrements concernés (lecture seule) et repasse ces fenêtres dans
@@ -2000,15 +1997,12 @@ def compute_tokens(
     if not encoder.has_tokens:
         raise ValueError(f"{encoder.name} n'expose pas de jetons (seul perch_v2 aujourd'hui)")
     eid = stock_id(encoder, overlap)
-    bench = cfg["benchmark"]
     data, _ = embedded_training_set(
         con,
         store_for(cfg, eid),
         encoder.window_s,
-        per_positive=bench["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=cfg["head"]["seed"],
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     store = TokenStore(config_path(cfg, "tokens"), eid)
     done = set(store.read()[0]) if store.path.exists() else set()
@@ -2319,10 +2313,8 @@ def upstream_bench(
             con,
             store_for(cfg, encoder_id),
             params["window_s"],
-            per_positive=bench["negatives_per_positive"],
-            **pairing_options(cfg),
-            seed=head_cfg["seed"],
             exclude_recordings=frozen_recordings(cfg),
+            gap_radius_s=gap_radius_of(cfg),
         )
         data = data.assign(dur_s=params["window_s"])
     target = resolve_target(target)

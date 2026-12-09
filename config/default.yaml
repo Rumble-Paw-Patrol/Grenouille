@@ -45,7 +45,7 @@ audio:
 
 recorder:
   # Heure locale du site − UTC, en heures. Sert à toutes les heures et jours locaux (heures de
-  # pic, phénologie, dates des relevés, courbes d'activité, négatifs appariés) et, par défaut, à
+  # pic, phénologie, dates des relevés, courbes d'activité) et, par défaut, à
   # lire l'heure du nom de fichier faute d'en-tête avec fuseau (GUANO des Song Meter,
   # commentaire des AudioMoth ; jamais en FLAC). 0 = site à l'heure UTC ; Guyane : −3
   # (detecteurs/Blanci).
@@ -291,7 +291,7 @@ regularization:
   variants: []            # têtes ajoutées à `kit <détecteur> heads` par défaut, ex. [logistic+R19, prototype+R19]
   by: point               # groupe de R13, R19, R20, R21, R37 : point (site/micro) ou site
   R13: {}                 # pondération : chaque micro pèse autant dans sa classe
-  R15: {hard_weight: 3.0} # ◆ négatifs annotés (faux amis, espèces) × 3 face aux présumés (n° 106)
+  R15: {hard_weight: 3.0} # ◆ négatifs nommés (faux amis, espèces) × 3 face au fond écouté (n° 106, 231)
   R17: {}                 # embeddings ramenés à la norme 1
   R18: {components: 32}   # ◆ ACP ajustée sur l'entraînement de chaque fold
   R19: {}                 # centrage : − moyenne de tout le stock du micro (sans labels)
@@ -350,7 +350,7 @@ regularization:
   # appris sur les négatifs seulement (domain_on: negatives) ou sur tout (all).
   R66: {hidden: 32, strength: 1.0, domain_on: negatives, weight_decay: 1.0e-2, epochs: 300, lr: 1.0e-2}
   # Tête multiclass (n° 124) : classes de moins de min_count fenêtres fusionnées dans « autre »
-  # (puis dans « fond » si « autre » reste trop petit) ; négatifs présumés = « fond ».
+  # (puis dans « fond » si « autre » reste trop petit) ; négatif sans label = « fond ».
   R67: {min_count: 10}
   # Pseudo-étiquetage (logistic+R81, n° 124) : réservoir de ◆ pool fenêtres non annotées tirées
   # du stock ; pseudo-positifs = score ≥ min_score (logit), au plus max_fraction du réservoir,
@@ -371,7 +371,7 @@ regularization:
 #     fenêtre de 5 s contient plus souvent la cible qu'une de 3 s. Mesurée par `kit <détecteur>
 #     prevalence --encoder <stock>` (fenêtres écoutées au hasard : sources random, audit) ou par
 #     un plan de sondage pondéré. null : la part de positifs du JEU ANNOTÉ, qui dépend de l'effort
-#     d'annotation et de benchmark.negatives_per_positive, pas du stock ; le seuil le dit.
+#     d'annotation (fenêtres écoutées seulement, n° 231), pas du stock ; le seuil le dit.
 #   min_likelihood_ratio : tout signaler a pour précision la prévalence ; un plancher dessous est
 #     tenu sans rien trier (Blanci, tête v1 : 13 % de fenêtres positives annotées, plancher 0,1,
 #     seuil le plus bas, rappel 1). Précision ≥ p à la prévalence π revient à exiger du seuil un
@@ -391,24 +391,9 @@ decision:
   min_positives: 30
 
 benchmark:
-  negatives_per_positive: 20       # négatifs appariés présumés, ratio 1:20 à 1:50 (§2)
-  # Négatifs appariés présumés, toujours du même micro (DECISIONS n° 88, 101) :
-  #   nearest   : les fenêtres les plus proches dans le temps, dans l'enregistrement positif
-  #               lui-même d'abord (jamais sur une annotation positive, jamais entre deux
-  #               positifs : faux négatif suspect), puis le même jour, puis un autre jour.
-  #               Risque : si la cible chante tout l'enregistrement, les voisines d'un
-  #               positif en contiennent — écouter une vingtaine de ces négatifs ;
-  #   other_day : même créneau horaire (± slot_tolerance_min), un autre jour ;
-  #   same_day  : même jour, les enregistrements les plus proches, à au moins
-  #               same_day_min_gap_min (et au plus same_day_min_gap_min + slot_tolerance_min).
-  #               Meilleur témoin du fond sonore, mais une cible qui chante par épisodes : le
-  #               plus proche est aussi le plus susceptible de la contenir ;
-  #   mixed     : moitié autre jour, moitié même jour.
-  pairing: nearest
-  # Créneau et écart en minutes : à accorder au programme de l'enregistreur (un enregistrement
-  # toutes les N min : écart N = l'enregistrement voisin ; Blanci : 2 min toutes les 30).
-  slot_tolerance_min: 30           # même micro, créneau horaire à ± 30 min
-  same_day_min_gap_min: 30         # écart minimal au positif, même jour
+  # Jeu d'entraînement et d'évaluation : les seules fenêtres écoutées, positives et négatives
+  # (DECISIONS n° 231). Plus de négatifs présumés tirés près des positifs (anciens
+  # negatives_per_positive, pairing, slot_tolerance_min, same_day_min_gap_min : n° 88, 101).
   n_boot: 1000                     # plus petite p 2/(n_boot+1) ; Holm sur M comparaisons : ≥ 2M/α, viser ≈ 10 × 2M/α (section head)
   # Précisions où les benchmarks lisent le rappel (rapports, comparaisons de têtes et
   # d'encodeurs), à la part de positifs du jeu annoté. Le plancher du seuil déployé est
@@ -506,7 +491,7 @@ signal_processing:
   # suspects). Par défaut, la persistance seule.
   columns: [frac_windows, longest_run]
   # Une fenêtre négative encadrée de positives à moins de ce rayon (s) est un faux négatif
-  # suspect (DECISIONS n° 102) : jamais tirée comme négatif présumé, signalée si annotée.
+  # suspect (DECISIONS n° 102) : signalée si annotée.
   gap_radius_s: 6.0
   # En amont (DECISIONS n° 90, 103). Tout est coupé : `enabled` choisit les fonctionnalités,
   # `position: [upstream, …]` les met en service. Seuils provisoires, à régler avec
@@ -607,8 +592,8 @@ pipeline:
   ingest: auto
   # Encodeurs passés : Perch 2.0, BirdNET 2.4, BirdNET 3.0 final, AudioProtoPNet (embeddings).
   encoders: [perch_v2, birdnet, birdnet_v3_0, audioprotopnet]
-  # Ce qu'encode le clic 2 : annotated = les seuls enregistrements du benchmark (annotés et
-  # candidats aux négatifs appariés, `embed --subset benchmark`), de quoi comparer encodeurs et
+  # Ce qu'encode le clic 2 : annotated = les seuls enregistrements annotés du benchmark
+  # (`embed --subset benchmark`), de quoi comparer encodeurs et
   # têtes en heures ; all = tout le corpus gardé. Avec annotated, le clic 3 encode d'abord tout
   # le corpus, pour les seuls encodeurs qui scorent (`score_encoders`). Pourquoi : le corpus
   # entier coûte environ 2 h par 100 h d'audio et par encodeur (Perch 2.0 et BirdNET 3.0

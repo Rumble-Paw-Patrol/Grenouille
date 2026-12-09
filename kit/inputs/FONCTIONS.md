@@ -10,7 +10,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 | [`qc.py`](qc.py) | 1 070 | les drapeaux : qui est écarté du corpus, et pourquoi ; contrôles au choix de chaque détecteur |
 | [`externes.py`](externes.py) | 728 | les bases annotées reçues (tables Raven, CSV) rangées comme des extraits écoutés |
 | [`labels.py`](labels.py) | 413 | la liste des labels, la lecture des commentaires, les tableaux d'un outil externe |
-| [`dataset.py`](dataset.py) | 1 005 | des annotations aux fenêtres étiquetées, négatifs appariés, folds |
+| [`dataset.py`](dataset.py) | 743 | des annotations aux fenêtres étiquetées (écoutées seulement), folds |
 | [`frozen.py`](frozen.py) | 97 | le jeu gelé (jeu de test) |
 | [`__init__.py`](__init__.py) | 8 | une docstring, aucun code |
 
@@ -22,8 +22,8 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 - **`kit <détecteur> qc`** : `cli.qc_command` → `embed.select_recordings` → `is_excluded`, `positive_recordings` ; `check_recordings` → `positive_recordings` ; `_unread_neighbours` (→ `muffled_cusum`, `_programme_ranks`, `_segments`) ; `_read_tracks` → `core.ahead` → `prepare` (dans les fils) → `core.variants`, `audio_qc` ; puis dans le fil principal `merge_audio_flags` → `parse_flags`, `_write_flags` ; `is_excluded`. Enfin `apply_audio_flags`.
 - **Inventaire d'un détecteur du template** (lanceur `1_inventaire_qc`, `pipeline.step_inventaire`) : `ingest_tree` → `ingest(…, tree_layout=True)` pour chaque sous-dossier de `paths.raw` (même chaîne que `kit <détecteur> ingest`, avec `parse_recording_name`, `read_wav_comment`, `audiomoth_timestamp`, `filename_tz`) ; puis `externes.received_tables`, `externes.import_external` → `read_external_annotations`, `label_resolver`, `match_recording`, `_history`, `_already`, `service.append_span`. Aussi `kit <détecteur> import-annotations` (`cli.import_annotations_command`).
 - **`kit <détecteur> flag`** : `cli.flag` → `apply_clock_corrections` → `clock_corrected`, `start_utc`, `parse_flags` ; `apply_metadata_flags` (→ `survey_windows`, `position_in_survey`) ; `_echo_survey_rule` (→ `declared_surveys`, `undeclared_surveys`) ; `apply_audio_flags` ; `apply_annotation_flags`. Aucune lecture d'audio.
-- **`kit <détecteur> embed`** : `cli.embed` → `embed.select_recordings` → `is_excluded`, `positive_recordings` ; avec `--subset benchmark` : `benchmark_subset` → `pairing_options`, `benchmark_recordings` → `recordings_table`, `current_labels`, `load_spans`, `_positive_intervals`, `is_excluded`, `_pairing_pools`. Pendant l'encodage, `embed.embed_recordings` → `parse_flags`, `qc_indices`, `qc_flags`, `is_excluded`, `merge_audio_flags`, et à la fin `apply_audio_flags`.
-- **`kit <détecteur> train`** (et tout ce qui entraîne ou évalue une tête) : `service.train_and_register` → `frozen_recordings` → `frozen_versions` → `frozen_directory` ; `pairing_options` ; `embedded_training_set` → `training_set` → `current_labels` ; `load_spans` → `annotator_filter` ; `interval_labels` → `current_intervals`, `_within_union` ; `transfer_labels` ; `_merge_labelled` ; `positive_annotations` ; `_positive_intervals` ; `suspect_false_negatives` ; `recordings_table` ; `paired_negatives` → `local_minutes`, `local_days`, `_pairing_pools`. Puis `folds_for` → `benchmark_folds`.
+- **`kit <détecteur> embed`** : `cli.embed` → `embed.select_recordings` → `is_excluded`, `positive_recordings` ; avec `--subset benchmark` : `benchmark_subset` → `benchmark_recordings` → `recordings_table`, `current_labels`, `load_spans`. Pendant l'encodage, `embed.embed_recordings` → `parse_flags`, `qc_indices`, `qc_flags`, `is_excluded`, `merge_audio_flags`, et à la fin `apply_audio_flags`.
+- **`kit <détecteur> train`** (et tout ce qui entraîne ou évalue une tête) : `service.train_and_register` → `frozen_recordings` → `frozen_versions` → `frozen_directory` ; `gap_radius_of` ; `embedded_training_set` → `training_set` → `current_labels` ; `load_spans` → `annotator_filter` ; `interval_labels` → `current_intervals`, `_within_union` ; `transfer_labels` ; `_merge_labelled` ; `positive_annotations` ; `_positive_intervals` ; `suspect_false_negatives` ; `recordings_table`. Puis `folds_for` → `benchmark_folds`.
 - **Poste d'annotation** : `workbench.save_span` → `comment_fields` → `normalize`, `find_species` ; puis `service.append_span` → `apply_annotation_flags`.
 - **`kit <détecteur> export-labels`** : `cli.export_labels` → `service.export_annotations` → `annotation_tables` → `annotated_spans` (→ `recordings_info`, `load_spans`, `current_intervals`) ; `add_versions` → `_last_version` ; `reannotations`.
 - **Poste d'annotation, après chaque validation et dans « Voir mes annotations »** : `app._send_copy` → `service.write_answers` → `answers_json` → `annotation_tables` (même chaîne que `export-labels`, un seul fichier « Nom_reponses.json ») ; `app.my_tables` → `annotation_tables`.
@@ -145,7 +145,7 @@ Les clés que ce code écrit dans `qc_flags` :
 - Reçoit : les drapeaux, et la liste des clés qui écartent (`excluding_flags(cfg)` du détecteur ; le défaut, `EXCLUDING_FLAGS`, est celui d'A. blanci). Renvoie : vrai si l'enregistrement est écarté.
 - Fait : si `keep` est posé, rend faux ; sinon vrai dès qu'une des clés est levée.
 - `flag_raised(flags, key)` ([qc.py:77](qc.py#L77)) : un drapeau est levé s'il est vrai, ou s'il figure dans la liste `annotated` (posé à l'écoute).
-- `EXCLUDING_FLAGS` ([qc.py:52](qc.py#L52)) : `muffled`, `silent`, `duration_off`, `off_campaign` et les trois `confirmed_…`. Le commentaire donne la conséquence : jamais encodé, donc ni négatif apparié, ni candidat à écouter, ni score.
+- `EXCLUDING_FLAGS` ([qc.py:52](qc.py#L52)) : `muffled`, `silent`, `duration_off`, `off_campaign` et les trois `confirmed_…`. Le commentaire donne la conséquence : jamais encodé, donc ni candidat à écouter, ni score.
 
 #### `positive_recordings(con)` — [qc.py:232](qc.py#L232)
 
@@ -280,112 +280,106 @@ Des listes de référence et des fonctions de lecture de texte. Ne lit pas la ba
 
 ## `dataset.py` : des annotations aux fenêtres étiquetées
 
-Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, `intervals`, `recordings`, et un stock d'embeddings (`embedded_training_set`). N'écrit rien : les négatifs présumés ne sont jamais rangés dans `labels` (docstring). Utilisé par `service.py`, `evaluation/`, `combination/`, `annotation/`, `heads/baselines.py`, `exploration/`. La docstring en tête du fichier donne les règles en détail ; ce qui suit dit qui fait quoi.
+Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, `intervals`, `recordings`, et un stock d'embeddings (`embedded_training_set`). N'écrit rien. Depuis le n° 231 (09/12/2026), le jeu ne contient que des fenêtres écoutées : plus de négatif présumé (fenêtre jamais écoutée tirée près des positifs, ancien `paired_negatives`, retiré). Utilisé par `service.py`, `evaluation/`, `combination/`, `annotation/`, `heads/baselines.py`, `exploration/`. La docstring en tête du fichier donne les règles en détail ; ce qui suit dit qui fait quoi.
 
 ### Lire les annotations
 
-#### `current_labels(con)` — [dataset.py:120](dataset.py#L120)
+#### `current_labels(con)` — [dataset.py:101](dataset.py#L101)
 
 - Quand : dès qu'on a besoin des labels de fenêtres : `training_set`, `benchmark_recordings`, `benchmark_folds`, `frozen.freeze`, `workbench.annotation_status`, `service.export_annotations`, `explore.py`, le tableau de bord.
 - Renvoie : un tableau, le dernier label de chaque fenêtre annotée (une correction est une ligne plus récente), avec l'enregistrement, le décalage, la durée, la qualité, la source et le commentaire.
 
-#### `load_spans(con, annotator=None)` — [dataset.py:150](dataset.py#L150)
+#### `load_spans(con, annotator=None)` — [dataset.py:131](dataset.py#L131)
 
 - Quand : dès qu'on a besoin de l'annotation par intervalles : mêmes appelants que `current_labels`, plus `qc.positive_recordings` et `evaluation/qc_calibration.labelled_windows`.
 - Renvoie : deux tableaux, les extraits écoutés et les intervalles ; au besoin ceux d'un seul annotateur ou d'une liste.
-- `annotator_filter(annotator, column="annotator")` ([dataset.py:134](dataset.py#L134)) : la condition SQL correspondante ; `None` dans la liste veut dire « les lignes sans annotateur ». Aussi appelée par trois fonctions de `workbench.py`.
+- `annotator_filter(annotator, column="annotator")` ([dataset.py:115](dataset.py#L115)) : la condition SQL correspondante ; `None` dans la liste veut dire « les lignes sans annotateur ». Aussi appelée par trois fonctions de `workbench.py`.
 
-#### `current_intervals(spans, intervals)` — [dataset.py:327](dataset.py#L327)
+#### `current_intervals(spans, intervals)` — [dataset.py:308](dataset.py#L308)
 
 - Quand : avant d'utiliser des intervalles : `interval_labels`, `_positive_intervals`, `annotated_spans`, `frozen.freeze`, `selection.gap_candidates`, `workbench.annotated_recordings`.
 - Renvoie : les intervalles encore valables. Un intervalle est remplacé dès qu'un extrait plus récent le couvre en entier : c'est la correction en ajout seul, comme pour les labels.
 
 ### Donner un label à chaque fenêtre de la grille
 
-#### `interval_labels(spans, intervals, grid, min_overlap=0.5, start_s=0.07, end_s=0.2)` — [dataset.py:378](dataset.py#L378)
+#### `interval_labels(spans, intervals, grid, min_overlap=0.5, start_s=0.07, end_s=0.2)` — [dataset.py:359](dataset.py#L359)
 
 - Quand : dans `training_set` ; au poste, pour dire ce qui est déjà écouté (`workbench.annotation_status`, `workbench.progress`) ; dans `evaluation/qc_calibration.labelled_windows`.
 - Reçoit : les extraits, les intervalles, et une grille de fenêtres (identifiant, enregistrement, décalage, durée), quelle que soit sa durée de fenêtre. Renvoie : un tableau avec le label de chaque fenêtre, `y` (1 ou 0), la qualité, le commentaire.
 - Fait, pour chaque fenêtre, dans cet ordre : 1. **positive** (`blanci`, ou `blanci_chorus` si un des intervalles l'est) si elle recouvre assez un intervalle sûr ; 2. sinon `blanci_uncertain` si elle touche un intervalle « A. blanci ? » ; 3. sinon `edge` si elle ne fait qu'effleurer un intervalle ; 4. sinon `false_friend` si elle recouvre assez un intervalle « faux ami » ; 5. sinon le label du reste de l'extrait (`other_label`) si elle est entièrement écoutée ; 6. sinon pas de ligne.
 - « Recouvrir assez » : la durée commune atteint le plus petit de trois seuils : la moitié de l'intervalle, la moitié de la fenêtre, et 0,07 s si la fenêtre contient le début de l'intervalle, 0,2 s sinon.
 - Pourquoi (commentaire, DECISIONS n° 182, 183, 201) : avec des fenêtres qui se recouvrent de moitié, la règle de la moitié garantit au moins une fenêtre positive par intervalle. Les deux seuils de bord suivent la précision du tracé : le début d'un intervalle est posé sur l'attaque de la note, la fin dans sa décroissance, bien moins nette.
-- Détail : la qualité est celle de l'intervalle s'il en porte une, sinon celle de son extrait. Les fenêtres `blanci_uncertain` et `edge` sortent avec `y = 0` : c'est à l'appelant de les écarter (`EXCLUDED_LABELS`, [dataset.py:70](dataset.py#L70)).
-- `_within_union(w0, w1, s0, s1)` ([dataset.py:353](dataset.py#L353)) : dit si une fenêtre est entièrement couverte par la réunion des extraits ; deux extraits qui se touchent (4 × 30 s d'un enregistrement) comptent pour une seule plage.
+- Détail : la qualité est celle de l'intervalle s'il en porte une, sinon celle de son extrait. Les fenêtres `blanci_uncertain` et `edge` sortent avec `y = 0` : c'est à l'appelant de les écarter (`EXCLUDED_LABELS`, [dataset.py:60](dataset.py#L60)).
+- `_within_union(w0, w1, s0, s1)` ([dataset.py:334](dataset.py#L334)) : dit si une fenêtre est entièrement couverte par la réunion des extraits ; deux extraits qui se touchent (4 × 30 s d'un enregistrement) comptent pour une seule plage.
 
-#### `transfer_labels(annotations, grid)` — [dataset.py:557](dataset.py#L557)
+#### `transfer_labels(annotations, grid)` — [dataset.py:505](dataset.py#L505)
 
 - Quand : dans `training_set`, pour les annotations par fenêtres (celles d'avant les intervalles) ; aussi `explore.recording_windows`.
 - Reçoit : les annotations (enregistrement, décalage, durée, label) et la grille. Renvoie : les fenêtres de la grille qui héritent d'un label, avec `y`.
 - Fait : une fenêtre hérite si elle contient l'annotation (annotation courte de 3 s) ou si elle y est contenue (annotation d'enregistrement entier) ; celles qui ne font que chevaucher sont écartées (DECISIONS n° 4). Une fenêtre qui hérite à la fois d'un positif et d'un négatif est retirée.
 
-### Les négatifs appariés
+### Les faux négatifs suspects
 
-#### `paired_negatives(grid, recordings, positive_recording_ids, per_positive, …, strategy="nearest", …)` — [dataset.py:580](dataset.py#L580)
+L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_options`, `_pairing_pools`, `PAIRING_STRATEGIES`, `_overlapping_windows`) a disparu au n° 231 : un négatif est désormais une fenêtre entièrement écoutée sans la cible.
 
-- Quand : dans `training_set` quand `per_positive > 0` ; aussi `explore.paired_for_recording`.
-- Reçoit : la grille, la table des enregistrements, les enregistrements positifs, le nombre de négatifs voulus par positif, la stratégie. Renvoie : des fenêtres au label `background_presumed`, `y = 0`, avec une colonne `pairing` (`same_recording`, `same_day`, `other_day`).
-- Fait, pour chaque enregistrement positif, selon la stratégie (DECISIONS n° 88, 101) : `nearest` prend les fenêtres du même enregistrement les plus proches d'une annotation positive, puis le même jour, puis un autre jour ; `other_day` le même créneau horaire un autre jour ; `same_day` les enregistrements les plus proches du même jour, à au moins `min_gap_min` ; `mixed` moitié autre jour, moitié même jour.
-- Détails : toujours le même micro. Avec `nearest`, une fenêtre qui chevauche une annotation positive n'est jamais tirée, ni une fenêtre encadrée d'annotations positives (faux négatif suspect, n° 102). Le tirage au hasard dépend de `seed`. Une fenêtre n'est tirée qu'une fois.
-- `_pairing_pools(rec, rid, strategy, …)` ([dataset.py:524](dataset.py#L524)) : pour un positif, les enregistrements du même micro éligibles : ceux d'un autre jour au même créneau, et ceux du même jour rangés par distance.
-- `local_minutes(start_utc, utc_offset_h)` ([dataset.py:512](dataset.py#L512)) et `local_days` ([dataset.py:518](dataset.py#L518)) : minute du jour et jour calendaire en heure locale.
+#### `gap_radius_of(cfg)` — [dataset.py:90](dataset.py#L90)
 
-#### `pairing_options(cfg)` — [dataset.py:101](dataset.py#L101)
+- Quand : chez chaque appelant de `embedded_training_set` ou de `training_set` qui a la configuration (`service.py`, `evaluation/`, `combination/stacking.py`, `heads/baselines.py`, `annotation/selection.py`, `explore.py`, `scripts/comparaison_biophonia/oof_blancibird.py`).
+- Renvoie : le rayon des faux négatifs suspects (n° 102), `signal_processing.gap_radius_s` de la configuration, `GAP_RADIUS_S` par défaut.
 
-- Quand : chaque fois qu'une fonction de `service.py`, `evaluation/`, `combination/` ou `heads/baselines.py` appelle `embedded_training_set` ou `benchmark_recordings` (16 fonctions).
-- Renvoie : les cinq réglages des négatifs appariés lus dans la configuration, à passer tels quels avec `**`.
-
-#### `suspect_false_negatives(windows, grid, positive_windows, radius)` — [dataset.py:705](dataset.py#L705)
+#### `suspect_false_negatives(windows, grid, positive_windows, radius)` — [dataset.py:538](dataset.py#L538)
 
 - Quand : dans `training_set`, seul appelant.
 - Renvoie : pour chaque fenêtre négative, vrai si des annotations positives l'encadrent à moins de `radius` dans le même enregistrement. La fenêtre reste négative ; la colonne `suspect_fn` sert à la proposer à la réécoute (docstring de `training_set`, n° 85 et 102).
-- `positive_annotations(labels, exclude_recordings=None)` ([dataset.py:695](dataset.py#L695)) : les annotations positives courantes (enregistrement, décalage, durée), jeu gelé exclu.
+- `positive_annotations(labels, exclude_recordings=None)` ([dataset.py:528](dataset.py#L528)) : les annotations positives courantes (enregistrement, décalage, durée), jeu gelé exclu.
 
 ### Assembler le jeu
 
-#### `training_set(con, grid, per_positive=0, …, exclude_recordings=None, …)` — [dataset.py:769](dataset.py#L769)
+#### `training_set(con, grid, exclude_recordings=None, gap_radius_s=GAP_RADIUS_S, detector_verdicts=False)` — [dataset.py:589](dataset.py#L589)
 
-- Quand : dans `embedded_training_set` ; directement dans [`service.evaluate_frozen`](../service.py#L1590) et `heads/baselines.evaluation_windows`.
-- Reçoit : la connexion, la grille d'un stock, le nombre de négatifs par positif, les enregistrements à exclure (le jeu gelé). Renvoie : un tableau de fenêtres étiquetées, avec `y`, `presumed`, `suspect_fn`, `row` (le rang dans la grille), `point` (le groupe des folds) et `site`.
-- Fait : 1. retire le jeu gelé de la grille, des labels et des extraits ; 2. calcule les labels venus des intervalles et ceux venus des annotations par fenêtres, et les réunit ; 3. met de côté les fenêtres douteuses (`EXCLUDED_LABELS`) pour qu'elles ne soient ni étiquetées ni tirées comme négatifs ; 4. marque les faux négatifs suspects ; 5. tire les négatifs appariés parmi les fenêtres restantes.
-- `_merge_labelled(*parts)` ([dataset.py:731](dataset.py#L731)) : la réunion de l'étape 2 ; une fenêtre que les deux sources étiquettent en désaccord est écartée.
-- `_positive_intervals(spans, intervals)` ([dataset.py:756](dataset.py#L756)) : les intervalles positifs valables, au même format que `positive_annotations`. Aussi appelée par `qc.positive_recordings`.
+- Quand : dans `embedded_training_set` ; directement dans [`service.evaluate_frozen`](../service.py#L1696) et `heads/baselines.evaluation_windows`.
+- Reçoit : la connexion, la grille d'un stock, les enregistrements à exclure (le jeu gelé), le rayon des faux négatifs suspects, et `detector_verdicts` (prendre ou non comme labels les vérifications de BlanciNet importées, `DETECTOR_VERDICT_SOURCES`). Renvoie : un tableau de fenêtres étiquetées, toutes écoutées, avec `y`, `suspect_fn`, `row` (le rang dans la grille), `point` (le groupe des folds) et `site`.
+- Fait : 1. retire le jeu gelé de la grille, des labels et des extraits ; 2. calcule les labels venus des intervalles et ceux venus des annotations par fenêtres, et les réunit ; 3. met de côté les fenêtres douteuses (`EXCLUDED_LABELS`) ; 4. marque les faux négatifs suspects (les verdicts de BlanciNet comptent ici comme positifs, même quand ils ne sont pas des labels). Aucune fenêtre non écoutée n'est ajoutée (n° 231).
+- `_merge_labelled(*parts)` ([dataset.py:564](dataset.py#L564)) : la réunion de l'étape 2 ; une fenêtre que les deux sources étiquettent en désaccord est écartée.
+- `_positive_intervals(spans, intervals)` ([dataset.py:576](dataset.py#L576)) : les intervalles positifs valables, au même format que `positive_annotations`. Aussi appelée par `qc.positive_recordings`.
 
-#### `embedded_training_set(con, store, window_s, per_positive=0, …)` — [dataset.py:851](dataset.py#L851)
+#### `embedded_training_set(con, store, window_s, filters=None, exclude_recordings=None, gap_radius_s=GAP_RADIUS_S, detector_verdicts=False)` — [dataset.py:640](dataset.py#L640)
 
-- Quand : avant tout entraînement ou toute évaluation sur un stock : [`service.train_and_register`](../service.py#L194), `evaluate_holdout`, `similarity_search`, `run_clustering`, `compute_tokens`, `upstream_bench`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.benchmark_data`, `combination/stacking.py`, `annotation/selection.py`, `explore.corpus_prototypes` (13 fonctions).
+- Quand : avant tout entraînement ou toute évaluation sur un stock : [`service.train_and_register`](../service.py#L246), `evaluate_holdout`, `similarity_search`, `run_clustering`, `compute_tokens`, `upstream_bench`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.benchmark_data`, `combination/stacking.py`, `annotation/selection.py`, `explore.corpus_prototypes` (13 fonctions).
 - Reçoit : la connexion, le stock d'embeddings, la durée de fenêtre. Renvoie : `(data, X)` : le tableau de `training_set` avec une colonne `gated`, et les embeddings alignés ligne à ligne.
-- Pourquoi (docstring) : c'est le point d'entrée commun du benchmark et de l'entraînement, pour que les deux voient exactement les mêmes labels et les mêmes négatifs appariés.
+- Pourquoi (docstring) : c'est le point d'entrée commun du benchmark et de l'entraînement, pour que les deux voient exactement les mêmes labels.
 
 ### Pour le benchmark
 
-#### `benchmark_recordings(con, …, strategy="nearest", …)` et `benchmark_subset(con, cfg)` — [dataset.py:895](dataset.py#L895)
+#### `benchmark_recordings(con)` et `benchmark_subset(con, cfg)` — [dataset.py:672](dataset.py#L672)
 
-- Quand : `benchmark_subset` ([dataset.py:943](dataset.py#L943)) dans `kit <détecteur> embed --subset benchmark` et `kit <détecteur> onsets --subset benchmark` ; `benchmark_recordings` aussi dans `heads/baselines.evaluation_windows`.
-- Renvoie : les enregistrements dont le benchmark a besoin : les annotés (`role = labelled`) et les candidats aux négatifs appariés, non écartés par un drapeau (`paired_candidate`).
-- Détail : `benchmark_subset` force la stratégie `mixed`, qui réunit les candidats « autre jour » et « même jour ». Pourquoi (docstring) : changer `benchmark.pairing` ne demande alors pas de nouvel encodage. Depuis le 02/12/2026, `benchmark_subset` écarte les candidats selon les drapeaux du détecteur (`exclude_flags=qc.excluding_flags(cfg)`) ; `benchmark_recordings` garde `EXCLUDING_FLAGS` par défaut ; ses appelants passent ceux du détecteur (`benchmark_subset`, et `heads/baselines.evaluation_windows` depuis le lot 3).
+- Quand : `benchmark_subset` ([dataset.py:685](dataset.py#L685)) dans `kit <détecteur> embed --subset benchmark` et `kit <détecteur> onsets --subset benchmark` ; `benchmark_recordings` aussi dans `heads/baselines.evaluation_windows`.
+- Renvoie : les enregistrements dont le benchmark a besoin : les annotés (labels de fenêtres hors `EXCLUDED_LABELS`, ou extraits écoutés), et eux seuls, triés par chemin ; plus de colonne `role` ni de paramètre.
+- Détail : `benchmark_subset` renvoie `benchmark_recordings(con)` ; `cfg` n'est gardé que pour la forme des appels. Avant le n° 231, il ajoutait les candidats aux négatifs présumés (stratégie `mixed`, drapeaux du détecteur) : retiré.
 
-#### `benchmark_folds(con, n_splits=5, seed=0, exclude_recordings=None)` et `folds_for(con, cfg)` — [dataset.py:954](dataset.py#L954)
+#### `benchmark_folds(con, n_splits=5, seed=0, exclude_recordings=None)` et `folds_for(con, cfg)` — [dataset.py:692](dataset.py#L692)
 
-- Quand : `folds_for` ([dataset.py:993](dataset.py#L993)) avant toute validation croisée : `service.train_and_register`, `evaluate_holdout`, `upstream_bench`, `evaluation/benchmark.py`, `evaluation/head_benchmark.py`, `combination/`, `heads/baselines.run_baselines`, `heads/detectors/base.evaluate_detector` (9 fonctions).
+- Quand : `folds_for` ([dataset.py:731](dataset.py#L731)) avant toute validation croisée : `service.train_and_register`, `evaluate_holdout`, `upstream_bench`, `evaluation/benchmark.py`, `evaluation/head_benchmark.py`, `combination/`, `heads/baselines.run_baselines`, `heads/detectors/base.evaluate_detector` (9 fonctions).
 - Renvoie : un dictionnaire point d'écoute → numéro de fold.
 - Pourquoi (docstring, DECISIONS n° 91) : les folds sont calculés sur les enregistrements annotés, jamais sur les fenêtres d'un encodeur. Deux encodeurs, une baseline ou une fusion voient donc exactement les mêmes micros tenus à l'écart dans chaque fold.
 - Détail : `folds_for` lit le nombre de folds et la graine dans `cfg["head"]` et exclut le jeu gelé. Le calcul lui-même est dans `evaluation/evaluate.fold_assignment`.
 
 ### Tables et export
 
-#### `recordings_table(con)` — [dataset.py:502](dataset.py#L502)
+#### `recordings_table(con)` — [dataset.py:483](dataset.py#L483)
 
 - Quand : dès qu'on a besoin de la table des enregistrements : 25 fonctions hors tests.
 - Renvoie : toute la table `recordings`, avec une colonne `point` = `site/micro`. C'est ce `point` qui sert de groupe aux folds.
-- `recordings_info(con, recording_ids)` ([dataset.py:490](dataset.py#L490)) : la même chose pour quelques enregistrements seulement. Pourquoi (docstring) : lire toute la table coûtait 0,7 s à chaque export du poste.
+- `recordings_info(con, recording_ids)` ([dataset.py:471](dataset.py#L471)) : la même chose pour quelques enregistrements seulement. Pourquoi (docstring) : lire toute la table coûtait 0,7 s à chaque export du poste.
+- `local_minutes(start_utc, utc_offset_h)` ([dataset.py:493](dataset.py#L493)) et `local_days` ([dataset.py:499](dataset.py#L499)) : minute du jour et jour calendaire en heure locale ; appelées par `annotation/plan.py`, `annotation/workbench.py` et `service.py`.
 
-#### `annotated_spans(con)`, `add_versions(extracts)`, `reannotations(extracts)` — [dataset.py:183](dataset.py#L183)
+#### `annotated_spans(con)`, `add_versions(extracts)`, `reannotations(extracts)` — [dataset.py:164](dataset.py#L164)
 
 - Quand : dans [`service.annotation_tables`](../service.py#L1023), d'où `kit <détecteur> export-labels` (`export_annotations`), le fichier à envoyer du poste (`write_answers`) et sa fenêtre « Voir mes annotations » (`app.my_tables`) ; les deux premières aussi dans `annotation/verification.verification_sample`.
 - `annotated_spans` renvoie deux tableaux lisibles (un extrait par ligne, un intervalle par ligne), avec le fichier, le site, le micro, l'heure, et `valable` faux pour un intervalle remplacé.
-- `add_versions` ([dataset.py:251](dataset.py#L251)) repère les versions successives d'un même extrait : même enregistrement, même annotateur (casse ignorée), recouvrement d'au moins la moitié du plus court (`SAME_EXTRACT_OVERLAP`). Ajoute `version`, `n_versions`, `remplace_par`.
-- `reannotations` ([dataset.py:286](dataset.py#L286)) met côte à côte la première et la dernière version de chaque extrait réécouté.
-- `_last_version(i, replaced_by)` ([dataset.py:245](dataset.py#L245)) : suit la chaîne des remplacements jusqu'à la dernière version.
+- `add_versions` ([dataset.py:232](dataset.py#L232)) repère les versions successives d'un même extrait : même enregistrement, même annotateur (casse ignorée), recouvrement d'au moins la moitié du plus court (`SAME_EXTRACT_OVERLAP`). Ajoute `version`, `n_versions`, `remplace_par`.
+- `reannotations` ([dataset.py:267](dataset.py#L267)) met côte à côte la première et la dernière version de chaque extrait réécouté.
+- `_last_version(i, replaced_by)` ([dataset.py:226](dataset.py#L226)) : suit la chaîne des remplacements jusqu'à la dernière version.
 
 ## `frozen.py` : le jeu gelé
 
@@ -415,7 +409,7 @@ Signalés, pas corrigés.
 
 1. **`__init__.py` décrit `labels` comme « import des annotations reçues ».** `labels.py` ne fait plus cet import (retiré, DECISIONS n° 188) ; sa propre docstring dit : schéma de labels, analyse des commentaires, lecture des tableaux d'un outil externe.
 2. **Aucune clé `saturation` ni `rain` calculée.** Le commentaire du schéma (`core/db.py`, colonne `qc_flags`) cite « rain, saturation, muffled, silent, indices ». Le code n'écrit jamais de clé `saturation` ; `rain` n'existe que dans la liste `annotated`, posée à l'écoute. La docstring d'`apply_metadata_flags` parle aussi d'« indices audio déjà calculés (pluie, saturation…) » : il n'y a pas d'indice de pluie parmi les cinq de `qc_indices`. `service._qc_flagged` garde `("saturation", "rain", "muffled")` comme clés par défaut.
-3. **`kit/README.md` ne cite pas `dataset.py`.** Il décrit `inputs/` par « inventaire, contrôle qualité, labels, jeu gelé » ; le plus gros fichier du dossier (896 lignes : jeux d'apprentissage, négatifs appariés, folds) n'y est pas.
+3. **`kit/README.md` ne cite pas `dataset.py`.** Il décrit `inputs/` par « inventaire, contrôle qualité, labels, jeu gelé » ; le plus gros fichier du dossier (743 lignes : jeux d'apprentissage, folds) n'y est pas.
 4. **`README.md` range `flag` avec l'inventaire.** Le tableau des étapes donne `ingest`, `flag`, `status` pour `inputs/ingest.py` et `qc` pour `inputs/qc.py`. `kit <détecteur> flag` appelle une fonction d'`ingest.py` (`apply_clock_corrections`) et trois de `qc.py`.
 5. **L'étape 1 dépend des étapes suivantes.** `dataset.py` importe `kit.embedding.store` (étape 2) et `kit.heads.signal_processing` (étape 3) ; `benchmark_folds` importe `kit.evaluation.evaluate` (étape 5). `qc.positive_recordings` importe `dataset.py` à l'intérieur de la fonction, `dataset.py` important déjà `qc.py`.
 6. **Chiffre daté dans une docstring.** `benchmark_recordings` parle d'éviter de « passer les 29 000 enregistrements dans chaque encodeur » ; `README.md` en compte 96 292 (29 513 pour 2026 seul).

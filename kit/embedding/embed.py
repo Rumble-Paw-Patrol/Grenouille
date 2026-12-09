@@ -98,7 +98,7 @@ def select_recordings(
 
     Un enregistrement signalé (`exclude_flags` : `qc.excluding_flags(cfg)` du détecteur, défaut
     `EXCLUDING_FLAGS`, ceux d'A. blanci) n'est jamais encodé : il ne peut donc devenir ni
-    négatif apparié, ni candidat de file de vérification, ni score. Le fichier, lui, n'est pas
+    candidat de file de vérification, ni score. Le fichier, lui, n'est pas
     touché. Exception : un enregistrement où une cible a été entendue est toujours gardé.
     `utc_offset_h` (`recorder.filename_utc_offset_h`) : obligatoire avec `peak_hours`.
     """

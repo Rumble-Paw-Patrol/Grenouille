@@ -2,13 +2,12 @@
 
 Elles répondent à la question du go/no-go de P0 : si aucun encodeur n'atteint AP ≥ 0,5 et
 rappel ≥ 0,8 à précision ≥ 0,1, le détecteur primaire sera « DSP + template matching ». Elles
-sont jugées exactement comme les encodeurs : mêmes fenêtres annotées, mêmes négatifs appariés,
-folds groupés par micro, mêmes métriques (`evaluate`).
+sont jugées exactement comme les encodeurs : mêmes fenêtres annotées, folds groupés par micro,
+mêmes métriques (`evaluate`).
 
 Fenêtres évaluées : celles des têtes (`dataset.training_set`) sur la grille w3 des
 enregistrements de `benchmark_recordings` : fenêtres étiquetées par les labels de fenêtres et
-par les intervalles (n° 182), et `negatives_per_positive` négatifs appariés présumés par
-enregistrement positif.
+par les intervalles (n° 182) ; aucune fenêtre non écoutée (n° 231).
 
 Chaque baseline vise une cible du détecteur (`run_baselines(target=…)`, facultative s'il n'y en
 a qu'une) : ses positifs (un contre les autres) et ses réglages du signal (`labels.signal_of` :
@@ -50,14 +49,13 @@ from kit.heads.signal_processing import default_signal, detect_onsets
 from kit.inputs.dataset import (
     benchmark_recordings,
     folds_for,
-    pairing_options,
+    gap_radius_of,
     recordings_table,
     target_y,
     training_set,
 )
 from kit.inputs.frozen import frozen_recordings
 from kit.inputs.labels import resolve_target, signal_of, target_part
-from kit.inputs.qc import excluding_flags
 
 FIXED = ("band_energy", "band_contrast", "notes", "rhythm")
 LEARNED = ("template_mean", "template_max")
@@ -94,18 +92,14 @@ class WindowFeatures:
 
 
 def evaluation_windows(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
-    """Fenêtres annotées + négatifs appariés présumés : window_id, recording_id, path,
-    offset_s, dur_s, label, y, presumed, point, site.
+    """Fenêtres annotées : window_id, recording_id, path, offset_s, dur_s, label, y, point,
+    site.
 
     Mêmes fenêtres que les têtes (`dataset.training_set`, labels de fenêtres et intervalles,
-    n° 182) sur la grille w3 des enregistrements de `benchmark_recordings` (annotés et
-    candidats aux négatifs appariés, sans les enregistrements que les drapeaux du détecteur
-    écartent, `qc.excluding_flags`), jeu gelé exclu (§6)."""
-    bench = cfg["benchmark"]
+    n° 182) sur la grille w3 des enregistrements annotés (`benchmark_recordings`), jeu gelé
+    exclu (§6)."""
     frozen = frozen_recordings(cfg)  # jeu gelé : jamais vu en développement (§6)
-    candidates = benchmark_recordings(
-        con, exclude_flags=excluding_flags(cfg), **pairing_options(cfg)
-    )
+    candidates = benchmark_recordings(con)
     candidates = candidates[~candidates["recording_id"].isin(frozen)]
     w3 = cfg["grids"]["w3"]
     grid = pd.DataFrame(
@@ -119,10 +113,8 @@ def evaluation_windows(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     data = training_set(
         con,
         grid,
-        per_positive=bench["negatives_per_positive"],
-        seed=cfg["head"]["seed"],
         exclude_recordings=frozen,
-        **pairing_options(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     data["dur_s"] = grid["dur_s"].to_numpy()[data["row"].to_numpy()]
     recordings = recordings_table(con)
@@ -292,7 +284,6 @@ def template_scores(specs: list[np.ndarray], templates: np.ndarray, width: int) 
 def oof_template_scores(
     specs: list[np.ndarray],
     y: np.ndarray,
-    presumed: np.ndarray,
     groups: np.ndarray,
     width: int,
     n_splits: int = 5,
@@ -303,14 +294,14 @@ def oof_template_scores(
     spec_band: Band | None = None,
 ) -> dict[str, np.ndarray]:
     """Scores hors-fold des deux templates : appris sur les seuls positifs annotés du fold
-    d'entraînement (jamais sur les négatifs présumés), appliqués au micro tenu à l'écart ;
+    d'entraînement, appliqués au micro tenu à l'écart ;
     templates calés sur la bande de la note de la cible (`band`, dans un spectrogramme conservé
     sur `spec_band` ; défaut : `default_signal`, `contrast_bands`)."""
     band, spec_band = _target_bands(band, spec_band)
     rng = np.random.default_rng(seed)
     out = {name: np.full(len(specs), np.nan) for name in LEARNED}
     for train, test in grouped_folds(y, groups, n_splits, seed, assignment):
-        sources = [i for i in train if y[i] == 1 and not presumed[i]]
+        sources = [i for i in train if y[i] == 1]
         notes = (note_patch(specs[i], width, band, spec_band) for i in sources)
         patches = [p for p in notes if p is not None]
         if not patches:
@@ -369,7 +360,6 @@ def run_baselines(
         scores |= oof_template_scores(
             [f.spec_db for f in feats],
             y,
-            windows["presumed"].to_numpy(),
             groups,
             width,
             n_splits=head["n_splits"],

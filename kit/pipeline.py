@@ -464,7 +464,7 @@ def _subset(con: sqlite3.Connection, cfg: dict[str, Any]) -> pd.DataFrame:
 
     try:
         return benchmark_subset(con, cfg)
-    except ValueError:  # aucune annotation positive : rien à apparier
+    except ValueError:  # aucune annotation : rien à encoder pour le benchmark
         return pd.DataFrame(columns=["recording_id"])
 
 

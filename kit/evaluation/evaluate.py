@@ -79,7 +79,7 @@ def fold_assignment(
     """Fold de chaque groupe (micro), calculé une fois sur les **enregistrements** annotés :
     une ligne par enregistrement, `has_positive` = il contient A. blanci.
 
-    Indépendant de la grille et des négatifs présumés de chaque encodeur : tous les modèles
+    Indépendant de la grille de chaque encodeur : tous les modèles
     partagent ces folds (DECISIONS n° 91). Stratifié sur les enregistrements positifs.
     """
     groups = np.asarray(groups).astype(str)

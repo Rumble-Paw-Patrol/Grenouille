@@ -119,9 +119,7 @@ def run_ensemble(
                 ),
             }
         )
-        rec = table.assign(
-            window_id=table["recording_id"] + ":enregistrement", offset_s=0.0, presumed=False
-        )
+        rec = table.assign(window_id=table["recording_id"] + ":enregistrement", offset_s=0.0)
         save_oof(cfg, oof_frame(name, "ensemble", rec, values, assignment, fingerprint, np.nan))
     return {
         "table": pd.DataFrame(rows).sort_values("ap", ascending=False).reset_index(drop=True),

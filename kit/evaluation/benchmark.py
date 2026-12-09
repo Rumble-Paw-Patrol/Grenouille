@@ -39,7 +39,7 @@ from kit.heads.regularization import fold_ids
 from kit.inputs.dataset import (
     embedded_training_set,
     folds_for,
-    pairing_options,
+    gap_radius_of,
     recordings_table,
 )
 from kit.inputs.frozen import frozen_recordings
@@ -143,11 +143,9 @@ def benchmark_encoder(
         con,
         EmbeddingStore(store_root, encoder_id),
         params["window_s"],
-        per_positive=bench["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=head["seed"],
         filters=filters,
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     if data["y"].nunique() < 2:
         raise ValueError(f"{encoder_id} : une seule classe dans le jeu étiqueté")

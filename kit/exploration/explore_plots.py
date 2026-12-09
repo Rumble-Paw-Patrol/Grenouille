@@ -20,7 +20,6 @@ COLORS = {
     "positive": "#2ca02c",
     "negative": "#d62728",
     "suspect_fn": "#ff7f0e",
-    "paired": "#1f77b4",
     "chosen": "#ffffff",
 }
 
@@ -92,14 +91,12 @@ def plot_recording(
     windows: pd.DataFrame,
     cfg: dict,
     onsets: np.ndarray | None = None,
-    negatives: pd.DataFrame | None = None,
     chosen: float | None = None,
     title: str | None = None,
 ):
     """Enregistrement entier : spectrogramme (débuts de notes en traits cyan, fenêtre choisie
     en cadre blanc) ; en dessous, une piste par sorte de fenêtre (annotées positives et
-    négatives, faux négatifs suspects, négatifs appariés tirés dans l'enregistrement, fenêtre
-    choisie)."""
+    négatives, faux négatifs suspects, fenêtre choisie)."""
     band = tuple(cfg["signal"]["band_hz"])
     dur = float(windows["dur_s"].iloc[0])
     fig, (top, middle) = plt.subplots(
@@ -115,14 +112,10 @@ def plot_recording(
             )
         )
     y = windows["y"] if "y" in windows else pd.Series(np.nan, index=windows.index)
-    mine = windows.iloc[:0]
-    if negatives is not None and len(negatives):
-        mine = negatives[negatives["recording_id"] == windows["recording_id"].iloc[0]]
     tracks = {
         "annotée +": (windows[y == 1], COLORS["positive"]),
         "annotée −": (windows[y == 0], COLORS["negative"]),
         "faux nég. suspect": (windows[windows["suspect_fn"]], COLORS["suspect_fn"]),
-        "négatif apparié": (mine, COLORS["paired"]),
         "fenêtre choisie": (windows[windows["offset_s"] == chosen], "black"),
     }
     for row, (frame, color) in enumerate(tracks.values()):
@@ -199,7 +192,7 @@ def plot_stages(stages: list[tuple[str, np.ndarray]], sr: int, cfg: dict):
 
 
 def plot_pair(pos: np.ndarray, neg: np.ndarray, sr: int, cfg: dict, titles=("fenêtre", "négatif")):
-    """Fenêtre et négatif apparié côte à côte (même échelle), leur différence en dB (ce que
+    """Fenêtre et négatif annoté côte à côte (même échelle), leur différence en dB (ce que
     le prototype différentiel garde : rouge = plus fort dans la fenêtre), et leurs spectres
     moyens."""
     band = tuple(cfg["signal"]["band_hz"])

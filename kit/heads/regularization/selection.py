@@ -235,7 +235,8 @@ def with_pseudo_labels(
     les fenêtres sûres (`pseudo_positives`) rejoignent l'entraînement comme positifs, au poids
     `weight` (un avis du modèle ne vaut pas un label d'expert), et la tête est réapprise,
     `rounds` fois. `fit_rows(X, y, poids)` apprend une tête. Pas de pseudo-négatifs : les
-    fenêtres non annotées notées bas sont aussi incertaines que les négatifs présumés (n° 106).
+    fenêtres non annotées notées bas sont aussi incertaines que les anciens négatifs présumés
+    (n° 106, retirés au n° 231).
     Risque : le biais de confirmation (la tête étiquette ce qu'elle reconnaît déjà, erreurs
     comprises)."""
     y = np.asarray(y).astype(int)

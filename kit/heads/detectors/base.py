@@ -9,8 +9,8 @@ probablement A. blanci). C'est la forme du modèle de distillation et du modèle
   banc d'essai l'entraîne fold par fold (folds communs, `dataset.folds_for`) : ses scores sont
   hors-fold, comparables à ceux des encodeurs, des baselines et des ensembles.
 
-`evaluate_detector` juge un détecteur sur les fenêtres des baselines (annotations de 3 s et
-négatifs appariés, audio lu à la demande, jamais écrit) et range ses scores hors-fold dans le
+`evaluate_detector` juge un détecteur sur les fenêtres des baselines (annotations de 3 s,
+audio lu à la demande, jamais écrit) et range ses scores hors-fold dans le
 stock commun (`detector/<nom>`), d'où le benchmark complet et les ensembles le reprennent.
 """
 

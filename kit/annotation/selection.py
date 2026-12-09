@@ -9,7 +9,7 @@ méthode a trouvé quoi.
 
 - `active` : file 60-20-20 (incertains, meilleurs scores, aléatoire stratifié micro × heure),
   proportions réglables ; baseline, plus d'aléatoire en début d'entraînement ;
-- `similarity` : fenêtres proches des positifs, moins les négatifs appariés ; positifs
+- `similarity` : fenêtres proches des positifs, moins les négatifs annotés ; positifs
   faciles, amorcer un nouveau site ;
 - `coverage` : les fenêtres les plus éloignées de tout ce qui est déjà annoté (k-centres) ;
   YAPAT fait maison, version automatique : écouter ce qu'on n'a jamais entendu ;
@@ -220,7 +220,7 @@ def active_candidates(
 
 
 def similarity_candidates(
-    con, cfg, encoder_id, n=300, site=None, dataset=None, paired_negatives=True, **_
+    con, cfg, encoder_id, n=300, site=None, dataset=None, negatives=True, **_
 ) -> pd.DataFrame:
     from kit.service import similarity_search
 
@@ -231,7 +231,7 @@ def similarity_candidates(
         cfg,
         k=n,
         filters=filters or None,
-        use_paired_negatives=paired_negatives,
+        use_negatives=negatives,
     )
     found["dur_s"] = encoder_params(con, encoder_id)["window_s"]
     return _finish(con, found, "similarity", "similarity")
@@ -252,7 +252,7 @@ def coverage_candidates(
     distance = np.full(len(meta), 2.0)
     try:  # tout ce qui est déjà annoté dans le stock, pas seulement dans l'échantillon
         _, annotated = embedded_training_set(
-            con, store, encoder_params(con, encoder_id)["window_s"], per_positive=0
+            con, store, encoder_params(con, encoder_id)["window_s"]
         )
     except ValueError:  # rien d'annoté encore : la couverture part de zéro
         annotated = np.zeros((0, X.shape[1]), dtype=np.float32)
@@ -354,7 +354,7 @@ def negative_mining_candidates(
         best = pool.sort_values("score", ascending=False).drop_duplicates("recording_id")
         return _finish(con, best.head(n), "mining_unlikely", "mining")
     if mode == "false_friends":
-        from kit.inputs.dataset import pairing_options
+        from kit.inputs.dataset import gap_radius_of
         from kit.inputs.frozen import frozen_recordings
 
         params = encoder_params(con, encoder_id)
@@ -363,9 +363,8 @@ def negative_mining_candidates(
             con,
             store,
             params["window_s"],
-            per_positive=0,
-            **pairing_options(cfg),
             exclude_recordings=frozen_recordings(cfg),
+            gap_radius_s=gap_radius_of(cfg),
         )
         friends = (data["y"] == 0) & data["label"].isin(
             ["bird", "amphibian", "orthoptera", "amphibian_contact_call", "false_friend", "other"]

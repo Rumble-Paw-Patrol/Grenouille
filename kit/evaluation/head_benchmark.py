@@ -9,7 +9,7 @@ Têtes comparées sur les embeddings gelés d'un encodeur (`head.METHODS`, `pool
 | knn | plus proche positif − plus proche négatif |
 | knn:k=5, exemplar:k=3 | R39 : moyenne des k plus proches ; `:w` = pondérée par 1 / distance |
 | simple_prototype | μ₊, moyenne des positifs |
-| prototype | μ₊ − μ₋, négatifs appariés (prototype différentiel) |
+| prototype | μ₊ − μ₋, négatifs annotés (prototype différentiel) |
 | logistic | appris (régression logistique) sur l'embedding par défaut |
 | logistic_to_prototype | R30 : logistique tirée vers le prototype différentiel |
 | lda_shrunk | R31 : LDA à covariance rétrécie (Ledoit-Wolf) |
@@ -42,12 +42,11 @@ Deux mesures :
    prototype différentiel, qui retire la moyenne du site, ferait mieux que le linear probe
    quand le site est peu annoté ; le linear probe reprendrait l'avantage avec k. Protocole :
    - pour chaque cible (micro tant que tous les positifs viennent de Mataroni, site ensuite),
-     ses enregistrements sont coupés en deux moitiés tirées au hasard (positifs, négatifs
-     annotés, négatifs présumés séparément) : une moitié de test, fixe pour tous les k, et une
-     réserve ;
-   - l'entraînement = toutes les autres cibles + les négatifs présumés de la réserve (fond du
-     site, gratuit : aucune annotation) + k enregistrements positifs de la réserve, et une part
-     proportionnelle de ses négatifs annotés. Les k sont emboîtés (k = 2 contient k = 1) ;
+     ses enregistrements sont coupés en deux moitiés tirées au hasard (positifs et négatifs
+     séparément) : une moitié de test, fixe pour tous les k, et une réserve ;
+   - l'entraînement = toutes les autres cibles + k enregistrements positifs de la réserve, et
+     une part proportionnelle de ses négatifs (fenêtres écoutées, n° 231). Les k sont emboîtés
+     (k = 2 contient k = 1) ;
    - `repeats` tirages par cible ; C des têtes logistiques choisi une fois par cible, sur les
      autres cibles ;
    - écart de chaque tête à la référence, apparié par (cible, tirage), avec intervalle
@@ -92,7 +91,7 @@ from kit.heads.regularization import (
     store_domain_statistics,
     window_classes,
 )
-from kit.inputs.dataset import embedded_training_set, folds_for, pairing_options
+from kit.inputs.dataset import embedded_training_set, folds_for, gap_radius_of
 from kit.inputs.frozen import frozen_recordings
 
 TOKEN_METHODS = registre.TOKEN_METHODS  # attentive, proto_probe, cascade
@@ -175,10 +174,11 @@ def regularization_context(
     si une tête le demande, statistiques du stock par micro (R19, R20)."""
     by = (cfg.get("regularization", {}) or {}).get("by", "point")
     groups = data[by].astype(str).to_numpy()
-    presumed = data["presumed"].to_numpy(dtype=bool)
-    hard = (data["y"].to_numpy() == 0) & ~presumed
     labels = data["label"].to_numpy(dtype=object) if "label" in data else np.full(len(data), None)
-    context = Context(groups, hard, classes=window_classes(labels, data["y"].to_numpy(), presumed))
+    classes = window_classes(labels, data["y"].to_numpy())
+    # R15 : négatifs nommés (faux amis, autres espèces…) face au fond écouté (n° 231).
+    hard = (data["y"].to_numpy() == 0) & (classes != "fond")
+    context = Context(groups, hard, classes=classes)
     store = EmbeddingStore(config_path(cfg, "embeddings"), encoder_id)
     if needs_domain(specs):
         context.domain = store_domain_statistics(con, store, filters, by)
@@ -227,17 +227,15 @@ def benchmark_data(
     con: sqlite3.Connection, cfg: dict, encoder_id: str, filters: dict | None = None
 ) -> tuple[pd.DataFrame, np.ndarray, np.ndarray | None]:
     """(fenêtres évaluées, embeddings, jetons ou None) : les mêmes que le benchmark des
-    encodeurs (labels, négatifs appariés, jeu gelé exclu)."""
+    encodeurs (labels, jeu gelé exclu)."""
     params = encoder_params(con, encoder_id)
     data, X = embedded_training_set(
         con,
         EmbeddingStore(config_path(cfg, "embeddings"), encoder_id),
         params["window_s"],
-        per_positive=cfg["benchmark"]["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=cfg["head"]["seed"],
         filters=filters,
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     if data["y"].nunique() < 2:
         raise ValueError(f"{encoder_id} : une seule classe dans le jeu étiqueté")
@@ -436,7 +434,7 @@ def background_diagnostic(
         seed=cfg["head"]["seed"],
     )
     if result["significant"] and result["diff"] > 0:
-        verdict = "le fond sonore pollue l'embedding : retrancher les négatifs appariés aide"
+        verdict = "le fond sonore pollue l'embedding : retrancher les négatifs annotés aide"
     elif result["significant"]:
         verdict = "le prototype simple fait mieux : le différentiel retire aussi du chant"
     else:
@@ -503,10 +501,10 @@ def annotation_curve(
     recordings = data["recording_id"].to_numpy()
     groups = data["point"].to_numpy()
 
-    kind = np.where(y == 1, "pos", np.where(data["presumed"].to_numpy(), "presumed", "neg"))
+    kind = np.where(y == 1, "pos", "neg")
     rec_kind = (
         pd.DataFrame({"recording_id": recordings, "kind": kind, "target": targets_of})
-        .assign(rank=lambda d: d["kind"].map({"pos": 0, "neg": 1, "presumed": 2}))
+        .assign(rank=lambda d: d["kind"].map({"pos": 0, "neg": 1}))
         .sort_values("rank")
         .drop_duplicates("recording_id")  # un enregistrement à positif est « pos »
     )
@@ -540,12 +538,10 @@ def annotation_curve(
             test_pos, pool_pos = _half(pos, rng)
             neg = mine.loc[mine["kind"] == "neg", "recording_id"].tolist()
             test_neg, pool_neg = _half(neg, rng)
-            presumed = mine.loc[mine["kind"] == "presumed", "recording_id"].tolist()
-            test_bg, pool_bg = _half(presumed, rng)
-            test = np.flatnonzero(np.isin(recordings, test_pos + test_neg + test_bg))
+            test = np.flatnonzero(np.isin(recordings, test_pos + test_neg))
             if len(np.unique(y[test])) < 2:
                 continue
-            base = np.concatenate([others, np.flatnonzero(np.isin(recordings, pool_bg))])
+            base = others
             for k in k_grid:
                 if k > len(pool_pos):
                     break

@@ -53,7 +53,7 @@ class OOFScores:
 def differential_prototype(E_pos: np.ndarray, E_neg_paired: np.ndarray) -> tuple[np.ndarray, float]:
     """w = μ+ − μ− sur embeddings normalisés ; b place le seuil 0 au milieu des centroïdes.
 
-    Avec des négatifs appariés (mêmes micros, heures), w retire le fond sonore partagé.
+    Avec des négatifs annotés des mêmes micros, w retire le fond sonore partagé.
     """
     mu_pos = l2_normalize(E_pos).mean(axis=0)
     mu_neg = l2_normalize(E_neg_paired).mean(axis=0)
@@ -65,7 +65,7 @@ def simple_prototype_scores(E_pos: np.ndarray, X: np.ndarray) -> np.ndarray:
     """Cosinus au centroïde des positifs, sans négatifs (baseline de similarité du §3).
 
     L'écart avec le prototype différentiel mesure le fond sonore capté par l'embedding : si
-    retrancher le centroïde des négatifs appariés aide beaucoup, les positifs se ressemblent
+    retrancher le centroïde des négatifs annotés aide beaucoup, les positifs se ressemblent
     surtout par leur ambiance (même micro, même heure), pas par le chant.
     """
     return l2_normalize(X) @ l2_normalize(l2_normalize(E_pos).mean(axis=0, keepdims=True))[0]

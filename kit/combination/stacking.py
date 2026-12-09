@@ -62,7 +62,7 @@ from kit.heads.signal_processing import (
     recording_persistence,
     window_rhythm,
 )
-from kit.inputs.dataset import embedded_training_set, folds_for, pairing_options, target_y
+from kit.inputs.dataset import embedded_training_set, folds_for, gap_radius_of, target_y
 from kit.inputs.frozen import frozen_recordings
 from kit.inputs.labels import resolve_target, signal_of, target_part
 
@@ -193,16 +193,14 @@ def build_level1(
     """Entrées de niveau 1 de l'encodeur principal (voir le module), pour une cible du
     détecteur (`target`, facultative s'il n'y en a qu'une : `labels.resolve_target`)."""
     cible = resolve_target(target)
-    head_cfg, bench = cfg["head"], cfg["benchmark"]
+    head_cfg = cfg["head"]
     enc = encoder_params(con, encoder_id)
     data, X = embedded_training_set(
         con,
         EmbeddingStore(config_path(cfg, "embeddings"), encoder_id),
         enc["window_s"],
-        per_positive=bench["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=head_cfg["seed"],
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     data = data.assign(dur_s=enc["window_s"])
     y, groups = target_y(data, cible), data["point"].to_numpy()
@@ -271,17 +269,15 @@ def _secondary_head_oof(
     """Score hors-fold d'un autre encodeur sur les fenêtres cibles : pour chaque fold commun, une
     tête apprise sur ses fenêtres des autres micros score toutes ses fenêtres des
     enregistrements testés, ramenées sur la grille cible."""
-    head_cfg, bench = cfg["head"], cfg["benchmark"]
+    head_cfg = cfg["head"]
     params = encoder_params(con, encoder_id)
     store = EmbeddingStore(config_path(cfg, "embeddings"), encoder_id)
     data, X = embedded_training_set(
         con,
         store,
         params["window_s"],
-        per_positive=bench["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=head_cfg["seed"],
         exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     y, points = target_y(data, resolve_target(cible)), data["point"].astype(str).to_numpy()
     fold_of = np.array([assignment.get(p, -1) for p in points])

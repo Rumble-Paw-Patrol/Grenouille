@@ -190,7 +190,7 @@ def choose_threshold(
        fenêtres sans eux) ou si la borne haute de la précision hors-fold reste sous le plancher
        (seuil optimiste), « ok » sinon. `notes` : les raisons, en clair.
 
-    Limite : les négatifs du jeu annoté (appariés, souvent présumés) ressemblent-ils à ceux du
+    Limite : les négatifs du jeu annoté (fenêtres écoutées, choisies) ressemblent-ils à ceux du
     stock ? Toute la lecture « à π » en dépend (n° 128)."""
     from kit.evaluation.evaluate import recall_at_precision
 

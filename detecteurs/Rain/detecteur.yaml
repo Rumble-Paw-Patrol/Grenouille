@@ -71,8 +71,8 @@ signal_processing:
 # hardRain, la méthode de référence, sur un tirage aléatoire de 6 960 fichiers de 15 s
 # d'Amazonie brésilienne (Metcalf et al. 2020 : 102 pluvieux, sensibilité 86,27 %, spécificité
 # 99,68 %, soit 88 vrais pour ≈ 22 faux) : le détecteur doit au moins la tenir. Prévalence du
-# stock inconnue : à la part de positifs du jeu annoté (≈ 1/21), 0,8 exige un rapport de
-# vraisemblance de 80 (hardRain : 270) ; la file du plan `pluie_perch_v1` estimera la
+# stock inconnue : à la part de positifs du jeu annoté (≈ 1/21 avec les anciens négatifs
+# présumés, retirés au n° 231), 0,8 exigeait un rapport de vraisemblance de 80 (hardRain : 270) ; la file du plan `pluie_perch_v1` estimera la
 # prévalence par fenêtre de 5 s de Perch 2.0, à écrire alors `prevalence: {perch_v2: …}`.
 # Limite : si les détections de pluie étaient un jour vérifiées une à une, 0,1 suffirait ; si
 # aucun seuil n'atteint 0,8, la tête ne signale rien et le clic 2 le dit (« INATTEIGNABLE »).

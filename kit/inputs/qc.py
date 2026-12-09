@@ -42,8 +42,8 @@ from scipy.signal import get_window, welch
 
 from kit.inputs.labels import FLAG_NAMES, POSITIVE_LABELS
 
-# Drapeaux qui écartent un enregistrement du corpus : jamais encodé, donc ni négatif apparié,
-# ni candidat à écouter, ni score. La pluie notée à l'écoute est une remarque.
+# Drapeaux qui écartent un enregistrement du corpus : jamais encodé, donc ni candidat à écouter,
+# ni score. La pluie notée à l'écoute est une remarque.
 # Drapeaux confirmés à l'écoute (`confirm_flags`) : clés propres, que ni l'inventaire ni le
 # contrôle audio ne réécrivent. Ils écartent comme le drapeau calculé, qu'il soit levé ou non.
 CONFIRMED_FLAGS = ("confirmed_muffled", "confirmed_duration_off", "confirmed_off_campaign")

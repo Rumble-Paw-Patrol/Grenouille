@@ -10,7 +10,7 @@ IMPLEMENTED += (40, 41, 42, 43, 45, 46, 47, 59, 64)  # entraînement des têtes 
 IMPLEMENTED += (76, 79, 81)  # sélection des réglages, bagging, pseudo-étiquetage
 DESCRIPTIONS = {
     13: "chaque micro pèse autant dans sa classe",
-    15: "négatifs annotés surpondérés face aux présumés",
+    15: "négatifs nommés surpondérés face au fond écouté",
     17: "normalisation L2 des embeddings",
     18: "ACP avant la tête",
     19: "centrage par micro",

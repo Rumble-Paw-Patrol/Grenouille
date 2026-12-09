@@ -1,6 +1,6 @@
 """Jeux d'apprentissage et d'évaluation.
 
-Labels courants, transfert vers la grille, négatifs appariés.
+Labels courants, transfert vers la grille, jeu d'entraînement (fenêtres écoutées seulement).
 
 - Transfert (DECISIONS n° 4) : une fenêtre de grille hérite du label d'une annotation si elle la
   contient (annotation courte, 3 s) ou si elle y est contenue (annotation d'enregistrement
@@ -27,19 +27,10 @@ Labels courants, transfert vers la grille, négatifs appariés.
   A. blanci, n° 186) donne `false_friend` (négatif dur) aux fenêtres qui le recouvrent au
   même seuil, si aucun intervalle d'A. blanci ne les touche ; une fenêtre qui ne fait que
   l'effleurer garde le label du reste de l'extrait. Valable pour toute grille (3, 5 s…).
-- Négatifs appariés (§2) : fenêtres du même micro, dans des enregistrements sans label positif.
-  Ce sont des négatifs *présumés* (colonne `presumed`) : jamais écrits dans la table labels.
-  En saison, à l'heure de pic, une partie peut contenir A. blanci : bruit d'étiquette identique
-  pour tous les encodeurs. Quatre stratégies (DECISIONS n° 88, 101, `benchmark.pairing`) :
-  - `nearest` (défaut) : les fenêtres les plus proches dans le temps, même enregistrement
-    compris — hors fenêtres qui chevauchent une annotation positive ou qui sont encadrées de
-    positifs (faux négatifs suspects, n° 102) ; puis le même jour, puis un autre jour. Risque :
-    si A. blanci chante tout l'enregistrement (H20), les voisines d'un positif en contiennent ;
-  - `other_day` : même créneau horaire (± tolérance), un **autre** jour ;
-  - `same_day` : même jour, les enregistrements les plus proches à au moins `min_gap_min`
-    (jusqu'à `min_gap_min` + tolérance). Meilleur témoin du fond (même météo, même chœur),
-    mais A. blanci chante par épisodes : le plus proche est aussi le plus exposé ;
-  - `mixed` : moitié l'un, moitié l'autre (l'un complète l'autre s'il manque de fenêtres).
+- Seulement des fenêtres écoutées (DECISIONS n° 231) : un négatif est une fenêtre entièrement
+  écoutée sans la cible. Plus aucun négatif *présumé* (fenêtre jamais écoutée, tirée près des
+  positifs, ancien `benchmark.negatives_per_positive`) : il pouvait contenir un chant non
+  annoté et l'apprendre comme du fond.
 - Négatifs annotés : négatifs quel que soit le contexte ajouté par les encodeurs à fenêtre
   de 5–6 s (DECISIONS n° 85). Si A. blanci ne chante pas pendant les 3 s écoutées, qu'elle
   commence juste après est peu probable ; biais possible, gardé en tête.
@@ -64,7 +55,6 @@ from kit.inputs.labels import (
     edges_of,
     target_of,
 )
-from kit.inputs.qc import EXCLUDING_FLAGS, excluding_flags, is_excluded
 
 # « edge » : fenêtre qui ne fait qu'effleurer un intervalle annoté (jamais rangé dans labels).
 EXCLUDED_LABELS = (*UNCERTAIN_LABELS, "uncertain", "edge")
@@ -81,7 +71,6 @@ MIN_INTERVAL_OVERLAP = 0.5
 # comparaison, jamais d'exemples d'entraînement (sinon la tête apprend le jugement de BlanciNet).
 DETECTOR_VERDICT_SOURCES = ("import",)
 INTERVAL_START_S, INTERVAL_END_S = DEFAULT_EDGES_S
-PAIRING_STRATEGIES = ("nearest", "other_day", "same_day", "mixed")
 
 
 def target_y(data: pd.DataFrame, target: str) -> np.ndarray:
@@ -98,17 +87,9 @@ def target_y(data: pd.DataFrame, target: str) -> np.ndarray:
     return ((y == 1) & (targets == target)).astype(int)
 
 
-def pairing_options(cfg: dict) -> dict:
-    """Réglages des négatifs appariés lus dans la config, à passer tels quels (**) à
-    `paired_negatives`, `training_set`, `embedded_training_set` et `benchmark_recordings`."""
-    bench = cfg["benchmark"]
-    return {
-        "slot_tolerance_min": bench["slot_tolerance_min"],
-        "utc_offset_h": cfg["recorder"]["filename_utc_offset_h"],
-        "strategy": bench.get("pairing", "nearest"),
-        "min_gap_min": bench.get("same_day_min_gap_min", 30),
-        "gap_radius_s": cfg.get("signal_processing", {}).get("gap_radius_s", GAP_RADIUS_S),
-    }
+def gap_radius_of(cfg: dict) -> float:
+    """Rayon des faux négatifs suspects (n° 102) lu dans la config, pour `training_set`."""
+    return cfg.get("signal_processing", {}).get("gap_radius_s", GAP_RADIUS_S)
 
 
 def _comment(conditions: str | None) -> str | None:
@@ -516,42 +497,9 @@ def local_minutes(start_utc: pd.Series, utc_offset_h: float) -> pd.Series:
 
 
 def local_days(start_utc: pd.Series, utc_offset_h: float) -> pd.Series:
-    """Jour calendaire en heure locale (« même jour » des négatifs appariés)."""
+    """Jour calendaire en heure locale."""
     t = pd.to_datetime(start_utc, utc=True) + pd.Timedelta(hours=utc_offset_h)
     return t.dt.strftime("%Y-%m-%d")
-
-
-def _pairing_pools(
-    rec: pd.DataFrame,
-    rid: str,
-    strategy: str,
-    slot_tolerance_min: float,
-    min_gap_min: float,
-    utc_offset_h: float,
-) -> tuple[list[str], list[list[str]]]:
-    """Enregistrements du même micro éligibles pour un positif : (autre jour, même jour).
-
-    Le second est ordonné par proximité : une liste de rangs, chacun groupant les
-    enregistrements à la même distance du positif (avant et après), du plus proche au plus loin.
-    `rec` : indexé par recording_id, colonnes point, _minute, _day.
-    """
-    if strategy not in PAIRING_STRATEGIES:
-        raise ValueError(f"stratégie inconnue : {strategy!r} (attendues : {PAIRING_STRATEGIES})")
-    same_point = rec[(rec["point"] == rec.at[rid, "point"]) & (rec.index != rid)]
-    minute, day = rec.at[rid, "_minute"], rec.at[rid, "_day"]
-    other_day: list[str] = []
-    same_day: list[list[str]] = []
-    if strategy in ("other_day", "mixed", "nearest"):
-        gap = (same_point["_minute"] - minute).abs()
-        gap = np.minimum(gap, 24 * 60 - gap)
-        other_day = same_point.index[(gap <= slot_tolerance_min) & (same_point["_day"] != day)]
-        other_day = list(other_day)
-    if strategy in ("same_day", "mixed", "nearest"):
-        today = same_point[same_point["_day"] == day]
-        gap = (today["_minute"] - minute).abs()
-        kept = gap[(gap >= min_gap_min) & (gap <= min_gap_min + slot_tolerance_min)]
-        same_day = [list(g.index) for _, g in kept.groupby(kept)]  # groupby trie les écarts
-    return other_day, same_day
 
 
 def transfer_labels(
@@ -575,121 +523,6 @@ def transfer_labels(
     if "comment" in kept:  # le commentaire de l'annotateur suit la fenêtre
         columns.append("comment")
     return kept[columns].reset_index(drop=True)
-
-
-def paired_negatives(
-    grid: pd.DataFrame,
-    recordings: pd.DataFrame,
-    positive_recording_ids: set[str],
-    per_positive: int,
-    slot_tolerance_min: float = 30,
-    utc_offset_h: float = -3,
-    seed: int = 0,
-    strategy: str = "nearest",
-    min_gap_min: float = 30,
-    positive_windows: pd.DataFrame | None = None,
-    gap_radius_s: float = GAP_RADIUS_S,
-) -> pd.DataFrame:
-    """`per_positive` fenêtres présumées négatives par enregistrement positif, du même micro,
-    selon `strategy` (voir le module). Colonne `pairing` : same_recording, same_day ou
-    other_day, pour comparer les sortes de négatifs.
-
-    `nearest` a besoin de `positive_windows` (recording_id, offset_s, dur_s : les annotations
-    positives) : dans l'enregistrement positif, une fenêtre qui chevauche une annotation
-    positive n'est jamais tirée, ni une fenêtre encadrée d'annotations positives à moins de
-    `gap_radius_s` (faux négatif suspect, DECISIONS n° 102). `grid` doit alors contenir les
-    fenêtres des enregistrements positifs, avec `dur_s`.
-    """
-    rng = np.random.default_rng(seed)
-    rec = recordings.set_index("recording_id").assign(
-        _minute=lambda r: local_minutes(r["start_utc"], utc_offset_h),
-        _day=lambda r: local_days(r["start_utc"], utc_offset_h),
-    )
-    rec = rec[~rec.index.duplicated()]
-    candidates = grid[~grid["recording_id"].isin(positive_recording_ids)]
-    by_recording = {rid: g.index.to_numpy() for rid, g in candidates.groupby("recording_id")}
-    chosen: dict[int, str] = {}
-    if strategy == "nearest":
-        if positive_windows is None:
-            raise ValueError("stratégie nearest : les annotations positives sont nécessaires")
-        own = {
-            rid: g
-            for rid, g in grid[grid["recording_id"].isin(positive_recording_ids)].groupby(
-                "recording_id"
-            )
-        }
-        annotations = {rid: g for rid, g in positive_windows.groupby("recording_id")}
-
-    def free(recording_ids: list[str]) -> list[int]:
-        return [
-            i
-            for r in recording_ids
-            if r in by_recording
-            for i in by_recording[r]
-            if i not in chosen
-        ]
-
-    def draw(pool: list[int], n: int, kind: str) -> int:
-        if n <= 0 or not pool:
-            return 0
-        picked = rng.choice(pool, size=min(n, len(pool)), replace=False).tolist()
-        chosen.update(dict.fromkeys(picked, kind))
-        return len(picked)
-
-    def draw_nearest(ranks: list[list[str]], n: int) -> int:
-        taken = 0
-        for rank in ranks:
-            if taken >= n:
-                break
-            taken += draw(free(rank), n - taken, "same_day")
-        return taken
-
-    def draw_same_recording(rid: str, n: int) -> int:
-        """Les fenêtres de l'enregistrement positif les plus proches d'une annotation positive,
-        sans la chevaucher et sans être encadrées de positifs."""
-        windows, positive = own.get(rid), annotations.get(rid)
-        if windows is None or positive is None or n <= 0:
-            return 0
-        w0 = windows["offset_s"].to_numpy(dtype=float)
-        w1 = w0 + windows["dur_s"].to_numpy(dtype=float)
-        p0 = positive["offset_s"].to_numpy(dtype=float)
-        p1 = p0 + positive["dur_s"].to_numpy(dtype=float)
-        overlap = (w0[:, None] < p1[None, :] - 1e-6) & (w1[:, None] > p0[None, :] + 1e-6)
-        gap = np.maximum(p0[None, :] - w1[:, None], w0[:, None] - p1[None, :]).clip(min=0)
-        distance = gap.min(axis=1)
-        suspect = surrounded_by_positives((w0 + w1) / 2, (p0 + p1) / 2, gap_radius_s)
-        order = np.lexsort((w0, distance))
-        picked = [
-            windows.index[j]
-            for j in order
-            if not overlap[j].any() and not suspect[j] and windows.index[j] not in chosen
-        ][:n]
-        chosen.update(dict.fromkeys(picked, "same_recording"))
-        return len(picked)
-
-    for rid in sorted(positive_recording_ids):
-        if rid not in rec.index:
-            continue
-        other_day, same_day = _pairing_pools(
-            rec, rid, strategy, slot_tolerance_min, min_gap_min, utc_offset_h
-        )
-        if strategy == "nearest":  # même enregistrement, puis même jour, puis un autre jour
-            taken = draw_same_recording(rid, per_positive)
-            taken += draw_nearest(same_day, per_positive - taken)
-            draw(free(other_day), per_positive - taken, "other_day")
-        elif strategy == "other_day":
-            draw(free(other_day), per_positive, "other_day")
-        elif strategy == "same_day":
-            draw_nearest(same_day, per_positive)
-        else:  # mixed : moitié autre jour ; le même jour complète, puis l'autre jour
-            taken = draw(free(other_day), (per_positive + 1) // 2, "other_day")
-            taken += draw_nearest(same_day, per_positive - taken)
-            draw(free(other_day), per_positive - taken, "other_day")
-    rows = sorted(chosen)
-    out = grid.loc[rows, ["window_id", "recording_id", "offset_s"]].copy()
-    out["label"], out["y"] = "background_presumed", 0
-    out["pairing"] = [chosen[i] for i in rows]
-    return out.reset_index(drop=True)
 
 
 def positive_annotations(
@@ -740,19 +573,6 @@ def _merge_labelled(*parts: pd.DataFrame) -> pd.DataFrame:
     return data.drop_duplicates("window_id", keep="last").reset_index(drop=True)
 
 
-def _overlapping_windows(grid: pd.DataFrame, annotations: pd.DataFrame) -> set[str]:
-    """Fenêtres de la grille qui chevauchent une de ces annotations (fenêtres de la base)."""
-    if annotations.empty:
-        return set()
-    m = grid[["window_id", "recording_id", "offset_s", "dur_s"]].merge(
-        annotations[["recording_id", "offset_s", "dur_s"]], on="recording_id", suffixes=("", "_a")
-    )
-    hit = (m["offset_s"] < m["offset_s_a"] + m["dur_s_a"] - 1e-6) & (
-        m["offset_s"] + m["dur_s"] > m["offset_s_a"] + 1e-6
-    )
-    return set(m.loc[hit, "window_id"])
-
-
 def _positive_intervals(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.DataFrame:
     """Intervalles positifs valables, au format de `positive_annotations`."""
     valid = current_intervals(spans, intervals[intervals["span_id"].isin(spans["span_id"])])
@@ -769,30 +589,24 @@ def _positive_intervals(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.Data
 def training_set(
     con: sqlite3.Connection,
     grid: pd.DataFrame,
-    per_positive: int = 0,
-    slot_tolerance_min: float = 30,
-    utc_offset_h: float = -3,
-    seed: int = 0,
     exclude_recordings: set[str] | None = None,
-    strategy: str = "nearest",
-    min_gap_min: float = 30,
     gap_radius_s: float = GAP_RADIUS_S,
     detector_verdicts: bool = False,
 ) -> pd.DataFrame:
-    """Fenêtres étiquetées de la grille (+ négatifs appariés présumés si per_positive > 0).
+    """Fenêtres étiquetées de la grille : toutes écoutées, aucun négatif présumé (n° 231).
 
     `grid` = métadonnées du stock d'embeddings (window_id, recording_id, offset_s), avec dur_s.
     Renvoie aussi `row` (indice dans `grid`), `point` (groupe des folds) et `site`.
-    `exclude_recordings` (le jeu gelé, §6) : ni leurs labels, ni leurs fenêtres comme
-    négatifs appariés. `row` reste l'indice dans la grille complète.
+    `exclude_recordings` (le jeu gelé, §6) : leurs labels sont écartés. `row` reste l'indice
+    dans la grille complète.
     Colonne `suspect_fn` : négatif annoté encadré d'annotations positives à moins de
     `gap_radius_s` — faux négatif suspect, à réécouter ; il reste négatif (n° 85, 102).
-    Une fenêtre écartée (« A. blanci ? », bord, incertaine : `EXCLUDED_LABELS`) n'est pas non
-    plus tirée comme négatif présumé (n° 182).
+    Une fenêtre écartée (« A. blanci ? », bord, incertaine : `EXCLUDED_LABELS`) n'est pas
+    gardée (n° 182).
     Les verdicts d'un autre détecteur (`DETECTOR_VERDICT_SOURCES` : vérifications de BlanciNet
     importées) ne sont pas des labels d'entraînement, sauf `detector_verdicts=True` (le jeu de
-    Blancibird V0, qui les prenait). Leurs fenêtres ne sont ni visées ni évitées ; seuls les
-    chants qu'ils valident restent à l'écart des négatifs présumés.
+    Blancibird V0, qui les prenait) ; les chants qu'ils valident comptent seulement pour
+    repérer les faux négatifs suspects.
     """
     grid = grid.reset_index(drop=True)
     if exclude_recordings:
@@ -800,8 +614,6 @@ def training_set(
     every_label = current_labels(con)
     verdicts = every_label["source"].isin(DETECTOR_VERDICT_SOURCES)
     annotations = every_label if detector_verdicts else every_label[~verdicts]
-    # Un chant validé par l'autre détecteur n'est pas un label, mais ce n'est pas non plus un
-    # négatif présumé : ni sa fenêtre ni ses voisines ne sont tirées.
     validated = every_label[verdicts & every_label["label"].isin(POSITIVE_LABELS)]
     spans, intervals = load_spans(con)
     if exclude_recordings:
@@ -809,12 +621,7 @@ def training_set(
         intervals = intervals[intervals["span_id"].isin(spans["span_id"])]
     from_intervals = interval_labels(spans, intervals, grid)
     doubtful = from_intervals["label"].isin(EXCLUDED_LABELS)
-    labeled = _merge_labelled(transfer_labels(annotations, grid), from_intervals[~doubtful])
-    excluded_windows = (
-        set(from_intervals.loc[doubtful, "window_id"])
-        | set(annotations.loc[annotations["label"].isin(EXCLUDED_LABELS), "window_id"])
-        | _overlapping_windows(grid, validated)
-    )
+    data = _merge_labelled(transfer_labels(annotations, grid), from_intervals[~doubtful])
     positive_parts = [
         positive_annotations(annotations, exclude_recordings),
         positive_annotations(validated, exclude_recordings),
@@ -823,28 +630,10 @@ def training_set(
     positive_windows = pd.concat(
         [p for p in positive_parts if not p.empty] or positive_parts[:1], ignore_index=True
     )
-    labeled["suspect_fn"] = suspect_false_negatives(labeled, grid, positive_windows, gap_radius_s)
-    parts = [labeled.assign(presumed=False)]
-    recordings = recordings_table(con)
-    if per_positive > 0:
-        positives = set(labeled.loc[labeled["y"] == 1, "recording_id"])
-        negatives = paired_negatives(
-            grid[~grid["window_id"].isin(set(labeled["window_id"]) | excluded_windows)],
-            recordings,
-            positives,
-            per_positive,
-            slot_tolerance_min,
-            utc_offset_h,
-            seed,
-            strategy,
-            min_gap_min,
-            positive_windows,
-            gap_radius_s,
-        )
-        parts.append(negatives.assign(presumed=True, suspect_fn=False))
-    data = pd.concat(parts, ignore_index=True)
+    data["suspect_fn"] = suspect_false_negatives(data, grid, positive_windows, gap_radius_s)
     row_of = pd.Series(grid.index.to_numpy(), index=grid["window_id"])
     data["row"] = row_of.loc[data["window_id"]].to_numpy()
+    recordings = recordings_table(con)
     return data.merge(recordings[["recording_id", "point", "site"]], on="recording_id", how="left")
 
 
@@ -852,21 +641,15 @@ def embedded_training_set(
     con: sqlite3.Connection,
     store: EmbeddingStore,
     window_s: float,
-    per_positive: int = 0,
-    slot_tolerance_min: float = 30,
-    utc_offset_h: float = -3,
-    seed: int = 0,
     filters: dict | None = None,
     exclude_recordings: set[str] | None = None,
-    strategy: str = "nearest",
-    min_gap_min: float = 30,
     gap_radius_s: float = GAP_RADIUS_S,
     detector_verdicts: bool = False,
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Fenêtres étiquetées du stock d'un encodeur, avec leurs embeddings alignés.
 
     Point d'entrée commun du benchmark (§2) et de l'entraînement de la tête (§4) : les deux
-    doivent voir exactement les mêmes labels et les mêmes négatifs appariés.
+    doivent voir exactement les mêmes labels.
     """
     # Métadonnées d'abord, embeddings des seules fenêtres étiquetées ensuite : le stock entier
     # (plusieurs millions de fenêtres) ne tient pas en mémoire.
@@ -876,13 +659,7 @@ def embedded_training_set(
     data = training_set(
         con,
         meta.assign(dur_s=window_s),
-        per_positive=per_positive,
-        slot_tolerance_min=slot_tolerance_min,
-        utc_offset_h=utc_offset_h,
-        seed=seed,
         exclude_recordings=exclude_recordings,
-        strategy=strategy,
-        min_gap_min=min_gap_min,
         gap_radius_s=gap_radius_s,
         detector_verdicts=detector_verdicts,
     )
@@ -892,63 +669,24 @@ def embedded_training_set(
     return data, store.load_rows(paths, data["row"].to_numpy())
 
 
-def benchmark_recordings(
-    con: sqlite3.Connection,
-    slot_tolerance_min: float = 30,
-    utc_offset_h: float = -3,
-    exclude_flags: tuple[str, ...] = EXCLUDING_FLAGS,
-    strategy: str = "nearest",
-    min_gap_min: float = 30,
-    gap_radius_s: float = GAP_RADIUS_S,
-) -> pd.DataFrame:
-    """Enregistrements dont le benchmark a besoin : les annotés, plus les candidats aux
-    négatifs appariés de la stratégie `strategy` (même micro, sans positif).
-
-    C'est tout ce que `paired_negatives` peut tirer : encoder ce sous-ensemble suffit au §2,
-    sans passer les 29 000 enregistrements dans chaque encodeur. Colonne `role` ∈
-    {labelled, paired_candidate}. Un candidat signalé (drapeaux QC) est écarté.
-    """
+def benchmark_recordings(con: sqlite3.Connection) -> pd.DataFrame:
+    """Enregistrements dont le benchmark a besoin : les annotés (labels de fenêtres ou extraits
+    écoutés), et eux seuls depuis le n° 231 (plus de candidats aux négatifs présumés). Encoder
+    ce sous-ensemble suffit au §2, sans passer tout le corpus dans chaque encodeur."""
     recordings = recordings_table(con)
     labels = current_labels(con)
     labels = labels[~labels["label"].isin(EXCLUDED_LABELS)]
-    spans, intervals = load_spans(con)
+    spans, _ = load_spans(con)
     labelled = set(labels["recording_id"]) | set(spans["recording_id"])
-    positives = set(labels.loc[labels["label"].isin(POSITIVE_LABELS), "recording_id"]) | set(
-        _positive_intervals(spans, intervals)["recording_id"]
-    )
-
-    flagged = recordings["qc_flags"].map(lambda q: is_excluded(q, exclude_flags))
-    rec = recordings.set_index("recording_id").assign(
-        _minute=lambda r: local_minutes(r["start_utc"], utc_offset_h),
-        _day=lambda r: local_days(r["start_utc"], utc_offset_h),
-    )
-    rec = rec[~rec.index.duplicated()]
-    usable = set(recordings.loc[~flagged, "recording_id"])
-    candidates: set[str] = set()
-    for rid in positives:
-        if rid not in rec.index:
-            continue
-        other_day, same_day = _pairing_pools(
-            rec, rid, strategy, slot_tolerance_min, min_gap_min, utc_offset_h
-        )
-        candidates.update(r for r in other_day if r in usable)
-        candidates.update(r for rank in same_day for r in rank if r in usable)
-    candidates -= positives
-
-    out = recordings[recordings["recording_id"].isin(labelled | candidates)].copy()
-    out["role"] = np.where(out["recording_id"].isin(labelled), "labelled", "paired_candidate")
+    out = recordings[recordings["recording_id"].isin(labelled)]
     return out.sort_values("path").reset_index(drop=True)
 
 
 def benchmark_subset(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
-    """Enregistrements à encoder pour le benchmark : annotés + candidats des **deux**
-    stratégies de négatifs appariés (autre jour et même jour). Changer `benchmark.pairing`
-    ne demande alors pas de nouvel encodage. Candidats écartés selon les drapeaux du détecteur
-    (`qc.excluding_flags`)."""
-    return benchmark_recordings(
-        con,
-        **(pairing_options(cfg) | {"strategy": "mixed", "exclude_flags": excluding_flags(cfg)}),
-    )
+    """Enregistrements à encoder pour le benchmark : les annotés (`benchmark_recordings`).
+    `cfg` est gardé pour la forme des appels (`kit … embed --subset benchmark`)."""
+    del cfg
+    return benchmark_recordings(con)
 
 
 def benchmark_folds(

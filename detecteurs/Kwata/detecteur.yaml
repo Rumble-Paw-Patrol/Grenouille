@@ -74,7 +74,7 @@ signal_processing:
 # chaque détection se vérifie à l'oreille (état de l'art, conclusion) : les 55 225 alertes du
 # détecteur d'Ateles geoffroyi l'ont été, pour une précision d'≈ 5 % en déploiement (Lawson et
 # al. 2023). Prévalence du stock inconnue : la précision est lue à la part de positifs du jeu
-# annoté (≈ 1/21 : rapport de vraisemblance exigé 2,2) ; la file du plan `kwata_perch_v1`
+# annoté (fenêtres écoutées seulement, n° 231) ; la file du plan `kwata_perch_v1`
 # l'estimera par fenêtre de 5 s de Perch 2.0, à écrire alors `prevalence: {perch_v2: …}`.
 decision:
   min_precision: 0.1

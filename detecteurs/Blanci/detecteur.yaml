@@ -209,12 +209,7 @@ encoders:
       logit_classes: [Dendropsophus minutus, Leptodactylus latrans, Physalaemus cuvieri,
                       Hypsiboas faber]
 
-# Négatifs appariés (`benchmark`, config/default.yaml) : `slot_tolerance_min` et
-# `same_day_min_gap_min` à 30 = l'enregistrement voisin du programme des Song Meter (2 min
-# toutes les 30 min). Risques propres à A. blanci : si elle chante tout l'enregistrement (H20),
-# les voisines d'un positif en contiennent (pairing nearest) ; elle chante par épisodes, donc le
-# même jour le plus proche est aussi le plus susceptible de la contenir (same_day). Courbe des
-# têtes (`head.curve.by: point`) : par micro tant que les positifs sont tous à Mataroni.
+# Courbe des têtes (`head.curve.by: point`) : par micro tant que les positifs sont tous à Mataroni.
 
 # Courbes d'activité (§6 niveau 3, M4) : patrons publiés par Courtois et al. 2025 (jeu 2023).
 activity:

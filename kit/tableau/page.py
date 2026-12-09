@@ -467,7 +467,7 @@ def _heads(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         [
             ("têtes comparées", str(part["head"].nunique()), f"niveau {d.LEVELS[level]}"),
             ("positifs", _int(first["n_pos"]), f"{d.LEVELS[level]}s"),
-            ("négatifs", _int(first["n_neg"]), "annotés et appariés"),
+            ("négatifs", _int(first["n_neg"]), "annotés"),
             ("rapport écrit le", f"{report.written:%d/%m/%Y}", f"{report.written:%H:%M}"),
         ]
     )

@@ -116,7 +116,7 @@ Le fichier qui relie un nom de tête aux calculs. Ne lit et n'écrit rien : il r
 #### `Context` — [assembly.py:32](assembly.py#L32)
 
 - Quand : construit par [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L342), `anuraset/calcul/global_bench.py`, `amorcage.py`.
-- Contient, une valeur par fenêtre évaluée : `groups` (le groupe `regularization.by`, `point` par défaut : site/micro), `hard` (vrai pour un négatif annoté, R15), `domain` et `domain_rows` (statistiques du stock par groupe et indice du groupe de chaque fenêtre, R19 et R20), `classes` (classe du son, R67) ; et pour R81 le réservoir de fenêtres non annotées : `pool`, `pool_groups`, `pool_domain_rows`.
+- Contient, une valeur par fenêtre évaluée : `groups` (le groupe `regularization.by`, `point` par défaut : site/micro), `hard` (vrai pour un négatif nommé, de classe autre que « fond », R15 ; avant le n° 231 : tout négatif annoté face aux présumés), `domain` et `domain_rows` (statistiques du stock par groupe et indice du groupe de chaque fenêtre, R19 et R20), `classes` (classe du son, R67) ; et pour R81 le réservoir de fenêtres non annotées : `pool`, `pool_groups`, `pool_domain_rows`.
 - `subset(rows)` ([assembly.py:45](assembly.py#L45)) : le même contexte réduit aux lignes `rows` ; les statistiques et le réservoir sont gardés entiers. Appelée seulement par `anuraset/calcul/global_bench.py`, qui traite un site par paquets.
 
 #### `Regularizer(regs, params, context)` — [assembly.py:59](assembly.py#L59)
@@ -185,7 +185,7 @@ Les calculs de R19, R20, R21, R13, R15, R36 et les indicatrices de R37. Lit : se
 
 - Quand : dans `Regularizer.prepare`, sur les fenêtres d'entraînement.
 - Renvoie : un poids par fenêtre, ou `None` si la tête n'a ni R13, ni R15, ni R36.
-- Fait : 1. R13 : dans chaque classe, chaque fenêtre pèse 1 / (nombre de fenêtres de son micro dans cette classe) : chaque micro pèse autant ; 2. R15 : les négatifs annotés sont multipliés par `hard_weight` ; 3. dans chaque classe, les poids sont remis à une moyenne de 1 ; 4. R36 : multiplie par (n / 2·n_classe)^(`class_power` − 1).
+- Fait : 1. R13 : dans chaque classe, chaque fenêtre pèse 1 / (nombre de fenêtres de son micro dans cette classe) : chaque micro pèse autant ; 2. R15 : les négatifs nommés (`hard` : faux amis, espèces, pluie… face au fond écouté) sont multipliés par `hard_weight` ; 3. dans chaque classe, les poids sont remis à une moyenne de 1 ; 4. R36 : multiplie par (n / 2·n_classe)^(`class_power` − 1).
 - Détail : les têtes appliquent déjà le poids de classe « équilibré » n / 2·n_classe ; le produit donne donc (n / 2·n_classe)^`class_power` : 1 = équilibré, 0 = aucun rééquilibrage. La valeur par défaut ici est 1, mais `prepare` passe `R36.power`, qui vaut 0 (écart n° 4).
 
 #### `bias_indicators(groups, train, sites=False)` — [windows.py:211](windows.py#L211)
@@ -257,7 +257,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 - Quand : dans [`head.fit_and_score`](../head.py#L663), pour les têtes `logistic`, `logistic_to_prototype` et `loss:<nom>` qui portent R81.
 - Fait : 1. apprend une tête sur les labels ; 2. note le réservoir ; 3. `pseudo_positives` retient les fenêtres sûres ; 4. réapprend la tête avec ces fenêtres ajoutées comme positifs, au poids `weight` ; 5. recommence `rounds` fois, ou s'arrête dès qu'aucune fenêtre n'est retenue ; 6. range le nombre de pseudo-positifs du dernier tour dans `model.meta["pseudo_positives"]`.
-- Pourquoi (docstring) : auto-apprentissage (Lee 2013) ; pas de pseudo-négatifs, les fenêtres notées bas étant aussi incertaines que les négatifs présumés (DECISIONS n° 106) ; risque : le biais de confirmation.
+- Pourquoi (docstring) : auto-apprentissage (Lee 2013) ; pas de pseudo-négatifs, les fenêtres notées bas étant aussi incertaines que les anciens négatifs présumés (DECISIONS n° 106, retirés au n° 231) ; risque : le biais de confirmation.
 - `pseudo_positives(scores, min_score=3.0, max_fraction=0.01)` ([selection.py:209](selection.py#L209)) : les indices des fenêtres dont le score (logit) atteint `min_score`, au plus la fraction `max_fraction` du réservoir, les mieux notées d'abord.
 
 #### `bagged(fit, y, groups, bags, seed=0, sample_weight=None)` — [selection.py:280](selection.py#L280)
@@ -434,7 +434,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 - Renvoie : `threshold`, `recall`, `precision` (attendue à π), `likelihood_ratio`, `prevalence`, `prevalence_source`, `annotated_prevalence`, `min_precision`, `min_likelihood_ratio`, `floor`, `raised`, `configured_lr`, `required_lr`, effectifs (`n_pos_windows`, `n_neg_windows`, `n_pos_recordings`, `n_pos_units`), `crossfit_recall`, `crossfit_precision` et leurs bornes `_lo`, `_hi`, `crossfit_thresholds` (seuil de chaque fold), `status` et `notes`.
 - Statut : `unreachable` si aucun seuil n'atteint le plancher (seuil +inf : la tête ne signale rien) ; `provisional` si moins de `min_positives` enregistrements positifs (30 : `MIN_POSITIVES`, Wilson ± 0,11 sur un rappel de 0,9) ou si la borne haute de la précision hors-fold reste sous le plancher (seuil optimiste) ; `ok` sinon. Un seuil provisoire reste appliqué.
 - Lève `ValueError` sur une seule classe.
-- Limite (docstring) : toute la lecture « à π » suppose que les négatifs du jeu annoté (appariés, souvent présumés) ressemblent à ceux du stock (n° 128).
+- Limite (docstring) : toute la lecture « à π » suppose que les négatifs du jeu annoté (fenêtres écoutées, choisies) ressemblent à ceux du stock (n° 128).
 - `_usable(threshold)` ([decision.py:138](decision.py#L138)) : un seuil qui décide, ni NaN ni +inf. `_precision(pi, tpr, fpr)` ([decision.py:143](decision.py#L143)) : π·TPR / (π·TPR + (1 − π)·FPR), NaN sans fenêtre signalée. `_unit_counts(y, decided, units)` ([decision.py:148](decision.py#L148)) : par micro, positifs, positifs signalés, négatifs, négatifs signalés, pour le bootstrap. `_unique_count(values)` ([decision.py:306](decision.py#L306)) : nombre de valeurs distinctes.
 
 #### `platt(scores, y)` — [decision.py:313](decision.py#L313)
@@ -459,14 +459,14 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 Des calculs seulement. Tests : `tests/heads/test_new_heads.py`.
 
-#### `window_classes(labels, y, presumed=None)` — [classes.py:31](classes.py#L31)
+#### `window_classes(labels, y)` — [classes.py:31](classes.py#L31)
 
 - Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), à chaque `kit <détecteur> heads` et `kit <détecteur> heads-curve`, que la tête `multiclass` soit demandée ou non.
-- Renvoie : la classe de chaque fenêtre : sa cible pour un positif (`blanci`…, `labels.target_of`) ; `fond` pour un négatif présumé ou sans label ; sinon la classe de son label d'après `CLASS_OF_LABEL` ; `autre` pour un label inconnu.
+- Renvoie : la classe de chaque fenêtre : sa cible pour un positif (`blanci`…, `labels.target_of`) ; `fond` pour un négatif sans label ; sinon la classe de son label d'après `CLASS_OF_LABEL` ; `autre` pour un label inconnu.
 - `CLASS_OF_LABEL` ([classes.py:13](classes.py#L13)) : `bird` → oiseau ; `amphibian`, `amphibian_contact_call` → amphibien ; `false_friend` → faux ami ; `orthoptera` → orthoptère ; `rain` → pluie ; `background` → fond ; `artefact_muffled`, `artefact_in_bag` → artefact ; `other` → autre. `POSITIVE_CLASSES` ([classes.py:28](classes.py#L28)) : une classe par cible du détecteur (`labels.TARGET_CODES`, `cibles.yaml` du détecteur), et `cible` (`ANY_TARGET`) pour un positif dont le label ne dit pas laquelle ; `Head.decision` somme les cibles contre le reste.
-- Pourquoi (commentaire) : les négatifs présumés rejoignent le fond, aucun événement n'y ayant été noté (n° 124) ; `artefact_in_bag` est l'ancien nom, d'avant le n° 203.
+- Pourquoi (commentaire) : une fenêtre négative sans label (extrait écouté où rien n'a été noté) rejoint le fond (n° 124) ; le paramètre `presumed` est retiré au n° 231 ; `artefact_in_bag` est l'ancien nom, d'avant le n° 203.
 
-#### `merge_rare_classes(classes, min_count=10)` — [classes.py:49](classes.py#L49)
+#### `merge_rare_classes(classes, min_count=10)` — [classes.py:47](classes.py#L47)
 
 - Quand : dans [`head.fit_multiclass`](../head.py#L437), à chaque ajustement de la tête `multiclass`, avec `R67.min_count`.
 - Fait : une classe de moins de `min_count` fenêtres (hors `blanci`, `fond`, `autre`) rejoint `autre` ; si `autre` reste sous le seuil, elle rejoint `fond`.

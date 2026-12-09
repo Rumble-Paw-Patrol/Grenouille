@@ -23,6 +23,11 @@ celle que `kit blanci train` a enregistrée pour V0 ; sinon rien n'est écrit.
 - `plis_blancibird_v0/points.csv` : le fold de chaque point d'écoute du jeu d'entraînement.
 
     uv run python scripts/comparaison_biophonia/oof_blancibird.py
+
+Depuis le n° 231 (plus aucun négatif présumé dans le jeu d'entraînement), le rejeu à l'identique
+est impossible : le script s'arrête au démarrage. Ses sorties déjà écrites restent la référence
+de la comparaison avec BlanciNet ; une tête réentraînée sans négatifs présumés aura ses propres
+scores hors-fold.
 """
 
 from __future__ import annotations
@@ -41,7 +46,7 @@ from kit.inputs import dataset
 from kit.inputs.dataset import (
     embedded_training_set,
     folds_for,
-    pairing_options,
+    gap_radius_of,
     target_y,
 )
 from kit.inputs.frozen import frozen_recordings
@@ -53,6 +58,10 @@ VERSION = "v1"  # Blancibird V0
 
 
 def main() -> None:
+    raise SystemExit(
+        "rejeu de Blancibird V0 impossible depuis le n° 231 : V0 apprenait des négatifs présumés, "
+        "retirés du jeu d'entraînement ; les sorties déjà écrites restent valables"
+    )
     cfg = load_config(default_user_config())
     con = connect(config_path(cfg, "db"))
     bench, head_cfg = cfg["benchmark"], cfg["head"]
@@ -85,11 +94,9 @@ def main() -> None:
         con,
         store_for(cfg, ENCODEUR),
         encoder_params(con, ENCODEUR)["window_s"],
-        per_positive=bench["negatives_per_positive"],
-        **pairing_options(cfg),
-        seed=head_cfg["seed"],
         exclude_recordings=frozen_recordings(cfg),
         detector_verdicts=True,  # V0 apprenait aussi les vérifications de Biophonia
+        gap_radius_s=gap_radius_of(cfg),
     )
     # Les folds aussi dépendent des labels de la base.
     assignment = folds_for(con, cfg, detector_verdicts=True)
@@ -141,14 +148,13 @@ def main() -> None:
     points.to_csv(plis / "points.csv", index=False)
 
     biophonia = set(labels.loc[labels["source"] == "import", "window_id"])
-    cols = ["window_id", "recording_id", "offset_s", "label", "y", "presumed", "point"]
+    cols = ["window_id", "recording_id", "offset_s", "label", "y", "point"]
     out = data[cols].assign(
         y=y, fold=fold, score_oof=oof, source_biophonia=data["window_id"].isin(biophonia)
     )
     out.to_parquet(out_dir / "oof_blancibird_v0.parquet", index=False)
     print(
         f"écrit : {out_dir} ({len(out)} fenêtres, {int(out['y'].sum())} positives, "
-        f"{int(out['presumed'].sum())} négatifs présumés, "
         f"{int(out['source_biophonia'].sum())} vérifications Biophonia ; "
         f"{len(points)} points en {len(heads)} folds)"
     )

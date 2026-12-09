@@ -1,5 +1,5 @@
 """Exploration en notebook (`notebooks/`) : un enregistrement, ses fenêtres, le module
-séquentiel, les négatifs appariés, les embeddings et le prototype différentiel.
+séquentiel, les embeddings et le prototype différentiel.
 
 Tout est en lecture seule : la base est ouverte en lecture (`open_readonly`), l'audio est lu,
 jamais écrit (disques de l'ONF). Les graphiques sont dans
@@ -36,13 +36,9 @@ from kit.heads.signal_processing import (
 )
 from kit.inputs.dataset import (
     EXCLUDED_LABELS,
-    _pairing_pools,
     current_labels,
     embedded_training_set,
-    local_days,
-    local_minutes,
-    paired_negatives,
-    pairing_options,
+    gap_radius_of,
     positive_annotations,
     recordings_table,
     transfer_labels,
@@ -50,8 +46,6 @@ from kit.inputs.dataset import (
 from kit.inputs.frozen import frozen_recordings
 from kit.inputs.labels import POSITIVE_LABELS
 from kit.inputs.qc import excluding_flags, is_excluded
-
-PAIRING_ORDER = {"same_recording": 0, "same_day": 1, "other_day": 2}
 
 
 def open_readonly(path: Path) -> sqlite3.Connection:
@@ -307,10 +301,10 @@ def subtract_background(
     floor: float = 0.1,
     frame_s: float = 0.02,
 ) -> np.ndarray:
-    """Soustraction spectrale du fond d'un autre segment (le négatif apparié) : |X| −
+    """Soustraction spectrale du fond d'un autre segment (un négatif annoté) : |X| −
     strength × médiane de |B| par fréquence, jamais sous `floor` × |X| ; la phase de X est
     gardée. L'analogue sonore du prototype différentiel, qui retranche aux positifs le
-    centroïde de leurs négatifs appariés (`signal_processing.denoise` prend le fond dans la fenêtre
+    centroïde des négatifs annotés (`signal_processing.denoise` prend le fond dans la fenêtre
     elle-même)."""
     nperseg = int(2 ** round(np.log2(max(16, frame_s * sr))))
     noverlap = nperseg * 3 // 4
@@ -325,116 +319,36 @@ def subtract_background(
     return _fit(y, len(x))
 
 
-# --- Négatifs appariés ---------------------------------------------------------------------------
+# --- Négatifs annotés ----------------------------------------------------------------------------
 
 
-def paired_for_recording(
-    con: sqlite3.Connection,
-    cfg: dict,
-    recording_id: str,
-    positive_windows: pd.DataFrame | None = None,
-    strategy: str | None = None,
-    per_positive: int | None = None,
-    grid: str = "w3",
+def annotated_negatives(
+    con: sqlite3.Connection, cfg: dict, recording_id: str, offset_s: float
 ) -> pd.DataFrame:
-    """Négatifs appariés d'un enregistrement positif, tirés par `paired_negatives` comme au
-    benchmark : même grille, mêmes exclusions (drapeaux QC, jeu gelé, enregistrements positifs,
-    fenêtres déjà annotées).
-
-    `positive_windows` (recording_id, offset_s, dur_s) : les annotations positives à prendre ;
-    par défaut celles de la base. Pour un enregistrement sans annotation positive, passer la
-    fenêtre choisie : on voit les négatifs qu'elle aurait si elle était annotée positive.
-    La partie « même enregistrement » de `nearest` est déterministe, identique au benchmark ;
-    les tirages au hasard (même jour, autre jour) peuvent différer, le benchmark tirant tous
-    les enregistrements positifs à la suite.
-
-    Colonnes en plus : path, local (heure locale), dur_s, minutes_from_positive (écart entre
-    les débuts d'enregistrement), distance_to_positive_s (même enregistrement : écart à
-    l'annotation positive la plus proche).
-    """
-    options = pairing_options(cfg) | ({"strategy": strategy} if strategy else {})
-    per_positive = per_positive or cfg["benchmark"]["negatives_per_positive"]
-    recordings = recordings_table(con).drop_duplicates("recording_id")
+    """Fenêtres annotées négatives du même micro que `recording_id` (écoutées, jamais tirées
+    au hasard : n° 231), rangées pour la fenêtre à `offset_s` : celles du même enregistrement
+    d'abord, de la plus proche à la plus lointaine, puis les autres enregistrements du micro,
+    du plus proche au plus lointain dans le temps. Colonnes : recording_id, offset_s, dur_s,
+    label, path, local, where (« même enregistrement » ou « même micro »)."""
+    rec = recordings_overview(con, cfg).set_index("recording_id")
+    point = rec.at[recording_id, "point"]
     labels = current_labels(con)
-    labels = labels[~labels["label"].isin(EXCLUDED_LABELS)]
-    positive_recordings = set(labels.loc[labels["label"].isin(POSITIVE_LABELS), "recording_id"])
-    if positive_windows is None:
-        positive_windows = positive_annotations(labels)
-    positive_windows = positive_windows[positive_windows["recording_id"] == recording_id]
-    if positive_windows.empty:
-        raise ValueError(
-            f"{recording_id} n'a pas d'annotation positive : passer `positive_windows` "
-            "(la fenêtre choisie) pour voir ses négatifs appariés"
-        )
-    utc_offset_h = options["utc_offset_h"]
-    rec = recordings.set_index("recording_id").assign(
-        _minute=lambda r: local_minutes(r["start_utc"], utc_offset_h),
-        _day=lambda r: local_days(r["start_utc"], utc_offset_h),
-    )
-    other_day, same_day = _pairing_pools(
-        rec,
-        recording_id,
-        options["strategy"],
-        options["slot_tolerance_min"],
-        options["min_gap_min"],
-        utc_offset_h,
-    )
-    keys = excluding_flags(cfg)
-    flagged = set(
-        recordings.loc[recordings["qc_flags"].map(lambda q: is_excluded(q, keys)), "recording_id"]
-    )
-    barred = flagged | frozen_recordings(cfg) | positive_recordings
-    pool = [r for r in other_day + [r for rank in same_day for r in rank] if r not in barred]
-
-    window_s = float(cfg["grids"][grid]["window_s"])
-    hop = float(cfg["grids"][grid]["hop_s"])
-    candidates = pd.DataFrame(
-        [
-            (window_id_for(rid, o, window_s), rid, o, window_s)
-            for rid in [recording_id, *pool]
-            for o, _ in window_grid(rec.at[rid, "duration_s"] or 0.0, window_s, hop)
-        ],
-        columns=["window_id", "recording_id", "offset_s", "dur_s"],
-    )
-    candidates = candidates[~candidates["window_id"].isin(labels["window_id"])]
-    negatives = paired_negatives(
-        candidates.reset_index(drop=True),
-        recordings,
-        {recording_id},
-        per_positive,
-        seed=cfg["head"]["seed"],
-        positive_windows=positive_windows,
-        **options,
-    ).assign(dur_s=window_s)
-
-    start = pd.to_datetime(rec["start_utc"], utc=True)
-    negatives["path"] = negatives["recording_id"].map(rec["path"])
-    negatives["local"] = (
-        negatives["recording_id"].map(start) + pd.Timedelta(hours=utc_offset_h)
-    ).dt.tz_localize(None)
-    delta = negatives["recording_id"].map(start) - start[recording_id]
-    negatives["minutes_from_positive"] = delta.dt.total_seconds() / 60
-    p0 = positive_windows["offset_s"].to_numpy(dtype=float)
-    p1 = p0 + positive_windows["dur_s"].to_numpy(dtype=float)
-    w0 = negatives["offset_s"].to_numpy(dtype=float)
-    gap = np.maximum(p0[None, :] - (w0 + window_s)[:, None], w0[:, None] - p1[None, :]).clip(min=0)
-    negatives["distance_to_positive_s"] = np.where(
-        negatives["recording_id"] == recording_id, gap.min(axis=1), np.nan
-    )
-    return negatives
-
-
-def nearest_first(negatives: pd.DataFrame, offset_s: float) -> pd.DataFrame:
-    """Négatifs appariés rangés pour une fenêtre : ceux du même enregistrement d'abord, du
-    plus proche au plus loin de `offset_s`, puis ceux du même jour, puis d'un autre jour."""
-    rank = negatives["pairing"].map(PAIRING_ORDER).fillna(len(PAIRING_ORDER))
+    labels = labels[~labels["label"].isin([*EXCLUDED_LABELS, *POSITIVE_LABELS])]
+    labels = labels[labels["recording_id"].map(rec["point"]) == point].copy()
+    if labels.empty:
+        raise ValueError(f"aucun négatif annoté sur le micro {point}")
+    labels["path"] = labels["recording_id"].map(rec["path"])
+    labels["local"] = labels["recording_id"].map(rec["local"])
+    same = labels["recording_id"] == recording_id
+    labels["where"] = np.where(same, "même enregistrement", "même micro")
     closeness = np.where(
-        negatives["pairing"] == "same_recording",
-        (negatives["offset_s"] - offset_s).abs(),
-        negatives["minutes_from_positive"].abs() * 60,
+        same,
+        (labels["offset_s"] - offset_s).abs(),
+        (labels["local"] - rec.at[recording_id, "local"]).abs().dt.total_seconds(),
     )
-    order = np.lexsort((closeness, rank.to_numpy()))
-    return negatives.iloc[order].reset_index(drop=True)
+    order = np.lexsort((closeness, (~same).to_numpy()))
+    columns = ["recording_id", "offset_s", "dur_s", "label", "path", "local", "where"]
+    return labels.iloc[order][columns].reset_index(drop=True)
 
 
 # --- Embeddings et prototypes ------------------------------------------------------------------
@@ -493,7 +407,7 @@ def nearest_embedding(
 
 
 def compare_embeddings(e_pos: np.ndarray, e_neg: np.ndarray) -> dict:
-    """Une fenêtre et son négatif apparié : cosinus, normes, différence des embeddings
+    """Une fenêtre et un négatif annoté : cosinus, normes, différence des embeddings
     normalisés — le prototype différentiel d'une seule paire (w = ê₊ − ê₋)."""
     pos, neg = l2_normalize(e_pos)[0], l2_normalize(e_neg)[0]
     return {
@@ -506,16 +420,14 @@ def compare_embeddings(e_pos: np.ndarray, e_neg: np.ndarray) -> dict:
 
 def corpus_prototypes(con: sqlite3.Connection, cfg: dict, encoder_id: str) -> dict:
     """Prototypes appris sur tout le stock, comme la tête `prototype` : différentiel
-    (w = μ₊ − μ₋ sur embeddings normalisés, b au milieu) et simple (μ₊), sur les labels et les
-    négatifs appariés du benchmark (jeu gelé exclu)."""
+    (w = μ₊ − μ₋ sur embeddings normalisés, b au milieu) et simple (μ₊), sur les labels du
+    benchmark (jeu gelé exclu)."""
     data, X = embedded_training_set(
         con,
         EmbeddingStore(config_path(cfg, "embeddings"), encoder_id),
         stock_window_s(con, encoder_id),
-        per_positive=cfg["benchmark"]["negatives_per_positive"],
-        seed=cfg["head"]["seed"],
         exclude_recordings=frozen_recordings(cfg),
-        **pairing_options(cfg),
+        gap_radius_s=gap_radius_of(cfg),
     )
     y = data["y"].to_numpy()
     X = np.asarray(X, dtype=np.float32)

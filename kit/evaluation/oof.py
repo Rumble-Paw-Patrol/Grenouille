@@ -3,12 +3,12 @@
 Chaque benchmark (encodeur × tête, baseline, fusion, ensemble, détecteur) écrit ses
 scores hors-fold dans `paths.reports/oof/<source>.parquet`, une ligne par fenêtre évaluée :
 
-    source, kind, window_id, recording_id, offset_s, dur_s, point, site, y, presumed, score,
-    fold, fingerprint
+    source, kind, window_id, recording_id, offset_s, dur_s, point, site, y, score, fold,
+    fingerprint
 
 - `fold` : fold où la fenêtre a été testée (folds communs à tous, `dataset.folds_for`) ;
-- `fingerprint` : empreinte des labels, du jeu gelé et des réglages d'évaluation (négatifs
-  appariés, folds, graine) au moment du calcul. Deux sources d'empreintes différentes n'ont pas
+- `fingerprint` : empreinte des labels, du jeu gelé et des réglages d'évaluation (folds,
+  graine) au moment du calcul. Deux sources d'empreintes différentes n'ont pas
   vu les mêmes données : le benchmark complet le signale au lieu de les comparer en silence.
 
 Le niveau enregistrement est commun à toutes les sources : une fenêtre de 3 s et une de 5 s ne
@@ -41,7 +41,6 @@ OOF_COLUMNS = [
     "point",
     "site",
     "y",
-    "presumed",
     "score",
     "fold",
     "fingerprint",
@@ -50,17 +49,17 @@ KINDS = ("encoder_head", "baseline", "fusion", "ensemble", "detector")
 
 
 def labels_fingerprint(con: sqlite3.Connection, cfg: dict) -> str:
-    """Empreinte courte de ce qui définit un benchmark : labels courants, jeux gelés, négatifs
-    appariés, folds, graine. Change dès qu'un label est ajouté."""
-    from kit.inputs.dataset import current_labels, pairing_options
+    """Empreinte courte de ce qui définit un benchmark : labels courants, jeux gelés, folds,
+    graine. Change dès qu'un label est ajouté. « negatives » : depuis le n° 231, seulement des
+    fenêtres écoutées ; les scores d'avant (avec négatifs présumés) ont une autre empreinte."""
+    from kit.inputs.dataset import current_labels
     from kit.inputs.frozen import frozen_versions
 
     labels = current_labels(con)[["window_id", "label"]].sort_values("window_id")
     payload = {
         "labels": labels.to_numpy().tolist(),
         "frozen": sorted(frozen_versions(cfg)),
-        "pairing": pairing_options(cfg),
-        "negatives_per_positive": cfg["benchmark"]["negatives_per_positive"],
+        "negatives": "annotated",
         "n_splits": cfg["head"]["n_splits"],
         "seed": cfg["head"]["seed"],
     }
@@ -86,7 +85,7 @@ def oof_frame(
     dur_s: float | None = None,
 ) -> pd.DataFrame:
     """Lignes d'une source à partir d'un jeu évalué (`embedded_training_set`, fenêtres des
-    baselines…) : window_id, recording_id, offset_s, y, point, site, presumed[, dur_s]."""
+    baselines…) : window_id, recording_id, offset_s, y, point, site[, dur_s]."""
     if kind not in KINDS:
         raise ValueError(f"sorte de source inconnue : {kind!r} (attendues : {KINDS})")
     scores = np.asarray(scores, dtype=float)
@@ -104,7 +103,6 @@ def oof_frame(
             "point": points.to_numpy(),
             "site": data["site"].to_numpy() if "site" in data else None,
             "y": data["y"].to_numpy(dtype=int),
-            "presumed": data["presumed"].to_numpy(dtype=bool) if "presumed" in data else False,
             "score": scores,
             "fold": points.map(assignment).fillna(-1).astype(int).to_numpy() if assignment else -1,
             "fingerprint": fingerprint,

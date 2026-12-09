@@ -691,7 +691,7 @@ def embed(
     ] = None,
     subset: Annotated[
         str | None,
-        typer.Option(help="« benchmark » : annotés + candidats aux négatifs appariés seulement."),
+        typer.Option(help="« benchmark » : enregistrements annotés seulement."),
     ] = None,
     qc: Annotated[
         bool | None,
@@ -1460,7 +1460,7 @@ def freeze(
 def onsets(
     ctx: typer.Context,
     subset: Annotated[
-        str | None, typer.Option(help="« benchmark » : annotés + négatifs appariés seulement.")
+        str | None, typer.Option(help="« benchmark » : enregistrements annotés seulement.")
     ] = None,
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
     workers: Annotated[int, typer.Option(help="Fils de lecture et de calcul.")] = 4,
@@ -1816,9 +1816,9 @@ def select(
         ),
     ] = None,
     dataset: Annotated[str | None, typer.Option(help="similarity : chercher dans ce jeu.")] = None,
-    paired_negatives: Annotated[
+    negatives: Annotated[
         bool,
-        typer.Option(help="similarity : retrancher la similarité aux négatifs appariés (§3)."),
+        typer.Option(help="similarity : retrancher la similarité aux négatifs annotés (§3)."),
     ] = True,
     cible: Annotated[
         str | None,
@@ -1848,8 +1848,8 @@ def select(
         options["target"] = cible
     if dataset:
         options["dataset"] = dataset
-    if not paired_negatives:
-        options["paired_negatives"] = False
+    if not negatives:
+        options["negatives"] = False
     if mode:
         options["mode"] = mode
     if site:
@@ -2238,7 +2238,7 @@ def cluster(
     encoder: Annotated[str, typer.Option(help="Identifiant d'encodeur (nom-version).")],
     mode: Annotated[str, typer.Option(help="c0 : exploration globale ; c1 : détection ?")] = "c0",
     n: Annotated[
-        int | None, typer.Option(help="C0 : fenêtres tirées ; C1 : négatifs appariés.")
+        int | None, typer.Option(help="C0 : fenêtres tirées ; C1 : négatifs annotés gardés.")
     ] = None,
 ) -> None:
     """Clustering HDBSCAN sur ACP (§5 bis) : groupes, AMI avec les micros, verdict C1."""

@@ -15,7 +15,7 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 - heure de Guyane, UTC−3 (`recorder.filename_utc_offset_h: -3`) ;
 - **une fenêtre suffit** : agrégation à 1 fenêtre positive, sans durée minimale (une impulsion tient dans une ou deux fenêtres ; exiger plus ne garderait que les rafales) ;
 - fusion avec le traitement du signal coupée (`signal_processing.position: []`) : pas de rythme, et la persistance jugerait « isolé » ce qui est justement la cible ;
-- 50 négatifs présumés par positif (`benchmark.negatives_per_positive`) : au Belize, 597 tirs pour 28 195 sons de fond donnent une précision de 0,85, 600 sons de fond 0,05 (Katsis et al. 2022) ;
+- seulement des sons de fond écoutés comme négatifs (n° 231) ; leur volume compte : au Belize, 597 tirs pour 28 195 sons de fond donnent une précision de 0,85, 600 sons de fond 0,05 (Katsis et al. 2022) ;
 - étiquettes reçues « gunshot », « gun » et « tir » lues comme `coup_de_feu` (`annotations.correspondances`) ;
 - heures de pic : toute la journée (braconnage nocturne au Belize et à Korup, rien de publié pour la Guyane) ;
 - toutes les têtes comparées (`pipeline.heads: [toutes]`, `benchmark.n_boot: 10000`, ≈ 10 × 2M/α pour Holm sur M = 25) ; seule la logistique est entraînée et score (`pipeline.score_heads`, défaut), à compléter par la meilleure du benchmark.

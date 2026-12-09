@@ -34,7 +34,7 @@ Programmées ici, appliquées dans cet ordre :
 | R21 | fold | retrait des directions qui trahissent le micro (négatifs seulement) |
 | R37 | fenêtre | indicatrices du micro (et du site) ajoutées à l'entrée : biais pénalisés |
 | R13 | poids | chaque micro pèse autant dans sa classe |
-| R15 | poids | négatifs annotés (faux amis, espèces) × `hard_weight` face aux présumés |
+| R15 | poids | négatifs nommés (faux amis, espèces) × `hard_weight` face au fond écouté |
 | R36 | poids | poids des classes (n / 2·n_classe)^`power` : 1 équilibré (défaut), 0 aucun |
 | R27 | pénalité | L1 (lasso) au lieu de L2 |
 | R28 | pénalité | Elastic Net (`l1_ratio`) |

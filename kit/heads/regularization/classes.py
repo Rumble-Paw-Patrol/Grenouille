@@ -8,8 +8,8 @@ from kit.inputs.labels import TARGET_CODES, target_of
 
 # --- R67 : classes des sons ----------------------------------------------------------------------
 
-# Labels d'annotation → classe de la tête multi-classes. Les négatifs présumés (sans label)
-# rejoignent le fond : par définition, aucun événement n'y a été noté (n° 124).
+# Labels d'annotation → classe de la tête multi-classes. Une fenêtre négative sans label (extrait
+# écouté où rien n'a été noté) rejoint le fond (n° 124).
 CLASS_OF_LABEL = {
     "bird": "oiseau",
     "amphibian": "amphibien",
@@ -28,18 +28,16 @@ ANY_TARGET = "cible"
 POSITIVE_CLASSES = (*TARGET_CODES, ANY_TARGET)
 
 
-def window_classes(
-    labels: np.ndarray, y: np.ndarray, presumed: np.ndarray | None = None
-) -> np.ndarray:
+def window_classes(labels: np.ndarray, y: np.ndarray) -> np.ndarray:
     """R67 : classe de chaque fenêtre — sa cible pour les positifs (`blanci`…, `cible` si son
     label n'en dit pas), la classe de son label d'annotation sinon (`CLASS_OF_LABEL`), `fond`
-    pour les négatifs présumés et les labels absents, `autre` pour un label inconnu."""
+    pour les labels absents, `autre` pour un label inconnu."""
     y = np.asarray(y).astype(int)
     out = []
     for i, label in enumerate(np.asarray(labels, dtype=object)):
         if y[i] == 1:
             out.append(target_of(label) or ANY_TARGET)
-        elif (presumed is not None and bool(presumed[i])) or label is None or label != label:
+        elif label is None or label != label:
             out.append("fond")
         else:
             out.append(CLASS_OF_LABEL.get(str(label), "autre"))

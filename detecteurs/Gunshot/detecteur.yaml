@@ -73,12 +73,6 @@ decision:
   prevalence: null
 
 benchmark:
-  # Négatifs présumés par positif : 50, le haut de la plage du générique (1:20 à 1:50). Au
-  # Belize, le volume de fond compte plus que l'architecture : 597 tirs pour 28 195 sons de
-  # fond (≈ 1:47) donnent une précision de 0,85 en validation, 600 sons de fond 0,05 (Katsis et
-  # al. 2022). Limite : des négatifs tirés du même micro, présumés et non écoutés ; un tir non
-  # annoté peut s'y glisser (rare : 595 tirs en deux ans sur 10 enregistreurs à Bioko).
-  negatives_per_positive: 50
   # Holm sur M comparaisons à la référence (`toutes` = 26 têtes, M = 25, α = 0,05) : la plus
   # petite p, 2/(n + 1), doit passer sous α/M, soit n_boot ≥ 2M/α = 1 000 au strict minimum,
   # où un seul tirage contraire ou indéfini fait perdre l'écart. 10 000 ≈ 10 × 2M/α : la
