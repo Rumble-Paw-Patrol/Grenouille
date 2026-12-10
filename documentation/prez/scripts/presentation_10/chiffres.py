@@ -7,6 +7,8 @@ des files du plan et des fichiers d'étiquettes des encodeurs, sans ouvrir la ba
 Entrées : `detecteurs/Blanci/annotations/{extraits_annotes,intervalles_annotes}.csv`,
 `…/files_ecoute/{lot1,lot2,test_v1}/candidats.csv` ; étiquettes de BirdNET 2.4, de la préversion
 de BirdNET+ 3.0 et de Perch 2.0 livrées avec bacpipe (dossier du paquet installé).
+Lit aussi la base en lecture seule (totaux, empreinte), `paths.reports/son_etouffe/cusum.md`,
+`documentation/modeles/comparaison.md` et `registre.yaml`.
 Sortie : `rapports/presentation_10/chiffres.json` (non versionné), avec l'empreinte SHA-256 de
 chaque fichier lu.
 
@@ -34,8 +36,11 @@ import re
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script, avant d'importer kit
+from kit.core.config import config_path, default_user_config, load_config
+from kit.exploration import inventaire as inv
 from kit.exploration.inventaire import intra_cluster_correlation, weighted_prevalence
 from kit.inputs.labels import SPECIES_RULES
 
@@ -153,6 +158,97 @@ for nom, noms in modeles.items():
         "voisines_presentes": [x for x in voisines if x in presents],
         "voisines_absentes": [x for x in voisines if x not in presents],
     }
+
+# ------------------------------------------------------------------------------ pour les diapos
+# Niveau 1 du test, point par point (diapo de l'indépendance) : enregistrements écoutés et positifs.
+n1 = test[test["niveau"] == "niveau1"].groupby("recording_id").agg(point=("point", "first"), pos=("pos", "max"))
+out["niveau1_points"] = [{"point": k, "n": int(len(g)), "pos": int(g["pos"].sum())}
+                         for k, g in sorted(n1.groupby("point"), key=lambda kv: (-kv[1]["pos"].sum(), -len(kv[1])))]
+# Taille d'un tirage aléatoire simple pour 60 positifs, à la prévalence pondérée du niveau 1.
+p1 = weighted_prevalence(test[["recording_id", "pos", "prob_tirage", "niveau"]]).set_index("niveau").loc["niveau1", "ponderee"]
+out["aleatoire_simple_pour_60"] = int(-(-60 // p1))
+
+# La base, en lecture seule : totaux, et ce que le disque du 23/11/2026 a ajouté (dossier du relevé).
+cfg = load_config(default_user_config())
+con = inv.open_database(cfg)
+rec = inv.load_recordings(con, cfg)
+tot = inv.corpus_totals(rec)
+releve = rec["path"].str.split("/").str[1]
+out["base"] = {"empreinte": inv.database_fingerprint(con)["inventory_sha256"][:16],
+               **{k: (round(v, 1) if isinstance(v, float) else v) for k, v in tot.items() if k != "by_dataset"},
+               "disque_23_11": {f"{site} ({dossier})": int(n) for (site, dossier), n in
+                                rec[releve.isin(["R4_2026-02_RHOZACE", "R7_2026-05_Mataroni"])]
+                                .groupby(["site", releve]).size().items()}}
+
+# La partition des points (tirée une fois, versionnée) et les points hors plan (Gabaret, Pai).
+part = lire(ANN / "plan" / "partition_v1.csv")
+hors_plan = sorted(set(rec["site"]) - set(part["site"]))
+out["partition"] = {"points": int(len(part)), "par_niveau": {k: int(v) for k, v in part["niveau"].value_counts().items()},
+                    "points_mataroni": int((part["site"] == "Mataroni").sum()), "sites_hors_plan": hors_plan,
+                    "points_hors_plan": int(rec.loc[rec["site"].isin(hors_plan), "mic_id"].nunique())}
+
+# Calibration de la somme cumulée : la ligne du réglage retenu (référence 0,05, h = 4) de cusum.md.
+cusum = config_path(cfg, "reports") / "son_etouffe" / "cusum.md"
+lus["son_etouffe/cusum.md"] = hashlib.sha256(cusum.read_bytes()).hexdigest()[:16]
+texte_cusum = cusum.read_text(encoding="utf-8")
+ligne = next(x for x in texte_cusum.splitlines() if x.startswith("| 0.05 | 4 |"))
+cases = [c.strip() for c in ligne.strip("|").split("|")]
+sans_episode = re.search(r"Micros sans épisode connu : (\d+) \((\d+) enregistrements\)", texte_cusum)
+out["cusum"] = {
+    "reference": 0.05, "h": 4, "piste0_retenues": int(cases[2]), "deux_pistes": int(cases[3]),
+    "etouffes_oreille": [int(x) for x in cases[4].split("/")], "tirage_etouffes": [int(x) for x in cases[6].split("/")],
+    "tirage_bons": [int(x) for x in cases[7].split("/")], "micros_sans_episode_retenus": int(cases[9]),
+    "micros_sans_episode": int(sans_episode.group(1)), "enregistrements_sans_episode": int(sans_episode.group(2))}
+
+
+def tableaux(md: str, titre: str) -> list[pd.DataFrame]:
+    """Les tableaux Markdown de la section `titre` (jusqu'au prochain titre de même rang)."""
+    rang = titre.split(" ")[0]
+    bloc = md.split(titre + "\n", 1)[1]
+    bloc = re.split(rf"\n{rang} ", bloc)[0]
+    sortie, courant = [], []
+    for x in [*bloc.splitlines(), ""]:
+        if x.startswith("|"):
+            courant.append([c.strip() for c in x.strip("|").split("|")])
+        elif courant:
+            sortie.append(pd.DataFrame(courant[2:], columns=courant[0]))
+            courant = []
+    return sortie
+
+
+def nombre(x: str) -> float | None:
+    """« 0,86 » → 0.86 ; « 22 (0,7 %) » → 22 ; « impossible » ou « — » → None."""
+    m = re.match(r"^(\d+(?:,\d+)?)", x.replace(" ", "").replace(" ", ""))
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+# Comparaison des modèles sur test_v1 : relue dans le rapport généré par scripts/modeles/comparer.py.
+comp = DEPOT / "documentation" / "modeles" / "comparaison.md"
+lus["modeles/comparaison.md"] = hashlib.sha256(comp.read_bytes()).hexdigest()[:16]
+md = comp.read_text(encoding="utf-8")
+out["modeles"] = {"genere": re.search(r"Généré le (\S+)", md).group(1)}
+for cle, titre in (("fenetres_3s", "## Fenêtres de 3 s"), ("extraits_30s", "## Extraits de 30 s"),
+                   ("enregistrements_2min", "## Enregistrements de 2 min")):
+    t = tableaux(md, titre)
+    ap = t[0].assign(cle=t[0]["jeu"] + " | " + t[0]["niveau"]).set_index("cle")
+    bloc = {"ap": {k: {c.removeprefix("AP "): nombre(v) for c, v in r.items() if c.startswith("AP ")}
+                   | {"unites": nombre(r["unités"]), "chantees": nombre(r["chantées"]),
+                      "points_chantes": nombre(r["points chantés"])}
+                   for k, r in ap.to_dict("index").items()}}
+    if len(t) > 1:  # fausses alarmes à RNRT à rappel égal, périmètre de BlanciNet
+        fa = t[1].set_index("rappel")
+        bloc["fausses_alarmes_rnrt"] = {k: {c: nombre(v) for c, v in r.items()} for k, r in fa.to_dict("index").items()}
+        bloc["unites_rnrt"] = int(re.search(r"(\d+) unités à RNRT", md.split(titre, 1)[1]).group(1))
+    out["modeles"][cle] = bloc
+
+# Jeu d'entraînement commun aux prototypes (fiche de Blancibird V0.1 au registre des modèles).
+registre = DEPOT / "documentation" / "modeles" / "registre.yaml"
+lus["modeles/registre.yaml"] = hashlib.sha256(registre.read_bytes()).hexdigest()[:16]
+fiches = yaml.safe_load(registre.read_text(encoding="utf-8"))
+fiches = fiches["modeles"] if isinstance(fiches, dict) and "modeles" in fiches else fiches
+v01 = next(f for f in (fiches.values() if isinstance(fiches, dict) else fiches)
+           if isinstance(f, dict) and f.get("nom") == "Blancibird V0.1")
+out["entrainement_prototypes"] = {k: v01["entrainement"][k] for k in ("jeu", "extraits", "fenetres", "positives", "points")}
 
 out["fichiers"] = lus
 SORTIE.parent.mkdir(parents=True, exist_ok=True)
