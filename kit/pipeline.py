@@ -55,6 +55,7 @@ import pandas as pd
 
 from kit.core import detecteurs
 from kit.core.config import PROJECT_ROOT, config_path
+from kit.embedding.poids import expected_rate, weights_text, window_of
 from kit.inputs.qc import effective_checks, excluding_flags
 
 STEPS = ("inventaire", "encodage", "tetes", "scores", "visualisation")
@@ -474,15 +475,18 @@ def encoding_plan(
     """Ce que l'encodage de `name` ferait, sans rien lancer : `stock` (None s'il est neuf),
     `selected` (enregistrements gardés par les drapeaux, `qc.excluding_flags`, et pour
     `subset` ceux du benchmark), `todo` (pas encore dans le stock), `hours` (audio à encoder),
-    `windows` (fenêtres estimées : durée de fenêtre et pas du stock, sinon de la config) et
-    `eta_h` (au débit cumulé du stock, `totals` de sa ligne `models` ; None s'il est neuf).
+    `windows` (fenêtres estimées : durée de fenêtre et pas du stock, sinon de la config ou de
+    `poids.WINDOW_S`), `eta_h` (au débit cumulé du stock, `totals` de sa ligne `models` ; None
+    s'il est neuf) et, sans débit mesuré, `expected_h` et `expected` (au débit relevé ailleurs,
+    `poids.expected_rate`, et sa source ; None s'il n'y en a pas).
     Limite : `embed` contrôle au passage les enregistrements pas encore contrôlés et peut en
     écarter : `todo` est un maximum."""
     from kit.core.db import encoder_params
     from kit.embedding.embed import select_recordings
 
     plan: dict[str, Any] = {"encoder": name, "stock": None, "selected": 0, "todo": 0,
-                            "hours": 0.0, "windows": None, "eta_h": None}  # fmt: skip
+                            "hours": 0.0, "windows": None, "eta_h": None, "expected_h": None,
+                            "expected": None}  # fmt: skip
     if con is None:
         return plan
     recordings = select_recordings(
@@ -502,8 +506,7 @@ def encoding_plan(
     if stock is not None:
         with contextlib.suppress(ValueError):
             params = encoder_params(con, stock)
-    spec = cfg["encoders"]["models"].get(name) or {}
-    window_s = params.get("window_s") or spec.get("window_s")
+    window_s = params.get("window_s") or window_of(cfg, name)
     if window_s:
         from kit.embedding.grid import hop_for_overlap, overlap_from_cfg
 
@@ -513,6 +516,10 @@ def encoding_plan(
     totals = params.get("totals") or {}
     if plan["windows"] is not None and totals.get("wall_s") and totals.get("windows"):
         plan["eta_h"] = plan["windows"] / (totals["windows"] / totals["wall_s"]) / 3600
+    rate = expected_rate(cfg, name)
+    if plan["eta_h"] is None and plan["windows"] and rate is not None:
+        plan["expected_h"] = plan["windows"] / rate[0] / 3600
+        plan["expected"] = f"{rate[0]:g} fenêtres/s, {rate[1]}"
     return plan
 
 
@@ -530,6 +537,11 @@ def plan_text(plan: dict[str, Any], subset: bool) -> str:
         text += f", ≈ {plan['windows']} fenêtres"
     if plan["eta_h"] is not None:
         text += f", ≈ {_duration(plan['eta_h'] * 3600)} au débit déjà mesuré"
+    elif plan.get("expected_h") is not None:
+        text += (
+            f", ≈ {_duration(plan['expected_h'] * 3600)} au débit relevé ailleurs "
+            f"({plan['expected']}), jamais mesuré sur cette machine"
+        )
     else:
         text += ", durée inconnue : débit jamais mesuré sur cette machine"
     return text + ")"
@@ -683,9 +695,19 @@ def _awake(chain: Chain) -> contextlib.AbstractContextManager:
 
 
 def explain(error: Exception) -> str:
-    """Message d'une erreur attendue de l'apprentissage, sans trace : cible sans positif (ou
-    sans négatif), trop peu de micros à positifs pour les folds groupés par micro."""
+    """Message d'une erreur attendue de l'apprentissage, sans trace : cible sans positif, sans
+    négatif écouté (le message dit déjà quoi faire, `dataset.single_class_error`), positifs sur
+    un seul point, trop peu de micros à positifs pour les folds groupés par micro."""
+    from kit.inputs.dataset import NO_LISTENED_NEGATIVE
+
     text = str(error)
+    if NO_LISTENED_NEGATIVE in text:
+        return text
+    if "positifs sur un seul point" in text:
+        return (
+            f"{text} ; annoter des positifs sur au moins un autre point (micro) avant "
+            "d'entraîner ou de comparer des têtes"
+        )
     if "une seule classe" in text or "sans label" in text or "positives sont nécessaires" in text:
         return (
             f"{text} : une cible sans positif (ou sans négatif) annoté ; annoter d'abord "
@@ -696,6 +718,29 @@ def explain(error: Exception) -> str:
         return (
             f"{text} : trop peu de micros à positifs pour la validation croisée groupée par "
             "micro (head.n_splits) ; annoter des positifs sur plus de micros"
+        )
+    return text
+
+
+def listened_text(con: sqlite3.Connection) -> str:
+    """Enregistrements écoutés, avec et sans cible (`workbench.annotated_recordings`) : depuis le
+    n° 231, les négatifs ne viennent que de ce qui a été écouté. Sans aucun enregistrement
+    écouté sans cible, le dire : les seuls négatifs possibles sont les parties écoutées autour
+    des chants, et un clip non listé ne compte plus."""
+    from kit.annotation.workbench import annotated_recordings
+
+    heard, positive = annotated_recordings(con)
+    without = len(heard - positive)
+    text = (
+        f"annotations : {len(heard)} enregistrements écoutés, {len(heard & positive)} avec une "
+        f"cible, {without} sans (les négatifs ne viennent que des fenêtres écoutées, n° 231)"
+    )
+    if heard and not without:
+        text += (
+            " ; aucun enregistrement écouté sans cible : seules les parties écoutées autour des "
+            "chants donneront des négatifs, un clip non listé n'en donne aucun (déclarer les "
+            "clips écoutés sans la cible : table « fond » dans annotations_recues/, ou une "
+            "file du poste)"
         )
     return text
 
@@ -1058,10 +1103,13 @@ def step_encodage(chain: Chain) -> StepResult:
         con.close()
         chain.fail(result, NOTHING_ANNOTATED)
         return result
+    chain.say(result, listened_text(con))
     plans = {name: encoding_plan(con, cfg, name, subset) for name in settings["encoders"]}
     con.close()
     for name, plan in plans.items():
         chain.say(result, plan_text(plan, subset))
+        if plan["todo"]:
+            chain.say(result, f"  {weights_text(cfg, name)}")
         if not plan["todo"]:
             chain.say(result, f"{name} : rien à encoder (stock à jour)")
             continue
@@ -1362,9 +1410,9 @@ def dashboard_lines(cfg: dict[str, Any]) -> list[str]:
     reports = config_path(cfg, "reports")
     heads = head_report_stocks(reports) if reports.is_dir() else []
     oof = list((reports / "oof").glob("*.parquet")) if (reports / "oof").is_dir() else []
-    folder = Path(str(cfg["detecteur"]["dossier"])).name.lower()
+    name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
     return [
-        f"tableau de bord : kit {folder} tableau (lecture seule, rien d'écrit)",
+        f"tableau de bord : kit {name} tableau (lecture seule, rien d'écrit)",
         f"  {len(heads)} rapport(s) de têtes, {len(oof)} source(s) hors fold sous {reports}",
     ]
 
@@ -1456,6 +1504,7 @@ def plan(cfg: dict[str, Any], steps: list[str] | None = None) -> list[str]:
             lines.append(f"  {NOTHING_ANNOTATED}")
         for enc in settings["encoders"]:
             lines.append("  " + _plan_line(con, cfg, enc, subset))
+            lines.append("    " + weights_text(cfg, enc))
             lines.append("    " + " ".join(embed_command(cfg, enc, subset)[1:]))
     if "tetes" in steps:
         methods = expand_methods(settings["heads"]) if settings["heads"] else None

@@ -25,9 +25,12 @@ window_id, offset_s, puis une colonne float32 par classe. Ce qui est fait est sa
 
     uv run python scripts/encodage/logits_perch_v2.py --limite 3 --verifier
 
-Pour un détecteur du template (`--detecteur Gunshot`) : sa base, son audio et son stock Perch
-(identifiant lu dans `stock_channels`), sorties dans `<data>/logits/<stock>/` du détecteur et
-journal dans ses rapports. Avec `--pas 2.5`, toutes les fenêtres du stock : les logits se
+Pour un détecteur du template (`--detecteur Gunshot`, ou le chemin de son dossier) : sa base,
+son audio et son stock Perch (identifiant lu dans `stock_channels`), sorties dans
+`<data>/logits/<stock>/` du détecteur et journal dans ses rapports. Classes : celles de
+`CLASSES`, plus celles de Perch que nomment ses cibles (`cibles.yaml`, bloc
+`modeles_fondation.perch_v2`), écrites au manifeste ; un dossier déjà calculé sans elles est
+refusé (`classes_du_dossier`). Avec `--pas 2.5`, toutes les fenêtres du stock : les logits se
 joignent alors fenêtre à fenêtre aux embeddings (comparaison logits contre têtes,
 `scripts/tirs_pluie_kwata/comparer.py`).
 
@@ -149,6 +152,49 @@ CLASSES: dict[str, list[str]] = {
 NOMS = [c for groupe in CLASSES.values() for c in groupe]
 
 log = logging.getLogger("logits_perch_v2")
+
+
+def classes_a_calculer(detecteur: str | Path) -> dict[str, list[str]]:
+    """Classes dont on calcule les logits pour ce détecteur : celles de `CLASSES` (tirs, pluie,
+    kwata, contexte), plus, dans un groupe « cibles », les classes de Perch 2.0 que ses cibles
+    nomment (`cibles.yaml`, bloc `modeles_fondation.perch_v2` : classe, variante, voisines) et
+    qui n'y sont pas encore. Une nouvelle espèce (Piha, Lipaugus vociferans) a ainsi sa
+    colonne ; Gunshot, Rain et Kwata gardent exactement les colonnes de `CLASSES`."""
+    from kit.inputs.labels import read_targets
+
+    deja = set(NOMS)
+    cibles: list[str] = []
+    for cible in read_targets(detecteur=detecteur)["cibles"]:
+        spec = cible["modeles_fondation"].get("perch_v2")
+        if not spec:
+            continue
+        variante = (spec.get("variante") or {}).get("classes", [])
+        for nom in [spec["classe"], *variante, *spec["voisines"]]:
+            if nom not in deja and nom not in cibles:
+                cibles.append(nom)
+    return {**CLASSES, "cibles": cibles} if cibles else dict(CLASSES)
+
+
+def classes_du_dossier(sortie: Path, voulues: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Classes des lots de `sortie` : celles de son manifeste s'il existe (tous les lots d'un
+    dossier ont les mêmes colonnes), pourvu qu'elles contiennent toutes les classes `voulues` ;
+    sinon arrêt, qui dit lesquelles manquent : le dossier a été calculé pour d'autres cibles, à
+    déplacer avant de relancer (rien n'est effacé d'office : des heures de calcul). Sans
+    manifeste : `voulues`."""
+    manifeste = sortie / "manifeste.json"
+    if not manifeste.exists():
+        return voulues
+    ecrites = json.loads(manifeste.read_text(encoding="utf-8")).get("classes") or {}
+    if isinstance(ecrites, list):
+        ecrites = {"classes": ecrites}
+    deja = {c for groupe in ecrites.values() for c in groupe}
+    manquent = [c for groupe in voulues.values() for c in groupe if c not in deja]
+    if manquent:
+        raise SystemExit(
+            f"{sortie} : logits calculés sans {', '.join(manquent)} (manifeste.json) ; "
+            "déplacer ou renommer ce dossier, puis relancer pour tout recalculer avec ces classes"
+        )
+    return ecrites
 
 
 # --- Tête à prototypes -------------------------------------------------------------------------
@@ -324,7 +370,12 @@ class Audio:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--detecteur", default="Blanci", help="détecteur du template (défaut : Blanci)")
+    p.add_argument(
+        "--detecteur",
+        default="Blanci",
+        help="détecteur du template : nom d'un dossier de detecteurs/, ou chemin de son dossier "
+        "(défaut : Blanci)",
+    )
     p.add_argument("--config", type=Path, help="fichier local (défaut : celui du détecteur)")
     p.add_argument("--onnx", type=Path, help="perch_v2_no_dft.onnx (défaut : paths.weights)")
     p.add_argument("--cache", type=Path, default=REPO / "data" / "models" / "perch_v2_logits")
@@ -342,7 +393,15 @@ def main() -> None:
         help="comparer la tête refaite à la sortie label du graphe complet",
     )
     a = p.parse_args()
-    cfg = load_config(a.config, a.detecteur)
+    from kit.core import detecteurs
+
+    try:
+        dossier = detecteurs.detector_dir(a.detecteur)
+    except detecteurs.DetecteurInconnu as erreur:
+        raise SystemExit(str(erreur)) from erreur
+    # Les cibles sont lues à l'import de `kit.inputs.labels` : celles de ce détecteur.
+    os.environ[detecteurs.ENV_VAR] = str(dossier)
+    cfg = load_config(a.config, dossier)
     blanci = cfg["detecteur"]["nom"] == "Blanci"
     db = config_path(cfg, "db")
     encodeur = stock_perch(db)
@@ -364,8 +423,12 @@ def main() -> None:
             logging.FileHandler(a.journal, encoding="utf-8"),
         ],
     )
+    classes = classes_du_dossier(a.sortie, classes_a_calculer(dossier))
+    noms = [c for groupe in classes.values() for c in groupe]
+    if "cibles" in classes:
+        log.info("classes des cibles ajoutées (cibles.yaml) : %s", ", ".join(classes["cibles"]))
     onnx_path = a.onnx or weights_dir(cfg) / "bacpipe/perch_v2/perch_v2_no_dft.onnx"
-    coupe, tete = preparer_modele(onnx_path, a.cache, NOMS)
+    coupe, tete = preparer_modele(onnx_path, a.cache, noms)
     infer = session(coupe, a.appareil, a.fils, a.cache)
 
     a.sortie.mkdir(parents=True, exist_ok=True)
@@ -379,7 +442,7 @@ def main() -> None:
                     "encodeur": encodeur,
                     "modele": onnx_path.name,
                     "sha256_modele": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
-                    "classes": CLASSES,
+                    "classes": classes,
                     "fenetre_s": FENETRE_S,
                     "pas_s": a.pas,
                     "graine": a.graine,
@@ -475,7 +538,7 @@ def main() -> None:
             plein = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
             labels = [x.strip() for x in open(onnx_path.with_name("labels.txt"), encoding="utf-8")]
             ref = plein.run(["label"], {"inputs": audio.x[:8]})[0][
-                :, [labels.index(n) for n in NOMS]
+                :, [labels.index(n) for n in noms]
             ]
             log.info(
                 "vérification : écart max tête refaite / label = %.2e",
@@ -491,7 +554,7 @@ def main() -> None:
                 "offset_s": offs,
             }
         )
-        df = pd.concat([df, pd.DataFrame(logits.astype(np.float32), columns=NOMS)], axis=1)
+        df = pd.concat([df, pd.DataFrame(logits.astype(np.float32), columns=noms)], axis=1)
         tampon.append(df)
         n_fen += len(df)
         n_fait += 1

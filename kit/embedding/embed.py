@@ -101,13 +101,16 @@ def select_recordings(
     candidat de file de vérification, ni score. Le fichier, lui, n'est pas
     touché. Exception : un enregistrement où une cible a été entendue est toujours gardé.
     `utc_offset_h` (`recorder.filename_utc_offset_h`) : obligatoire avec `peak_hours`.
+    Des heures de pic qui couvrent toute la journée ([[0, 24]], le défaut) ne filtrent rien :
+    un enregistrement sans heure (`start_utc` vide, clip d'un jeu public) est gardé. Avec de
+    vraies plages, il est écarté (son heure est inconnue) : `undated_count` les compte.
     """
     df = pd.read_sql_query("SELECT * FROM recordings ORDER BY path", con)
     if dataset:
         df = df[df["dataset"] == dataset]
     if site:
         df = df[df["site"].str.lower() == site.lower()]
-    if peak_hours:
+    if peak_hours and not whole_day(peak_hours):
         if utc_offset_h is None:
             raise ValueError("heures de pic sans décalage horaire (recorder.filename_utc_offset_h)")
         hours = (
@@ -117,6 +120,25 @@ def select_recordings(
     bad = df["qc_flags"].map(lambda q: is_excluded(q, exclude_flags))
     bad &= ~df["recording_id"].isin(positive_recordings(con))
     return df[~bad].reset_index(drop=True)
+
+
+def whole_day(peak_hours: list[list[float]] | None) -> bool:
+    """Vrai si les plages [début, fin) d'heures locales couvrent les 24 h : le filtre des
+    heures de pic n'écarte alors rien, pas même un enregistrement sans heure."""
+    covered = 0.0
+    for a, b in sorted((float(a), float(b)) for a, b in peak_hours or []):
+        if a > covered:
+            return False
+        covered = max(covered, b)
+    return covered >= 24
+
+
+def undated_count(con: sqlite3.Connection, sites: list[str] | None = None) -> int:
+    """Enregistrements sans heure (`start_utc` vide) de la base, ou de ces `sites` : ceux
+    qu'écarte un filtre d'heures de pic qui ne couvre pas toute la journée."""
+    rows = con.execute("SELECT site FROM recordings WHERE start_utc IS NULL OR start_utc = ''")
+    wanted = {s.lower() for s in sites} if sites else None
+    return sum(1 for (site,) in rows if wanted is None or str(site).lower() in wanted)
 
 
 def month_of(start_utc: str | None) -> str:

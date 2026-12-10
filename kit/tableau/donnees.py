@@ -207,6 +207,19 @@ def _section(markdown: str, title: str) -> str | None:
     return text or None
 
 
+def _comparisons(path: Path) -> pd.DataFrame:
+    """CSV des comparaisons à la tête de référence ; vide s'il manque ou s'il n'a pas même
+    d'en-tête : un benchmark d'une seule tête (`pipeline.heads: [logistic]`, le défaut d'un
+    détecteur neuf) n'avait rien à comparer, et les rapports d'avant le correctif écrivaient un
+    fichier sans colonnes, que `read_csv` refuse (EmptyDataError)."""
+    if not path.exists():
+        return pd.DataFrame()
+    try:
+        return pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
+
+
 def head_report(reports: Path, stock: str) -> HeadReport:
     """Le rapport `tetes_<stock>` : CSV des têtes (trié par niveau puis AP décroissante), CSV des
     comparaisons (vide s'il manque), section « Sélection honnête » du Markdown."""
@@ -214,8 +227,7 @@ def head_report(reports: Path, stock: str) -> HeadReport:
     csv = reports / f"{stem}.csv"
     table = pd.read_csv(csv)
     table = table.sort_values(["level", "ap"], ascending=[True, False], kind="stable")
-    comparisons_path = reports / f"{stem}_comparaisons.csv"
-    comparisons = pd.read_csv(comparisons_path) if comparisons_path.exists() else pd.DataFrame()
+    comparisons = _comparisons(reports / f"{stem}_comparaisons.csv")
     markdown_path = reports / f"{stem}.md"
     selection = None
     if markdown_path.exists():

@@ -87,6 +87,23 @@ def target_y(data: pd.DataFrame, target: str) -> np.ndarray:
     return ((y == 1) & (targets == target)).astype(int)
 
 
+NO_LISTENED_NEGATIVE = (
+    "aucun négatif écouté : seules les fenêtres écoutées comptent (DECISIONS n° 231), et un "
+    "clip ou un enregistrement que les annotations ne listent pas ne donne plus aucun négatif. "
+    "Déclarer les clips écoutés sans la cible (table « fond » de leurs bornes dans "
+    "annotations_recues/, import complet au clic 1) ou écouter une file du poste (4_annoter)"
+)
+
+
+def single_class_error(encoder_id: str, y: np.ndarray, which: str = "") -> ValueError:
+    """Erreur d'un jeu étiqueté à une seule classe, qui dit laquelle manque : sans négatif,
+    la marche à suivre (`NO_LISTENED_NEGATIVE`) ; sans positif, « aucun positif ». Le texte
+    garde « une seule classe » (`pipeline.explain`)."""
+    values = set(np.unique(np.asarray(y)).tolist())
+    cause = NO_LISTENED_NEGATIVE if values == {1} else "aucun positif annoté"
+    return ValueError(f"{encoder_id}{which} : une seule classe dans le jeu étiqueté ({cause})")
+
+
 def gap_radius_of(cfg: dict) -> float:
     """Rayon des faux négatifs suspects (n° 102) lu dans la config, pour `training_set`."""
     return cfg.get("signal_processing", {}).get("gap_radius_s", GAP_RADIUS_S)

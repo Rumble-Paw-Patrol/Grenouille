@@ -384,7 +384,10 @@ def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -
     """Template d'échantillonnage phénologique (`selection.phenology`) : strates « priorité »
     (heures de pic, mois forts), « secondaire » (heures de pic, mois secondaires) et « hors
     strates », tirées dans les proportions `shares`, à parts égales entre micros. À affiner avec
-    l'étude de phénologie (Courtois et al. 2025) quand l'inventaire 2023 sera fini."""
+    l'étude de phénologie (Courtois et al. 2025) quand l'inventaire 2023 sera fini.
+    Enregistrements sans heure (`start_utc` vide, clips des jeux publics) : strate « undated »,
+    à part, qui prend leur part du corpus (n × leur proportion) ; les strates datées se
+    partagent le reste. Un corpus tout daté (Blanci) tire comme avant."""
     from kit.embedding.embed import select_recordings
     from kit.embedding.grid import window_grid
     from kit.inputs.qc import excluding_flags
@@ -410,12 +413,17 @@ def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -
     priority = in_hours & month.isin(pcfg.get("priority_months", [1, 2, 3, 4])).to_numpy()
     secondary = in_hours & month.isin(pcfg.get("secondary_months", [11, 12])).to_numpy() & ~priority
     stratum = np.where(priority, "priority", np.where(secondary, "secondary", "outside"))
-    recordings = recordings.assign(stratum=stratum)
+    undated = local.isna().to_numpy()
+    recordings = recordings.assign(stratum=np.where(undated, "undated", stratum))
+    n_undated = round(n * undated.mean())
     shares = pcfg.get("shares", {"priority": 0.6, "secondary": 0.2, "outside": 0.2})
     picked = []
     for name, share in shares.items():
         part = recordings[recordings["stratum"] == name]
-        picked.append(_round_robin(part, "mic_id", round(n * share), rng))
+        picked.append(_round_robin(part, "mic_id", round((n - n_undated) * share), rng))
+    picked.append(
+        _round_robin(recordings[recordings["stratum"] == "undated"], "mic_id", n_undated, rng)
+    )
     chosen = pd.concat(picked) if picked else recordings.iloc[:0]
     w3 = cfg["grids"]["w3"]
     if whole:
@@ -459,6 +467,43 @@ def suspect_candidates(
     return _finish(con, best.head(n), "suspect", "suspect")
 
 
+def _interval_gaps(
+    spans: pd.DataFrame, intervals: pd.DataFrame, min_s: float, radius: float
+) -> pd.DataFrame:
+    """Trous écoutés entre deux intervalles positifs successifs d'un même enregistrement
+    (annotation par intervalles, n° 182) : recording_id, offset_s, dur_s (le trou entier).
+    Un trou compte s'il dure au moins `min_s` (la fenêtre des files d'écoute : il contient alors
+    une fenêtre négative entière), s'il est entièrement écouté (réunion des extraits), si aucun
+    intervalle de cible (douteux compris) ne le touche, et s'il est encadré de positifs à moins
+    de `radius` de son centre (`surrounded_by_positives`, comme les fenêtres). `intervals` :
+    intervalles valables (`current_intervals`)."""
+    from kit.heads.signal_processing import surrounded_by_positives
+    from kit.inputs.dataset import _within_union
+    from kit.inputs.labels import POSITIVE_LABELS, TARGET_INTERVAL_LABELS
+
+    rows = []
+    targets = intervals[intervals["label"].isin(TARGET_INTERVAL_LABELS)]
+    spans_of = dict(tuple(spans.groupby("recording_id")))
+    for rid, part in targets.groupby("recording_id"):
+        pos = part[part["label"].isin(POSITIVE_LABELS)].sort_values("start_s")
+        listened = spans_of.get(rid)
+        if len(pos) < 2 or listened is None:
+            continue
+        starts, ends = pos["start_s"].to_numpy(float), pos["end_s"].to_numpy(float)
+        a, b = np.maximum.accumulate(ends)[:-1], starts[1:]
+        keep = b - a >= min_s - 1e-6
+        a, b = a[keep], b[keep]
+        if not len(a):
+            continue
+        s0, s1 = listened["start_s"].to_numpy(float), listened["end_s"].to_numpy(float)
+        i0, i1 = part["start_s"].to_numpy(float), part["end_s"].to_numpy(float)
+        clear = ~((i0[None, :] < b[:, None]) & (i1[None, :] > a[:, None])).any(axis=1)
+        around = surrounded_by_positives((a + b) / 2, (starts + ends) / 2, radius)
+        ok = _within_union(a, b, s0, s1) & clear & around
+        rows += [(rid, x, round(y - x, 2)) for x, y in zip(a[ok], b[ok], strict=True)]
+    return pd.DataFrame(rows, columns=["recording_id", "offset_s", "dur_s"])
+
+
 def gap_candidates(
     con, cfg, encoder_id=None, n=50, mode="scores", version="default", target=None, **_
 ) -> pd.DataFrame:
@@ -469,7 +514,9 @@ def gap_candidates(
       enregistrement ; les plus hautes d'abord, une par enregistrement. Si A. blanci y chante,
       ce sont les positifs que le modèle rate : les plus utiles à annoter ;
     - `labels` : négatifs annotés entre deux positifs annotés, à réécouter (la réponse s'ajoute
-      comme une correction, jamais par-dessus).
+      comme une correction, jamais par-dessus) : fenêtres de l'ancienne table `labels`, et trous
+      écoutés entre deux intervalles positifs des extraits du poste (`_interval_gaps`). Sans
+      aucun label de fenêtre (détecteur annoté au poste ou par import), seuls ces trous.
     """
     from kit.heads.signal_processing import GAP_RADIUS_S, surrounded_by_positives
 
@@ -479,8 +526,9 @@ def gap_candidates(
         from kit.inputs.labels import POSITIVE_LABELS, UNCERTAIN_LABELS
 
         labels = current_labels(con)
-        valid = current_intervals(*load_spans(con))
-        valid = valid[valid["label"].isin(POSITIVE_LABELS)]
+        spans, intervals = load_spans(con)
+        every = current_intervals(spans, intervals)
+        valid = every[every["label"].isin(POSITIVE_LABELS)]
         # Positifs : fenêtres et intervalles (n° 182) ; un négatif qu'un intervalle plus récent
         # rend positif n'est plus un négatif.
         positives = pd.concat(
@@ -499,7 +547,9 @@ def gap_candidates(
         negatives = labels[
             ~labels["label"].isin((*POSITIVE_LABELS, *UNCERTAIN_LABELS, "uncertain"))
         ]
-        negatives = negatives[~annotation_status(con, negatives)["positive"].to_numpy()]
+        # Sans label de fenêtre, la colonne `positive` est vide et sans type : `~` lèverait
+        # TypeError (Gunshot, Rain, Kwata, tout détecteur neuf).
+        negatives = negatives[~annotation_status(con, negatives)["positive"].to_numpy(dtype=bool)]
         rows = []
         for rid, part in negatives.groupby("recording_id"):
             pos = positives[positives["recording_id"] == rid]
@@ -507,9 +557,9 @@ def gap_candidates(
                 continue
             centers = part["offset_s"] + part["dur_s"] / 2
             mask = surrounded_by_positives(centers, pos["offset_s"] + pos["dur_s"] / 2, radius)
-            rows.append(part[mask])
-        found = pd.concat(rows) if rows else negatives.iloc[:0]
-        found = found[["recording_id", "offset_s", "dur_s"]].head(n)
+            rows.append(part[mask][["recording_id", "offset_s", "dur_s"]])
+        rows.append(_interval_gaps(spans, every, cfg["grids"]["w3"]["window_s"], radius))
+        found = pd.concat(rows, ignore_index=True).head(n)
         return _finish(con, found, "gap_labels", "gap", drop_labelled=False)
     if mode != "scores":
         raise ValueError(f"mode inconnu : {mode!r} (scores ou labels)")

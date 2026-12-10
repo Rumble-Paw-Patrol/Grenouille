@@ -23,6 +23,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+from kit.core import detecteurs
 from kit.tableau import donnees as d
 from kit.tableau import graphiques as g
 
@@ -214,9 +215,9 @@ def render(cfg: dict[str, Any], habiller: bool = True) -> None:
     theme = _theme()
     where = d.places(cfg)
     name = (cfg.get("detecteur") or {}).get("nom", "détecteur")
-    folder = Path(str((cfg.get("detecteur") or {}).get("dossier", name))).name
+    typed = detecteurs.cli_name((cfg.get("detecteur") or {}).get("dossier", name))
     st.markdown(
-        f'<div class="gt-eyebrow">kit {html.escape(folder.lower())} tableau · 5_visualiser</div>',
+        f'<div class="gt-eyebrow">kit {html.escape(typed)} tableau · 5_visualiser</div>',
         unsafe_allow_html=True,
     )
     st.title(f"{PAGE_TITLE} · {name}")

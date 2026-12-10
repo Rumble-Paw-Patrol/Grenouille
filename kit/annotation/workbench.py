@@ -514,6 +514,40 @@ def add_annotator(name: str, path: Path | None = None) -> str:
 MY_NAMES = ("Léonard", "L")
 
 
+def base_annotators(con: sqlite3.Connection) -> list[str]:
+    """Annotateurs des extraits de la base, par ordre d'arrivée, casse ignorée, sans les
+    réponses d'outils externes (`externes.SOURCE`, Raven…) ni les extraits sans nom."""
+    from kit.inputs.externes import SOURCE as EXTERNAL
+
+    rows = con.execute(
+        "SELECT annotator FROM spans WHERE source != ? AND COALESCE(annotator, '') != '' "
+        "ORDER BY span_id",
+        (EXTERNAL,),
+    ).fetchall()
+    seen: dict[str, str] = {}
+    for (name,) in rows:
+        seen.setdefault(name.casefold(), name)
+    return list(seen.values())
+
+
+def default_annotators(path: Path | None = None, present: list[str] | None = None) -> list[str]:
+    """Annotateur par défaut d'`export-labels` et de `paquet --de` : le premier de la liste du
+    détecteur (`annotateurs.txt`, `ANNOTATORS_FILE` par défaut ; celui qui l'a commencée, le
+    poste ajoute les nouveaux venus à la fin) ; sans liste, le seul annotateur de la base
+    (`present`, `base_annotators`). Avec ses autres noms s'il en a (`MY_NAMES` pour Léonard,
+    premier de la liste de Blanci : comme avant). ValueError sans liste et sans annotateur
+    unique dans la base : le nom est alors à donner (`--annotateur`, `--de`), jamais pris d'un
+    autre détecteur."""
+    names = read_annotators(path) or (present if present and len(present) == 1 else [])
+    if not names:
+        found = f"{len(present)} ({', '.join(present)})" if present else "aucun"
+        raise ValueError(
+            f"aucun annotateur dans {path or ANNOTATORS_FILE}, {found} dans la base : donner "
+            "le nom (--annotateur pour export-labels, --de pour paquet)"
+        )
+    return list(MY_NAMES) if names[0] in MY_NAMES else [names[0]]
+
+
 def register_imported(
     annotators: list[str], codes: set[str], own: Path | None
 ) -> list[str]:

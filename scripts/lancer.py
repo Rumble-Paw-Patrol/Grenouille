@@ -6,7 +6,8 @@
 
 Exemples : `kwata perch_v2 logit`, `blanci birdnet_v3_0`, `kwata perch_v2 logistic`.
 
-- **phénomène** : un détecteur, nom d'un dossier de `detecteurs/` (casse ignorée) ;
+- **phénomène** : un détecteur, nom d'un dossier de `detecteurs/` (casse ignorée) ou chemin
+  de son dossier (un détecteur gardé ailleurs) ;
 - **encodeur** : un nom de `encoders.models` de la configuration (perch_v2, birdnet,
   birdnet_v3_0, audioprotopnet…). Pour une tête, le même mot désigne le **stock d'embeddings**
   du phénomène sur cet encodeur : refus s'il n'existe pas encore ;
@@ -38,13 +39,18 @@ LOGIT = "logit"
 # classe mais qui n'a pas d'extracteur (BirdNET 2.4 et 3.0.1 pour l'instant) est refusé.
 EXTRACTEURS = {"perch_v2": "scripts/encodage/logits_perch_v2.py"}
 FENETRE_S = {"perch_v2": 5.0}  # fenêtre du modèle, pour le pas de la grille des logits
+# Liste des classes du modèle, sous le dossier des poids : les classes que nomment les cibles y
+# sont cherchées avant le calcul (une faute de frappe de cibles.yaml s'arrête là).
+ETIQUETTES = {"perch_v2": "bacpipe/perch_v2/labels.txt"}
 
 
 def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("phenomene", help="détecteur (dossier de detecteurs/), ex. kwata")
+    p.add_argument(
+        "phenomene", help="détecteur : nom d'un dossier de detecteurs/ (ex. kwata) ou chemin"
+    )
     p.add_argument("encodeur", help="nom de encoders.models, ex. perch_v2")
     p.add_argument("action", nargs="?", help="rien (encodage), logit, ou une tête (logistic…)")
     p.add_argument("--plan", action="store_true", help="ce qui serait fait, rien d'écrit")
@@ -75,8 +81,18 @@ def classes_du_modele(encodeur: str) -> dict[str, dict]:
     return {code: spec for code, spec in found.items() if spec}
 
 
-def verifier_logits(encodeur: str) -> str:
-    """Chemin de l'extracteur, ou SystemExit qui dit pourquoi ces logits n'existent pas."""
+def classes_nommees(spec: dict) -> list[str]:
+    """Classes du modèle qu'une cible nomme (`labels.foundation_classes`) : sa classe, celles
+    de sa variante et ses voisines."""
+    variante = (spec.get("variante") or {}).get("classes", [])
+    return [spec["classe"], *variante, *spec["voisines"]]
+
+
+def verifier_logits(encodeur: str, etiquettes: Path | None = None) -> str:
+    """Chemin de l'extracteur, ou SystemExit qui dit pourquoi ces logits n'existent pas.
+    `etiquettes` : liste des classes du modèle (`ETIQUETTES`, sous le dossier des poids) ; si
+    elle est là, chaque classe que nomment les cibles (classe, variante, voisines) doit y être.
+    Absente (poids pas encore téléchargés), le contrôle est sauté."""
     from kit.inputs.labels import TARGET_CODES, TARGET_FOUNDATION
 
     if not classes_du_modele(encodeur):
@@ -92,6 +108,15 @@ def verifier_logits(encodeur: str) -> str:
             f"écrit (existants : {', '.join(EXTRACTEURS)}). Une tête reste possible : "
             f"lancer.py <phénomène> {encodeur} logistic."
         )
+    if etiquettes is not None and etiquettes.is_file():
+        connues = {x.strip() for x in etiquettes.read_text(encoding="utf-8").splitlines()}
+        nommees = [classes_nommees(spec) for spec in classes_du_modele(encodeur).values()]
+        inconnues = [nom for noms in nommees for nom in noms if nom not in connues]
+        if inconnues:
+            raise SystemExit(
+                f"classes absentes de {etiquettes} : {', '.join(dict.fromkeys(inconnues))} "
+                "(cibles.yaml, bloc modeles_fondation : faute de frappe ?)"
+            )
     return EXTRACTEURS[encodeur]
 
 
@@ -99,13 +124,19 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     a = arguments(argv)
-    os.environ["KIT_DETECTEUR"] = a.phenomene  # avant d'importer kit : cibles du détecteur
     sys.path.insert(0, str(REPO))
-    from kit.core.config import load_config
+    from kit.core import detecteurs
+
+    try:  # nom ou chemin ; le chemin absolu suit dans les sous-processus
+        dossier = detecteurs.detector_dir(a.phenomene)
+    except detecteurs.DetecteurInconnu as error:
+        raise SystemExit(str(error)) from error
+    os.environ[detecteurs.ENV_VAR] = str(dossier)  # avant d'importer kit : cibles du détecteur
+    from kit.core.config import load_config, weights_dir
     from kit.embedding.grid import overlap_from_cfg
     from kit.pipeline import open_database, pipeline_settings, run_pipeline, stock_of
 
-    cfg = load_config(None, a.phenomene)
+    cfg = load_config(None, dossier)
     nom = cfg["detecteur"]["nom"]
     modeles = sorted((cfg.get("encoders") or {}).get("models") or {})
     if a.encodeur not in modeles:
@@ -132,13 +163,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{nom} : tête {tete} sur le stock {stock}")
         return run_pipeline(reglage, ["tetes"], dry_run=a.plan)
 
-    script = verifier_logits(a.encodeur) if a.action == LOGIT else None
+    etiquettes = weights_dir(cfg) / ETIQUETTES[a.encodeur] if a.encodeur in ETIQUETTES else None
+    script = verifier_logits(a.encodeur, etiquettes) if a.action == LOGIT else None
     code = run_pipeline(reduite(cfg, a.encodeur, None), ["encodage"], dry_run=a.plan)
     if script is None or code != 0:
         return code
     pas = round(FENETRE_S[a.encodeur] * (1 - overlap_from_cfg(cfg)), 4)
+    # Le dossier, pas le nom : un détecteur gardé hors de detecteurs/ (ou une copie qui porte le
+    # nom d'un autre) serait sinon cherché dans detecteurs/.
     commande = [
-        sys.executable, str(REPO / script), "--detecteur", nom,
+        sys.executable, str(REPO / script), "--detecteur", str(dossier),
         "--pas", f"{pas:g}", "--appareil", a.appareil,
     ]  # fmt: skip
     cibles = ", ".join(f"{c} : {s['classe']}" for c, s in classes_du_modele(a.encodeur).items())

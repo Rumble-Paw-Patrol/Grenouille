@@ -143,6 +143,18 @@ def _same(a: Path, b: Path) -> bool:
     return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(Path(b).resolve()))
 
 
+def cli_name(folder: str | Path) -> str:
+    """Ce qui se tape après `kit` pour le détecteur du dossier `folder` : son nom en minuscules
+    s'il est sous `detecteurs/` (`kit kwata tableau`), sinon son chemin entre guillemets
+    (`kit "D:\\partenaire\\Strixv" tableau`) : un nom seul serait cherché dans `detecteurs/`, où
+    il est inconnu, ou y désignerait un autre détecteur du même nom. Commandes affichées par la
+    chaîne, le tableau de bord, `kit <nom> nouveau` ; même règle que l'aide de `kit/lanceur.py`."""
+    folder = Path(folder)
+    if _same(folder.parent, DETECTORS_DIR):
+        return folder.name.lower()
+    return f'"{folder}"'
+
+
 def targets_file(name: str | Path | None = None) -> Path:
     """`<dossier>/cibles.yaml` : les cibles du détecteur (lu par `inputs/labels.py`)."""
     return detector_dir(name) / TARGETS_NAME

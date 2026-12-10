@@ -74,6 +74,7 @@ from kit.inputs.dataset import (
     local_minutes,
     reannotations,
     recordings_table,
+    single_class_error,
     target_y,
     training_set,
 )
@@ -281,9 +282,10 @@ def train_and_register(
         gap_radius_s=gap_radius_of(cfg),
     )
     for target in TARGET_CODES:
-        if len(np.unique(target_y(data, target))) < 2:
+        y = target_y(data, target)
+        if len(np.unique(y)) < 2:
             which = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
-            raise ValueError(f"{encoder_id}{which} : une seule classe dans le jeu étiqueté")
+            raise single_class_error(encoder_id, y, which)
     version = next_version(con, "head", encoder_id)
     results = [
         _train_target(con, cfg, encoder_id, version, target, data, X, min_precision, method)
@@ -1105,11 +1107,11 @@ def annotation_tables(
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Annotations de `names` (casse ignorée ; le premier nom sert dans les tables), rien
     d'importé ni d'un autre annotateur : (extraits, fenêtres, réécoutes), les tables
-    qu'`export_annotations` écrit (même description)."""
+    qu'`export_annotations` écrit (même description). Sans nom, des tables vides."""
     mine = {n.casefold() for n in names}
     extracts, intervals = annotated_spans(con)
     extracts = extracts[extracts["annotator"].fillna("").str.casefold().isin(mine)]
-    extracts = add_versions(extracts.assign(annotator=names[0]))
+    extracts = add_versions(extracts.assign(annotator=names[0] if names else ""))
     intervals = intervals.merge(extracts[["span_id", "annotator"]], on="span_id", how="inner")
     again = reannotations(extracts)
     extracts = extracts.drop(columns=["version", "n_versions"])

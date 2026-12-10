@@ -91,7 +91,12 @@ from kit.heads.regularization import (
     store_domain_statistics,
     window_classes,
 )
-from kit.inputs.dataset import embedded_training_set, folds_for, gap_radius_of
+from kit.inputs.dataset import (
+    embedded_training_set,
+    folds_for,
+    gap_radius_of,
+    single_class_error,
+)
 from kit.inputs.frozen import frozen_recordings
 
 TOKEN_METHODS = registre.TOKEN_METHODS  # attentive, proto_probe, cascade
@@ -238,7 +243,7 @@ def benchmark_data(
         gap_radius_s=gap_radius_of(cfg),
     )
     if data["y"].nunique() < 2:
-        raise ValueError(f"{encoder_id} : une seule classe dans le jeu étiqueté")
+        raise single_class_error(encoder_id, data["y"].to_numpy())
     data = data.assign(dur_s=params["window_s"])
     return data, X, load_tokens(con, cfg, encoder_id, data["window_id"].tolist())
 
@@ -380,6 +385,13 @@ def by_positive_type(
     return pd.DataFrame(rows)
 
 
+# Colonnes du tableau des comparaisons à la référence (`paired_bootstrap`, puis `with_holm`).
+COMPARISON_COLUMNS = [
+    "head", "reference", "diff", "lo", "hi", "significant", "p", "n_valid", "p_holm",
+    "significant_holm",
+]  # fmt: skip
+
+
 def compare_to_reference(
     scores: dict[str, np.ndarray],
     reference: str,
@@ -390,9 +402,11 @@ def compare_to_reference(
 ) -> pd.DataFrame:
     """Chaque tête contre la référence, au niveau enregistrement, bootstrap apparié (§6) : on
     tire des micros entiers avec `clusters` (micro de chaque fenêtre), sinon des
-    enregistrements ; p-valeurs corrigées de Holm sur toutes les têtes (n° 139)."""
-    if reference not in scores:
-        return pd.DataFrame()
+    enregistrements ; p-valeurs corrigées de Holm sur toutes les têtes (n° 139). Sans autre
+    tête que la référence (benchmark d'une seule tête), ou sans la référence : tableau vide,
+    mais avec ses colonnes (`COMPARISON_COLUMNS`), pour que le CSV écrit se relise."""
+    if reference not in scores or len(scores) < 2:
+        return pd.DataFrame(columns=COMPARISON_COLUMNS)
     rows = []
     for method, values in scores.items():
         if method == reference:

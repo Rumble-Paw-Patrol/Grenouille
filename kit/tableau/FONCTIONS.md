@@ -63,79 +63,80 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 - `HeadReport` : le rapport du benchmark des têtes d'un stock (`kit … heads`, étape `tetes`) : tableau, comparaisons à la tête de référence, verdict de la sélection honnête, date du fichier.
 - `head_report_stocks` : les stocks qui ont un `tetes_<stock>.csv` lisible (colonnes `HEAD_COLUMNS`) ; le fichier `_comparaisons.csv` et un rapport d'un ancien format sont laissés de côté.
 
-#### `head_report(reports, stock)` — [donnees.py:210](donnees.py#L210)
+#### `head_report(reports, stock)` — [donnees.py:223](donnees.py#L223)
 
-- Renvoie : le `HeadReport` du stock : CSV des têtes trié par niveau puis AP décroissante, CSV des comparaisons (vide s'il manque), section « Sélection honnête (R74, R80) » du Markdown (`_section`).
+- Renvoie : le `HeadReport` du stock : CSV des têtes trié par niveau puis AP décroissante, CSV des comparaisons (vide s'il manque ou s'il n'a pas d'en-tête : `_comparisons`), section « Sélection honnête (R74, R80) » du Markdown (`_section`).
+- `_comparisons(path)` ([donnees.py:210](donnees.py#L210)) : un benchmark d'une seule tête (défaut d'un détecteur neuf) écrivait, avant le correctif de `compare_to_reference`, un `_comparaisons.csv` de 2 octets que `pandas.read_csv` refuse (`EmptyDataError`) : lu comme un tableau vide (audit de portabilité, B10).
 - Piège : les noms de fichier sont écrits en entier, sans `Path.with_suffix` : `birdnet-bacpipe1.3.5` a des points, et `with_suffix` aurait cherché `tetes_birdnet-bacpipe1.3.csv`.
 
-#### `encoder_names(con)`, `_name_of(stock, names)` — [donnees.py:237](donnees.py#L237)
+#### `encoder_names(con)`, `_name_of(stock, names)` — [donnees.py:249](donnees.py#L249)
 
 - Stock → nom de l'encodeur : `models.name` en base, sinon le début du nom du stock (`perch_v2-bacpipe1.3.5`, `perch_v2@o70` → `perch_v2`).
 
-#### `reference_sources(sources, head)`, `reference_source(cfg, candidates, names)` — [donnees.py:254](donnees.py#L254)
+#### `reference_sources(sources, head)`, `reference_source(cfg, candidates, names)` — [donnees.py:266](donnees.py#L266)
 
 - `reference_sources` : les sources hors fold `<stock>/<tête>` de la sorte `encoder_head` dont la tête est `head` : la tête de référence de chaque stock qui en a une. Une seule tête par encodeur, fixée d'avance (`head.reference`) : comparer la meilleure tête de chacun serait un choix après coup.
 - `reference_source` : l'encodeur de référence, fixé d'avance : `benchmark.reference` s'il est parmi les candidates, sinon le premier encodeur de `pipeline.score_encoders`, puis de `pipeline.encoders`, qui a une source. None : rien de fixé ; `run_full_benchmark` prend alors la meilleure AP, et la page dit qu'elle est choisie après coup.
 
-#### `holm_needs(n_comparisons, alpha=ALPHA)` — [donnees.py:283](donnees.py#L283)
+#### `holm_needs(n_comparisons, alpha=ALPHA)` — [donnees.py:295](donnees.py#L295)
 
 - Renvoie : le nombre minimal de tirages bootstrap pour que Holm puisse conclure sur `n_comparisons` comparaisons : la plus petite p atteignable, 2/(n + 1), doit passer sous α/M, d'où n ≥ 2M/α. Sous ce nombre, la page avertit que Holm ne peut rien conclure.
 
-#### `compare_encoders(con, cfg)` — [donnees.py:290](donnees.py#L290)
+#### `compare_encoders(con, cfg)` — [donnees.py:302](donnees.py#L302)
 
 - Fait : compare les encodeurs sur les MÊMES enregistrements, chacun avec sa tête de référence, à partir des scores hors fold déjà écrits (`<reports>/oof/`) : `run_full_benchmark(…, common=True)`, niveau enregistrement, AP [IC bootstrap par micro], rappel aux précisions plancher [Wilson], écart apparié à l'encodeur de référence avec Holm, rappel par site. Rien n'est réentraîné.
 - Renvoie : la sortie de `run_full_benchmark`, plus la tête, les noms d'encodeurs, `n_boot`, `n_boot_holm` (`holm_needs`), le nombre de comparaisons et la plus petite p atteignable. None s'il y a moins de deux stocks à comparer.
 - Coût : ≈ 40 s sur Blanci (959 enregistrements communs, 1 000 tirages), une fois par version des scores et de la base (cache de la page).
 
-#### `oof_sources(cfg)` — [donnees.py:319](donnees.py#L319)
+#### `oof_sources(cfg)` — [donnees.py:331](donnees.py#L331)
 
 - Renvoie : les sources du stock de scores hors fold (`oof.list_sources`), vide s'il n'y en a pas ou s'il est illisible.
 
-#### `throughput(reports)` — [donnees.py:332](donnees.py#L332)
+#### `throughput(reports)` — [donnees.py:344](donnees.py#L344)
 
 - Renvoie : le débit mesuré (`debit.csv` de `kit … throughput`), trié par fenêtres par seconde, et la ligne « Machine : » de `debit.md` (la machine et les conditions de la mesure). Vide si la mesure n'a pas été faite.
 
-#### `stock_files(root, stock)` — [donnees.py:351](donnees.py#L351)
+#### `stock_files(root, stock)` — [donnees.py:363](donnees.py#L363)
 
 - Renvoie : (partitions, fenêtres, Go) d'un stock sur disque. Les fenêtres sont lues dans les métadonnées des fichiers Parquet, sans lire les données ; les morceaux pas encore fondus comptent. (0, 0, 0) si le dossier manque. Quelques secondes par stock sur un disque externe.
 
-#### `encodable_durations(con, cfg)`, `expected_windows(durations, window_s, hop_s)` — [donnees.py:370](donnees.py#L370)
+#### `encodable_durations(con, cfg)`, `expected_windows(durations, window_s, hop_s)` — [donnees.py:382](donnees.py#L382)
 
 - `encodable_durations` : les durées des enregistrements encodables, comme `kit … embed` les choisit : l'inventaire moins ceux que les drapeaux du détecteur écartent (`embed.select_recordings`, `qc.excluding_flags`).
 - `expected_windows` : les fenêtres que la grille d'un stock (`grid.window_grid`, fenêtre et pas) donne pour ces durées, calculées une fois par durée distincte (arrondie au centième). C'est le dénominateur de la jauge des stocks.
 
-#### `stocks(con, cfg, *, disk=True, durations=None)` — [donnees.py:388](donnees.py#L388)
+#### `stocks(con, cfg, *, disk=True, durations=None)` — [donnees.py:400](donnees.py#L400)
 
 - Renvoie : une ligne par stock d'encodeur de la table `models` : fenêtre, pas, dimension, débit du dernier passage, cumul des passages (`totals` : enregistrements, fenêtres, heures de calcul ; absent pour un stock encodé avant le cumul) ; avec `disk`, partitions, fenêtres et Go sur disque (`stock_files`) ; avec `durations`, le nombre d'encodables et les fenêtres attendues à la grille de chaque stock.
 - Pourquoi la jauge compare le disque à la grille et pas au cumul : le cumul ne compte que les passages de `kit … embed`, pas les encodages faits par script ; sur Blanci, BirdNET y paraissait encodé à 7 % alors que son stock est complet (8 476 479 fenêtres sur 8 476 479 attendues).
 
-#### `stock_recording_count(cfg, stock)` — [donnees.py:451](donnees.py#L451)
+#### `stock_recording_count(cfg, stock)` — [donnees.py:463](donnees.py#L463)
 
 - Renvoie : le nombre d'enregistrements distincts d'un stock (`pipeline.stock_recordings` : la colonne recording_id de toutes les partitions). Lent sur un gros stock : la page ne le calcule que sur demande.
 
-#### `logit_stocks(cfg)`, `logit_lots(stock)`, `logit_classes(stock)` — [donnees.py:463](donnees.py#L463)
+#### `logit_stocks(cfg)`, `logit_lots(stock)`, `logit_classes(stock)` — [donnees.py:475](donnees.py#L475)
 
 - `logit_stocks` : les dossiers `<data>/logits/<stock>/` qui ont des `lot_*.parquet`, dans le premier dossier de `Places.logits` qui en a. `logit_lots` : les lots d'un stock. `logit_classes` : les classes, colonnes du premier lot moins les clés.
 
-#### `read_logits(stock, classes)` — [donnees.py:489](donnees.py#L489)
+#### `read_logits(stock, classes)` — [donnees.py:501](donnees.py#L501)
 
 - Renvoie : une ligne par fenêtre : recording_id (catégoriel), offset_s, puis une colonne par classe demandée. Seules ces colonnes sont lues (`pyarrow.dataset`) : ≈ 50 s par classe pour les 2,6 millions de fenêtres de Blanci sur le disque externe.
 
-#### `logit_summary(frame, classes, quantiles, thresholds)` — [donnees.py:505](donnees.py#L505)
+#### `logit_summary(frame, classes, quantiles, thresholds)` — [donnees.py:517](donnees.py#L517)
 
 - Renvoie : par classe, fenêtres, enregistrements, minimum, moyenne, quantiles (`LOGIT_QUANTILES`), maximum, part des fenêtres au-dessus de chaque seuil (`LOGIT_THRESHOLDS`). Un logit n'est pas une probabilité : un quantile dit où une fenêtre se range dans le stock, pas si la classe y est.
 
-#### `recording_context(con, recording_ids=None)` — [donnees.py:535](donnees.py#L535)
+#### `recording_context(con, recording_ids=None)` — [donnees.py:547](donnees.py#L547)
 
 - Renvoie : le site et le début (UTC) des enregistrements, lus dans `recordings`.
 
-#### `logit_share_by(frame, name, context, by, quantile=0.999, utc_offset_h=0.0)` — [donnees.py:547](donnees.py#L547)
+#### `logit_share_by(frame, name, context, by, quantile=0.999, utc_offset_h=0.0)` — [donnees.py:559](donnees.py#L559)
 
 - Renvoie : par heure locale (`by="heure"`, décalage `recorder.filename_utc_offset_h`) ou par site (`by="site"`), la part des ENREGISTREMENTS dont au moins une fenêtre atteint le quantile `quantile` de la classe (calculé sur tout le stock), avec l'intervalle de Wilson à 95 % (`evaluate.wilson_interval`). Colonnes : groupe, enregistrements, au_dessus, part, part_lo, part_hi, seuil.
 - Pourquoi l'enregistrement : les fenêtres d'un même enregistrement ne sont pas indépendantes ; une part de fenêtres aurait un intervalle trop étroit. Un enregistrement à cheval sur deux heures compte dans chacune ; un enregistrement absent de la base est laissé de côté.
 - Calcul sur les codes de la catégorie recording_id : 1,7 s pour les 2,6 millions de fenêtres de Blanci, contre 25 s par une jointure sur le texte.
 
-#### `classifier_logits(con)` — [donnees.py:614](donnees.py#L614)
+#### `classifier_logits(con)` — [donnees.py:626](donnees.py#L626)
 
 - Renvoie : les classifieurs d'origine gardés à l'encodage (`encoders.models.<nom>.logit_classes`, rangés dans `scores` sous `<stock>:logit:<classe>`) : une ligne par classe, fenêtres, min, moyenne, max.
 - Coût : la table `scores` n'a pas d'index sur `model_id` (clé primaire `window_id, model_id`) : la requête la parcourt en entier, ≈ 2 min sur Blanci. La page ne la lance que sur demande (interrupteur de l'onglet Logits).
@@ -177,47 +178,47 @@ Altair, rendu par `st.altair_chart(theme=None)` : les couleurs sont celles du po
 
 `render(cfg)` dessine la page dans l'application qui l'appelle : `app.py`, ou la page « Visualiser » de l'application (`kit/application/`). Contrat avec l'application (note de la session application-streamlit, 07/12) : ni `st.set_page_config` ni `st.navigation` ; rien dans la barre latérale ; clés de widgets préfixées `tenc-` ; habillage du poste posé par l'hôte quand il passe `habiller=False`. Tests : [`tests/tableau/test_rendu.py`](../../tests/tableau/test_rendu.py) (lents : AppTest, ≈ 3 s par rendu).
 
-#### `TABS`, `PAGE_TITLE`, `CSS` — [page.py:29](page.py#L29)
+#### `TABS`, `PAGE_TITLE`, `CSS` — [page.py:30](page.py#L30)
 
 - Les six onglets, le titre, la feuille propre à la page (tuiles, jauges, classes `gt-…`), aux variables de l'habillage du poste (`--surface`, `--line`, `--muted`, `--accent`).
 
-#### Petits morceaux — [page.py:67](page.py#L67)
+#### Petits morceaux — [page.py:68](page.py#L68)
 
 - `_theme` : clair ou sombre, d'après Streamlit (`st.context.theme.type`), pour les couleurs des graphiques. `_chart` : un graphique Altair sur toute la largeur, sans le thème de Streamlit. `_kpis` : une rangée de tuiles (libellé, valeur, note). `_meters` : une liste de jauges (nom, part, chiffre), la part arrêtée à 100 %. `_num`, `_int` : nombres à la française (virgule décimale, espace des milliers), « — » pour une valeur manquante. `_verdicts` : les colonnes de significativité en toutes lettres. `_oof_stamp` : la date du plus récent fichier de scores hors fold.
 
-#### `_key(cfg)` — [page.py:130](page.py#L130)
+#### `_key(cfg)` — [page.py:131](page.py#L131)
 
 - La clé de cache d'un détecteur : son dossier et ses chemins (`donnees.places`). Deux détecteurs, ou le même avec une autre `--config`, n'ont jamais le même cache ; la config elle-même n'est pas hachée (argument `_cfg` des fonctions gardées en mémoire).
 
-#### Calculs gardés en mémoire — [page.py:141](page.py#L141)
+#### Calculs gardés en mémoire — [page.py:142](page.py#L142)
 
 - `_head_report`, `_comparison`, `_oof_sources`, `_stocks`, `_stock_count`, `_logits`, `_context`, `_classifiers` : les fonctions de `donnees.py` sous `st.cache_data`, clées par le détecteur et la date des fichiers qu'elles lisent (rapport, scores hors fold, base, lots de logits). Un fichier réécrit est relu ; sinon, l'onglet s'ouvre sans recalcul.
 
-#### `render(cfg, habiller=True)` — [page.py:205](page.py#L205)
+#### `render(cfg, habiller=True)` — [page.py:206](page.py#L206)
 
 - Fait : pose la feuille (l'habillage du poste en plus si `habiller`), le surtitre `kit <dossier> tableau · 5_visualiser`, le titre, les chemins lus (rapports, base en lecture seule, stocks), puis les onglets. Seul l'onglet ouvert est calculé (`st.tabs(on_change="rerun")` et `.open`) : la comparaison des encodeurs ou la lecture des logits ne se lancent pas à l'ouverture de la page.
 
-#### `_overview` — [page.py:240](page.py#L240)
+#### `_overview` — [page.py:241](page.py#L241)
 
 - Tuiles : encodeurs du détecteur, rapports de têtes, sources hors fold, encodeurs libres d'usage commercial. Puis, au niveau choisi, l'AP de chaque encodeur avec sa tête de référence (en accent) et sa meilleure tête (en gris, choisie après coup), lue dans les rapports. Chaque encodeur y est jugé sur ses propres enregistrements : l'écart apparié est dans l'onglet suivant.
 
-#### `_encoders` — [page.py:328](page.py#L328)
+#### `_encoders` — [page.py:329](page.py#L329)
 
 - Tuiles : enregistrements communs, positifs, référence (fixée par la config ou choisie après coup), tirages bootstrap et minimum pour Holm. Avertissements : référence choisie après coup ; trop peu de tirages pour que Holm conclue ; sources calculées sur d'autres labels qu'aujourd'hui (empreinte changée : chiffres à relancer). Puis la forêt des AP, les écarts appariés avec Holm, le rappel aux précisions plancher et par site.
 
-#### `_heads` — [page.py:448](page.py#L448)
+#### `_heads` — [page.py:449](page.py#L449)
 
 - Le rapport de têtes d'un stock : tuiles (têtes comparées, positifs, négatifs, date du rapport), forêt des AP (la référence en accent), verdict de la sélection honnête, écarts à la référence avec Holm, tableau complet.
 
-#### `_cost` — [page.py:506](page.py#L506)
+#### `_cost` — [page.py:507](page.py#L507)
 
 - Le débit mesuré (barres, la machine de la mesure ; une mesure par encodeur, sans répétition : pas d'intervalle, et la page le dit), puis les stocks : une jauge par stock, fenêtres sur disque sur fenêtres attendues, et le tableau. Le compte des enregistrements distincts d'un stock se lance sur demande.
 
-#### `_licences` — [page.py:591](page.py#L591)
+#### `_licences` — [page.py:592](page.py#L592)
 
 - La règle du projet (DECISIONS n° 156 : poids publics et licence qui permet l'usage par l'ONF, EPIC), les tuiles par usage commercial, le registre ; par défaut les seuls encodeurs du détecteur.
 
-#### `_logit_tab`, `_logit_stock` — [page.py:616](page.py#L616)
+#### `_logit_tab`, `_logit_stock` — [page.py:617](page.py#L617)
 
 - Un stock de logits, trois classes au plus (chaque classe lue coûte de l'ordre d'une minute sur le disque externe) : tuiles, distribution des logits, puis pour une classe et un quantile (q99, q99,9, q99,99) la part des enregistrements au-dessus du seuil par heure locale et par site, avec Wilson. En bas, les classifieurs d'origine gardés à l'encodage, lus seulement si on le demande.
 

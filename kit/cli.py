@@ -7,6 +7,7 @@ la future GUI appellera les mêmes fonctions (§4). `export-onnx` attend M5.
 from __future__ import annotations
 
 import csv
+import sqlite3
 import sys
 from collections import Counter
 from pathlib import Path
@@ -17,8 +18,11 @@ import typer
 
 from kit.annotation.workbench import (
     MY_NAMES,
+    base_annotators,
+    default_annotators,
     flagged_candidates,
     random_candidates,
+    read_annotators,
     recording_candidates,
     register_imported,
 )
@@ -32,7 +36,7 @@ from kit.core.config import (
     project_path,
 )
 from kit.core.db import connect
-from kit.embedding.embed import embed_recordings, select_recordings
+from kit.embedding.embed import embed_recordings, select_recordings, undated_count, whole_day
 from kit.embedding.encoders import get_encoder
 from kit.embedding.grid import (
     containing_windows,
@@ -52,6 +56,8 @@ from kit.heads.baselines import run_baselines, write_baseline_report
 from kit.heads.signal_processing import Upstream, compute_onsets, upstream_from_cfg
 from kit.inputs.dataset import (
     benchmark_subset,
+    current_intervals,
+    load_spans,
 )
 from kit.inputs.frozen import freeze as freeze_recordings
 from kit.inputs.ingest import apply_clock_corrections, filename_tz
@@ -143,6 +149,19 @@ def _queue_dir(cfg: dict) -> Path:
     from kit.annotation.selection import queue_dir
 
     return queue_dir(cfg)
+
+
+def _learning(function: Any, *args: Any, **kwargs: Any) -> Any:
+    """`function(*args, **kwargs)` d'un apprentissage (train, heads, heads-curve, benchmark) :
+    une erreur attendue (cible sans positif, aucun négatif écouté, positifs sur un seul point,
+    trop peu de micros) est dite sans trace (`pipeline.explain`), code 2."""
+    from kit.pipeline import explain
+
+    try:
+        return function(*args, **kwargs)
+    except ValueError as error:
+        typer.echo(f"Erreur : {explain(error)}", err=True)
+        raise typer.Exit(2) from error
 
 
 def _write_csv(frame: pd.DataFrame, path: Path, message: str) -> None:
@@ -522,21 +541,47 @@ def export_labels(
     ctx: typer.Context,
     annotateur: Annotated[
         list[str] | None,
-        typer.Option(help="Annotateur(s) à exporter, le premier nom sert dans les fichiers."),
+        typer.Option(
+            help="Annotateur(s) à exporter, le premier nom sert dans les fichiers. Défaut : le "
+            "premier de annotateurs.txt du détecteur, sinon le seul annotateur de la base."
+        ),
     ] = None,
     dossier: Annotated[
         Path | None,
         typer.Option(help="Dossier de sortie (défaut : annotations/ du dossier du détecteur)."),
     ] = None,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help="Réécrire un export qui a des extraits même si l'annotateur n'en a aucun dans "
+            "cette base (l'export est alors vidé).",
+        ),
+    ] = False,
 ) -> None:
     """Ses propres annotations en CSV, à pousser sur GitHub après chaque session. Rien
     d'importé (vérifications et scores de Biophonia) ni d'un autre annotateur. Les
     fichiers sont décrits dans `service.export_annotations` ; le poste d'annotation écrit les
-    mêmes, au nom de qui annote, après chaque envoi (`a_envoyer/` des annotations du détecteur)."""
+    mêmes, au nom de qui annote, après chaque envoi (`a_envoyer/` des annotations du détecteur).
+    Un export qui a des extraits n'est jamais réécrit vide sans `--force` (mauvais nom, autre
+    base)."""
+    from kit.service import EXPORT_FILES, annotation_tables
+
     cfg = _cfg(ctx)
-    names = annotateur or list(MY_NAMES)
+    con = connect(_annotation_db(cfg))  # sans base, le dire avant de chercher le nom
+    names = annotateur or _default_annotators("--annotateur", con, empty_ok=True)
     out = dossier or detecteurs.annotations_dir()
-    counts = export_annotations(connect(_annotation_db(cfg)), names, out)
+    before = _csv_rows(out / EXPORT_FILES[0])
+    if before and not force and annotation_tables(con, names)[0].empty:
+        whose = f"de {names[0]}" if names else "à exporter"
+        typer.echo(
+            f"Erreur : aucun extrait {whose} dans cette base, et {out / EXPORT_FILES[0]} "
+            f"en a {before} : rien n'est réécrit (--annotateur pour un autre nom, --force pour "
+            "vider l'export)",
+            err=True,
+        )
+        raise typer.Exit(1)
+    counts = export_annotations(con, names, out)
     typer.echo(
         f"{counts['extraits_annotes.csv']} extraits écoutés, "
         f"{counts['intervalles_annotes.csv']} fenêtres, "
@@ -570,6 +615,35 @@ def import_labels(
     for line in register_imported(report["annotators"], imported_label_codes(folder), own):
         typer.echo(line)
     _echo_import(report)
+
+
+def _default_annotators(option: str, con: sqlite3.Connection, empty_ok: bool = False) -> list[str]:
+    """Annotateur par défaut (`workbench.default_annotators` : liste du détecteur, sinon seul
+    annotateur de la base) : dit lequel est pris et d'où ; sinon l'option est obligatoire
+    (code 2). `empty_ok` (export-labels) : ni liste ni annotation dans la base, aucun nom
+    (export vide, en-têtes seuls ; un export qui a des lignes reste protégé)."""
+    path = detecteurs.annotations_dir() / "annotateurs.txt"
+    listed, present = read_annotators(path), base_annotators(con)
+    if empty_ok and not listed and not present:
+        typer.echo("aucune annotation dans cette base ni annotateurs.txt : export vide")
+        return []
+    try:
+        names = default_annotators(path, present)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint=option) from error
+    origin = "premier de annotateurs.txt" if listed else "seul annotateur de la base"
+    typer.echo(f"annotateur : {names[0]} ({origin} ; {option} pour un autre)")
+    return names
+
+
+def _csv_rows(path: Path) -> int:
+    """Lignes de données d'un CSV (0 s'il manque ou n'a que son en-tête)."""
+    if not path.is_file():
+        return 0
+    try:
+        return len(pd.read_csv(path))
+    except pd.errors.EmptyDataError:
+        return 0
 
 
 def _annotation_db(cfg: dict[str, Any]) -> Path:
@@ -613,7 +687,13 @@ def package(
             "ce label (blanci_uncertain pour « A. blanci ? »)."
         ),
     ] = None,
-    de: Annotated[str, typer.Option(help="Qui envoie (nom affiché dans le poste).")] = "Léonard",
+    de: Annotated[
+        str | None,
+        typer.Option(
+            help="Qui envoie (nom affiché dans le poste). Défaut : le premier de annotateurs.txt "
+            "du détecteur, sinon le seul annotateur de la base."
+        ),
+    ] = None,
     message: Annotated[str, typer.Option(help="Mot pour l'encadrant, en tête du LISEZ-MOI.")] = "",
     dossier: Annotated[
         Path | None, typer.Option(help="Dossier de sortie (défaut : paths.exports/paquets).")
@@ -627,11 +707,15 @@ def package(
 
     cfg = _cfg(ctx)
     con = connect(_annotation_db(cfg))
+    if de is None:
+        authors = _default_annotators("--de", con)
+        de = authors[0]
+    else:
+        authors = list(MY_NAMES) if de in MY_NAMES else [de]
     paths = [Path(f) if f.endswith(".csv") else queue_dir(cfg) / f / "candidats.csv" for f in file]
     queue = pd.concat([pd.read_csv(p) for p in paths], ignore_index=True)
     queue = queue.drop_duplicates(["recording_id", "offset_s", "dur_s"]).reset_index(drop=True)
     if intervalle:
-        authors = list(MY_NAMES) if de in MY_NAMES else [de]
         queue = extracts_with_label(con, queue, intervalle, authors)
     if queue.empty:
         raise typer.BadParameter("aucun extrait à envoyer")
@@ -643,8 +727,11 @@ def package(
 
 @app.command("check-grid")
 def check_grid(ctx: typer.Context) -> None:
-    """Vérifie que chaque grille garde entières les notes des fenêtres positives annotées (la
-    plus longue note des cibles du détecteur, `note_max_s` de leurs réglages du signal)."""
+    """Vérifie que chaque grille garde entières les notes des annotations positives (la plus
+    longue note des cibles du détecteur, `note_max_s` de leurs réglages du signal) : fenêtres
+    positives de l'ancienne table `labels`, et intervalles de cible valables tracés au poste ou
+    importés (`current_intervals`). Un intervalle plus long que la fenêtre n'y tient jamais
+    entier (une averse, un chœur) : compté à part, il est positif par recouvrement."""
     cfg = _cfg(ctx)
     note_s = max(signal_of(cfg, t)["note_max_s"] for t in TARGET_CODES)
     con = connect(config_path(cfg, "db"))
@@ -654,26 +741,41 @@ def check_grid(ctx: typer.Context) -> None:
             WHERE l.label IN ({", ".join("?" * len(POSITIVE_LABELS))})""",
         POSITIVE_LABELS,
     ).fetchall()
-    typer.echo(f"{len(rows)} fenêtres positives annotées")
+    found = [(r["window_id"], r["offset_s"], r["offset_s"] + r["dur_s"], r["duration_s"])
+             for r in rows]  # fmt: skip
+    valid = current_intervals(*load_spans(con))
+    valid = valid[valid["label"].isin(POSITIVE_LABELS)]
+    durations = dict(con.execute("SELECT recording_id, duration_s FROM recordings").fetchall())
+    found += [
+        (f"{rid}:{a:.2f}-{b:.2f}", a, b, durations.get(rid) or b)
+        for rid, a, b in zip(valid["recording_id"], valid["start_s"], valid["end_s"], strict=True)
+    ]
+    typer.echo(
+        f"{len(rows)} fenêtres positives annotées (table labels, d'avant le poste) ; "
+        f"{len(valid)} intervalles de cible valables (poste, imports)"
+    )
     for name, grid in cfg["grids"].items():
         window_s, hop_s = grid["window_s"], grid["hop_s"]
         guaranteed = hop_s <= max_hop_without_cut(window_s, note_s) + 1e-9
+        longer = [a for a in found if a[2] - a[1] > window_s + 1e-6]
+        fit = [a for a in found if a[2] - a[1] <= window_s + 1e-6]
         uncovered = [
-            r["window_id"]
-            for r in rows
-            if not containing_windows(
-                r["offset_s"],
-                r["offset_s"] + r["dur_s"],
-                window_grid(r["duration_s"], window_s, hop_s),
-            )
+            key
+            for key, start, end, duration in fit
+            if not containing_windows(start, end, window_grid(duration, window_s, hop_s))
         ]
         typer.echo(
             f"  {name} ({window_s} s / {hop_s} s) : note de {note_s} s jamais coupée : "
             f"{'oui' if guaranteed else 'NON'} ; annotations hors de toute fenêtre : "
-            f"{len(uncovered)}/{len(rows)}"
+            f"{len(uncovered)}/{len(fit)}"
+            + (
+                f" ; {len(longer)} plus longues que la fenêtre (positives par recouvrement)"
+                if longer
+                else ""
+            )  # fmt: skip
         )
-        for window_id in uncovered[:10]:
-            typer.echo(f"    - {window_id}")
+        for key in uncovered[:10]:
+            typer.echo(f"    - {key}")
 
 
 @app.command()
@@ -923,8 +1025,13 @@ def heads(
     folds. Rapports `tetes_<stock>` sous paths.reports (`pipeline.head_benchmark_report`)."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    _, _, lines = head_benchmark_report(
-        con, cfg, encoder, _split(methods) or None, {"site": site} if site else None
+    _, _, lines = _learning(
+        head_benchmark_report,
+        con,
+        cfg,
+        encoder,
+        _split(methods) or None,
+        {"site": site} if site else None,
     )
     for line in lines:
         typer.echo(line)
@@ -954,7 +1061,8 @@ def heads_curve(
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = annotation_curve(
+    out = _learning(
+        annotation_curve,
         con,
         cfg,
         encoder,
@@ -1071,8 +1179,8 @@ def benchmark(
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     filters = {k: v for k, v in (("site", site), ("dataset", dataset)) if v}
-    results, comparisons = run_benchmark(
-        con, _split(encoders), config_path(cfg, "embeddings"), cfg, filters or None
+    results, comparisons = _learning(
+        run_benchmark, con, _split(encoders), config_path(cfg, "embeddings"), cfg, filters or None
     )
     paths = write_report(results, comparisons, config_path(cfg, "reports"))
     for level in ("window", "recording"):
@@ -1168,7 +1276,8 @@ def train(
     for method in chosen:
         if costs.get(method):
             typer.echo(f"coût annoncé, {method} : {costs[method]}")
-    result = train_and_register(
+    result = _learning(
+        train_and_register,
         con,
         encoder,
         cfg,
@@ -2403,6 +2512,16 @@ def candidates(
     """File d'écoute pour le poste d'annotation (§5) : tirage par plan du lot 1 (`--plan`),
     strate aléatoire, enregistrements entiers (audit aléatoire et jeu gelé, §6)."""
     cfg = _cfg(ctx)
+    if plan and not cfg.get("plan"):
+        name = (cfg.get("detecteur") or {}).get("nom", "?")
+        typer.echo(
+            f"Erreur : pas de section `plan` dans la configuration du détecteur {name}. "
+            "`candidates --plan` tire le lot 1 et le jeu de test selon le plan d'échantillonnage "
+            "de Blanci (jeux « 2023 » et « 2026 », DECISIONS n° 196). Pour un autre détecteur : "
+            "--random, --entiers ou --drapeau, ou une file du poste (4_annoter).",
+            err=True,
+        )
+        raise typer.Exit(2)
     con = connect(config_path(cfg, "db"))
     if plan:
         _plan_queues(con, cfg, force)
@@ -2411,6 +2530,13 @@ def candidates(
     parts = []
     if random:
         parts.append(random_candidates(con, cfg, random, wanted, seed=seed))
+        undated = 0 if whole_day(cfg["peak_hours_local"]) else undated_count(con, wanted)
+        if undated:
+            typer.echo(
+                f"{undated} enregistrements sans heure écartés du tirage aléatoire : "
+                f"peak_hours_local {cfg['peak_hours_local']} ne couvre pas toute la journée "
+                "(avec [[0, 24]], ils sont gardés)"
+            )
     if whole:
         parts.append(recording_candidates(con, cfg, whole, wanted, reason=reason, seed=seed))
     if flag:
@@ -2545,7 +2671,8 @@ def tableau(
 
 @app.command()
 def status(ctx: typer.Context) -> None:
-    """Résumé de la base : enregistrements, drapeaux QC, labels."""
+    """Résumé de la base : enregistrements, drapeaux QC, annotations (extraits écoutés par
+    source, intervalles valables par étiquette, labels de fenêtre d'avant le poste)."""
     con = connect(config_path(_cfg(ctx), "db"))
     typer.echo("Enregistrements (jeu / site : fichiers, micros, heures) :")
     for r in con.execute(
@@ -2574,9 +2701,20 @@ def status(ctx: typer.Context) -> None:
             f"Drapeaux posés à l'écoute ({heard.pop('annotated')} enregistrements annotés) : "
             + (", ".join(f"{k}={v}" for k, v in heard.items()) or "aucun")
         )
-    typer.echo("Labels :")
-    for r in con.execute(
+    spans = con.execute(
+        "SELECT source, COUNT(*) n FROM spans GROUP BY source ORDER BY n DESC, source"
+    ).fetchall()
+    typer.echo(f"Extraits écoutés (source : extraits) :{'' if spans else ' aucun'}")
+    for r in spans:
+        typer.echo(f"  {r['source']} : {r['n']}")
+    counts = current_intervals(*load_spans(con))["label"].value_counts()
+    typer.echo(f"Intervalles valables (étiquette : nombre) :{'' if len(counts) else ' aucun'}")
+    for label, n in counts.items():
+        typer.echo(f"  {label} : {n}")
+    labels = con.execute(
         "SELECT source, label, COUNT(*) n FROM labels "
         "GROUP BY source, label ORDER BY source, n DESC"
-    ):
+    ).fetchall()
+    typer.echo(f"Labels de fenêtre (table labels, d'avant le poste) :{'' if labels else ' aucun'}")
+    for r in labels:
         typer.echo(f"  {r['source']} / {r['label']} : {r['n']}")

@@ -81,12 +81,22 @@ def fold_assignment(
 
     Indépendant de la grille de chaque encodeur : tous les modèles
     partagent ces folds (DECISIONS n° 91). Stratifié sur les enregistrements positifs.
+    Refus (ValueError) si tous les positifs viennent d'un seul point : le fold qui le teste
+    n'aurait aucun positif à apprendre, et la tête s'arrêterait sur une erreur de scikit-learn
+    (premiers positifs d'un seul enregistreur, un hydrophone, un AudioMoth en zoo).
     """
     groups = np.asarray(groups).astype(str)
     y = np.asarray(has_positive).astype(int)
     unique = np.unique(groups)
     if len(unique) < 2:
         raise ValueError("au moins deux groupes sont nécessaires pour une validation groupée")
+    positive = np.unique(groups[y == 1])
+    if len(positive) == 1:
+        raise ValueError(
+            f"positifs sur un seul point ({positive[0]}, parmi {len(unique)} points) : la "
+            "validation croisée par point tient ce point à l'écart dans un fold, qui n'aurait "
+            "alors aucun positif à apprendre"
+        )
     if n_splits == LOMO:
         return lomo_assignment(groups, y, seed)
     k = min(n_splits, len(unique))

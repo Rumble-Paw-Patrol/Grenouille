@@ -271,6 +271,9 @@ def main(name: str, argv: list[str] | None = None) -> int:
     print("  1. relire cibles.yaml (nom court, bande, durées, sources) et detecteur.yaml ;")
     print(f"  2. déposer l'audio dans {shown}/audio/<jeu>/<site>/<micro>/ ;")
     print("  3. données ailleurs (disque externe) : local.yaml, modèle config/local.example.yaml")
-    print(f"  4. double-clic sur 1_inventaire_qc (kit {folder.name.lower()} pipeline inventaire) ;")
+    print(
+        f"  4. double-clic sur 1_inventaire_qc (kit {detecteurs.cli_name(folder)} pipeline "
+        "inventaire) ;"
+    )
     print(f"  5. git : git add {shown} puis git update-index --chmod=+x {shown}/*.command")
     return 0

@@ -41,6 +41,7 @@ from kit.inputs.dataset import (
     folds_for,
     gap_radius_of,
     recordings_table,
+    single_class_error,
 )
 from kit.inputs.frozen import frozen_recordings
 
@@ -148,7 +149,7 @@ def benchmark_encoder(
         gap_radius_s=gap_radius_of(cfg),
     )
     if data["y"].nunique() < 2:
-        raise ValueError(f"{encoder_id} : une seule classe dans le jeu étiqueté")
+        raise single_class_error(encoder_id, data["y"].to_numpy())
 
     y = data["y"].to_numpy()
     groups = data["point"].to_numpy()

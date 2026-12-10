@@ -39,15 +39,21 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 
 #### `select_recordings(con, dataset=None, site=None, peak_hours=None, utc_offset_h=None, exclude_flags=EXCLUDING_FLAGS)` — [embed.py:89](embed.py#L89)
 
-- Quand : pour dresser la liste des enregistrements d'une commande qui lit l'audio ou tire des candidats : [`cli.embed`](../cli.py#L688), [`cli.qc_command`](../cli.py#L411), [`cli.onsets`](../cli.py#L1466), [`cli.anuraset_campaign`](../cli.py#L2115), `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates` et `recording_candidates`, `anuraset/encodage/encoder.py`, `documentation/tableau-de-bord/construire.encodage` ; et dans 23 fonctions de tests.
+- Quand : pour dresser la liste des enregistrements d'une commande qui lit l'audio ou tire des candidats : [`cli.embed`](../cli.py#L789), [`cli.qc_command`](../cli.py#L430), [`cli.onsets`](../cli.py#L1574), [`cli.anuraset_campaign`](../cli.py#L2223), `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates` et `recording_candidates`, `anuraset/encodage/encoder.py`, `documentation/tableau-de-bord/construire.encodage` ; et dans 23 fonctions de tests.
 - Reçoit : la connexion et des filtres facultatifs. Renvoie : un tableau pandas, une ligne par enregistrement retenu, toutes les colonnes de `recordings`, trié par chemin.
-- Fait : 1. lit toute la table `recordings` ; 2. garde le jeu demandé (égalité stricte) et le site demandé (sans tenir compte de la casse) ; 3. avec `peak_hours`, garde les enregistrements dont l'heure locale (`start_utc` + `utc_offset_h`) tombe dans une des plages `[début, fin[` ; 4. retire ceux qu'un des drapeaux `exclude_flags` écarte (`is_excluded`, qui laisse passer un enregistrement marqué `keep`), sauf ceux où A. blanci a été entendu (`positive_recordings`).
+- Fait : 1. lit toute la table `recordings` ; 2. garde le jeu demandé (égalité stricte) et le site demandé (sans tenir compte de la casse) ; 3. avec `peak_hours` qui ne couvrent pas toute la journée (`whole_day`), garde les enregistrements dont l'heure locale (`start_utc` + `utc_offset_h`) tombe dans une des plages `[début, fin[` ; avec `[[0, 24]]` (défaut de `config/default.yaml`), aucun filtre : les enregistrements sans heure (clips d'un jeu public) sont gardés (audit de portabilité, B12 ; avant, ils ne passaient jamais) ; 4. retire ceux qu'un des drapeaux `exclude_flags` écarte (`is_excluded`, qui laisse passer un enregistrement marqué `keep`), sauf ceux où A. blanci a été entendu (`positive_recordings`).
 - Détails : `cli.embed` passe `recorder.filename_utc_offset_h` (−3, la Guyane) et, avec `--peak-hours`, `peak_hours_local` (7–9 h et 15–17 h pour Blanci, dans `detecteurs/Blanci/detecteur.yaml` ; toute la journée dans `config/default.yaml`). Depuis le 02/12/2026, `utc_offset_h` n'a plus de défaut (−3) : `ValueError` avec `peak_hours` sans lui ; `cli.embed` et `cli.qc_command` passent `exclude_flags=inputs/qc.excluding_flags(cfg)` (les drapeaux de `qc.exclude` du détecteur, les mêmes qu'avant pour Blanci). `cli.qc_command` en retire `muffled`, pour relire les enregistrements déjà jugés étouffés. `exclude_flags=()` ne retire rien (AnuraSet). Les autres appelants (`onsets`, poste, scripts) gardent le défaut `EXCLUDING_FLAGS` : à câbler (lot 3).
 - Pourquoi (docstring) : un enregistrement signalé n'est jamais encodé, il ne peut donc devenir ni candidat d'une file de vérification, ni score ; le fichier, lui, n'est pas touché.
 
-#### `embed_recordings(con, encoder, recordings, raw_root, store_root, overlap=0.5, flush_every=50, progress_every=100, channel="mean", qc_thresholds=None, gates=None, ahead=2, resample="recording", renamed=None, rules=None)` — [embed.py:212](embed.py#L212)
+#### `whole_day(peak_hours)`, `undated_count(con, sites=None)` — [embed.py:125](embed.py#L125), [embed.py:136](embed.py#L136)
 
-- Quand : c'est le cœur de `kit <détecteur> embed` ([`cli.embed`](../cli.py#L688)) ; aussi [`cli.anuraset_campaign`](../cli.py#L2115) et `anuraset/encodage/encoder.py` ; 32 fonctions de tests.
+- `whole_day` : vrai si les plages, triées, couvrent 0–24 h sans trou (`[[0, 24]]`, `[[0, 12], [12, 24]]`) ; alors `select_recordings` ne filtre pas sur l'heure.
+- `undated_count` : nombre d'enregistrements sans `start_utc` (des sites donnés). `kit <détecteur> candidates --random` le dit quand de vraies heures de pic les écartent du tirage.
+- Pourquoi (audit de portabilité, B12) : les jeux publics de Gunshot, Rain et Kwata sont des clips sans heure ; le filtre `[[0, 24]]` les écartait tous (comparaison d'une heure absente), sans le dire.
+
+#### `embed_recordings(con, encoder, recordings, raw_root, store_root, overlap=0.5, flush_every=50, progress_every=100, channel="mean", qc_thresholds=None, gates=None, ahead=2, resample="recording", renamed=None, rules=None)` — [embed.py:234](embed.py#L234)
+
+- Quand : c'est le cœur de `kit <détecteur> embed` ([`cli.embed`](../cli.py#L789)) ; aussi [`cli.anuraset_campaign`](../cli.py#L2223) et `anuraset/encodage/encoder.py` ; 32 fonctions de tests.
 - Reçoit : la connexion, l'encodeur (rendu par `get_encoder`), le tableau de `select_recordings`, `paths.raw`, `paths.embeddings`, le chevauchement, le canal (`audio.channel`), les seuils du contrôle audio (`cfg["qc"]`, ou `None` pour ne pas contrôler), les portes du traitement du signal en amont, le mode de rééchantillonnage (`encoders.resample`), la table des dossiers renommés (`audio.renamed`), les règles de piste (`audio.channel_rules`). Renvoie : un `EmbedReport`.
 - Fait, avant la boucle : 1. calcule le nom du stock : `stock_id(encoder, overlap)`, suivi de `+<étiquette des portes>` si des portes sont actives (sinon `gates` est mis à `None`) ; 2. refuse de continuer si ce stock existe déjà avec d'autres réglages (`check_stock_identity`), ou s'il contient des enregistrements encodés sur une autre piste que celle de la règle (`channels.check_stock_channels`, qui range au passage la piste des enregistrements encodés avant la table `stock_channels`) ; 3. range l'identité du stock dans `models` tout de suite (`_register_identity`) ; 4. dresse une fois la liste des racines où chercher l'audio : `raw_root`, puis les disques de `_local_disks`.
 - Fait, pour chaque groupe (jeu, site, mois) : 5. fond dans le fichier de la partition les morceaux laissés par un passage interrompu (`consolidate`) et lit les `recording_id` déjà présents ; ceux-là sont sautés (`skipped`) ; 6. lit les autres en avance dans un fil à part (`core.ahead`, `prepare` ci-dessous) ; 7. un fichier illisible compte dans `errors` et n'arrête pas le passage, sauf si le dernier disque qui a donné un fichier n'existe plus : `RuntimeError` « n'est plus accessible ; relancer » ; 8. si le contrôle audio a été fait au passage, range ses drapeaux (`merge_audio_flags`) et saute l'enregistrement s'il est écarté et sans positif (`qc_excluded`) ; 9. avec des portes, calcule leurs valeurs par fenêtre pour chaque cible du détecteur, selon ses réglages du signal (`Upstream.signals` ; débuts de notes de la cible relus de la table `onsets`, sinon recalculés sans être rangés), et marque les fenêtres arrêtées : le stock est commun aux cibles, une fenêtre passe dès qu'elle passe pour l'une d'elles ; 10. appelle `encoder.embed` sur les seules fenêtres qui passent ; une fenêtre arrêtée garde un embedding nul ; 11. écrit les fenêtres dans `windows`, les logits éventuels dans `scores` (`_store_logits`), la piste lue dans `stock_channels`, et valide tout de suite ; 12. garde les lignes en mémoire et les écrit dans un morceau du stock tous les `flush_every` enregistrements (`_flush`) ; 13. en fin de groupe, écrit le reste et fond les morceaux (`consolidate`).
@@ -56,54 +62,54 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 - Contrôles au choix (02/12/2026) : le contrôle au passage lit dans `qc_thresholds` (section `qc`) les contrôles calculés (`qc.checks` : sans `silent`, pas de drapeau `silent`), les drapeaux qui écartent (`qc.exclude`, `inputs/qc.excluding_flags`) et la coupure du rapport « étouffé » (`qc.muffled_hf_hz`). Pour Blanci, les mêmes qu'avant.
 - À savoir : un enregistrement déjà contrôlé (ses drapeaux ont une clé `indices`) n'est pas rejugé ici ; s'il est écarté, c'est `select_recordings` qui l'a retiré avant. Pendant l'encodage, seul `silent` peut écarter un enregistrement fraîchement contrôlé : le candidat `muffled_0` est retiré des drapeaux rangés, le son étouffé se juge sur deux pistes et par suites dans `kit <détecteur> qc` (docstring, DECISIONS n° 194 et 203).
 - Pourquoi : la validation après chaque enregistrement ne garde le verrou d'écriture que le temps des insertions, pour que le poste d'annotation puisse écrire pendant un encodage (commentaire) ; l'identité est rangée avant le premier lot pour qu'un premier passage interrompu ne laisse pas un stock sans identité, qu'une reprise avec d'autres réglages compléterait sans refus (commentaire, DECISIONS n° 143) ; les débuts de notes ne se calculent plus ici (DECISIONS n° 178).
-- `find(path)` ([embed.py:294](embed.py#L294)), fonction interne : essaie chaque nom de `core.locate.variants` sous chaque racine ; la racine qui donne un fichier passe en tête de liste et devient `last_root`. Si rien n'est trouvé, rend `raw_root/<chemin d'origine>`, dont la lecture échouera. Pourquoi une recherche à part (commentaire) : `core.locate.locate` reparcourt les disques à chaque fichier absent, ce qui arrête l'encodage quand un disque n'est pas branché.
-- `prepare(rec)` ([embed.py:304](embed.py#L304)), fonction interne, tourne dans le fil de lecture : lit le fichier sur le canal de `channels.recording_channel` (règle du micro, puis repli du son étouffé), gardé dans `_Audio.channel` ; une erreur de lecture rend un `_Audio` marqué `failed` ; si le contrôle reste à faire, calcule `qc_flags(qc_indices(...))` sur la piste lue ; si l'enregistrement sera écarté, s'arrête là ; sinon calcule la grille (`window_grid`) et les fenêtres prêtes pour l'encodeur (`encoder_windows`). Elle ne touche ni à la base ni à l'encodeur.
-- `_Audio` ([embed.py:127](embed.py#L127)) : ce que `prepare` rend : signal, fréquence, `failed`, drapeaux audio, grille, fenêtres découpées et leur fréquence, piste lue.
-- `_local_disks()` ([embed.py:202](embed.py#L202)) : `core.locate.mounted_disks`, moins les lecteurs réseau sous Windows (`GetDriveTypeW` = 4).
-- `_flush(store, con, metas, embs, dataset, site, month)` ([embed.py:164](embed.py#L164)) : écrit le tampon dans un morceau de sa partition (`EmbeddingStore.append`), valide la base, vide le tampon ; sans effet si le tampon est vide.
-- `_store_logits(con, encoder, encoder_id, window_ids)` ([embed.py:182](embed.py#L182)) : si l'encodeur a une méthode `pop_logits` et garde des classes (`logit_classes` : `birdnet_v3` dans la configuration par défaut), range un score par (fenêtre, classe) sous le modèle `<stock>:logit:<classe>`, en `INSERT OR REPLACE` ; sans effet sinon, ou si le nombre de lignes ne correspond pas à celui des fenêtres.
+- `find(path)` ([embed.py:316](embed.py#L316)), fonction interne : essaie chaque nom de `core.locate.variants` sous chaque racine ; la racine qui donne un fichier passe en tête de liste et devient `last_root`. Si rien n'est trouvé, rend `raw_root/<chemin d'origine>`, dont la lecture échouera. Pourquoi une recherche à part (commentaire) : `core.locate.locate` reparcourt les disques à chaque fichier absent, ce qui arrête l'encodage quand un disque n'est pas branché.
+- `prepare(rec)` ([embed.py:326](embed.py#L326)), fonction interne, tourne dans le fil de lecture : lit le fichier sur le canal de `channels.recording_channel` (règle du micro, puis repli du son étouffé), gardé dans `_Audio.channel` ; une erreur de lecture rend un `_Audio` marqué `failed` ; si le contrôle reste à faire, calcule `qc_flags(qc_indices(...))` sur la piste lue ; si l'enregistrement sera écarté, s'arrête là ; sinon calcule la grille (`window_grid`) et les fenêtres prêtes pour l'encodeur (`encoder_windows`). Elle ne touche ni à la base ni à l'encodeur.
+- `_Audio` ([embed.py:149](embed.py#L149)) : ce que `prepare` rend : signal, fréquence, `failed`, drapeaux audio, grille, fenêtres découpées et leur fréquence, piste lue.
+- `_local_disks()` ([embed.py:224](embed.py#L224)) : `core.locate.mounted_disks`, moins les lecteurs réseau sous Windows (`GetDriveTypeW` = 4).
+- `_flush(store, con, metas, embs, dataset, site, month)` ([embed.py:186](embed.py#L186)) : écrit le tampon dans un morceau de sa partition (`EmbeddingStore.append`), valide la base, vide le tampon ; sans effet si le tampon est vide.
+- `_store_logits(con, encoder, encoder_id, window_ids)` ([embed.py:204](embed.py#L204)) : si l'encodeur a une méthode `pop_logits` et garde des classes (`logit_classes` : `birdnet_v3` dans la configuration par défaut), range un score par (fenêtre, classe) sous le modèle `<stock>:logit:<classe>`, en `INSERT OR REPLACE` ; sans effet sinon, ou si le nombre de lignes ne correspond pas à celui des fenêtres.
 
 #### `EmbedReport` — [embed.py:67](embed.py#L67)
 
 - Le compte rendu d'un passage : nom du stock (`encoder_id`), enregistrements encodés, sautés (déjà faits), fenêtres, secondes d'audio, secondes dans l'encodeur, fichiers illisibles, contrôles audio faits et écartés, fenêtres arrêtées par les portes, durée réelle.
 - Deux valeurs calculées : `windows_per_s` (fenêtres ÷ temps dans l'encodeur) et `realtime_factor` (secondes d'audio ÷ temps dans l'encodeur), toutes deux `nan` si rien n'a été encodé. `cli.embed` les affiche ; `register_encoder` les range dans `models`.
 
-#### `encoder_windows(encoder, wav, sr, windows, mode)` — [embed.py:154](embed.py#L154)
+#### `encoder_windows(encoder, wav, sr, windows, mode)` — [embed.py:176](embed.py#L176)
 
-- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L1859), qui relit le mode rangé avec le stock.
+- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L1861), qui relit le mode rangé avec le stock.
 - Reçoit : l'encodeur, le signal, sa fréquence, la grille, le mode. Renvoie : `(tableau de fenêtres, fréquence de ces fenêtres)`.
 - Fait : en mode `recording`, si la fréquence du fichier n'est pas celle de l'encodeur, rééchantillonne l'enregistrement entier puis découpe ; sinon découpe à la fréquence d'origine (l'encodeur rééchantillonnera chaque fenêtre, voir `BaseEncoder._prepare`).
 
-#### `resample_mode(encoder, mode="recording")` — [embed.py:143](embed.py#L143)
+#### `resample_mode(encoder, mode="recording")` — [embed.py:165](embed.py#L165)
 
 - Quand : une fois au début de `embed_recordings`, seul appelant.
 - Reçoit : l'encodeur et la valeur de `encoders.resample`. Renvoie : `"recording"` ou `"window"` ; une autre valeur lève `ValueError`.
 - Fait : un encodeur enveloppé (il a un attribut `inner` : passe-bas, transformations en amont) reste toujours à `"window"`, quel que soit le réglage.
-- Pourquoi (docstring, DECISIONS n° 176) : en mode `recording`, chaque seconde n'est convertie qu'une fois et le filtre voit le vrai son de part et d'autre de chaque fenêtre ; un encodeur enveloppé transforme le son à sa fréquence d'origine, il faut donc lui donner des fenêtres non rééchantillonnées. `RESAMPLE_MODES` ([embed.py:140](embed.py#L140)) liste les deux valeurs admises.
+- Pourquoi (docstring, DECISIONS n° 176) : en mode `recording`, chaque seconde n'est convertie qu'une fois et le filtre voit le vrai son de part et d'autre de chaque fenêtre ; un encodeur enveloppé transforme le son à sa fréquence d'origine, il faut donc lui donner des fenêtres non rééchantillonnées. `RESAMPLE_MODES` ([embed.py:162](embed.py#L162)) liste les deux valeurs admises.
 
-#### `stock_identity(encoder, channel, resample="window", gates=None, rules=None)` — [embed.py:438](embed.py#L438)
+#### `stock_identity(encoder, channel, resample="window", gates=None, rules=None)` — [embed.py:460](embed.py#L460)
 
 - Quand : au début de `embed_recordings` (pour le contrôle) et dans `register_encoder` (pour le rangement).
 - Renvoie : un dictionnaire des réglages qui ne sont pas dans le nom du stock mais qui changent les embeddings : `channel`, `muffled_0_channel` (toujours 1), `channel_rules` (les règles de piste, sous la forme de `channels.channel_rules`), `resample`, `window_s` ; et, s'ils existent : `checkpoint` (de l'encodeur ou de celui qu'il enveloppe), `openvino_precision` (si l'encodeur garde des réglages `openvino`), `transforms` (transformations en amont, avec tous leurs réglages), `gate_signal` (la section `signal` de la configuration, si des portes sont actives).
 - Détail : le dictionnaire passe par un aller-retour JSON pour ressembler à ce qui sera relu de la base (listes au lieu de tuples) ; sans cela la comparaison de `check_stock_identity` échouerait à tort.
 
-#### `check_stock_identity(con, eid, identity)` — [embed.py:476](embed.py#L476)
+#### `check_stock_identity(con, eid, identity)` — [embed.py:498](embed.py#L498)
 
 - Quand : au début de `embed_recordings`, avant toute lecture d'audio.
 - Fait : relit `params_json` du stock dans `models`. Stock inconnu : rien. Sinon, pour chaque clé de l'identité du passage en cours, compare à la valeur rangée ; une différence lève `ValueError` (« les embeddings ne se comparent pas ; reprendre avec le même réglage, ou encoder sous un autre nom »).
-- Détails : une clé absente de la base prend la valeur de `LEGACY_IDENTITY` ([embed.py:432](embed.py#L432)) : `resample` = `window`, `openvino_precision` = `f32` (les stocks rangés avant que ces réglages n'existent) ; une clé absente de la base et de `LEGACY_IDENTITY` n'est pas comparée. Seules les clés du passage en cours sont parcourues : une clé rangée que le nouveau passage n'a pas n'est pas comparée non plus. Les réglages de piste (`PER_RECORDING_KEYS` ([embed.py:435](embed.py#L435)) : `muffled_0_channel`, `channel_rules`) ne sont pas comparés ici : une règle changée ne compte que pour les enregistrements qu'elle touche, et c'est `channels.check_stock_channels` qui les juge un par un.
+- Détails : une clé absente de la base prend la valeur de `LEGACY_IDENTITY` ([embed.py:454](embed.py#L454)) : `resample` = `window`, `openvino_precision` = `f32` (les stocks rangés avant que ces réglages n'existent) ; une clé absente de la base et de `LEGACY_IDENTITY` n'est pas comparée. Seules les clés du passage en cours sont parcourues : une clé rangée que le nouveau passage n'a pas n'est pas comparée non plus. Les réglages de piste (`PER_RECORDING_KEYS` ([embed.py:457](embed.py#L457)) : `muffled_0_channel`, `channel_rules`) ne sont pas comparés ici : une règle changée ne compte que pour les enregistrements qu'elle touche, et c'est `channels.check_stock_channels` qui les juge un par un.
 - Pourquoi (DECISIONS n° 143) : reprendre `embed` avec un autre canal, un autre checkpoint ou d'autres transformations ajoutait au même stock des embeddings qui ne se comparent pas.
 
-#### `register_encoder(con, encoder, hop_s, report, channel="mean", gates=None, resample="window", rules=None)` — [embed.py:555](embed.py#L555)
+#### `register_encoder(con, encoder, hop_s, report, channel="mean", gates=None, resample="window", rules=None)` — [embed.py:577](embed.py#L577)
 
 - Quand : à la fin de `embed_recordings`, seul appelant.
 - Écrit : la ligne du stock dans `models` (sorte `encoder`), puis valide. `params_json` contient les paramètres fixes (`_static_params`), `last_run` (le compte rendu du passage, avec `windows_per_s` et `realtime_factor`) et `totals`.
 - Détail : si la ligne existe (c'est toujours le cas, `_register_identity` l'a créée), seul `params_json` est remplacé ; le nom, la version et la date de création restent ceux du premier passage. Cette fonction écrit dans `models` avec sa propre requête, sans passer par `core/db.register_model`.
-- `_static_params(encoder, hop_s, identity, gates)` ([embed.py:499](embed.py#L499)) : `sample_rate`, `window_s`, `hop_s`, `overlap` (4 décimales), l'identité, `dim`, `has_tokens`, et `gates` (`thresholds` et `combine`, ou `None`). Ce sont ces valeurs que `core/db.encoder_params` rend aux autres étapes.
-- `_register_identity(con, encoder, hop_s, identity, gates, eid)` ([embed.py:515](embed.py#L515)) : crée la ligne du stock avec les paramètres fixes si elle n'existe pas (`ON CONFLICT DO NOTHING`).
-- `_add_totals(con, report)` ([embed.py:539](embed.py#L539)) : ajoute ce passage au cumul déjà rangé : durée réelle, enregistrements, fenêtres, nombre de passages. Pourquoi (docstring) : `last_run` ne garde que le dernier passage, et un encodage du corpus se fait en plusieurs ; le cumul donne le temps d'encodage affiché par le tableau de bord.
+- `_static_params(encoder, hop_s, identity, gates)` ([embed.py:521](embed.py#L521)) : `sample_rate`, `window_s`, `hop_s`, `overlap` (4 décimales), l'identité, `dim`, `has_tokens`, et `gates` (`thresholds` et `combine`, ou `None`). Ce sont ces valeurs que `core/db.encoder_params` rend aux autres étapes.
+- `_register_identity(con, encoder, hop_s, identity, gates, eid)` ([embed.py:537](embed.py#L537)) : crée la ligne du stock avec les paramètres fixes si elle n'existe pas (`ON CONFLICT DO NOTHING`).
+- `_add_totals(con, report)` ([embed.py:561](embed.py#L561)) : ajoute ce passage au cumul déjà rangé : durée réelle, enregistrements, fenêtres, nombre de passages. Pourquoi (docstring) : `last_run` ne garde que le dernier passage, et un encodage du corpus se fait en plusieurs ; le cumul donne le temps d'encodage affiché par le tableau de bord.
 
-#### `month_of(start_utc)` — [embed.py:122](embed.py#L122)
+#### `month_of(start_utc)` — [embed.py:144](embed.py#L144)
 
 - Quand : pour ranger un enregistrement dans sa partition : `embed_recordings`, et `exploration/explore.recording_embeddings`, qui retrouve ainsi le fichier d'un enregistrement.
 - Reçoit : l'heure UTC en texte. Renvoie : `AAAAMM` (les 7 premiers caractères sans le tiret), ou `unknown` si l'heure manque.
@@ -185,7 +191,7 @@ Des calculs seulement : ne lit et n'écrit rien. Une fenêtre est un couple `(d�
 
 #### `window_grid(duration_s, window_s, hop_s, tol_s=0.05)` — [grid.py:50](grid.py#L50)
 
-- Quand : chaque fois qu'il faut les fenêtres d'un enregistrement : à l'encodage (`prepare`, `embed_recordings`), et dans 8 fonctions hors de ce dossier : [`cli.check_grid`](../cli.py#L653), [`cli._echo_grid`](../cli.py#L1058), `service.estimate_prevalence`, `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates`, `evaluation/qc_calibration._span_grid`, `exploration/explore.recording_windows`, `heads/baselines.evaluation_windows` (`explore.paired_for_recording`, qui l'appelait aussi, est retirée au n° 231).
+- Quand : chaque fois qu'il faut les fenêtres d'un enregistrement : à l'encodage (`prepare`, `embed_recordings`), et dans 8 fonctions hors de ce dossier : [`cli.check_grid`](../cli.py#L739), [`cli._echo_grid`](../cli.py#L1165), `service.estimate_prevalence`, `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates`, `evaluation/qc_calibration._span_grid`, `exploration/explore.recording_windows`, `heads/baselines.evaluation_windows` (`explore.paired_for_recording`, qui l'appelait aussi, est retirée au n° 231).
 - Reçoit : la durée de l'enregistrement, la durée de fenêtre, le pas. Renvoie : la liste des fenêtres.
 - Fait : 1. refuse une durée ou un pas nuls ou négatifs, un pas plus grand que la fenêtre (« la grille aurait des trous »), un pas qui n'est pas un multiple de 0,01 s ; 2. un enregistrement plus court qu'une fenêtre (à `tol_s` près) donne une seule fenêtre à 0 s ; 3. sinon une fenêtre tous les `hop_s`, tant qu'elle ne dépasse pas la fin de plus de `tol_s` (5 centièmes : l'encodeur complétera par des zéros) ; 4. si la fin n'est pas couverte, une dernière fenêtre est collée à la fin (décalage arrondi au centième inférieur).
 - Exemple vérifié sur la formule : 120 s, fenêtre de 5 s, pas de 2,5 s → 47 fenêtres.
@@ -193,29 +199,29 @@ Des calculs seulement : ne lit et n'écrit rien. Une fenêtre est un couple `(d�
 
 #### `hop_for_overlap(window_s, overlap)` — [grid.py:17](grid.py#L17)
 
-- Quand : pour passer du chevauchement demandé au pas : `embed_recordings`, [`cli._echo_grid`](../cli.py#L1058), `exploration/explore.recording_windows`.
+- Quand : pour passer du chevauchement demandé au pas : `embed_recordings`, [`cli._echo_grid`](../cli.py#L1165), `exploration/explore.recording_windows`.
 - Renvoie : `fenêtre × (1 − chevauchement)`, arrondi au centième, jamais moins de 0,01 s. Un chevauchement négatif ou au-dessus de `MAX_OVERLAP` (0,99, [grid.py:14](grid.py#L14)) lève `ValueError`.
 - Détail (docstring) : à cause de l'arrondi, le chevauchement réel peut différer un peu du demandé ; à 0 % une note à cheval sur deux fenêtres est coupée, à 99 % il y a 50 fois plus de fenêtres qu'à 50 %.
 
 #### `overlap_of(window_s, hop_s)` — [grid.py:31](grid.py#L31)
 
-- Quand : pour afficher ou ranger le chevauchement réel : [`cli._echo_grid`](../cli.py#L1058) et `embed._static_params`.
+- Quand : pour afficher ou ranger le chevauchement réel : [`cli._echo_grid`](../cli.py#L1165) et `embed._static_params`.
 - Renvoie : `1 − pas ÷ fenêtre`.
 
 #### `overlap_from_cfg(cfg)` — [grid.py:36](grid.py#L36)
 
-- Quand : quand la commande n'a pas reçu `--overlap` : [`cli.embed`](../cli.py#L688), [`cli.tokens`](../cli.py#L1987), [`cli.anuraset_campaign`](../cli.py#L2115), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`.
+- Quand : quand la commande n'a pas reçu `--overlap` : [`cli.embed`](../cli.py#L789), [`cli.tokens`](../cli.py#L2095), [`cli.anuraset_campaign`](../cli.py#L2223), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`.
 - Renvoie : `1 − encoders.grid_hop_ratio` si cet ancien réglage est fixé ; sinon `encoders.overlap` ; sinon `DEFAULT_OVERLAP` (0,5, [grid.py:13](grid.py#L13)).
 - Pourquoi (docstring) : `encoders.overlap` est toujours défini dans `config/default.yaml` ; sans cette priorité, un `grid_hop_ratio` mis dans une configuration locale ne serait jamais lu.
 
 #### `containing_windows(start_s, end_s, windows, eps=1e-6)` — [grid.py:75](grid.py#L75)
 
-- Quand : dans [`cli.check_grid`](../cli.py#L653) seulement.
+- Quand : dans [`cli.check_grid`](../cli.py#L739) seulement.
 - Renvoie : les indices des fenêtres qui contiennent en entier l'intervalle `[start_s, end_s]`.
 
 #### `max_hop_without_cut(window_s, note_s)` — [grid.py:86](grid.py#L86)
 
-- Quand : dans [`cli.check_grid`](../cli.py#L653) seulement.
+- Quand : dans [`cli.check_grid`](../cli.py#L739) seulement.
 - Renvoie : `fenêtre − durée de la note` : le plus grand pas pour lequel une note de cette durée tient toujours entière dans au moins une fenêtre.
 
 ## `store.py` : le stock d'embeddings
@@ -224,7 +230,7 @@ Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet`
 
 #### `EmbeddingStore(root, encoder_id)` — [store.py:73](store.py#L73)
 
-- Quand : construit par `embed.embed_recordings`, par [`service.store_for`](../service.py#L147) (dont se servent les fonctions de `service.py`), `annotation/selection._store`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.py`, `exploration/explore.py`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py` ; et dans 26 fonctions de tests.
+- Quand : construit par `embed.embed_recordings`, par [`service.store_for`](../service.py#L148) (dont se servent les fonctions de `service.py`), `annotation/selection._store`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.py`, `exploration/explore.py`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py` ; et dans 26 fonctions de tests.
 - Reçoit : `paths.embeddings` et le nom du stock. Ne lit rien à la construction : c'est une simple paire de valeurs.
 - `directory` ([store.py:78](store.py#L78)) : le dossier du stock. `partition_path(dataset, site, month)` ([store.py:81](store.py#L81)) : le fichier d'une partition ; hors tests, appelée seulement depuis ce fichier.
 
@@ -251,7 +257,7 @@ Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet`
 
 #### `EmbeddingStore.read(path)` — [store.py:165](store.py#L165)
 
-- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L618), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
+- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L620), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
 - Renvoie : `(tableau des colonnes sauf emb, tableau numpy des embeddings)`, en `float16`, une ligne par fenêtre.
 
 #### `EmbeddingStore.fragments(filters=None)` — [store.py:172](store.py#L172)
@@ -290,7 +296,7 @@ Cherche dans un stock les fenêtres les plus proches d'exemples donnés, en parc
 
 #### `search(queries, store, k, filters=None, negatives=None, chunk_rows=200_000)` — [index.py:28](index.py#L28)
 
-- Quand : [`service.similarity_search`](../service.py#L1361) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
+- Quand : [`service.similarity_search`](../service.py#L1363) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
 - Reçoit : les embeddings des exemples cherchés, le stock, le nombre de résultats, des filtres de partition, et au besoin des exemples négatifs. Renvoie : un tableau des `k` meilleures fenêtres, colonnes `rank`, `window_id`, `recording_id`, `offset_s`, `score`, `sim_pos`, `sim_neg`, `query`.
 - Fait : 1. normalise requêtes et négatifs ; 2. pour chaque fichier du stock, par tranches de 200 000 lignes : similarité cosinus de chaque fenêtre à chaque requête ; `sim_pos` = la plus grande, `query` = le numéro de la requête qui la donne ; `sim_neg` = la plus grande similarité aux négatifs (0 sans négatifs) ; `score` = `sim_pos − sim_neg` ; 3. une fenêtre arrêtée par une porte reçoit `−inf` ; 4. garde les `k` meilleures de la tranche ; 5. à la fin, trie tout, garde `k` lignes, numérote le rang à partir de 1.
 - Détail : si la partie du stock retenue a moins de `k` fenêtres ouvertes, des fenêtres arrêtées peuvent sortir, avec un score de `−inf`. Un stock vide rend un tableau vide avec les mêmes colonnes.
@@ -300,6 +306,24 @@ Cherche dans un stock les fenêtres les plus proches d'exemples donnés, en parc
 
 - Quand : avant tout calcul de similarité cosinus. Appelée par `search`, et par 16 fonctions hors de ce dossier : `heads/head.py` (6), `exploration/explore.py` (3), `annotation/selection.py` (2), `heads/cluster.py` (2), `combination/ensemble.concat_training_set`, `evaluation/benchmark.knn_top1`, `heads/regularization/assembly.Regularizer.window_transform`.
 - Reçoit : un vecteur ou une matrice. Renvoie : une matrice `float32` dont chaque ligne est de norme 1 ; un vecteur seul devient une matrice d'une ligne ; une ligne nulle reste nulle (division par `eps`).
+
+## `poids.py` : poids présents ou à télécharger, débit attendu
+
+Pour le plan de la chaîne (`kit <détecteur> pipeline --dry-run`) et le clic 2 (audit de portabilité, F1) : un encodeur dont les poids manquent les télécharge au premier encodage, sans prévenir (AudioProtoPNet : ≈ 525 Mo de Hugging Face) ; un encodeur lent sur le processeur (AudioProtoPNet par torch) coûte des heures. Rien n'est téléchargé ni chargé : le module regarde seulement les dossiers. Tailles et débits : seulement ceux relevés, avec leur source. Test : [`tests/interfaces/test_premier_jour.py`](../../tests/interfaces/test_premier_jour.py).
+
+#### `SIZES_MB`, `RATES`, `WINDOW_S`, `HF_REPOS` — [poids.py:21](poids.py#L21)
+
+- `SIZES_MB` : Perch 2.0 ≈ 413 Mo (DECISIONS n° 180), BirdNET 3.0.1 ≈ 345 Mo (`config/default.yaml`), AudioProtoPNet ≈ 525 Mo (audit). `RATES` (fenêtres/s, sans et avec OpenVINO) : Perch 2.0 21,0 sur le processeur (n° 172), BirdNET 3.0.1 34,6 avec OpenVINO (n° 222), AudioProtoPNet 0,7 par torch (audit). `WINDOW_S` : 5 s pour Perch 2.0 et AudioProtoPNet, 3 s pour BirdNET 2.4. `HF_REPOS` : les modèles que bacpipe charge de Hugging Face (AudioProtoPNet).
+- Limite : ces chiffres viennent d'autres machines ou d'autres jours ; un débit déjà mesuré sur cette machine (ligne `models` du stock) l'emporte toujours (`pipeline.encoding_plan`).
+
+#### `weights_status(cfg, name)`, `weights_text(cfg, name)` — [poids.py:57](poids.py#L57), [poids.py:87](poids.py#L87)
+
+- `weights_status` : {present, where, size}. Bacpipe : le cache Hugging Face (`huggingface_hub.constants.HF_HUB_CACHE`, `models--<dépôt>/snapshots`) pour un modèle de `HF_REPOS` ou un `checkpoint`, sinon `weights_dir/bacpipe/<model>` ; BirdNET 3.0.1 : `weights_dir/<nom>/<file>` ; encodeur interne : `weights_dir/encoder/<nom>/manifest.json` ; avex : non vérifiable (`present` None, sa bibliothèque range ses poids).
+- `weights_text` : la ligne du plan, « poids présents (…) », « poids absents (…) : téléchargés au premier encodage, ≈ X Mo (source) » (ou « taille non relevée »), ou « poids non vérifiés ».
+
+#### `expected_rate(cfg, name)`, `window_of(cfg, name)`, `model_of(cfg, name)` — [poids.py:98](poids.py#L98), [poids.py:108](poids.py#L108), [poids.py:41](poids.py#L41)
+
+- `expected_rate` : (fenêtres/s, source) relevé pour l'encodeur dans son mode (`openvino` de son entrée), ou None. `window_of` : `window_s` de l'entrée, sinon `WINDOW_S`. `model_of` : `model` de l'entrée bacpipe, sinon le nom.
 
 ## `__init__.py`
 

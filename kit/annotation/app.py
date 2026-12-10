@@ -390,7 +390,7 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
     if st.button("Générer la file", type="primary", use_container_width=True):
         try:
             queue = select_candidates(con, cfg, mode, encoder, **options)
-        except (ValueError, NotImplementedError) as exc:
+        except (ValueError, NotImplementedError, TypeError) as exc:
             st.error(str(exc))
             return mode, None, encoder
         if queue.empty:
