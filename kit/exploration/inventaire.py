@@ -1935,7 +1935,7 @@ def protected_positives(rec: pd.DataFrame, positives: Iterable[str],
 
 
 def weighted_prevalence(drawn: pd.DataFrame, by: str = "niveau", n_boot: int = 4000,
-                        seed: int = 0) -> pd.DataFrame:
+                        seed: int = 0, cluster: str | None = None) -> pd.DataFrame:
     """La prévalence d'A. blanci par enregistrement tiré, brute et corrigée du tirage.
 
     Question : quelle part des enregistrements de 2 min contient A. blanci, une fois corrigé le
@@ -1952,9 +1952,17 @@ def weighted_prevalence(drawn: pd.DataFrame, by: str = "niveau", n_boot: int = 4
     l'enregistrement est supposé indépendant d'un enregistrement à l'autre ; un niveau de
     quelques enregistrements donne un intervalle large, et un niveau sans positif un intervalle
     nul. Lève `ValueError` si une probabilité manque ou n'est pas dans ]0, 1].
+
+    `cluster` (une colonne de `drawn`, par exemple `point`) : le tirage avec remise porte alors
+    sur les grappes entières du groupe, et non sur ses enregistrements, ce qui ne suppose plus
+    l'indépendance des enregistrements d'un même point ; la sortie gagne la colonne `grappes`.
+    Limite : avec moins d'une dizaine de grappes dans un groupe, l'intervalle est trop étroit
+    (percentiles sur peu de valeurs distinctes) ; une seule grappe donne un intervalle nul.
     """
-    per_recording = drawn.groupby("recording_id").agg(
-        pos=("pos", "max"), p=("prob_tirage", "first"), group=(by, "first"))
+    aggs = {"pos": ("pos", "max"), "p": ("prob_tirage", "first"), "group": (by, "first")}
+    if cluster is not None:
+        aggs["cluster"] = (cluster, "first")
+    per_recording = drawn.groupby("recording_id").agg(**aggs)
     if not per_recording["p"].between(0, 1, inclusive="right").all():
         raise ValueError("prob_tirage manque ou n'est pas dans ]0, 1] : prévalence non pondérable")
     rng = np.random.default_rng(seed)
@@ -1962,10 +1970,70 @@ def weighted_prevalence(drawn: pd.DataFrame, by: str = "niveau", n_boot: int = 4
     for key, g in per_recording.groupby("group"):
         w, y = 1 / g["p"].to_numpy(), g["pos"].to_numpy(float)
         est = (w * y).sum() / w.sum()
-        k = rng.integers(0, len(g), size=(n_boot, len(g)))
-        boot = (w[k] * y[k]).sum(1) / w[k].sum(1)
-        rows.append((key, len(g), int(y.sum()), y.mean(), est, *np.percentile(boot, [2.5, 97.5])))
-    return pd.DataFrame(rows, columns=[by, "n", "pos", "brute", "ponderee", "bas", "haut"])
+        if cluster is None:
+            k = rng.integers(0, len(g), size=(n_boot, len(g)))
+            boot = (w[k] * y[k]).sum(1) / w[k].sum(1)
+            extra: tuple = ()
+        else:  # sommes par grappe, puis tirage avec remise des grappes
+            sums = pd.DataFrame({"num": w * y, "den": w}).groupby(g["cluster"].to_numpy()).sum()
+            num, den = sums["num"].to_numpy(), sums["den"].to_numpy()
+            k = rng.integers(0, len(sums), size=(n_boot, len(sums)))
+            boot = num[k].sum(1) / den[k].sum(1)
+            extra = (len(sums),)
+        rows.append((key, len(g), int(y.sum()), y.mean(), est,
+                     *np.percentile(boot, [2.5, 97.5]), *extra))
+    columns = [by, "n", "pos", "brute", "ponderee", "bas", "haut"]
+    return pd.DataFrame(rows, columns=columns + (["grappes"] if cluster is not None else []))
+
+
+def intra_cluster_correlation(drawn: pd.DataFrame, cluster: str = "point",
+                              by: str | None = None) -> pd.DataFrame:
+    """La ressemblance des enregistrements d'un même point, et ce qu'elle coûte en effectif.
+
+    Question : les enregistrements écoutés sont-ils indépendants, ou ceux d'un même point
+    d'écoute se ressemblent-ils (A. blanci présent partout ou nulle part) ? Entrée : `drawn`,
+    une ligne par extrait écouté (ou par enregistrement) avec `recording_id`, `pos`, la colonne
+    `cluster` (le point) et, si `by` est donné, la colonne de regroupement (le niveau, le
+    jeu). Sortie : une ligne par groupe (une seule, `by` = « tout », sans regroupement) : `n`
+    (enregistrements), `pos`, `grappes`, `grappes_pos` (grappes avec au moins un positif),
+    `part_max` (part des positifs portée par la grappe la plus chargée), `icc` (corrélation
+    intra-grappe), `effet_plan`, `n_efficace`.
+
+    Règle : un enregistrement vaut positif si un de ses extraits l'est. Corrélation
+    intra-grappe par l'estimateur d'analyse de variance à un facteur (Ridout, Demétrio et
+    Firth, 1999, pour une variable binaire) : (CMB − CMW) / (CMB + (m0 − 1) CMW), avec
+    m0 = (n − Σ m_i² / n) / (k − 1) ; ramenée à 0 si elle est négative. Effet de plan de Kish
+    (1965) pour des grappes inégales : 1 + (Σ m_i² / n − 1) × icc ; `n_efficace` = n /
+    effet de plan, le nombre d'enregistrements indépendants qui porteraient la même
+    information. `icc`, `effet_plan` et `n_efficace` sont vides (NaN) quand ils ne se
+    calculent pas : une seule grappe, aucun positif ou que des positifs, ou une grappe par
+    enregistrement. Limite : les poids du tirage ne sont pas pris en compte (corrélation de
+    l'échantillon, non de la population) ; avec quelques grappes (trois stations au niveau 3)
+    l'estimation ne vaut que comme ordre de grandeur ; aucun intervalle n'est donné.
+    """
+    per = drawn.groupby("recording_id").agg(
+        pos=("pos", "max"), cluster=(cluster, "first"),
+        **({"group": (by, "first")} if by is not None else {}))
+    if by is None:
+        per["group"] = "tout"
+    rows = []
+    for key, g in per.groupby("group"):
+        y = g["pos"].to_numpy(float)
+        sizes = g.groupby("cluster")["pos"].agg(["size", "sum", "mean"])
+        n, k, pos = len(g), len(sizes), int(y.sum())
+        m = sizes["size"].to_numpy(float)
+        icc = deff = n_eff = np.nan
+        if k > 1 and n > k and 0 < pos < n:
+            msb = (m * (sizes["mean"].to_numpy() - y.mean()) ** 2).sum() / (k - 1)
+            msw = ((y - g["cluster"].map(sizes["mean"]).to_numpy()) ** 2).sum() / (n - k)
+            m0 = (n - (m ** 2).sum() / n) / (k - 1)
+            icc = max(0.0, (msb - msw) / (msb + (m0 - 1) * msw))
+            deff = 1 + ((m ** 2).sum() / n - 1) * icc
+            n_eff = n / deff
+        rows.append((key, n, pos, k, int((sizes["sum"] > 0).sum()),
+                     sizes["sum"].max() / pos if pos else np.nan, icc, deff, n_eff))
+    return pd.DataFrame(rows, columns=[by or "groupe", "n", "pos", "grappes", "grappes_pos",
+                                       "part_max", "icc", "effet_plan", "n_efficace"])
 
 
 # =============================================================================================

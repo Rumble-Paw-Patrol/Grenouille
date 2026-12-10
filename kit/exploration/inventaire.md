@@ -35,7 +35,7 @@ Rejouer tous les chiffres de la présentation n° 4 : `uv run python scripts/ver
 10. [Pistes](#10-pistes) : `track_levels`, `track_gap_by_point`, `track_flags_summary`, `third_octave_bands`, `band_levels`, `track_band_levels`, `spectral_gaps`, `spectral_gap_by_point`, `spectral_gap_profile`
 11. [Drapeaux](#11-drapeaux) : `exclusion_cause`, `flag_counts`, `campaign_blocks`, `near_campaign_orphans`, `stale_flags`
 12. [Base et disque](#12-base-et-disque) : `disk_inventory`, `base_vs_disk`
-13. [Annotations et scores](#13-annotations-et-scores) : `listened_recordings`, `annotation_coverage_by`, `score_coverage`, `recording_detections`, `excluded_with_detections`, `protected_positives`, `weighted_prevalence`
+13. [Annotations et scores](#13-annotations-et-scores) : `listened_recordings`, `annotation_coverage_by`, `score_coverage`, `recording_detections`, `excluded_with_detections`, `protected_positives`, `weighted_prevalence`, `intra_cluster_correlation`
 14. [Comparaisons](#14-comparaisons) : `compare_groups`, `stratum_effort`
 15. [Rejeu de la présentation n° 4](#15-rejeu-de-la-présentation-n-4) : `presentation_4_numbers`
 16. [Chiffres de la présentation n° 4 : ce qui se rejoue, ce qui ne se rejoue pas](#16-chiffres-de-la-présentation-n-4--ce-qui-se-rejoue-ce-qui-ne-se-rejoue-pas)
@@ -577,17 +577,26 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 - Règle : `qc.is_excluded`. Limite : ne protège que ce qui a été écouté.
 - Prez n° 4 : diapo 11 (« un enregistrement où A. blanci a été entendu n'est jamais écarté »). Résultat : 160 positifs dans les jeux 2023 et 2026. Avant correction, **1 était écarté** : Mataroni SMA13417, 06/01/2026 11 h 30, 104 s (`9e453c33941c80ce`), celui de la diapo 10, écouté le 12/11 avec A. blanci de 0 à 67 s. Il portait `confirmed_duration_off` (confirmation en bloc) et pas `keep`. Le 18/11, `keep` lui a été posé (`qc.keep_flags`) : aucun positif écarté depuis, et cette vérification fait partie du rejeu de la présentation. Ce qu'on peut dire : la règle de la diapo 11 tient de nouveau. Ce qu'on ne peut pas dire : qu'il n'y a pas de chant parmi les écartés jamais écoutés.
 
-#### `weighted_prevalence(drawn, by="niveau", n_boot=4000, seed=0)` — [inventaire.py:1937](inventaire.py#L1937)
+#### `weighted_prevalence(drawn, by="niveau", n_boot=4000, seed=0, cluster=None)` — [inventaire.py:1937](inventaire.py#L1937)
 
 - Question : quelle part des enregistrements de 2 min contient A. blanci, une fois corrigé le surtirage des strates (heures de pic doublées) ?
 - Entrée : une ligne par extrait écouté du test, avec `recording_id`, `pos`, `prob_tirage` (colonne du `candidats.csv` du plan) et le niveau. Sortie : par niveau, `n`, `pos`, `brute`, `ponderee`, `bas`, `haut`.
 - Règle : positif si un extrait de l'enregistrement l'est ; Horvitz-Thompson normalisé, poids 1 / `prob_tirage` ; intervalle à 95 % par bootstrap des enregistrements du niveau (graine 0, pour se rejouer). Lève `ValueError` si une probabilité manque ou sort de ]0, 1].
 - Limite : tirages supposés indépendants d'un enregistrement à l'autre ; niveau de quelques enregistrements = intervalle large, niveau sans positif = intervalle nul.
 - Prez n° 5 : diapo 18 (`presentation_5_figures.py : prevalences()`, qui appelle cette fonction). Résultat (test v1, `annotations/extraits_annotes.csv` de ce jour, rejoué le 20/11/2026) : niveau 1, 3 positifs sur 84, brute 3,6 %, pondérée 1,8 % [0 ; 4,3] ; niveau 2, 0 sur 83 ; niveau 3, 22 sur 83, brute 26,5 %, pondérée 29,6 % [17,0 ; 43,0]. Rejouer : `uv run python documentation/prez/scripts/presentation_5_figures.py` (affiche le tableau). Tests : `test_weighted_prevalence_*`, à la main sur un jeu de poids 2, 2, 4, 4.
+- Avec `cluster="point"` (10/12/2026) : le tirage avec remise porte sur les points entiers du groupe, ce qui ne suppose plus l'indépendance des enregistrements d'un même point ; la sortie gagne `grappes`. Limite : avec moins d'une dizaine de points l'intervalle est trop étroit, et nul avec un seul (un site de 2023 n'a qu'une station au test). Résultat (test v1, exports du 10/12/2026, `presentation_10/chiffres.py`) : niveau 1, 1,8 % [0 ; 5,3] sur 24 points au lieu de [0 ; 4,3] ; par tranche en 2026 (niveaux 1 et 2, 167 enregistrements) : aube 2,7 % (1 sur 24), pic du matin 2,9 % (2 sur 46), journée, pic du soir et soir 0 (sur 27, 46 et 24) ; en 2023 (niveau 3, 83 enregistrements, 3 stations) : aube 46 % (5 sur 12), journée 32 % (4 sur 12), pic du matin 19 % (5 sur 24), pic du soir 21 % (5 sur 23), soir 21 % (2 sur 12). Test : `test_weighted_prevalence_by_cluster`.
+
+#### `intra_cluster_correlation(drawn, cluster="point", by=None)` — [inventaire.py:1989](inventaire.py#L1989)
+
+- Question : les enregistrements écoutés sont-ils indépendants, ou ceux d'un même point d'écoute se ressemblent-ils (A. blanci présent partout ou nulle part) ?
+- Entrée : une ligne par extrait écouté, avec `recording_id`, `pos`, le point et, si `by` est donné, la colonne de regroupement. Sortie : par groupe, `n`, `pos`, `grappes`, `grappes_pos` (points avec au moins un positif), `part_max` (part des positifs au point le plus chargé), `icc`, `effet_plan`, `n_efficace`.
+- Règle : positif si un extrait de l'enregistrement l'est ; corrélation intra-grappe par l'estimateur d'analyse de variance à un facteur (Ridout, Demétrio et Firth, 1999), ramenée à 0 si négative ; effet de plan de Kish (1965) pour des grappes inégales, 1 + (Σ m² / n − 1) × icc ; `n_efficace` = n / effet de plan. Vides quand ils ne se calculent pas (une seule grappe, aucun positif, une grappe par enregistrement).
+- Limite : les poids du tirage ne comptent pas (corrélation de l'échantillon) ; avec quelques grappes, un ordre de grandeur seulement ; aucun intervalle.
+- Prez n° 10. Résultat (exports du 10/12/2026) : test v1, niveau 1 : 3 positifs sur 84 dans 2 points sur 24, icc 0,77, effet de plan 3,6, effectif efficace 23 ; niveaux 1 et 2 ensemble (2026) : 167 enregistrements, 56 points, icc 0,75, effet de plan 3,1, effectif efficace 54 ; niveau 3 : 21 positifs sur 83, 3 stations, icc 0,02, effet de plan 1,6 (trois grappes : ordre de grandeur). Lot 1 : 26 positifs sur 274 extraits, 18 points sur 92, icc 0,32, effet de plan 1,6, effectif efficace 167 ; Mataroni seul : 16 points sur 57 ont un positif, icc 0,33. Rejouer : `uv run python documentation/prez/scripts/presentation_10/chiffres.py`. Tests : `test_intra_cluster_correlation_*`, à la main sur des grappes « tout ou rien ».
 
 ## 14. Comparaisons
 
-#### `compare_groups(rec, by="dataset", programmes=None)` — [inventaire.py:1976](inventaire.py#L1976)
+#### `compare_groups(rec, by="dataset", programmes=None)` — [inventaire.py:2044](inventaire.py#L2044)
 
 - Question : en quoi 2023-2024 et 2025-2026 (ou deux sites) diffèrent-ils ?
 - Entrée : `load_recordings`, regroupement, programmes. Sortie : une ligne par groupe sur les mêmes indicateurs.
@@ -605,7 +614,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 
 Ce qu'on peut dire : 2023 donne la durée (un an, 8 points), 2026 la diversité (156 points) ; l'essentiel des écartés vient de 2026. Ce qu'on ne peut pas dire : que le matériel de 2026 est moins fiable (les deux années n'ont ni les mêmes micros ni les mêmes poses).
 
-#### `stratum_effort(rec, tranches, periods=None, kept_only=True)` — [inventaire.py:2014](inventaire.py#L2014)
+#### `stratum_effort(rec, tranches, periods=None, kept_only=True)` — [inventaire.py:2082](inventaire.py#L2082)
 
 - Question : combien d'enregistrements le tirage stratifié a-t-il dans chaque strate ?
 - Entrée : `load_recordings`, `plan.tranches`, `plan.periods_2023`. Sortie : une ligne par (jeu, site, tranche[, période]).
@@ -614,7 +623,7 @@ Ce qu'on peut dire : 2023 donne la durée (un an, 8 points), 2026 la diversité 
 
 ## 15. Rejeu de la présentation n° 4
 
-#### `presentation_4_numbers(con, cfg, lieux=None, pistes=None, duplicates=None)` — [inventaire.py:2061](inventaire.py#L2061)
+#### `presentation_4_numbers(con, cfg, lieux=None, pistes=None, duplicates=None)` — [inventaire.py:2129](inventaire.py#L2129)
 
 - Question : chaque chiffre annoncé tient-il encore, et d'où vient-il ?
 - Entrée : connexion, configuration, et selon ce qui est lisible : `lieux`, `echantillon_pistes.csv`, `ingest_duplicates_*.csv`.
@@ -674,32 +683,32 @@ Ajouté pour la carte « Contrôle qualité » du tableau de bord (`documentatio
 
 Ajouté le 02/12/2026 pour le template de détecteurs : le lanceur `1_inventaire_qc` d'un détecteur écrit ce rapport après l'inventaire, l'import des annotations reçues et le contrôle qualité (commande `kit blanci inventaire` et étape `inventaire` de la chaîne, toutes deux par `pipeline.write_inventory_report`). Tout chiffre sort d'une fonction testée (`tests/exploration/test_inventaire_template.py`, sur le jeu fictif de `test_inventaire.py`). Les drapeaux sont ceux rangés : `stale_flags` dit s'ils sont à jour.
 
-#### `inventory_report(cfg)` — [inventaire.py:2626](inventaire.py#L2626)
+#### `inventory_report(cfg)` — [inventaire.py:2694](inventaire.py#L2694)
 
 - Question : que contient la base de ce détecteur, que garde le contrôle qualité, qu'est-ce qui est annoté ?
 - Entrée : la configuration chargée. Sortie : du Markdown : empreinte de la base, périmètre (`project_datasets`), corpus (jeux, sites, micros, enregistrements, heures, première et dernière date, tableau par jeu), contrôles calculés et non calculés avec la raison, drapeaux qui écartent, écartés et gardés, tableau des drapeaux, annotations par cible (`n_<code>`).
 - Règle : base ouverte en lecture seule (`open_database`) ; `format_inventory_report` de `inventory_summary`. Limite : `FileNotFoundError` sans base (lancer l'inventaire d'abord).
 
-#### `inventory_summary(con, cfg)` — [inventaire.py:2532](inventaire.py#L2532)
+#### `inventory_summary(con, cfg)` — [inventaire.py:2600](inventaire.py#L2600)
 
 - Question : les mêmes chiffres, en données. Entrée : connexion, configuration. Sortie : dict `detector`, `fingerprint`, `datasets_kept`, `other_datasets`, `totals`, `by_dataset`, `flags`, `exclusion`, `exclude`, `checks`, `annotated` (sur les enregistrements du périmètre).
-- Règle : chaque entrée vient d'une fonction ci-dessous ; positifs lus par `qc.positive_recordings`. `format_inventory_report(summary)` ([inventaire.py:2581](inventaire.py#L2581)) ne fait que la mise en forme.
+- Règle : chaque entrée vient d'une fonction ci-dessous ; positifs lus par `qc.positive_recordings`. `format_inventory_report(summary)` ([inventaire.py:2649](inventaire.py#L2649)) ne fait que la mise en forme.
 
-#### `inventory_totals(rec)` et `inventory_by_dataset(rec)` — [inventaire.py:2399](inventaire.py#L2399)
+#### `inventory_totals(rec)` et `inventory_by_dataset(rec)` — [inventaire.py:2467](inventaire.py#L2467)
 
 - Question : combien de jeux, sites, micros, enregistrements, heures, sur quelles dates ? Entrée : `load_recordings`. Sortie : dict `datasets`, `sites`, `mics`, `recordings`, `hours`, `first_day`, `last_day` ; par jeu, un tableau avec en plus `excluded`.
 - Règle : un site compte par (jeu, site), un micro par (jeu, site, micro) ; heures = durées réelles, écartés compris. Limite : un enregistrement sans date ne borne pas les dates.
 
-#### `flag_table(rec, cfg, positives=())` et `exclusion_summary(rec, positives=(), cfg=None)` — [inventaire.py:2443](inventaire.py#L2443)
+#### `flag_table(rec, cfg, positives=())` et `exclusion_summary(rec, positives=(), cfg=None)` — [inventaire.py:2511](inventaire.py#L2511)
 
 - Question : quels drapeaux sont levés, lesquels écartent pour ce détecteur, combien d'enregistrements sortent du corpus ? Entrée : `load_recordings`, configuration, enregistrements où une cible a été entendue. Sortie : par drapeau, `raised`, `excludes`, `excluded` ; et `recordings`, `excluded`, `kept`, `saved_by_positive`, `saved_by_keep`.
 - Règle : la décision de `embed.select_recordings` (`qc.excluding_flags`, `keep`, positifs gardés). `saved_by_keep` ne compte que `keep` sur un drapeau écartant du détecteur (`qc.excluding_flags(cfg)`, `EXCLUDING_FLAGS` sans configuration ; correctif du 02/12/2026 : avant, n'importe quel drapeau du rapport, `clock_off` compris), comme `kept_by_keep` de `flag_counts`. Limite : un écarté à plusieurs drapeaux compte sous chacun dans `flag_table`.
 
-#### `checks_status(cfg)` — [inventaire.py:2467](inventaire.py#L2467)
+#### `checks_status(cfg)` — [inventaire.py:2535](inventaire.py#L2535)
 
 - Question : quels contrôles ce détecteur fait-il, et pourquoi pas les autres ? Sortie : par contrôle de `qc.CHECKS`, `computed` et `reason` (« absent de qc.checks », « qc.expected_duration_s vide »). Règle : `qc.effective_checks`.
 
-#### `annotated_by_target(con, recordings=None)` — [inventaire.py:2489](inventaire.py#L2489)
+#### `annotated_by_target(con, recordings=None)` — [inventaire.py:2557](inventaire.py#L2557)
 
 - Question : combien de chants de chaque cible sont annotés ? Entrée : connexion, enregistrements comptés (`recording_id` ; None : toute la base). `inventory_summary` passe ceux du périmètre (`load_recordings`), pour que la section « Annotations par cible » compte ce que le rapport annonce (correctif du 02/12/2026 : sur la base d'A. blanci, 185 enregistrements et 478 intervalles sur toute la base, dont des chants de 2018 et de `reference`, hors périmètre ; 159 et 374 sur le périmètre 2023, 2026, autant d'enregistrements que `protected_positives`). Sortie : lignes `intervalles` (sûrs, `<code>` et `<code>_chorus`), `douteux`, `fenetres` (labels de fenêtres d'avant les intervalles), `enregistrements` ; une colonne `n_<code>` par cible.
 - Règle : intervalles encore valables (`dataset.current_intervals`, calculés sur toute la base, puis filtrés), derniers labels (`dataset.current_labels`), cible lue par `labels.target_of`. Limite : un chœur compte pour un intervalle.
