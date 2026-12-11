@@ -1,0 +1,49 @@
+{
+  "n_boot": 1000,
+  "precision_plancher": 0.5,
+  "graine": 0,
+  "C_grid": [
+    0.001,
+    0.01,
+    0.1,
+    1.0,
+    10.0
+  ],
+  "selection_rule": "one_se",
+  "extraction": {
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "stock": "F:/data/embeddings/perch_v2-bacpipe1.3.5",
+    "dim": 1536,
+    "window_s": 5.0,
+    "n_partitions": 54,
+    "n_fenetres_stock": 5043066,
+    "n_echantillon": 40000,
+    "blocs_tailles": {
+      "2023/Kaw/202407.parquet": 25957,
+      "2023/Tresor/202312.parquet": 68794,
+      "2023/Kaw/202312.parquet": 53401,
+      "2023/Tresor/202403.parquet": 77503,
+      "2023/Kaw/202403.parquet": 17611,
+      "2023/Tresor/202410.parquet": 72763,
+      "2023/Kaw/202401.parquet": 72816,
+      "2026/Gabaret/202604.parquet": 39960,
+      "2023/Tresor/202406.parquet": 10728,
+      "2026/PatawaOuest/202512.parquet": 5550
+    },
+    "fenetres_par_bloc": 8192,
+    "graine": 0,
+    "n_enregistrements_geles": 0,
+    "n_enregistrements_test_v1": 250,
+    "empreinte_labels": "93eb465e9b74",
+    "commit": "50269f871e169c05984521064d58c74e65388c7a",
+    "versions": {
+      "python": "3.11.16",
+      "numpy": "1.26.4",
+      "pandas": "2.3.3",
+      "pyarrow": "25.0.1",
+      "scikit-learn": "1.9.1"
+    },
+    "duree_s": 2805
+  },
+  "duree_s": 2183
+}

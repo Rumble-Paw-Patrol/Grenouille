@@ -1,0 +1,37 @@
+{
+  "encodeur": "birdnet_v3_0-3.0.1",
+  "stock": "F:/data/embeddings_pc/birdnet_v3_0-3.0.1",
+  "dim": 1280,
+  "window_s": 3.0,
+  "n_partitions": 54,
+  "n_fenetres_stock": 8476479,
+  "n_echantillon": 40000,
+  "blocs_tailles": {
+    "2023/Kaw/202411.parquet": 58167,
+    "2023/Kaw/202312.parquet": 126419,
+    "2023/Tresor/202406.parquet": 42439,
+    "2023/Tresor/202409.parquet": 26557,
+    "2023/Tresor/202401.parquet": 89776,
+    "2023/Kaw/202403.parquet": 119157,
+    "2023/Kaw/202407.parquet": 38331,
+    "2023/Molokoi/202404.parquet": 104703,
+    "2023/Molokoi/202312.parquet": 23372,
+    "2026/CDR/202512.parquet": 203353,
+    "2023/Molokoi/202411.parquet": 38844,
+    "2023/Kaw/202401.parquet": 48922
+  },
+  "fenetres_par_bloc": 8192,
+  "graine": 0,
+  "n_enregistrements_geles": 0,
+  "n_enregistrements_test_v1": 250,
+  "empreinte_labels": "93eb465e9b74",
+  "commit": "d34c3aec6b5cc05374562505ed57e48c22fe8ef0",
+  "versions": {
+    "python": "3.11.16",
+    "numpy": "1.26.4",
+    "pandas": "2.3.3",
+    "pyarrow": "25.0.1",
+    "scikit-learn": "1.9.1"
+  },
+  "duree_s": 3707
+}
