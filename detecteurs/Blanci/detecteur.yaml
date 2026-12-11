@@ -269,9 +269,9 @@ selection:
     shares: {priority: 0.6, secondary: 0.2, outside: 0.2}
 
 # Rapport d'inventaire (`kit blanci inventaire`, clic 1) : les jeux du projet, 2023 (phénologie) et
-# 2026 (Projet blanci 2025) ; la base contient aussi 2018 (tests d'un ancien enregistreur),
-# reference (chants dirigés) et faune_guyane (10 sons de collègues pris sur faune-guyane.fr le
-# 11/12/2026, scripts/faune_guyane/), que les chiffres de la présentation n° 4 ne comptent pas.
+# 2026 (Projet blanci 2025) ; la base contient aussi 2018 (tests d'un ancien enregistreur) et
+# reference (8 chants dirigés, et depuis le 11/12/2026 10 sons de collègues pris sur
+# faune-guyane.fr, scripts/faune_guyane/), que les chiffres de la présentation n° 4 ne comptent pas.
 inventaire:
   datasets: ["2023", "2026"]
 

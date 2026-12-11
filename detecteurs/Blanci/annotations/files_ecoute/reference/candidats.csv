@@ -1,0 +1,19 @@
+recording_id,path,site,mic_id,start_utc,offset_s,dur_s,score,reason,source
+de84121004171ceb,audio/R2_2024-02_fevrier/Trésor 20022024/chants AB enregistrements dirigés/A sp blanci Patawa DAT 03 prg 21a.wav,Tresor,,,0.0,18.89,,reference/a_ecouter,chants dirigés
+1e7d8a6089953160,audio/R2_2024-02_fevrier/Trésor 20022024/chants AB enregistrements dirigés/Anomaloglossus blanci_20210203_161722.WAV,Tresor,Anomaloglossus blanci,2021-02-03T19:17:22Z,0.0,14.44,,reference/a_ecouter,chants dirigés
+d8225d5764a9cb09,audio/faune_guyane/Kaw/2018-06-15_ChristianMarty_28646.wav,Kaw,,,0.0,4.73,,reference/a_ecouter,faune-guyane.fr
+2cc4935afc9520ab,audio/faune_guyane/Mataroni/2025-10-06_RomaneLeseur_166217.wav,Mataroni,,,0.0,14.64,,reference/a_ecouter,faune-guyane.fr
+fcba3da03160684e,audio/faune_guyane/Mataroni/2025-10-06_RomaneLeseur_166218.wav,Mataroni,,,0.0,10.56,,reference/a_ecouter,faune-guyane.fr
+c8a2f5da8aa22266,audio/faune_guyane/Mataroni/2025-10-07_SophieMear_166369.wav,Mataroni,,,0.0,3.53,,reference/a_ecouter,faune-guyane.fr
+9f6decee9f9f8bba,audio/faune_guyane/Molokoi/2022-03-12_HugoReizine_89963.wav,Molokoi,,,0.0,55.04,,reference/a_ecouter,faune-guyane.fr
+7b4e5171da5eabcf,audio/faune_guyane/Molokoi/2022-11-19_AugustinBussac_96297.wav,Molokoi,,,0.0,7.73,,reference/a_ecouter,faune-guyane.fr
+5797e5931e59bb4e,audio/faune_guyane/Molokoi/2022-12-31_AugustinBussac_96756.wav,Molokoi,,,0.0,14.1,,reference/a_ecouter,faune-guyane.fr
+7862f52f95604bbe,audio/faune_guyane/Molokoi/2023-01-01_AugustinBussac_96757.wav,Molokoi,,,0.0,11.96,,reference/a_ecouter,faune-guyane.fr
+adef3b71e0c5c45c,audio/faune_guyane/Molokoi/2023-11-15_ElodieCourtois_119884.wav,Molokoi,,,0.0,24.16,,reference/a_ecouter,faune-guyane.fr
+e50c5a427310921f,audio/faune_guyane/Molokoi/2025-03-07_ElodieCourtois_152643.wav,Molokoi,,,0.0,8.44,,reference/a_ecouter,faune-guyane.fr
+a0385fd7d69e9348,audio/R2_2024-02_fevrier/Trésor 20022024/A blanci nlle station 1_Molokoi.WAV,Tresor,,,0.0,33.09,,reference/deja_ecoute,chants dirigés
+3353a2885b1784a7,audio/R2_2024-02_fevrier/Trésor 20022024/Anomaloglossus blanci_Molokoi_nov 2023 2.WAV,Tresor,,,0.0,18.15,,reference/deja_ecoute,chants dirigés
+2214c408a676017a,audio/R2_2024-02_fevrier/Trésor 20022024/Anomaloglossus blanci_Molokoi_nov 2023.WAV,Tresor,,,0.0,33.42,,reference/deja_ecoute,chants dirigés
+a98751d278ae5130,audio/R2_2024-02_fevrier/Trésor 20022024/Anomaloglossus blanci_Trésor 2021.WAV,Tresor,,,0.0,14.44,,reference/deja_ecoute,chants dirigés
+a20b5bfffcf19410,audio/R2_2024-02_fevrier/Trésor 20022024/Anomaloglossus blanci_Trésor_nov 2023.WAV,Tresor,,,0.0,30.64,,reference/deja_ecoute,chants dirigés
+78d876a5bbc39691,audio/R2_2024-02_fevrier/Trésor 20022024/chants AB enregistrements dirigés/Anomaloglossus blanci_Dec 2021_BV.WAV,Tresor,,,0.0,30.97,,reference/deja_ecoute,chants dirigés

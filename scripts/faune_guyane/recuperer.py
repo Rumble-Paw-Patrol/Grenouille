@@ -15,9 +15,11 @@ conversion ne perd rien de plus, mais ne rend pas ce que le MP3 a retiré (surto
 
     uv run python scripts/faune_guyane/recuperer.py --mp3 data/faune-guyane/blanci --raw E:/
 
-Puis, site par site (le site ne se lit pas dans l'arborescence hors de <racine>/<jeu>) :
+Puis, site par site (le site ne se lit pas dans l'arborescence hors de <racine>/<jeu>), dans
+le jeu `reference` (inventoriés le 11/12/2026 sous `faune_guyane`, puis versés dans `reference`
+le même jour, à la demande de Léonard) :
 
-    uv run kit blanci ingest --dataset faune_guyane --site Molokoi E:/audio/faune_guyane/Molokoi
+    uv run kit blanci ingest --dataset reference --site Molokoi E:/audio/faune_guyane/Molokoi
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ PLAYER = (
     "https://www.faune-guyane.fr/index.php?m_id=1351&content=waveform&site_name={site_name}"
     "&date_path={date_path}&file_no_extension={file}&backlink=skip"
 )
-DATASET = "faune_guyane"
+FOLDER = "faune_guyane"  # dossier des WAV sous <racine>/audio/
 
 # (n° d'observation, auteur, date, site du projet, lieu, remarque, site_name, date_path, fichier)
 OBSERVATIONS = [
@@ -108,7 +110,7 @@ def main() -> None:
     rows = []
     for obs in OBSERVATIONS:
         mp3 = download(obs, args.mp3)
-        rel = Path("audio") / DATASET / obs[3] / f"{stem(obs)}.wav"
+        rel = Path("audio") / FOLDER / obs[3] / f"{stem(obs)}.wav"
         info = to_wav(mp3, args.raw / rel)
         rows.append({
             "fichier": rel.as_posix(), "observation": obs[0], "auteur": obs[1],
@@ -119,7 +121,7 @@ def main() -> None:
         })
         print(f"{rel.as_posix()} : {info.duration:.1f} s, {info.samplerate} Hz, "
               f"{info.channels} piste(s)")
-    for folder in (args.mp3, args.raw / "audio" / DATASET):
+    for folder in (args.mp3, args.raw / "audio" / FOLDER):
         with (folder / "observations.csv").open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=list(rows[0]))
             writer.writeheader()

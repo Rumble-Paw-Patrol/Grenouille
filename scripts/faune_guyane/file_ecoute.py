@@ -1,7 +1,10 @@
-"""File d'écoute `faune_guyane` de Blanci : les 10 sons de faune-guyane.fr, chacun en entier.
+"""File d'écoute `reference` de Blanci : les 18 sons du jeu `reference`, chacun en entier.
 
-À lancer après `recuperer.py` et l'inventaire du jeu `faune_guyane` (voir sa docstring). La file
-s'ouvre dans le poste : `uv run kit blanci annotate`.
+Le jeu réunit, depuis le 11/12/2026, les 8 chants dirigés d'origine (dossier
+`audio/R2_2024-02_fevrier/Trésor 20022024/`) et les 10 sons de faune-guyane.fr
+(`audio/faune_guyane/`, `recuperer.py`), d'abord inventoriés comme jeu `faune_guyane`. Les
+enregistrements déjà écoutés sont en fin de file. La file s'ouvre dans le poste :
+`uv run kit blanci annotate`.
 
     uv run python scripts/faune_guyane/file_ecoute.py
 """
@@ -18,32 +21,40 @@ os.environ.setdefault("KIT_DETECTEUR", "blanci")  # kit lit le détecteur à l'i
 from kit.annotation.selection import write_queue  # noqa: E402
 from kit.core.config import config_path, load_config  # noqa: E402
 
-NAME = "faune_guyane"
+NAME = "reference"
 
 
 def main() -> None:
     cfg = load_config(detecteur="Blanci")
     con = sqlite3.connect(f"file:{config_path(cfg, 'db').as_posix()}?mode=ro", uri=True)
     rec = pd.read_sql_query(
-        "SELECT recording_id, path, site, mic_id, start_utc, duration_s FROM recordings "
-        "WHERE dataset = ? ORDER BY site, path",
+        "SELECT r.recording_id, r.path, r.site, r.mic_id, r.start_utc, r.duration_s, "
+        "EXISTS (SELECT 1 FROM spans s WHERE s.recording_id = r.recording_id) AS heard "
+        "FROM recordings r WHERE r.dataset = ?",
         con,
         params=(NAME,),
     )
     if rec.empty:
         raise SystemExit(f"aucun enregistrement du jeu {NAME} en base : inventorier d'abord")
-    queue = rec.assign(
-        offset_s=0.0,
-        dur_s=rec["duration_s"].round(2),
-        score=None,
-        reason=NAME + "/" + rec["site"],
-        source="faune-guyane.fr",
-    ).drop(columns="duration_s")
+    from_site = rec["path"].str.startswith("audio/faune_guyane/")
+    origin = from_site.map({True: "faune-guyane.fr", False: "chants dirigés"})
+    queue = (
+        rec.assign(
+            offset_s=0.0,
+            dur_s=rec["duration_s"].round(2),
+            score=None,
+            reason=NAME + "/" + rec["heard"].map({0: "a_ecouter", 1: "deja_ecoute"}),
+            source=origin,
+        )
+        .sort_values(["heard", "source", "path"])
+        .drop(columns=["duration_s", "heard"])
+    )
     about = {
-        "origine": "sons d'A. blanci déposés par des collègues sur faune-guyane.fr, accord des "
-        "auteurs (11/12/2026) ; scripts/faune_guyane/recuperer.py",
-        "contenu": "chaque son en entier (3,5 à 55 s), MP3 convertis en WAV, sans heure",
-        "fiche des observations": "audio/faune_guyane/observations.csv (auteur, date, lieu)",
+        "origine": "jeu reference : 8 chants dirigés d'origine et 10 sons de collègues pris "
+        "sur faune-guyane.fr (accord des auteurs, 11/12/2026 ; scripts/faune_guyane/)",
+        "contenu": "chaque son en entier (3,5 à 55 s), sans heure ; les 6 déjà écoutés en "
+        "fin de file",
+        "fiche des sons de faune-guyane.fr": "audio/faune_guyane/observations.csv",
     }
     print(write_queue(cfg, queue, NAME, about))
 

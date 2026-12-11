@@ -1051,9 +1051,17 @@ def apply_annotation_flags(
     """Réécrit la clé `annotated` d'après les derniers labels et les extraits écoutés (tous
     les enregistrements, ou ceux donnés). Un label corrigé, ou un extrait réécouté, retire le
     drapeau qu'il avait posé. Renvoie le nombre
-    d'enregistrements annotés et, par drapeau, le nombre d'enregistrements signalés."""
+    d'enregistrements annotés et, par drapeau, le nombre d'enregistrements signalés.
+
+    Pose aussi `keep` sur tout enregistrement où une cible a été entendue
+    (`positive_recordings`) : un positif annoté n'est plus jamais écarté, quels que soient ses
+    drapeaux (demande de Léonard du 11/12/2026 ; avant, seul l'encodage les gardait). Appelée
+    après chaque extrait envoyé du poste (`service.save_span`), chaque import et chaque
+    étiquetage en bloc. `keep` n'est jamais retiré, même si le positif est corrigé ensuite :
+    l'enregistrement a été écouté, et `keep` peut aussi avoir été posé à la main."""
     wanted = None if recording_ids is None else set(recording_ids)
     found = annotation_flags(con, wanted)
+    positives = positive_recordings(con)
     updates = []
     for rid, qc in con.execute("SELECT recording_id, qc_flags FROM recordings"):
         if wanted is not None and rid not in wanted:
@@ -1063,6 +1071,8 @@ def apply_annotation_flags(
             new = flags | {"annotated": found[rid]}
         else:
             new = {k: v for k, v in flags.items() if k != "annotated"}
+        if rid in positives and not new.get(KEEP_FLAG):
+            new = new | {KEEP_FLAG: True}
         if new != flags:
             updates.append((json.dumps(new), rid))
     _write_flags(con, updates)
