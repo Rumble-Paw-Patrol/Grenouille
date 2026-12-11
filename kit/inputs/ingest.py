@@ -63,6 +63,9 @@ class IngestReport:
     conflicts: list[tuple[str, str, str]] = field(default_factory=list)
     relocated: int = 0  # déjà connus sous un chemin qui n'existe plus : chemin mis à jour
     flagged: dict[str, int] = field(default_factory=dict)  # drapeaux d'inventaire, total
+    # Fichiers audio d'un format que l'inventaire ne lit pas, par extension (`kit … convertir`).
+    other_formats: dict[str, int] = field(default_factory=dict)
+    lossy: int = 0  # ajoutés ou réinventoriés, issus d'un format avec perte (`lossy_source`)
 
 
 def iter_audio_files(
@@ -83,6 +86,23 @@ def iter_audio_files(
             ):
                 continue
             yield path
+
+
+def other_audio_formats(
+    directory: Path, suffixes: Sequence[str] = AUDIO_SUFFIXES
+) -> dict[str, int]:
+    """{extension : nombre} des fichiers audio de `directory` qu'il faut d'abord convertir
+    (`kit … convertir`) : MP3, OGG, AIFF… et ceux que libsndfile ne lit pas (M4A, AAC…).
+    L'inventaire les sautait sans le dire."""
+    from kit.inputs.convertir import CONVERTIBLE_SUFFIXES, UNREADABLE_SUFFIXES
+
+    wanted = set(CONVERTIBLE_SUFFIXES + UNREADABLE_SUFFIXES) - {s.lower() for s in suffixes}
+    found: dict[str, int] = {}
+    for path in directory.rglob("*"):
+        suffix = path.suffix.lower()
+        if suffix in wanted and not path.name.startswith(".") and path.is_file():
+            found[suffix] = found.get(suffix, 0) + 1
+    return dict(sorted(found.items()))
 
 
 def natural_key(path: Path) -> list[str | int]:
@@ -380,9 +400,15 @@ def describe_recording(
         site = site or (parts[0] if len(parts) >= 2 else dataset)
         mic_id = mic_id or (parts[0] if len(parts) == 2 else dataset)
 
-    qc = None
+    # WAV converti par `kit … convertir` depuis un format avec perte (MP3…) : drapeau
+    # `lossy_source`, une remarque (le son garde les défauts de la compression). Import ici :
+    # `convertir` importe ce module.
+    from kit.inputs.convertir import is_lossy_conversion
+
+    source_flags = {"lossy_source": True} if is_lossy_conversion(comment) else {}
+    qc = json.dumps(source_flags) if source_flags else None
     if run_qc:
-        qc = json.dumps(audio_qc(io.BytesIO(data), cfg["qc"]))
+        qc = json.dumps(audio_qc(io.BytesIO(data), cfg["qc"]) | source_flags)
     # Horloge corrigée : l'heure du nom de fichier fait foi (`apply_clock_corrections`).
     if clock_corrected(path.stem, mic_id, cfg["recorder"].get("clock_corrections")):
         guano = {k: v for k, v in guano.items() if k != "Timestamp"}
@@ -552,6 +578,7 @@ def ingest(
             report.duplicates.append((rel, by_stem[stem]))
             continue
         con.execute(sql, tuple(row.values()))
+        report.lossy += '"lossy_source": true' in (row["qc_flags"] or "")
         if mode == "path" and stem not in by_stem:
             by_name.setdefault(name, []).append(rel)
         by_stem[stem] = rel
@@ -564,6 +591,7 @@ def ingest(
             con.commit()
             print(f"  {n} fichiers parcourus ({report.added} ajoutés)", flush=True)
     con.commit()
+    report.other_formats = other_audio_formats(directory, suffixes)
     apply_clock_corrections(con, cfg["recorder"])
     # Les drapeaux d'inventaire dépendent de toute la série d'un micro : recalculés ici.
     report.flagged = apply_metadata_flags(

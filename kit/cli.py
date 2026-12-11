@@ -406,6 +406,17 @@ def ingest(
         f"{len(report.conflicts)} conflits de noms (même nom, autre contenu), "
         f"{len(report.errors)} erreurs"
     )
+    if report.lossy:
+        typer.echo(
+            f"{report.lossy} issus d'un format avec perte (drapeau lossy_source, une remarque)"
+        )
+    if report.other_formats:
+        counts = ", ".join(f"{n} {ext}" for ext, n in report.other_formats.items())
+        name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
+        typer.echo(
+            f"ignorés, format que l'inventaire ne lit pas : {counts} ; les convertir d'abord "
+            f"(kit {name} convertir <dossier> <destination>)"
+        )
     _echo_flags(report.flagged, cfg)
     _echo_survey_rule(con, cfg)
     # Un rapport par (jeu, site) : inventorier un relevé n'écrase pas le rapport du précédent.
@@ -424,6 +435,48 @@ def ingest(
             csv.writer(f).writerows([header, *rows])
         names = {"errors": "erreurs", "duplicates": "doublons", "conflicts": "conflits"}
         typer.echo(f"détail ({names[kind]}) : {out}")
+
+
+@app.command("convertir")
+def convert(
+    ctx: typer.Context,
+    source: Annotated[Path, typer.Argument(help="Dossier des fichiers à convertir (lu seul).")],
+    target: Annotated[
+        Path | None,
+        typer.Argument(help="Dossier des WAV, sous paths.raw (défaut : paths.raw/<nom>)."),
+    ] = None,
+    force: Annotated[bool, typer.Option(help="Refaire les WAV déjà écrits.")] = False,
+) -> None:
+    """Convertit en WAV les MP3, OGG, AIFF… que l'inventaire ne lit pas.
+
+    L'original n'est jamais touché. Chaque WAV garde son origine dans son en-tête ;
+    l'inventaire pose le drapeau lossy_source sur ceux issus d'un format avec perte.
+    """
+    from kit.inputs.convertir import MANIFEST, convert_folder
+
+    cfg = _cfg(ctx)
+    target = target if target is not None else config_path(cfg, "raw") / source.name
+    try:
+        report = convert_folder(source, target, force=force)
+    except FileNotFoundError as exc:
+        typer.echo(f"Erreur : {exc}", err=True)
+        raise typer.Exit(2) from exc
+    typer.echo(
+        f"{len(report.converted)} convertis, {len(report.skipped)} déjà convertis, "
+        f"{len(report.native)} déjà lisibles (WAV, FLAC : à inventorier tels quels), "
+        f"{len(report.errors)} erreurs"
+    )
+    for rel, why in report.errors:
+        typer.echo(f"  erreur : {rel} : {why}", err=True)
+    if report.unreadable:
+        typer.echo(
+            f"{len(report.unreadable)} d'un format illisible ici (M4A, AAC…) : les passer en WAV "
+            f"ou en FLAC avec un autre outil, dont {report.unreadable[0]}"
+        )
+    if report.converted or report.skipped:
+        name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
+        typer.echo(f"WAV et {MANIFEST} dans {target}")
+        typer.echo(f"puis : kit {name} ingest --dataset <jeu> [--site <site>] \"{target}\"")
 
 
 def _echo_flags(flagged: dict[str, int], cfg: dict[str, Any] | None = None) -> None:

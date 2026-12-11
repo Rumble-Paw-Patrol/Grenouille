@@ -88,6 +88,7 @@ FLAG_NAMES = (
     "clock_corrected",
     "survey_edge",
     "rain",
+    "lossy_source",  # WAV converti depuis un format avec perte (`kit … convertir`)
     "keep",
     "annotated",
     "confirmed_muffled",

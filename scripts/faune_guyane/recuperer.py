@@ -9,15 +9,19 @@ Recherche d'origine (11/12/2026) : espèce 16028, Guyane, observations « avec s
 Accord des auteurs donné à Léonard le 11/12/2026.
 
 L'inventaire du kit ne lit que le WAV et le FLAC (`kit/inputs/ingest.AUDIO_SUFFIXES`) : chaque
-MP3 est décodé (libsndfile) et réécrit en WAV 16 bits, même fréquence, mêmes pistes. La
-conversion ne perd rien de plus, mais ne rend pas ce que le MP3 a retiré (surtout au-dessus de
-16 kHz ; le chant est vers 4,4–5,5 kHz). Les sons n'ont pas d'heure : `start_utc` reste vide.
+MP3 passe par le convertisseur du kit (`kit/inputs/convertir.py`), qui écrit un WAV 16 bits,
+même fréquence, mêmes pistes, avec l'origine du son dans son en-tête ; l'inventaire pose alors
+le drapeau `lossy_source`. Ici plutôt que `kit blanci convertir`, parce que les WAV sont rangés
+par site et pas à plat comme les MP3. La conversion ne perd rien de plus, mais ne rend pas ce
+que le MP3 a retiré (surtout au-dessus de 16 kHz ; le chant est vers 4,4–5,5 kHz). Les sons
+n'ont pas d'heure : `start_utc` reste vide.
 
-    uv run python scripts/faune_guyane/recuperer.py --mp3 data/faune-guyane/blanci --raw E:/
+    KIT_DETECTEUR=blanci uv run python scripts/faune_guyane/recuperer.py \
+        --mp3 data/faune-guyane/blanci --raw E:/
 
 Puis, site par site (le site ne se lit pas dans l'arborescence hors de <racine>/<jeu>), dans
 le jeu `reference` (inventoriés le 11/12/2026 sous `faune_guyane`, puis versés dans `reference`
-le même jour, à la demande de Léonard) :
+le même jour, à la demande de Léonard ; `--force` pour un WAV déjà inventorié et refait) :
 
     uv run kit blanci ingest --dataset reference --site Molokoi E:/audio/faune_guyane/Molokoi
 """
@@ -92,12 +96,16 @@ def download(obs: tuple, folder: Path) -> Path:
     return out
 
 
-def to_wav(mp3: Path, wav: Path) -> sf._SoundFileInfo:
-    """WAV 16 bits, même fréquence et mêmes pistes ; un WAV déjà là n'est pas réécrit."""
-    if not wav.exists():
-        data, rate = sf.read(mp3, always_2d=True)
-        wav.parent.mkdir(parents=True, exist_ok=True)
-        sf.write(wav, data, rate, subtype="PCM_16")
+def to_wav(mp3: Path, wav: Path, force: bool = False) -> sf._SoundFileInfo:
+    """WAV du convertisseur du kit (`kit.inputs.convertir.convert_file` : 16 bits, même
+    fréquence et mêmes pistes, origine dans l'en-tête, drapeau `lossy_source` à l'inventaire) ;
+    un WAV déjà converti n'est pas refait, sauf `force`. Un WAV sans l'en-tête du convertisseur
+    (écrit avant le 11/12/2026, sans lui) est refait."""
+    from kit.inputs.convertir import convert_file, parse_conversion
+    from kit.inputs.ingest import read_wav_comment
+
+    if force or not wav.exists() or parse_conversion(read_wav_comment(wav)) is None:
+        convert_file(mp3, wav)
     return sf.info(wav)
 
 
