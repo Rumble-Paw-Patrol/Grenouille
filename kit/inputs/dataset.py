@@ -603,13 +603,25 @@ def _positive_intervals(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.Data
     )
 
 
-def listened_share(grid: pd.DataFrame, heard: pd.DataFrame, eps: float = 1e-6) -> pd.Series:
+def listened_share(
+    grid: pd.DataFrame,
+    heard: pd.DataFrame,
+    eps: float = 1e-3,
+    durations: pd.Series | None = None,
+) -> pd.Series:
     """{enregistrement : part écoutée} : part de ses fenêtres de la grille couvertes en entier
     par le temps écouté (`heard` : recording_id, start_s, end_s, réunis enregistrement par
     enregistrement : fenêtres étiquetées, doutes compris, et extraits écoutés). Le temps, pas
     les labels de la grille : des labels sur des fenêtres de 3 s sans chevauchement couvrent
     aussi les fenêtres de la grille au pas de 1,5 s qui les chevauchent. Un enregistrement de
-    2 min dont on a écouté un extrait de 30 s : ≈ 0,25 ; jamais écouté : 0."""
+    2 min dont on a écouté un extrait de 30 s : ≈ 0,25 ; jamais écouté : 0.
+    `durations` ({enregistrement : durée en s}) : une fenêtre qui déborde de la fin de
+    l'enregistrement (complétée par du silence) n'a à être couverte que jusqu'à cette fin ; sans
+    cela, un clip plus court qu'une fenêtre (tirs de 2 à 4 s, fenêtre de Perch de 5 s) ne
+    serait jamais écouté (11/12/2026).
+    `eps` : la tolérance (1 ms), car les bornes des annotations reçues sont arrondies à la
+    milliseconde. Les négatifs du Vietnam (Gunshot) durent 3,000062 s et sont annotés jusqu'à
+    3,000 s : à 1 µs près, aucun n'était écouté."""
     if grid.empty:
         return pd.Series(dtype=float)
     merged = _union_by_recording(heard[heard["recording_id"].isin(set(grid["recording_id"]))])
@@ -617,6 +629,9 @@ def listened_share(grid: pd.DataFrame, heard: pd.DataFrame, eps: float = 1e-6) -
         merged, on="recording_id", how="left"
     )
     end = windows["offset_s"] + windows["dur_s"]
+    if durations is not None:
+        length = windows["recording_id"].map(durations)
+        end = end.where(length.isna(), np.minimum(end, length))
     windows["covered"] = (windows["start_s"] <= windows["offset_s"] + eps) & (
         windows["end_s"] >= end - eps
     )
@@ -707,9 +722,12 @@ def training_set(
     listened_spans = spans[["recording_id", "start_s", "end_s"]]
     parts = [f for f in (labelled_time, listened_spans) if not f.empty]
     heard = pd.concat(parts) if parts else labelled_time
-    share = listened_share(grid[grid["recording_id"].isin(set(data["recording_id"]))], heard)
-    data["listened"] = data["recording_id"].map(share).to_numpy(dtype=float)
     recordings = recordings_table(con)
+    durations = recordings.set_index("recording_id")["duration_s"]
+    share = listened_share(
+        grid[grid["recording_id"].isin(set(data["recording_id"]))], heard, durations=durations
+    )
+    data["listened"] = data["recording_id"].map(share).to_numpy(dtype=float)
     return data.merge(recordings[["recording_id", "point", "site"]], on="recording_id", how="left")
 
 
