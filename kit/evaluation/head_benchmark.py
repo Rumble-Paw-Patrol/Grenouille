@@ -70,6 +70,7 @@ from kit.evaluation.evaluate import (
     average_precision,
     cluster_units,
     evaluate,
+    listened_of,
     paired_bootstrap,
     to_recordings,
     with_holm,
@@ -267,6 +268,7 @@ def run_head_benchmark(
     y = data["y"].to_numpy()
     groups = data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
+    listened = listened_of(data)
     gated = data["gated"].to_numpy()
     assignment = folds_for(con, cfg)
     fingerprint = labels_fingerprint(con, cfg)
@@ -299,15 +301,17 @@ def run_head_benchmark(
             ),
         )
         labels = {"encoder_id": encoder_id, "head": method}
-        rows += level_rows(oof, y, recordings, cfg, labels, clusters=groups)
+        rows += level_rows(oof, y, recordings, cfg, labels, clusters=groups, listened=listened)
     table = pd.DataFrame(rows).sort_values(["level", "ap"], ascending=[True, False], kind="stable")
 
     reference = canonical(head_cfg.get("reference", "logistic"))
-    comparisons = compare_to_reference(scores, reference, y, recordings, cfg, clusters=groups)
+    comparisons = compare_to_reference(
+        scores, reference, y, recordings, cfg, clusters=groups, listened=listened
+    )
     # R74, R80 : la variante gagnante doit-elle sa place à la chance ? Choisie fold par fold sur
     # les autres folds, jugée sur le fold.
     selection = (
-        selection_estimate(scores, y, fold_ids(len(y), folds), recordings)
+        selection_estimate(scores, y, fold_ids(len(y), folds), recordings, listened)
         if len(scores) > 1
         else {}
     )
@@ -316,7 +320,9 @@ def run_head_benchmark(
         "comparisons": comparisons,
         "selection": selection,
         "by_positive": by_positive_type(scores, data),
-        "background": background_diagnostic(scores, y, recordings, cfg, clusters=groups),
+        "background": background_diagnostic(
+            scores, y, recordings, cfg, clusters=groups, listened=listened
+        ),
         "scores": scores,
         "n_mics": int(len(np.unique(groups))),
     }
@@ -329,12 +335,14 @@ def level_rows(
     cfg: dict,
     labels: dict[str, Any],
     clusters: np.ndarray | None = None,
+    listened: np.ndarray | None = None,
 ) -> list[dict[str, Any]]:
     """Une ligne de métriques par niveau (fenêtres, enregistrements) pour des scores hors-fold :
     AP poolée et son intervalle, rappels, `ap_fold_mean` (AP moyenne par fold, n° 133) et, si
     les folds ont été recalibrés (`benchmark.fold_calibration`), `ap_raw` : l'AP poolée des
     scores d'avant la recalibration (n° 135). `clusters` (micro de chaque fenêtre) : unité du
-    bootstrap (n° 139)."""
+    bootstrap (n° 139). `listened` : part écoutée de l'enregistrement de chaque fenêtre, les
+    négatifs écoutés en partie ne sont pas jugés au niveau enregistrement (S4)."""
     bench, seed = cfg["benchmark"], cfg["head"]["seed"]
     fids = fold_ids(len(y), oof.folds)
     rows = []
@@ -349,9 +357,12 @@ def level_rows(
             seed=seed,
             folds=fids,
             clusters=clusters,
+            listened=listened,
         )
         if getattr(oof, "raw", None) is not None:
-            metrics["ap_raw"] = evaluate(oof.raw, y, recordings, level=level, n_boot=0)["ap"]
+            metrics["ap_raw"] = evaluate(
+                oof.raw, y, recordings, level=level, n_boot=0, listened=listened
+            )["ap"]
         rows.append(labels | metrics)
     return rows
 
@@ -399,6 +410,7 @@ def compare_to_reference(
     recordings: np.ndarray,
     cfg: dict,
     clusters: np.ndarray | None = None,
+    listened: np.ndarray | None = None,
 ) -> pd.DataFrame:
     """Chaque tête contre la référence, au niveau enregistrement, bootstrap apparié (§6) : on
     tire des micros entiers avec `clusters` (micro de chaque fenêtre), sinon des
@@ -411,7 +423,7 @@ def compare_to_reference(
     for method, values in scores.items():
         if method == reference:
             continue
-        labels, a, b, units = _pair(values, scores[reference], y, recordings)
+        labels, a, b, units = _pair(values, scores[reference], y, recordings, listened)
         result = paired_bootstrap(
             labels,
             a,
@@ -430,6 +442,7 @@ def background_diagnostic(
     recordings: np.ndarray,
     cfg: dict,
     clusters: np.ndarray | None = None,
+    listened: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Le fond sonore pollue-t-il l'embedding ? (§3, notes.md)
 
@@ -438,7 +451,9 @@ def background_diagnostic(
     """
     if not {"prototype", "simple_prototype"} <= set(scores):
         return {}
-    labels, a, b, units = _pair(scores["prototype"], scores["simple_prototype"], y, recordings)
+    labels, a, b, units = _pair(
+        scores["prototype"], scores["simple_prototype"], y, recordings, listened
+    )
     result = paired_bootstrap(
         labels,
         a,
@@ -456,9 +471,15 @@ def background_diagnostic(
     return result | {"verdict": verdict}
 
 
-def _pair(a: np.ndarray, b: np.ndarray, y: np.ndarray, recordings: np.ndarray):
-    rec_a = to_recordings(a, y, recordings)
-    rec_b = to_recordings(b, y, recordings).set_index("recording_id")
+def _pair(
+    a: np.ndarray,
+    b: np.ndarray,
+    y: np.ndarray,
+    recordings: np.ndarray,
+    listened: np.ndarray | None = None,
+):
+    rec_a = to_recordings(a, y, recordings, listened=listened)
+    rec_b = to_recordings(b, y, recordings, listened=listened).set_index("recording_id")
     return (
         rec_a["y"].to_numpy(),
         rec_a["score"].to_numpy(),
@@ -513,6 +534,7 @@ def annotation_curve(
     y = data["y"].to_numpy()
     targets_of = data[by].astype(str).to_numpy()
     recordings = data["recording_id"].to_numpy()
+    listened = listened_of(data)  # négatifs écoutés en partie : pas jugés (S4)
     groups = data["point"].to_numpy()
 
     kind = np.where(y == 1, "pos", "neg")
@@ -583,7 +605,13 @@ def annotation_curve(
                             "target": target,
                             "repeat": r,
                             "k": k,
-                            "ap": _ap(values, y[test], recordings[test], level),
+                            "ap": _ap(
+                                values,
+                                y[test],
+                                recordings[test],
+                                level,
+                                None if listened is None else listened[test],
+                            ),
                             "n_test_pos_recordings": len(test_pos),
                             "n_support_neg_recordings": n_neg,
                         }
@@ -599,9 +627,15 @@ def annotation_curve(
     }
 
 
-def _ap(scores: np.ndarray, y: np.ndarray, recordings: np.ndarray, level: str) -> float:
+def _ap(
+    scores: np.ndarray,
+    y: np.ndarray,
+    recordings: np.ndarray,
+    level: str,
+    listened: np.ndarray | None = None,
+) -> float:
     if level == "recording":
-        rec = to_recordings(scores, y, recordings)
+        rec = to_recordings(scores, y, recordings, listened=listened)
         return average_precision(rec["y"].to_numpy(), rec["score"].to_numpy())
     return average_precision(y, scores)
 

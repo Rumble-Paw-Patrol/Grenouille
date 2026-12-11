@@ -43,7 +43,7 @@ from scipy.signal import spectrogram
 from kit.core.audio import resample
 from kit.core.db import window_id_for
 from kit.embedding.grid import window_grid
-from kit.evaluation.evaluate import evaluate, grouped_folds
+from kit.evaluation.evaluate import evaluate, grouped_folds, listened_of
 from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
 from kit.heads.signal_processing import default_signal, detect_onsets
 from kit.inputs.dataset import (
@@ -349,6 +349,7 @@ def run_baselines(
     y = windows["y"].to_numpy()
     groups = windows["point"].to_numpy()
     recordings = windows["recording_id"].to_numpy()
+    listened = listened_of(windows)  # négatifs écoutés en partie : pas jugés (S4)
     bench, head = cfg["benchmark"], cfg["head"]
     assignment = folds_for(con, cfg)
     fingerprint = labels_fingerprint(con, cfg)
@@ -409,6 +410,7 @@ def run_baselines(
                     precisions=tuple(bench["precisions"]),
                     n_boot=bench["n_boot"],
                     seed=head["seed"],
+                    listened=None if listened is None else listened[finite],
                 )
                 rows.append(
                     {
@@ -432,8 +434,8 @@ REPORT_COLUMNS = [
     "ap",
     "ap_lo",
     "ap_hi",
-    "recall@p0.1",
-    "recall@p0.5",
+    "n_units",
+    "recall@p…",  # les colonnes de rappel du tableau (`benchmark.report_columns`, B31)
     "note",
 ]
 
@@ -443,7 +445,7 @@ def write_baseline_report(
 ) -> dict[str, Path]:
     """CSV complet, scores par fenêtre et résumé markdown avec le critère du go/no-go ; la
     colonne `note` (raison d'une baseline sans score fini) n'y figure que si une ligne en a."""
-    from kit.evaluation.benchmark import to_markdown
+    from kit.evaluation.benchmark import report_columns, report_notes, to_markdown
 
     reports_dir = Path(reports_dir)
     reports_dir.mkdir(parents=True, exist_ok=True)
@@ -454,7 +456,7 @@ def write_baseline_report(
     }
     table.to_csv(paths["csv"], index=False)
     scores.to_csv(paths["scores_csv"], index=False)
-    shown = [c for c in REPORT_COLUMNS if c in table.columns]
+    shown = report_columns(REPORT_COLUMNS, table)
     text = [
         "# Baselines sans encodeur (§3)",
         "",
@@ -467,5 +469,6 @@ def write_baseline_report(
         part = table[table["level"] == level]
         if not part.empty:
             text += [f"## Niveau {level}", "", to_markdown(part[shown]), ""]
+    text += report_notes(table, None, None)
     paths["markdown"].write_text("\n".join(text), encoding="utf-8")
     return paths

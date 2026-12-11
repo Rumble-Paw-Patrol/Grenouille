@@ -137,7 +137,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 
 #### `head_benchmark_report(con, cfg, encoder, methods=None, filters=None)`, `ap_line(row)`, `best_head(table)` — [pipeline.py:815](pipeline.py#L815)
 
-- `head_benchmark_report` : le corps de `kit <détecteur> heads`, sorti de `cli.py` pour l'étape `tetes` : `run_head_benchmark`, puis `tetes_<stock>.csv`, `tetes_<stock>_comparaisons.csv` et `tetes_<stock>.md` sous `paths.reports` (noms inchangés). Renvoie (sortie du benchmark, rapport, lignes à afficher).
+- `head_benchmark_report` : le corps de `kit <détecteur> heads`, sorti de `cli.py` pour l'étape `tetes` : `run_head_benchmark`, puis `tetes_<stock>.csv`, `tetes_<stock>_comparaisons.csv` et `tetes_<stock>.md` sous `paths.reports` (noms inchangés). Renvoie (sortie du benchmark, rapport, lignes à afficher). Le rapport dit le nombre de points (micros) du jeu, unité des plis et du tirage, et se termine par `evaluation/benchmark.report_notes` ; les lignes à afficher préviennent sous 5 points (intervalles non interprétables) et quand Holm ne peut rien conclure au nombre de tirages configuré (`evaluate.holm_reach`, S1 et S101 de l'audit de portabilité).
 - `ap_line` ([pipeline.py:803](pipeline.py#L803)) : « AP x [bas ; haut] ; par fold … ; avant recalibration … ».
 - `best_head` ([pipeline.py:876](pipeline.py#L876)) : la tête à la meilleure AP par enregistrement. Le journal la donne avec son intervalle et dit comment la déployer ; limite : l'écart entre têtes est souvent dans l'intervalle, la « meilleure » n'est pas une preuve (la sélection honnête R74 est affichée à côté).
 

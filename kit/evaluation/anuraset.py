@@ -499,8 +499,12 @@ def window_comparisons(
     return pd.DataFrame(rows)
 
 
-def write_anuraset_heads_report(out: dict, encoder_id: str, reports_dir: Path) -> Path:
-    from kit.evaluation.benchmark import to_markdown
+def write_anuraset_heads_report(
+    out: dict, encoder_id: str, reports_dir: Path, n_boot: int | None = None
+) -> Path:
+    """Rapport des têtes sur AnuraSet ; `n_boot` (`benchmark.n_boot`) : écrit avec la plus
+    petite p atteignable, face au seuil de Holm (S1)."""
+    from kit.evaluation.benchmark import RECALLS, report_columns, report_notes, to_markdown
 
     reports_dir = Path(reports_dir)
     reports_dir.mkdir(parents=True, exist_ok=True)
@@ -508,8 +512,9 @@ def write_anuraset_heads_report(out: dict, encoder_id: str, reports_dir: Path) -
     for key, frame in out.items():
         frame.to_csv(reports_dir / f"{stem}_{key}.csv", index=False)
     table = out["table"]
-    shown = ["species", "head", "level", "n_pos", "n_neg", "ap", "ap_lo", "ap_hi"]
-    shown += ["ap_fold_mean", "ap_raw", "recall@p0.1"]  # par site ; avant recalibration
+    shown = ["species", "head", "level", "n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "n_units"]
+    shown += ["ap_fold_mean", "ap_raw", RECALLS]  # par site ; avant recalibration
+    shown = report_columns(shown, table)
     text = [
         f"# Têtes sur AnuraSet, un fold par site (R78) : {encoder_id}",
         "",
@@ -534,6 +539,7 @@ def write_anuraset_heads_report(out: dict, encoder_id: str, reports_dir: Path) -
         text += ["## Contre la référence (enregistrements)", "", compared, ""]
     if not out["selection"].empty:
         text += ["## Sélection honnête (R74, R80)", "", to_markdown(out["selection"]), ""]
+    text += report_notes(table, out["comparisons"], n_boot)
     path = reports_dir / f"{stem}.md"
     path.write_text("\n".join(text), encoding="utf-8")
     return path
@@ -590,9 +596,12 @@ def run_anuraset_benchmark(
 
 
 def write_anuraset_report(
-    results: pd.DataFrame, comparisons: pd.DataFrame, reports_dir: Path
+    results: pd.DataFrame,
+    comparisons: pd.DataFrame,
+    reports_dir: Path,
+    n_boot: int | None = None,
 ) -> Path:
-    from kit.evaluation.benchmark import to_markdown
+    from kit.evaluation.benchmark import RECALLS, report_columns, report_notes, to_markdown
 
     reports_dir = Path(reports_dir)
     reports_dir.mkdir(parents=True, exist_ok=True)
@@ -609,9 +618,10 @@ def write_anuraset_report(
         "ap",
         "ap_lo",
         "ap_hi",
-        "recall@p0.1",
-        "recall@p0.5",
+        "n_units",
+        RECALLS,
     ]
+    columns = report_columns(columns, results)
     text = [
         "# Pré-benchmark AnuraSet (§2)",
         "",
@@ -631,6 +641,7 @@ def write_anuraset_report(
             to_markdown(comparisons),
             "",
         ]
+    text += report_notes(results, comparisons, n_boot)
     path = reports_dir / "anuraset_benchmark.md"
     path.write_text("\n".join(text), encoding="utf-8")
     return path
@@ -765,14 +776,20 @@ def run_anuraset_campaign(
     }
 
 
-def write_campaign_report(out: dict[str, Any], reports_dir: Path) -> Path:
+def write_campaign_report(
+    out: dict[str, Any], reports_dir: Path, n_boot: int | None = None
+) -> Path:
     """`anuraset_campagne.md` : espèces et pourquoi, encodeurs, têtes (classement moyen, AP par
-    site tenu à l'écart, écarts appariés à la logistique), et les rapports détaillés."""
+    site tenu à l'écart, écarts appariés à la logistique), et les rapports détaillés.
+    `n_boot` : `benchmark.n_boot`, écrit avec la plus petite p atteignable (S1)."""
     from kit.evaluation.benchmark import to_markdown
+    from kit.evaluation.evaluate import holm_reach
 
     reports_dir = Path(reports_dir)
-    write_anuraset_report(out["encoder_results"], out["encoder_comparisons"], reports_dir)
-    heads_path = write_anuraset_heads_report(out["heads"], out["best_encoder"], reports_dir)
+    write_anuraset_report(out["encoder_results"], out["encoder_comparisons"], reports_dir, n_boot)
+    heads_path = write_anuraset_heads_report(
+        out["heads"], out["best_encoder"], reports_dir, n_boot
+    )
     species_cols = ["species", "criterion", "n_calls", "n_recordings", "n_sites"]
     species_cols += ["duration_median_s", "dominant_hz"]
     species = out["species"][[c for c in species_cols if c in out["species"]]]
@@ -814,6 +831,9 @@ def write_campaign_report(out: dict[str, Any], reports_dir: Path) -> Path:
             to_markdown(comparisons),
             "",
         ]
+        reach = holm_reach(comparisons, int(n_boot or 0))
+        if reach:
+            text += [reach[0], ""]
     sites = out["heads"]["sites"]
     if not sites.empty:
         pivot = sites.pivot_table(index=["species", "head"], columns="held_out_site", values="ap")

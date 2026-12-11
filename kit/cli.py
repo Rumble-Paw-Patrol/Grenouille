@@ -46,7 +46,13 @@ from kit.embedding.grid import (
     overlap_of,
     window_grid,
 )
-from kit.evaluation.benchmark import run_benchmark, write_report
+from kit.evaluation.benchmark import (
+    RECALLS,
+    report_columns,
+    report_notes,
+    run_benchmark,
+    write_report,
+)
 from kit.evaluation.throughput import (
     machine_description,
     measure_in_subprocess,
@@ -162,6 +168,22 @@ def _learning(function: Any, *args: Any, **kwargs: Any) -> Any:
     except ValueError as error:
         typer.echo(f"Erreur : {explain(error)}", err=True)
         raise typer.Exit(2) from error
+
+
+def _partial(metrics: dict) -> str:
+    """« (k négatifs écoutés en partie écartés) » au niveau enregistrement (S4), sinon rien."""
+    k = int(metrics.get("n_neg_partial") or 0)
+    return f" ({k} négatifs écoutés à moins de 95 % écartés)" if k else ""
+
+
+def _warn_holm(comparisons: pd.DataFrame, n_boot: int) -> None:
+    """Prévient quand aucune comparaison d'un tableau corrigé de Holm ne peut être
+    significative avec `benchmark.n_boot` tirages (`evaluate.holm_reach`, S1)."""
+    from kit.evaluation.evaluate import holm_reach
+
+    reach = holm_reach(comparisons, n_boot)
+    if reach and not reach[1]:
+        typer.echo(f"Attention : {reach[0]}", err=True)
 
 
 def _write_csv(frame: pd.DataFrame, path: Path, message: str) -> None:
@@ -1235,7 +1257,8 @@ def benchmark(
     results, comparisons = _learning(
         run_benchmark, con, _split(encoders), config_path(cfg, "embeddings"), cfg, filters or None
     )
-    paths = write_report(results, comparisons, config_path(cfg, "reports"))
+    n_boot = cfg["benchmark"]["n_boot"]
+    paths = write_report(results, comparisons, config_path(cfg, "reports"), n_boot=n_boot)
     for level in ("window", "recording"):
         part = results[results["level"] == level]
         typer.echo(f"Niveau {level} (AP décroissante) :")
@@ -1243,6 +1266,7 @@ def benchmark(
             typer.echo(
                 f"  {r.encoder_id:<16} {r.probe:<10} AP {r.ap:.3f} [{r.ap_lo:.3f} ; {r.ap_hi:.3f}]"
             )
+    _warn_holm(comparisons, n_boot)
     typer.echo(f"rapport : {paths['markdown']}")
 
 
@@ -1274,13 +1298,15 @@ def baselines(
     paths = write_baseline_report(
         table, scores, config_path(cfg, "reports"), f"baselines{target_part(cible, '_')}"
     )
+    p = cfg["benchmark"]["precisions"][0]  # le premier plancher configuré (B31)
     for level in ("window", "recording"):
         typer.echo(f"Niveau {level} (AP décroissante) :")
         for r in table[table["level"] == level].to_dict("records"):
             typer.echo(
                 f"  {r['baseline']:<14} canal {r['channel']}  AP {r['ap']:.3f} "
                 f"[{r['ap_lo']:.3f} ; {r['ap_hi']:.3f}]  "
-                f"rappel à P>=0,1 {r.get('recall@p0.1', float('nan')):.2f}"
+                f"rappel à P≥{r.get(f'floor@p{p}', p):.2f} "
+                f"{r.get(f'recall@p{p}', float('nan')):.2f} (oracle)"
             )
     typer.echo(f"rapport : {paths['markdown']}")
 
@@ -1540,10 +1566,13 @@ def evaluate(
 
     Avec --frozen : la tête enregistrée, à son seuil, sur un jeu gelé jamais vu (§6).
     """
+    from kit.evaluation.evaluate import interval_note
+
     if level not in ("window", "recording"):
         raise typer.BadParameter("--level attend window ou recording")
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
+    n_boot = cfg["benchmark"]["n_boot"]
     if frozen:
         result = evaluate_frozen(
             con, encoder, cfg, frozen_version=None if frozen == "last" else frozen, target=cible
@@ -1557,8 +1586,10 @@ def evaluate(
         for lvl in ("recording", "window"):
             m = result[lvl]
             typer.echo(
-                f"  {lvl} : {m['n_pos']} positifs, {m['n_neg']} négatifs, AP {m['ap']:.3f} "
-                f"[{m['ap_lo']:.3f} ; {m['ap_hi']:.3f}]"
+                f"  {lvl} : {m['n_pos']} positifs, {m['n_neg']} négatifs{_partial(m)}, "
+                f"AP {m['ap']:.3f} "
+                f"[{m['ap_lo']:.3f} ; {m['ap_hi']:.3f}] "
+                f"({interval_note(m['n_units'], m['n_boot_valid'], n_boot)})"
             )
         typer.echo(
             f"  au seuil de la tête ({result['threshold']:.3f}) : rappel fenêtres "
@@ -1573,15 +1604,36 @@ def evaluate(
         return
     metrics = evaluate_holdout(con, encoder, cfg, _split(holdout), level=level)
     typer.echo(f"{metrics['encoder_id']} — {metrics['protocol']}, niveau {metrics['level']}")
-    typer.echo(f"  {metrics['n_pos']} positifs, {metrics['n_neg']} négatifs")
-    typer.echo(f"  AP {metrics['ap']:.3f} [{metrics['ap_lo']:.3f} ; {metrics['ap_hi']:.3f}]")
-    for p in cfg["benchmark"]["precisions"]:
-        typer.echo(
-            f"  rappel à P≥{p} : {metrics[f'recall@p{p}']:.3f} "
-            f"[{metrics[f'recall@p{p}_lo']:.3f} ; {metrics[f'recall@p{p}_hi']:.3f}]"
-        )
+    typer.echo(f"  {metrics['n_pos']} positifs, {metrics['n_neg']} négatifs{_partial(metrics)}")
     typer.echo(
-        f"  rappel par strate, fenêtres, au seuil de précision ≥ {metrics['stratum_precision']} :"
+        f"  AP {metrics['ap']:.3f} [{metrics['ap_lo']:.3f} ; {metrics['ap_hi']:.3f}] "
+        f"({interval_note(metrics['n_units'], metrics['n_boot_valid'], n_boot)})"
+    )
+    source = {
+        "folds": "seuil de chaque fold choisi sur les autres folds",
+        "training": "seuil choisi sur les scores hors-fold de l'entraînement",
+        "oracle": "seuil choisi sur les scores jugés : oracle, optimiste",
+    }[metrics["recall_source"]]
+    typer.echo(f"  rappel ({source}) :")
+    for p in cfg["benchmark"]["precisions"]:
+        floor = metrics[f"floor@p{p}"]
+        raised = f" (plancher {p} relevé : part de positifs)" if floor > p + 1e-12 else ""
+        obtained = metrics.get(f"precision@p{p}", float("nan"))
+        typer.echo(
+            f"    à P≥{floor:.2f}{raised} : {metrics[f'recall@p{p}']:.3f} "
+            f"[{metrics[f'recall@p{p}_lo']:.3f} ; {metrics[f'recall@p{p}_hi']:.3f}]"
+            + (f", précision obtenue {obtained:.3f}" if obtained == obtained else "")
+            + (
+                f", oracle {metrics[f'recall@p{p}_oracle']:.3f}"
+                if f"recall@p{p}_oracle" in metrics
+                else ""
+            )
+        )
+    if metrics.get("threshold_note"):
+        typer.echo(f"  {metrics['threshold_note']}")
+    typer.echo(
+        f"  rappel par strate, fenêtres, au seuil de précision ≥ "
+        f"{metrics['stratum_precision']:.2f} (même choix du seuil) :"
     )
     for r in metrics["by_stratum"].to_dict("records"):
         typer.echo(
@@ -1595,14 +1647,37 @@ def freeze(
     ctx: typer.Context,
     source: Annotated[Path, typer.Argument(help="File CSV (recording_id) : candidats_gele.csv…")],
     version: Annotated[str, typer.Option(help="Nom de la version : v1, v2…")],
+    par_point: Annotated[
+        bool,
+        typer.Option(
+            "--par-point",
+            help="Geler les points entiers : tous les enregistrements des points de la liste, "
+            "pour un jugement hors site.",
+        ),
+    ] = False,
 ) -> None:
     """Gèle des enregistrements (§6) : jamais entraînés, seulement jugés. Irréversible."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    path, report = freeze_recordings(con, cfg, source, version)
+    path, report = freeze_recordings(con, cfg, source, version, by_point=par_point)
     typer.echo(
         f"jeu gelé {version} : {report['n_recordings']} enregistrements ({path}, lecture seule)"
     )
+    if report["added_by_point"]:
+        typer.echo(
+            f"  dont {report['added_by_point']} ajoutés pour geler les points entiers "
+            "(--par-point)"
+        )
+    typer.echo(
+        f"  {report['n_points']} points (site/micro), dont {report['shared_points']} partagés "
+        f"avec l'entraînement ({report['shared_recordings']} enregistrements annotés hors du "
+        "gel sur ces points)"
+    )
+    if report["shared_points"]:
+        typer.echo(
+            "  un enregistrement gelé sur un point partagé n'est pas jugé hors site : son fond et "
+            "sa faune ont servi à l'entraînement (--par-point gèle les points entiers)"
+        )
     if report["labels_withdrawn"]:
         typer.echo(
             f"  {report['labels_withdrawn']} labels existants sortent de l'entraînement, dont "
@@ -1685,11 +1760,13 @@ def fusion(
         f"{result['model_id']} : {result['n_windows']} fenêtres, "
         f"{result['n_with_onsets']} avec débuts de notes"
     )
+    p0 = cfg["benchmark"]["precisions"][0]  # le premier plancher configuré (B31)
     for level in ("recording", "window"):
         h, f = result["comparison"][f"head_{level}"], result["comparison"][f"fusion_{level}"]
         typer.echo(
             f"  {level} : AP tête {h['ap']:.3f} → fusion {f['ap']:.3f} ; "
-            f"rappel à P≥0.1 {h['recall@p0.1']:.2f} → {f['recall@p0.1']:.2f}"
+            f"rappel à P≥{f.get(f'floor@p{p0}', p0):.2f} {h.get(f'recall@p{p0}', float('nan')):.2f}"
+            f" → {f.get(f'recall@p{p0}', float('nan')):.2f}"
         )
     p = result["paired"]
     typer.echo(
@@ -1756,14 +1833,15 @@ def fusion_bench(
     for name in ("table", "comparisons", "weights"):
         out[name].to_csv(reports / f"{stem}_{name}.csv", index=False)
     table = out["table"]
-    shown = ["position", "method", "inputs", "level", "ap", "ap_lo", "ap_hi", "ap_fold_mean"]
-    shown += ["ap_raw", "recall@p0.1"]
+    shown = ["position", "method", "inputs", "level", "ap", "ap_lo", "ap_hi", "n_units"]
+    shown = report_columns([*shown, "ap_fold_mean", "ap_raw", RECALLS], table)
     text = [f"# Benchmark de la fusion : {encoder}", ""]
     for level in ("recording", "window"):
         part = table[table["level"] == level]
         text += [f"## Niveau {level}", "", to_markdown(part[[c for c in shown if c in part]]), ""]
     text += ["## Contre la tête seule (enregistrements)", "", to_markdown(out["comparisons"]), ""]
     text += ["## Part de chaque entrée", "", to_markdown(out["weights"]), ""]
+    text += report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"])
     (reports / f"{stem}.md").write_text(chr(10).join(text), encoding="utf-8")
     for row in table[table["level"] == "recording"].to_dict("records"):
         typer.echo(f"  {row['position']:<28} {row['method']:<12} {_ap_line(row)}")
@@ -1905,13 +1983,15 @@ def benchmark_all(
         "ap",
         "ap_lo",
         "ap_hi",
+        "n_units",
         "ap_fold_mean",
-        "recall@p0.1",
+        RECALLS,
         "dim",
         "windows_per_s",
         "up_to_date",
     ]
     table = out["table"]
+    shown = report_columns(shown, table)
     chosen = (
         " (la meilleure AP, choisie après coup : les écarts à elle sont gonflés)"
         if out["reference_post_hoc"]
@@ -1921,7 +2001,8 @@ def benchmark_all(
         "# Benchmark complet des modèles",
         "",
         f"{out['n_common_recordings']} enregistrements ; référence : {out['reference']}{chosen}.",
-        "Rappel : seuil choisi sur les autres folds (DECISIONS n° 140).",
+        "Rappel : seuil choisi sur les autres folds (DECISIONS n° 140), sauf les sources sans "
+        "folds (`recall_source` oracle).",
         "Colonnes à remplir à la main : licence, prise en main (§2).",
         "",
         to_markdown(table[[c for c in shown if c in table]]),
@@ -1933,6 +2014,8 @@ def benchmark_all(
         "## Rappel par site (précision plancher)",
         "",
         to_markdown(out["by_site"].reset_index()) if len(out["by_site"]) else "_(vide)_",
+        "",
+        *report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"]),
     ]
     (reports / "benchmark_complet.md").write_text(chr(10).join(text), encoding="utf-8")
     for row in table.itertuples():
@@ -2237,7 +2320,9 @@ def anuraset_heads(
     con = connect(config_path(cfg, "db"))
     calls = read_strong_labels(project_path(cfg["anuraset"]["labels"]))
     out = run_anuraset_heads(con, cfg, encoder, chosen, calls, _split(methods) or None)
-    path = write_anuraset_heads_report(out, encoder, config_path(cfg, "reports"))
+    n_boot = cfg["benchmark"]["n_boot"]
+    path = write_anuraset_heads_report(out, encoder, config_path(cfg, "reports"), n_boot)
+    _warn_holm(out["comparisons"], n_boot)
     table = out["table"]
     for r in table[table["level"] == "recording"].to_dict("records"):
         typer.echo(f"  {r['species']:<8} {r['head']:<22} AP {r['ap']:.3f}")
@@ -2359,7 +2444,8 @@ def anuraset_campaign(
         )
         encoder_ids.append(done.encoder_id)
     out = run_anuraset_campaign(con, cfg, encoder_ids, calls, chosen, _split(methods) or None)
-    path = write_campaign_report(out, config_path(cfg, "reports"))
+    path = write_campaign_report(out, config_path(cfg, "reports"), cfg["benchmark"]["n_boot"])
+    _warn_holm(out["heads"]["comparisons"], cfg["benchmark"]["n_boot"])
     typer.echo(f"4. meilleur encodeur : {out['best_encoder']}")
     for r in out["head_ranking"].to_dict("records"):
         typer.echo(f"  {r['head']:<22} rang moyen {r['mean_rank']:.1f}  AP {r['ap']:.3f}")
@@ -2388,7 +2474,9 @@ def anuraset_benchmark(
     con = connect(config_path(cfg, "db"))
     calls = read_strong_labels(project_path(cfg["anuraset"]["labels"]))
     results, comparisons = run_anuraset_benchmark(con, cfg, _split(encoders), chosen, calls)
-    path = write_anuraset_report(results, comparisons, config_path(cfg, "reports"))
+    n_boot = cfg["benchmark"]["n_boot"]
+    path = write_anuraset_report(results, comparisons, config_path(cfg, "reports"), n_boot)
+    _warn_holm(comparisons, n_boot)
     for r in results[results["level"] == "window"].to_dict("records"):
         typer.echo(f"  {r['encoder_id']:<24} {r['species']:<8} {r['probe']:<16} AP {r['ap']:.3f}")
     typer.echo(f"rapport : {path}")

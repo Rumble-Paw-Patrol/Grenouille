@@ -29,6 +29,15 @@ recorder:
 audio:
   channel: 0
 
+benchmark:
+  # Le banc compare jusqu'à 14 têtes sur 3 ou 4 espèces : M = 39 comparaisons appariées par
+  # niveau (65 dans les rapports passés), corrigées de Holm. La plus petite p d'un tirage avec
+  # remise, 2/(n + 1), doit passer sous α/M = 0,05/65 ≈ 0,00077 : n_boot ≥ 2M/α = 2 600 au strict
+  # minimum, 20 000 pour la marge. Sans cette clé, le banc prenait le n_boot du détecteur lancé
+  # (1 000 par défaut, 10 000 pour Kwata) et ne pouvait rien conclure sous Blanci (S1 de
+  # l'audit de portabilité du 09/12). Le rapport écrit la p minimale face au seuil de Holm.
+  n_boot: 20000
+
 qc:
   # Pas de contrôle audio : les seuils sont calibrés sur les Song Meter ONF, et les positifs
   # d'AnuraSet ne sont pas dans la table labels, donc pas protégés d'une exclusion.

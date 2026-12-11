@@ -603,6 +603,49 @@ def _positive_intervals(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.Data
     )
 
 
+def listened_share(grid: pd.DataFrame, heard: pd.DataFrame, eps: float = 1e-6) -> pd.Series:
+    """{enregistrement : part écoutée} : part de ses fenêtres de la grille couvertes en entier
+    par le temps écouté (`heard` : recording_id, start_s, end_s, réunis enregistrement par
+    enregistrement : fenêtres étiquetées, doutes compris, et extraits écoutés). Le temps, pas
+    les labels de la grille : des labels sur des fenêtres de 3 s sans chevauchement couvrent
+    aussi les fenêtres de la grille au pas de 1,5 s qui les chevauchent. Un enregistrement de
+    2 min dont on a écouté un extrait de 30 s : ≈ 0,25 ; jamais écouté : 0."""
+    if grid.empty:
+        return pd.Series(dtype=float)
+    merged = _union_by_recording(heard[heard["recording_id"].isin(set(grid["recording_id"]))])
+    windows = grid[["window_id", "recording_id", "offset_s", "dur_s"]].merge(
+        merged, on="recording_id", how="left"
+    )
+    end = windows["offset_s"] + windows["dur_s"]
+    windows["covered"] = (windows["start_s"] <= windows["offset_s"] + eps) & (
+        windows["end_s"] >= end - eps
+    )
+    covered = windows.groupby("window_id")["covered"].any()
+    share = grid["window_id"].map(covered).fillna(False).astype(float)
+    return share.groupby(grid["recording_id"]).mean()
+
+
+def _union_by_recording(intervals: pd.DataFrame, eps: float = 1e-6) -> pd.DataFrame:
+    """Intervalles (recording_id, start_s, end_s) réunis : ceux qui se touchent ou se
+    chevauchent ne font plus qu'un."""
+    columns = ["recording_id", "start_s", "end_s"]
+    if intervals.empty:
+        return pd.DataFrame(columns=columns)
+    rows = intervals[columns].dropna().sort_values(["recording_id", "start_s"])
+    reach = rows.groupby("recording_id")["end_s"].cummax()
+    previous = reach.groupby(rows["recording_id"]).shift()
+    block = (previous.isna() | (rows["start_s"] > previous + eps)).cumsum()
+    return (
+        rows.groupby(block)
+        .agg(
+            recording_id=("recording_id", "first"),
+            start_s=("start_s", "min"),
+            end_s=("end_s", "max"),
+        )
+        .reset_index(drop=True)
+    )
+
+
 def training_set(
     con: sqlite3.Connection,
     grid: pd.DataFrame,
@@ -620,6 +663,9 @@ def training_set(
     `gap_radius_s` — faux négatif suspect, à réécouter ; il reste négatif (n° 85, 102).
     Une fenêtre écartée (« A. blanci ? », bord, incertaine : `EXCLUDED_LABELS`) n'est pas
     gardée (n° 182).
+    Colonne `listened` : part écoutée de l'enregistrement (`listened_share`) ; au niveau
+    enregistrement, un négatif écouté à moins de 95 % n'est pas jugé (S4 de l'audit de
+    portabilité, `evaluation.evaluate.to_recordings`).
     Les verdicts d'un autre détecteur (`DETECTOR_VERDICT_SOURCES` : vérifications de BlanciNet
     importées) ne sont pas des labels d'entraînement, sauf `detector_verdicts=True` (le jeu de
     Blancibird V0, qui les prenait) ; les chants qu'ils valident comptent seulement pour
@@ -650,6 +696,19 @@ def training_set(
     data["suspect_fn"] = suspect_false_negatives(data, grid, positive_windows, gap_radius_s)
     row_of = pd.Series(grid.index.to_numpy(), index=grid["window_id"])
     data["row"] = row_of.loc[data["window_id"]].to_numpy()
+    labelled_time = pd.DataFrame(
+        {
+            "recording_id": annotations["recording_id"],
+            "start_s": annotations["offset_s"],
+            "end_s": annotations["offset_s"] + annotations["dur_s"],
+        }
+    )
+    # temps écouté : toute fenêtre étiquetée (doutes compris) et tout extrait
+    listened_spans = spans[["recording_id", "start_s", "end_s"]]
+    parts = [f for f in (labelled_time, listened_spans) if not f.empty]
+    heard = pd.concat(parts) if parts else labelled_time
+    share = listened_share(grid[grid["recording_id"].isin(set(data["recording_id"]))], heard)
+    data["listened"] = data["recording_id"].map(share).to_numpy(dtype=float)
     recordings = recordings_table(con)
     return data.merge(recordings[["recording_id", "point", "site"]], on="recording_id", how="left")
 

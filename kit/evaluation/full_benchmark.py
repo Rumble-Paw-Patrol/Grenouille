@@ -32,8 +32,9 @@ import pandas as pd
 
 from kit.evaluation.evaluate import (
     average_precision,
-    bootstrap_ci,
+    bootstrap_interval,
     cross_fitted_recall,
+    effective_floor,
     fold_mean_ap,
     paired_bootstrap,
     recall_at_precision,
@@ -79,6 +80,11 @@ def run_full_benchmark(
         raise ValueError("aucun score hors-fold enregistré (benchmark, heads, baselines…)")
     table = table.dropna(subset=["score"])
     per_recording = recording_scores(table)
+    # négatifs écoutés en partie, retirés du niveau enregistrement (S4)
+    every = recording_scores(table, drop_partial=False)
+    n_partial = every.groupby("source").size().sub(
+        per_recording.groupby("source").size(), fill_value=0
+    )
     site_of = table.groupby("recording_id")["site"].first()
     names = sorted(per_recording["source"].unique())
     if common:
@@ -100,22 +106,30 @@ def run_full_benchmark(
         y, s = part["y"].to_numpy(), part["score"].to_numpy()
         units = part["point"].fillna(part["recording_id"]).to_numpy()  # micro (n° 139)
         folds = part["fold"].to_numpy()
-        lo, hi = bootstrap_ci(y, s, units, n_boot=bench["n_boot"], seed=seed)
+        interval = bootstrap_interval(y, s, units, n_boot=bench["n_boot"], seed=seed)
         row: dict[str, Any] = {
             "source": name,
             "kind": kinds[name],
             "n_recordings": len(part),
             "n_pos": int(y.sum()),
+            "n_neg_partial": int(n_partial.get(name, 0)),
             "ap": average_precision(y, s),
-            "ap_lo": lo,
-            "ap_hi": hi,
+            "ap_lo": interval["lo"],
+            "ap_hi": interval["hi"],
+            "n_units": interval["n_units"],
+            "n_boot_valid": interval["n_valid"],
             "ap_fold_mean": fold_mean_ap(y, s, folds)[0],
+            "recall_source": "folds" if (folds >= 0).any() else "oracle",
         }
+        prevalence = float(y.mean()) if len(y) else float("nan")
         for p in bench["precisions"]:
-            recall, threshold = recall_at_precision(y, s, p)
+            # plancher relevé par la part de positifs, comme `evaluate` (S2)
+            p_floor = effective_floor(p, prevalence)
+            row[f"floor@p{p}"] = p_floor
+            recall, threshold = recall_at_precision(y, s, p_floor)
             row[f"recall@p{p}_oracle"] = recall
             if (folds >= 0).any():  # seuil choisi sur les autres folds (n° 140)
-                crossed = cross_fitted_recall(y, s, folds, p)
+                crossed = cross_fitted_recall(y, s, folds, p_floor)
                 recall, k, n_pos = crossed["recall"], crossed["k"], crossed["n_pos"]
                 decided = crossed["decided"]
             else:  # source sans folds (externe) : seul l'oracle est calculable

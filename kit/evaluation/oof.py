@@ -45,6 +45,9 @@ OOF_COLUMNS = [
     "fold",
     "fingerprint",
 ]
+# Colonne facultative : part écoutée de l'enregistrement (`dataset.training_set`, S4). Les
+# sources rangées avant ne l'ont pas ; leurs enregistrements restent tous jugés.
+OPTIONAL_COLUMNS = ["listened"]
 KINDS = ("encoder_head", "baseline", "fusion", "ensemble", "detector")
 
 
@@ -85,7 +88,8 @@ def oof_frame(
     dur_s: float | None = None,
 ) -> pd.DataFrame:
     """Lignes d'une source à partir d'un jeu évalué (`embedded_training_set`, fenêtres des
-    baselines…) : window_id, recording_id, offset_s, y, point, site[, dur_s]."""
+    baselines…) : window_id, recording_id, offset_s, y, point, site[, dur_s], et
+    `listened` si le jeu l'a (part écoutée de l'enregistrement, S4)."""
     if kind not in KINDS:
         raise ValueError(f"sorte de source inconnue : {kind!r} (attendues : {KINDS})")
     scores = np.asarray(scores, dtype=float)
@@ -108,7 +112,13 @@ def oof_frame(
             "fingerprint": fingerprint,
         }
     )
-    return out[OOF_COLUMNS]
+    if "listened" in data:
+        out["listened"] = data["listened"].to_numpy(dtype=float)
+    return out[_columns(out)]
+
+
+def _columns(frame: pd.DataFrame) -> list[str]:
+    return OOF_COLUMNS + [c for c in OPTIONAL_COLUMNS if c in frame]
 
 
 def save_oof(cfg: dict, frame: pd.DataFrame) -> Path:
@@ -118,7 +128,7 @@ def save_oof(cfg: dict, frame: pd.DataFrame) -> Path:
         raise ValueError(f"une source par fichier, reçu {list(sources)}")
     path = source_path(cfg, str(sources[0]))
     path.parent.mkdir(parents=True, exist_ok=True)
-    frame[OOF_COLUMNS].to_parquet(path, index=False)
+    frame[_columns(frame)].to_parquet(path, index=False)
     return path
 
 
@@ -170,14 +180,27 @@ def list_sources(cfg: dict) -> pd.DataFrame:
     )
 
 
-def recording_scores(table: pd.DataFrame) -> pd.DataFrame:
+def recording_scores(table: pd.DataFrame, drop_partial: bool = True) -> pd.DataFrame:
     """Score par (source, enregistrement) = maximum de ses fenêtres ; label = maximum ; point
-    (micro) et fold de l'enregistrement (-1 si la source n'en a pas)."""
-    return (
-        table.assign(fold=table["fold"].fillna(-1).astype(int))
-        .groupby(["source", "recording_id"])
+    (micro), fold de l'enregistrement (-1 si la source n'en a pas) et part écoutée
+    (`listened`, NaN si la source ne l'a pas rangée). `drop_partial` : les négatifs écoutés à
+    moins de `evaluate.MIN_LISTENED` sont retirés, comme dans `evaluate.to_recordings` (S4)."""
+    from kit.evaluation.evaluate import MIN_LISTENED
+
+    table = table.assign(fold=table["fold"].fillna(-1).astype(int))
+    if "listened" not in table:
+        table = table.assign(listened=np.nan)
+    out = (
+        table.groupby(["source", "recording_id"])
         .agg(
-            score=("score", "max"), y=("y", "max"), point=("point", "first"), fold=("fold", "first")
+            score=("score", "max"),
+            y=("y", "max"),
+            point=("point", "first"),
+            fold=("fold", "first"),
+            listened=("listened", "min"),
         )
         .reset_index()
     )
+    if drop_partial:
+        out = out[~((out["y"] == 0) & (out["listened"] < MIN_LISTENED))]
+    return out.reset_index(drop=True)

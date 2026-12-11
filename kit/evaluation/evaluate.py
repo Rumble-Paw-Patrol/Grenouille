@@ -6,6 +6,7 @@ aléatoire est une erreur. Métriques rejetées : exactitude, F1 au seuil 0,5, k
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Callable
 from typing import Any, Literal
@@ -205,7 +206,13 @@ def _unit_index(units: np.ndarray) -> list[np.ndarray]:
     return [order[bounds[i] : bounds[i + 1]] for i in range(len(uniques))]
 
 
-def bootstrap_ci(
+# Unités tirées en dessous desquelles un intervalle par tirage avec remise ne s'interprète pas :
+# avec 2 points, la borne basse vaut l'AP observée ; avec 1, l'intervalle est nul (audit de
+# portabilité du 09/12, S101). Avec 5 unités, 5⁵ = 3 125 tirages distincts seulement.
+MIN_UNITS = 5
+
+
+def bootstrap_interval(
     y: np.ndarray,
     scores: np.ndarray,
     units: np.ndarray,
@@ -213,9 +220,11 @@ def bootstrap_ci(
     n_boot: int = 1000,
     seed: int = 0,
     alpha: float = 0.05,
-) -> tuple[float, float]:
-    """Intervalle percentile, en rééchantillonnant des unités entières : enregistrements, ou
-    micros quand ils sont connus (`evaluate(clusters=…)`, DECISIONS n° 139)."""
+) -> dict[str, Any]:
+    """Intervalle percentile par tirage avec remise d'unités entières (enregistrements, ou
+    micros quand ils sont connus : `evaluate(clusters=…)`, DECISIONS n° 139), avec ce qu'il
+    faut pour le lire : `n_units` (unités tirées) et `n_valid` (tirages gardés ; un tirage où
+    la métrique n'est pas définie, sans positif par exemple, est écarté)."""
     y, scores = np.asarray(y), np.asarray(scores)
     blocks = _unit_index(units)
     rng = np.random.default_rng(seed)
@@ -225,9 +234,36 @@ def bootstrap_ci(
         values.append(metric(y[idx], scores[idx]))
     values = np.asarray(values, dtype=float)
     values = values[~np.isnan(values)]
-    if not len(values):
-        return float("nan"), float("nan")
-    return float(np.quantile(values, alpha / 2)), float(np.quantile(values, 1 - alpha / 2))
+    out = {"lo": float("nan"), "hi": float("nan"), "n_units": len(blocks), "n_valid": len(values)}
+    if len(values):
+        out["lo"] = float(np.quantile(values, alpha / 2))
+        out["hi"] = float(np.quantile(values, 1 - alpha / 2))
+    return out
+
+
+def bootstrap_ci(
+    y: np.ndarray,
+    scores: np.ndarray,
+    units: np.ndarray,
+    metric: Metric = average_precision,
+    n_boot: int = 1000,
+    seed: int = 0,
+    alpha: float = 0.05,
+) -> tuple[float, float]:
+    """(borne basse, borne haute) de `bootstrap_interval`."""
+    out = bootstrap_interval(y, scores, units, metric, n_boot, seed, alpha)
+    return out["lo"], out["hi"]
+
+
+def interval_note(n_units: int, n_valid: int, n_boot: int, unit: str = "points") -> str:
+    """Ce qu'il faut dire avec un intervalle (S101) : unités tirées, tirages écartés, et
+    « non interprétable » sous `MIN_UNITS` unités."""
+    text = f"tirage avec remise de {n_units} {unit}"
+    if n_boot and n_valid < n_boot:
+        text += f", {n_boot - n_valid} tirages sur {n_boot} écartés (métrique non définie)"
+    if n_units < MIN_UNITS:
+        text += f" : intervalle non interprétable sous {MIN_UNITS} {unit}"
+    return text
 
 
 def paired_bootstrap(
@@ -250,6 +286,8 @@ def paired_bootstrap(
     strict minimum n_boot ≳ 2M/α pour qu'une différence puisse rester significative ; à ce
     minimum, un seul tirage contraire ou indéfini (métrique NaN, écarté) suffit à la perdre.
     `n_valid` : nombre de tirages valides (≤ n_boot), pour juger la p-valeur sur pièce.
+    `n_units` : unités tirées. Une seule unité : tous les tirages sont identiques, l'écart
+    observé paraîtrait certain ; ni p ni « significatif » alors (S101).
     """
     y, a, b = np.asarray(y), np.asarray(scores_a), np.asarray(scores_b)
     blocks = _unit_index(units)
@@ -268,16 +306,18 @@ def paired_bootstrap(
             "significant": False,
             "p": float("nan"),
             "n_valid": 0,
+            "n_units": len(blocks),
         }
     lo, hi = np.quantile(diffs, [alpha / 2, 1 - alpha / 2])
-    p = bootstrap_p(diffs)
+    judged = len(blocks) >= 2
     return {
         "diff": metric(y, a) - metric(y, b),
         "lo": float(lo),
         "hi": float(hi),
-        "significant": bool(lo > 0 or hi < 0),
-        "p": p,
+        "significant": bool(judged and (lo > 0 or hi < 0)),
+        "p": bootstrap_p(diffs) if judged else float("nan"),
         "n_valid": int(len(diffs)),
+        "n_units": len(blocks),
     }
 
 
@@ -313,6 +353,37 @@ def with_holm(comparisons: pd.DataFrame, alpha: float = 0.05) -> pd.DataFrame:
     return comparisons.assign(p_holm=adjusted, significant_holm=adjusted < alpha)
 
 
+def holm_reach(
+    comparisons: pd.DataFrame, n_boot: int, alpha: float = 0.05
+) -> tuple[str, bool] | None:
+    """(phrase, atteignable) : une comparaison d'un tableau corrigé de Holm peut-elle être
+    significative avec ces tirages ? La plus petite p d'un tirage avec remise est 2/(n + 1),
+    n tirages valides ; la correction de Holm la multiplie par M, le nombre de comparaisons :
+    il faut 2/(n + 1) < α/M, soit n_boot ≥ 2M/α au strict minimum (viser dix fois plus). Sous
+    ce seuil, « aucune différence » ne dit rien des têtes (S1 de l'audit de portabilité : banc
+    AnuraSet, M = 39, 1 000 tirages). None sans comparaison chiffrée."""
+    if comparisons.empty or "p" not in comparisons:
+        return None
+    finite = comparisons[np.isfinite(comparisons["p"].to_numpy(dtype=float))]
+    m = len(finite)
+    if not m:
+        return None
+    n = int(finite["n_valid"].min()) if "n_valid" in finite else int(n_boot)
+    p_min = 2 / (n + 1)
+    needed = int(np.ceil(2 * m / alpha))
+    head = (
+        f"Holm sur {m} comparaisons, {n_boot} tirages ({n} valides au moins) : plus petite p "
+        f"atteignable {p_min:.4f}, seuil α/M = {alpha / m:.4f}"
+    )
+    if p_min * m < alpha:
+        return head + ".", True
+    return (
+        head + " : aucune comparaison ne peut être significative. Il faut benchmark.n_boot ≥ "
+        f"{needed} au strict minimum, ≈ {10 * needed} pour de la marge.",
+        False,
+    )
+
+
 def cluster_units(
     units: np.ndarray, recordings: np.ndarray, clusters: np.ndarray | None
 ) -> np.ndarray:
@@ -325,10 +396,49 @@ def cluster_units(
     return cluster_of.loc[np.asarray(units)].to_numpy()
 
 
+# Part écoutée en dessous de laquelle un enregistrement négatif n'est pas jugé au niveau
+# enregistrement (S4 de l'audit de portabilité) ; 5 % de marge pour les bords.
+MIN_LISTENED = 0.95
+
+
+def partial_negatives(
+    labels: np.ndarray, recordings: np.ndarray, listened: np.ndarray | None
+) -> set:
+    """Enregistrements négatifs écoutés à moins de `MIN_LISTENED` (`listened` : part écoutée
+    de l'enregistrement de chaque fenêtre, `dataset.training_set`) ; aucun sans `listened`.
+    Une part inconnue (NaN) garde l'enregistrement."""
+    if listened is None or not len(labels):
+        return set()
+    df = pd.DataFrame(
+        {"r": recordings, "y": np.asarray(labels), "part": np.asarray(listened, dtype=float)}
+    )
+    per = df.groupby("r").agg(y=("y", "max"), part=("part", "min"))
+    return set(per.index[(per["y"] == 0) & (per["part"] < MIN_LISTENED)])
+
+
+def listened_of(data: pd.DataFrame) -> np.ndarray | None:
+    """Colonne `listened` (part écoutée de l'enregistrement de chaque fenêtre) d'un jeu de
+    `dataset.training_set` ou d'un tableau de scores hors-fold, None s'il n'en a pas."""
+    return data["listened"].to_numpy(dtype=float) if "listened" in data else None
+
+
 def to_recordings(
-    scores: np.ndarray, labels: np.ndarray, recordings: np.ndarray, how: str = "max"
+    scores: np.ndarray,
+    labels: np.ndarray,
+    recordings: np.ndarray,
+    how: str = "max",
+    listened: np.ndarray | None = None,
 ) -> pd.DataFrame:
-    """Score par enregistrement (max ou moyenne des 3 meilleures fenêtres) ; label = max."""
+    """Score par enregistrement (max ou moyenne des 3 meilleures fenêtres) ; label = max.
+
+    `listened` (part écoutée de l'enregistrement de chaque fenêtre) : les négatifs écoutés à
+    moins de `MIN_LISTENED` sont retirés (`partial_negatives`, S4 de l'audit de
+    portabilité). Leur score serait le maximum des seules fenêtres écoutées (30 s sur 2 min
+    pour la strate aléatoire de Blanci), quand le détecteur en service prend le maximum de
+    tout l'enregistrement : quatre fois plus de chances d'un score haut (bruit, sosie, chant
+    dans la partie jamais écoutée). Ces négatifs paraîtraient trop calmes : AP 0,94 au lieu
+    de 0,57 dans l'essai de l'audit. Les positifs restent tous : leur étiquette est sûre, et
+    leur score, lu sur la seule partie écoutée, ne peut qu'être plus bas qu'en service."""
     df = pd.DataFrame({"recording_id": recordings, "score": scores, "y": labels})
     if how == "max":
         score = df.groupby("recording_id")["score"].max()
@@ -336,7 +446,47 @@ def to_recordings(
         score = df.groupby("recording_id")["score"].apply(lambda s: s.nlargest(3).mean())
     else:
         raise ValueError(f"agrégation inconnue : {how}")
-    return pd.DataFrame({"score": score, "y": df.groupby("recording_id")["y"].max()}).reset_index()
+    out = pd.DataFrame({"score": score, "y": df.groupby("recording_id")["y"].max()})
+    out = out.reset_index()
+    dropped = partial_negatives(labels, recordings, listened)
+    if dropped:
+        out = out[~out["recording_id"].isin(dropped)].reset_index(drop=True)
+    return out
+
+
+_RECALL_COLUMN = re.compile(r"recall@p([0-9.]+)")
+
+
+def recall_columns(source: Any) -> list[str]:
+    """Colonnes de rapport du rappel à chaque précision, chacune suivie de son plancher
+    effectif (`floor@p…`, relevé par la part de positifs, S2). `source` : une config
+    (`benchmark.precisions`), la liste des précisions, ou un tableau de métriques (ses
+    colonnes `recall@p…`, par précision croissante). Jamais écrites en dur : un détecteur
+    déployé à 0,8 règle `precisions: [0.5, 0.8]` (B31 de l'audit de portabilité)."""
+    if isinstance(source, pd.DataFrame):
+        found = [m.group(1) for c in source.columns if (m := _RECALL_COLUMN.fullmatch(str(c)))]
+        precisions = sorted(found, key=float)
+    elif isinstance(source, dict):
+        precisions = source["benchmark"]["precisions"]
+    else:
+        precisions = source
+    return [c for p in precisions for c in (f"recall@p{p}", f"floor@p{p}")]
+
+
+def effective_floor(
+    min_precision: float, prevalence: float, min_likelihood_ratio: float = 2.0
+) -> float:
+    """Plancher de précision où lire un rappel, relevé s'il ne trie rien à cette part de
+    positifs : `decision.floor_at_prevalence` (n° 229), appliqué aux benchmarks (S2). Rain
+    (66 % de fenêtres positives) : signaler toutes les fenêtres tient déjà une précision de
+    0,66, et le rappel à 0,1 comme à 0,5 vaudrait 1 pour un score au hasard ; le plancher
+    passe à 0,79. Inchangé hors de 0 < π < 1 ou de 0 < p < 1."""
+    from kit.heads.regularization.decision import floor_at_prevalence
+
+    p, pi = float(min_precision), float(prevalence)
+    if not (0.0 < p < 1.0 and 0.0 < pi < 1.0):
+        return p
+    return float(floor_at_prevalence(p, pi, min_likelihood_ratio)["floor"])
 
 
 def evaluate(
@@ -350,26 +500,53 @@ def evaluate(
     how: str = "max",
     folds: np.ndarray | None = None,
     clusters: np.ndarray | None = None,
+    choose_on: tuple[np.ndarray, ...] | None = None,
+    min_likelihood_ratio: float = 2.0,
+    listened: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Métriques sur des scores hors-fold. `groups` = identifiant d'enregistrement de chaque
-    fenêtre : unité d'agrégation au niveau « recording », et unité du bootstrap sans
-    `clusters`. `clusters` (micro de chaque fenêtre) : unité du bootstrap ; les enregistrements
+    fenêtre : unité d'agrégation au niveau « recording », et unité du tirage avec remise sans
+    `clusters`. `clusters` (micro de chaque fenêtre) : unité du tirage ; les enregistrements
     d'un même micro partagent fond et faune, les tirer un à un rend l'intervalle trop étroit
-    (DECISIONS n° 139). `folds` (fold de test de chaque fenêtre, `regularization.fold_ids`) :
-    ajoute `ap_fold_mean`, l'AP moyenne par fold (`fold_mean_ap`), et `n_folds_ap` ; le rappel
-    à précision plancher est alors jugé avec un seuil choisi sur les autres folds
-    (`cross_fitted_recall`, n° 140), l'oracle restant en `recall@p…_oracle`. `threshold@p…` :
-    le seuil choisi sur tous les scores, celui qu'on déploierait.
+    (DECISIONS n° 139). `n_units` et `n_boot_valid` : unités tirées et tirages gardés, à
+    écrire avec l'intervalle (`interval_note`, S101).
 
-    Valeurs flottantes, sauf `level` (str) et `n_pos` / `n_neg` / `n_folds_ap` (int).
+    Rappel à précision plancher : le plancher p est d'abord relevé par la part de positifs du
+    niveau jugé (`effective_floor`, `floor@p…`, S2), puis le seuil est choisi
+    - avec `folds` (fold de test de chaque fenêtre, `regularization.fold_ids`) : sur les autres
+      folds (`cross_fitted_recall`, n° 140) ; ajoute aussi `ap_fold_mean`, l'AP moyenne par
+      fold (`fold_mean_ap`), et `n_folds_ap` ;
+    - avec `choose_on` = (scores, labels, groupes) d'un autre jeu, les scores hors-fold de
+      l'entraînement d'une évaluation sur sites tenus à l'écart : sur eux, agrégés au même
+      niveau, puis appliqué ici (S3) ;
+    - sans l'un ni l'autre : sur les scores jugés eux-mêmes, un oracle qui connaît les labels
+      qu'il mesure, d'où un rappel optimiste.
+    `recall_source` le dit (« folds », « training », « oracle ») ; hors oracle, le rappel de
+    l'oracle reste en `recall@p…_oracle` et `precision@p…` donne la précision obtenue.
+    `threshold@p…` : le seuil qu'on déploierait (choisi sur tous les scores, ou sur
+    `choose_on`).
+
+    `listened` (part écoutée de l'enregistrement de chaque fenêtre, colonne `listened` de
+    `dataset.training_set`) : au niveau enregistrement, les négatifs écoutés à moins de
+    `MIN_LISTENED` ne sont pas jugés (`to_recordings`, S4) et `n_neg_partial` les compte ;
+    `choose_on` peut porter la sienne en quatrième élément. Le niveau fenêtre ne change pas :
+    une fenêtre écoutée a une étiquette sûre.
+
+    Valeurs flottantes, sauf `level`, `recall_source` (str) et `n_pos`, `n_neg`,
+    `n_neg_partial`, `n_units`, `n_boot_valid`, `n_folds_ap` (int).
     """
     scores, labels, groups = np.asarray(scores), np.asarray(labels), np.asarray(groups)
     if folds is not None:  # un enregistrement est d'un seul micro, donc d'un seul fold
         fold_of = pd.Series(np.asarray(folds), index=groups).groupby(level=0).first()
     units = groups if clusters is None else np.asarray(clusters)
+    if choose_on is not None:
+        ref_scores, ref_labels, ref_groups = (np.asarray(v) for v in choose_on[:3])
+        ref_listened = choose_on[3] if len(choose_on) > 3 else None
+    n_partial = 0
     if level == "recording":
         windows_recordings = groups
-        rec = to_recordings(scores, labels, groups, how)
+        n_partial = len(partial_negatives(labels, groups, listened))
+        rec = to_recordings(scores, labels, groups, how, listened)
         scores, labels, groups = (
             rec["score"].to_numpy(),
             rec["y"].to_numpy(),
@@ -378,34 +555,58 @@ def evaluate(
         if folds is not None:
             folds = fold_of.loc[groups].to_numpy()
         units = cluster_units(groups, windows_recordings, clusters)
+        if choose_on is not None:
+            ref = to_recordings(ref_scores, ref_labels, ref_groups, how, ref_listened)
+            ref_scores, ref_labels = ref["score"].to_numpy(), ref["y"].to_numpy()
     ap = average_precision(labels, scores)
-    lo, hi = bootstrap_ci(labels, scores, units, average_precision, n_boot, seed)
+    interval = bootstrap_interval(labels, scores, units, average_precision, n_boot, seed)
+    n_pos_all = int(labels.sum())
     out = {
         "level": level,
-        "n_pos": int(labels.sum()),
-        "n_neg": int(len(labels) - labels.sum()),
+        "n_pos": n_pos_all,
+        "n_neg": int(len(labels) - n_pos_all),
+        "n_neg_partial": n_partial,
         "ap": ap,
-        "ap_lo": lo,
-        "ap_hi": hi,
+        "ap_lo": interval["lo"],
+        "ap_hi": interval["hi"],
+        "n_units": interval["n_units"],
+        "n_boot_valid": interval["n_valid"],
+        "recall_source": (
+            "folds" if folds is not None else "training" if choose_on is not None else "oracle"
+        ),
     }
     if folds is not None:
         out["ap_fold_mean"], out["n_folds_ap"] = fold_mean_ap(labels, scores, folds)
+    prevalence = n_pos_all / len(labels) if len(labels) else float("nan")
     for p in precisions:
-        recall, threshold = recall_at_precision(labels, scores, p)
+        floor = effective_floor(p, prevalence, min_likelihood_ratio)
+        recall, threshold = recall_at_precision(labels, scores, floor)
+        precision = float("nan")
         if folds is not None:
-            crossed = cross_fitted_recall(labels, scores, folds, p)
+            crossed = cross_fitted_recall(labels, scores, folds, floor)
             out[f"recall@p{p}_oracle"] = recall
             recall, k, n_pos = crossed["recall"], crossed["k"], crossed["n_pos"]
+            precision = crossed["precision"]
+        elif choose_on is not None:
+            out[f"recall@p{p}_oracle"] = recall
+            threshold = recall_at_precision(ref_labels, ref_scores, floor)[1]
+            decided = scores >= threshold if np.isfinite(threshold) else np.zeros(len(labels), bool)
+            k, n_pos = int((decided & (labels == 1)).sum()), n_pos_all
+            recall = k / n_pos if n_pos else float("nan")
+            precision = k / int(decided.sum()) if decided.any() else float("nan")
         else:
             k = int(((scores >= threshold) & (labels == 1)).sum()) if np.isfinite(threshold) else 0
-            n_pos = int(labels.sum())
+            n_pos = n_pos_all
         w_lo, w_hi = wilson_interval(k, n_pos)
         out |= {
             f"recall@p{p}": recall,
             f"recall@p{p}_lo": w_lo,
             f"recall@p{p}_hi": w_hi,
+            f"floor@p{p}": floor,
             f"threshold@p{p}": threshold,
         }
+        if folds is not None or choose_on is not None:
+            out[f"precision@p{p}"] = precision
     return out
 
 
@@ -416,11 +617,13 @@ def recall_by_group(
     scores: np.ndarray,
     labels: np.ndarray,
     strata: np.ndarray,
-    threshold: float,
+    threshold: float | np.ndarray,
 ) -> pd.DataFrame:
     """Rappel au seuil de décision, positif par positif, dans chaque strate (qualité A/B/C,
     tranche de RSB, site…), avec intervalle de Wilson. Les négatifs sont ignorés : la strate
-    décrit un chant. Une strate manquante (qualité non renseignée) apparaît comme « ? »."""
+    décrit un chant. Une strate manquante (qualité non renseignée) apparaît comme « ? ».
+    `threshold` : un seuil, ou un par exemple (le seuil de son fold, choisi sur les autres :
+    `cross_fitted_recall`) ; NaN ou +inf ne signalent rien."""
     scores, labels = np.asarray(scores, dtype=float), np.asarray(labels).astype(int)
     strata = pd.Series(strata).fillna("?").astype(str).to_numpy()
     rows = []

@@ -159,6 +159,7 @@ def selection_estimate(
     y: np.ndarray,
     folds: np.ndarray,
     recordings: np.ndarray | None = None,
+    listened: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """R74 et R80 : ce que vaut la procédure « garder la variante à la meilleure AP ».
 
@@ -166,7 +167,8 @@ def selection_estimate(
     jugée sur ce fold : le choix ne voit jamais les labels qu'on mesure. Comparée à l'AP, sur
     les mêmes folds, de la variante qui gagne le tableau (choisie en voyant tout), elle dit
     combien le gagnant doit à la chance. AP au niveau enregistrement si `recordings` est
-    donné. Renvoie les variantes choisies, et les deux AP moyennes par fold."""
+    donné, sans les négatifs écoutés en partie (`listened`, S4). Renvoie les variantes
+    choisies, et les deux AP moyennes par fold."""
     from kit.evaluation.evaluate import average_precision, to_recordings
 
     y, folds = np.asarray(y).astype(int), np.asarray(folds)
@@ -174,7 +176,8 @@ def selection_estimate(
     def ap(values: np.ndarray, mask: np.ndarray) -> float:
         if recordings is None:
             return average_precision(y[mask], values[mask])
-        rec = to_recordings(values[mask], y[mask], np.asarray(recordings)[mask])
+        part = None if listened is None else np.asarray(listened)[mask]
+        rec = to_recordings(values[mask], y[mask], np.asarray(recordings)[mask], listened=part)
         return average_precision(rec["y"].to_numpy(), rec["score"].to_numpy())
 
     everything = folds >= 0

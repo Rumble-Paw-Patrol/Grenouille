@@ -34,7 +34,7 @@ from kit.core.config import config_path
 from kit.core.db import encoder_params
 from kit.embedding.index import l2_normalize
 from kit.embedding.store import EmbeddingStore
-from kit.evaluation.evaluate import evaluate, paired_bootstrap
+from kit.evaluation.evaluate import evaluate, listened_of, paired_bootstrap, recall_columns
 from kit.evaluation.oof import (
     labels_fingerprint,
     load_oof,
@@ -93,7 +93,8 @@ def run_ensemble(
         m = evaluate(
             values, y, units, "recording", tuple(bench["precisions"]), bench["n_boot"], seed
         )
-        return {k: m[k] for k in ("n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "recall@p0.1")}
+        kept = ["n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "n_units", "recall_source"]
+        return {k: m[k] for k in kept + recall_columns(cfg)}  # précisions de la config (B31)
 
     rows = [{"model": s, "kind": "source", **metrics(X[:, j])} for j, s in enumerate(sources)]
     best = max(rows, key=lambda r: r["ap"])
@@ -214,6 +215,7 @@ def concat_benchmark(
                         tuple(bench["precisions"]),
                         bench["n_boot"],
                         head_cfg["seed"],
+                        listened=listened_of(data),
                     ),
                 }
             )

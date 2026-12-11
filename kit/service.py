@@ -36,8 +36,11 @@ from kit.core.db import (
 from kit.embedding.index import search
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import (
+    cross_fitted_recall,
+    effective_floor,
     evaluate,
     false_alarms_per_hour,
+    listened_of,
     paired_bootstrap,
     recall_at_precision,
     recall_by_group,
@@ -361,6 +364,7 @@ def _train_target(
         precisions=tuple(bench["precisions"]),
         n_boot=bench["n_boot"],
         seed=head_cfg["seed"],
+        listened=listened_of(data),
     )
 
     if method == DEFAULT_HEAD:
@@ -1411,6 +1415,13 @@ def evaluate_holdout(
     """Entraîne hors des sites tenus à l'écart, évalue dessus (§6, niveau 2).
 
     Sans `holdout_sites`, retombe sur la validation groupée par micro (§6, niveau 1).
+
+    Jamais de seuil choisi sur les scores jugés (S3 de l'audit de portabilité) : par micro, le
+    seuil de chaque fold est choisi sur les autres folds ; sur sites tenus à l'écart, sur les
+    scores hors-fold de l'entraînement (folds par point des sites gardés), puis appliqué aux
+    sites jugés. Le rappel par strate suit le même seuil. Intervalle de l'AP : tirage avec
+    remise des points (micros), pas des enregistrements (n° 139). `threshold_note` dit ce qui
+    a été fait quand le seuil n'a pu être choisi qu'en oracle.
     """
     params = encoder_params(con, encoder_id)
     bench, head_cfg = cfg["benchmark"], cfg["head"]
@@ -1423,21 +1434,26 @@ def evaluate_holdout(
     )
     y = data["y"].to_numpy()
     recordings = data["recording_id"].to_numpy()
+    points = data["point"].to_numpy()
+    listened = listened_of(data)  # négatifs écoutés en partie : pas jugés (S4)
+    gated = data["gated"].to_numpy()
 
     wanted = {site.lower() for site in holdout_sites or []}
+    folds, choose_on, train_oof, note = None, None, None, ""
     if not wanted:
         oof = oof_scores(
             X,
             y,
-            data["point"].to_numpy(),
+            points,
             n_splits=head_cfg["n_splits"],
             method="logistic",
             C_grid=head_cfg["C_grid"],
             seed=head_cfg["seed"],
-            gated=data["gated"].to_numpy(),
+            gated=gated,
             assignment=folds_for(con, cfg),
         )
         scores, mask = oof.values, np.ones(len(y), dtype=bool)
+        folds = fold_ids(len(y), oof.folds)
         protocol = "folds groupés par micro"
     else:
         mask = data["site"].str.lower().isin(wanted).to_numpy()
@@ -1453,8 +1469,24 @@ def evaluate_holdout(
             seed=head_cfg["seed"],
             gated=data.loc[~mask, "gated"].to_numpy(),
         )
-        scores = apply_gate(head.decision(X), ~data["gated"].to_numpy())
+        scores = apply_gate(head.decision(X), ~gated)
         protocol = f"entraînement hors {', '.join(sorted(wanted))}"
+        try:  # seuil : scores hors-fold de l'entraînement, jamais les sites jugés (S3)
+            train_oof = oof_scores(
+                X[~mask],
+                y[~mask],
+                points[~mask],
+                n_splits=head_cfg["n_splits"],
+                method="logistic",
+                C_grid=head_cfg["C_grid"],
+                seed=head_cfg["seed"],
+                gated=gated[~mask],
+            ).values
+            choose_on = (train_oof, y[~mask], recordings[~mask])
+            if listened is not None:
+                choose_on += (listened[~mask],)
+        except ValueError as error:  # un seul point, positifs sur un seul point…
+            note = f"seuil choisi sur les sites jugés (oracle, optimiste) : {error}"
 
     if len(np.unique(y[mask])) < 2:
         raise ValueError("une seule classe sur les sites tenus à l'écart : AP indéfinie")
@@ -1466,11 +1498,23 @@ def evaluate_holdout(
         precisions=tuple(bench["precisions"]),
         n_boot=bench["n_boot"],
         seed=head_cfg["seed"],
+        folds=None if folds is None else folds[mask],
+        clusters=points[mask],
+        choose_on=choose_on,
+        listened=None if listened is None else listened[mask],
     )
     # Rappel par qualité A/B/C et par site, fenêtre par fenêtre, au seuil de précision
-    # plancher (§6) : un rappel global cache souvent des chants lointains tous manqués.
-    floor = min(bench["precisions"])
-    _, threshold = recall_at_precision(y[mask], scores[mask], floor)
+    # plancher (§6) : un rappel global cache souvent des chants lointains tous manqués. Le
+    # plancher est relevé par la part de positifs des fenêtres jugées (S2), le seuil choisi
+    # comme celui du rappel ci-dessus (S3).
+    floor = effective_floor(min(bench["precisions"]), float(np.mean(y[mask])))
+    if folds is not None:
+        crossed = cross_fitted_recall(y, scores, folds, floor)["thresholds"]
+        threshold = np.array([crossed.get(int(f), np.nan) for f in folds])[mask]
+    elif train_oof is not None:
+        threshold = recall_at_precision(y[~mask], train_oof, floor)[1]
+    else:
+        threshold = recall_at_precision(y[mask], scores[mask], floor)[1]
     frame = data.loc[mask]
     strata = {
         "qualité": frame["quality"].to_numpy() if "quality" in frame else np.full(len(frame), None),
@@ -1489,6 +1533,7 @@ def evaluate_holdout(
         "holdout": sorted(wanted),  # normalisés en minuscules, comme la comparaison
         "n_windows": int(mask.sum()),
         **metrics,
+        "threshold_note": note,
         "stratum_threshold": threshold,
         "stratum_precision": floor,
         "by_stratum": by_stratum,
@@ -1708,7 +1753,9 @@ def evaluate_frozen(
 
     Refuse une tête entraînée avant le gel (le jeu gelé aurait servi à l'entraîner). Le seuil
     est celui de la tête : on mesure l'outil tel qu'il serait livré. Les enregistrements gelés
-    sont écoutés en entier : les fausses alarmes par heure y ont un sens.
+    sont écoutés en entier : les fausses alarmes par heure y ont un sens. Intervalles : tirage
+    avec remise des points (S5) ; les rappels à précision plancher d'`evaluate` y sont des
+    oracles (`recall_source`), le rappel au seuil de la tête ne l'est pas.
     """
     head, params = load_head(con, encoder_id, version, target)
     target = params["target"]
@@ -1751,7 +1798,7 @@ def evaluate_frozen(
         "frozen_version": frozen_version,
         "n_recordings": int(len(set(recordings))),
     }
-    for level in ("recording", "window"):
+    for level in ("recording", "window"):  # tirage avec remise des points (S5, n° 139)
         out[level] = evaluate(
             scores,
             y,
@@ -1760,6 +1807,8 @@ def evaluate_frozen(
             precisions=tuple(bench["precisions"]),
             n_boot=bench["n_boot"],
             seed=cfg["head"]["seed"],
+            clusters=data["point"].to_numpy(),
+            listened=listened_of(data),
         )
     threshold = params["threshold"]
     hours = recordings_table(con).set_index("recording_id").loc[list(set(recordings)), "duration_s"]
@@ -1832,6 +1881,7 @@ def train_fusion(
             "source (fusion.sources) — la tête seule décide déjà"
         )
     y, recordings, head_oof = level1.y, level1.recordings, level1.head.values
+    listened = listened_of(level1.data)  # négatifs écoutés en partie : pas jugés (S4)
     # Seuil de la fusion : la règle de la tête (n° 229), sur les scores hors-fold de la fusion.
     settings = decision_settings(cfg, encoder_id)
     floor = settings["min_precision"]
@@ -1860,9 +1910,11 @@ def train_fusion(
                 precisions=tuple(bench["precisions"]),
                 n_boot=bench["n_boot"],
                 seed=head_cfg["seed"],
+                listened=listened,
             )
-    rec_head = to_recordings(head_oof, y, recordings).set_index("recording_id")
-    rec_fused = to_recordings(fused, y, recordings)
+    rec_head = to_recordings(head_oof, y, recordings, listened=listened)
+    rec_head = rec_head.set_index("recording_id")
+    rec_fused = to_recordings(fused, y, recordings, listened=listened)
     paired = paired_bootstrap(
         rec_fused["y"].to_numpy(),
         rec_fused["score"].to_numpy(),
@@ -2323,6 +2375,7 @@ def upstream_bench(
     values = window_gate_values(con, cfg, data, target)
     y = target_y(data, target)
     recordings = data["recording_id"].to_numpy()
+    listened = listened_of(data)  # négatifs écoutés en partie : pas jugés (S4)
     sweep = gate_sweep(values, y, recordings)
     out: dict[str, pd.DataFrame] = {"sweep": sweep}
     if X is None:
@@ -2337,7 +2390,7 @@ def upstream_bench(
     }
     groups = data["point"].to_numpy()
     reference = oof_scores(X, y, groups, gated=data["gated"].to_numpy(), **common).values
-    ap_ref = evaluate(reference, y, recordings, "recording", n_boot=0)["ap"]
+    ap_ref = evaluate(reference, y, recordings, "recording", n_boot=0, listened=listened)["ap"]
     sweep["ap_recording"] = [
         evaluate(
             apply_gate(reference, gate_mask(values, {row.gate: row.threshold})),
@@ -2345,6 +2398,7 @@ def upstream_bench(
             recordings,
             "recording",
             n_boot=0,
+            listened=listened,
         )["ap"]
         for row in sweep.itertuples()
     ]
@@ -2353,7 +2407,7 @@ def upstream_bench(
         passed = upstream.passes(values)
         gated = oof_scores(X, y, groups, gated=data["gated"].to_numpy() | ~passed, **common)
         paired = paired_bootstrap(
-            *_recording_pair(gated.values, reference, y, recordings),
+            *_recording_pair(gated.values, reference, y, recordings, listened),
             n_boot=bench["n_boot"],
             seed=head_cfg["seed"],
         )
@@ -2363,7 +2417,9 @@ def upstream_bench(
                     "gates": upstream.gate_tag(),
                     "neg_stopped": float((~passed[y == 0]).mean()),
                     "pos_windows_lost": int(((y == 1) & ~passed).sum()),
-                    "ap_gated": evaluate(gated.values, y, recordings, "recording", n_boot=0)["ap"],
+                    "ap_gated": evaluate(
+                        gated.values, y, recordings, "recording", n_boot=0, listened=listened
+                    )["ap"],
                     "ap_reference": ap_ref,
                     **paired,
                 }
@@ -2373,11 +2429,16 @@ def upstream_bench(
 
 
 def _recording_pair(
-    a: np.ndarray, b: np.ndarray, y: np.ndarray, recordings: np.ndarray
+    a: np.ndarray,
+    b: np.ndarray,
+    y: np.ndarray,
+    recordings: np.ndarray,
+    listened: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """(labels, scores A, scores B, enregistrements) au niveau enregistrement (maximum)."""
-    rec_a = to_recordings(a, y, recordings)
-    rec_b = to_recordings(b, y, recordings).set_index("recording_id")
+    """(labels, scores A, scores B, enregistrements) au niveau enregistrement (maximum), sans
+    les négatifs écoutés en partie (`listened`, S4)."""
+    rec_a = to_recordings(a, y, recordings, listened=listened)
+    rec_b = to_recordings(b, y, recordings, listened=listened).set_index("recording_id")
     return (
         rec_a["y"].to_numpy(),
         rec_a["score"].to_numpy(),

@@ -396,8 +396,12 @@ benchmark:
   # negatives_per_positive, pairing, slot_tolerance_min, same_day_min_gap_min : n° 88, 101).
   n_boot: 1000                     # plus petite p 2/(n_boot+1) ; Holm sur M comparaisons : ≥ 2M/α, viser ≈ 10 × 2M/α (section head)
   # Précisions où les benchmarks lisent le rappel (rapports, comparaisons de têtes et
-  # d'encodeurs), à la part de positifs du jeu annoté. Le plancher du seuil déployé est
-  # decision.min_precision (n° 229).
+  # d'encodeurs), à la part de positifs du jeu annoté. Les rapports en tirent leurs colonnes
+  # (recall@p…). Chaque plancher est relevé, s'il ne trie rien à cette part de positifs π, à
+  # la précision d'un rapport de vraisemblance de 2, 2π/(π + 1) (le défaut de
+  # decision.min_likelihood_ratio, fixe ici), écrite en floor@p… : avec 66 % de fenêtres
+  # positives (Rain), 0,1 et 0,5 deviennent 0,79 (n° 229 appliqué aux benchmarks). Le plancher
+  # du seuil déployé est decision.min_precision (n° 229).
   precisions: [0.1, 0.5]
   # Mise bout à bout des folds (n° 133, 135). Chaque fold choisit ses réglages (C…) : un C petit
   # resserre ses scores, et l'AP « poolée » (tous les folds ensemble) le paie sans que le

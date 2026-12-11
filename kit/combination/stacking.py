@@ -47,7 +47,13 @@ from kit.combination.fusion import (
 from kit.core.config import config_path
 from kit.core.db import encoder_params
 from kit.embedding.store import EmbeddingStore, gated_mask
-from kit.evaluation.evaluate import evaluate, grouped_folds, paired_bootstrap, to_recordings
+from kit.evaluation.evaluate import (
+    evaluate,
+    grouped_folds,
+    listened_of,
+    paired_bootstrap,
+    to_recordings,
+)
 from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
 from kit.heads.head import OOFScores, _choose_C, calibration_options, fit_logistic
 from kit.heads.signal_processing import (
@@ -429,6 +435,7 @@ def fusion_benchmark(
     reference = level1.head.values
     folds = grouped_folds(level1.y, level1.groups, cfg["head"]["n_splits"], seed, level1.assignment)
     fids = np.full(len(level1.y), -1)
+    listened = listened_of(level1.data)  # négatifs écoutés en partie : pas jugés (S4)
     for f, (_, test) in enumerate(folds):  # les folds de `fusion_model_oof`
         fids[test] = f
     rows, comparisons, weights = [], [], []
@@ -460,10 +467,11 @@ def fusion_benchmark(
                     n_boot=bench["n_boot"],
                     seed=seed,
                     folds=fids,
+                    listened=listened,
                 )
                 if raw is not None:  # recalibration par fold (n° 135) : l'AP poolée d'avant
                     metrics["ap_raw"] = evaluate(
-                        raw, level1.y, level1.recordings, level=level, n_boot=0
+                        raw, level1.y, level1.recordings, level=level, n_boot=0, listened=listened
                     )["ap"]
                 rows.append(
                     {
@@ -473,8 +481,10 @@ def fusion_benchmark(
                         **metrics,
                     }
                 )
-            rec = to_recordings(values, level1.y, level1.recordings)
-            ref = to_recordings(reference, level1.y, level1.recordings).set_index("recording_id")
+            rec = to_recordings(values, level1.y, level1.recordings, listened=listened)
+            ref = to_recordings(
+                reference, level1.y, level1.recordings, listened=listened
+            ).set_index("recording_id")
             comparisons.append(
                 {
                     "position": position_tag(position),

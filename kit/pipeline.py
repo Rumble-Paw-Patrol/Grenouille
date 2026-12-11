@@ -823,7 +823,8 @@ def head_benchmark_report(
     pour `kit … heads` et l'étape `tetes` : `tetes_<stock>.csv`, `_comparaisons.csv` et `.md`
     sous `paths.reports` (noms d'avant le template). Rend (sortie du benchmark, rapport
     Markdown, lignes à afficher)."""
-    from kit.evaluation.benchmark import to_markdown
+    from kit.evaluation.benchmark import RECALLS, report_columns, report_notes, to_markdown
+    from kit.evaluation.evaluate import MIN_UNITS, holm_reach
     from kit.evaluation.head_benchmark import run_head_benchmark
 
     out = run_head_benchmark(con, cfg, encoder, methods, filters)
@@ -833,13 +834,21 @@ def head_benchmark_report(
     stem = f"tetes_{encoder}".replace(":", "_")
     table.to_csv(reports / f"{stem}.csv", index=False)
     out["comparisons"].to_csv(reports / f"{stem}_comparaisons.csv", index=False)
-    shown = ["head", "level", "n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "ap_fold_mean", "ap_raw"]
-    shown += ["recall@p0.1", "recall@p0.5"]
-    text = [f"# Benchmark des têtes : {encoder}", ""]
+    shown = ["head", "level", "n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "n_units"]
+    shown += ["ap_fold_mean", "ap_raw", RECALLS]
+    shown = report_columns(shown, table)
+    text = [
+        f"# Benchmark des têtes : {encoder}",
+        "",
+        f"{out.get('n_mics', '?')} points (micros) dans le jeu : unité des plis et du tirage "
+        "avec remise des intervalles.",
+        "",
+    ]
     for level in ("window", "recording"):
         part = table[table["level"] == level]
         text += [f"## Niveau {level}", "", to_markdown(part[[c for c in shown if c in part]]), ""]
     text += ["## Contre la référence (enregistrements)", "", to_markdown(out["comparisons"]), ""]
+    text += report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"])
     selection = out.get("selection") or {}
     if selection:  # R74, R80
         verdict = (
@@ -869,6 +878,14 @@ def head_benchmark_report(
             f"sélection honnête (R74) : {selection['fold_ap_selection']:.3f} par fold contre "
             f"{selection['fold_ap_winner']:.3f} pour la gagnante {selection['winner']}"
         )
+    if int(out.get("n_mics") or 0) < MIN_UNITS:
+        lines.append(
+            f"{out.get('n_mics')} points seulement : intervalles non interprétables "
+            f"(il en faut au moins {MIN_UNITS})"
+        )
+    reach = holm_reach(out["comparisons"], cfg["benchmark"]["n_boot"])
+    if reach and not reach[1]:
+        lines.append(f"Attention : {reach[0]}")
     lines.append(f"rapport : {report}")
     return out, report, lines
 

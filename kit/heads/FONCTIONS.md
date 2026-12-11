@@ -832,6 +832,8 @@ Calcule, pour une cible du détecteur (ses positifs, un contre les autres, et se
 
 #### `write_baseline_report(table, scores, reports_dir, stem="baselines")` — [baselines.py:441](baselines.py#L441)
 
+Colonnes : `REPORT_COLUMNS`, dont les rappels et planchers de `benchmark.precisions` (`evaluation/benchmark.report_columns`), puis les notes de `report_notes` (unités tirées, planchers relevés, seuils oracle).
+
 - Quand : appelée par [`cli.baselines`](../cli.py#L1097) juste après `run_baselines`, avec `paths.reports`.
 - Écrit : `<stem>.csv` (tout le tableau), `<stem>_scores.csv` (un score par fenêtre, baseline et canal) et `<stem>.md` (le critère du go/no-go, puis un tableau par niveau avec les colonnes de `REPORT_COLUMNS`, [baselines.py:425](baselines.py#L425), présentes dans le tableau ; `note`, ajoutée au lot 4, n'apparaît donc que si une baseline est sans score fini, avec sa raison). Crée le dossier s'il manque. Renvoie : les trois chemins.
 
