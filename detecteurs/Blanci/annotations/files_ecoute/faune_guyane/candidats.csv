@@ -1,0 +1,11 @@
+recording_id,path,site,mic_id,start_utc,offset_s,dur_s,score,reason,source
+d8225d5764a9cb09,audio/faune_guyane/Kaw/2018-06-15_ChristianMarty_28646.wav,Kaw,,,0.0,4.73,,faune_guyane/Kaw,faune-guyane.fr
+2cc4935afc9520ab,audio/faune_guyane/Mataroni/2025-10-06_RomaneLeseur_166217.wav,Mataroni,,,0.0,14.64,,faune_guyane/Mataroni,faune-guyane.fr
+fcba3da03160684e,audio/faune_guyane/Mataroni/2025-10-06_RomaneLeseur_166218.wav,Mataroni,,,0.0,10.56,,faune_guyane/Mataroni,faune-guyane.fr
+c8a2f5da8aa22266,audio/faune_guyane/Mataroni/2025-10-07_SophieMear_166369.wav,Mataroni,,,0.0,3.53,,faune_guyane/Mataroni,faune-guyane.fr
+9f6decee9f9f8bba,audio/faune_guyane/Molokoi/2022-03-12_HugoReizine_89963.wav,Molokoi,,,0.0,55.04,,faune_guyane/Molokoi,faune-guyane.fr
+7b4e5171da5eabcf,audio/faune_guyane/Molokoi/2022-11-19_AugustinBussac_96297.wav,Molokoi,,,0.0,7.73,,faune_guyane/Molokoi,faune-guyane.fr
+5797e5931e59bb4e,audio/faune_guyane/Molokoi/2022-12-31_AugustinBussac_96756.wav,Molokoi,,,0.0,14.1,,faune_guyane/Molokoi,faune-guyane.fr
+7862f52f95604bbe,audio/faune_guyane/Molokoi/2023-01-01_AugustinBussac_96757.wav,Molokoi,,,0.0,11.96,,faune_guyane/Molokoi,faune-guyane.fr
+adef3b71e0c5c45c,audio/faune_guyane/Molokoi/2023-11-15_ElodieCourtois_119884.wav,Molokoi,,,0.0,24.16,,faune_guyane/Molokoi,faune-guyane.fr
+e50c5a427310921f,audio/faune_guyane/Molokoi/2025-03-07_ElodieCourtois_152643.wav,Molokoi,,,0.0,8.44,,faune_guyane/Molokoi,faune-guyane.fr
