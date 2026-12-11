@@ -24,8 +24,8 @@ Textes en langage clair (demande de Léonard du 11/12, public qui ne connaît ni
 le deep learning) : phrases complètes, « point d'écoute » et jamais « point » seul, chaque terme
 technique expliqué là où il apparaît. Ses retouches des trois premières diapos sont reprises.
 
-Sortie par défaut : `documentation/prez/presentation_10_suivi_v3.pptx`. Léonard retouche les .pptx à
-la main (`presentation_10_suivi.pptx`, puis la v2) : ne jamais écrire par-dessus, changer de nom."""
+Sortie par défaut : `documentation/prez/presentation_10_suivi_v4.pptx`. Léonard retouche les .pptx à
+la main (`presentation_10_suivi.pptx`, puis la v2 et la v3) : ne jamais écrire par-dessus, changer de nom."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_10_suivi_v3.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_10_suivi_v4.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_10" / "chiffres.json").read_text(encoding="utf-8"))
 PLAN = yaml.safe_load((DEPOT / "detecteurs" / "Blanci" / "detecteur.yaml").read_text(encoding="utf-8"))["plan"]
 
@@ -1094,6 +1094,64 @@ Un : les chants viennent de deux points d'écoute de Mataroni. Vous avez vu ce q
 Deux : Perch écoute cinq secondes quand les autres en écoutent trois. Sur les fenêtres de trois secondes, il entend plus de son autour du chant, ce qui l'avantage peut-être.
 Trois : sur le test entier, avec les stations de 2023, où nous n'avons pas BlanciNet, l'ordre change. Sur trente secondes et sur deux minutes, c'est Blancibird V3 qui passe devant Blanciperch.
 La conclusion honnête : les deux encodeurs dont l'usage commercial est autorisé, Perch 2.0 et BirdNET+ 3.0.1, sont devant. Lequel des deux est le meilleur, ce test ne permet pas de le dire.
+""")
+
+# ======================================================================== 6.2 bis · nos prototypes, test entier
+# Demande de Léonard du 11/12 : ses trois modèles entre eux, sur tout le test (BlanciNet n'y a pas de score).
+T3, T30, T120 = F3["ap"][TOUT], E30, E120
+NIV3 = "test_v1 complet | niveau3"
+S3, S30, S120 = F3["ap"][NIV3], M["extraits_30s"]["ap"][NIV3], M["enregistrements_2min"]["ap"][NIV3]
+ordre3 = [m for m in ordre if m != "BlanciNet"]
+ENC = {"Blanciperch V0": "Perch 2.0", "Blancibird V3": "BirdNET+ 3.0.1", "Blancibird V0.1": "BirdNET 2.4"}
+HR3 = 0.64
+s = content(5, "Nos trois prototypes comparés sur le test entier", ["modeles/comparer.py", "modeles/comparaison.md"])
+colonnes = [
+    ("Fenêtres de 3 secondes", f"{fr(T3['unites'])}, dont {fr(T3['chantees'])} avec chant", T3, 1.0, lambda v: fr(v, 2)),
+    ("Extraits de 30 secondes", f"{fr(T30['unites'])}, dont {fr(T30['chantees'])} avec chant", T30, 1.0, lambda v: fr(v, 2)),
+    ("Enregistrements de 2 minutes", f"{fr(T120['unites'])}, dont {fr(T120['chantees'])} avec chant", T120, 1.0, lambda v: fr(v, 2)),
+    (f"À {PLAN['level2_site']}, pour un rappel de 80 %", f"fenêtres de 3 s en alerte, sur {fr(F3['unites_rnrt'])}", FA80, max(FA80[m] for m in ordre3), lambda v: fr(v)),
+]
+text(s, XC[0], 1.78, 3 * 2.52 - 0.12, 0.26, P(R("PRÉCISION MOYENNE (AP)", bold=True, color=TEAL), R(" · note de classement de 0 à 1 ; 1 = tous les chants classés en tête", color=MUTED), size=10.5, after=0), anchor="m")
+box(s, XC[0], 2.06, 3 * 2.52 - 0.12, 0.02, TEAL)
+text(s, XC[3], 1.78, WC, 0.26, P("FAUSSES ALERTES", size=10.5, bold=True, color=TERRA, after=0), anchor="m")
+box(s, XC[3], 2.06, WC, 0.02, TERRA)
+for j, m in enumerate(ordre3):
+    y = YR + j * HR3
+    if j % 2 == 0:
+        box(s, 0.6, y, 12.13, HR3, PALER)
+    dot(s, 0.72, y + 0.16, 0.16, COUL[m])
+    text(s, 0.95, y, 1.75, HR3, [P(m, size=13.5, bold=True, after=0, line=0.95), P(ENC[m], size=10.5, color=MUTED, after=0, line=0.95)], anchor="m")
+for c, (titre, sous, valeurs, vmax, fmt) in enumerate(colonnes):
+    x = XC[c]
+    text(s, x, 2.12, WC, 0.62, [P(titre, size=13, bold=True, after=0, line=0.95), P(sous, size=11, color=MUTED, after=0, line=0.95)], anchor="m")
+    box(s, x - 0.015, YR, 0.015, len(ordre3) * HR3, SAGE)
+    for j, m in enumerate(ordre3):
+        y = YR + j * HR3
+        v = valeurs[m]
+        wbar = max(WB * v / vmax, 0.04)
+        box(s, x, y + 0.16, wbar, HR3 - 0.32, COUL[m], radius=0.3)
+        text(s, x + wbar + 0.08, y, WC - wbar - 0.08, HR3, P(fmt(v), size=14, bold=True, after=0), anchor="m")
+box(s, 0.6, 5.0, 12.13, 1.48, PALER, radius=0.04)
+box(s, 0.6, 5.1, 0.07, 1.28, TERRA)
+text(s, 0.9, 5.05, 2.1, 1.38, P("Comment lire ces chiffres", size=15.5, bold=True, color=TERRA, after=0, line=0.95), anchor="m")
+limites = [
+    ("Le test entier : les trois niveaux", f"Points d'écoute de 2026, {PLAN['level2_site']} et stations de 2023. BlanciNet n'y figure pas : nous n'avons pas ses scores sur 2023."),
+    ("Les chants viennent surtout de 2023", f"{fr(S3['chantees'])} des {fr(T3['chantees'])} fenêtres avec chant, {fr(S30['chantees'])} des {fr(T30['chantees'])} extraits et {fr(S120['chantees'])} des {fr(T120['chantees'])} enregistrements viennent des stations de 2023."),
+    ("Des écarts pas encore prouvés", f"Les chants viennent de {fr(T3['points_chantes'])} points d'écoute seulement, et aucun intervalle de confiance n'est calculé ici."),
+]
+for j, (t, d) in enumerate(limites):
+    x = 3.1 + j * 3.22
+    text(s, x, 5.05, 3.1, 1.38, [P(t, size=14, bold=True, after=2), P(d, size=12.5, color=INK, after=0, line=0.93)], anchor="m")
+methode(s, 0.6, 6.58, 12.13, "même entraînement et même tête (régression logistique) : seul l'encodeur change. Un extrait reçoit le score le plus élevé de ses fenêtres.", h=0.3)
+notes(s, f"""
+Maintenant nos trois prototypes entre eux, sur le test entier : les points d'écoute de 2026, {PLAN['level2_site']}, et les stations de 2023. BlanciNet n'y figure pas, parce que nous n'avons pas ses scores sur les stations de 2023.
+Rappel : les trois ont les mêmes données d'entraînement et la même tête. Seul l'encodeur change.
+Sur les fenêtres de trois secondes, Blancibird V3 et Blanciperch sont à égalité, à {fr(T3['Blancibird V3'], 2)}. Blancibird V0.1 est à {fr(T3['Blancibird V0.1'], 2)}.
+Sur les extraits de trente secondes, Blancibird V3 passe devant : {fr(T30['Blancibird V3'], 2)}, contre {fr(T30['Blanciperch V0'], 2)} pour Blanciperch et {fr(T30['Blancibird V0.1'], 2)} pour Blancibird V0.1.
+Sur les enregistrements de deux minutes, même ordre en tête : Blancibird V3 à {fr(T120['Blancibird V3'], 2)}, puis Blancibird V0.1 à {fr(T120['Blancibird V0.1'], 2)} et Blanciperch à {fr(T120['Blanciperch V0'], 2)}.
+En revanche, à {PLAN['level2_site']}, réglé pour trouver 80 % des chants, Blanciperch donne beaucoup moins de fausses alertes : {fr(FA80['Blanciperch V0'])}, contre {fr(FA80['Blancibird V0.1'])} et {fr(FA80['Blancibird V3'])}.
+Comment lire ces chiffres. Il y a plus de chants ici que dans le périmètre de BlanciNet : {fr(T3['chantees'])} fenêtres, {fr(T30['chantees'])} extraits, {fr(T120['chantees'])} enregistrements. Mais ils viennent surtout des stations de 2023, et de {fr(T3['points_chantes'])} points d'écoute en tout. Les écarts ne sont pas encore prouvés : aucun intervalle de confiance n'est calculé ici.
+Ce qu'on peut dire : aucun des deux encodeurs à usage commercial autorisé ne domine l'autre partout. Blancibird V3 classe mieux sur les durées longues, Blanciperch donne moins de fausses alertes à {PLAN['level2_site']}.
 """)
 
 # ======================================================================== 6.3 · suite et décisions
