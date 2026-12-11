@@ -24,8 +24,8 @@ Textes en langage clair (demande de Léonard du 11/12, public qui ne connaît ni
 le deep learning) : phrases complètes, « point d'écoute » et jamais « point » seul, chaque terme
 technique expliqué là où il apparaît. Ses retouches des trois premières diapos sont reprises.
 
-Sortie par défaut : `documentation/prez/presentation_10_suivi_v2.pptx` ; `presentation_10_suivi.pptx`
-est la version que Léonard a retouchée à la main, ne jamais écrire par-dessus."""
+Sortie par défaut : `documentation/prez/presentation_10_suivi_v3.pptx`. Léonard retouche les .pptx à
+la main (`presentation_10_suivi.pptx`, puis la v2) : ne jamais écrire par-dessus, changer de nom."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ import math
 import sys
 from pathlib import Path
 
+import yaml
 from lxml import etree
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -45,8 +46,9 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_10_suivi_v2.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_10_suivi_v3.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_10" / "chiffres.json").read_text(encoding="utf-8"))
+PLAN = yaml.safe_load((DEPOT / "detecteurs" / "Blanci" / "detecteur.yaml").read_text(encoding="utf-8"))["plan"]
 
 DARK, DARK2, INK, MUTED, SAGE = "0E2A24", "173D34", "1B2A24", "5B6B63", "A7BFB2"
 PALE, PALER, GOLD, TEAL, TERRA, GOLD_DARK = "E4EEE8", "F3F7F4", "E9B44C", "2A7F72", "C8553D", "9A6B0F"
@@ -350,10 +352,10 @@ questions = [
      "Le détecteur servira sur de nouveaux points d'écoute, pas sur ceux qui ont servi à l'entraîner.",
      # phrase de Léonard (11/12), reprise telle quelle
      "Le découpage train test split se fait à l'échelle du micro. Un même micro ne peut avoir des enregistrements des deux côtés."),
-    ("Quelle est la prévalence de l'espèce ?",
+    ("Quelle est la prévalence réelle de l'espèce sur le terrain ?",
      "CE QUE C'EST, ET POURQUOI",
      "La prévalence est la part des enregistrements où l'on entend l'espèce. Plus elle est faible, plus le détecteur donne de fausses alertes.",
-     "Savoir quelle chance chaque enregistrement avait d'être tiré au sort. Tiré avec 1 chance sur 10, il compte pour 10."),
+     "Les enregistrements annotés doivent permettre de retrouver la prévalence du terrain. Il faut donc les tirer au sort, en sachant quelle chance chacun avait d'être tiré."),
 ]
 for j, (q, lab, pourquoi, exige) in enumerate(questions):
     x = 0.6 + j * 6.17
@@ -373,25 +375,27 @@ notes(s, """
 Le sujet important de la journée : comment choisir les enregistrements qu'on écoute. C'est ce qu'on appelle le plan d'échantillonnage.
 Ce plan doit répondre à deux questions en même temps.
 Première question : est-ce que le détecteur marche sur un point d'écoute qu'il n'a jamais entendu ? C'est la question de l'ONF : demain, on posera un micro ailleurs. Pour y répondre, il faut qu'aucun micro ne serve à la fois à entraîner le détecteur et à le tester. Sinon le détecteur reconnaît le micro et son fond sonore, et on croit qu'il est meilleur qu'il n'est.
-Deuxième question : quelle est la prévalence de l'espèce ? La prévalence, c'est simplement la part des enregistrements où l'on entend l'espèce. Pourquoi on en a besoin : plus l'espèce est rare, plus le détecteur donne de fausses alertes pour un vrai chant. Un même détecteur peut être très utile là où l'espèce est fréquente, et presque inutilisable là où elle est rare.
-Pour calculer la prévalence, il faut savoir quelle chance chaque enregistrement avait d'être tiré au sort. Par exemple, si on a tiré deux fois plus d'enregistrements le matin, il faut en tenir compte. Un enregistrement tiré avec une chance sur dix compte pour dix.
+Deuxième question : quelle est la prévalence réelle de l'espèce sur le terrain ? La prévalence, c'est simplement la part des enregistrements où l'on entend l'espèce. Pourquoi on en a besoin : plus l'espèce est rare, plus le détecteur donne de fausses alertes pour un vrai chant. Un même détecteur peut être très utile là où l'espèce est fréquente, et presque inutilisable là où elle est rare.
+Ce que ça exige du plan : les enregistrements qu'on annote doivent permettre de retrouver la prévalence du terrain. Attention, cela ne veut pas dire que le jeu annoté doit avoir la même prévalence que le terrain. On écoute exprès davantage là où on espère entendre l'espèce, sinon on n'aurait presque aucun chant. Le jeu annoté est donc plus riche en chants que la réalité. Mais comme on tire au sort et qu'on sait quelle chance chaque enregistrement avait d'être tiré, on peut corriger par le calcul : un enregistrement tiré avec une chance sur dix compte pour dix. On retrouve ainsi la prévalence du terrain.
 Je vais juger chaque méthode sur trois critères : répond-elle aux deux questions, combien d'heures d'écoute elle demande, et quel est son défaut.
 """)
 
 # ======================================================================== 2.2 · quatre alternatives
 p_n1 = N1["ponderee"]
+LOTS_BRUTS = {r["lot"]: r for r in K["lots_bruts"]["lot"]}  # lot1 : extraits d'entraînement de 2026
+n_test_points = PA["points"] - PA["par_niveau"]["entrainement"]
 ALT = [
     ("A", "Tirage au hasard simple",
      "On tire des enregistrements au hasard dans tout le corpus, et on les écoute tous.",
-     [f"L'espèce est rare : au test, sa prévalence est de {pct(p_n1)}. Pour réunir 60 enregistrements positifs (où l'on entend l'espèce), il faudrait en écouter environ {fr(round(K['aleatoire_simple_pour_60'], -2))}, soit ",
-      R(f"{fr(heures_simple)} heures d'écoute", bold=True), "."]),
+     [f"L'espèce est rare (prévalence de {pct(p_n1)} au test) : pour réunir 60 enregistrements positifs, il faudrait en écouter environ {fr(round(K['aleatoire_simple_pour_60'], -2))}, soit ",
+      R(f"{fr(heures_simple)} heures d'écoute", bold=True), ". Et un même micro se retrouve à l'entraînement et au test : le test est trop flatteur (data leakage)."]),
     ("B", "Un site entier réservé au test",
      "On entraîne le détecteur sur tous les sites sauf Mataroni, qui ne sert qu'à le tester.",
-     ["On ne teste que sur ", R("un seul site", bold=True), ". Si le détecteur y réussit, on ne sait pas si c'est vrai ailleurs ou si c'est propre à Mataroni. "
-      f"Et Mataroni regroupe {PA['points_mataroni']} des {PA['points']} points d'écoute : on les perdrait pour l'entraînement."]),
+     ["On ne teste que sur ", R("un seul site", bold=True), " : le test ne reflète pas la variété du terrain, et un bon résultat peut être propre à Mataroni. "
+      f"Et {SITES_LOTS['Mataroni']['pos']} des {LOTS_BRUTS['lot1']['pos']} extraits positifs de 2026 viennent de Mataroni : sans eux, le détecteur n'apprendrait l'espèce que sur les stations de 2023."]),
     ("C", "Entraîner sur 2023, tester sur 2026",
      "On entraîne le détecteur sur les enregistrements de 2023 et on le teste sur ceux de 2026.",
-     ["Entre 2023 et 2026, ", R("tout change en même temps", bold=True), " : l'année, les sites et le matériel. Si le détecteur marche moins bien en 2026, on ne peut pas savoir laquelle de ces trois causes est en jeu."]),
+     ["Entre 2023 et 2026, ", R("tout change en même temps", bold=True), " : l'année, les sites et les enregistreurs. Si le détecteur marche moins bien en 2026, on ne peut pas savoir laquelle de ces trois causes est en jeu."]),
     ("D", "Écoute guidée par un détecteur",
      "Un premier détecteur parcourt le corpus. On n'écoute que les enregistrements qu'il signale.",
      ["On n'écoute ", R("jamais les chants qu'il a manqués", bold=True), " : impossible de compter ses oublis, ni de calculer la prévalence. Essai fait : 396 détections de BlanciNet vérifiées par BV, ajoutées à l'entraînement, n'améliorent pas notre détecteur "
@@ -410,123 +414,175 @@ for j, (lettre, nom, principe, defaut) in enumerate(ALT):
     ])
 notes(s, f"""
 Voici quatre autres méthodes que j'aurais pu prendre. Pour chacune, le principe, puis son défaut.
-A, le tirage au hasard simple. On tire des enregistrements au hasard dans tout le corpus et on les écoute. C'est la méthode la plus propre. Son défaut, c'est le temps : l'espèce est rare. Au test, on l'entend dans {pct(p_n1)} des enregistrements des sites de 2026. Pour réunir soixante enregistrements avec l'espèce, il faudrait en écouter environ {fr(round(K['aleatoire_simple_pour_60'], -2))}, soit {fr(heures_simple)} heures d'écoute. Pourquoi soixante : c'est ce qu'il faut pour mesurer la part des chants trouvés à dix points près. Et ce {pct(p_n1)} est lui-même incertain : il repose sur trois enregistrements, la vraie valeur est quelque part entre 0 et {pct(N1['ic_points'][1])}.
-B, un site entier réservé au test. C'est l'idée « on entraîne sur tout, sauf Mataroni ». Le défaut : on ne teste que sur un seul site. Si le détecteur réussit à Mataroni, on ne sait pas si c'est parce qu'il est bon, ou parce que Mataroni est un site facile. Il faudrait plusieurs sites de test pour le savoir. Et Mataroni, c'est {PA['points_mataroni']} points d'écoute sur {PA['points']} : on se priverait de presque la moitié des données pour l'entraînement.
-C, entraîner sur 2023 et tester sur 2026. Le défaut : entre les deux campagnes, tout change en même temps. L'année, les sites, et le matériel d'enregistrement. Si le détecteur marche moins bien en 2026, on ne peut pas dire si c'est à cause de l'année, du site ou du micro.
+A, le tirage au hasard simple. On tire des enregistrements au hasard dans tout le corpus et on les écoute. C'est la méthode la plus simple. Elle a deux défauts. Le second d'abord, parce qu'il est vite dit : le hasard met des enregistrements d'un même micro à la fois à l'entraînement et au test. Le détecteur reconnaît le micro et son fond sonore, et le test devient trop flatteur. C'est ce qu'on appelle une fuite de données, data leakage. Le premier défaut, c'est le temps : l'espèce est rare. Au test, on l'entend dans {pct(p_n1)} des enregistrements des sites de 2026. Pour réunir soixante enregistrements avec l'espèce, il faudrait en écouter environ {fr(round(K['aleatoire_simple_pour_60'], -2))}, soit {fr(heures_simple)} heures d'écoute. Pourquoi soixante : c'est ce qu'il faut pour mesurer la part des chants trouvés à dix points près. Et ce {pct(p_n1)} est lui-même incertain : il repose sur trois enregistrements, la vraie valeur est quelque part entre 0 et {pct(N1['ic_points'][1])}.
+B, un site entier réservé au test. C'est l'idée « on entraîne sur tout, sauf Mataroni ». Le défaut : on ne teste que sur un seul site. Si le détecteur réussit à Mataroni, on ne sait pas si c'est parce qu'il est bon, ou parce que Mataroni est un site facile. Il faut un test aussi varié que l'entraînement, donc plusieurs sites de test. Il y a un second défaut, et ce n'est pas le nombre de points d'écoute mis de côté : notre plan en met presque autant au test, {n_test_points} contre {PA['points_mataroni']}. Le problème, c'est lesquels. Sur les sites de 2026, {SITES_LOTS['Mataroni']['pos']} des {LOTS_BRUTS['lot1']['pos']} extraits d'entraînement où l'on entend l'espèce viennent de Mataroni. Sans Mataroni, le détecteur n'apprendrait l'espèce que sur les stations de 2023.
+C, entraîner sur 2023 et tester sur 2026. Le défaut : entre les deux campagnes, tout change en même temps. L'année, les sites, et les enregistreurs : ce ne sont pas les mêmes appareils, ceux de 2023 ont tous un numéro de série en SMA, ceux de 2026 sont presque tous en 2LA ou 2MA. Si le détecteur marche moins bien en 2026, on ne peut pas dire si c'est à cause de l'année, du site ou de l'enregistreur.
 D, l'écoute guidée par un détecteur. On laisse un premier détecteur parcourir le corpus, et on n'écoute que ce qu'il signale. C'est le plus économe en heures. Le défaut : on n'écoute jamais les chants qu'il a manqués. On ne peut donc pas compter ses oublis, et on ne peut pas calculer la prévalence. Nous avons fait l'essai : Benoît a vérifié 396 détections de BlanciNet. Ajoutées à l'entraînement, elles n'améliorent pas notre détecteur : sa note passe de 0,66 à 0,65.
 """)
 
 # ======================================================================== 2.3 · le plan retenu
+# Tout ce qui suit est lu dans la section `plan` de detecteurs/Blanci/detecteur.yaml (tranches,
+# périodes, quotas, poids) et dans chiffres.json (effectifs tirés) : rien n'est recopié à la main.
+TR_NOMS = {"aube": "aube", "pic_matin": "pic du matin", "journee": "journée", "pic_soir": "pic du soir", "soir": "soir"}
+PICS = ("pic_matin", "pic_soir")
+LOT1, TESTP = PLAN["lot1"], PLAN["test"]
+h_min, h_max = min(a for a, _ in PLAN["tranches"].values()), max(b for _, b in PLAN["tranches"].values())
+parts = {k: v * LOT1["per_station_2023"] for k, v in LOT1["periods_2023"].items()}
+quota = {k: int(v) for k, v in parts.items()}  # plus forts restes, comme plan._quota
+for k in sorted(parts, key=lambda k: parts[k] - quota[k], reverse=True)[: LOT1["per_station_2023"] - sum(quota.values())]:
+    quota[k] += 1
+n_lot = LOTS_BRUTS["lot1"]["extraits"] + LOTS_BRUTS["lot2"]["extraits"]
+n_niv = [PREV[k]["n"] for k in ("niveau1", "niveau2", "niveau3")]
+
 s = content(1, "Le plan retenu : séparer les points d'écoute, puis tirer au sort", ["plan.py : evaluation_set()", "partition_v1.csv"])
+GARDE = [
+    ("Gardé : ", "le tirage au sort, mais strate par strate"),
+    ("Gardé : ", "un site entier réservé au test, RNRT ; Mataroni reste des deux côtés"),
+    ("Leçon retenue : ", "l'entraînement et le test contiennent chacun du 2023 et du 2026"),
+    ("Rien de gardé : ", "aucun détecteur ne choisit ce qu'on écoute"),
+]
 for j, (lettre, nom, *_r) in enumerate(ALT):
     x = 0.6 + j * 3.06
-    box(s, x, 1.75, 2.95, 0.5, PALER, radius=0.3, name=f"!!alt{j}")
-    dot(s, x + 0.09, 1.83, 0.34, DARK2, name=f"!!altc{j}")
-    text(s, x + 0.09, 1.83, 0.34, 0.34, P(lettre, size=12, bold=True, color=GOLD, font="Cambria", align="c", after=0), anchor="m", name=f"!!altl{j}")
-    text(s, x + 0.5, 1.75, 2.4, 0.5, P(nom, size=12, bold=True, color=MUTED, font="Cambria", after=0, line=0.9), anchor="m", name=f"!!altt{j}")
-n_test_points = PA["points"] - PA["par_niveau"]["entrainement"]
-etapes = [
-    ("Chaque point d'écoute va d'un seul côté",
-     f"Les {PA['points']} points d'écoute sont répartis une fois pour toutes : {PA['par_niveau']['entrainement']} pour entraîner le détecteur, {n_test_points} pour le tester. Aucun n'est des deux côtés."),
-    ("Dans chaque strate, on tire au sort",
-     f"Une strate = un site et une tranche horaire. On tire au sort dans chaque strate : {n_test} enregistrements de 2 minutes pour le test, tous écoutés en entier."),
-    ("Chaque écoute est comptée avec son poids",
-     "On sait quelle chance chaque enregistrement avait d'être tiré. Tiré avec 1 chance sur 10, il compte pour 10 : on retrouve ainsi la prévalence du corpus entier."),
+    box(s, x, 1.72, 2.95, 0.46, PALER, radius=0.3, name=f"!!alt{j}")
+    dot(s, x + 0.08, 1.78, 0.34, DARK2, name=f"!!altc{j}")
+    text(s, x + 0.08, 1.78, 0.34, 0.34, P(lettre, size=12, bold=True, color=GOLD, font="Cambria", align="c", after=0), anchor="m", name=f"!!altl{j}")
+    text(s, x + 0.5, 1.72, 2.4, 0.46, P(nom, size=12, bold=True, color=MUTED, font="Cambria", after=0, line=0.9), anchor="m", name=f"!!altt{j}")
+    text(s, x + 0.1, 2.22, 2.8, 0.4, P(R(GARDE[j][0], bold=True, color=GOLD_DARK), GARDE[j][1], size=10.5, color=MUTED, after=0, line=0.92))
+
+YC, HC = 2.72, 2.86
+for j, x in enumerate(X3):
+    box(s, x, YC, W3, HC, PALER, radius=0.04)
+    dot(s, x + 0.2, YC + 0.16, 0.46, GOLD)
+    text(s, x + 0.2, YC + 0.16, 0.46, 0.46, P(str(j + 1), size=18, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
+
+# 1 · répartition des points d'écoute
+x = X3[0]
+text(s, x + 0.8, YC + 0.12, W3 - 1.0, 0.55, P("Chaque point d'écoute va d'un seul côté", size=14.5, bold=True, after=0, line=0.92), anchor="m")
+n_2023 = LOTS_BRUTS["lot2"]["points"]
+niveaux = [
+    ("entrainement", "entraînement", TEAL, f"{LOTS_BRUTS['lot1']['points']} points d'écoute de 2026 et {n_2023} stations de 2023"),
+    ("niveau1", "test, niveau 1", GOLD, f"{round(100 * PLAN['level1_fraction'])} % des points d'écoute de chaque site de 2026, hors {PLAN['level2_site']}"),
+    ("niveau2", "test, niveau 2", ORANGE, f"{PLAN['level2_site']} en entier : un site jamais entendu"),
+    ("niveau3", "test, niveau 3", BLEU, "une station sur deux de chaque site de 2023"),
 ]
-for j, (t, d) in enumerate(etapes):
-    y = (2.45, 4.25, 5.45)[j]
-    dot(s, 0.6, y + 0.05, 0.62, GOLD)
-    text(s, 0.6, y + 0.05, 0.62, 0.62, P(str(j + 1), size=24, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
-    text(s, 1.42, y, 6.5, 0.4, P(t, size=19, bold=True, after=0))
-    text(s, 1.42, y + 0.4, 6.5, 0.72, P(d, size=14.5, color=MUTED, after=0, line=0.95))
-# étape 1 : la répartition des points d'écoute en barre empilée
-niveaux = [("entrainement", "entraînement", TEAL), ("niveau1", "test : points d'écoute nouveaux, sites connus", GOLD),
-           ("niveau2", "test : RNRT, site jamais entendu", ORANGE), ("niveau3", "test : stations de 2023", BLEU)]
-bx, bw_tot = 1.42, 6.4
-for cle, _nom, coul in niveaux:
-    n = PA["par_niveau"][cle]
-    wseg = bw_tot * n / PA["points"]
-    box(s, bx, 3.4, max(wseg - 0.03, 0.05), 0.2, coul, radius=0.3)
+bx, bw_tot = x + 0.25, W3 - 0.5
+for cle, _nom, coul, _regle in niveaux:
+    wseg = bw_tot * PA["par_niveau"][cle] / PA["points"]
+    box(s, bx, YC + 0.8, max(wseg - 0.03, 0.05), 0.18, coul, radius=0.3)
     bx += wseg
-legende = []
-for cle, nom, coul in niveaux:
-    legende += [R("■ ", color=coul, size=11), R(f"{nom} : {PA['par_niveau'][cle]}     ", color=MUTED)]
-text(s, 1.42, 3.65, 6.5, 0.45, P(*legende, size=11.5, after=0, line=0.95))
-card(s, 8.3, 2.45, 4.43, 2.95, [
-    P("Ce qu'il garde de chaque méthode", size=16, bold=True, color=TEAL, after=7),
-    P(R("A  ", bold=True, color=GOLD_DARK), "le tirage au sort, mais strate par strate : beaucoup moins d'heures d'écoute", size=14, after=5, line=0.95),
-    P(R("B  ", bold=True, color=GOLD_DARK), "un site jamais entendu pour le test : RNRT, sans se priver de Mataroni", size=14, after=5, line=0.95),
-    P(R("C  ", bold=True, color=GOLD_DARK), "2023 et 2026 des deux côtés : on ne confond plus l'année et le site", size=14, after=5, line=0.95),
-    P(R("D  ", bold=True, color=GOLD_DARK), "rien : aucun détecteur ne choisit ce qu'on écoute", size=14, after=0, line=0.95),
+text(s, x + 0.2, YC + 1.04, W3 - 0.4, 1.78, [
+    P(R("■ ", color=coul, size=11), R(f"{nom} : {PA['par_niveau'][cle]}", bold=True), f" · {regle}", size=11.5, after=3, line=0.93)
+    for cle, nom, coul, regle in niveaux])
+
+# 2 · entraînement
+x = X3[1]
+text(s, x + 0.8, YC + 0.12, W3 - 1.0, 0.55, P(f"Entraînement : {n_lot} extraits de {LOT1['extract_s']} secondes", size=14.5, bold=True, after=0, line=0.92), anchor="m")
+text(s, x + 0.2, YC + 0.8, W3 - 0.4, 2.02, [
+    P(R("2026 · ", bold=True, color=TEAL), f"{LOT1['per_point_2026']} extraits par point d'écoute : un au pic du matin, un au pic du soir, un dans une autre tranche tirée au sort", size=11.5, after=4, line=0.93),
+    P(R("2023 · ", bold=True, color=TEAL), f"{LOT1['per_station_2023']} extraits par station : {quota['haute_fevmars']} en février-mars, {quota['haute']} sur le reste de la saison haute, {quota['transition']} en transition, {quota['basse']} en saison basse ; {round(100 * LOT1['peak_share'])} % aux pics", size=11.5, after=4, line=0.93),
+    P("Jamais deux extraits du même point d'écoute, le même jour, dans la même tranche.", size=11.5, after=0, line=0.93),
 ])
-methode(s, 8.3, 5.55, 4.43, "tirage fait le 7 octobre, avant toute écoute. Références : Cochran (1977), Roberts et al. (2017). Limite : écouter autant d'enregistrements dans chacun des trois niveaux de test est mon choix.", h=1.05)
+
+# 3 · test
+x = X3[2]
+text(s, x + 0.8, YC + 0.12, W3 - 1.0, 0.55, P(f"Test : {n_test} enregistrements entiers de 2 minutes", size=14.5, bold=True, after=0, line=0.92), anchor="m")
+text(s, x + 0.2, YC + 0.8, W3 - 0.4, 2.02, [
+    P(f"Parts égales entre les trois niveaux : {n_niv[0]}, {n_niv[1]} et {n_niv[2]}.", size=11.5, after=4, line=0.93),
+    P(R("Strate = ", bold=True, color=TEAL), "niveau × site × tranche horaire, et × période en 2023.", size=11.5, after=4, line=0.93),
+    P(R("Effort par strate : ", bold=True, color=TEAL), f"proportionnel au nombre de couples (point d'écoute, jour) disponibles, × {TESTP['peak_weight']} aux pics, × {TESTP['high_weight']} en saison haute de 2023.", size=11.5, after=4, line=0.93),
+    P(R("Dans une strate : ", bold=True, color=TEAL), "on tire au sort de tels couples, puis un enregistrement dans chacun : sa chance de tirage est connue.", size=11.5, after=0, line=0.93),
+])
+
+# tranches horaires : une frise de la journée, les deux pics en or
+YB = 5.72
+text(s, 0.6, YB, 7.1, 0.22, P(R("TRANCHES HORAIRES (heure locale)", bold=True, color=TEAL), R(f" · en or : les pics, tirés deux fois plus au test · rien n'est tiré de {h_max} h à {h_min} h", color=MUTED), size=10, after=0))
+ech = 7.0 / (h_max - h_min)
+for cle, (a, b) in PLAN["tranches"].items():
+    pic = cle in PICS
+    box(s, 0.6 + (a - h_min) * ech, YB + 0.26, (b - a) * ech - 0.04, 0.46, GOLD if pic else PALE, radius=0.15)
+    text(s, 0.6 + (a - h_min) * ech, YB + 0.26, (b - a) * ech - 0.04, 0.46, [
+        P(TR_NOMS[cle], size=10, bold=True, color=DARK if pic else INK, align="c", after=0, line=0.9),
+        P(f"{a} h – {b} h", size=9.5, color=DARK if pic else MUTED, align="c", after=0, line=0.9)], anchor="m")
+# périodes de 2023 : les douze mois
+PER = {"haute_fevmars": (DARK2, "FFFFFF", "février-mars"), "haute": (TEAL, "FFFFFF", "reste de la saison haute"),
+       "transition": (SAGE, INK, "transition"), "basse": (PALE, INK, "saison basse")}
+mois_per = {m: k for k, ms in PLAN["periods_2023"].items() for m in ms}
+XP, WP = 7.9, 4.83
+text(s, XP, YB, WP, 0.22, P(R("PÉRIODES DE 2023", bold=True, color=TEAL), R(" · saison haute : tirée deux fois plus au test", color=MUTED), size=10, after=0))
+wm = WP / 12
+for m in range(1, 13):
+    fond, encre, _nom = PER[mois_per[m]]
+    box(s, XP + (m - 1) * wm, YB + 0.26, wm - 0.03, 0.28, fond, radius=0.2)
+    text(s, XP + (m - 1) * wm, YB + 0.26, wm - 0.03, 0.28, P("JFMAMJJASOND"[m - 1], size=10, bold=True, color=encre, align="c", after=0), anchor="m")
+xl = XP
+for fond, _encre, nom in PER.values():
+    box(s, xl, YB + 0.63, 0.12, 0.12, fond, radius=0.2, line=SAGE if fond == PALE else None)
+    wl = 0.072 * len(nom) + 0.12
+    text(s, xl + 0.16, YB + 0.58, wl, 0.22, P(nom, size=9.5, color=MUTED, after=0), anchor="m")
+    xl += 0.16 + wl
+methode(s, 0.6, 6.62, 12.13, "tirage du 7 octobre, avant toute écoute ; enregistrements écartés au contrôle qualité exclus. Limite : parts égales et poids × 2 sont mes choix.", h=0.3)
 notes(s, f"""
-Le plan retenu prend ce que chaque méthode a de bon. Regardez les quatre méthodes se ranger en haut.
-Étape un : les {PA['points']} points d'écoute sont répartis une fois pour toutes. {PA['par_niveau']['entrainement']} servent à entraîner le détecteur. {n_test_points} servent à le tester, en trois niveaux de difficulté. Niveau 1 : {PA['par_niveau']['niveau1']} points d'écoute nouveaux, mais sur des sites que le détecteur connaît. Niveau 2 : les {PA['par_niveau']['niveau2']} points d'écoute de RNRT, un site qu'il n'a jamais entendu. Niveau 3 : {PA['par_niveau']['niveau3']} stations de 2023, suivies sur toutes les saisons ; l'autre station de chaque site est à l'entraînement.
-Étape deux : on forme des strates. Une strate, c'est un site et une tranche horaire. Dans chaque strate, on tire au sort. Cela donne {n_test} enregistrements de test, de deux minutes, que j'ai tous écoutés en entier.
-Étape trois : comme c'est nous qui avons tiré au sort, on sait quelle chance chaque enregistrement avait d'être tiré. On peut donc donner à chacun son poids, et retrouver la prévalence du corpus entier.
-À droite, ce que le plan garde de chaque méthode. De A, le tirage au sort, mais strate par strate, ce qui demande beaucoup moins d'heures. De B, le site jamais entendu, mais c'est RNRT, et on garde Mataroni pour l'entraînement. De C : les deux années sont présentes des deux côtés, donc on ne confond plus l'effet de l'année avec celui du site. Et de D, rien : aucun détecteur ne choisit ce qu'on écoute.
-Tout a été tiré le 7 octobre, avant la première écoute. Une limite que je signale : j'ai choisi d'écouter autant d'enregistrements dans chacun des trois niveaux, c'est mon choix.
+Le plan retenu, dans le détail. En haut, les quatre méthodes se rangent, avec ce que le plan garde de chacune. De A, le tirage au sort, mais strate par strate. De B, un site entier réservé au test : c'est {PLAN['level2_site']}, et Mataroni reste des deux côtés. De C, une leçon : 2023 et 2026 servent chacune à entraîner et à tester, pour qu'un échec en 2026 ne puisse pas venir simplement du fait que le détecteur n'a jamais entendu 2026. De D, rien : aucun détecteur ne choisit ce qu'on écoute.
+Un : chaque point d'écoute va d'un seul côté, une fois pour toutes. {PA['par_niveau']['entrainement']} à l'entraînement : {LOTS_BRUTS['lot1']['points']} points d'écoute de 2026 et {n_2023} stations de 2023. Le test a trois niveaux. Niveau 1 : {round(100 * PLAN['level1_fraction'])} % des points d'écoute de chaque site de 2026, hors {PLAN['level2_site']}, soit {PA['par_niveau']['niveau1']} points d'écoute nouveaux sur des sites connus. Niveau 2 : {PLAN['level2_site']} en entier, {PA['par_niveau']['niveau2']} points d'écoute, un site que le détecteur n'a jamais entendu. Niveau 3 : une station sur deux de chaque site de 2023, soit {PA['par_niveau']['niveau3']} stations.
+Les tranches horaires sont en bas à gauche, en heure locale : l'aube de 5 à 7 heures, le pic du matin de 7 à 9, la journée de 9 à 15, le pic du soir de 15 à 17, le soir de 17 à 20. Rien n'est tiré la nuit. Pour 2023, où les stations ont enregistré toute l'année, il y a en plus quatre périodes, en bas à droite : février et mars, le reste de la saison haute, la transition, la saison basse.
+Deux : l'entraînement. {n_lot} extraits de {LOT1['extract_s']} secondes. En 2026, {LOT1['per_point_2026']} extraits par point d'écoute : un au pic du matin, un au pic du soir, un dans une autre tranche tirée au sort. En 2023, {LOT1['per_station_2023']} extraits par station, répartis entre les périodes, dont {round(100 * LOT1['peak_share'])} % aux pics.
+Trois : le test. {n_test} enregistrements entiers de deux minutes, à parts égales entre les trois niveaux. Une strate, c'est un niveau, un site et une tranche horaire, et en 2023 une période en plus. Le nombre d'enregistrements tirés dans une strate est proportionnel à ce qui y est disponible, multiplié par {TESTP['peak_weight']} pour les pics et par {TESTP['high_weight']} pour la saison haute de 2023. Dans une strate, on tire au sort un point d'écoute et un jour, puis un enregistrement de ce jour-là. Comme tout est tiré au sort, on connaît la chance de tirage de chaque enregistrement : c'est ce qui permet de retrouver la prévalence du terrain.
+Tout a été tiré le 7 octobre, avant la première écoute. Deux choix sont les miens, sans texte pour les fixer : les parts égales entre les trois niveaux, et les poids de deux.
 Voilà pour la théorie. Maintenant, ce que l'écoute en dit.
 """)
 
 # ======================================================================== 3.1 · suppositions (deux vues)
 T26 = {k.split("/")[1]: v for k, v in TR.items() if k.startswith("2026/")}
 pos_2023 = PREV["niveau3"]["pos"]
+# trois suppositions : les deux premières d'octobre (assez de positifs ; l'espèce à RNRT) n'en font qu'une
 HYP = [
-    ("Le test contiendra assez d'enregistrements positifs",
-     "assez pour mesurer le rappel : la part des chants que le détecteur trouve",
-     f"{pos_test} sur {n_test}",
-     f"positifs : {pos_2023} dans les stations de 2023, {pos_test - pos_2023} seulement sur les sites de 2026. Trop peu pour mesurer un rappel.", "FAUX"),
-    ("À RNRT, on entendra l'espèce",
-     "elle y est connue sur le terrain : j'ai donc réservé tout ce site au test",
-     f"{N2['pos']} sur {N2['n']}",
-     f"positif, dans {N2['points']} points d'écoute. À RNRT, on ne peut donc mesurer que les fausses alertes, pas le rappel.", "FAUX"),
+    (f"Le test contiendra assez d'enregistrements positifs, y compris à {PLAN['level2_site']}",
+     f"Assez pour mesurer le rappel : la part des chants que le détecteur trouve. Je croyais l'espèce bien présente à {PLAN['level2_site']} : j'ai donc réservé tout ce site au test.",
+     f"{pos_test} sur {n_test}, dont {N2['pos']} à {PLAN['level2_site']}",
+     f"{pos_test} positifs : {pos_2023} dans les stations de 2023, {N1['pos']} dans les points d'écoute de 2026 hors {PLAN['level2_site']}, {N2['pos']} sur {N2['n']} à {PLAN['level2_site']}. En 2026, c'est trop peu pour mesurer un rappel ; à {PLAN['level2_site']}, on ne peut compter que les fausses alertes.", "FAUX"),
     ("L'espèce chante surtout aux pics du matin et du soir",
-     "j'ai donc tiré deux fois plus d'enregistrements dans ces deux tranches horaires",
+     "J'ai donc tiré deux fois plus d'enregistrements dans ces deux tranches horaires.",
      f"{T26['pic_soir']['pos']} sur {T26['pic_soir']['n']} au pic du soir",
      f"En 2026 : {T26['aube']['pos']} positif sur {T26['aube']['n']} à l'aube, {T26['pic_matin']['pos']} sur {T26['pic_matin']['n']} au pic du matin, {T26['soir']['pos']} sur {T26['soir']['n']} le soir. Le matin se confirme, pas le soir.", "EN PARTIE"),
     ("Deux enregistrements tirés au sort sont indépendants",
-     "je pensais que chaque enregistrement apportait une information nouvelle",
+     "Je pensais que chaque enregistrement apportait une information nouvelle.",
      f"{I1['grappes_pos']} points d'écoute sur {I1['grappes']}",
      f"Au niveau 1, les {I1['pos']} positifs viennent de {I1['grappes_pos']} points d'écoute. Les enregistrements d'un même point d'écoute se ressemblent.", "FAUX"),
 ]
-s = content(2, "En octobre, avant d'écouter, j'avais fait quatre suppositions", ["plan.py : training_lot()", "plan.py : evaluation_set()"])
+s = content(2, "En octobre, avant d'écouter, j'avais fait trois suppositions", ["plan.py : training_lot()", "plan.py : evaluation_set()"])
 for j, (h, base, *_r) in enumerate(HYP):
-    x, y = 0.6 + (j % 2) * 6.17, 1.85 + (j // 2) * 2.45
-    box(s, x, y, 5.96, 2.25, PALER, radius=0.04, name=f"!!hyp{j}")
-    box(s, x, y + 0.1, 0.07, 2.05, GOLD, name=f"!!hypb{j}")
-    text(s, x + 0.35, y + 0.2, 0.7, 0.8, P(str(j + 1), size=40, bold=True, color=GOLD, font="Cambria", after=0), anchor="m", name=f"!!hypn{j}")
-    text(s, x + 1.05, y + 0.2, 4.7, 1.2, P(h, size=19, bold=True, font="Cambria", after=0, line=0.95), anchor="m", name=f"!!hypt{j}")
-    text(s, x + 1.05, y + 1.45, 4.7, 0.6, P(base, size=14.5, color=MUTED, after=0, line=0.95), name=f"!!hyps{j}")
-notes(s, """
-Avant d'écouter quoi que ce soit, en octobre, j'avais fait quatre suppositions. Elles ont décidé de ce que j'ai tiré au sort, donc de ce que j'ai écouté.
-Un : le test contiendrait assez d'enregistrements avec l'espèce pour mesurer quelle part des chants le détecteur trouve.
-Deux : à RNRT, on entendrait l'espèce. Elle y est connue sur le terrain. J'ai donc réservé tout ce site au test, comme site jamais entendu.
-Trois : l'espèce chante surtout aux pics d'activité du matin et du soir. J'ai tiré deux fois plus d'enregistrements dans ces deux tranches horaires.
-Quatre, celle que je n'avais même pas formulée : deux enregistrements tirés au sort sont indépendants, c'est-à-dire que chacun apporte une information nouvelle.
+    y = 1.85 + j * 1.58
+    box(s, 0.6, y, 12.13, 1.42, PALER, radius=0.04, name=f"!!hyp{j}")
+    box(s, 0.6, y + 0.1, 0.07, 1.22, GOLD, name=f"!!hypb{j}")
+    text(s, 0.95, y + 0.2, 0.7, 1.0, P(str(j + 1), size=40, bold=True, color=GOLD, font="Cambria", after=0), anchor="m", name=f"!!hypn{j}")
+    text(s, 1.7, y + 0.1, 4.9, 1.22, P(h, size=19, bold=True, font="Cambria", after=0, line=0.95), anchor="m", name=f"!!hypt{j}")
+    text(s, 6.9, y + 0.1, 5.6, 1.22, P(base, size=14.5, color=MUTED, after=0, line=0.95), anchor="m", name=f"!!hyps{j}")
+notes(s, f"""
+Avant d'écouter quoi que ce soit, en octobre, j'avais fait trois suppositions. Elles ont décidé de ce que j'ai tiré au sort, donc de ce que j'ai écouté.
+Un : le test contiendrait assez d'enregistrements avec l'espèce pour mesurer quelle part des chants le détecteur trouve, y compris à {PLAN['level2_site']}. Je croyais l'espèce bien présente sur ce site. Je l'ai donc réservé en entier au test, comme site jamais entendu.
+Deux : l'espèce chante surtout aux pics d'activité du matin et du soir. J'ai tiré deux fois plus d'enregistrements dans ces deux tranches horaires.
+Trois, celle que je n'avais même pas formulée : deux enregistrements tirés au sort sont indépendants, c'est-à-dire que chacun apporte une information nouvelle.
 Voyons ce que l'écoute a répondu.
 """)
 
-s = content(2, "Après l'écoute : trois suppositions fausses, une vraie en partie", ["inventaire.py : weighted_prevalence()", "inventaire.py : intra_cluster_correlation()"], page=False)
+s = content(2, "Après l'écoute : deux suppositions fausses, une vraie en partie", ["inventaire.py : weighted_prevalence()", "inventaire.py : intra_cluster_correlation()"], page=False)
 for j, (h, _base, gros, detail, verdict) in enumerate(HYP):
-    y = 1.8 + j * 1.2
-    box(s, 0.6, y, 4.55, 1.1, PALER, radius=0.04, name=f"!!hyp{j}")
-    box(s, 0.6, y + 0.1, 0.07, 0.9, GOLD, name=f"!!hypb{j}")
-    text(s, 0.82, y + 0.15, 0.45, 0.8, P(str(j + 1), size=26, bold=True, color=GOLD, font="Cambria", after=0), anchor="m", name=f"!!hypn{j}")
-    text(s, 1.3, y + 0.1, 3.75, 0.9, P(h, size=15, bold=True, font="Cambria", after=0, line=0.92), anchor="m", name=f"!!hypt{j}")
+    y = 1.8 + j * 1.55
+    box(s, 0.6, y, 4.55, 1.42, PALER, radius=0.04, name=f"!!hyp{j}")
+    box(s, 0.6, y + 0.1, 0.07, 1.22, GOLD, name=f"!!hypb{j}")
+    text(s, 0.82, y + 0.3, 0.45, 0.8, P(str(j + 1), size=26, bold=True, color=GOLD, font="Cambria", after=0), anchor="m", name=f"!!hypn{j}")
+    text(s, 1.3, y + 0.1, 3.75, 1.22, P(h, size=15, bold=True, font="Cambria", after=0, line=0.92), anchor="m", name=f"!!hypt{j}")
     faux = verdict == "FAUX"
-    chip(s, 5.32, y + 0.35, 1.28, 0.4, verdict, TERRA if faux else GOLD, color="FFFFFF" if faux else DARK, size=12)
-    box(s, 6.77, y, 5.96, 1.1, "FFFFFF", radius=0.04, line=PALE)
-    text(s, 7.0, y + 0.06, 5.6, 0.42, P(gros, size=20, bold=True, color=TERRA if faux else GOLD_DARK, font="Cambria", after=0), anchor="m")
-    text(s, 7.0, y + 0.5, 5.6, 0.55, P(detail, size=13, color=INK, after=0, line=0.93))
+    chip(s, 5.32, y + 0.51, 1.28, 0.4, verdict, TERRA if faux else GOLD, color="FFFFFF" if faux else DARK, size=12)
+    box(s, 6.77, y, 5.96, 1.42, "FFFFFF", radius=0.04, line=PALE)
+    text(s, 7.0, y + 0.08, 5.6, 0.42, P(gros, size=20, bold=True, color=TERRA if faux else GOLD_DARK, font="Cambria", after=0), anchor="m")
+    text(s, 7.0, y + 0.54, 5.6, 0.84, P(detail, size=13, color=INK, after=0, line=0.93))
 methode(s, 0.6, 6.62, 12.13, f"chiffres tirés des {n_test} enregistrements du test. Limite : 24 à 46 enregistrements par tranche horaire, trop peu pour comparer deux tranches entre elles.", h=0.3)
 notes(s, f"""
 Les suppositions se rangent à gauche. À droite, ce que l'écoute a répondu.
-Un : sur les {n_test} enregistrements du test, {pos_test} contiennent l'espèce. Mais {pos_2023} viennent des stations de 2023. Sur les sites de 2026, il n'y en a que {pos_test - pos_2023}. C'est trop peu pour mesurer quelle part des chants un détecteur trouve. Ce n'est pas le tirage qui est raté : c'est l'espèce qui est rare.
-Deux : à RNRT, aucun enregistrement avec l'espèce, sur {N2['n']} écoutés dans {N2['points']} points d'écoute. Cela ne prouve pas que l'espèce est absente du site. Mais sur ce site, on ne peut compter que les fausses alertes du détecteur, pas les chants qu'il trouve.
-Trois : les pics. En 2026, on entend l'espèce dans {T26['aube']['pos']} enregistrement sur {T26['aube']['n']} à l'aube et {T26['pic_matin']['pos']} sur {T26['pic_matin']['n']} au pic du matin. Mais aucun sur {T26['pic_soir']['n']} au pic du soir, et aucun sur {T26['soir']['n']} le soir. Tirer deux fois plus au pic du soir n'était pas justifié. Je dis « en partie » et pas « faux », parce que les effectifs sont trop petits pour comparer deux tranches horaires.
-Quatre : l'indépendance. Au niveau 1, les {I1['pos']} enregistrements avec l'espèce viennent de {I1['grappes_pos']} points d'écoute, sur {I1['grappes']}. C'est la diapo suivante.
+Un : sur les {n_test} enregistrements du test, {pos_test} contiennent l'espèce. Mais {pos_2023} viennent des stations de 2023. Dans les points d'écoute de 2026, il n'y en a que {N1['pos']}, et aucun à {PLAN['level2_site']}, sur {N2['n']} enregistrements écoutés dans {N2['points']} points d'écoute. Cela ne prouve pas que l'espèce est absente de {PLAN['level2_site']}. Mais en 2026 c'est trop peu pour mesurer quelle part des chants un détecteur trouve, et à {PLAN['level2_site']} on ne peut compter que ses fausses alertes. Ce n'est pas le tirage qui est raté : c'est l'espèce qui est rare.
+Deux : les pics. En 2026, on entend l'espèce dans {T26['aube']['pos']} enregistrement sur {T26['aube']['n']} à l'aube et {T26['pic_matin']['pos']} sur {T26['pic_matin']['n']} au pic du matin. Mais aucun sur {T26['pic_soir']['n']} au pic du soir, et aucun sur {T26['soir']['n']} le soir. Tirer deux fois plus au pic du soir n'était pas justifié. Je dis « en partie » et pas « faux », parce que les effectifs sont trop petits pour comparer deux tranches horaires entre elles.
+Trois : l'indépendance. Au niveau 1, les {I1['pos']} enregistrements avec l'espèce viennent de {I1['grappes_pos']} points d'écoute, sur {I1['grappes']}. C'est la diapo suivante.
 """)
 
 # ======================================================================== 3.2 · indépendance (deux vues)
@@ -587,82 +643,130 @@ C'est pareil à l'entraînement, en moins fort : les {LOT['lot1']['n']} extraits
 La limite, et elle est importante : tout repose sur {I1['pos']} enregistrements avec l'espèce. {n_eff} est un ordre de grandeur, pas un chiffre précis.
 """)
 
-# ======================================================================== 3.3 · prévalence et métriques
-s = content(2, "La prévalence change beaucoup d'un site à l'autre", ["inventaire.py : weighted_prevalence()"])
-text(s, 0.6, 1.85, 6.6, 0.55, [
-    P("Part des extraits d'entraînement où l'on entend A. blanci, par site", size=16, bold=True, after=0),
-    P("extraits écoutés pour l'entraînement ; comptage simple, sans poids", size=12.5, color=MUTED, after=0)])
+# ======================================================================== 3.3 · où sont les positifs
 NOMS = {"Molokoi": "Molokoï", "Tresor": "Trésor", "PatawaEst": "Patawa Est", "PatawaOuest": "Patawa Ouest"}
-rows = sorted(SITES_LOTS.values(), key=lambda r: -r["pos"] / r["extraits"])
-vmax = max(r["pos"] / r["extraits"] for r in rows)
-for j, r in enumerate(rows):
-    y = 2.6 + j * 0.47
-    part = r["pos"] / r["extraits"]
-    coul = BLEU if r["site"] in ("Kaw", "Molokoi", "Tresor") else ORANGE
-    text(s, 0.6, y, 1.45, 0.36, P(NOMS.get(r["site"], r["site"]), size=14, align="r", after=0), anchor="m")
-    box(s, 2.2, y + 0.04, max(3.3 * part / vmax, 0.04), 0.28, coul, radius=0.3)
-    text(s, 2.2 + max(3.3 * part / vmax, 0.04) + 0.1, y, 2.2, 0.36, P(R(pct(part, 0), bold=True), R(f"   {r['pos']} extraits sur {r['extraits']}", color=MUTED, size=12), size=14, after=0), anchor="m")
-box(s, 2.19, 2.55, 0.015, 7 * 0.47, SAGE)
-text(s, 2.2, 5.92, 5.0, 0.25, P(R("■ ", color=BLEU), R("stations de 2023, suivies toute l'année     ", color=MUTED), R("■ ", color=ORANGE), R("sites de 2026", color=MUTED), size=12, after=0))
-mata_part = SITES_LOTS["Mataroni"]["pos"] / SITES_LOTS["Mataroni"]["extraits"]
-text(s, 0.6, 6.22, 6.8, 0.55, P(R("Et à l'intérieur d'un site, cela dépend du point d'écoute : ", bold=True), f"à Mataroni, {pct(mata_part, 0)} des extraits d'entraînement, mais {TEST_SITE['Mataroni']['pos']} enregistrements sur {TEST_SITE['Mataroni']['n']} au test.", size=13.5, color=INK, after=0, line=0.95))
+SITES_2023 = sorted(PLAN["stations_2023"], key=lambda k: -SITES_LOTS[k]["pos"])
+SITES_2026 = sorted((k for k in set(SITES_LOTS) | set(TEST_SITE) if k not in SITES_2023),
+                    key=lambda k: (-SITES_LOTS.get(k, {"pos": -1})["pos"], k))
+ent_n = sum(r["extraits"] for r in SITES_LOTS.values())
+ent_pos = sum(r["pos"] for r in SITES_LOTS.values())
+s = content(2, "Où sont les positifs ? Entraînement et test, site par site", ["chiffres.py : lots_bruts", "inventaire.py : weighted_prevalence()"])
+XG, XD, WBAR = 5.55, 7.78, 4.95  # la barre d'entraînement part de XG vers la gauche, celle du test de XD vers la droite
+# en-têtes : total de chaque côté, avec la part des positifs en barre
+for cote, x, nom, pos, n, unite, coul in (
+        ("g", 0.6, "ENTRAÎNEMENT", ent_pos, ent_n, f"extraits de {LOT1['extract_s']} secondes", TEAL),
+        ("d", XD, "TEST", pos_test, n_test, "enregistrements de 2 minutes", GOLD)):
+    al = "r" if cote == "g" else "l"
+    text(s, x, 1.72, WBAR, 0.3, P(nom, size=11, bold=True, color=TEAL, align=al, after=0))
+    text(s, x, 2.0, WBAR, 0.5, P(R(f"{pos} positifs", bold=True, size=24, font="Cambria", color=INK), R(f"  sur {n} {unite}", size=13, color=MUTED), align=al, after=0), anchor="m")
+    wpos = WBAR * pos / n
+    box(s, x, 2.58, WBAR, 0.14, PALE, radius=0.4)
+    box(s, x + (WBAR - wpos if cote == "g" else 0), 2.58, wpos, 0.14, coul, radius=0.4)
+    text(s, x, 2.75, WBAR, 0.24, P(f"{pct(pos / n, 0)} de positifs, {pct(1 - pos / n, 0)} sans l'espèce", size=10.5, color=MUTED, align=al, after=0))
+text(s, XG, 2.0, XD - XG, 0.5, P("positifs", size=11, color=MUTED, align="c", after=0), anchor="m")
+# une ligne par site, même échelle des deux côtés : 1 positif = U pouces
+U = 1.6 / max(r["pos"] for r in SITES_LOTS.values())
+HL = 0.36
+y = 3.12
+for titre, sites in (("POINTS D'ÉCOUTE DE 2026", SITES_2026), ("STATIONS DE 2023", SITES_2023)):
+    text(s, XG, y, XD - XG, 0.24, P(titre, size=9.5, bold=True, color=TEAL, align="c", after=0), anchor="m")
+    box(s, 0.6, y + 0.115, XG - 0.75, 0.012, PALE)
+    box(s, XD + 0.15, y + 0.115, 12.73 - XD - 0.15, 0.012, PALE)
+    y += 0.27
+    for site in sites:
+        text(s, XG, y, XD - XG, HL, P(NOMS.get(site, site), size=12.5, bold=True, align="c", after=0), anchor="m")
+        e, t = SITES_LOTS.get(site), TEST_SITE.get(site)
+        if e is None:
+            text(s, 0.6, y, XG - 0.7, HL, P("site réservé au test : rien à l'entraînement", size=11, color=MUTED, align="r", after=0), anchor="m")
+        else:
+            w = max(e["pos"] * U, 0.03)
+            box(s, XG - w, y + 0.07, w, HL - 0.14, TEAL if e["pos"] else SAGE, radius=0.25)
+            unite = "1 station" if site in SITES_2023 else f"{e['points_pos']} point{'s' * (e['points_pos'] > 1)} d'écoute sur {e['points']}"
+            text(s, 0.6, y, XG - w - 0.7, HL, P(R(f"{e['pos']}", bold=True, size=13, color=INK if e["pos"] else MUTED), R(f" sur {e['extraits']} extraits · {unite}", color=MUTED), size=11, align="r", after=0), anchor="m")
+        if t is not None:
+            w = max(t["pos"] * U, 0.03)
+            box(s, XD, y + 0.07, w, HL - 0.14, GOLD if t["pos"] else SAGE, radius=0.25)
+            unite = "1 station" if site in SITES_2023 else f"{t['points']} points d'écoute"
+            text(s, XD + w + 0.1, y, 12.73 - XD - w - 0.1, HL, P(R(f"{t['pos']}", bold=True, size=13, color=INK if t["pos"] else MUTED), R(f" sur {t['n']} enregistrements · {unite}", color=MUTED), size=11, after=0), anchor="m")
+        y += HL
+    y += 0.08
+ent_2026 = LOTS_BRUTS["lot1"]
+methode(s, 0.6, 6.62, 12.13, f"lots 1 et 2 de l'entraînement et test v1, écoutés en entier. Limite : un extrait de {LOT1['extract_s']} secondes et un enregistrement de 2 minutes ne se comparent pas un pour un.", h=0.3)
+notes(s, f"""
+Deuxième enseignement : les positifs, c'est-à-dire les extraits et les enregistrements où l'on entend l'espèce, ne sont pas répartis également. À gauche l'entraînement, à droite le test. Une ligne par site. Les barres ont la même échelle des deux côtés.
+Premier déséquilibre, entre les deux côtés : {ent_pos} positifs à l'entraînement, {pos_test} au test. Attention, ce ne sont pas les mêmes unités : à l'entraînement, ce sont des extraits de {LOT1['extract_s']} secondes, au test des enregistrements entiers de deux minutes.
+Deuxième déséquilibre, dans chaque côté : les positifs sont rares. {pct(ent_pos / ent_n, 0)} des extraits d'entraînement, {pct(pos_test / n_test, 0)} des enregistrements du test.
+Troisième déséquilibre, entre les sites. Les trois stations de 2023 portent {ent_pos - ent_2026['pos']} des {ent_pos} positifs de l'entraînement, et {pos_2023} des {pos_test} positifs du test. En 2026, presque tout vient de Mataroni : {SITES_LOTS['Mataroni']['pos']} des {ent_2026['pos']} positifs de l'entraînement, et les {N1['pos']} du test. À l'entraînement, ces positifs de 2026 viennent de {ent_2026['points_pos']} points d'écoute sur {ent_2026['points']}.
+Et {PLAN['level2_site']}, réservé au test : aucun positif sur {N2['n']} enregistrements.
+Conséquence : ce que le détecteur sait de l'espèce, il l'a appris surtout sur trois stations de 2023 et sur Mataroni. Et ce que le test mesure du rappel repose presque entièrement sur les stations de 2023.
+Même à l'intérieur d'un site, cela dépend du point d'écoute : à Mataroni, {SITES_LOTS['Mataroni']['pos']} extraits positifs sur {SITES_LOTS['Mataroni']['extraits']} à l'entraînement, mais {TEST_SITE['Mataroni']['pos']} enregistrements sur {TEST_SITE['Mataroni']['n']} dans les points d'écoute tombés au test.
+""")
+
+# ======================================================================== 3.3 bis · ce que cela change
+s = content(2, "Ce que ces écarts changent pour juger un détecteur", ["inventaire.py : weighted_prevalence()"])
 cartes = [
-    ("Au test aussi, l'écart est grand",
-     f"Prévalence de {pct(N1['ponderee'])} sur les sites de 2026 (niveau 1), de {pct(PREV['niveau3']['ponderee'], 0)} dans les stations de 2023 (niveau 3)."),
+    ("La prévalence n'est pas la même d'un niveau du test à l'autre",
+     f"Elle est de {pct(N1['ponderee'])} dans les points d'écoute de 2026 hors {PLAN['level2_site']} (niveau 1), nulle à {PLAN['level2_site']} (niveau 2) et de {pct(PREV['niveau3']['ponderee'], 0)} dans les stations de 2023 (niveau 3)."),
     ("L'AP ne se compare pas d'un niveau à l'autre",
-     "La précision moyenne (AP) d'un détecteur monte toute seule quand la prévalence est forte : on la lit niveau par niveau."),
+     "La précision moyenne (AP) d'un détecteur monte toute seule quand la prévalence est forte. On la lit donc niveau par niveau, jamais d'un niveau à l'autre."),
     ("Des intervalles de confiance plus larges, mais justes",
-     f"Calculés par point d'écoute entier : au niveau 1, la prévalence est de {pct(N1['ponderee'])}, avec un intervalle de {fr(100 * N1['ic_points'][0], 0)} à {pct(N1['ic_points'][1])}."),
-    ("Niveau 1 : trop peu de positifs pour un rappel",
-     f"{N1['pos']} positifs seulement : même si un détecteur les trouve tous, son vrai rappel peut aller de {pct(wilson_bas, 0)} à 100 %."),
+     f"Ils sont calculés par point d'écoute entier. Au niveau 1, la prévalence est de {pct(N1['ponderee'])}, avec un intervalle de confiance de {fr(100 * N1['ic_points'][0], 0)} à {pct(N1['ic_points'][1])}."),
+    ("Niveau 1 : trop peu de positifs pour mesurer un rappel",
+     f"Il n'y a que {N1['pos']} positifs. Même si un détecteur les trouve tous, son vrai rappel peut aller de {pct(wilson_bas, 0)} à 100 %."),
 ]
 for j, (t, d) in enumerate(cartes):
-    y = 1.85 + j * 1.22
-    card(s, 7.6, y, 5.13, 1.12, [P(t, size=15, bold=True, color=TEAL, after=3), P(d, size=13, after=0, line=0.95)], pad=0.28)
+    x, y = 0.6 + (j % 2) * 6.17, 1.85 + (j // 2) * 2.35
+    card(s, x, y, 5.96, 2.15, [P(t, size=18, bold=True, color=TEAL, font="Cambria", after=8, line=0.95), P(d, size=15, after=0, line=0.98)], pad=0.35, anchor="m")
 notes(s, f"""
-Deuxième enseignement : la prévalence, c'est-à-dire la part des enregistrements où l'on entend l'espèce, n'est pas la même partout.
-À gauche, la part des extraits écoutés pour l'entraînement où l'on entend A. blanci, site par site. C'est un comptage simple. En bleu, les trois stations de 2023, suivies toute l'année : de 20 à 40 %. En orange, les sites de 2026 : {pct(mata_part, 0)} à Mataroni, moins de 5 % ailleurs, zéro à Patawa Ouest.
-Et à l'intérieur d'un même site, cela dépend encore du point d'écoute. À Mataroni : {pct(mata_part, 0)} des extraits d'entraînement, mais seulement {TEST_SITE['Mataroni']['pos']} enregistrements sur {TEST_SITE['Mataroni']['n']} dans les points d'écoute tombés au test.
-À droite, ce que cela change pour juger un détecteur.
-Un : au test aussi, l'écart est grand. La prévalence est de {pct(N1['ponderee'])} sur les sites de 2026, et de {pct(PREV['niveau3']['ponderee'], 0)} dans les stations de 2023.
-Deux : la note qu'on donne à un détecteur monte toute seule là où l'espèce est fréquente. Donc on ne compare jamais la note obtenue sur un niveau à celle obtenue sur un autre.
-Trois : les marges d'erreur, calculées par point d'écoute entier, sont plus larges, mais justes. Au niveau 1, la prévalence est de {pct(N1['ponderee'])}, mais la vraie valeur peut être n'importe où entre 0 et {pct(N1['ic_points'][1])}.
-Quatre : au niveau 1, il n'y a que {N1['pos']} enregistrements avec l'espèce. Même si un détecteur les trouve tous les trois, on ne peut pas conclure qu'il trouve tous les chants : sa vraie part de chants trouvés peut aller de {pct(wilson_bas, 0)} à 100 %.
+Ce que ces écarts changent pour juger un détecteur. Quatre conséquences.
+Un : la prévalence, c'est-à-dire la part des enregistrements où l'on entend l'espèce, n'est pas la même d'un niveau du test à l'autre. Elle est de {pct(N1['ponderee'])} dans les points d'écoute de 2026 hors {PLAN['level2_site']}, nulle à {PLAN['level2_site']}, et de {pct(PREV['niveau3']['ponderee'], 0)} dans les stations de 2023.
+Deux : la note qu'on donne à un détecteur, la précision moyenne, monte toute seule là où l'espèce est fréquente. Donc on ne compare jamais la note obtenue sur un niveau à celle obtenue sur un autre.
+Trois : les intervalles de confiance, calculés par point d'écoute entier, sont plus larges, mais justes. Au niveau 1, la prévalence est de {pct(N1['ponderee'])}, mais la vraie valeur peut être n'importe où entre 0 et {pct(N1['ic_points'][1])}.
+Quatre : au niveau 1, il n'y a que {N1['pos']} enregistrements avec l'espèce. Même si un détecteur les trouve tous les trois, on ne peut pas conclure qu'il trouve tous les chants : son vrai rappel peut aller de {pct(wilson_bas, 0)} à 100 %.
 """)
 
 # ======================================================================== 3.4 · ce que j'aurais dû faire, test n° 2
-s = content(2, "Ce que j'aurais dû faire avant, et ma proposition pour la suite", ["plan.py : evaluation_set()"])
+par_positif = round(1 / p_n1)  # enregistrements à écouter pour un positif, à la prévalence du niveau 1
+s = content(2, "Ce que j'aurais dû faire avant, et deux options pour la suite", ["plan.py : evaluation_set()"])
 card(s, 0.6, 1.85, 5.2, 4.6, [
     P("Ce que j'aurais dû faire en octobre", size=19, bold=True, color=TERRA, after=10),
     puce(R("Écouter d'abord un petit échantillon : ", bold=True), "une centaine d'enregistrements tirés au hasard, avant de décider du reste", color=TERRA, size=15, line=0.97),
     puce("J'aurais su tout de suite que la prévalence est faible (environ 2 %) et que l'espèce se concentre sur quelques points d'écoute", color=TERRA, size=15, line=0.97),
-    puce("Je n'aurais pas tiré deux fois plus au pic du soir, ni compté sur RNRT pour entendre l'espèce", color=TERRA, size=15, line=0.97),
+    # phrase de Léonard (11/12), reprise telle quelle
+    puce("Il était connu en fait qu'aucun positif n'avait été entendu par l'équipe de Trésor sur le site RNRT hormis les points d'écoute du projet phénologie 2023", color=TERRA, size=15, line=0.97),
     puce("J'aurais mis plus d'heures d'écoute là où le résultat est le plus incertain, au lieu de suivre une intuition", color=TERRA, size=15, after=0, line=0.97),
 ], bar=TERRA)
 box(s, 6.1, 1.85, 6.63, 4.6, PALER, radius=0.04)
-text(s, 6.4, 2.0, 6.0, 0.4, P("Ma proposition : un deuxième test, tiré en trois temps", size=19, bold=True, color=TEAL, after=0))
-phases = [("1", "Un détecteur donne un score à chaque enregistrement", "Blanciperch V0, un de nos prototypes, sur les points d'écoute du test"),
-          ("2", "On range les enregistrements en trois strates", "score bas, moyen, élevé ; on tire au sort dans chacune, davantage dans la strate élevée"),
-          ("3", "Chaque écoute est comptée avec son poids", "comme aujourd'hui : prévalence et rappel restent justes, avec plus de positifs par heure d'écoute")]
-for j, (n, t, d) in enumerate(phases):
-    y = 2.5 + j * 0.92
-    dot(s, 6.4, y + 0.04, 0.5, GOLD)
-    text(s, 6.4, y + 0.04, 0.5, 0.5, P(n, size=18, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
+text(s, 6.4, 2.0, 6.0, 0.4, P("Un deuxième test : deux options, à décider ensemble", size=19, bold=True, color=TEAL, after=0))
+options = [
+    ("1", "Sans détecteur : le même plan, corrigé",
+     "On garde le tirage au sort par strate, sans tirer deux fois plus au pic du soir.",
+     f"les positifs restent rares : en 2026, environ 1 pour {par_positif} enregistrements écoutés."),
+    ("2", "Avec un détecteur : un tirage en deux temps",
+     "Blanciperch V0 donne un score à chaque enregistrement. On tire au sort surtout parmi les scores élevés, mais aussi parmi les scores bas, et chaque écoute garde son poids.",
+     "le test dépend du détecteur qui a servi à le tirer. Les chants qu'il manque ne sont représentés que par quelques enregistrements : comparer les détecteurs devient moins sûr."),
+]
+y = 2.55
+for (n, t, principe, defaut), h in zip(options, (1.32, 1.8), strict=True):
+    dot(s, 6.4, y + 0.02, 0.5, GOLD)
+    text(s, 6.4, y + 0.02, 0.5, 0.5, P(n, size=18, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
     text(s, 7.1, y, 5.4, 0.35, P(t, size=16, bold=True, after=0))
-    text(s, 7.1, y + 0.36, 5.4, 0.45, P(d, size=13.5, color=MUTED, after=0, line=0.95))
-text(s, 6.4, 5.28, 6.05, 1.1, [
-    P(R("Différence avec l'écoute guidée (méthode D) : ", bold=True), "on écoute aussi des enregistrements à score bas. On peut donc entendre un chant que le détecteur a manqué.", size=13, after=4, line=0.95),
-    P(R(f"Gabaret et Pai ({PA['points_hors_plan']} points d'écoute jamais écoutés) : ", bold=True), "je propose de les ajouter au test, comme deuxième site jamais entendu.", size=13, after=0, line=0.95)])
-methode(s, 0.6, 6.58, 12.13, "référence : sondage en deux phases (Neyman, 1938). Limite : le gain dépend de la qualité du détecteur, on ne le connaîtra qu'après l'écoute.", h=0.3)
+    text(s, 7.1, y + 0.36, 5.4, h - 0.4, [
+        P(principe, size=13, color=MUTED, after=3, line=0.95),
+        P(R("Son défaut : ", bold=True, color=TERRA), defaut, size=13, after=0, line=0.95)])
+    y += h
+text(s, 6.4, 5.72, 6.05, 0.65,
+     P(R(f"Gabaret et Pai ({PA['points_hors_plan']} points d'écoute jamais écoutés) : ", bold=True), "je propose de les ajouter au test, comme deuxième site jamais entendu.", size=13, after=0, line=0.95))
+methode(s, 0.6, 6.58, 12.13, "référence de l'option 2 : sondage en deux phases (Neyman, 1938). Limite : aucune des deux options n'est encore chiffrée en heures d'écoute.", h=0.3)
 notes(s, f"""
 Ce que j'aurais dû faire avant. C'est une diapo que je tiens à garder dans chaque présentation.
-J'aurais dû commencer par écouter un petit échantillon : une centaine d'enregistrements tirés complètement au hasard, avant de décider du reste. En trois ou quatre heures d'écoute, j'aurais su que l'espèce est rare, environ 2 % des enregistrements, et qu'elle se concentre sur quelques points d'écoute. Je n'aurais pas tiré deux fois plus au pic du soir. Je n'aurais pas compté sur RNRT pour entendre l'espèce. Et j'aurais mis plus d'heures d'écoute là où le résultat est le plus incertain, au lieu de suivre une intuition.
-À droite, ce que je propose pour la suite : un deuxième test, tiré en trois temps.
-Un : un détecteur donne un score à chaque enregistrement. Je propose Blanciperch, un de nos prototypes, que vous verrez à la fin.
-Deux : on range les enregistrements en trois groupes, score bas, moyen, élevé. On tire au sort dans chacun, en tirant davantage dans le groupe élevé, là où il y a le plus de chances d'entendre l'espèce.
-Trois : comme c'est nous qui tirons au sort, on sait toujours quelle chance chaque enregistrement avait d'être tiré. Chaque écoute garde donc son poids, et les résultats restent justes.
-Ce n'est pas l'écoute guidée que j'ai critiquée tout à l'heure. La différence : ici, on écoute aussi des enregistrements à score bas. On peut donc entendre un chant que le détecteur a manqué.
-Et je propose d'ajouter Gabaret et Pai, {PA['points_hors_plan']} points d'écoute que personne n'a écoutés, comme deuxième site jamais entendu. À vous de me dire si l'espèce y est attendue : c'est ce qui a manqué à RNRT.
+J'aurais dû commencer par écouter un petit échantillon : une centaine d'enregistrements tirés complètement au hasard, avant de décider du reste. En trois ou quatre heures d'écoute, j'aurais su que l'espèce est rare, environ 2 % des enregistrements, et qu'elle se concentre sur quelques points d'écoute.
+Pour RNRT : il était connu, en fait, que l'équipe de Trésor n'y avait entendu aucun positif, hormis aux points d'écoute du projet phénologie 2023. Cette information existait avant le tirage. Elle aurait dû entrer dans le plan.
+Et j'aurais mis plus d'heures d'écoute là où le résultat est le plus incertain, au lieu de suivre une intuition.
+À droite, la suite : il faut un deuxième test, avec plus de positifs. Je vois deux options, et je n'ai pas tranché.
+Option un, sans détecteur : on garde le même plan, le tirage au sort par strate, en le corrigeant. On ne tire plus deux fois plus au pic du soir. C'est simple et sûr. Son défaut : les positifs restent rares. En 2026, il faut écouter environ {par_positif} enregistrements pour en entendre un.
+Option deux, avec un détecteur. Blanciperch, un de nos prototypes, donne un score à chaque enregistrement. On tire au sort surtout parmi les scores élevés, là où on a le plus de chances d'entendre l'espèce, mais aussi parmi les scores bas. Comme on connaît la chance de tirage de chaque enregistrement, chaque écoute garde son poids. Ce n'est pas l'écoute guidée que j'ai critiquée tout à l'heure, puisqu'on écoute aussi des scores bas. Mais elle a un défaut sérieux : le test dépend du détecteur qui a servi à le tirer. Les chants que Blanciperch manque ne sont représentés que par quelques enregistrements, qui pèsent très lourd. Comparer ensuite les détecteurs entre eux sur ce test devient moins sûr.
+Enfin, je propose d'ajouter Gabaret et Pai, {PA['points_hors_plan']} points d'écoute que personne n'a écoutés, comme deuxième site jamais entendu. À vous de me dire si l'espèce y est attendue : c'est ce qui a manqué à RNRT.
 C'est une des décisions que j'attends de vous à la fin.
 """)
 
@@ -670,6 +774,12 @@ C'est une des décisions que j'attends de vous à la fin.
 s = content(3, "Les encodeurs : quatre réseaux déjà entraînés sur des sons", ["notes/encodeurs/", "presentation_10/chiffres.py"])
 amph = {k: v["par_classe"].get("Amphibia", 0) for k, v in ET.items()}
 COLS = ["BirdNET 2.4", "BirdNET+ 3.0.1", "Perch 2.0", "AudioProtoPNet"]
+# Sons d'entraînement, tous en heures (demande de Léonard du 11/12) ; deux estimations, dites sur la diapo :
+# BirdNET 2.4 annonce 10 millions d'extraits de 3 s ; Perch 2.0 annonce 1,54 million d'enregistrements sans
+# leur durée, comptés à la durée moyenne d'un enregistrement de Xeno-canto dans BirdSet (6 800 h pour 530 000).
+H_BIRDNET = round(10e6 * 3 / 3600, -2)
+S_XC = round(6800 * 3600 / 530_000)
+H_PERCH = round(1.54e6 * S_XC / 3600, -3)
 LIGNES = [
     ("Auteur, date", ["Cornell, TU Chemnitz · 2023", "équipe BirdNET · nov. 2026", "Google DeepMind · 2025", "DBD research group · 2024"]),
     ("Usage commercial", ["interdit · CC BY-NC-SA 4.0", "autorisé · Apache 2.0", "autorisé · Apache 2.0", "interdit · CC BY-NC 4.0"]),
@@ -680,7 +790,7 @@ LIGNES = [
     ("Score d'une espèce (logit)", ["un seul calcul", "trois calculs combinés", "4 sons modèles par espèce", "5 sons modèles par espèce"]),
     ("Espèces et sons connus", [fr(ET["birdnet_2.4"]["classes"]), "11 725", fr(ET["perch_2.0"]["classes"]), "≈ 9 734, oiseaux seuls"]),
     ("dont amphibiens", [str(amph["birdnet_2.4"]), "649", f"au moins {fr(amph['perch_2.0'])}", "0"]),
-    ("Sons d'entraînement", ["≈ 10 millions d'extraits de 3 secondes", "≈ 58 000 heures, dont 970 d'amphibiens", "1,54 million d'enregistrements, dont 3,6 % d'amphibiens", "plus de 6 800 heures, venues de Xeno-canto"]),
+    ("Heures de sons à l'entraînement", [f"≈ {fr(H_BIRDNET)} heures (estimé : 10 millions d'extraits de 3 s)", "≈ 58 000 heures, dont 970 d'amphibiens", f"≈ {fr(H_PERCH)} heures (estimé : 1,54 million d'enregistrements)", "plus de 6 800 heures, venues de Xeno-canto"]),
 ]
 LX, LW, TY, HH, RH = 0.6, 2.55, 1.75, 0.62, 0.37
 CW4 = (12.13 - LW) / 4
@@ -713,7 +823,7 @@ L'usage commercial, c'est la ligne à regarder. BirdNET 2.4 et AudioProtoPNet l'
 Le type de réseau : les quatre sont des réseaux de convolution, la famille des réseaux qui analysent des images. La taille va d'une douzaine de millions de paramètres à plus de cent millions. Un paramètre, c'est un réglage que le réseau a appris.
 Le son écouté à la fois : trois secondes pour BirdNET, cinq pour Perch. Le résumé produit : de 1 024 à 1 536 nombres.
 Ce qu'ils connaissent : de 6 500 à près de 15 000 espèces et sons, surtout des oiseaux. Les amphibiens : {amph['birdnet_2.4']} dans BirdNET 2.4, 649 dans BirdNET+, au moins {fr(amph['perch_2.0'])} dans Perch. Pour Perch c'est un minimum : {fr(ET['perch_2.0']['par_classe']['non classée'])} noms de sa liste n'ont pas pu être rangés dans un groupe d'animaux.
-Les sons d'entraînement : pour BirdNET+, 970 heures d'amphibiens sur 58 000. Pour Perch, 3,6 % des enregistrements. Aucun fournisseur ne dit quelle part vient d'Amazonie.
+Les sons d'entraînement, tous en heures pour pouvoir comparer : environ {fr(H_BIRDNET)} heures pour BirdNET 2.4, 58 000 pour BirdNET+, de l'ordre de {fr(H_PERCH)} pour Perch, plus de 6 800 pour AudioProtoPNet. Deux de ces chiffres sont mes estimations. BirdNET 2.4 annonce 10 millions d'extraits de 3 secondes : je multiplie. Perch annonce 1,54 million d'enregistrements, sans leur durée : je les compte à {S_XC} secondes en moyenne, la durée moyenne d'un enregistrement de Xeno-canto dans le jeu d'AudioProtoPNet. Pour les amphibiens : 970 heures sur 58 000 pour BirdNET+, et 3,6 % des enregistrements pour Perch. Aucun fournisseur ne dit quelle part vient d'Amazonie.
 Et la ligne du bas : aucun des quatre ne connaît A. blanci. Il n'y a pas de score tout prêt pour notre espèce. Il faut entraîner notre propre détecteur, à partir de leurs résumés.
 """)
 
@@ -890,6 +1000,7 @@ MOD = [("BlanciNet v0.1.0", "détecteur de Biophonia", "Encodeur et données d'e
        ("Blancibird V0.1", "encodeur : BirdNET 2.4", "écoute par fenêtres de 3 secondes", BLEU),
        ("Blancibird V3", "encodeur : BirdNET+ 3.0.1", "écoute par fenêtres de 3 secondes", ORANGE),
        ("Blanciperch V0", "encodeur : Perch 2.0", "écoute par fenêtres de 5 secondes", VERT)]
+AP30, AP120 = M["extraits_30s"]["ap"][PERI], M["enregistrements_2min"]["ap"][PERI]
 s = content(5, "Quatre détecteurs comparés : BlanciNet et nos trois prototypes", ["blancibird_v0_1.py", "modeles/registre.yaml"])
 for j, (nom, enc, d, coul) in enumerate(MOD):
     x = 0.6 + j * 3.08
@@ -899,70 +1010,89 @@ for j, (nom, enc, d, coul) in enumerate(MOD):
     text(s, x + 0.25, 2.62, 2.5, 0.3, P(enc, size=14, bold=True, color=TEAL if j else MUTED, after=0))
     text(s, x + 0.25, 3.0, 2.5, 0.75, P(d, size=13, color=MUTED, after=0, line=0.95))
     chip(s, x + 0.25, 3.85, 1.6, 0.36, "référence externe" if j == 0 else "prototype", "FFFFFF", color=MUTED if j == 0 else GOLD_DARK, size=11.5)
-box(s, 3.68, 4.6, 9.05, 0.07, GOLD)
-text(s, 3.68, 4.75, 9.05, 0.35, P("LE MÊME ENTRAÎNEMENT POUR NOS TROIS PROTOTYPES", size=11, bold=True, color=GOLD_DARK, align="c", after=0))
-proto = [(fr(ENT["extraits"]), "extraits annotés par Léonard"), (fr(ENT["positives"]), f"fenêtres avec l'espèce, sur {fr(ENT['fenetres'])}"),
-         (str(ENT["points"]), "points d'écoute, tous absents du test"), ("1", "tête (méthode de décision) : régression logistique")]
-for j, (g, t) in enumerate(proto):
-    x = 3.68 + j * 2.28
-    text(s, x, 5.1, 2.2, 0.6, P(g, size=32, bold=True, color=TEAL, font="Cambria", align="c", after=0), anchor="m")
-    text(s, x, 5.7, 2.2, 0.6, P(t, size=13, color=INK, align="c", after=0, line=0.95))
-text(s, 0.6, 4.75, 2.9, 1.6, [P("Vérifié en partie", size=14.5, bold=True, color=MUTED, after=3), P("BV a vérifié des détections de BlanciNet. Ce que BlanciNet n'a pas signalé n'a pas pu être vérifié.", size=13, color=MUTED, after=0, line=0.95)])
-methode(s, 0.6, 6.58, 12.13, "seule différence entre nos trois prototypes : l'encodeur. Tous sont jugés sur le test, qu'aucun n'a vu pendant l'entraînement. « V0 » veut dire prototype.", h=0.3)
+box(s, 0.6, 4.6, 12.13, 0.07, GOLD)
+text(s, 0.6, 4.75, 12.13, 0.35, P("SUR QUOI ON LES COMPARE : LES ENREGISTREMENTS DU TEST OÙ BLANCINET A DONNÉ UN SCORE", size=11, bold=True, color=GOLD_DARK, align="c", after=0))
+perimetre = [
+    (fr(AP120["unites"]), f"enregistrements de 2 minutes, sur les {n_test} du test"),
+    (fr(AP30["unites"]), f"extraits de 30 secondes, dont {fr(AP30['chantees'])} avec chant"),
+    (fr(AP3["unites"]), f"fenêtres de 3 secondes, dont {fr(AP3['chantees'])} avec chant"),
+    (fr(AP3["points_chantes"]), "points d'écoute avec chant, tous deux à Mataroni"),
+    (fr(F3["unites_rnrt"]), f"fenêtres de 3 secondes à {PLAN['level2_site']}, sans aucun chant"),
+]
+for j, (g, t) in enumerate(perimetre):
+    x = 0.6 + j * 2.43
+    text(s, x, 5.1, 2.4, 0.6, P(g, size=32, bold=True, color=TEAL, font="Cambria", align="c", after=0), anchor="m")
+    text(s, x + 0.1, 5.7, 2.2, 0.6, P(t, size=13, color=INK, align="c", after=0, line=0.95))
+methode(s, 0.6, 6.58, 12.13, "points d'écoute de 2026 seulement : nous n'avons pas les scores de BlanciNet sur les stations de 2023. Sous 0,1, il ne donne pas de score : compté 0.", h=0.3)
 notes(s, f"""
 Dernière partie : les détecteurs. Ils sont quatre.
-BlanciNet, version 0.1.0, c'est le détecteur de Biophonia. C'est notre point de comparaison extérieur. Nous ne savons ni sur quel encodeur il repose, ni avec quelles données il a été entraîné : nous n'avons que les scores qu'il donne. Benoît a vérifié une partie de ses détections. Mais ce que BlanciNet n'a pas signalé, personne n'a pu le vérifier.
-Les trois autres sont les nôtres, et ce sont des prototypes. Leur nom dit sur quel encodeur ils reposent : Blancibird V0.1 sur BirdNET 2.4, Blancibird V3 sur BirdNET+ 3.0.1, Blanciperch V0 sur Perch 2.0.
-Ce qui permet de les comparer : ils sont entraînés exactement de la même façon. Les mêmes {fr(ENT['extraits'])} extraits, que j'ai annotés. Cela fait {fr(ENT['fenetres'])} fenêtres, dont {fr(ENT['positives'])} avec l'espèce. Ces extraits viennent de {ENT['points']} points d'écoute, dont aucun n'est dans le test. Et la même méthode de décision, la plus simple qui existe, une régression logistique.
-La seule chose qui change de l'un à l'autre, c'est donc l'encodeur. Et tous sont jugés sur le test, qu'aucun n'a vu pendant son entraînement.
+BlanciNet, version 0.1.0, c'est le détecteur de Biophonia. C'est notre point de comparaison extérieur. Nous ne savons ni sur quel encodeur il repose, ni avec quelles données il a été entraîné : nous n'avons que les scores qu'il donne.
+Les trois autres sont les nôtres, et ce sont des prototypes. Leur nom dit sur quel encodeur ils reposent : Blancibird V0.1 sur BirdNET 2.4, Blancibird V3 sur BirdNET+ 3.0.1, Blanciperch V0 sur Perch 2.0. Ils ont le même entraînement et la même tête, une régression logistique : la seule chose qui change de l'un à l'autre, c'est l'encodeur.
+En bas, sur quoi on les compare. Pour comparer les quatre, il faut des enregistrements où les quatre ont donné un score. C'est BlanciNet qui limite : nous n'avons ses scores que sur une partie du test. Cela fait {fr(AP120['unites'])} enregistrements de deux minutes, sur les {n_test} du test. Découpés, ce sont {fr(AP30['unites'])} extraits de trente secondes, ou {fr(AP3['unites'])} fenêtres de trois secondes.
+Ce périmètre ne contient que des points d'écoute de 2026 : les niveaux 1 et 2 du test. Nous n'avons pas les scores de BlanciNet sur les stations de 2023.
+Deux choses à retenir. Les chants de ce périmètre viennent de {fr(AP3['points_chantes'])} points d'écoute seulement, tous deux à Mataroni : {fr(AP3['chantees'])} fenêtres, {fr(AP30['chantees'])} extraits, {fr(AP120['chantees'])} enregistrements. Et {PLAN['level2_site']}, où aucun chant n'a été annoté, apporte {fr(F3['unites_rnrt'])} fenêtres : elles servent à compter les fausses alertes.
+Un détail : quand le score de BlanciNet est sous 0,1, il ne nous est pas fourni. Nous le comptons comme zéro.
 """)
 
 # ======================================================================== 6.2 · résultats
-s = content(5, "Résultats : Blanciperch V0 en tête sur les fenêtres de 3 secondes", ["modeles/comparer.py", "modeles/comparaison.md"])
+s = content(5, "Résultats : Blanciperch V0 et Blancibird V3 devant, aux trois durées", ["modeles/comparer.py", "modeles/comparaison.md"])
 ordre = ["Blanciperch V0", "Blancibird V3", "BlanciNet", "Blancibird V0.1"]
 COUL = {"Blanciperch V0": VERT, "Blancibird V3": ORANGE, "BlanciNet": GRIS, "Blancibird V0.1": BLEU}
 NOM = {"BlanciNet": "BlanciNet v0.1.0"}
-
-
-def barres(s, x0, titre, sous, valeurs, vmax, fmt, note_fn=None):
-    text(s, x0, 1.85, 5.9, 0.62, [P(titre, size=16, bold=True, after=0), P(sous, size=12.5, color=MUTED, after=0)])
-    box(s, x0 + 1.84, 2.6, 0.015, 4 * 0.58, SAGE)
+XC, WC, WB, YR, HR = [2.75 + c * 2.52 for c in range(4)], 2.4, 1.45, 2.82, 0.5
+colonnes = [
+    ("Fenêtres de 3 secondes", f"{fr(AP3['unites'])}, dont {fr(AP3['chantees'])} avec chant", AP3, 1.0, lambda v: fr(v, 2)),
+    ("Extraits de 30 secondes", f"{fr(AP30['unites'])}, dont {fr(AP30['chantees'])} avec chant", AP30, 1.0, lambda v: fr(v, 2)),
+    ("Enregistrements de 2 minutes", f"{fr(AP120['unites'])}, dont {fr(AP120['chantees'])} avec chant", AP120, 1.0, lambda v: fr(v, 2)),
+    (f"À {PLAN['level2_site']}, pour un rappel de 80 %", f"fenêtres de 3 s en alerte, sur {fr(F3['unites_rnrt'])}", FA80, max(FA80[m] for m in ordre), lambda v: fr(v)),
+]
+# deux familles de mesures : la précision moyenne aux trois durées, puis les fausses alertes
+text(s, XC[0], 1.78, 3 * 2.52 - 0.12, 0.26, P(R("PRÉCISION MOYENNE (AP)", bold=True, color=TEAL), R(" · note de classement de 0 à 1 ; 1 = tous les chants classés en tête", color=MUTED), size=10.5, after=0), anchor="m")
+box(s, XC[0], 2.06, 3 * 2.52 - 0.12, 0.02, TEAL)
+text(s, XC[3], 1.78, WC, 0.26, P("FAUSSES ALERTES", size=10.5, bold=True, color=TERRA, after=0), anchor="m")
+box(s, XC[3], 2.06, WC, 0.02, TERRA)
+for j, m in enumerate(ordre):
+    y = YR + j * HR
+    if j % 2 == 0:
+        box(s, 0.6, y, 12.13, HR, PALER)
+    dot(s, 0.72, y + 0.17, 0.16, COUL[m])
+    text(s, 0.95, y, 1.75, HR, P(NOM.get(m, m), size=13.5, bold=True, after=0), anchor="m")
+for c, (titre, sous, valeurs, vmax, fmt) in enumerate(colonnes):
+    x = XC[c]
+    text(s, x, 2.12, WC, 0.62, [P(titre, size=13, bold=True, after=0, line=0.95), P(sous, size=11, color=MUTED, after=0, line=0.95)], anchor="m")
+    box(s, x - 0.015, YR, 0.015, 4 * HR, SAGE)
     for j, m in enumerate(ordre):
-        y = 2.62 + j * 0.58
+        y = YR + j * HR
         v = valeurs[m]
-        wbar = max(3.0 * v / vmax, 0.05)
-        text(s, x0, y, 1.75, 0.46, P(NOM.get(m, m), size=14, align="r", after=0), anchor="m")
-        box(s, x0 + 1.85, y + 0.07, wbar, 0.32, COUL[m], radius=0.3)
-        runs = [R(fmt(v), bold=True)] + ([R("   " + note_fn(v), color=MUTED, size=12)] if note_fn else [])
-        text(s, x0 + 1.85 + wbar + 0.1, y, 1.9, 0.46, P(*runs, size=15, after=0), anchor="m")
-
-
-barres(s, 0.6, "Précision moyenne (AP) : note de classement, de 0 à 1", f"{fr(AP3['unites'])} fenêtres de 3 secondes, dont {fr(AP3['chantees'])} avec chant ; 1 = classement parfait",
-       AP3, 1.0, lambda v: fr(v, 2))
-barres(s, 6.83, "Fausses alertes à RNRT, pour un rappel de 80 %", f"sur {fr(F3['unites_rnrt'])} fenêtres de RNRT, où aucun chant n'a été annoté",
-       FA80, max(FA80[m] for m in ordre), lambda v: fr(v), lambda v: "soit " + pct(v / F3["unites_rnrt"]))
+        wbar = max(WB * v / vmax, 0.04)
+        box(s, x, y + 0.11, wbar, HR - 0.22, COUL[m], radius=0.3)
+        text(s, x + wbar + 0.08, y, WC - wbar - 0.08, HR, P(fmt(v), size=14, bold=True, after=0), anchor="m")
 E30, E120 = M["extraits_30s"]["ap"][TOUT], M["enregistrements_2min"]["ap"][TOUT]
-box(s, 0.6, 5.05, 12.13, 1.45, PALER, radius=0.04)
-box(s, 0.6, 5.15, 0.07, 1.25, TERRA)
-text(s, 0.9, 5.1, 2.1, 1.35, P("Pourquoi rester prudent", size=15.5, bold=True, color=TERRA, after=0, line=0.95), anchor="m")
+box(s, 0.6, 5.0, 12.13, 1.48, PALER, radius=0.04)
+box(s, 0.6, 5.1, 0.07, 1.28, TERRA)
+text(s, 0.9, 5.05, 2.1, 1.38, P("Pourquoi rester prudent", size=15.5, bold=True, color=TERRA, after=0, line=0.95), anchor="m")
 limites = [
-    ("Peu de chants, peu de points d'écoute", f"Les {fr(AP3['chantees'])} fenêtres avec chant viennent de {fr(AP3['points_chantes'])} points d'écoute de Mataroni. Les écarts entre détecteurs ne sont pas prouvés."),
+    ("Peu de chants, peu de points d'écoute", f"{fr(AP3['chantees'])} fenêtres, {fr(AP30['chantees'])} extraits et {fr(AP120['chantees'])} enregistrements avec chant, tous de {fr(AP3['points_chantes'])} points d'écoute de Mataroni. Les écarts ne sont pas prouvés."),
     ("Perch écoute 5 secondes", "Les autres écoutent 3 secondes. Perch entend donc plus de son autour du chant."),
-    ("Le classement change avec la durée", f"Sur 30 secondes et sur 2 minutes, Blancibird V3 passe devant ({fr(E30['Blancibird V3'], 2)} et {fr(E120['Blancibird V3'], 2)} contre {fr(E30['Blanciperch V0'], 2)} et {fr(E120['Blanciperch V0'], 2)})."),
+    ("Sur le test entier, l'ordre change", f"Avec les stations de 2023, sans BlanciNet : Blancibird V3 passe devant sur 30 secondes et sur 2 minutes ({fr(E30['Blancibird V3'], 2)} et {fr(E120['Blancibird V3'], 2)} contre {fr(E30['Blanciperch V0'], 2)} et {fr(E120['Blanciperch V0'], 2)})."),
 ]
 for j, (t, d) in enumerate(limites):
     x = 3.1 + j * 3.22
-    text(s, x, 5.1, 3.1, 1.35, [P(t, size=14, bold=True, after=2), P(d, size=12.5, color=INK, after=0, line=0.93)], anchor="m")
-methode(s, 0.6, 6.58, 12.13, "fenêtres où BlanciNet a tourné ; ses scores sous 0,1, absents, sont comptés comme 0. Limite : écarts à confirmer au prochain test.", h=0.3)
+    text(s, x, 5.05, 3.1, 1.38, [P(t, size=14, bold=True, after=2), P(d, size=12.5, color=INK, after=0, line=0.93)], anchor="m")
+methode(s, 0.6, 6.58, 12.13, "périmètre de BlanciNet. Un extrait ou un enregistrement reçoit le score le plus élevé de ses fenêtres. Limite : écarts à confirmer au prochain test.", h=0.3)
 notes(s, f"""
-Les résultats. On compare les quatre détecteurs sur les fenêtres de trois secondes où BlanciNet a tourné : {fr(AP3['unites'])} fenêtres, dont {fr(AP3['chantees'])} avec chant.
-À gauche, une note de classement, entre zéro et un. Elle s'appelle la précision moyenne. Voici ce qu'elle mesure : on demande au détecteur de classer toutes les fenêtres, de la plus probable à la moins probable. Si toutes les fenêtres avec chant arrivent en tête, la note vaut un. Blanciperch obtient {fr(AP3['Blanciperch V0'], 2)}. Blancibird V3, {fr(AP3['Blancibird V3'], 2)}. BlanciNet, {fr(AP3['BlanciNet'], 2)}. Blancibird V0.1, {fr(AP3['Blancibird V0.1'], 2)}.
-À droite, une question plus concrète. On règle chaque détecteur pour qu'il trouve 80 % des chants. Combien de fausses alertes donne-t-il alors à RNRT, où aucun chant n'a été annoté ? Sur {fr(F3['unites_rnrt'])} fenêtres : {fr(FA80['Blanciperch V0'])} pour Blanciperch, contre {fr(FA80['Blancibird V0.1'])} à {fr(FA80['Blancibird V3'])} pour les trois autres.
-Donc, avec les mêmes données et la même méthode de décision, changer d'encodeur change beaucoup le résultat. Et un prototype entraîné sur {fr(ENT['extraits'])} extraits fait aussi bien ou mieux que BlanciNet sur ces fenêtres.
+Les résultats, sur le périmètre de BlanciNet. Une ligne par détecteur, quatre mesures.
+Les trois premières colonnes donnent la même note, à trois durées. Cette note s'appelle la précision moyenne, l'AP. Voici ce qu'elle mesure : on demande au détecteur de classer toutes les unités, de la plus probable à la moins probable. Si toutes celles qui contiennent un chant arrivent en tête, la note vaut un.
+Première colonne, les fenêtres de trois secondes : Blanciperch {fr(AP3['Blanciperch V0'], 2)}, Blancibird V3 {fr(AP3['Blancibird V3'], 2)}, BlanciNet {fr(AP3['BlanciNet'], 2)}, Blancibird V0.1 {fr(AP3['Blancibird V0.1'], 2)}.
+Deuxième colonne, les extraits de trente secondes. Un extrait reçoit le score le plus élevé de ses fenêtres. Blanciperch {fr(AP30['Blanciperch V0'], 2)}, Blancibird V3 {fr(AP30['Blancibird V3'], 2)}, Blancibird V0.1 {fr(AP30['Blancibird V0.1'], 2)}, BlanciNet {fr(AP30['BlanciNet'], 2)}.
+Troisième colonne, les enregistrements entiers de deux minutes : Blancibird V3 {fr(AP120['Blancibird V3'], 2)}, Blanciperch {fr(AP120['Blanciperch V0'], 2)}, Blancibird V0.1 {fr(AP120['Blancibird V0.1'], 2)}, BlanciNet {fr(AP120['BlanciNet'], 2)}. Attention : il n'y a que {fr(AP120['chantees'])} enregistrements avec chant. Une note de un veut seulement dire que ces {fr(AP120['chantees'])} enregistrements sont classés en tête.
+C'est sur les extraits de trente secondes et sur les enregistrements de deux minutes que nous comparerons ensuite les têtes, parce que les encodeurs n'écoutent pas tous la même durée : trois secondes pour BirdNET, cinq pour Perch. Sur une durée plus longue, ils sont jugés sur la même unité.
+Dernière colonne, une question plus concrète. On règle chaque détecteur pour qu'il trouve 80 % des chants. Combien de fausses alertes donne-t-il alors à {PLAN['level2_site']}, où aucun chant n'a été annoté ? Sur {fr(F3['unites_rnrt'])} fenêtres : {fr(FA80['Blanciperch V0'])} pour Blanciperch, contre {fr(FA80['Blancibird V0.1'])} à {fr(FA80['Blancibird V3'])} pour les trois autres.
+Donc, avec les mêmes données et la même tête, changer d'encodeur change beaucoup le résultat. Et nos prototypes font aussi bien ou mieux que BlanciNet sur ce périmètre.
 Mais le bandeau du bas compte autant que les barres. Trois raisons de rester prudent.
-Un : les {fr(AP3['chantees'])} fenêtres avec chant viennent de deux points d'écoute de Mataroni. Vous avez vu ce que vaut un effectif quand tout vient de deux points d'écoute. Les écarts entre détecteurs ne sont pas prouvés.
-Deux : Perch écoute cinq secondes quand les autres en écoutent trois. Il entend plus de son autour du chant, ce qui l'avantage peut-être.
-Trois : le classement change quand on juge sur une durée plus longue. Sur l'extrait de trente secondes et sur l'enregistrement de deux minutes, c'est Blancibird V3 qui passe devant.
+Un : les chants viennent de deux points d'écoute de Mataroni. Vous avez vu ce que vaut un effectif quand tout vient de deux points d'écoute. Les écarts entre détecteurs ne sont pas prouvés.
+Deux : Perch écoute cinq secondes quand les autres en écoutent trois. Sur les fenêtres de trois secondes, il entend plus de son autour du chant, ce qui l'avantage peut-être.
+Trois : sur le test entier, avec les stations de 2023, où nous n'avons pas BlanciNet, l'ordre change. Sur trente secondes et sur deux minutes, c'est Blancibird V3 qui passe devant Blanciperch.
 La conclusion honnête : les deux encodeurs dont l'usage commercial est autorisé, Perch 2.0 et BirdNET+ 3.0.1, sont devant. Lequel des deux est le meilleur, ce test ne permet pas de le dire.
 """)
 
@@ -976,7 +1106,7 @@ card(s, 0.6, 1.85, 4.3, 4.75, [
     puce("Relire chaque licence sur son texte d'origine", size=14.5, after=0, line=0.97),
 ])
 decisions = [
-    ("Le prochain test", "Garder le test actuel, ou en tirer un nouveau en s'aidant d'un détecteur (diapo 8) ?", "ma proposition : un nouveau test"),
+    ("Le prochain test", "Un nouveau test, avec plus de positifs : sans détecteur (le même plan, corrigé) ou avec un détecteur (tirage en deux temps) ?", "à décider ensemble"),
     ("Gabaret et Pai", f"Écouter ces {PA['points_hors_plan']} points d'écoute pour en faire un deuxième site jamais entendu ?", "ma proposition : oui"),
     ("L'encodeur de la version 1", "Perch 2.0 ou BirdNET+ 3.0.1 ? BirdNET 2.4 interdit l'usage commercial, or l'ONF est un établissement commercial (EPIC).", "à décider après la comparaison"),
     ("AudioProtoPNet", "Usage commercial interdit, entraîné sur des oiseaux seulement, jamais lancé chez nous.", "ma proposition : l'abandonner"),
@@ -994,7 +1124,7 @@ notes(s, f"""
 Pour finir : ce que je fais d'ici la prochaine réunion, et ce que j'attends de vous.
 De mon côté. Tirer au sort le prochain test selon ce qu'on décide aujourd'hui, et l'écouter. Comparer plusieurs méthodes de décision sur les deux encodeurs qui sont devant, avec cette fois des marges d'erreur calculées par point d'écoute. En tirer la version 1 du détecteur, la première qui ne soit plus un prototype. Et relire chaque licence sur son texte d'origine.
 Cinq décisions.
-Un, le prochain test : on garde le test actuel, ou on en tire un nouveau en s'aidant d'un détecteur, comme je l'ai proposé ? Je propose un nouveau test.
+Un, le prochain test. Il en faut un nouveau, avec plus de positifs. Sans détecteur, avec le même plan corrigé ? Ou avec un détecteur, en deux temps ? Vous avez vu le défaut de chaque option. Je n'ai pas tranché.
 Deux, Gabaret et Pai : {PA['points_hors_plan']} points d'écoute jamais écoutés. Est-ce qu'on les écoute, pour en faire un deuxième site jamais entendu ? Je propose que oui.
 Trois, l'encodeur de la version 1 : Perch 2.0 ou BirdNET+ 3.0.1. BirdNET 2.4 interdit l'usage commercial, et l'ONF est un établissement à caractère industriel et commercial. Je propose de l'écarter, mais c'est à vous de dire si cette clause vous gêne. Entre les deux autres, on décidera après la comparaison.
 Quatre, AudioProtoPNet : usage commercial interdit, entraîné sur des oiseaux seulement, et jamais lancé chez nous. Je propose de l'abandonner.
