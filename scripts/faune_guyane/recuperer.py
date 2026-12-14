@@ -23,7 +23,8 @@ Puis, site par site (le site ne se lit pas dans l'arborescence hors de <racine>/
 le jeu `reference` (inventoriés le 11/12/2026 sous `faune_guyane`, puis versés dans `reference`
 le même jour, à la demande de Léonard ; `--force` pour un WAV déjà inventorié et refait) :
 
-    uv run kit blanci ingest --dataset reference --site Molokoi E:/audio/faune_guyane/Molokoi
+    uv run kit blanci ingest --dataset reference --site Molokoi \
+        E:/audio/reference/faune_guyane/Molokoi
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ PLAYER = (
     "https://www.faune-guyane.fr/index.php?m_id=1351&content=waveform&site_name={site_name}"
     "&date_path={date_path}&file_no_extension={file}&backlink=skip"
 )
-FOLDER = "faune_guyane"  # dossier des WAV sous <racine>/audio/
+FOLDER = "reference/faune_guyane"  # dossier des WAV sous <racine>/audio/
 
 # (n° d'observation, auteur, date, site du projet, lieu, remarque, site_name, date_path, fichier)
 OBSERVATIONS = [

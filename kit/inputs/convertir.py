@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -85,11 +86,13 @@ def convert_file(source: Path, target: Path) -> None:
     """Décode tout `source` et écrit `target` (WAV) : 16 bits depuis un format avec perte,
     le sous-type d'origine sinon (24 bits s'il n'existe pas en WAV). Écrit d'abord un fichier
     temporaire, renommé à la fin : une conversion interrompue ne laisse pas de WAV tronqué."""
+    # Tout est lu depuis les octets : par son chemin, libsndfile prend le « ._a.mp3 » qu'un Mac
+    # laisse à côté de « a.mp3 » pour le son lui-même (« bad data offset », 14/12/2026).
     data = source.read_bytes()
-    info = sf.info(source)
+    info = sf.info(io.BytesIO(data))
     lossy = source.suffix.lower() in LOSSY_SUFFIXES
     subtype = "PCM_16" if lossy else (info.subtype if info.subtype in _KEPT_SUBTYPES else "PCM_24")
-    audio, rate = sf.read(source, dtype="float32" if lossy else "float64", always_2d=True)
+    audio, rate = sf.read(io.BytesIO(data), dtype="float32" if lossy else "float64", always_2d=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".partiel")
     with sf.SoundFile(partial, "w", rate, audio.shape[1], subtype, format="WAV") as out:
