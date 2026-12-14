@@ -18,10 +18,10 @@ e2fe173c4c77a296,audio/reference/tests_2018/TEST-BLANCI_20181203_173000.wav,Tres
 86539dfa7f338f8c,audio/reference/tests_2018/TEST-BLANCI_20181203_190000.wav,Tresor,TEST-BLANCI,2018-12-03T22:00:00Z,0.0,180.0,,reference/a_ecouter,tests 2018 (BV)
 d85c4bd781e25f8b,audio/reference/tests_2018/TEST-BLANCI_20181203_193000.wav,Tresor,TEST-BLANCI,2018-12-03T22:30:00Z,0.0,180.0,,reference/a_ecouter,tests 2018 (BV)
 5c94ca1d91bd3d2f,audio/reference/tests_2018/TEST-BLANCI_20181206_160000.wav,Tresor,TEST-BLANCI,2018-12-06T19:00:00Z,0.0,180.0,,reference/a_ecouter,tests 2018 (BV)
-a0385fd7d69e9348,audio/reference/chants_diriges/A blanci nlle station 1_Molokoi.WAV,Tresor,,,0.0,33.09,,reference/deja_ecoute,chants dirigés
+a0385fd7d69e9348,audio/reference/chants_diriges/A blanci nlle station 1_Molokoi.WAV,Molokoi,,,0.0,33.09,,reference/deja_ecoute,chants dirigés
 78d876a5bbc39691,audio/reference/chants_diriges/Anomaloglossus blanci_Dec 2021_BV.WAV,Tresor,,,0.0,30.97,,reference/deja_ecoute,chants dirigés
-3353a2885b1784a7,audio/reference/chants_diriges/Anomaloglossus blanci_Molokoi_nov 2023 2.WAV,Tresor,,,0.0,18.15,,reference/deja_ecoute,chants dirigés
-2214c408a676017a,audio/reference/chants_diriges/Anomaloglossus blanci_Molokoi_nov 2023.WAV,Tresor,,,0.0,33.42,,reference/deja_ecoute,chants dirigés
+3353a2885b1784a7,audio/reference/chants_diriges/Anomaloglossus blanci_Molokoi_nov 2023 2.WAV,Molokoi,,,0.0,18.15,,reference/deja_ecoute,chants dirigés
+2214c408a676017a,audio/reference/chants_diriges/Anomaloglossus blanci_Molokoi_nov 2023.WAV,Molokoi,,,0.0,33.42,,reference/deja_ecoute,chants dirigés
 a98751d278ae5130,audio/reference/chants_diriges/Anomaloglossus blanci_Trésor 2021.WAV,Tresor,,,0.0,14.44,,reference/deja_ecoute,chants dirigés
 a20b5bfffcf19410,audio/reference/chants_diriges/Anomaloglossus blanci_Trésor_nov 2023.WAV,Tresor,,,0.0,30.64,,reference/deja_ecoute,chants dirigés
 02f9eb95aa9ee2f8,audio/reference/tests_2018/TEST-BLANCI_20181203_050000.wav,Tresor,TEST-BLANCI,2018-12-03T08:00:00Z,0.0,180.0,,reference/deja_ecoute,tests 2018 (BV)
