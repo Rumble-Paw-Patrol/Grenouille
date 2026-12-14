@@ -1,6 +1,6 @@
 # File de candidats « reference »
 
-Écrite le 14/12/2026 à 14:24. 50 candidats, 50 enregistrements.
+Écrite le 14/12/2026 à 14:26. 50 candidats, 50 enregistrements.
 
 `candidats.csv` ne contient que des références (enregistrement, début, durée) : le poste d'annotation (`kit <détecteur> annotate`) retrouve l'audio sur les disques branchés.
 
@@ -18,9 +18,9 @@
 
 ## Sites
 
-- Tresor : 35
+- Tresor : 34
 - Molokoi : 9
 - Mataroni : 3
+- Kaw : 2
 - inconnu : 1
 - Diamant : 1
-- Kaw : 1

@@ -28,6 +28,7 @@ SITES = {
     "Anomaloglossus blanci_Molokoi_nov 2023.WAV": "Molokoi",
     "Anomaloglossus blanci_Molokoi_nov 2023 2.WAV": "Molokoi",
     "Anomaloglossus blanci_Diamant 2022.wav": "Diamant",
+    "A sp blanci Patawa DAT 03 prg 21a.wav": "Kaw",  # Patawa est à Kaw (Léonard, 14/12/2026)
 }
 OTHER_STOCKS = (Path("F:/data/embeddings"),)  # stocks hors de paths.embeddings
 
