@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ENCODERS = {  # encodeur -> stock, relatif à la racine du disque
     "perch_v2-bacpipe1.3.5": "data/embeddings",
-    "birdnet_v3_0-3.0.1": "data/embeddings_pc",
+    "birdnet_v3_0-3.0.1": "data/embeddings",
 }
 
 

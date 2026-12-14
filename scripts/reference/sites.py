@@ -30,7 +30,6 @@ SITES = {
     "Anomaloglossus blanci_Diamant 2022.wav": "Diamant",
     "A sp blanci Patawa DAT 03 prg 21a.wav": "Kaw",  # Patawa est à Kaw (Léonard, 14/12/2026)
 }
-OTHER_STOCKS = (Path("F:/data/embeddings"),)  # stocks hors de paths.embeddings
 
 
 def move_windows(root: Path, targets: dict[str, str], apply: bool) -> None:
@@ -68,9 +67,9 @@ def main() -> None:
         if row[1] != site:
             print(f"  base : {name} : {row[1]} → {site}")
     # Les fenêtres d'abord : interrompu, le site en base n'est pas encore changé et tout se refait.
-    for root in (config_path(cfg, "embeddings"), *OTHER_STOCKS):
-        if root.is_dir():
-            move_windows(root, targets, apply)
+    root = config_path(cfg, "embeddings")
+    if root.is_dir():
+        move_windows(root, targets, apply)
     if apply:
         con.executemany(
             "UPDATE recordings SET site = ? WHERE recording_id = ?",

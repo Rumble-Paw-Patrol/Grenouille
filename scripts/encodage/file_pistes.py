@@ -56,10 +56,10 @@ RATES = {
     ),
 }
 OTHER = "autre : absent du stock"
-# Où est chaque stock : perch_v2 n'est que sur F: (data/ du dépôt, jonction vers F:\data) ;
-# les autres sous paths.embeddings du local.yaml de Blanci (C:/Users/…/embeddings_pc).
+# Où est chaque stock : tous sous paths.embeddings du local.yaml de Blanci (None), réunis dans
+# F:/data/embeddings le 14/12/2026.
 STOCKS = {
-    "perch_v2": ("data/embeddings", "perch_v2-bacpipe1.3.5"),
+    "perch_v2": (None, "perch_v2-bacpipe1.3.5"),
     "birdnet": (None, "birdnet-bacpipe1.3.5"),
     "birdnet_v3_0": (None, "birdnet_v3_0-3.0.1"),
     "audioprotopnet": (None, "audioprotopnet-bacpipe1.3.5"),

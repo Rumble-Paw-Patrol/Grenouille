@@ -68,7 +68,7 @@ uv run kit blanci pistes --encoder perch_v2 --embeddings data/embeddings --apply
 
    Les fenêtres retirées ne sont pas perdues : elles vont, intactes, dans <dossier des stocks>\_mis_de_cote\<stock>_pistes_<aaaammjj>\
    (mêmes partitions que le stock, plus retrait.csv : piste encodée et piste de la règle de chaque enregistrement).
-   Pour comparer les scores : EmbeddingStore(r"C:\Users\ll34272\embeddings_pc\_mis_de_cote", "birdnet-bacpipe1.3.5_pistes_<aaaammjj>").load()
+   Pour comparer les scores : EmbeddingStore(r"F:\data\embeddings\_mis_de_cote", "birdnet-bacpipe1.3.5_pistes_<aaaammjj>").load()
    La partition d'origine n'est remplacée qu'une fois sa copie écrite ; relancer la commande après une coupure ne double rien.
    La table windows n'est pas touchée. Place libre sur C: le 23/11 : 17,9 Go ; l'encodage y ajoute ≈ 7 Go (birdnet ≈ 3,1 Go, birdnet_v3 ≈ 4,0 Go ; les fenêtres retirées changent seulement de dossier).
 

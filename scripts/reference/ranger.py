@@ -37,7 +37,6 @@ SM4 = f"{TRESOR}/Enregistrements SM4"
 # Copie renommée d'un fichier de campagne (SMA13417_20231205_073000.wav) : reste où elle est.
 CAMPAIGN_COPY = "Anomaloglossus blanci_Trésor_déc2023.wav"
 REFERENCE = "audio/reference"
-OTHER_STOCKS = (Path("F:/data/embeddings"),)  # stocks hors de paths.embeddings
 
 
 def plan_moves(raw: Path) -> list[tuple[str, str]]:
@@ -104,7 +103,7 @@ def main() -> None:
     print(f"{len(moves)} fichiers à déplacer, dont {sum(a in known for a, _ in moves)} en base")
     for old, new in moves:
         print(f"  {old} → {new}" + ("" if old in known else "  (pas en base)"))
-    stocks = [config_path(cfg, "embeddings"), *OTHER_STOCKS]
+    stocks = [config_path(cfg, "embeddings")]
     if not apply:
         print(f"{move_partitions(stocks, apply=False)} partitions à déplacer")
         return
