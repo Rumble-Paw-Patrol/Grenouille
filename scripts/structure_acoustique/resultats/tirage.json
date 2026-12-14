@@ -1,0 +1,41 @@
+{
+  "graine": 2026,
+  "population": {
+    "enregistrements": 107266,
+    "points": 199,
+    "campagnes": 12
+  },
+  "pluie": {
+    "quantile": 0.95,
+    "seuil_pluie_enregistrement": 6.879224538803101,
+    "marge_au_dessus_du_point": 1.5,
+    "mediane_corpus_enregistrement": 2.4863014221191406,
+    "seuil_pluie_fenetre": 7.019111919403077,
+    "seuil_calme_fenetre": 2.5527026653289795,
+    "logits": "F:/data/logits/perch_v2-bacpipe1.3.5"
+  },
+  "tirage": {
+    "enregistrements": 11856,
+    "positions": 47424,
+    "equilibre": 9921,
+    "q_pc": 303,
+    "a_pc": 291,
+    "q_pp": 669,
+    "a_pp": 612,
+    "reservoir_pluie": 1530
+  },
+  "reglages": {
+    "par_point": 40,
+    "par_mois": 30,
+    "positions": 4,
+    "q_pluie": 0.95,
+    "marge": 1.5,
+    "campagne_min": 100,
+    "paires": 1500,
+    "paires_par_point": 20,
+    "reservoir_par_campagne": 200,
+    "graine": 2026
+  },
+  "commit": "f0683cef5a3c91ea22377a0b2c673ca66489e496",
+  "duree_s": 10
+}

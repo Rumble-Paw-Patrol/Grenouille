@@ -1,0 +1,16 @@
+{
+  "tirages": 1000,
+  "graine": 2026,
+  "commit": "f0683cef5a3c91ea22377a0b2c673ca66489e496",
+  "tirage": {
+    "enregistrements": 11856,
+    "positions": 47424,
+    "equilibre": 9921,
+    "q_pc": 303,
+    "a_pc": 291,
+    "q_pp": 669,
+    "a_pp": 612,
+    "reservoir_pluie": 1530
+  },
+  "duree_s": 261
+}

@@ -1,0 +1,10 @@
+encodeur,sous_ensemble,campagnes,points,jours,enregistrements,fenetres,fenetres_pluie,variance_totale
+perch_v2-bacpipe1.3.5,tout,12,199,3203,9921,39684,1252,0.71126
+perch_v2-bacpipe1.3.5,2026,9,191,1686,7611,30444,872,0.7026
+perch_v2-bacpipe1.3.5,2023,3,8,1517,2310,9240,380,0.72002
+birdnet-bacpipe1.3.5,tout,12,199,3203,9921,39684,1252,0.45386
+birdnet-bacpipe1.3.5,2026,9,191,1686,7611,30444,872,0.44407
+birdnet-bacpipe1.3.5,2023,3,8,1517,2310,9240,380,0.47401
+birdnet_v3_0-3.0.1,tout,12,199,3203,9921,39684,1252,0.55509
+birdnet_v3_0-3.0.1,2026,9,191,1686,7611,30444,872,0.55026
+birdnet_v3_0-3.0.1,2023,3,8,1517,2310,9240,380,0.56301
