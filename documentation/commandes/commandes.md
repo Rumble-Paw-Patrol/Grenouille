@@ -29,7 +29,7 @@
 - `import-labels` : recharge des annotations exportées ailleurs
 - `paquet` : paquet d'écoute pour un encadrant sans GitHub ni disques
 - `agreement` : accord entre deux annotateurs
-- `select` : sélection de candidats (actif, similarité, clusters, trous, négatifs difficiles)
+- `select` : sélection de candidats (actif, positive mining, clusters, trous, négatifs difficiles)
 - `cluster` : clustering HDBSCAN des embeddings
 - `cluster-status` : avancement des groupes
 - `cluster-label` : étiquette un groupe en bloc

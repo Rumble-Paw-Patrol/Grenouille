@@ -2030,7 +2030,7 @@ def select(
     method: Annotated[
         str,
         typer.Option(
-            help="active, similarity, coverage, cluster, audit, random, negative_mining, "
+            help="active, positive_mining, coverage, cluster, audit, random, negative_mining, "
             "phenology, suspects, gaps."
         ),
     ],
@@ -2060,10 +2060,12 @@ def select(
             "Défaut : l'adoptée, sinon la plus récente."
         ),
     ] = None,
-    dataset: Annotated[str | None, typer.Option(help="similarity : chercher dans ce jeu.")] = None,
+    dataset: Annotated[
+        str | None, typer.Option(help="positive_mining : chercher dans ce jeu.")
+    ] = None,
     negatives: Annotated[
         bool,
-        typer.Option(help="similarity : retrancher la similarité aux négatifs annotés (§3)."),
+        typer.Option(help="positive_mining : retrancher la similarité aux négatifs annotés (§3)."),
     ] = True,
     cible: Annotated[
         str | None,
@@ -2075,7 +2077,7 @@ def select(
 ) -> None:
     """Outil de sélection (DECISIONS n° 99) : une méthode, une file files/<nom>/ (candidats.csv,
     LISEZMOI.md) pour le poste d'annotation. Remplace `queue` (`--method active`) et `search`
-    (`--method similarity`)."""
+    (`--method positive_mining`)."""
     from kit.annotation.selection import select_candidates, write_queue
 
     cfg = _cfg(ctx)

@@ -161,7 +161,7 @@ EXISTING, MAP = "existing", "map"
 MODES = {
     EXISTING: "File d'écoute déjà prête",
     "active": "File 60-20-20 (incertains, meilleurs, hasard)",
-    "similarity": "Récolte par similarité",
+    "positive_mining": "Positive mining (proches des positifs connus)",
     "coverage": "Couverture (YAPAT maison, automatique)",
     MAP: "Carte des embeddings (YAPAT maison, à la main)",
     "cluster": "Groupes, puis étiquetage en bloc",
@@ -371,7 +371,7 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
                 "labels": "négatifs annotés entre deux positifs",
             }.get,
         )
-    if mode in ("similarity", "coverage", "cluster", "audit", "random", "phenology"):
+    if mode in ("positive_mining", "coverage", "cluster", "audit", "random", "phenology"):
         site = st.text_input("Site (vide : tous)", key=f"site::{mode}").strip()
         if site:
             options["site"], options["sites"] = site, [site]

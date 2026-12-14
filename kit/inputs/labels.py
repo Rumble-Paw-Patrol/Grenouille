@@ -334,7 +334,7 @@ QUALITIES = ("A", "B", "C")
 # (import retiré, encore lu dans la base).
 # « plan » : lot 1 et jeu de test tirés par plan, sans détecteur (`annotation.plan`, n° 196).
 SOURCES = (
-    "similarity",
+    "positive_mining",
     "active",
     "random",
     "audit",

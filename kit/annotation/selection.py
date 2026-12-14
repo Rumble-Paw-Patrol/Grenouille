@@ -9,7 +9,7 @@ méthode a trouvé quoi.
 
 - `active` : file 60-20-20 (incertains, meilleurs scores, aléatoire stratifié micro × heure),
   proportions réglables ; baseline, plus d'aléatoire en début d'entraînement ;
-- `similarity` : fenêtres proches des positifs, moins les négatifs annotés ; positifs
+- `positive_mining` : fenêtres proches des positifs, moins les négatifs annotés ; positifs
   faciles, amorcer un nouveau site ;
 - `coverage` : les fenêtres les plus éloignées de tout ce qui est déjà annoté (k-centres) ;
   YAPAT fait maison, version automatique : écouter ce qu'on n'a jamais entendu ;
@@ -60,7 +60,7 @@ from kit.inputs.dataset import current_labels, embedded_training_set, recordings
 
 SELECTION_METHODS = (
     "active",
-    "similarity",
+    "positive_mining",
     "coverage",
     "cluster",
     "audit",
@@ -73,7 +73,7 @@ SELECTION_METHODS = (
 # Méthodes qui lisent un stock d'embeddings (le poste y ajoute sa carte).
 NEEDS_ENCODER = (
     "active",
-    "similarity",
+    "positive_mining",
     "coverage",
     "cluster",
     "negative_mining",
@@ -219,7 +219,7 @@ def active_candidates(
     return _finish(con, out, "active_" + out["reason"], "active")
 
 
-def similarity_candidates(
+def positive_mining_candidates(
     con, cfg, encoder_id, n=300, site=None, dataset=None, negatives=True, **_
 ) -> pd.DataFrame:
     from kit.service import similarity_search
@@ -234,7 +234,7 @@ def similarity_candidates(
         use_negatives=negatives,
     )
     found["dur_s"] = encoder_params(con, encoder_id)["window_s"]
-    return _finish(con, found, "similarity", "similarity")
+    return _finish(con, found, "positive_mining", "positive_mining")
 
 
 def coverage_candidates(
@@ -592,7 +592,7 @@ def gap_candidates(
 
 _DISPATCH = {
     "active": active_candidates,
-    "similarity": similarity_candidates,
+    "positive_mining": positive_mining_candidates,
     "coverage": coverage_candidates,
     "cluster": cluster_candidates,
     "audit": audit_candidates,
