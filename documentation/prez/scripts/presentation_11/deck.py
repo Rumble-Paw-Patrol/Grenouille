@@ -11,12 +11,15 @@ dessiné en formes PowerPoint, hormis l'image du titre : les schémas se retouch
 Lit, sans rien recalculer dans la base :
 - `rapports/presentation_10/chiffres.json` : positifs par site et par niveau du test (règle « dernière
   version de chaque écoute, intervalle encore valable d'A. blanci sûr ») ;
-- `scripts/structure_acoustique/resultats/{point1_parts,campagnes}.csv` : premier résultat de l'étude
-  de structure acoustique, points d'écoute par campagne ;
+- `scripts/structure_acoustique/resultats/{point1_parts,point2_pluie,campagnes}.csv` : deux premiers
+  résultats de l'étude de structure acoustique, points d'écoute par campagne ;
 - `documentation/prez/figures/titre.png`.
 Les intervalles du rappel (diapo 8) sont calculés ici (Wilson, 1927).
 
-Les schémas des diapos 5, 10 et 11 n'ont pas de données : ils le disent. Références vérifiées le
+Retouches de Léonard du 17/12 reprises (v2) : phrase de la diapo 2, diapo des erreurs retirée (on regarde
+vers l'avenir), sa réflexion sur le site et l'ambiance sonore en diapo 3.
+
+Les schémas des diapos 5, 8, 10 et 11 n'ont pas de données : ils le disent. Références vérifiées le
 17/12/2026 : Roberts et al. 2017 (Ecography 40, 913-929), Wood et Kahl 2024 (Journal of Ornithology
 165, 777-782). Léonard retouche les .pptx à la main : ne jamais écrire par-dessus, changer de nom."""
 
@@ -39,7 +42,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v2.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_10" / "chiffres.json").read_text(encoding="utf-8"))
 ETUDE = DEPOT / "scripts" / "structure_acoustique" / "resultats"
 
@@ -259,8 +262,6 @@ CIBLE = 60
 PARTS = {(r["encodeur"].split("-")[0], r["niveau"]): float(r["part"]) for r in lire_csv("point1_parts.csv") if r["sous_ensemble"] == "2026"}
 ENC = [("perch_v2", "Perch 2.0"), ("birdnet", "BirdNET 2.4"), ("birdnet_v3_0", "BirdNET+ 3.0.1")]
 camp = [PARTS[e, "campagne"] for e, _ in ENC]
-dedans = [PARTS[e, "jour"] + PARTS[e, "enregistrement"] + PARTS[e, "fenetre"] for e, _ in ENC]
-poi = [PARTS[e, "point"] for e, _ in ENC]
 MAT = {("mai" if r["campagne"].endswith("mai") or "05" in r["campagne"] else "janvier"): int(r["points"])
        for r in lire_csv("campagnes.csv") if r["campagne"].startswith("Mataroni")}
 
@@ -290,7 +291,7 @@ for j, nom in enumerate(PARTIES):
 morph(s)
 notes(s, """
 Bonjour. Je suis à la moitié de mon stage, et demain je pars deux semaines en congé. Je n'ai donc presque pas de résultat à vous montrer aujourd'hui. Je veux vous montrer la direction que je prends pour les dix semaines qui restent.
-Six parties : le bilan, y compris ce que j'ai raté. Ce que veut dire « généraliser » pour notre détecteur. Le nouveau plan d'annotation. La façon de juger un modèle. Deux pistes pour l'améliorer. Et le calendrier, avec ce que j'attends de vous.
+Six parties : le bilan. Ce que veut dire « généraliser » pour notre détecteur. Le nouveau plan d'annotation. La façon de juger un modèle. Deux pistes pour l'améliorer. Et le calendrier, avec ce que j'attends de vous.
 N'hésitez pas à m'interrompre.
 """)
 
@@ -309,7 +310,8 @@ for j, (gros, t) in enumerate(etapes):
     text(s, x + 0.22, 2.62, 2.5, 0.95, P(t, size=14, after=0, line=0.95))
     if j < 3:
         arrow(s, x + 2.9, 2.72, x + 3.07, 2.72, width=1.75)
-text(s, 0.6, 3.85, 12.13, 0.4, P(f"Ce qui manque : des enregistrements positifs, c'est-à-dire où l'on entend A. blanci, dans les {test_n} du jeu de test", size=17, bold=True, color=TERRA, after=0), anchor="m")
+# phrase de Léonard (17/12), reprise telle quelle
+text(s, 0.6, 3.85, 12.13, 0.4, P(f"MAIS : peu d’enregistrements où l'on entend A. blanci, dans les {test_n} du jeu de test", size=17, bold=True, color=TERRA, after=0), anchor="m")
 lignes = [
     ("Stations de 2023", N3, "les seules où l'on peut mesurer un rappel (la part des chants retrouvés)"),
     ("Points d'écoute de 2026, hors RNRT", N1, "trop peu pour mesurer un rappel"),
@@ -332,72 +334,106 @@ Regardez les trois barres. Dans les stations de 2023, {N3['pos']} enregistrement
 En 2026, cela fait {pos_2026} positifs sur {n_2026} enregistrements écoutés. Or les données de 2026 sont celles qui ressemblent aux prochaines campagnes. C'est donc là qu'il faut mesurer, et on ne le peut pas.
 """)
 
-# ======================================================================== 3 · retour d'expérience
-s = content(0, "Quatre erreurs dans mon premier plan, et deux règles pour ne pas les refaire")
-erreurs = [
-    ("Je n'ai pas réuni ce qu'on savait déjà", "L'équipe de Trésor n'avait entendu l'espèce à RNRT que sur les points d'écoute du suivi de 2023. Je ne l'ai appris qu'après."),
-    ("Je n'ai pas justifié mon découpage", "J'ai mis RNRT entier dans le jeu de test en notant « présence connue », sans dire d'où je le tenais."),
-    ("Ce site n'était pas vraiment nouveau", "RNRT est dans la réserve Trésor, où deux enregistreurs ont tourné un an, de novembre 2023 à novembre 2024."),
-    ("Ce site ne contenait pas de positif", f"{N2['n']} enregistrements écoutés sur {N2['points']} points d'écoute : un tiers du jeu de test ne peut pas mesurer de rappel."),
+# ======================================================================== 3 · réflexion de Léonard
+# Chaîne de pensée de Léonard (17/12), resserrée pour la diapo et reprise presque mot pour mot dans les notes.
+s = content(1, "Faut-il séparer les données par lieu ou par ambiance sonore ?")
+XL, XR2, WC, HC = 0.6, 7.53, 5.2, 1.5
+for x, nom, c in ((XL, "LE LIEU", TEAL), (XR2, "LE SON", GOLD_DARK)):
+    text(s, x, 1.66, WC, 0.3, P(nom, size=13, bold=True, color=c, align="c", after=0), anchor="m")
+pensees = [
+    (XL, 2.02, TEAL, "FFFFFF", "Je sépare les données par site", "Cela contrôle l'origine des sons, pas leur ambiance sonore. Et Trésor, Kaw, RNRT, Patawa et CDR forment un continuum : comment vraiment les séparer ?"),
+    (XR2, 2.02, GOLD, DARK, "Et si un site était une ambiance sonore ?", "Le lieu n'est pas dans les données elles-mêmes. Ce qui différencie deux enregistrements, c'est le son et seulement le son."),
+    (XL, 3.74, TEAL, "FFFFFF", "Mais on prospecte par forêt", "On ne pose pas un enregistreur par ambiance sonore : sur le terrain, on ne la connaît pas. Un site reste un jeu de données."),
+    (XR2, 3.74, GOLD, DARK, "L'ambiance sonore sert à vérifier", "Le jeu de test couvre-t-il des ambiances distinctes ? Le détecteur tient-il sur une ambiance qu'il n'a jamais entendue ?"),
 ]
-for j, (t, d) in enumerate(erreurs):
-    y = 1.85 + j * 1.2
-    box(s, 0.6, y, 7.0, 1.08, PALER, radius=0.06)
-    dot(s, 0.8, y + 0.29, 0.5, TERRA)
-    text(s, 0.8, y + 0.29, 0.5, 0.5, P(str(j + 1), size=18, bold=True, color="FFFFFF", font="Cambria", align="c", after=0), anchor="m")
-    text(s, 1.55, y + 0.06, 5.9, 0.98, [P(t, size=16.5, bold=True, after=2), P(d, size=13.5, color=MUTED, after=0, line=0.94)], anchor="m")
-text(s, 7.95, 1.85, 4.78, 0.35, P("LES DEUX RÈGLES", size=12, bold=True, color=TEAL, after=0), anchor="m")
-card(s, 7.95, 2.25, 4.78, 1.5, [
-    P("Une fiche par site", size=17, bold=True, color=TEAL, after=3),
-    P("Ce que disent les données, ce que disent les documents, et ce que vous savez du terrain. Elle fait partie de l'inventaire.", size=14, after=0, line=0.95)], anchor="m")
-card(s, 7.95, 3.9, 4.78, 1.3, [
-    P("Chaque choix est justifié avant d'être exécuté", size=17, bold=True, color=TEAL, after=3),
-    P("Par écrit, avec l'effectif, la référence et la limite.", size=14, after=0, line=0.95)], anchor="m")
-card(s, 7.95, 5.35, 4.78, 1.18, [
-    P("Ce qui n'est pas perdu", size=15, bold=True, color=GOLD_DARK, after=2),
-    P("RNRT devient notre site sans positif : on y compte les fausses alertes d'un détecteur.", size=13.5, after=0, line=0.95)], bar=GOLD, anchor="m")
-notes(s, f"""
-Pourquoi en est-on là ? J'ai fait quatre erreurs, et je préfère vous les dire.
-Un : je n'ai pas réuni ce qu'on savait déjà. L'équipe de Trésor n'avait pas entendu l'espèce à RNRT, sauf aux points d'écoute du suivi de 2023. L'information existait, je ne l'ai pas demandée.
-Deux : je n'ai pas justifié mon découpage. J'ai mis un site entier dans le jeu de test, ce qui est une bonne idée. Ma propre règle demandait un site où la présence était connue. J'ai noté qu'elle l'était à RNRT, sans dire d'où je le tenais, et je ne l'ai pas vérifié avec vous.
-Trois : ce site n'était pas vraiment nouveau. Il est dans la réserve Trésor, où deux enregistreurs avaient déjà tourné un an, à partir de novembre 2023.
-Quatre, la conséquence : aucun positif sur {N2['n']} enregistrements, soit un tiers du jeu de test.
-J'en tire deux règles. Une fiche par site, qui rassemble ce que disent les données, les documents, et vous. Et chaque choix de méthode est justifié par écrit avant d'être exécuté.
-Tout n'est pas perdu : RNRT devient le site où l'on compte les fausses alertes. Beaucoup de prospections ressembleront à ça : un site où l'espèce n'est pas.
+for j, (x, y, c, enc, t, d) in enumerate(pensees):
+    box(s, x, y, WC, HC, PALER, radius=0.06, line=c, lw=1.25)
+    dot(s, x + 0.2, y + 0.5, 0.5, c)
+    text(s, x + 0.2, y + 0.5, 0.5, 0.5, P(str(j + 1), size=18, bold=True, color=enc, font="Cambria", align="c", after=0), anchor="m")
+    text(s, x + 0.92, y + 0.06, WC - 1.1, HC - 0.12, [P(t, size=17, bold=True, after=3), P(d, size=14, after=0, line=0.95)], anchor="m")
+arrow(s, 5.88, 2.77, 7.45, 2.77)
+text(s, 5.85, 2.42, 1.6, 0.3, P("une idée", size=12.5, color=MUTED, align="c", after=0), anchor="m")
+arrow(s, 7.45, 3.45, 5.88, 4.05)
+text(s, 5.88, 3.1, 1.3, 0.5, P("d'un autre côté", size=12.5, color=MUTED, after=0, line=0.9), anchor="m")
+arrow(s, 5.88, 4.6, 7.45, 4.6)
+text(s, 5.85, 4.65, 1.6, 0.3, P("alors", size=12.5, color=MUTED, align="c", after=0), anchor="m")
+box(s, 0.6, 5.46, 12.13, 1.3, DARK, radius=0.08)
+dot(s, 0.85, 5.86, 0.5, GOLD)
+text(s, 0.85, 5.86, 0.5, 0.5, P("5", size=18, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
+text(s, 1.6, 5.5, 10.9, 1.22, [
+    P("Le jeu de test doit être représentatif du terrain", size=20, bold=True, color="FFFFFF", font="Cambria", after=3),
+    P("On tolère entre l'entraînement et le test une dépendance du même ordre qu'entre l'entraînement et le terrain. Cela se mesure sur nos plus de 100 000 enregistrements, et à chaque nouveau jeu de données.", size=14.5, color="DCE9E2", after=0, line=0.95)], anchor="m")
+notes(s, """
+Avant de parler du nouveau plan, je vous déroule la réflexion qui m'y a mené.
+Un. Jusqu'ici, je sépare l'entraînement et le test par site, par métadonnées. C'est une approximation, pas une garantie d'indépendance acoustique. Je contrôle l'origine des données, pas l'ambiance sonore. D'ailleurs, la réserve Trésor est une enclave dans la réserve de Kaw. Trésor et Kaw en 2023, RNRT, Patawa Est, Patawa Ouest et CDR en 2026 forment un continuum géographique. Comment vraiment les séparer ?
+Deux. Je me suis donc dit qu'un site devrait plutôt être défini par son ambiance sonore. Il n'est nullement question du lieu dans les données elles-mêmes : ce qui les différencie, c'est le son et seulement le son. Ce serait un changement de paradigme complet.
+Trois. D'un autre côté, les futures campagnes se décident par forêt. On ne place pas des enregistreurs par ambiance sonore, c'est une information qu'on n'a pas sur le terrain. C'est là que le mot « site » s'est éclairci pour moi : un site est un jeu de données, mais les données se groupent par ambiance sonore.
+Quatre. L'ambiance sonore garde donc un rôle : vérifier. Est-ce que l'entraînement et le test couvrent des ambiances distinctes ? Est-ce que le détecteur reste bon sur une ambiance, un groupe de sons qui se ressemblent, qu'on lui a cachée ?
+Cinq, ma conclusion. Créer un jeu de test pour mesurer la généralisation, ce n'est pas respecter religieusement l'indépendance des données. C'est le découper pour qu'il soit représentatif du terrain. On tolère une certaine dépendance entre l'entraînement et le test, si elle est du même ordre de grandeur qu'entre l'entraînement et le terrain. Et ça se mesure : on a déjà plus de 100 000 enregistrements.
+Une limite : notre corpus n'est qu'un échantillon du terrain. Une forêt vraiment nouvelle peut être plus loin que tout ce qu'on a. À chaque nouveau jeu de données, on regardera donc où il tombe sur la carte des sons, pour anticiper ce que vaudra le détecteur dessus.
+Les trois diapos suivantes reprennent ces idées une par une.
 """)
 
 # ======================================================================== 4 · site
 s = content(1, "Le mot « site » avait deux sens : un lieu sur la carte, et un groupe de données")
-box(s, 0.6, 1.85, 7.3, 3.2, PALER, radius=0.03, line=SAGE)
-text(s, 0.82, 1.93, 6.8, 0.35, P(R("SITE  ", bold=True, color=TEAL, size=12), R("Mataroni : une forêt", bold=True), size=15, after=0), anchor="m")
-for x, w, nom, n, ncol, coul in ((0.82, 4.2, "janvier 2026", MAT["janvier"], 15, TEAL), (5.2, 2.5, "mai 2026", MAT["mai"], 8, GOLD)):
-    box(s, x, 2.38, w, 2.5, "FFFFFF", radius=0.04, line=coul, lw=1.5)
-    text(s, x + 0.18, 2.45, w - 0.3, 0.6, [P("CAMPAGNE DE POSE", size=10.5, bold=True, color=TEAL if coul == TEAL else GOLD_DARK, after=0), P(nom, size=14.5, bold=True, after=0)])
+CAMPAGNES = {r["campagne"]: r for r in lire_csv("campagnes.csv")}
+
+
+def pts(prefixe):
+    """Points d'écoute de la seule campagne dont le nom commence par `prefixe`."""
+    (r,) = [r for k, r in CAMPAGNES.items() if k.startswith(prefixe)]
+    return int(r["points"])
+
+
+def groupe(s, x, y, w, h, nom, quand, n, coul):
+    """Un groupe de données : son nom, sa période, un rond par point d'écoute."""
+    box(s, x, y, w, h, "FFFFFF", radius=0.08, line=coul, lw=1.5)
+    text(s, x + 0.12, y + 0.05, w - 0.2, 0.45, [P(nom, bold=True, size=14, after=0, line=0.9), P(quand, color=MUTED, size=11.5, after=0, line=0.9)])
+    par_ligne = int((w - 0.24) / 0.088)
     for i in range(n):
-        dot(s, x + 0.2 + (i % ncol) * 0.262, 3.2 + (i // ncol) * 0.262, 0.19, coul)
-    text(s, x + 0.18, 4.53, w - 0.3, 0.3, P(f"{n} points d'écoute", size=13, color=MUTED, after=0), anchor="m")
-for j, (t, d, coul) in enumerate((("Point d'écoute", "un enregistreur, à un endroit, pendant une campagne", TEAL), ("Enregistrement", "2 minutes de son, toutes les 30 minutes", "5FA397"), ("Fenêtre", "3 ou 5 secondes : ce que l'encodeur lit", SAGE))):
-    x = 0.6 + j * 2.5
-    box(s, x, 5.3, 2.3, 1.2, "FFFFFF", radius=0.06, line=coul, lw=1.5)
-    text(s, x + 0.15, 5.36, 2.0, 1.08, [P(t, size=14.5, bold=True, after=2), P(d, size=12.5, color=MUTED, after=0, line=0.93)], anchor="m")
-    if j < 2:
-        arrow(s, x + 2.31, 5.9, x + 2.49, 5.9, width=1.75)
-card(s, 8.25, 1.85, 4.48, 1.55, [
-    P("Sur la carte", size=16.5, bold=True, color=TEAL, after=3),
-    P("Trésor est enclavée dans Kaw. Kaw, Trésor, RNRT, Patawa Est, Patawa Ouest et CDR se touchent : c'est un continuum.", size=13.5, after=0, line=0.95)], anchor="m")
-card(s, 8.25, 3.52, 4.48, 1.68, [
-    P("Dans les données", size=16.5, bold=True, color=TEAL, after=3),
-    P(R("L'unité réelle est la campagne de pose", bold=True), " : des enregistreurs posés en masse dans une forêt, pendant environ une semaine. Les prochaines données arriveront sous cette forme.", size=13.5, after=0, line=0.95)], anchor="m")
-card(s, 8.25, 5.32, 4.48, 1.18, [
-    P("Ma demande", size=15, bold=True, color=GOLD_DARK, after=2),
-    P("Les coordonnées de pose des points d'écoute de 2026, pour tracer la vraie carte.", size=13.5, after=0, line=0.95)], bar=GOLD, anchor="m")
+        dot(s, x + 0.12 + (i % par_ligne) * 0.088, y + 0.56 + (i // par_ligne) * 0.1, 0.07, coul)
+    text(s, x + 0.12, y + h - 0.29, w - 0.2, 0.25, P(f"{n} points d'écoute", size=11.5, color=MUTED, after=0), anchor="m")
+
+
+XG4, WG4, XD4, WD4 = 0.6, 4.6, 6.75, 5.98
+text(s, XG4, 1.62, WG4, 0.34, P(R("SENS 1  ", color=MUTED), "UN LIEU SUR LA CARTE", size=13, bold=True, color=TEAL, after=0), anchor="m")
+text(s, XD4, 1.62, WD4, 0.34, P(R("SENS 2  ", color=MUTED), "UN GROUPE DE DONNÉES", size=13, bold=True, color=GOLD_DARK, after=0), anchor="m")
+# le continuum de Kaw : une carte schématique à gauche, six groupes de données à droite
+box(s, XG4, 2.0, WG4, 2.5, "CFE3D8", shape=MSO_SHAPE.OVAL)
+text(s, 2.2, 2.08, 1.4, 0.3, P("Kaw", size=16, bold=True, color=DARK, align="c", after=0), anchor="m")
+box(s, 1.95, 2.5, 2.0, 1.3, "8FBFB1", shape=MSO_SHAPE.OVAL, line="FFFFFF", lw=1.5)
+text(s, 1.95, 2.56, 2.0, 0.5, [P("Trésor", size=14, bold=True, color=DARK, align="c", after=0, line=0.9), P("enclave", size=11, color=DARK, align="c", after=0, line=0.9)], anchor="m")
+for x, y, w, h, nom, c in ((2.4, 3.1, 1.1, 0.55, "RNRT", TEAL), (0.8, 2.95, 1.05, 0.6, "CDR", "5FA397"), (3.95, 2.62, 1.12, 0.6, "Patawa\nOuest", "5FA397"), (3.85, 3.35, 1.12, 0.6, "Patawa\nEst", "5FA397")):
+    box(s, x, y, w, h, c, shape=MSO_SHAPE.OVAL, line="FFFFFF", lw=1.5)
+    text(s, x, y, w, h, [P(li, size=11.5, bold=True, color="FFFFFF", align="c", after=0, line=0.85) for li in nom.split("\n")], anchor="m")
+text(s, 1.9, 3.95, 2.0, 0.3, P("un seul continuum", size=13, bold=True, color=DARK, align="c", after=0), anchor="m")
+SIX = [("Kaw", "2023, un an", "Kaw 2023"), ("Trésor", "2023, un an", "Tr"), ("CDR", "déc. 2025", "CDR"),
+       ("Patawa Ouest", "janv. 2026", "PatawaOuest"), ("RNRT", "févr. 2026", "RNRT"), ("Patawa Est", "févr. 2026", "PatawaEst")]
+for j, (nom, quand, cle) in enumerate(SIX):
+    n = sum(int(r["points"]) for k, r in CAMPAGNES.items() if k.replace(" ", "").startswith(cle.replace(" ", "")))
+    groupe(s, XD4 + (j % 3) * 2.02, 2.0 + (j // 3) * 1.28, 1.94, 1.2, nom, quand, n, TEAL)
+# Mataroni : une forêt, deux groupes de données
+box(s, XG4, 4.68, WG4, 1.12, "F3DDB0", shape=MSO_SHAPE.OVAL)
+text(s, XG4, 4.68, WG4, 1.12, [P("Mataroni", size=16, bold=True, color=DARK, align="c", after=0), P("une seule forêt", size=13, bold=True, color=DARK, align="c", after=0)], anchor="m")
+groupe(s, XD4, 4.64, 3.7, 1.2, "Mataroni", "janvier 2026", pts("Mataroni 2026-01"), "C98F2B")
+groupe(s, XD4 + 3.78, 4.64, 2.2, 1.2, "Mataroni", "mai 2026", pts("Mataroni 2026-05"), "C98F2B")
+for y, n, c in ((2.75, "6", TEAL), (4.74, "2", "C98F2B")):
+    text(s, 5.28, y, 1.39, 0.5, P(n, size=32, bold=True, color=c, font="Cambria", align="c", after=0), anchor="m")
+    text(s, 5.28, y + 0.5, 1.39, 0.25, P("groupes de données", size=10.5, color=MUTED, align="c", after=0), anchor="m")
+    arrow(s, 5.35, y + 0.86, 6.62, y + 0.86, color=c)
+# les deux mots de la suite
+box(s, 0.6, 5.98, 12.13, 0.84, DARK, radius=0.1)
+text(s, 0.85, 5.98, 11.65, 0.84, [
+    P("Dans la suite, deux mots différents : ", R("la forêt", color=GOLD, bold=True), " pour le lieu, ", R("la campagne de pose", color=GOLD, bold=True), " pour le groupe de données.", size=16, bold=True, color="FFFFFF", after=2),
+    P("Une campagne : des enregistreurs posés en même temps dans une forêt, une semaine environ. C'est ainsi que les prochaines données arriveront.", size=13, color="DCE9E2", after=0)], anchor="m")
+text(s, 0.6, 4.4, 2.2, 0.24, P("schéma, positions non exactes", size=10.5, color=MUTED, after=0), anchor="m")
 notes(s, f"""
-En cherchant ce qui n'allait pas, j'ai compris que j'utilisais le mot « site » dans deux sens.
-Le premier, c'est le lieu sur la carte. Et sur la carte, nos sites se touchent. La réserve Trésor est une enclave dans celle de Kaw. Kaw, Trésor, RNRT, Patawa et CDR forment un continuum. Les frontières sont administratives.
-Le deuxième sens, c'est le groupe de données. Et là, l'unité réelle, c'est la campagne de pose : on pose beaucoup d'enregistreurs en même temps, dans une forêt, pendant environ une semaine. Les prochaines données arriveront comme ça.
-Un exemple : Mataroni. Un seul site, mais deux campagnes. En janvier 2026, {MAT['janvier']} points d'écoute. En mai, {MAT['mai']}. Ce n'est pas la même saison, donc pas le même fond sonore.
-En bas, le reste du vocabulaire. Une campagne contient des points d'écoute. Un point d'écoute donne des enregistrements de deux minutes. Et l'encodeur découpe chaque enregistrement en fenêtres de trois ou cinq secondes.
-Pour faire la vraie carte, il me faut les coordonnées de pose de 2026. Le GPS des fichiers donne l'endroit où l'enregistreur a été réglé, pas celui où il a été posé.
+Je précise maintenant le vocabulaire, parce que j'utilisais le mot « site » dans deux sens, et que ces deux sens ne se superposent pas.
+À gauche, le premier sens : un lieu sur la carte. À droite, le deuxième : un groupe de données, des enregistreurs qui ont tourné ensemble. Chaque petit rond est un point d'écoute, c'est-à-dire un enregistreur, à un endroit, pendant une campagne.
+En haut, Kaw. Trésor est une enclave dans la réserve de Kaw, RNRT est à Trésor, et Patawa et CDR sont dans le même ensemble. Sur la carte, c'est un seul continuum. Dans mes données, ce sont six groupes, que je traitais comme six sites bien séparés.
+En bas, l'inverse. Mataroni est une seule forêt, mais on y est allé deux fois : en janvier 2026, avec {MAT['janvier']} points d'écoute, puis en mai, avec {MAT['mai']}. Je les comptais comme un seul site. Pourtant ce n'est pas la même saison, donc pas le même fond sonore. L'étude que je vous montre dans deux diapos le confirme : d'un passage à l'autre, les sons de Mataroni se ressemblent à peine plus que ceux de deux sites différents.
+Dans la suite, j'emploie donc deux mots. La forêt, c'est le lieu. La campagne de pose, c'est le groupe de données. Et les prochaines données arriveront par campagne.
+Le schéma de gauche n'est pas une vraie carte : il me manque les coordonnées de pose de 2026, j'y reviens à la fin.
 """)
 
 # ======================================================================== 5 · généraliser
@@ -437,42 +473,55 @@ L'ambiance sonore, c'est-à-dire la pluie, l'heure, les insectes, j'ai pensé en
 
 # ======================================================================== 6 · étude
 s = content(1, "Avant de redécouper, je mesure ce qui fait que deux sons se ressemblent", ["structure_acoustique/partition.py"])
-text(s, 0.6, 1.8, 7.4, 0.6, [P("Premier résultat : d'où viennent les différences entre deux sons de 2026 ?", size=16, bold=True, after=1), P("Part de la dispersion des embeddings (la liste de nombres que l'encodeur tire d'un son)", size=12, color=MUTED, after=0)])
-NIV = [("campagne", "campagne", TEAL, "FFFFFF"), ("point", "point d'écoute", "5FA397", "FFFFFF"), ("jour", "jour", "EBCB8B", DARK), ("enregistrement", "enregistrement", GOLD, DARK), ("fenetre", "fenêtre", "C98F2B", "FFFFFF")]
-X0, LONG = 2.1, 5.9
-for j, (e, nom) in enumerate(ENC):
-    y = 3.1 + j * 0.78
-    text(s, 0.6, y, 1.45, 0.56, P(nom, size=13.5, bold=True, after=0), anchor="m")
-    x = X0
-    for niv, _, coul, enc in NIV:
-        w = LONG * PARTS[e, niv]
-        box(s, x, y, w - 0.03, 0.56, coul)
-        text(s, x, y, w - 0.03, 0.56, P(f"{100 * PARTS[e, niv]:.0f} %", size=12.5, bold=True, color=enc, align="c", after=0), anchor="m")
-        x += w
-x = X0
-for _, nom, coul, _ in NIV:
-    box(s, x, 2.68, 0.15, 0.15, coul)
-    text(s, x + 0.2, 2.6, 1.4, 0.3, P(nom, size=11.5, after=0), anchor="m")
-    x += 0.36 + 0.078 * len(nom)
-text(s, 0.6, 5.45, 7.4, 1.0, [
-    puce(f"La campagne compte pour {de_a(camp)}, le point d'écoute pour {de_a(poi)} de plus.", size=14.5, after=4, line=0.95),
-    puce(f"Le reste, {de_a(dedans)}, se joue à l'intérieur d'un même point d'écoute : d'un jour, d'un enregistrement ou d'un instant à l'autre.", color=GOLD, size=14.5, after=0, line=0.95),
-])
-card(s, 8.3, 1.85, 4.43, 4.6, [
-    P("Ce qu'il reste à mesurer", size=17, bold=True, color=TEAL, after=8),
-    puce(R("Le coût pour le détecteur : ", bold=True), "de combien le score baisse-t-il quand on écarte un point d'écoute, puis une campagne entière ?", size=15.5, line=0.95),
-    puce(R("La distance au terrain : ", bold=True), "le test est-il aussi loin de l'entraînement que le reste du corpus ?", size=15.5, line=0.95),
-    puce(R("Le lieu ou la météo : ", bold=True), "un son sous la pluie ressemble-t-il plus au même point d'écoute au calme, ou à un autre site sous la pluie ?", size=15.5, line=0.95),
-    puce(R("L'enregistreur : ", bold=True), "laisse-t-il une trace, où qu'on le pose ?", size=15.5, after=0, line=0.95),
-])
-methode(s, 0.6, 6.53, 12.13, "191 points d'écoute, 9 campagnes, 30 444 fenêtres, même nombre par point d'écoute ; intervalles dans le rapport. Limite : décrit le paysage sonore, pas le chant.", h=0.3)
+text(s, 0.6, 1.72, 7.5, 0.62, [P("À quel point deux sons diffèrent-ils, selon ce qu'ils partagent ?", size=17, bold=True, after=1), P("0 % : identiques. 100 % : aussi différents que deux sons de deux campagnes différentes.", size=13, color=MUTED, after=0)])
+PARTAGE = [
+    ("le même enregistrement", "à quelques secondes d'écart", ("fenetre",)),
+    ("le même jour", "au même point d'écoute", ("fenetre", "enregistrement")),
+    ("le même point d'écoute", "un autre jour", ("fenetre", "enregistrement", "jour")),
+    ("la même campagne", "un autre point d'écoute", ("fenetre", "enregistrement", "jour", "point")),
+    ("rien", "deux campagnes différentes", ("fenetre", "enregistrement", "jour", "point", "campagne")),
+]
+XB, WB, PAS = 2.95, 1.2, 1.76
+for c, (_, nom) in enumerate(ENC):
+    text(s, XB + c * PAS, 2.5, 1.6, 0.3, P(nom, size=13, bold=True, color=TEAL, after=0), anchor="m")
+text(s, 0.6, 2.5, 2.3, 0.3, P("Les deux sons partagent…", size=12.5, color=MUTED, after=0), anchor="m")
+ECART = {e: [sum(PARTS[e, n] for n in niveaux) for _, _, niveaux in PARTAGE] for e, _ in ENC}
+for j, (quoi, detail, _) in enumerate(PARTAGE):
+    y = 2.86 + j * 0.53
+    if j % 2 == 0:
+        box(s, 0.5, y, 7.72, 0.53, PALER)
+    text(s, 0.6, y, 2.3, 0.53, [P(quoi, size=14, bold=True, after=0, line=0.9), P(detail, size=11.5, color=MUTED, after=0, line=0.9)], anchor="m")
+    for c, (e, _) in enumerate(ENC):
+        v, x = ECART[e][j], XB + c * PAS
+        box(s, x, y + 0.14, WB, 0.25, PALE)
+        box(s, x, y + 0.14, WB * v, 0.25, SAGE if j == 4 else GOLD if j == 0 else TEAL)
+        text(s, x + WB + 0.05, y, 0.5, 0.53, P(f"{100 * v:.0f} %", size=12, bold=True, after=0), anchor="m")
+instant = [ECART[e][0] for e, _ in ENC]
+text(s, 0.6, 5.62, 7.5, 0.88, [
+    puce(R(f"Deux instants d'un même enregistrement diffèrent déjà de {de_a(instant)}", bold=True), " : même lieu, même heure, seul l'instant change.", color=GOLD, size=14.5, after=3, line=0.95),
+    puce(R(f"Changer de campagne n'ajoute que {de_a(camp)}.", bold=True), " Le lieu compte, sans tout expliquer.", size=14.5, after=0, line=0.95),
+], anchor="m")
+PLUIE = [1 - float(r["gagne"]) for r in lire_csv("point2_pluie.csv") if (r["meme_point"], r["autre_site"], r["tranche_egale"], r["delai_min"]) == ("calme", "pluie", "False", "tous")]
+assert len(PLUIE) == 3
+card(s, 8.4, 1.8, 4.33, 2.2, [
+    P("La pluie l'emporte sur le lieu", size=17, bold=True, color=GOLD_DARK, after=4),
+    P("Un son sous la pluie ressemble plus à la pluie d'un autre site qu'à son propre point d'écoute au calme, ", R(f"dans {de_a(PLUIE)} des cas.", bold=True), size=14.5, after=4, line=0.95),
+    P("303 paires ; pluie repérée par Perch 2.0, pas encore vérifiée à l'oreille.", size=12, color=MUTED, after=0, line=0.95)], bar=GOLD, anchor="m")
+card(s, 8.4, 4.15, 4.33, 2.3, [
+    P("Ce qu'il reste à mesurer", size=17, bold=True, color=TEAL, after=5),
+    puce(R("Le coût pour le détecteur", bold=True), " quand on écarte un point d'écoute, puis une campagne", size=14, after=4, line=0.95),
+    puce(R("La distance au terrain : ", bold=True), "le test est-il aussi loin de l'entraînement que le reste du corpus ?", size=14, after=4, line=0.95),
+    puce(R("L'enregistreur : ", bold=True), "laisse-t-il une trace ?", size=14, after=0, line=0.95)], anchor="m")
+methode(s, 0.6, 6.55, 12.13, "191 points d'écoute de 2026, 9 campagnes, 30 444 fenêtres ; partage de la variance des embeddings. Limite : décrit le paysage sonore, pas le chant.", h=0.3)
 notes(s, f"""
-C'est la seule diapo avec un résultat, il est tout frais.
-Avant de refaire un découpage, je veux savoir ce qui fait que deux sons se ressemblent. J'ai tiré au sort des enregistrements de 2026, le même nombre à chaque point d'écoute, et j'ai décomposé leurs différences niveau par niveau.
-Comment lire une barre : la longueur totale, c'est toute la dispersion entre les sons. Chaque couleur dit quelle part vient de chaque niveau. En vert, ce qui vient du lieu : la campagne, puis le point d'écoute. En jaune, ce qui change à l'intérieur d'un même point d'écoute.
-La campagne compte pour {de_a(camp)}, avec les trois encodeurs. Le point d'écoute ajoute {de_a(poi)}. Et le reste, {de_a(dedans)}, se joue à l'intérieur d'un même point d'écoute : l'heure, la météo, les animaux présents.
-Ce que ça nous dit : la campagne a une signature, donc en écarter une est un vrai test. Mais le lieu est loin de tout expliquer.
-Attention à la limite. Cela décrit le paysage sonore, pas le chant de la grenouille, qui n'occupe qu'une petite partie d'une fenêtre. Pour savoir ce que cela coûte au détecteur, il faut la suite de l'étude, à droite. La première question est la plus importante : de combien le score baisse quand on écarte un point d'écoute, puis une campagne entière.
+Pour sortir de l'intuition, je mesure. C'est la seule diapo avec des résultats, et ils sont tout frais.
+L'encodeur transforme chaque fenêtre de son, quelques secondes, en une liste de nombres : l'embedding. Deux sons qui se ressemblent ont des embeddings proches. J'ai pris des sons de 2026 deux par deux, et j'ai regardé à quel point ils diffèrent, selon ce qu'ils ont en commun.
+On lit de haut en bas. Première ligne : deux fenêtres du même enregistrement, à quelques secondes d'écart. Elles diffèrent déjà de {de_a(instant)}, selon l'encodeur. Même lieu, même heure, même enregistreur : ce qui change, c'est ce qui se passe à cet instant.
+Puis on leur retire des points communs un par un. Un autre enregistrement du même jour. Un autre jour. Un autre point d'écoute. Et en bas, deux campagnes différentes : c'est notre référence, 100 %.
+Ce que j'en retiens : le plus gros de la différence apparaît avant même de changer d'endroit. Passer d'une campagne à une autre n'ajoute que {de_a(camp)}. Le lieu compte, mais il n'explique pas tout.
+À droite, la question de l'ambiance sonore, testée sur la pluie. Je prends un enregistrement sous la pluie. À quoi ressemble-t-il le plus : au même point d'écoute, une demi-heure à une heure avant ou après, au calme ? Ou à un autre site, sous la pluie ? Réponse : à l'autre site sous la pluie, dans {de_a(PLUIE)} des cas. L'ambiance sonore l'emporte sur le lieu.
+Deux précautions. La pluie est repérée automatiquement par Perch, je ne l'ai pas vérifiée à l'oreille. Et tout cela décrit le paysage sonore, pas le chant de la grenouille. Ce que cela coûte au détecteur reste à mesurer : c'est la suite de l'étude, et c'est ce qui décidera du découpage.
+Si on vous demande : quand il pleut des deux côtés, c'est le même point d'écoute qui gagne, dans 74 à 92 % des cas. Le lieu ne disparaît donc pas.
 """)
 
 # ======================================================================== 7 · plan v2
@@ -500,9 +549,9 @@ for j, (t, a, b, change) in enumerate(rangs):
 methode(s, 0.6, 6.58, 12.13, "en or, ce qui change. Les écoutes choisies sans tirage au sort vont à l'entraînement, jamais au test. Limite : il faut savoir où l'espèce est présente en 2026.", h=0.3)
 notes(s, f"""
 Voici le nouveau plan d'annotation, comparé à l'ancien. En or, ce qui change.
-Première ligne, la plus importante : avant, j'avais supposé la présence de l'espèce. Maintenant, on la vérifie d'abord. Avec vous, par les fiches de site. Puis par quelques écoutes guidées à chaque point d'écoute.
+Première ligne, la plus importante : avant, j'avais supposé la présence de l'espèce. Maintenant, on la vérifie d'abord. Avec vous, par les fiches de site : une page par site, qui réunit ce que disent les données, les documents, et ce que vous savez du terrain. Puis par quelques écoutes guidées à chaque point d'écoute.
 Deuxième ligne : la répartition des points d'écoute entre l'entraînement et le test était saine. Elle avait été tirée au sort avant toute écoute. Je la garde.
-Troisième ligne : ce qui a échoué, c'est le choix des écoutes. Quand l'espèce est rare, un tirage au hasard n'en trouve presque pas : {N1['pos']} positifs sur {N1['n']}. Je vous montre la solution à la diapo suivante.
+Troisième ligne : ce qui change, c'est le choix des écoutes. Quand l'espèce est rare, un tirage au hasard n'en trouve presque pas : {N1['pos']} positifs sur {N1['n']}. Je vous montre la solution à la diapo suivante.
 RNRT change de rôle. Les {ecoutes} écoutes déjà faites sont toutes gardées.
 Et pour l'entraînement, on est beaucoup plus libre. On peut demander au modèle de nous proposer des sons proches des chants qu'on connaît : c'est ce qu'on appelle le positive mining. Et des sons qui le trompent, pour qu'il apprenne à ne plus les confondre. Mais ces écoutes-là ne vont jamais dans le test.
 """)
@@ -575,7 +624,7 @@ for c, (nom, cle) in enumerate(CAMP):
 for t in range(len(CAMP)):
     text(s, 0.85, 3.16 + t * 0.29, 0.85, 0.23, P(f"tour {t + 1}", size=11, color=MUTED, after=0), anchor="m")
 text(s, 0.85, 5.2, 0.95, 0.34, P("positifs", size=11.5, bold=True, after=0), anchor="m")
-text(s, 0.85, 5.6, 7.05, 0.8, P(R("Elle sert à choisir ", bold=True), "l'encodeur, la tête (la méthode de décision) et les réglages. Le modèle final apprend ensuite sur toutes les campagnes. Pour la question « nouvelle forêt », on écarte toutes les campagnes d'un même site.", size=13, after=0, line=0.95), anchor="m")
+text(s, 0.85, 5.6, 7.05, 0.8, P(R("Elle sert à choisir ", bold=True), "l'encodeur, la tête (la méthode de décision) et les réglages. Le modèle final apprend ensuite sur toutes les campagnes. Pour la question « nouvelle forêt », on écarte toutes les campagnes d'une même forêt.", size=13, after=0, line=0.95), anchor="m")
 card(s, 8.4, 1.85, 4.33, 1.75, [
     P("2 · Un petit test final, gelé", size=17, bold=True, color=TEAL, after=3),
     P("Lu une seule fois, pour le modèle retenu. Il corrige l'optimisme d'avoir gardé le meilleur parmi beaucoup d'essais.", size=13.5, after=0, line=0.95)], anchor="m")
@@ -774,7 +823,7 @@ Pour finir, le calendrier. Je reviens le 4 janvier, et mon stage se termine le 1
 La première semaine, je complète les fiches de site avec vos réponses, je termine l'étude, et je fige le plan d'annotation. Ensuite j'écoute le nouveau test, et Élodie et Benoît en vérifient une partie à l'aveugle. En parallèle, les écoutes pour l'entraînement.
 En février, la comparaison des têtes, avec l'arithmétique d'embedding et l'augmentation. Fin février, le modèle est gelé et on lit le test final, une seule fois. Mars est pour le rapport, la soutenance et l'application.
 C'est une proposition, dites-moi si quelque chose vous gêne.
-Et j'ai besoin de vous sur cinq points. Un : où seront posées les prochaines campagnes ? C'est ça qui définit ce que le détecteur doit savoir faire. Deux : où l'espèce est-elle connue, en 2026 ? Y compris à Gabaret et Pai, que je n'ai jamais écoutés. C'est la question que j'aurais dû vous poser en octobre. Trois : les coordonnées de pose. Quatre : il y a eu un deuxième passage à Mataroni en mai, sur {MAT['mai']} points d'écoute. Est-ce qu'elle y chantait encore ? Cinq : combien d'écoutes pouvez-vous vérifier en janvier ?
+Et j'ai besoin de vous sur cinq points. Un : où seront posées les prochaines campagnes ? C'est ça qui définit ce que le détecteur doit savoir faire. Deux : où l'espèce est-elle connue, en 2026 ? Y compris à Gabaret et Pai, que je n'ai jamais écoutés. Trois : les coordonnées de pose. Quatre : il y a eu un deuxième passage à Mataroni en mai, sur {MAT['mai']} points d'écoute. Est-ce qu'elle y chantait encore ? Cinq : combien d'écoutes pouvez-vous vérifier en janvier ?
 Merci. Je vous écoute.
 """)
 
