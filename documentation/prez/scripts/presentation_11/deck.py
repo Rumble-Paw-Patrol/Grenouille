@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""Présentation n° 11 : suivi de mi-parcours du 17 décembre 2026, le plan d'attaque (13 diapos).
+"""Présentation n° 11 : suivi de mi-parcours du 17 décembre 2026, le plan d'attaque (19 diapos, dont 5 transitions).
 
     uv run python documentation/prez/scripts/presentation_10/chiffres.py      # si le JSON manque
     uv run --with python-pptx python documentation/prez/scripts/presentation_11/deck.py [sortie.pptx]
@@ -19,7 +19,11 @@ Les intervalles du rappel (diapo 8) sont calculés ici (Wilson, 1927).
 Retouches de Léonard du 17/12 reprises (v2) : phrase de la diapo 2, diapo des erreurs retirée (on regarde
 vers l'avenir), sa réflexion sur le site et l'ambiance sonore en diapo 3.
 
-Les schémas des diapos 5, 8, 10 et 11 n'ont pas de données : ils le disent. Références vérifiées le
+v3 (consignes du même jour) : une diapo de transition entre deux parties, le tableau d'analyse des
+modèles (maquette, valeurs inventées), positive et negative mining face au tirage par score, une
+diapo finale par sujets (priorités, idées pour plus tard) à la place du calendrier et des demandes.
+
+Les schémas sans données le disent sur la diapo. Références vérifiées le
 17/12/2026 : Roberts et al. 2017 (Ecography 40, 913-929), Wood et Kahl 2024 (Journal of Ornithology
 165, 777-782). Léonard retouche les .pptx à la main : ne jamais écrire par-dessus, changer de nom."""
 
@@ -28,6 +32,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -42,7 +47,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v2.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v3.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_10" / "chiffres.json").read_text(encoding="utf-8"))
 ETUDE = DEPOT / "scripts" / "structure_acoustique" / "resultats"
 
@@ -234,6 +239,38 @@ def methode(s, x, y, w, t, h=0.5):
     text(s, x, y, w, h, P(R("MÉTHODE  ", bold=True, color=TEAL, size=10.5), t, size=12.5, color=MUTED, after=0, line=0.95))
 
 
+def ligne(s, points, color, width=2.25):
+    """Ligne brisée en pouces (courbe d'un graphique), d'un seul tenant."""
+    f = s.shapes.build_freeform(Inches(points[0][0]), Inches(points[0][1]))
+    f.add_line_segments([(Inches(x), Inches(y)) for x, y in points[1:]], close=False)
+    sh = f.convert_to_shape()
+    sh.fill.background()
+    sh.line.color.rgb = rgb(color)
+    sh.line.width = Pt(width)
+    sh.shadow.inherit = False
+    return sh
+
+
+def transition(k, phrase, dit):
+    """Diapo de passage vers la partie k (0 à 5) : les six parties à droite, la question qui y mène."""
+    s = prs.slides.add_slide(BLANK)
+    s.background.fill.solid()
+    s.background.fill.fore_color.rgb = rgb(DARK)
+    text(s, 0.9, 2.0, 1.6, 1.3, P(str(k + 1), size=80, bold=True, color=GOLD, font="Cambria", after=0), anchor="m", name="!!numero")
+    text(s, 2.4, 2.0, 5.9, 1.3, P(PARTIES[k], size=38, bold=True, color="FFFFFF", font="Cambria", after=0, line=0.9), anchor="m")
+    box(s, 0.95, 3.5, 1.1, 0.05, GOLD)
+    text(s, 0.95, 3.75, 7.2, 1.6, P(phrase, size=22, color="DCE9E2", after=0, line=1.0))
+    for j, nom in enumerate(PARTIES):
+        y = 1.65 + j * 0.7
+        ici = j == k
+        box(s, 9.2, y, 3.53, 0.58, GOLD if ici else DARK2, radius=0.14, name=f"!!partie{j}")
+        text(s, 9.4, y, 0.4, 0.58, P(str(j + 1), size=16, bold=True, color=DARK if ici else GOLD, font="Cambria", after=0), anchor="m", name=f"!!partien{j}")
+        text(s, 9.8, y, 2.85, 0.58, P(nom, size=15, bold=ici, color=DARK if ici else ("6F9186" if j < k else "FFFFFF"), after=0), anchor="m", name=f"!!partiet{j}")
+    PAGE[0] += 1
+    morph(s)
+    notes(s, dit)
+
+
 def wilson(k, n, z=1.96):
     """Intervalle de confiance à 95 % d'une proportion (Wilson, 1927)."""
     p, d = k / n, 1 + z * z / n
@@ -285,13 +322,13 @@ text(s, 0.6, 2.1, 7.7, 0.5, P("Détection automatique d'", R("Anomaloglossus bla
 text(s, 0.6, 3.1, 7.7, 0.4, P("Léonard Laplace-Palette · 17 décembre 2026", size=16, color=GOLD, bold=True, after=0))
 for j, nom in enumerate(PARTIES):
     x, y = 0.6 + (j % 2) * 3.85, 4.15 + (j // 2) * 0.8
-    box(s, x, y, 3.7, 0.66, DARK2, radius=0.12)
-    text(s, x + 0.22, y, 0.45, 0.66, P(str(j + 1), size=24, color=GOLD, bold=True, font="Cambria", after=0), anchor="m")
-    text(s, x + 0.72, y, 2.9, 0.66, P(nom, size=17, color="FFFFFF", after=0), anchor="m")
+    box(s, x, y, 3.7, 0.66, DARK2, radius=0.12, name=f"!!partie{j}")
+    text(s, x + 0.22, y, 0.45, 0.66, P(str(j + 1), size=24, color=GOLD, bold=True, font="Cambria", after=0), anchor="m", name=f"!!partien{j}")
+    text(s, x + 0.72, y, 2.9, 0.66, P(nom, size=17, color="FFFFFF", after=0), anchor="m", name=f"!!partiet{j}")
 morph(s)
 notes(s, """
 Bonjour. Je suis à la moitié de mon stage, et demain je pars deux semaines en congé. Je n'ai donc presque pas de résultat à vous montrer aujourd'hui. Je veux vous montrer la direction que je prends pour les dix semaines qui restent.
-Six parties : le bilan. Ce que veut dire « généraliser » pour notre détecteur. Le nouveau plan d'annotation. La façon de juger un modèle. Deux pistes pour l'améliorer. Et le calendrier, avec ce que j'attends de vous.
+Six parties : le bilan. Ce que veut dire « généraliser » pour notre détecteur. Le nouveau plan d'annotation. La façon de juger un modèle. Deux pistes pour l'améliorer. Et ce que je fais en priorité à mon retour.
 N'hésitez pas à m'interrompre.
 """)
 
@@ -334,6 +371,9 @@ Regardez les trois barres. Dans les stations de 2023, {N3['pos']} enregistrement
 En 2026, cela fait {pos_2026} positifs sur {n_2026} enregistrements écoutés. Or les données de 2026 sont celles qui ressemblent aux prochaines campagnes. C'est donc là qu'il faut mesurer, et on ne le peut pas.
 """)
 
+# ======================================================================== transition
+transition(1, "La chaîne tourne. Avant de refaire un jeu de test, une question : que doit-il mesurer ?", "La chaîne tourne, mais le jeu de test ne dit presque rien sur 2026. Avant d'en refaire un, je me suis posé une question plus simple : qu'est-ce qu'il doit mesurer ?")
+
 # ======================================================================== 3 · réflexion de Léonard
 # Chaîne de pensée de Léonard (17/12), resserrée pour la diapo et reprise presque mot pour mot dans les notes.
 s = content(1, "Faut-il séparer les données par lieu ou par ambiance sonore ?")
@@ -354,9 +394,9 @@ for j, (x, y, c, enc, t, d) in enumerate(pensees):
 arrow(s, 5.88, 2.77, 7.45, 2.77)
 text(s, 5.85, 2.42, 1.6, 0.3, P("une idée", size=12.5, color=MUTED, align="c", after=0), anchor="m")
 arrow(s, 7.45, 3.45, 5.88, 4.05)
-text(s, 5.88, 3.1, 1.3, 0.5, P("d'un autre côté", size=12.5, color=MUTED, after=0, line=0.9), anchor="m")
+text(s, 6.06, 3.33, 1.3, 0.5, P("d'un autre côté", size=12.5, color=MUTED, after=0, line=0.9), anchor="m")
 arrow(s, 5.88, 4.6, 7.45, 4.6)
-text(s, 5.85, 4.65, 1.6, 0.3, P("alors", size=12.5, color=MUTED, align="c", after=0), anchor="m")
+text(s, 5.86, 4.3, 1.6, 0.3, P("alors", size=12.5, color=MUTED, align="c", after=0), anchor="m")
 box(s, 0.6, 5.46, 12.13, 1.3, DARK, radius=0.08)
 dot(s, 0.85, 5.86, 0.5, GOLD)
 text(s, 0.85, 5.86, 0.5, 0.5, P("5", size=18, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
@@ -398,12 +438,12 @@ def groupe(s, x, y, w, h, nom, quand, n, coul):
 XG4, WG4, XD4, WD4 = 0.6, 4.6, 6.75, 5.98
 text(s, XG4, 1.62, WG4, 0.34, P(R("SENS 1  ", color=MUTED), "UN LIEU SUR LA CARTE", size=13, bold=True, color=TEAL, after=0), anchor="m")
 text(s, XD4, 1.62, WD4, 0.34, P(R("SENS 2  ", color=MUTED), "UN GROUPE DE DONNÉES", size=13, bold=True, color=GOLD_DARK, after=0), anchor="m")
-# le continuum de Kaw : une carte schématique à gauche, six groupes de données à droite
-box(s, XG4, 2.0, WG4, 2.5, "CFE3D8", shape=MSO_SHAPE.OVAL)
+# le continuum de Kaw, places retouchées par Léonard (17/12), et six groupes de données à droite
+box(s, 0.63, 2.0, WG4, 2.5, "CFE3D8", shape=MSO_SHAPE.OVAL)
 text(s, 2.2, 2.08, 1.4, 0.3, P("Kaw", size=16, bold=True, color=DARK, align="c", after=0), anchor="m")
-box(s, 1.95, 2.5, 2.0, 1.3, "8FBFB1", shape=MSO_SHAPE.OVAL, line="FFFFFF", lw=1.5)
-text(s, 1.95, 2.56, 2.0, 0.5, [P("Trésor", size=14, bold=True, color=DARK, align="c", after=0, line=0.9), P("enclave", size=11, color=DARK, align="c", after=0, line=0.9)], anchor="m")
-for x, y, w, h, nom, c in ((2.4, 3.1, 1.1, 0.55, "RNRT", TEAL), (0.8, 2.95, 1.05, 0.6, "CDR", "5FA397"), (3.95, 2.62, 1.12, 0.6, "Patawa\nOuest", "5FA397"), (3.85, 3.35, 1.12, 0.6, "Patawa\nEst", "5FA397")):
+box(s, 0.59, 2.57, 2.0, 1.3, "8FBFB1", shape=MSO_SHAPE.OVAL, line="FFFFFF", lw=1.5)
+text(s, 0.59, 2.63, 2.0, 0.5, [P("Trésor", size=14, bold=True, color=DARK, align="c", after=0, line=0.9), P("enclave", size=11, color=DARK, align="c", after=0, line=0.9)], anchor="m")
+for x, y, w, h, nom, c in ((1.03, 3.09, 1.1, 0.55, "RNRT", TEAL), (2.71, 2.42, 1.05, 0.6, "CDR", "5FA397"), (3.95, 2.62, 1.12, 0.6, "Patawa\nOuest", "5FA397"), (3.1, 3.31, 1.12, 0.6, "Patawa\nEst", "5FA397")):
     box(s, x, y, w, h, c, shape=MSO_SHAPE.OVAL, line="FFFFFF", lw=1.5)
     text(s, x, y, w, h, [P(li, size=11.5, bold=True, color="FFFFFF", align="c", after=0, line=0.85) for li in nom.split("\n")], anchor="m")
 text(s, 1.9, 3.95, 2.0, 0.3, P("un seul continuum", size=13, bold=True, color=DARK, align="c", after=0), anchor="m")
@@ -421,19 +461,13 @@ for y, n, c in ((2.75, "6", TEAL), (4.74, "2", "C98F2B")):
     text(s, 5.28, y, 1.39, 0.5, P(n, size=32, bold=True, color=c, font="Cambria", align="c", after=0), anchor="m")
     text(s, 5.28, y + 0.5, 1.39, 0.25, P("groupes de données", size=10.5, color=MUTED, align="c", after=0), anchor="m")
     arrow(s, 5.35, y + 0.86, 6.62, y + 0.86, color=c)
-# les deux mots de la suite
-box(s, 0.6, 5.98, 12.13, 0.84, DARK, radius=0.1)
-text(s, 0.85, 5.98, 11.65, 0.84, [
-    P("Dans la suite, deux mots différents : ", R("la forêt", color=GOLD, bold=True), " pour le lieu, ", R("la campagne de pose", color=GOLD, bold=True), " pour le groupe de données.", size=16, bold=True, color="FFFFFF", after=2),
-    P("Une campagne : des enregistreurs posés en même temps dans une forêt, une semaine environ. C'est ainsi que les prochaines données arriveront.", size=13, color="DCE9E2", after=0)], anchor="m")
-text(s, 0.6, 4.4, 2.2, 0.24, P("schéma, positions non exactes", size=10.5, color=MUTED, after=0), anchor="m")
 notes(s, f"""
 Je précise maintenant le vocabulaire, parce que j'utilisais le mot « site » dans deux sens, et que ces deux sens ne se superposent pas.
 À gauche, le premier sens : un lieu sur la carte. À droite, le deuxième : un groupe de données, des enregistreurs qui ont tourné ensemble. Chaque petit rond est un point d'écoute, c'est-à-dire un enregistreur, à un endroit, pendant une campagne.
 En haut, Kaw. Trésor est une enclave dans la réserve de Kaw, RNRT est à Trésor, et Patawa et CDR sont dans le même ensemble. Sur la carte, c'est un seul continuum. Dans mes données, ce sont six groupes, que je traitais comme six sites bien séparés.
 En bas, l'inverse. Mataroni est une seule forêt, mais on y est allé deux fois : en janvier 2026, avec {MAT['janvier']} points d'écoute, puis en mai, avec {MAT['mai']}. Je les comptais comme un seul site. Pourtant ce n'est pas la même saison, donc pas le même fond sonore. L'étude que je vous montre dans deux diapos le confirme : d'un passage à l'autre, les sons de Mataroni se ressemblent à peine plus que ceux de deux sites différents.
 Dans la suite, j'emploie donc deux mots. La forêt, c'est le lieu. La campagne de pose, c'est le groupe de données. Et les prochaines données arriveront par campagne.
-Le schéma de gauche n'est pas une vraie carte : il me manque les coordonnées de pose de 2026, j'y reviens à la fin.
+Le schéma de gauche n'est pas une vraie carte : il me manque les coordonnées de pose de 2026. Si vous les avez, je suis preneur.
 """)
 
 # ======================================================================== 5 · généraliser
@@ -524,6 +558,9 @@ Deux précautions. La pluie est repérée automatiquement par Perch, je ne l'ai 
 Si on vous demande : quand il pleut des deux côtés, c'est le même point d'écoute qui gagne, dans 74 à 92 % des cas. Le lieu ne disparaît donc pas.
 """)
 
+# ======================================================================== transition
+transition(2, "On sait à quoi le jeu de test doit ressembler. Comment le construire ?", "On sait maintenant à quoi le jeu de test doit ressembler : au terrain. Reste à le construire, avec assez de chants dedans.")
+
 # ======================================================================== 7 · plan v2
 s = content(2, "Le plan v2 garde la répartition des points d'écoute et change la façon de choisir les écoutes")
 COL = [(0.6, 2.75), (3.45, 4.1), (7.65, 5.08)]
@@ -534,10 +571,10 @@ for (x, w), t, f, c in zip(COL, ("", "Plan v1, en octobre", "Plan v2, en janvier
 rangs = [
     ("Présence de l'espèce", "supposée", "vérifiée d'abord : fiches de site, puis quelques écoutes guidées par point d'écoute", True),
     ("Points d'écoute", "répartis au sort entre entraînement et test, avant toute écoute", "répartition gardée : jamais un point d'écoute des deux côtés", False),
-    ("Écoutes du test", f"tirées au sort sans détecteur : {N1['pos']} positifs sur {N1['n']} en 2026, hors RNRT", "tirées au sort selon le score d'un détecteur (diapo suivante)", True),
+    ("Écoutes du test", f"tirées au sort sans détecteur : {N1['pos']} positifs sur {N1['n']} en 2026, hors RNRT", "enrichies en positifs : deux méthodes en concurrence (diapo suivante)", True),
     ("RNRT", "site nouveau, pour mesurer le rappel", "site sans positif, pour compter les fausses alertes", True),
     ("Écoutes déjà faites", f"{ecoutes} écoutes", "toutes gardées, plus environ 150 enregistrements dans le test", False),
-    ("Entraînement", "tiré au sort, par point d'écoute et par heure", "complété par les sons proches des chants connus (positive mining) et par les sons qui trompent le détecteur", True),
+    ("Entraînement", "tiré au sort, par point d'écoute et par heure", "complété par apprentissage actif : j'écoute les sons sur lesquels le détecteur hésite", True),
 ]
 for j, (t, a, b, change) in enumerate(rangs):
     y = 2.37 + j * 0.69
@@ -546,149 +583,305 @@ for j, (t, a, b, change) in enumerate(rangs):
     text(s, COL[1][0] + 0.1, y, COL[1][1] - 0.2, 0.62, P(a, size=13.5, color=MUTED, after=0, line=0.93), anchor="m")
     box(s, COL[2][0], y + 0.08, 0.06, 0.46, GOLD if change else SAGE)
     text(s, COL[2][0] + 0.2, y, COL[2][1] - 0.3, 0.62, P(b, size=13.5, bold=change, after=0, line=0.93), anchor="m")
-methode(s, 0.6, 6.58, 12.13, "en or, ce qui change. Les écoutes choisies sans tirage au sort vont à l'entraînement, jamais au test. Limite : il faut savoir où l'espèce est présente en 2026.", h=0.3)
+methode(s, 0.6, 6.58, 12.13, "en or, ce qui change. Un point d'écoute du test ne sert jamais à l'entraînement. Limite : il faut savoir où l'espèce est présente en 2026.", h=0.3)
 notes(s, f"""
 Voici le nouveau plan d'annotation, comparé à l'ancien. En or, ce qui change.
 Première ligne, la plus importante : avant, j'avais supposé la présence de l'espèce. Maintenant, on la vérifie d'abord. Avec vous, par les fiches de site : une page par site, qui réunit ce que disent les données, les documents, et ce que vous savez du terrain. Puis par quelques écoutes guidées à chaque point d'écoute.
 Deuxième ligne : la répartition des points d'écoute entre l'entraînement et le test était saine. Elle avait été tirée au sort avant toute écoute. Je la garde.
 Troisième ligne : ce qui change, c'est le choix des écoutes. Quand l'espèce est rare, un tirage au hasard n'en trouve presque pas : {N1['pos']} positifs sur {N1['n']}. Je vous montre la solution à la diapo suivante.
 RNRT change de rôle. Les {ecoutes} écoutes déjà faites sont toutes gardées.
-Et pour l'entraînement, on est beaucoup plus libre. On peut demander au modèle de nous proposer des sons proches des chants qu'on connaît : c'est ce qu'on appelle le positive mining. Et des sons qui le trompent, pour qu'il apprenne à ne plus les confondre. Mais ces écoutes-là ne vont jamais dans le test.
+Et pour l'entraînement, on est beaucoup plus libre. C'est l'apprentissage actif : le détecteur propose les sons sur lesquels il hésite, je les écoute, et il réapprend avec mes réponses.
 """)
 
-# ======================================================================== 8 · strates de score
-s = content(2, "Pour trouver des positifs sans fausser la mesure, on tire au sort dans des tranches de score")
-text(s, 0.6, 1.8, 7.3, 0.6, P("Un prototype donne un score à chaque enregistrement. On tire ensuite au sort dans trois tranches, pas seulement dans les meilleurs scores.", size=14.5, after=0, line=0.95))
-strates = [("Score haut", "on écoute beaucoup", 11, 8, 5, "chaque positif compte pour peu", TEAL), ("Score moyen", "on écoute un peu", 22, 5, 1, "chaque positif compte davantage", "5FA397"), ("Score bas", "on écoute quelques-uns", 33, 3, 0, "chaque positif compterait beaucoup", SAGE)]
-y = 2.5
+# ======================================================================== 8 · deux méthodes pour trouver des positifs
+s = content(2, "Pour trouver des positifs, deux méthodes en concurrence", ["selection.py"])
+YP, HP = 1.62, 3.72
+for x in (0.6, 6.77):
+    box(s, x, YP, 5.96, HP, PALER, radius=0.03)
+# A · prototype : trois tranches de score
+text(s, 0.82, YP + 0.08, 5.6, 0.62, [P(R("A  ", color=GOLD_DARK), "Un prototype de détecteur", size=17, bold=True, color=TEAL, after=0), P("Il note chaque enregistrement ; on tire au sort dans trois tranches de score.", size=12.5, color=MUTED, after=0)])
+strates = [("Score haut", "beaucoup d'écoutes", 11, 8, 5, "un positif y compte pour peu", TEAL), ("Score moyen", "quelques écoutes", 22, 5, 1, "il compte davantage", "5FA397"), ("Score bas", "très peu d'écoutes", 33, 3, 0, "il compterait beaucoup", SAGE)]
+y = YP + 0.8
 for nom, quoi, n, tires, chant, poids, coul in strates:
-    h = 0.42 + 0.3 * math.ceil(n / 11)
-    h = max(h, 0.98)
-    box(s, 0.6, y, 7.3, h, PALER, radius=0.05)
-    box(s, 0.6, y + 0.08, 0.07, h - 0.16, coul)
-    text(s, 0.85, y, 1.9, h, [P(nom, size=15.5, bold=True, after=0), P(quoi, size=12.5, color=MUTED, after=0)], anchor="m")
-    haut = 0.3 * math.ceil(n / 11)
+    rangs_n = math.ceil(n / 11)
+    h = {1: 0.66, 2: 0.74, 3: 0.92}[rangs_n]
+    box(s, 0.78, y, 5.6, h, "FFFFFF", radius=0.06)
+    box(s, 0.78, y + 0.07, 0.06, h - 0.14, coul)
+    text(s, 0.97, y, 1.5, h, [P(nom, size=14, bold=True, after=0, line=0.92), P(quoi, size=11.5, color=MUTED, after=0, line=0.92)], anchor="m")
     pris = {round(i * n / tires) for i in range(tires)}
     vus = 0
     for i in range(n):
-        ecoute = i in pris
         c = "FFFFFF"
-        if ecoute:
+        if i in pris:
             c, vus = (GOLD if vus < chant else TEAL), vus + 1
-        dot(s, 2.8 + (i % 11) * 0.285, y + (h - haut) / 2 + 0.04 + (i // 11) * 0.3, 0.21, c, line=SAGE if not ecoute else c)
-    text(s, 6.05, y, 1.75, h, P(poids, size=12.5, color=INK, after=0, line=0.93), anchor="m")
-    y += h + 0.1
-for x, c, t, ln in ((0.6, GOLD, "écouté, avec A. blanci", GOLD), (2.75, TEAL, "écouté, sans A. blanci", TEAL), (4.9, "FFFFFF", "pas écouté", SAGE)):
-    dot(s, x, y + 0.05, 0.17, c, line=ln)
-    text(s, x + 0.24, y, 1.9, 0.27, P(t, size=12, after=0), anchor="m")
-text(s, 6.2, y, 1.7, 0.27, P("schéma, sans données", size=11, color=MUTED, align="r", after=0), anchor="m")
+        dot(s, 2.5 + (i % 11) * 0.225, y + (h - 0.25 * rangs_n) / 2 + 0.03 + (i // 11) * 0.25, 0.185, c, line=SAGE if i not in pris else c)
+    text(s, 5.08, y, 1.25, h, P(poids, size=11.5, after=0, line=0.92), anchor="m")
+    y += h + 0.07
+for x, c, tt, ln in ((0.85, GOLD, "écouté, avec A. blanci", GOLD), (2.85, TEAL, "écouté, sans A. blanci", TEAL), (4.8, "FFFFFF", "pas écouté", SAGE)):
+    dot(s, x, YP + HP - 0.27, 0.15, c, line=ln)
+    text(s, x + 0.2, YP + HP - 0.32, 1.8, 0.25, P(tt, size=11, after=0), anchor="m")
+# B · positive et negative mining : on part des sons connus et on écoute leurs voisins
+text(s, 6.99, YP + 0.08, 5.6, 0.62, [P(R("B  ", color=GOLD_DARK), "Positive et negative mining", size=17, bold=True, color=TEAL, after=0), P("On part des sons déjà connus ; on écoute ceux qui leur ressemblent le plus.", size=12.5, color=MUTED, after=0)])
+CX0, CY0, CW0, CH0 = 6.95, YP + 0.8, 3.5, 2.48
+box(s, CX0, CY0, CW0, CH0, "FFFFFF", radius=0.04)
+alea = random.Random(7)
+foyers = [(7.95, 3.15, GOLD, "chant connu"), (9.45, 4.05, TERRA, "faux ami connu")]
+places = [(x, y) for x, y, _, _ in foyers]
+for x, y, c, _ in foyers:
+    box(s, x - 0.62, y - 0.62, 1.24, 1.24, "FBEFD3" if c == GOLD else "F6DDD7", shape=MSO_SHAPE.OVAL)
+while len(places) < 92:
+    x, y = alea.uniform(CX0 + 0.14, CX0 + CW0 - 0.14), alea.uniform(CY0 + 0.14, CY0 + CH0 - 0.14)
+    if all(math.hypot(x - a, y - b) > (0.24 if k < 2 else 0.19) for k, (a, b) in enumerate(places)):
+        places.append((x, y))
+for x, y in places[2:]:
+    proche = next((c for a, b, c, _ in foyers if math.hypot(x - a, y - b) < 0.58), None)
+    dot(s, x - 0.065, y - 0.065, 0.13, "FFFFFF", line=proche or SAGE)
+    if proche:
+        dot(s, x - 0.04, y - 0.04, 0.08, proche)
+for x, y, c, _ in foyers:
+    box(s, x - 0.15, y - 0.15, 0.3, 0.3, c, shape=MSO_SHAPE.STAR_5_POINT, line="FFFFFF")
+for yy, c, fond, tt, d in ((CY0, GOLD_DARK, GOLD, "Positive mining", "les voisins d'un chant connu : de nouveaux chants d'A. blanci"), (CY0 + 1.27, TERRA, TERRA, "Negative mining", "les voisins d'un faux ami connu : les sons qui trompent le détecteur")):
+    box(s, 10.57, yy, 2.0, 1.21, "FFFFFF", radius=0.06)
+    box(s, 10.57, yy + 0.07, 0.06, 1.07, fond)
+    text(s, 10.75, yy, 1.78, 1.21, [P(tt, size=14, bold=True, color=c, after=1), P(d, size=12, after=0, line=0.93)], anchor="m")
+box(s, 7.0, YP + HP - 0.28, 0.17, 0.17, GOLD, shape=MSO_SHAPE.STAR_5_POINT)
+text(s, 7.22, YP + HP - 0.32, 1.3, 0.25, P("son déjà connu", size=11, after=0), anchor="m")
+dot(s, 8.5, YP + HP - 0.27, 0.15, "FFFFFF", line=GOLD)
+dot(s, 8.535, YP + HP - 0.235, 0.08, GOLD)
+text(s, 8.72, YP + HP - 0.32, 1.3, 0.25, P("voisin à écouter", size=11, after=0), anchor="m")
+dot(s, 10.0, YP + HP - 0.27, 0.15, "FFFFFF", line=SAGE)
+text(s, 10.22, YP + HP - 0.32, 1.3, 0.25, P("pas écouté", size=11, after=0), anchor="m")
+# l'objectif, commun aux deux
 b60, b30, b3 = wilson(54, 60), wilson(27, 30), wilson(3, 3)
-box(s, 8.2, 1.85, 4.53, 2.55, PALER, radius=0.04)
-text(s, 8.45, 1.95, 4.05, 0.62, [P(f"Objectif : au moins {CIBLE} positifs dans le test", size=15.5, bold=True, color=TEAL, after=1), P(f"nous en avons {test_pos}, dont {pos_2026} en 2026", size=12.5, color=MUTED, after=0)])
-text(s, 8.45, 2.68, 4.05, 0.28, P("Marge d'erreur si le détecteur trouve 9 chants sur 10", size=12, bold=True, after=0), anchor="m")
-XR, LR = 9.75, 2.2
+box(s, 0.6, 5.46, 12.13, 1.02, DARK, radius=0.09)
+text(s, 0.9, 5.46, 5.3, 1.02, [P(f"L'objectif : au moins {CIBLE} positifs dans le test", size=19, bold=True, color="FFFFFF", font="Cambria", after=1), P(f"Nous en avons {test_pos}, dont {pos_2026} en 2026.", size=14, color=GOLD, after=0)], anchor="m")
+text(s, 6.45, 5.46, 2.2, 1.02, P("Le vrai rappel possible, si le détecteur trouve 9 chants sur 10", size=12.5, color="DCE9E2", after=0, line=0.95), anchor="m")
+XR, LR = 10.05, 1.9
 for j, (n, (a, b)) in enumerate(((60, b60), (30, b30))):
-    yy = 3.05 + j * 0.42
-    text(s, 8.45, yy, 1.25, 0.32, P(f"{n} positifs", size=13, bold=True, after=0), anchor="m")
-    box(s, XR, yy + 0.14, LR, 0.04, PALE)
-    box(s, XR + LR * (a - 0.5) / 0.5, yy + 0.08, LR * (b - a) / 0.5, 0.16, TEAL if n == 60 else SAGE, radius=0.4)
-    text(s, XR + LR * (a - 0.5) / 0.5 - 0.62, yy, 0.56, 0.32, P(pct(a, 0), size=11.5, color=MUTED, align="r", after=0), anchor="m")
-    text(s, XR + LR * (b - 0.5) / 0.5 + 0.06, yy, 0.6, 0.32, P(pct(b, 0), size=11.5, color=MUTED, after=0), anchor="m")
-text(s, 8.45, 3.93, 4.05, 0.4, P("rappel possible, de la borne basse à la borne haute", size=11.5, color=MUTED, after=0), anchor="m")
-card(s, 8.2, 4.52, 4.53, 1.95, [
-    P("Le défaut de cette méthode", size=15, bold=True, color=TERRA, after=3),
-    P("Le test dépend du prototype qui l'a tiré. Les chants qu'il rate reposent sur quelques écoutes qui pèsent lourd, donc comparer d'autres détecteurs sur ce test est moins sûr. Une écoute d'essai de 20 enregistrements fixera la taille du tirage.", size=13, after=0, line=0.95)], bar=TERRA, anchor="m")
-methode(s, 0.6, 6.58, 12.13, "sondage à probabilités inégales (Horvitz et Thompson 1952), intervalle de Wilson. Limite : marge plus large si les positifs viennent de peu de points d'écoute.", h=0.3)
+    yy = 5.6 + j * 0.37
+    text(s, 8.85, yy, 1.15, 0.34, P(f"{n} positifs", size=13, bold=True, color="FFFFFF", after=0), anchor="m")
+    x1, x2 = XR + LR * (a - 0.6) / 0.4, XR + LR * (b - 0.6) / 0.4
+    box(s, x1, yy + 0.09, x2 - x1, 0.16, GOLD if n == 60 else SAGE, radius=0.4)
+    text(s, x1 - 0.55, yy, 0.5, 0.34, P(pct(a, 0), size=12, color="FFFFFF", align="r", after=0), anchor="m")
+    text(s, x2 + 0.06, yy, 0.6, 0.34, P(pct(b, 0), size=12, color="FFFFFF", after=0), anchor="m")
+methode(s, 0.6, 6.57, 12.13, "schémas sans données. A : sondage à probabilités inégales (Horvitz et Thompson 1952). Rappel : intervalle de Wilson à 95 %.", h=0.3)
 notes(s, f"""
-Comment trouver des positifs sans tricher ? Si je n'écoute que ce que le détecteur trouve, je ne verrai jamais les chants qu'il rate. Le rappel serait faussé.
-La solution, c'est l'option deux que je vous avais présentée la semaine dernière : un tirage en deux temps. Un de nos prototypes donne un score à chaque enregistrement. On range les enregistrements en trois tranches : score haut, moyen, bas. Et on tire au sort dans les trois. Beaucoup dans la tranche haute, où l'on a le plus de chances d'entendre l'espèce. Quelques-uns dans la tranche basse.
-Comme on connaît la chance de tirage de chaque enregistrement, on peut corriger : un positif trouvé dans la tranche basse représente beaucoup d'enregistrements qu'on n'a pas écoutés, il compte donc beaucoup. Le rappel reste juste.
-L'objectif est d'au moins {CIBLE} enregistrements positifs. Pourquoi {CIBLE} ? Si le détecteur trouve neuf chants sur dix, avec 60 positifs le vrai rappel est entre {pct(b60[0], 0)} et {pct(b60[1], 0)}. Avec 30, entre {pct(b30[0], 0)} et {pct(b30[1], 0)}. À titre de comparaison, avec nos 3 positifs de 2026, même si on les trouve tous, il serait entre {pct(b3[0], 0)} et 100 %.
-Cette méthode a un défaut, je ne le cache pas : le test dépend du prototype qui a servi à le tirer. Les chants qu'il rate ne sont représentés que par quelques écoutes.
-Et une limite : si l'espèce ne chante qu'à deux ou trois points d'écoute, la marge d'erreur sera plus large que ce que montre la diapo.
+Quand l'espèce est rare, un tirage au hasard ne trouve presque rien. Il faut donc aller chercher les positifs. J'ai deux méthodes, et je les mets en concurrence.
+À gauche, la méthode A : un de nos prototypes note chaque enregistrement. On les range en trois tranches et on tire au sort dans les trois. Beaucoup dans les scores hauts, quelques-uns dans les scores bas. Comme on connaît la chance de tirage de chacun, on peut corriger le calcul du rappel.
+Son défaut, à dire à l'oral : le test dépend du prototype qui l'a tiré. Les chants qu'il rate ne sont représentés que par quelques écoutes, qui pèsent très lourd.
+À droite, la méthode B : pas de détecteur. On part des sons qu'on connaît déjà. Chaque rond est un son, et deux ronds proches se ressemblent pour l'encodeur. Le positive mining prend les voisins d'un chant connu, pour trouver de nouveaux chants. Le negative mining prend les voisins d'un faux ami connu, c'est-à-dire d'un son qu'on confond avec A. blanci. Cela donne un test avec des cas faciles à confondre, donc un test exigeant.
+Son défaut à elle : on ne trouve que des chants qui ressemblent à ceux qu'on a déjà. Un chant lointain, ou un chant différent, reste invisible, et le rappel mesuré est trop beau. Une parade : tirer aussi au sort, à chances connues, quelques sons loin des étoiles.
+Pour les départager : le même nombre d'écoutes d'essai pour chacune, et on compte les positifs trouvés, et sur combien de points d'écoute.
+En bas, l'objectif est le même pour les deux : au moins {CIBLE} positifs. Si le détecteur trouve neuf chants sur dix, avec 60 positifs le vrai rappel est entre {pct(b60[0], 0)} et {pct(b60[1], 0)}. Avec 30, entre {pct(b30[0], 0)} et {pct(b30[1], 0)}. Avec nos 3 positifs de 2026, même si on les trouve tous, il serait entre {pct(b3[0], 0)} et 100 %.
 """)
 
-# ======================================================================== 9 · évaluation
+# ======================================================================== transition
+transition(3, "Les écoutes sont prêtes. Comment juger un détecteur sans se tromper soi-même ?", "Supposons que les écoutes soient faites. Comment juger un détecteur honnêtement, sans se laisser flatter par un bon chiffre ?")
+
+# ======================================================================== 9 · validation croisée et test final
 s = content(3, "La validation croisée choisit la méthode, un petit test final juge le modèle")
-CAMP = [("Kaw\n2023", "Kaw"), ("Molokoï\n2023", "Molokoi"), ("Trésor\n2023", "Tresor"), ("Mataroni\njanv. 2026", "Mataroni"), ("CDR\ndéc. 2025", "CDR"), ("Patawa\nEst", "PatawaEst"), ("Patawa\nOuest", "PatawaOuest")]
-box(s, 0.6, 1.85, 7.5, 4.6, PALER, radius=0.03)
-text(s, 0.85, 1.93, 7.0, 0.62, [P("1 · Validation croisée entre campagnes", size=17, bold=True, color=TEAL, after=0), P("À chaque tour, on écarte une campagne, on apprend sur les autres et on juge sur elle.", size=12.5, color=MUTED, after=0)])
-CW = 0.86
+CAMP = [("Kaw\n2023", "Kaw"), ("Molokoï\n2023", "Molokoi"), ("Trésor\n2023", "Tresor"), ("Mataroni\njanv. 2026", "Mataroni"), ("CDR\ndéc. 2025", "CDR"), ("Patawa Est\nfévr. 2026", "PatawaEst"), ("Patawa Ouest\njanv. 2026", "PatawaOuest"), ("RNRT\nfévr. 2026", "RNRT")]
+XC, PC, WC9 = 2.3, 1.02, 0.94
+box(s, 0.6, 1.62, 12.13, 2.75, PALER, radius=0.03)
+text(s, 0.8, 1.68, 1.45, 0.42, P("une colonne par campagne", size=11, color=MUTED, after=0, line=0.9), anchor="m")
 for c, (nom, cle) in enumerate(CAMP):
-    x = 1.8 + c * CW
-    text(s, x, 2.68, CW - 0.06, 0.42, [P(li, size=11, bold=True, align="c", after=0, line=0.9) for li in nom.split("\n")], anchor="m")
-    for t in range(len(CAMP)):
-        box(s, x, 3.16 + t * 0.29, CW - 0.06, 0.23, GOLD if t == c else "7FB5AB", radius=0.15)
+    text(s, XC + c * PC - 0.04, 1.68, WC9 + 0.08, 0.42, [P(li, size=11, bold=k == 0, color=INK if k == 0 else MUTED, align="c", after=0, line=0.9) for k, li in enumerate(nom.split("\n"))], anchor="m")
+    if cle == "RNRT":
+        box(s, XC + c * PC, 2.16, WC9, 1.77, None, radius=0.05, line=SAGE)
+        text(s, XC + c * PC, 2.16, WC9, 1.77, [P(li, size=11.5, color=MUTED, align="c", after=0, line=0.95) for li in ("réservé", "au test")], anchor="m")
+        continue
+    for tour in range(7):
+        box(s, XC + c * PC, 2.16 + tour * 0.255, WC9, 0.21, GOLD if tour == c else "7FB5AB", radius=0.15)
     n = LOTS[cle]["pos"]
-    text(s, x, 5.2, CW - 0.06, 0.34, P(str(n), size=17, bold=True, font="Cambria", color=INK if n > 5 else TERRA, align="c", after=0), anchor="m")
-for t in range(len(CAMP)):
-    text(s, 0.85, 3.16 + t * 0.29, 0.85, 0.23, P(f"tour {t + 1}", size=11, color=MUTED, after=0), anchor="m")
-text(s, 0.85, 5.2, 0.95, 0.34, P("positifs", size=11.5, bold=True, after=0), anchor="m")
-text(s, 0.85, 5.6, 7.05, 0.8, P(R("Elle sert à choisir ", bold=True), "l'encodeur, la tête (la méthode de décision) et les réglages. Le modèle final apprend ensuite sur toutes les campagnes. Pour la question « nouvelle forêt », on écarte toutes les campagnes d'une même forêt.", size=13, after=0, line=0.95), anchor="m")
-card(s, 8.4, 1.85, 4.33, 1.75, [
-    P("2 · Un petit test final, gelé", size=17, bold=True, color=TEAL, after=3),
-    P("Lu une seule fois, pour le modèle retenu. Il corrige l'optimisme d'avoir gardé le meilleur parmi beaucoup d'essais.", size=13.5, after=0, line=0.95)], anchor="m")
-card(s, 8.4, 3.75, 4.33, 1.4, [
-    P("3 · Un tableau d'analyse par modèle", size=17, bold=True, color=TEAL, after=3),
-    P("Par site, par point d'écoute et pour les cas particuliers. Il resservira à d'autres espèces.", size=13.5, after=0, line=0.95)], anchor="m")
-card(s, 8.4, 5.3, 4.33, 1.15, [
-    P("La limite", size=15, bold=True, color=TERRA, after=2),
-    P("Quatre campagnes seulement ont assez de positifs. Une seule, Mataroni, ressemble aux prochaines.", size=13, after=0, line=0.95)], bar=TERRA, anchor="m")
-methode(s, 0.6, 6.58, 12.13, f"positifs : les {ent_pos} extraits d'entraînement du plan v1. On lit campagne par campagne : la part de positifs change trop de l'une à l'autre pour tout mélanger.", h=0.3)
-notes(s, """
+    text(s, XC + c * PC, 3.96, WC9, 0.34, P(str(n), size=15, bold=True, font="Cambria", color=INK if n > 5 else TERRA, align="c", after=0), anchor="m")
+for tour in range(7):
+    text(s, 0.8, 2.16 + tour * 0.255, 1.4, 0.21, P(f"tour {tour + 1}", size=11, color=MUTED, after=0), anchor="m")
+text(s, 0.8, 3.96, 1.45, 0.34, P("extraits positifs", size=11.5, bold=True, after=0), anchor="m")
+text(s, 10.6, 1.72, 1.98, 2.6, [
+    P("VALIDATION CROISÉE", size=11, bold=True, color=TEAL, after=3),
+    P("Elle choisit la méthode", size=15, bold=True, after=5, line=0.92),
+    P(R("■ ", color="7FB5AB"), "on apprend dessus", size=12, after=1),
+    P(R("■ ", color=GOLD), "campagne écartée : on juge dessus", size=12, after=5, line=0.93),
+    P("encodeur, tête, réglages, seuil", size=12, color=MUTED, after=0, line=0.93)], anchor="m")
+# le modèle final apprend sur toutes les campagnes
+box(s, XC, 4.53, 7 * PC - (PC - WC9), 0.4, TEAL, radius=0.2)
+text(s, XC, 4.53, 7 * PC - (PC - WC9), 0.4, P("le modèle final apprend sur toutes ces campagnes, avec la méthode choisie", size=13, bold=True, color="FFFFFF", align="c", after=0), anchor="m")
+text(s, 0.8, 4.53, 1.4, 0.4, P("modèle final", size=13, bold=True, color=TEAL, after=0), anchor="m")
+# le test final : un rond par point d'écoute tenu à l'écart
+box(s, 0.6, 5.09, 12.13, 1.4, DARK, radius=0.06)
+box(s, 0.98, 5.27, 0.28, 0.34, None, shape=MSO_SHAPE.OVAL, line=GOLD, lw=2.5)
+box(s, 0.9, 5.44, 0.44, 0.34, GOLD, radius=0.15)
+text(s, 0.82, 5.83, 1.45, 0.6, [P("Test final", size=14, bold=True, color="FFFFFF", after=0, line=0.9), P("sous clé", size=12, color=GOLD, after=0, line=0.9)])
+for c, (_, cle) in enumerate(CAMP):
+    n, x = TEST[cle]["points"], XC + c * PC
+    par = 7
+    for i in range(n):
+        dot(s, x + 0.07 + (i % par) * 0.117, 5.24 + (i // par) * 0.145, 0.095, GOLD)
+    text(s, x - 0.04, 6.13, WC9 + 0.08, 0.28, P(str(n), bold=True, size=15, font="Cambria", color="FFFFFF", align="c", after=0), anchor="m")
+text(s, 10.6, 5.12, 1.98, 1.34, [
+    P("TEST FINAL", size=11, bold=True, color=GOLD, after=2),
+    P("Il juge le modèle", size=15, bold=True, color="FFFFFF", after=3, line=0.92),
+    P("d'autres points d'écoute, lus une seule fois, à la fin", size=12, color="DCE9E2", after=0, line=0.93)], anchor="m")
+methode(s, 0.6, 6.57, 12.13, "un rond = un point d'écoute tenu à l'écart (plan v1, gardé en v2). Limite : quatre campagnes seulement ont assez de positifs pour juger un rappel.", h=0.3)
+notes(s, f"""
 Comment juger un modèle ? Avec deux instruments, qui ne servent pas à la même chose.
-Le premier, c'est la validation croisée entre campagnes. Chaque ligne est un tour. À chaque tour, j'écarte une campagne, en or. Le modèle apprend sur toutes les autres, en vert. Et je regarde s'il se débrouille sur celle qu'il n'a jamais entendue. Je recommence avec chaque campagne.
-Ce que ça juge, ce n'est pas un modèle, c'est une méthode : quel encodeur, quelle tête, quels réglages. Une fois la méthode choisie, le modèle final apprend sur toutes les données.
-Le deuxième instrument, c'est un petit test final. Pourquoi en plus ? Parce que si j'essaie vingt méthodes et que je garde la meilleure, son score est un peu dû à la chance. Le test final, lu une seule fois, corrige ça.
-Et je construirai un tableau d'analyse pour chaque modèle : ses résultats par site, par point d'écoute, les cas où il se trompe. Il sera fait pour resservir à d'autres espèces.
-La limite se lit en bas de la grille. Quatre campagnes ont assez de positifs : les trois de 2023 et Mataroni. Pour les autres, on ne pourra compter que les fausses alertes. C'est aussi pour ça qu'il faut trouver d'autres positifs en 2026.
+En haut, la validation croisée. Une colonne, c'est une campagne. Une ligne, c'est un tour. À chaque tour, j'écarte une campagne, en or. Le modèle apprend sur toutes les autres, en vert. Et je regarde s'il se débrouille sur celle qu'il n'a jamais entendue.
+Ce que ça juge, ce n'est pas un modèle, c'est une méthode : quel encodeur, quelle tête, quels réglages. Pour la question « nouvelle forêt », j'écarterai d'un coup toutes les campagnes d'une même forêt.
+Au milieu, une fois la méthode choisie, le modèle final apprend sur toutes ces campagnes.
+En bas, le test final. Ce sont d'autres points d'écoute, un rond chacun, mis sous clé depuis le début. Aucun n'a servi à l'entraînement, dans aucun tour. Regardez RNRT : ses {TEST['RNRT']['points']} points d'écoute sont tous dans le test.
+Pourquoi ce deuxième instrument ? Parce que si j'essaie vingt méthodes et que je garde la meilleure, son score est un peu dû à la chance. Le test final, lu une seule fois, corrige ça.
+La limite est sous la grille : quatre campagnes seulement ont assez de positifs, les trois de 2023 et Mataroni. C'est aussi pour ça qu'il faut trouver d'autres positifs en 2026.
 """)
 
 # ======================================================================== 10 · seuil
 s = content(3, "Le seuil de décision ne se règle pas une fois pour toutes")
-box(s, 0.6, 1.85, 6.6, 4.6, PALER, radius=0.03)
-text(s, 0.85, 1.92, 6.1, 0.3, P("LE MÊME SEUIL SUR DEUX CAMPAGNES  ", R("schéma, sans données", bold=False, color=MUTED), size=11, bold=True, color=TEAL, after=0), anchor="m")
-SANS = [3, 7, 9, 7, 4, 2, 1, 0, 0, 0, 0, 0]
-AVEC = [0, 0, 0, 0, 0, 1, 2, 4, 6, 5, 3, 1]
-SEUIL, BW = 6, 0.43
-for r, (nom, dec, dit) in enumerate((("Campagne A, où le seuil a été réglé", 0, "presque tous les chants sont au-dessus"), ("Campagne B : autre saison, autre fond sonore", -3, "beaucoup de chants passent sous le seuil"))):
-    base = 4.15 + r * 1.95
-    text(s, 0.85, base - 1.68, 4.2, 0.28, P(nom, size=13.5, bold=True, after=0), anchor="m")
-    text(s, 3.95, base - 1.4, 3.1, 0.28, P(dit, size=12, bold=True, color=TEAL if r == 0 else TERRA, align="r", after=0), anchor="m")
-    for i in range(12):
-        x = 1.1 + i * BW
-        a = SANS[i - dec + (0 if dec == 0 else -2)] if 0 <= i - dec + (0 if dec == 0 else -2) < 12 else 0
-        b = AVEC[i - dec] if 0 <= i - dec < 12 else 0
-        if a:
-            box(s, x, base - 0.115 * a, BW / 2 - 0.03, 0.115 * a, SAGE)
-        if b:
-            rate = i < SEUIL
-            box(s, x + BW / 2 - 0.02, base - 0.115 * b, BW / 2 - 0.03, 0.115 * b, TERRA if rate else GOLD)
-    box(s, 0.95, base, 5.95, 0.018, MUTED)
-    xs = 1.1 + SEUIL * BW - 0.03
-    box(s, xs, base - 1.32, 0.03, 1.32, INK)
-    text(s, xs - 0.75, base + 0.03, 1.5, 0.24, P("seuil", size=11.5, bold=True, align="c", after=0), anchor="m")
-    text(s, 5.2, base + 0.03, 1.7, 0.24, P("score  →", size=11.5, color=MUTED, align="r", after=0), anchor="m")
-for x, c, t in ((0.95, SAGE, "sans l'espèce"), (2.3, GOLD, "chant trouvé"), (3.6, TERRA, "chant manqué")):
-    box(s, x, 2.28, 0.15, 0.15, c)
-    text(s, x + 0.2, 2.215, 1.2, 0.28, P(t, size=11.5, after=0), anchor="m")
-card(s, 7.5, 1.85, 5.23, 1.5, [
-    P("Un score n'est pas une probabilité", size=16.5, bold=True, color=TEAL, after=3),
-    P("Il peut dépendre du site, de la saison et du bruit. Un seuil réglé sur une campagne peut donc perdre du rappel sur la suivante.", size=13.5, after=0, line=0.95)], anchor="m")
-card(s, 7.5, 3.5, 5.23, 1.5, [
-    P("Ce que je mesurerai", size=16.5, bold=True, color=TEAL, after=3),
-    P("Le rappel avec le seuil réglé sur les autres campagnes, face au rappel avec le meilleur seuil possible. L'écart est le coût du transfert.", size=13.5, after=0, line=0.95)], anchor="m")
-card(s, 7.5, 5.15, 5.23, 1.3, [
-    P("Une prospection peut se passer de seuil", size=16.5, bold=True, color=GOLD_DARK, after=3),
-    P("On écoute les meilleurs scores de chaque point d'écoute. S'ils sont tous bas, quelques écoutes confirment l'absence de détection.", size=13.5, after=0, line=0.95)], bar=GOLD, anchor="m")
-methode(s, 0.6, 6.58, 12.13, "Wood et Kahl (2024) pour les scores de BirdNET. Limite : l'effet d'une campagne à l'autre n'est pas encore mesuré sur nos détecteurs.", h=0.3)
+GX, GW, NB, SEUIL = 1.15, 7.65, 90, 0.5
+box(s, 0.6, 1.62, 8.55, 4.88, PALER, radius=0.02)
+
+
+def cloche(x, m, e):
+    return math.exp(-((x - m) ** 2) / (2 * e * e))
+
+
+def au_dessus(m, e):
+    """Part d'une cloche au-dessus du seuil."""
+    return 0.5 * math.erfc((SEUIL - m) / (e * math.sqrt(2)))
+
+
+for x, c, tt in ((1.2, SAGE, "fenêtre sans l'espèce"), (3.15, GOLD, "chant trouvé"), (4.55, TERRA, "chant manqué")):
+    box(s, x, 1.77, 0.16, 0.16, c)
+    text(s, x + 0.22, 1.7, 1.7, 0.3, P(tt, size=12.5, after=0), anchor="m")
+pas = GW / NB
+for k, (nom, dit, coul, sans, avec) in enumerate((
+        ("Campagne A : le seuil est réglé ici", "presque tous les chants sont trouvés", TEAL, (0.2, 0.085), (0.71, 0.105)),
+        ("Campagne B : un autre fond sonore", "près de la moitié des chants sont manqués", TERRA, (0.14, 0.07), (0.51, 0.115)))):
+    base, haut = 3.92 + k * 2.1, 1.42
+    text(s, GX + 0.12, base - 1.83, 4.6, 0.3, P(nom, size=14, bold=True, after=0), anchor="m")
+    for i in range(NB):
+        v = (i + 0.5) / NB
+        a, b = haut * cloche(v, *sans), haut * 0.72 * cloche(v, *avec)
+        barres = [(a, SAGE), (b, GOLD if v >= SEUIL else TERRA)]
+        for h, c in sorted(barres, key=lambda z: -z[0]):  # la plus haute derrière
+            if h > 0.012:
+                box(s, GX + i * pas, base - h, pas * 0.86, h, c)
+    box(s, GX, base, GW, 0.015, INK)
+    box(s, GX - 0.015, base - haut - 0.05, 0.015, haut + 0.065, INK)
+    for g in range(0, 11, 2):
+        x = GX + GW * g / 10
+        box(s, x, base, 0.012, 0.05, INK)
+        text(s, x - 0.3, base + 0.05, 0.6, 0.2, P(fr(g / 10, 1), size=10.5, color=MUTED, align="c", after=0), anchor="m")
+    xs = GX + GW * SEUIL
+    box(s, xs - 0.012, base - 1.55, 0.025, 1.55, INK)
+    chip(s, xs - 0.5, base - 1.78, 1.0, 0.25, "seuil : 0,5", INK, size=11)
+    text(s, xs + 0.62, base - 1.83, 3.3, 0.3, P(dit, size=13, bold=True, color=coul, align="l", after=0), anchor="m")
+    axe = text(s, 0.02, base - 0.82, 1.9, 0.22, P("nombre de fenêtres", size=11, color=MUTED, align="c", after=0), anchor="m")
+    axe.rotation = -90
+text(s, GX, 6.24, GW, 0.24, P("score donné par le détecteur à chaque fenêtre de son (0 : sûrement pas l'espèce, 1 : sûrement l'espèce)", size=11.5, color=MUTED, align="c", after=0), anchor="m")
+for y, h, tt, d, c, bar in ((1.62, 1.5, "Un score n'est pas une probabilité", "Il dépend du site, de la saison, du bruit. Un bon seuil ici peut être mauvais ailleurs.", TEAL, TEAL),
+                            (3.25, 1.5, "Je mesurerai ce que coûte le transfert", "Rappel avec un seuil réglé ailleurs, face au meilleur seuil possible.", TEAL, TEAL),
+                            (4.88, 1.62, "Une prospection peut s'en passer", "On écoute les meilleurs scores de chaque point d'écoute, quel que soit leur niveau.", GOLD_DARK, GOLD)):
+    card(s, 9.35, y, 3.38, h, [P(tt, size=15, bold=True, color=c, after=3, line=0.92), P(d, size=13, after=0, line=0.95)], bar=bar, pad=0.24, anchor="m")
+methode(s, 0.6, 6.57, 12.13, "schéma, sans données ; les fenêtres sans l'espèce sont en réalité bien plus nombreuses. Wood et Kahl (2024) pour les scores de BirdNET.", h=0.3)
+assert au_dessus(0.71, 0.105) > 0.97 and 0.5 < au_dessus(0.51, 0.115) < 0.56
 notes(s, """
-Un point que je croyais simple et qui ne l'est pas : le seuil. Un détecteur donne un score. Au-dessus du seuil, on dit que l'espèce est là.
-Mais un score n'est pas une probabilité. Un score de 0,8 ne veut pas dire 80 % de chances. C'est ce que rappellent Wood et Kahl pour BirdNET. Et ce score peut dépendre du site, de la saison, du bruit de fond.
-Regardez le schéma. En haut, la campagne sur laquelle j'ai réglé le seuil. Presque tous les chants, en or, sont au-dessus. En bas, une autre campagne. Le fond sonore est différent, tous les scores ont baissé. Avec le même seuil, on rate une bonne partie des chants, en rouge. Le détecteur n'est pas devenu mauvais : c'est le seuil qui n'est plus au bon endroit.
-Je ne sais pas encore si cet effet est fort chez nous. Je vais le mesurer, avec la validation croisée : je règle le seuil sur les autres campagnes, je regarde le rappel sur celle qui est écartée, et je le compare au meilleur seuil possible.
-La bonne nouvelle, c'est qu'une prospection peut s'en passer. La question est : est-ce que l'espèce est à ce point d'écoute ? On écoute les meilleurs scores de chaque point d'écoute. S'ils sont tous bas, quelques écoutes suffisent pour lever le doute.
+Un point que je croyais simple et qui ne l'est pas : le seuil. Un détecteur donne un score à chaque fenêtre de son. Au-dessus du seuil, on dit que l'espèce est là.
+Comment lire ces graphiques. De gauche à droite, le score, de zéro à un. En hauteur, le nombre de fenêtres qui ont reçu ce score. La bosse grise, ce sont les fenêtres sans l'espèce : elles ont des scores bas. La bosse de droite, ce sont les chants.
+En haut, la campagne sur laquelle j'ai réglé le seuil. Presque tous les chants, en or, sont au-dessus. En bas, une autre campagne. Le fond sonore est différent, et tous les scores ont glissé vers la gauche. Le seuil, lui, n'a pas bougé. En rouge, tous les chants qu'on rate : près de la moitié. Le détecteur n'est pas devenu mauvais, les deux bosses sont toujours bien séparées. C'est le seuil qui n'est plus au bon endroit.
+C'est un schéma : je ne sais pas encore si cet effet est fort chez nous. Je le mesurerai avec la validation croisée. Je règle le seuil sur les autres campagnes, je regarde le rappel sur celle qui est écartée, et je le compare au meilleur seuil possible.
+La bonne nouvelle, c'est qu'une prospection peut s'en passer. La question est : est-ce que l'espèce est à ce point d'écoute ? On écoute ses meilleurs scores. S'ils sont tous bas, quelques écoutes suffisent pour lever le doute.
 """)
+
+# ======================================================================== 10 bis · tableau d'analyse des modèles
+# Maquette : toutes les valeurs sont inventées, et la diapo le dit deux fois.
+s = content(3, "Un tableau de bord pour comprendre chaque modèle, pas seulement le noter")
+chip(s, 9.63, 0.4, 3.1, 0.32, "MAQUETTE : valeurs inventées", GOLD, color=DARK, size=11.5)
+box(s, 0.6, 1.5, 12.13, 5.02, "EAF2ED", radius=0.015, line=SAGE)
+box(s, 0.6, 1.5, 12.13, 0.46, DARK, radius=0.1)
+text(s, 0.82, 1.5, 3.0, 0.46, P("Analyse de modèle", size=15, bold=True, color="FFFFFF", font="Cambria", after=0), anchor="m")
+for x, w, a, b in ((3.75, 2.0, "Espèce", "A. blanci"), (5.85, 2.1, "Modèle", "version testée"), (8.05, 2.35, "Données", "campagne écartée"), (10.5, 2.1, "Durée", "fenêtre, 2 min")):
+    box(s, x, 1.58, w, 0.3, DARK2, radius=0.25)
+    text(s, x + 0.12, 1.58, w - 0.2, 0.3, P(R(f"{a} ", color=SAGE), R(b, bold=True, color="FFFFFF"), R("  ▾", color=GOLD), size=11, after=0), anchor="m")
+
+
+def panneau(x, y, w, h, titre):
+    box(s, x, y, w, h, "FFFFFF", radius=0.04)
+    text(s, x + 0.14, y + 0.05, w - 0.25, 0.26, P(titre, size=12, bold=True, color=TEAL, after=0), anchor="m")
+
+
+# indicateurs
+for j, (nom, v, d, c) in enumerate((("Précision moyenne (AP)", "0,71", "0,62 à 0,79", TEAL), ("Rappel", "84 %", "73 à 91 %", TEAL), ("Précision", "66 %", "57 à 74 %", TEAL), ("Fausses alertes", "1,8 / h", "au site sans positif", TERRA), ("Coût du seuil transféré", "− 11 pts", "de rappel", GOLD_DARK))):
+    x = 0.72 + j * 2.4
+    box(s, x, 2.06, 2.29, 0.84, "FFFFFF", radius=0.07)
+    text(s, x + 0.14, 2.09, 2.1, 0.26, P(nom, size=11, color=MUTED, after=0), anchor="m")
+    text(s, x + 0.14, 2.35, 2.1, 0.5, P(R(v, bold=True, size=21, color=c, font="Cambria"), R(f"   {d}", size=10.5, color=MUTED), after=0), anchor="m")
+# courbe précision-rappel
+panneau(0.72, 3.0, 2.75, 1.72, "Précision et rappel")
+gx, gy, gw, gh = 1.12, 4.42, 2.15, 1.0
+box(s, gx, gy, gw, 0.012, MUTED)
+box(s, gx, gy - gh, 0.012, gh, MUTED)
+courbe = [(i / 24, 0.98 - 0.12 * (i / 24) - 0.7 * (i / 24) ** 6) for i in range(25)]
+ligne(s, [(gx + gw * a, gy - gh * b) for a, b in courbe], TEAL, 2.5)
+ligne(s, [(gx + gw * a, gy - gh * max(b - 0.16 - 0.15 * a, 0.02)) for a, b in courbe], SAGE, 1.75)
+a, b = courbe[20]
+dot(s, gx + gw * a - 0.07, gy - gh * b - 0.07, 0.14, GOLD, line="FFFFFF")
+text(s, gx, gy + 0.03, gw, 0.22, P("rappel", size=10, color=MUTED, align="c", after=0), anchor="m")
+text(s, gx + 0.1, gy - 0.5, 1.5, 0.42, [P(R("● ", color=TEAL), "ce modèle", size=10, after=0), P(R("● ", color=SAGE), "BlanciNet", size=10, after=0)], anchor="m")
+# distribution des scores
+panneau(3.57, 3.0, 4.35, 1.72, "Distribution des scores")
+sx, sw, sn = 3.75, 4.0, 60
+for i in range(sn):
+    v = (i + 0.5) / sn
+    for h, c in sorted([(1.05 * cloche(v, 0.2, 0.09), SAGE), (0.72 * cloche(v, 0.68, 0.12), GOLD if v >= 0.5 else TERRA)], key=lambda z: -z[0]):
+        if h > 0.012:
+            box(s, sx + i * sw / sn, 4.42 - h, sw / sn * 0.85, h, c)
+box(s, sx, 4.42, sw, 0.012, MUTED)
+box(s, sx + sw * 0.5 - 0.01, 3.32, 0.02, 1.1, INK)
+text(s, sx, 4.45, sw, 0.22, P("score : 0 à gauche, 1 à droite ; trait noir : seuil", size=10, color=MUTED, align="c", after=0), anchor="m")
+# rappel par campagne
+panneau(8.02, 3.0, 4.6, 1.72, "Rappel par campagne écartée")
+for j, (nom, v, lo, hi) in enumerate((("Kaw 2023", 0.9, 0.78, 0.96), ("Trésor 2023", 0.86, 0.72, 0.94), ("Molokoï 2023", 0.83, 0.7, 0.92), ("Mataroni 2026", 0.68, 0.48, 0.83))):
+    y = 3.36 + j * 0.325
+    text(s, 8.16, y, 1.25, 0.28, P(nom, size=11, after=0), anchor="m")
+    box(s, 9.4, y + 0.05, 2.5, 0.18, PALE)
+    box(s, 9.4, y + 0.05, 2.5 * v, 0.18, TEAL if v > 0.75 else TERRA)
+    box(s, 9.4 + 2.5 * lo, y + 0.13, 2.5 * (hi - lo), 0.02, INK)
+    text(s, 11.98, y, 0.6, 0.28, P(pct(v, 0), size=11.5, bold=True, after=0), anchor="m")
+# par point d'écoute
+panneau(0.72, 4.82, 3.75, 1.6, "Par point d'écoute et par enregistreur")
+alea = random.Random(3)
+for i in range(48):
+    v = alea.random()
+    c = "D3E0D9" if v < 0.45 else "7FB5AB" if v < 0.75 else TEAL if v < 0.93 else TERRA
+    box(s, 0.88 + (i % 12) * 0.287, 5.16 + (i // 12) * 0.235, 0.25, 0.2, c, radius=0.15)
+text(s, 0.86, 6.12, 3.5, 0.26, P(R("■ ", color=TEAL), "tout trouvé  ", R("■ ", color="7FB5AB"), "en partie  ", R("■ ", color=TERRA), "se trompe  ", R("■ ", color="D3E0D9"), "sans chant", size=10.5, after=0), anchor="m")
+# cas particuliers
+panneau(4.57, 4.82, 3.75, 1.6, "Cas particuliers : rappel")
+for j, (nom, v) in enumerate((("chant proche", 0.97), ("chant lointain", 0.58), ("sous la pluie", 0.41), ("en chœur", 0.88))):
+    y = 5.15 + j * 0.3
+    text(s, 4.71, y, 1.2, 0.27, P(nom, size=11, after=0), anchor="m")
+    box(s, 5.9, y + 0.05, 1.7, 0.17, PALE)
+    box(s, 5.9, y + 0.05, 1.7 * v, 0.17, TEAL if v > 0.75 else GOLD if v > 0.5 else TERRA)
+    text(s, 7.68, y, 0.6, 0.27, P(pct(v, 0), size=11.5, bold=True, after=0), anchor="m")
+# à réécouter
+panneau(8.42, 4.82, 4.2, 1.6, "À réécouter : ses pires erreurs")
+for j, (c, nom, d, v) in enumerate(((TERRA, "chant manqué", "Mataroni, 06:30", "0,12"), (TERRA, "chant manqué", "Kaw, 17:00, pluie", "0,19"), (GOLD, "fausse alerte", "RNRT, insecte", "0,93"), (GOLD, "fausse alerte", "CDR, autre grenouille", "0,88"))):
+    y = 5.15 + j * 0.3
+    dot(s, 8.57, y + 0.03, 0.21, c)
+    text(s, 8.585, y + 0.03, 0.21, 0.21, P("▶", size=7, color="FFFFFF", align="c", after=0), anchor="m")
+    text(s, 8.88, y, 3.2, 0.27, P(R(nom, bold=True), R(f"  {d}", color=MUTED), size=11, after=0), anchor="m")
+    text(s, 11.98, y, 0.6, 0.27, P(v, size=11.5, bold=True, after=0), anchor="m")
+methode(s, 0.6, 6.57, 12.13, "un template : le même tableau pour chaque modèle, chaque espèce, chaque projet. Les intervalles se calculent par point d'écoute entier.", h=0.3)
+notes(s, """
+Voilà ce vers quoi je veux aller. Attention, c'est une maquette : toutes les valeurs sont inventées, il n'y a aucun résultat ici.
+L'idée : une note unique ne suffit pas. Deux modèles peuvent avoir le même score et se tromper sur des choses très différentes. Je veux pouvoir comprendre un modèle, pas seulement le classer.
+En haut, on choisit l'espèce, le modèle, les données. Puis l'étude globale : les grandes mesures, chacune avec sa marge d'erreur. Le rappel, la part des chants retrouvés. La précision, la part de vraies détections parmi ses alertes. Les fausses alertes par heure sur un site sans l'espèce. Et ce que coûte un seuil réglé ailleurs.
+Au milieu, les courbes. La précision face au rappel, comparée à BlanciNet. La distribution des scores, celle de la diapo d'avant. Et le rappel campagne par campagne : c'est là qu'on voit si le modèle généralise.
+En bas, l'étude fine. Chaque petit carré est un point d'écoute, donc un enregistreur : on repère tout de suite celui où le modèle se trompe. Puis les cas particuliers : un chant lointain, sous la pluie, en chœur. Et enfin ses pires erreurs, à réécouter d'un clic.
+Je veux en faire un template : le même tableau pour chaque modèle, chaque espèce et chaque projet. C'est ce qui permettra de comparer des détecteurs de façon équitable, même après mon stage.
+""")
+
+# ======================================================================== transition
+transition(4, "On sait juger un détecteur. Comment le rendre meilleur ?", "Une fois qu'on sait juger, on peut essayer des idées et voir si elles aident vraiment. J'en ai deux.")
 
 # ======================================================================== 11 · arithmétique
 s = content(4, "Arithmétique d'embedding : retirer le fond pour faire ressortir le chant")
@@ -786,44 +979,49 @@ La deuxième, dans le son. Je superpose un chant propre à un enregistrement d'u
 La règle est stricte : ces exemples fabriqués servent à apprendre, jamais à tester. Et on ne les garde que s'ils améliorent le résultat sur la campagne écartée.
 """)
 
+# ======================================================================== transition
+transition(5, "Tout ne se fera pas en même temps. Par quoi commencer ?", "Cela fait beaucoup de choses. Je termine par l'ordre dans lequel je les prends.")
+
 # ======================================================================== 13 · suite
-s = content(5, "Dix semaines au retour : les jalons, et ce que j'attends de vous")
-XS, SEM = 2.75, 0.43
-semaines = ["04/01", "11/01", "18/01", "25/01", "01/02", "08/02", "15/02", "22/02", "01/03", "08/03"]
-text(s, 0.6, 1.78, 2.1, 0.4, P("semaine du", size=11, color=MUTED, after=0), anchor="m")
-for i, t in enumerate(semaines):
-    x = XS + i * SEM
-    text(s, x - 0.03, 1.78, SEM + 0.06, 0.4, P(t, size=10, color=MUTED, align="c", after=0), anchor="m")
-    box(s, x, 2.18, SEM - 0.03, 4.22, PALER)
-jalons = [
-    ("Fiches de site, étude, plan v2 figé", 0, 1, TEAL), ("Écoute du test v2", 1, 3, TEAL), ("Écoutes pour l'entraînement", 2, 5, "5FA397"),
-    ("Comparaison des têtes, arithmétique, augmentation", 4, 7, "5FA397"), ("Modèle gelé, test final", 7, 8, GOLD), ("Rapport, soutenance, application", 8, 10, DARK2),
+s = content(5, "La suite : quatre priorités, et des idées gardées pour plus tard")
+box(s, 0.6, 1.65, 12.13, 0.36, TEAL, radius=0.2)
+text(s, 0.6, 1.65, 12.13, 0.36, P("EN PRIORITÉ, DÈS JANVIER", size=13, bold=True, color="FFFFFF", align="c", after=0), anchor="m")
+priorites = [
+    ("Connaître les données", "Une fiche par site, et la fin de l'étude sur ce qui fait que deux sons se ressemblent.", "un découpage justifié"),
+    ("Plan d'annotation v2", "Vérifier où l'espèce est présente, puis départager les deux méthodes pour trouver des positifs.", "un test qui mesure 2026"),
+    ("Apprentissage actif", "Le détecteur propose les sons sur lesquels il hésite, je les écoute, il réapprend.", "un meilleur entraînement"),
+    ("Évaluation des modèles", "Validation croisée entre campagnes, test final, et le tableau de bord qui réunit tout.", "un template réutilisable"),
 ]
-for j, (t, a, b, c) in enumerate(jalons):
-    y = 2.28 + j * 0.69
-    text(s, 0.6, y, 2.1, 0.56, P(t, size=13, bold=True, after=0, line=0.9), anchor="m")
-    box(s, XS + a * SEM + 0.02, y + 0.1, (b - a) * SEM - 0.07, 0.36, c, radius=0.25)
-text(s, 7.35, 1.8, 5.38, 0.35, P("CE QUE J'ATTENDS DE VOUS", size=12, bold=True, color=GOLD_DARK, after=0), anchor="m")
-demandes = [
-    ("Où seront les prochaines campagnes ?", "Mataroni d'abord, mais quelles forêts ensuite ?"),
-    ("Où l'espèce est-elle connue en 2026 ?", "Site par site, et si possible par point d'écoute. Et à Gabaret et Pai ?"),
-    ("Les coordonnées de pose de 2026", "Qui les a ? Elles manquent pour les points d'écoute de 2026."),
-    ("Mataroni en mai 2026", "L'espèce y chantait-elle encore ? Ces 15 points d'écoute n'ont pas été écoutés pour l'espèce.".replace("15", str(MAT["mai"]))),
-    ("Votre temps en janvier", "Combien d'écoutes pouvez-vous vérifier à l'aveugle, Élodie et Benoît ?"),
+for j, (nom, d, but) in enumerate(priorites):
+    x = 0.6 + j * 3.08
+    box(s, x, 2.13, 2.89, 2.42, PALER, radius=0.05)
+    box(s, x, 2.13, 2.89, 0.07, TEAL)
+    dot(s, x + 0.2, 2.36, 0.46, GOLD)
+    text(s, x + 0.2, 2.36, 0.46, 0.46, P(str(j + 1), size=17, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
+    text(s, x + 0.78, 2.3, 2.05, 0.6, P(nom, size=16, bold=True, color=TEAL, after=0, line=0.9), anchor="m")
+    text(s, x + 0.2, 2.98, 2.55, 1.0, P(d, size=13.5, after=0, line=0.95))
+    text(s, x + 0.2, 4.05, 2.55, 0.4, P(R("→  ", color=GOLD_DARK, bold=True), R(but, bold=True, color=GOLD_DARK), size=13, after=0), anchor="m")
+    if j < 3:
+        arrow(s, x + 2.9, 3.35, x + 3.07, 3.35, width=1.75)
+box(s, 0.6, 4.78, 12.13, 0.36, PALE, radius=0.2)
+text(s, 0.6, 4.78, 12.13, 0.36, P("EN TÊTE POUR PLUS TARD", size=13, bold=True, color=MUTED, align="c", after=0), anchor="m")
+plus_tard = [
+    ("Arithmétique d'embedding", "Retirer le fond sonore pour faire ressortir le chant."),
+    ("Augmentation de données", "Montrer le même chant sur d'autres fonds sonores."),
+    ("Nouvelles forêts", "Regarder où tombe un nouveau jeu de données sur la carte des sons, avant d'y lancer le détecteur."),
 ]
-for j, (t, d) in enumerate(demandes):
-    y = 2.2 + j * 0.85
-    box(s, 7.35, y, 5.38, 0.77, PALER, radius=0.07)
-    dot(s, 7.48, y + 0.16, 0.45, GOLD)
-    text(s, 7.48, y + 0.16, 0.45, 0.45, P(str(j + 1), size=16, bold=True, color=DARK, font="Cambria", align="c", after=0), anchor="m")
-    text(s, 8.1, y, 4.55, 0.77, [P(t, size=14.5, bold=True, after=0), P(d, size=12.5, color=MUTED, after=0, line=0.92)], anchor="m")
-text(s, 0.6, 6.5, 12.13, 0.32, P("Calendrier proposé, à ajuster avec vous. Congés du 18 décembre au 3 janvier, fin du stage le 14 mars 2027.", size=12.5, color=MUTED, after=0), anchor="m")
-notes(s, f"""
-Pour finir, le calendrier. Je reviens le 4 janvier, et mon stage se termine le 14 mars. Cela fait dix semaines.
-La première semaine, je complète les fiches de site avec vos réponses, je termine l'étude, et je fige le plan d'annotation. Ensuite j'écoute le nouveau test, et Élodie et Benoît en vérifient une partie à l'aveugle. En parallèle, les écoutes pour l'entraînement.
-En février, la comparaison des têtes, avec l'arithmétique d'embedding et l'augmentation. Fin février, le modèle est gelé et on lit le test final, une seule fois. Mars est pour le rapport, la soutenance et l'application.
-C'est une proposition, dites-moi si quelque chose vous gêne.
-Et j'ai besoin de vous sur cinq points. Un : où seront posées les prochaines campagnes ? C'est ça qui définit ce que le détecteur doit savoir faire. Deux : où l'espèce est-elle connue, en 2026 ? Y compris à Gabaret et Pai, que je n'ai jamais écoutés. Trois : les coordonnées de pose. Quatre : il y a eu un deuxième passage à Mataroni en mai, sur {MAT['mai']} points d'écoute. Est-ce qu'elle y chantait encore ? Cinq : combien d'écoutes pouvez-vous vérifier en janvier ?
+for j, (nom, d) in enumerate(plus_tard):
+    x = 0.6 + j * 4.11
+    box(s, x, 5.26, 3.91, 1.2, "FFFFFF", radius=0.07, line=SAGE, lw=1.25)
+    text(s, x + 0.22, 5.26, 3.5, 1.2, [P(nom, size=15.5, bold=True, after=2), P(d, size=13, color=MUTED, after=0, line=0.95)], anchor="m")
+notes(s, """
+Pour finir, l'ordre dans lequel je prends les choses. Je reviens le 4 janvier et mon stage se termine le 14 mars.
+En priorité, quatre sujets, et chacun prépare le suivant.
+Un, connaître les données : une fiche par site, qui réunit ce qu'on sait, et la fin de l'étude sur ce qui fait que deux sons se ressemblent. C'est ce qui justifiera le découpage.
+Deux, le plan d'annotation v2 : vérifier où l'espèce est présente, et départager les deux méthodes pour trouver des positifs. Il me faut un test qui mesure vraiment quelque chose sur 2026.
+Trois, l'apprentissage actif : le détecteur me propose les sons sur lesquels il hésite, je les écoute, et il réapprend. C'est la façon la plus rentable d'utiliser mes heures d'écoute.
+Quatre, l'évaluation des modèles : la validation croisée, le test final, et le tableau de bord qui réunit tout.
+Et je garde trois idées pour plus tard, quand je saurai mesurer si elles aident : l'arithmétique d'embedding, l'augmentation de données, et la carte des sons pour anticiper ce que vaudra le détecteur dans une forêt nouvelle.
 Merci. Je vous écoute.
 """)
 
