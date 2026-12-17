@@ -30,6 +30,9 @@ v5 (retours sur la v3) : mini graphique des intervalles de confiance dans le ban
 modèle final en « tour 8 » face au jeu de test gelé, distributions de scores bruitées et barres
 transparentes, « jeu de données » au lieu de « groupe de données ».
 
+v7 (accord de Léonard) : validation croisée en trois tours, un par forêt (Kaw, Molokoï, Mataroni), le
+modèle final en tour 4.
+
 Les schémas sans données le disent sur la diapo. Références vérifiées le
 17/12/2026 : Roberts et al. 2017 (Ecography 40, 913-929), Wood et Kahl 2024 (Journal of Ornithology
 165, 777-782). Léonard retouche les .pptx à la main : ne jamais écrire par-dessus, changer de nom."""
@@ -54,7 +57,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v6.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v7.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_10" / "chiffres.json").read_text(encoding="utf-8"))
 ETUDE = DEPOT / "scripts" / "structure_acoustique" / "resultats"
 
@@ -747,32 +750,51 @@ transition(3, "Les écoutes sont prêtes. Comment juger un détecteur sans se tr
 
 # ======================================================================== 9 · validation croisée et jeu de test gelé
 s = content(3, "La validation croisée choisit la méthode, le jeu de test gelé juge le modèle")
-CAMP = [("Kaw", "2023", "Kaw"), ("Molokoï", "2023", "Molokoi"), ("Trésor", "2023", "Tresor"), ("Mataroni", "janv. 2026", "Mataroni"), ("CDR", "déc. 2025", "CDR"), ("Patawa Est", "févr. 2026", "PatawaEst"), ("Patawa O.", "janv. 2026", "PatawaOuest")]
-XC, PC, WC9 = 1.98, 0.9, 0.82
+FORETS = [
+    ("Kaw : un seul continuum", "Kaw", [("Kaw", "2023", "Kaw"), ("Trésor", "2023", "Tresor"), ("CDR", "déc. 2025", "CDR"), ("Patawa Est", "févr. 2026", "PatawaEst"), ("Patawa O.", "janv. 2026", "PatawaOuest")]),
+    ("Molokoï", "Molokoï", [("Molokoï", "2023", "Molokoi")]),
+    ("Mataroni", "Mataroni", [("Mataroni", "janv. 2026", "Mataroni")]),
+]
+assert sum(len(c) for _, _, c in FORETS) == 7 and sum(LOTS[cle]["pos"] for _, _, c in FORETS for _, _, cle in c) == ent_pos
+XC, PC, WC9, EF = 1.98, 0.867, 0.79, 0.12
 box(s, 0.6, 1.62, 7.75, 4.86, PALER, radius=0.02)
-text(s, 0.82, 1.72, 7.3, 1.0, [
-    P("La validation croisée", size=17, bold=True, color=TEAL, after=2),
-    P(R("Tours 1 à 7 : ", bold=True), "on apprend sur six campagnes, on juge sur la septième. On garde la meilleure méthode.", size=13.5, after=1, line=0.95),
-    P(R("Tour 8 : ", bold=True, color=TEAL), "avec cette méthode, le modèle final apprend sur toutes les campagnes.", size=13.5, after=0, line=0.95)])
-for x, c, tt in ((0.82, "7FB5AB", "on apprend dessus"), (2.75, GOLD, "campagne écartée : on juge dessus")):
-    box(s, x, 2.83, 0.24, 0.16, c, radius=0.15)
-    text(s, x + 0.32, 2.76, 3.0, 0.3, P(tt, size=12.5, after=0), anchor="m")
-YT, PT = 3.56, 0.265
-for c, (nom, quand, cle) in enumerate(CAMP):
-    text(s, XC + c * PC - 0.04, 3.13, WC9 + 0.08, 0.38, [P(nom, size=11.5, bold=True, align="c", after=0, line=0.9), P(quand, size=10.5, color=MUTED, align="c", after=0, line=0.9)], anchor="m")
-    for tour in range(7):
-        box(s, XC + c * PC, YT + tour * PT, WC9, 0.215, GOLD if tour == c else "7FB5AB", radius=0.15)
-    box(s, XC + c * PC, 5.59, WC9, 0.28, "7FB5AB", radius=0.15)
-    n = LOTS[cle]["pos"]
-    text(s, XC + c * PC, 6.04, WC9, 0.32, P(str(n), size=14, bold=True, font="Cambria", color=INK if n > 5 else TERRA, align="c", after=0), anchor="m")
-for tour in range(7):
-    text(s, 0.82, YT + tour * PT, 1.1, 0.215, P(f"tour {tour + 1}", size=11.5, color=MUTED, after=0), anchor="m")
-box(s, 0.72, 5.48, 7.53, 0.5, None, radius=0.15, line=TEAL, lw=1.75)
-text(s, 0.82, 5.5, 1.15, 0.46, [P("tour 8", size=13, bold=True, color=TEAL, after=0, line=0.9), P("modèle final", size=12, bold=True, color=TEAL, after=0, line=0.9)], anchor="m")
-text(s, 0.82, 6.04, 1.15, 0.32, P("extraits positifs", size=11, color=MUTED, after=0), anchor="m")
+text(s, 0.82, 1.72, 7.35, 0.95, [
+    P("La validation croisée : et dans une autre forêt ?", size=17, bold=True, color=TEAL, after=2),
+    P(R("Tours 1 à 3 : ", bold=True), "on apprend sur deux forêts, on juge sur la troisième. On garde la méthode la meilleure.", size=13, after=1, line=0.95),
+    P(R("Tour 4 : ", bold=True, color=TEAL), "avec cette méthode, le modèle final apprend sur toutes les forêts.", size=13, after=0, line=0.95)])
+for x, c, tt in ((0.82, "7FB5AB", "on apprend dessus"), (2.75, GOLD, "forêt écartée : on juge dessus")):
+    box(s, x, 2.72, 0.24, 0.16, c, radius=0.15)
+    text(s, x + 0.32, 2.65, 3.0, 0.3, P(tt, size=12.5, after=0), anchor="m")
+YT, PT, HT = 3.83, 0.46, 0.36
+pos_foret, x = [], XC
+for f, (titre, _, camps) in enumerate(FORETS):
+    wf = len(camps) * PC - (PC - WC9)
+    box(s, x, 3.03, wf, 0.28, TEAL, radius=0.2)
+    text(s, x, 3.03, wf, 0.28, P(titre, size=12, bold=True, color="FFFFFF", align="c", after=0), anchor="m")
+    for c, (nom, quand, _) in enumerate(camps):
+        xc = x + c * PC
+        lignes = [P(quand, size=10.5, color=MUTED, align="c", after=0, line=0.9)]
+        if len(camps) > 1:
+            lignes.insert(0, P(nom, size=11, bold=True, align="c", after=0, line=0.9))
+        text(s, xc - 0.04, 3.37, WC9 + 0.08, 0.4, lignes, anchor="m")
+        for tour in range(3):
+            box(s, xc, YT + tour * PT, WC9, HT, GOLD if tour == f else "7FB5AB", radius=0.12)
+        box(s, xc, 5.46, WC9, 0.34, "7FB5AB", radius=0.12)
+    detail = [LOTS[cle]["pos"] for _, _, cle in camps]
+    pos_foret.append(sum(detail))
+    runs = [R(str(sum(detail)), bold=True, size=17, color=INK)]
+    if len(detail) > 1:
+        runs.append(R("   soit " + " + ".join(map(str, detail)), size=11.5, color=MUTED))
+    text(s, x, 5.98, wf, 0.38, P(*runs, align="c", after=0), anchor="m")
+    x += wf + EF
+for tour, (_, court, _) in enumerate(FORETS):
+    text(s, 0.82, YT + tour * PT, 1.14, HT, [P(f"tour {tour + 1}", size=12, bold=True, after=0, line=0.88), P(f"sans {court}", size=11, color=MUTED, after=0, line=0.88)], anchor="m")
+box(s, 0.72, 5.38, 7.53, 0.5, None, radius=0.15, line=TEAL, lw=1.75)
+text(s, 0.82, 5.4, 1.15, 0.46, [P("tour 4", size=13, bold=True, color=TEAL, after=0, line=0.9), P("modèle final", size=12, bold=True, color=TEAL, after=0, line=0.9)], anchor="m")
+text(s, 0.82, 5.98, 1.15, 0.38, P("extraits positifs", size=11, color=MUTED, after=0), anchor="m")
 # à droite, le jeu de test gelé : un rond par point d'écoute mis de côté
 XT = 8.75
-GELE = [*CAMP[:6], ("Patawa Ouest", "janv. 2026", "PatawaOuest"), ("RNRT", "févr. 2026", "RNRT")]
+GELE = [*FORETS[0][2][:4], ("Patawa Ouest", "janv. 2026", "PatawaOuest"), ("RNRT", "févr. 2026", "RNRT"), *FORETS[1][2], *FORETS[2][2]]
 n_gele = sum(TEST[cle]["points"] for _, _, cle in GELE)
 box(s, XT, 1.62, 3.98, 4.86, DARK, radius=0.03)
 box(s, XT + 0.3, 1.8, 0.28, 0.34, None, shape=MSO_SHAPE.OVAL, line=GOLD, lw=2.5)
@@ -789,21 +811,22 @@ for nom, _, cle in GELE:
         dot(s, XT + 1.4 + (i % 16) * 0.125, y + h / 2 - rangs_n * 0.0625 + (i // 16) * 0.125 + 0.01, 0.1, GOLD)
     text(s, XT + 3.4, y, 0.4, h, P(str(n), size=13, bold=True, color="FFFFFF", align="r", after=0), anchor="m")
     y += h
-box(s, 8.27, 5.6, 0.6, 0.26, GOLD, shape=MSO_SHAPE.RIGHT_ARROW)
+box(s, 8.27, 5.5, 0.6, 0.26, GOLD, shape=MSO_SHAPE.RIGHT_ARROW)
 box(s, XT + 0.14, 5.47, 3.7, 0.84, GOLD, radius=0.1)
-text(s, XT + 0.28, 5.47, 3.42, 0.84, [P("Le modèle final y passe une seule fois", size=14, bold=True, color=DARK, after=0, line=0.95), P("de nouveaux endroits, dans des campagnes connues", size=12.5, color=DARK, after=0, line=0.95)], anchor="m")
-methode(s, 0.6, 6.57, 12.13, "un rond = un point d'écoute du test. Limite : quatre campagnes seulement ont assez d'extraits positifs pour juger un rappel (en rouge, les autres).", h=0.3)
+text(s, XT + 0.28, 5.47, 3.42, 0.84, [P("Le modèle final y passe une seule fois", size=14, bold=True, color=DARK, after=0, line=0.95), P("de nouveaux endroits, dans des forêts connues", size=12.5, color=DARK, after=0, line=0.95)], anchor="m")
+methode(s, 0.6, 6.57, 12.13, "un rond = un point d'écoute du test. Limite : " + f"avec 20 positifs dans une forêt, un rappel mesuré de 90 % peut cacher {pct(wilson(18, 20)[0], 0)} à {pct(wilson(18, 20)[1], 0)} (Wilson, 95 %).", h=0.3)
 notes(s, f"""
 Comment juger un modèle ? En deux temps, avec deux jeux de données différents.
-À gauche, la validation croisée. Une colonne, c'est une campagne. Une ligne, c'est un tour. À chaque tour, j'écarte une campagne, en or. Le modèle apprend sur les six autres, en vert, et je regarde s'il se débrouille sur celle qu'il n'a jamais entendue. Sept campagnes, donc sept tours.
-Ces sept tours ne jugent pas un modèle, ils comparent des méthodes : quel encodeur, quelle tête, quels réglages. Pour la question « nouvelle forêt », j'écarterai d'un coup toutes les campagnes d'une même forêt.
-Le tour 8, c'est le modèle final. La méthode est choisie, je n'écarte plus rien : il apprend sur toutes les campagnes.
+À gauche, la validation croisée. Une colonne, c'est une campagne, et je les ai regroupées par forêt. Une ligne, c'est un tour. À chaque tour, j'écarte une forêt entière, en or. Le modèle apprend sur les deux autres, en vert, et je regarde s'il se débrouille dans une forêt qu'il n'a jamais entendue. Trois forêts, donc trois tours.
+Pourquoi par forêt, et pas par campagne ? Pour deux raisons. D'abord, Kaw, Trésor, CDR et Patawa forment un seul continuum : écarter CDR en gardant Kaw ne serait pas vraiment une forêt nouvelle. Ensuite, certaines campagnes ont un positif ou zéro, on ne peut rien y mesurer. Par forêt, il y en a {pos_foret[0]} à Kaw, {pos_foret[1]} à Molokoï, {pos_foret[2]} à Mataroni : chaque tour dit quelque chose.
+Ces trois tours ne jugent pas un modèle, ils comparent des méthodes : quel encodeur, quelle tête, quels réglages.
+Le tour 4, c'est le modèle final. La méthode est choisie, je n'écarte plus rien : il apprend sur toutes les forêts.
 Mais alors, sur quoi le juger ? Il a tout entendu. C'est le rôle du jeu de test gelé, à droite. Ce sont {n_gele} points d'écoute mis de côté avant de commencer. Chaque rond est un enregistreur. Aucun des tours ne les a utilisés. Il y en a dans chaque campagne. RNRT, lui, n'est que dans le test : aucun de ses points d'écoute n'a servi à apprendre.
-Le modèle final y passe une seule fois, à la fin. Cela mesure ce qu'il vaut à de nouveaux endroits, dans des campagnes qu'il connaît. Ce qu'il vaudrait dans une campagne nouvelle, c'est la validation croisée qui le dit. J'annoncerai les deux chiffres. Pourquoi une seule fois ? Parce que si j'essaie vingt modèles sur le test et que je garde le meilleur, son score est un peu dû à la chance.
-La limite est en rouge, en bas à gauche : trois campagnes ont un positif ou zéro. On ne peut pas y juger un rappel. C'est aussi pour ça qu'il faut trouver d'autres positifs en 2026.
-Si on vous demande : « en apprenant sur toutes les campagnes, ne perd-on pas la généralisation ? » Non. Écarter une campagne sert à mesurer la généralisation, pas à la créer. Ce qui aide le modèle, c'est d'avoir entendu des campagnes variées. Les sept tours disent ce que vaut la recette ; une fois choisie, je la refais avec tous les ingrédients, sans plus rien régler. C'est la pratique standard (Hastie, Tibshirani et Friedman, The Elements of Statistical Learning, paragraphe 7.10).
+Le modèle final y passe une seule fois, à la fin. Cela mesure ce qu'il vaut à de nouveaux endroits, dans des forêts qu'il connaît. Ce qu'il vaudrait dans une forêt nouvelle, c'est la validation croisée qui le dit. J'annoncerai les deux chiffres. Pourquoi une seule fois ? Parce que si j'essaie vingt modèles sur le test et que je garde le meilleur, son score est un peu dû à la chance.
+La limite : 20 à 25 positifs par forêt, c'est encore peu. Un rappel mesuré de 90 % sur 20 positifs veut dire un vrai rappel entre {pct(wilson(18, 20)[0], 0)} et {pct(wilson(18, 20)[1], 0)}. Et trois forêts, cela reste trois essais. C'est pour ça qu'il faut trouver d'autres positifs.
+Si on vous demande : « en apprenant sur toutes les forêts, ne perd-on pas la généralisation ? » Non. Écarter une forêt sert à mesurer la généralisation, pas à la créer. Ce qui aide le modèle, c'est d'avoir entendu des forêts variées. Les trois tours disent ce que vaut la recette ; une fois choisie, je la refais avec tous les ingrédients, sans plus rien régler. C'est la pratique standard (Hastie, Tibshirani et Friedman, The Elements of Statistical Learning, paragraphe 7.10).
 Si on vous demande : « que faire si le score chute sur un tour ? » D'abord regarder combien il y a de positifs : avec 10 positifs, 9 trouvés veut dire un vrai rappel entre {pct(wilson(9, 10)[0], 0)} et {pct(wilson(9, 10)[1], 0)}. Puis voir si c'est le seuil qui est mal placé ou le modèle qui ne reconnaît pas les chants. Puis vérifier que ce n'est pas le manque d'exemples : écarter Mataroni retire {LOTS['Mataroni']['pos']} des {ent_pos} positifs. Enfin, réécouter les erreurs. Le remède, c'est d'annoter plus de sons de ce type, pas de régler le modèle pour ce tour.
-Si on vous demande : « pourquoi ne pas écarter seulement Mataroni ? » C'est déjà le tour 4. Mais c'est un seul essai : on ne saurait pas si le résultat tient au modèle ou à Mataroni.
+Si on vous demande : « pourquoi ne pas écarter seulement Mataroni ? » C'est déjà le tour 3. Mais c'est un seul essai : on ne saurait pas si le résultat tient au modèle ou à Mataroni.
 """)
 
 # ======================================================================== 10 · seuil
@@ -854,7 +877,7 @@ notes(s, """
 Un point que je croyais simple et qui ne l'est pas : le seuil. Un détecteur donne un score à chaque fenêtre de son. Au-dessus du seuil, on dit que l'espèce est là.
 Comment lire ces graphiques. De gauche à droite, le score, de zéro à un. En hauteur, le nombre de fenêtres qui ont reçu ce score. La bosse grise, ce sont les fenêtres sans l'espèce : elles ont des scores bas. La bosse de droite, ce sont les chants. Les barres sont transparentes : là où les deux se mélangent, on voit les deux. Et le gris à droite du seuil, ce sont les fausses alertes.
 En haut, la campagne sur laquelle j'ai réglé le seuil. Presque tous les chants, en or, sont au-dessus. En bas, une autre campagne. Le fond sonore est différent, et tous les scores ont glissé vers la gauche. Le seuil, lui, n'a pas bougé. En rouge, tous les chants qu'on rate : près de la moitié. Le détecteur n'est pas devenu mauvais, les deux bosses sont toujours bien séparées. C'est le seuil qui n'est plus au bon endroit.
-C'est un schéma : je ne sais pas encore si cet effet est fort chez nous. Je le mesurerai avec la validation croisée. Je règle le seuil sur les autres campagnes, je regarde le rappel sur celle qui est écartée, et je le compare au meilleur seuil possible.
+C'est un schéma : je ne sais pas encore si cet effet est fort chez nous. Je le mesurerai avec la validation croisée. Je règle le seuil sur deux forêts, je regarde le rappel sur celle qui est écartée, et je le compare au meilleur seuil possible.
 La bonne nouvelle, c'est qu'une prospection peut s'en passer. La question est : est-ce que l'espèce est à ce point d'écoute ? On écoute ses meilleurs scores. S'ils sont tous bas, quelques écoutes suffisent pour lever le doute.
 """)
 
@@ -865,7 +888,7 @@ chip(s, 9.63, 0.4, 3.1, 0.32, "MAQUETTE : valeurs inventées", GOLD, color=DARK,
 box(s, 0.6, 1.5, 12.13, 5.02, "EAF2ED", radius=0.015, line=SAGE)
 box(s, 0.6, 1.5, 12.13, 0.46, DARK, radius=0.1)
 text(s, 0.82, 1.5, 3.0, 0.46, P("Analyse de modèle", size=15, bold=True, color="FFFFFF", font="Cambria", after=0), anchor="m")
-for x, w, a, b in ((3.75, 2.0, "Espèce", "A. blanci"), (5.85, 2.1, "Modèle", "version testée"), (8.05, 2.35, "Données", "campagne écartée"), (10.5, 2.1, "Durée", "fenêtre, 2 min")):
+for x, w, a, b in ((3.75, 2.0, "Espèce", "A. blanci"), (5.85, 2.1, "Modèle", "version testée"), (8.05, 2.35, "Données", "forêt écartée"), (10.5, 2.1, "Durée", "fenêtre, 2 min")):
     box(s, x, 1.58, w, 0.3, DARK2, radius=0.25)
     text(s, x + 0.12, 1.58, w - 0.2, 0.3, P(R(f"{a} ", color=SAGE), R(b, bold=True, color="FFFFFF"), R("  ▾", color=GOLD), size=11, after=0), anchor="m")
 
@@ -901,9 +924,9 @@ box(s, sx, 4.42, sw, 0.012, MUTED)
 box(s, sx + sw * 0.5 - 0.01, 3.32, 0.02, 1.1, INK)
 text(s, sx, 4.45, sw, 0.22, P("score : 0 à gauche, 1 à droite ; trait noir : seuil", size=10, color=MUTED, align="c", after=0), anchor="m")
 # rappel par campagne
-panneau(8.02, 3.0, 4.6, 1.72, "Rappel par campagne écartée")
-for j, (nom, v, lo, hi) in enumerate((("Kaw 2023", 0.9, 0.78, 0.96), ("Trésor 2023", 0.86, 0.72, 0.94), ("Molokoï 2023", 0.83, 0.7, 0.92), ("Mataroni 2026", 0.68, 0.48, 0.83))):
-    y = 3.36 + j * 0.325
+panneau(8.02, 3.0, 4.6, 1.72, "Rappel par forêt écartée")
+for j, (nom, v, lo, hi) in enumerate((("Kaw", 0.88, 0.7, 0.96), ("Molokoï", 0.85, 0.64, 0.95), ("Mataroni", 0.67, 0.47, 0.82))):
+    y = 3.42 + j * 0.4
     text(s, 8.16, y, 1.25, 0.28, P(nom, size=11, after=0), anchor="m")
     box(s, 9.4, y + 0.05, 2.5, 0.18, PALE)
     box(s, 9.4, y + 0.05, 2.5 * v, 0.18, TEAL if v > 0.75 else TERRA)
@@ -938,7 +961,7 @@ notes(s, """
 Voilà ce vers quoi je veux aller. Attention, c'est une maquette : toutes les valeurs sont inventées, il n'y a aucun résultat ici.
 L'idée : une note unique ne suffit pas. Deux modèles peuvent avoir le même score et se tromper sur des choses très différentes. Je veux pouvoir comprendre un modèle, pas seulement le classer.
 En haut, on choisit l'espèce, le modèle, les données. Puis l'étude globale : les grandes mesures, chacune avec sa marge d'erreur. Le rappel, la part des chants retrouvés. La précision, la part de vraies détections parmi ses alertes. Les fausses alertes par heure sur un site sans l'espèce. Et ce que coûte un seuil réglé ailleurs.
-Au milieu, les courbes. La précision face au rappel, comparée à BlanciNet. La distribution des scores, celle de la diapo d'avant. Et le rappel campagne par campagne : c'est là qu'on voit si le modèle généralise.
+Au milieu, les courbes. La précision face au rappel, comparée à BlanciNet. La distribution des scores, celle de la diapo d'avant. Et le rappel forêt par forêt : c'est là qu'on voit si le modèle généralise.
 En bas, l'étude fine. Chaque petit carré est un point d'écoute, donc un enregistreur : on repère tout de suite celui où le modèle se trompe. Puis les cas particuliers : un chant lointain, sous la pluie, en chœur. Et enfin ses pires erreurs, à réécouter d'un clic.
 Je veux en faire un template : le même tableau pour chaque modèle, chaque espèce et chaque projet. C'est ce qui permettra de comparer des détecteurs de façon équitable, même après mon stage.
 """)
@@ -990,7 +1013,7 @@ card(s, 8.3, 3.82, 4.43, 2.7, [
     puce("La méthode classique tourne à côté, pour comparer.", size=12.5, after=2.5, line=0.94),
     puce("Variantes : diviser aussi par la dispersion, ou donner la moyenne à la tête comme une information en plus. Plein de possibilités s'offrent à nous.", size=12.5, after=0, line=0.94),
 ])
-methode(s, 0.6, 6.58, 12.13, "jugée par la validation croisée entre campagnes. Limite : gain pas encore mesuré ; on suppose que chant et fond s'additionnent dans l'embedding.", h=0.3)
+methode(s, 0.6, 6.58, 12.13, "jugée par la validation croisée entre forêts. Limite : gain pas encore mesuré ; on suppose que chant et fond s'additionnent dans l'embedding.", h=0.3)
 notes(s, """
 Maintenant, deux pistes pour améliorer le détecteur. La première s'appelle l'arithmétique d'embedding.
 Un embedding, c'est la liste de nombres que l'encodeur tire d'une fenêtre de son. Ici je l'ai dessinée avec huit barres, en vrai il y en a plus de mille. Dans cette liste, le chant et le fond sonore du lieu sont mélangés.
@@ -1031,16 +1054,16 @@ for r, (lettre, t, d, cases, ops) in enumerate(voies):
         if c < 3:
             text(s, x + 2.35, y + 0.5, 0.91, 0.92, P(ops[c], size=28, bold=True, color=TEAL, font="Cambria", align="c", after=0), anchor="m")
 for x, t, d in ((0.6, "La matière", "nos chants dirigés, enregistrés de près (jeu de référence)"),
-                (6.77, "La règle", "jamais dans le test ; gardée si elle aide sur la campagne écartée")):
+                (6.77, "La règle", "jamais dans le test ; gardée si elle aide sur la forêt écartée")):
     text(s, x, 6.08, 5.96, 0.45, P(R(f"{t} : ", bold=True, color=TEAL), d, size=13, after=0, line=0.93), anchor="m")
-methode(s, 0.6, 6.58, 12.13, "jugée par la validation croisée entre campagnes. Limite : un positif fabriqué n'ajoute pas de nouvel individu chanteur, seulement un nouveau fond.", h=0.3)
+methode(s, 0.6, 6.58, 12.13, "jugée par la validation croisée entre forêts. Limite : un positif fabriqué n'ajoute pas de nouvel individu chanteur, seulement un nouveau fond.", h=0.3)
 notes(s, f"""
 Deuxième piste : l'augmentation de données. C'est fabriquer des exemples d'entraînement en plus.
 Le problème, c'est que nous avons {positifs} écoutes positives, et que {pos_2023} viennent de six stations de 2023. Le détecteur entend donc presque toujours le chant sur les mêmes fonds sonores.
 L'idée est de lui montrer le même chant sur d'autres fonds. Il y a deux façons.
 La première, dans les embeddings, c'est la suite de la diapo précédente. Je prends un chant enregistré au ruisseau 1, je retire le fond du ruisseau 1, j'ajoute celui du ruisseau 2. J'obtiens à peu près ce qu'on aurait entendu si la grenouille avait chanté là-bas. C'est gratuit, mais approximatif.
 La deuxième, dans le son. Je superpose un chant propre à un enregistrement d'une autre campagne où l'espèce n'est pas, à plusieurs volumes, comme si elle était plus ou moins loin. Puis je passe ce mélange dans l'encodeur. C'est plus fidèle, parce que les sons s'additionnent vraiment dans l'air.
-La règle est stricte : ces exemples fabriqués servent à apprendre, jamais à tester. Et on ne les garde que s'ils améliorent le résultat sur la campagne écartée.
+La règle est stricte : ces exemples fabriqués servent à apprendre, jamais à tester. Et on ne les garde que s'ils améliorent le résultat sur la forêt écartée.
 """)
 
 # ======================================================================== transition
@@ -1054,7 +1077,7 @@ priorites = [
     ("Connaître les données", "La fin de l'étude sur ce qui fait que deux sons se ressemblent.", "un découpage justifié"),
     ("Plan d'annotation v2", "Compléter le jeu de test, en départageant les deux méthodes pour trouver des positifs.", "un test qui mesure 2026"),
     ("Apprentissage actif", "Le détecteur propose les sons sur lesquels il hésite, je les écoute, il réapprend.", "un meilleur entraînement"),
-    ("Évaluation des modèles", "Validation croisée entre campagnes, jeu de test gelé, et le tableau de bord qui réunit tout.", "un template réutilisable"),
+    ("Évaluation des modèles", "Validation croisée entre forêts, jeu de test gelé, et le tableau de bord qui réunit tout.", "un template réutilisable"),
 ]
 for j, (nom, d, but) in enumerate(priorites):
     x = 0.6 + j * 3.08
