@@ -54,7 +54,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v5.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v6.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_10" / "chiffres.json").read_text(encoding="utf-8"))
 ETUDE = DEPOT / "scripts" / "structure_acoustique" / "resultats"
 
@@ -791,7 +791,7 @@ for nom, _, cle in GELE:
     y += h
 box(s, 8.27, 5.6, 0.6, 0.26, GOLD, shape=MSO_SHAPE.RIGHT_ARROW)
 box(s, XT + 0.14, 5.47, 3.7, 0.84, GOLD, radius=0.1)
-text(s, XT + 0.28, 5.47, 3.42, 0.84, [P("Le modèle final y passe une seule fois", size=14, bold=True, color=DARK, after=0, line=0.95), P("et c'est ce résultat qu'on annonce", size=13, color=DARK, after=0, line=0.95)], anchor="m")
+text(s, XT + 0.28, 5.47, 3.42, 0.84, [P("Le modèle final y passe une seule fois", size=14, bold=True, color=DARK, after=0, line=0.95), P("de nouveaux endroits, dans des campagnes connues", size=12.5, color=DARK, after=0, line=0.95)], anchor="m")
 methode(s, 0.6, 6.57, 12.13, "un rond = un point d'écoute du test. Limite : quatre campagnes seulement ont assez d'extraits positifs pour juger un rappel (en rouge, les autres).", h=0.3)
 notes(s, f"""
 Comment juger un modèle ? En deux temps, avec deux jeux de données différents.
@@ -799,8 +799,11 @@ Comment juger un modèle ? En deux temps, avec deux jeux de données différents
 Ces sept tours ne jugent pas un modèle, ils comparent des méthodes : quel encodeur, quelle tête, quels réglages. Pour la question « nouvelle forêt », j'écarterai d'un coup toutes les campagnes d'une même forêt.
 Le tour 8, c'est le modèle final. La méthode est choisie, je n'écarte plus rien : il apprend sur toutes les campagnes.
 Mais alors, sur quoi le juger ? Il a tout entendu. C'est le rôle du jeu de test gelé, à droite. Ce sont {n_gele} points d'écoute mis de côté avant de commencer. Chaque rond est un enregistreur. Aucun des tours ne les a utilisés. Il y en a dans chaque campagne. RNRT, lui, n'est que dans le test : aucun de ses points d'écoute n'a servi à apprendre.
-Le modèle final y passe une seule fois, à la fin. Pourquoi une seule ? Parce que si j'essaie vingt modèles sur le test et que je garde le meilleur, son score est un peu dû à la chance.
+Le modèle final y passe une seule fois, à la fin. Cela mesure ce qu'il vaut à de nouveaux endroits, dans des campagnes qu'il connaît. Ce qu'il vaudrait dans une campagne nouvelle, c'est la validation croisée qui le dit. J'annoncerai les deux chiffres. Pourquoi une seule fois ? Parce que si j'essaie vingt modèles sur le test et que je garde le meilleur, son score est un peu dû à la chance.
 La limite est en rouge, en bas à gauche : trois campagnes ont un positif ou zéro. On ne peut pas y juger un rappel. C'est aussi pour ça qu'il faut trouver d'autres positifs en 2026.
+Si on vous demande : « en apprenant sur toutes les campagnes, ne perd-on pas la généralisation ? » Non. Écarter une campagne sert à mesurer la généralisation, pas à la créer. Ce qui aide le modèle, c'est d'avoir entendu des campagnes variées. Les sept tours disent ce que vaut la recette ; une fois choisie, je la refais avec tous les ingrédients, sans plus rien régler. C'est la pratique standard (Hastie, Tibshirani et Friedman, The Elements of Statistical Learning, paragraphe 7.10).
+Si on vous demande : « que faire si le score chute sur un tour ? » D'abord regarder combien il y a de positifs : avec 10 positifs, 9 trouvés veut dire un vrai rappel entre {pct(wilson(9, 10)[0], 0)} et {pct(wilson(9, 10)[1], 0)}. Puis voir si c'est le seuil qui est mal placé ou le modèle qui ne reconnaît pas les chants. Puis vérifier que ce n'est pas le manque d'exemples : écarter Mataroni retire {LOTS['Mataroni']['pos']} des {ent_pos} positifs. Enfin, réécouter les erreurs. Le remède, c'est d'annoter plus de sons de ce type, pas de régler le modèle pour ce tour.
+Si on vous demande : « pourquoi ne pas écarter seulement Mataroni ? » C'est déjà le tour 4. Mais c'est un seul essai : on ne saurait pas si le résultat tient au modèle ou à Mataroni.
 """)
 
 # ======================================================================== 10 · seuil
@@ -980,12 +983,12 @@ for j, (t, v, d, c) in enumerate(moyennes):
     text(s, 0.75, y, 2.0, 0.49, P(t, size=13, bold=True, after=0, line=0.9), anchor="m")
     chip(s, 2.78, y + 0.11, 0.85, 0.27, v, c, size=10.5)
     text(s, 3.77, y, 4.15, 0.49, P(d, size=12, after=0, line=0.9), anchor="m")
-card(s, 8.3, 3.88, 4.43, 2.6, [
-    P("Comment je l'essaierai", size=16, bold=True, color=TEAL, after=5),
-    puce("Entre le stock d'embeddings et la tête : le stock n'est jamais modifié.", size=13, after=4, line=0.94),
-    puce("Une nouvelle tête apprise sur les embeddings transformés.", size=13, after=4, line=0.94),
-    puce("La méthode classique tourne à côté, pour comparer.", size=13, after=4, line=0.94),
-    puce("Variantes : diviser aussi par la dispersion, ou donner la moyenne à la tête comme une information en plus. Plein de possibilités s'offrent à nous.", size=13, after=0, line=0.94),
+card(s, 8.3, 3.82, 4.43, 2.7, [
+    P("Comment je l'essaierai", size=16, bold=True, color=TEAL, after=3),
+    puce("Entre le stock d'embeddings et la tête : le stock n'est jamais modifié.", size=12.5, after=2.5, line=0.94),
+    puce("Une nouvelle tête apprise sur les embeddings transformés.", size=12.5, after=2.5, line=0.94),
+    puce("La méthode classique tourne à côté, pour comparer.", size=12.5, after=2.5, line=0.94),
+    puce("Variantes : diviser aussi par la dispersion, ou donner la moyenne à la tête comme une information en plus. Plein de possibilités s'offrent à nous.", size=12.5, after=0, line=0.94),
 ])
 methode(s, 0.6, 6.58, 12.13, "jugée par la validation croisée entre campagnes. Limite : gain pas encore mesuré ; on suppose que chant et fond s'additionnent dans l'embedding.", h=0.3)
 notes(s, """
@@ -997,6 +1000,7 @@ La question, c'est quelle moyenne soustraire. J'en garde deux : celle de la camp
 Le cas difficile, c'est un point d'écoute où elle chante beaucoup. Là, la moyenne contient le chant. C'est pour ça que la méthode classique tourne toujours à côté.
 Si on vous demande : une valeur peut devenir négative après la soustraction, et ce n'est pas un problème.
 Et il faut réapprendre la tête sur ces nouveaux embeddings. L'ancien modèle ne classerait pas mieux les fenêtres d'un même point d'écoute, puisqu'elles sont toutes décalées de la même façon.
+Si on vous demande ce que veut dire « diviser par la dispersion » : soustraire la moyenne dit de combien chaque nombre de l'embedding s'écarte de son habitude. La dispersion, l'écart-type, dit si cet écart est banal ou rare à cet endroit. Un nombre qui bouge tout le temps à cause du ruisseau, un petit écart ne veut rien dire. Un nombre d'habitude stable, le même petit écart est remarquable. Diviser met tout à la même échelle. Le risque : là où l'espèce chante souvent, le chant fait partie de l'habitude, et on l'atténue.
 """)
 
 # ======================================================================== 12 · augmentation
@@ -1048,9 +1052,9 @@ box(s, 0.6, 1.65, 12.13, 0.36, TEAL, radius=0.2)
 text(s, 0.6, 1.65, 12.13, 0.36, P("EN PRIORITÉ, DÈS JANVIER", size=13, bold=True, color="FFFFFF", align="c", after=0), anchor="m")
 priorites = [
     ("Connaître les données", "La fin de l'étude sur ce qui fait que deux sons se ressemblent.", "un découpage justifié"),
-    ("Plan d'annotation v2", "Vérifier où l'espèce est présente, puis départager les deux méthodes pour trouver des positifs.", "un test qui mesure 2026"),
+    ("Plan d'annotation v2", "Compléter le jeu de test, en départageant les deux méthodes pour trouver des positifs.", "un test qui mesure 2026"),
     ("Apprentissage actif", "Le détecteur propose les sons sur lesquels il hésite, je les écoute, il réapprend.", "un meilleur entraînement"),
-    ("Évaluation des modèles", "Validation croisée entre campagnes, test final, et le tableau de bord qui réunit tout.", "un template réutilisable"),
+    ("Évaluation des modèles", "Validation croisée entre campagnes, jeu de test gelé, et le tableau de bord qui réunit tout.", "un template réutilisable"),
 ]
 for j, (nom, d, but) in enumerate(priorites):
     x = 0.6 + j * 3.08
@@ -1078,7 +1082,7 @@ notes(s, """
 Pour finir, l'ordre dans lequel je prends les choses. Je reviens le 4 janvier et mon stage se termine le 14 mars.
 En priorité, quatre sujets, et chacun prépare le suivant.
 Un, connaître les données : la fin de l'étude sur ce qui fait que deux sons se ressemblent. C'est ce qui justifiera le découpage.
-Deux, le plan d'annotation v2 : vérifier où l'espèce est présente, et départager les deux méthodes pour trouver des positifs. Il me faut un test qui mesure vraiment quelque chose sur 2026.
+Deux, le plan d'annotation v2 : compléter le jeu de test, en départageant les deux méthodes pour trouver des positifs. Il me faut un test qui mesure vraiment quelque chose sur 2026.
 Trois, l'apprentissage actif : le détecteur me propose les sons sur lesquels il hésite, je les écoute, et il réapprend. C'est la façon la plus rentable d'utiliser mes heures d'écoute.
 Quatre, l'évaluation des modèles : la validation croisée, le test final, et le tableau de bord qui réunit tout.
 Et je garde trois idées pour plus tard, quand je saurai mesurer si elles aident : l'arithmétique d'embedding, l'augmentation de données, et la carte des sons pour anticiper ce que vaudra le détecteur dans une forêt nouvelle.
