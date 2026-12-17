@@ -1,0 +1,13 @@
+encodeur,paire,candidats,cosinus,bas,haut,n,points,campagnes
+perch_v2-bacpipe1.3.5,pluie_pluie_ailleurs,930,0.53601,0.52861,0.54321,930,141,9
+perch_v2-bacpipe1.3.5,pluie_calme_ailleurs,3808,0.22318,0.21707,0.22921,930,141,9
+perch_v2-bacpipe1.3.5,calme_calme_ailleurs,3808,0.29845,0.2907,0.30634,3808,191,9
+perch_v2-bacpipe1.3.5,pluie_calme_meme_point,3808,0.23743,0.22132,0.25473,930,141,9
+birdnet-bacpipe1.3.5,pluie_pluie_ailleurs,930,0.74605,0.73988,0.75164,930,141,9
+birdnet-bacpipe1.3.5,pluie_calme_ailleurs,3808,0.57232,0.56951,0.57493,930,141,9
+birdnet-bacpipe1.3.5,calme_calme_ailleurs,3808,0.54587,0.54267,0.54927,3808,191,9
+birdnet-bacpipe1.3.5,pluie_calme_meme_point,3808,0.57062,0.55886,0.58209,930,141,9
+birdnet_v3_0-3.0.1,pluie_pluie_ailleurs,930,0.72808,0.72088,0.73557,930,141,9
+birdnet_v3_0-3.0.1,pluie_calme_ailleurs,3808,0.4277,0.4226,0.4327,930,141,9
+birdnet_v3_0-3.0.1,calme_calme_ailleurs,3808,0.44765,0.44121,0.45385,3808,191,9
+birdnet_v3_0-3.0.1,pluie_calme_meme_point,3808,0.39521,0.37682,0.41274,930,141,9

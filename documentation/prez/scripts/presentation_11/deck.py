@@ -23,6 +23,9 @@ v3 (consignes du même jour) : une diapo de transition entre deux parties, le ta
 modèles (maquette, valeurs inventées), positive et negative mining face au tirage par score, une
 diapo finale par sujets (priorités, idées pour plus tard) à la place du calendrier et des demandes.
 
+v4 (retours de Léonard sur la v2) : le graphique de l'étude en similarité (cosinus moyen) et non en
+différence, la pluie dans le même graphique, une diapo dédiée au plan v2 sans comparaison avec le v1.
+
 Les schémas sans données le disent sur la diapo. Références vérifiées le
 17/12/2026 : Roberts et al. 2017 (Ecography 40, 913-929), Wood et Kahl 2024 (Journal of Ornithology
 165, 777-782). Léonard retouche les .pptx à la main : ne jamais écrire par-dessus, changer de nom."""
@@ -47,7 +50,7 @@ from pptx.util import Inches, Pt
 DEPOT = Path(__file__).resolve().parents[4]
 PREZ = DEPOT / "documentation" / "prez"
 FIG = PREZ / "figures"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v3.pptx"
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else PREZ / "presentation_11_suivi_v4.pptx"
 K = json.loads((DEPOT / "rapports" / "presentation_10" / "chiffres.json").read_text(encoding="utf-8"))
 ETUDE = DEPOT / "scripts" / "structure_acoustique" / "resultats"
 
@@ -296,9 +299,7 @@ pos_2023 = sum(LOTS[s]["pos"] + TEST[s]["pos"] for s in S2023)
 n_2026, pos_2026 = N1["n"] + N2["n"], N1["pos"] + N2["pos"]
 corpus = round(K["base"]["recordings"], -3)
 CIBLE = 60
-PARTS = {(r["encodeur"].split("-")[0], r["niveau"]): float(r["part"]) for r in lire_csv("point1_parts.csv") if r["sous_ensemble"] == "2026"}
 ENC = [("perch_v2", "Perch 2.0"), ("birdnet", "BirdNET 2.4"), ("birdnet_v3_0", "BirdNET+ 3.0.1")]
-camp = [PARTS[e, "campagne"] for e, _ in ENC]
 MAT = {("mai" if r["campagne"].endswith("mai") or "05" in r["campagne"] else "janvier"): int(r["points"])
        for r in lire_csv("campagnes.csv") if r["campagne"].startswith("Mataroni")}
 
@@ -506,91 +507,116 @@ L'ambiance sonore, c'est-à-dire la pluie, l'heure, les insectes, j'ai pensé en
 """)
 
 # ======================================================================== 6 · étude
-s = content(1, "Avant de redécouper, je mesure ce qui fait que deux sons se ressemblent", ["structure_acoustique/partition.py"])
-text(s, 0.6, 1.72, 7.5, 0.62, [P("À quel point deux sons diffèrent-ils, selon ce qu'ils partagent ?", size=17, bold=True, after=1), P("0 % : identiques. 100 % : aussi différents que deux sons de deux campagnes différentes.", size=13, color=MUTED, after=0)])
-PARTAGE = [
-    ("le même enregistrement", "à quelques secondes d'écart", ("fenetre",)),
-    ("le même jour", "au même point d'écoute", ("fenetre", "enregistrement")),
-    ("le même point d'écoute", "un autre jour", ("fenetre", "enregistrement", "jour")),
-    ("la même campagne", "un autre point d'écoute", ("fenetre", "enregistrement", "jour", "point")),
-    ("rien", "deux campagnes différentes", ("fenetre", "enregistrement", "jour", "point", "campagne")),
+s = content(1, "Deux sons se ressemblent par leur lieu, mais aussi par leur ambiance sonore", ["structure_acoustique/similarite.py"])
+text(s, 0.6, 1.6, 7.6, 0.62, [P("À quel point deux sons se ressemblent-ils, selon ce qu'ils partagent ?", size=17, bold=True, after=1), P("Similarité entre leurs embeddings (cosinus), en moyenne. 1 : identiques. 0 : rien en commun.", size=13, color=MUTED, after=0)])
+SIM = {(r["encodeur"].split("-")[0], r["partage"]): float(r["cosinus"]) for r in lire_csv("similarite_partage.csv")}
+SIMP = {(r["encodeur"].split("-")[0], r["paire"]): (float(r["cosinus"]), int(r["n"])) for r in lire_csv("similarite_pluie.csv")}
+LIGNES = [
+    ("le même enregistrement", "à quelques secondes d'écart", [SIM[e, "enregistrement"] for e, _ in ENC], TEAL),
+    ("le même jour", "au même point d'écoute", [SIM[e, "jour"] for e, _ in ENC], TEAL),
+    ("le même point d'écoute", "un autre jour", [SIM[e, "point"] for e, _ in ENC], TEAL),
+    ("la même campagne", "un autre point d'écoute", [SIM[e, "campagne"] for e, _ in ENC], TEAL),
+    ("rien", "deux campagnes différentes", [SIM[e, "autre_campagne"] for e, _ in ENC], TEAL),
+    ("la pluie", "deux sites différents", [SIMP[e, "pluie_pluie_ailleurs"][0] for e, _ in ENC], GOLD),
+    ("le même point d'écoute", "l'un sous la pluie, l'autre au calme", [SIMP[e, "pluie_calme_meme_point"][0] for e, _ in ENC], GOLD),
 ]
-XB, WB, PAS = 2.95, 1.2, 1.76
+XB, WB, PAS, HL = 3.3, 1.12, 1.66, 0.47
 for c, (_, nom) in enumerate(ENC):
-    text(s, XB + c * PAS, 2.5, 1.6, 0.3, P(nom, size=13, bold=True, color=TEAL, after=0), anchor="m")
-text(s, 0.6, 2.5, 2.3, 0.3, P("Les deux sons partagent…", size=12.5, color=MUTED, after=0), anchor="m")
-ECART = {e: [sum(PARTS[e, n] for n in niveaux) for _, _, niveaux in PARTAGE] for e, _ in ENC}
-for j, (quoi, detail, _) in enumerate(PARTAGE):
-    y = 2.86 + j * 0.53
-    if j % 2 == 0:
-        box(s, 0.5, y, 7.72, 0.53, PALER)
-    text(s, 0.6, y, 2.3, 0.53, [P(quoi, size=14, bold=True, after=0, line=0.9), P(detail, size=11.5, color=MUTED, after=0, line=0.9)], anchor="m")
-    for c, (e, _) in enumerate(ENC):
-        v, x = ECART[e][j], XB + c * PAS
-        box(s, x, y + 0.14, WB, 0.25, PALE)
-        box(s, x, y + 0.14, WB * v, 0.25, SAGE if j == 4 else GOLD if j == 0 else TEAL)
-        text(s, x + WB + 0.05, y, 0.5, 0.53, P(f"{100 * v:.0f} %", size=12, bold=True, after=0), anchor="m")
-instant = [ECART[e][0] for e, _ in ENC]
-text(s, 0.6, 5.62, 7.5, 0.88, [
-    puce(R(f"Deux instants d'un même enregistrement diffèrent déjà de {de_a(instant)}", bold=True), " : même lieu, même heure, seul l'instant change.", color=GOLD, size=14.5, after=3, line=0.95),
-    puce(R(f"Changer de campagne n'ajoute que {de_a(camp)}.", bold=True), " Le lieu compte, sans tout expliquer.", size=14.5, after=0, line=0.95),
-], anchor="m")
-PLUIE = [1 - float(r["gagne"]) for r in lire_csv("point2_pluie.csv") if (r["meme_point"], r["autre_site"], r["tranche_egale"], r["delai_min"]) == ("calme", "pluie", "False", "tous")]
-assert len(PLUIE) == 3
-card(s, 8.4, 1.8, 4.33, 2.2, [
-    P("La pluie l'emporte sur le lieu", size=17, bold=True, color=GOLD_DARK, after=4),
-    P("Un son sous la pluie ressemble plus à la pluie d'un autre site qu'à son propre point d'écoute au calme, ", R(f"dans {de_a(PLUIE)} des cas.", bold=True), size=14.5, after=4, line=0.95),
-    P("303 paires ; pluie repérée par Perch 2.0, pas encore vérifiée à l'oreille.", size=12, color=MUTED, after=0, line=0.95)], bar=GOLD, anchor="m")
-card(s, 8.4, 4.15, 4.33, 2.3, [
-    P("Ce qu'il reste à mesurer", size=17, bold=True, color=TEAL, after=5),
-    puce(R("Le coût pour le détecteur", bold=True), " quand on écarte un point d'écoute, puis une campagne", size=14, after=4, line=0.95),
-    puce(R("La distance au terrain : ", bold=True), "le test est-il aussi loin de l'entraînement que le reste du corpus ?", size=14, after=4, line=0.95),
-    puce(R("L'enregistreur : ", bold=True), "laisse-t-il une trace ?", size=14, after=0, line=0.95)], anchor="m")
-methode(s, 0.6, 6.55, 12.13, "191 points d'écoute de 2026, 9 campagnes, 30 444 fenêtres ; partage de la variance des embeddings. Limite : décrit le paysage sonore, pas le chant.", h=0.3)
+    text(s, XB + c * PAS, 2.3, 1.6, 0.28, P(nom, size=13, bold=True, color=TEAL, after=0), anchor="m")
+text(s, 0.6, 2.3, 2.6, 0.28, P("Les deux sons partagent…", size=12.5, color=MUTED, after=0), anchor="m")
+for j, (quoi, detail, valeurs, coul) in enumerate(LIGNES):
+    y = 2.6 + j * HL + (0.36 if j > 4 else 0)
+    if j in (0, 2, 4):
+        box(s, 0.5, y, 7.8, HL, PALER)
+    if j == 5:
+        text(s, 0.6, y - 0.34, 7.5, 0.32, P("Et quand Perch repère de la pluie", size=13, bold=True, color=GOLD_DARK, after=0), anchor="m")
+        box(s, 0.5, y, 7.8, 2 * HL, "FDF6E6")
+    text(s, 0.6, y, 2.7, HL, [P(quoi, size=13.5, bold=True, after=0, line=0.88), P(detail, size=11, color=MUTED, after=0, line=0.88)], anchor="m")
+    for c, v in enumerate(valeurs):
+        x = XB + c * PAS
+        box(s, x, y + 0.12, WB, 0.23, PALE)
+        box(s, x, y + 0.12, WB * v, 0.23, coul)
+        text(s, x + WB + 0.04, y, 0.5, HL, P(fr(v, 2), size=12.5, bold=True, after=0), anchor="m")
+# ce que les cartes affirment, vérifié sur les trois encodeurs
+for e, _ in ENC:
+    v = [SIM[e, p] for p in ("enregistrement", "jour", "point", "campagne", "autre_campagne")]
+    assert v == sorted(v, reverse=True) and max(a - b for a, b in zip(v, v[1:], strict=False)) == v[0] - v[1]
+    assert SIMP[e, "pluie_pluie_ailleurs"][0] > v[1] - 0.01 and SIMP[e, "pluie_pluie_ailleurs"][0] > SIMP[e, "pluie_calme_meme_point"][0] + 0.15
+n_pluie = SIMP[ENC[0][0], "pluie_pluie_ailleurs"][1]
+card(s, 8.55, 1.62, 4.18, 1.95, [
+    P("Le lieu compte", size=17, bold=True, color=TEAL, after=4),
+    P("Plus deux sons sont proches dans l'espace et dans le temps, plus ils se ressemblent.", size=14, after=4, line=0.95),
+    P("Mais la plus forte baisse arrive ", R("dès qu'on change d'enregistrement", bold=True), ", sans changer d'endroit ni de jour.", size=14, after=0, line=0.95)], anchor="m")
+card(s, 8.55, 3.72, 4.18, 2.76, [
+    P("La pluie aussi", size=17, bold=True, color=GOLD_DARK, after=4),
+    P("Quand Perch repère de la pluie dans deux sons, leurs embeddings se ressemblent, ", R("même s'ils viennent de deux sites différents", bold=True), " : autant, ou plus, que deux sons du même endroit le même jour.", size=14, after=4, line=0.95),
+    P(f"{fr(n_pluie)} enregistrements où le score « pluie » de Perch est élevé, pas vérifiés à l'oreille. Les deux BirdNET, qui n'ont pas servi à les choisir, le confirment.", size=12, color=MUTED, after=0, line=0.95)], bar=GOLD, anchor="m")
+methode(s, 0.6, 6.57, 12.13, "toutes les paires parmi 30 444 fenêtres de 2026, 9 campagnes au même poids. Comparer les lignes, pas les encodeurs. Limite : le paysage sonore, pas le chant.", h=0.3)
 notes(s, f"""
-Pour sortir de l'intuition, je mesure. C'est la seule diapo avec des résultats, et ils sont tout frais.
-L'encodeur transforme chaque fenêtre de son, quelques secondes, en une liste de nombres : l'embedding. Deux sons qui se ressemblent ont des embeddings proches. J'ai pris des sons de 2026 deux par deux, et j'ai regardé à quel point ils diffèrent, selon ce qu'ils ont en commun.
-On lit de haut en bas. Première ligne : deux fenêtres du même enregistrement, à quelques secondes d'écart. Elles diffèrent déjà de {de_a(instant)}, selon l'encodeur. Même lieu, même heure, même enregistreur : ce qui change, c'est ce qui se passe à cet instant.
-Puis on leur retire des points communs un par un. Un autre enregistrement du même jour. Un autre jour. Un autre point d'écoute. Et en bas, deux campagnes différentes : c'est notre référence, 100 %.
-Ce que j'en retiens : le plus gros de la différence apparaît avant même de changer d'endroit. Passer d'une campagne à une autre n'ajoute que {de_a(camp)}. Le lieu compte, mais il n'explique pas tout.
-À droite, la question de l'ambiance sonore, testée sur la pluie. Je prends un enregistrement sous la pluie. À quoi ressemble-t-il le plus : au même point d'écoute, une demi-heure à une heure avant ou après, au calme ? Ou à un autre site, sous la pluie ? Réponse : à l'autre site sous la pluie, dans {de_a(PLUIE)} des cas. L'ambiance sonore l'emporte sur le lieu.
-Deux précautions. La pluie est repérée automatiquement par Perch, je ne l'ai pas vérifiée à l'oreille. Et tout cela décrit le paysage sonore, pas le chant de la grenouille. Ce que cela coûte au détecteur reste à mesurer : c'est la suite de l'étude, et c'est ce qui décidera du découpage.
-Si on vous demande : quand il pleut des deux côtés, c'est le même point d'écoute qui gagne, dans 74 à 92 % des cas. Le lieu ne disparaît donc pas.
+Pour sortir de l'intuition, je mesure. C'est la seule diapo avec des résultats.
+D'abord, comment on mesure. L'encodeur transforme quelques secondes de son en une liste de nombres : l'embedding. Pour comparer deux sons, on calcule le cosinus entre leurs deux listes. 1, elles pointent dans la même direction : pour l'encodeur, les deux sons sont identiques. 0, elles n'ont rien en commun. C'est donc une similarité : plus la barre est longue, plus les deux sons se ressemblent.
+Chaque barre est une moyenne sur toutes les paires de sons de 2026 qui ont ce point commun. Les neuf campagnes pèsent autant, pour que Mataroni, la plus grosse, ne décide pas seule.
+On lit de haut en bas. Deux moments du même enregistrement se ressemblent beaucoup : {fr(SIM[ENC[0][0], 'enregistrement'], 2)} pour Perch. Un autre enregistrement du même jour, au même endroit : {fr(SIM[ENC[0][0], 'jour'], 2)}, c'est déjà la plus grosse baisse. Puis un autre jour, un autre point d'écoute, une autre campagne : {fr(SIM[ENC[0][0], 'autre_campagne'], 2)}. Le lieu compte donc, la similarité baisse à chaque étape. Mais il n'explique pas tout.
+En bas, l'ambiance sonore. Perch donne à chaque son un score de pluie. Je prends les enregistrements où ce score est élevé. Deux pluies, sur deux sites différents : {fr(SIMP[ENC[0][0], 'pluie_pluie_ailleurs'][0], 2)}. C'est autant que deux sons du même endroit, le même jour. Et le même point d'écoute, une fois sous la pluie, une fois au calme : seulement {fr(SIMP[ENC[0][0], 'pluie_calme_meme_point'][0], 2)}. Une même ambiance sonore rapproche deux sites ; une ambiance différente éloigne deux sons du même site.
+Une précaution. Le score de pluie est calculé par Perch à partir de ses propres embeddings : pour Perch, il est presque normal que les pluies se ressemblent. C'est pour ça que les deux BirdNET sont importants : ils n'ont pas servi à choisir les pluies, et ils disent la même chose. Je n'ai pas encore vérifié ces pluies à l'oreille.
+Si on vous demande pourquoi BirdNET a des valeurs plus hautes que Perch : chaque encodeur a sa propre échelle. On compare les lignes entre elles, pas les colonnes.
 """)
 
 # ======================================================================== transition
 transition(2, "On sait à quoi le jeu de test doit ressembler. Comment le construire ?", "On sait maintenant à quoi le jeu de test doit ressembler : au terrain. Reste à le construire, avec assez de chants dedans.")
 
 # ======================================================================== 7 · plan v2
-s = content(2, "Le plan v2 garde la répartition des points d'écoute et change la façon de choisir les écoutes")
-COL = [(0.6, 2.75), (3.45, 4.1), (7.65, 5.08)]
-for (x, w), t, f, c in zip(COL, ("", "Plan v1, en octobre", "Plan v2, en janvier"), (None, PALE, TEAL), (INK, INK, "FFFFFF"), strict=True):
-    if t:
-        box(s, x, 1.85, w, 0.42, f, radius=0.12)
-        text(s, x, 1.85, w, 0.42, P(t, size=15, bold=True, color=c, align="c", after=0), anchor="m")
-rangs = [
-    ("Présence de l'espèce", "supposée", "vérifiée d'abord : fiches de site, puis quelques écoutes guidées par point d'écoute", True),
-    ("Points d'écoute", "répartis au sort entre entraînement et test, avant toute écoute", "répartition gardée : jamais un point d'écoute des deux côtés", False),
-    ("Écoutes du test", f"tirées au sort sans détecteur : {N1['pos']} positifs sur {N1['n']} en 2026, hors RNRT", "enrichies en positifs : deux méthodes en concurrence (diapo suivante)", True),
-    ("RNRT", "site nouveau, pour mesurer le rappel", "site sans positif, pour compter les fausses alertes", True),
-    ("Écoutes déjà faites", f"{ecoutes} écoutes", "toutes gardées, plus environ 150 enregistrements dans le test", False),
-    ("Entraînement", "tiré au sort, par point d'écoute et par heure", "complété par apprentissage actif : j'écoute les sons sur lesquels le détecteur hésite", True),
+s = content(2, "Le plan d'annotation v2 : trois étapes et une règle")
+box(s, 0.6, 1.6, 12.13, 0.66, DARK, radius=0.14)
+text(s, 0.9, 1.6, 11.6, 0.66, P(R("Le but   ", bold=True, color=GOLD), "un jeu de test qui ressemble au terrain, avec assez de chants pour mesurer un rappel", size=17, color="FFFFFF", after=0), anchor="m")
+LC, EC = 3.79, 0.38
+etapes = [
+    ("Vérifier où l'espèce chante", "Une fiche par site, avec ce que vous savez du terrain. Puis quelques écoutes guidées à chaque point d'écoute."),
+    ("Compléter le jeu de test", "Environ 150 enregistrements de plus à écouter, choisis pour trouver des chants : deux méthodes, à la diapo suivante."),
+    ("Compléter l'entraînement", "Par apprentissage actif : j'écoute en premier les sons sur lesquels le détecteur hésite."),
 ]
-for j, (t, a, b, change) in enumerate(rangs):
-    y = 2.37 + j * 0.69
-    box(s, 0.6, y, 12.13, 0.62, PALER if j % 2 == 0 else "FFFFFF")
-    text(s, COL[0][0] + 0.15, y, COL[0][1] - 0.2, 0.62, P(t, size=15, bold=True, after=0), anchor="m")
-    text(s, COL[1][0] + 0.1, y, COL[1][1] - 0.2, 0.62, P(a, size=13.5, color=MUTED, after=0, line=0.93), anchor="m")
-    box(s, COL[2][0], y + 0.08, 0.06, 0.46, GOLD if change else SAGE)
-    text(s, COL[2][0] + 0.2, y, COL[2][1] - 0.3, 0.62, P(b, size=13.5, bold=change, after=0, line=0.93), anchor="m")
-methode(s, 0.6, 6.58, 12.13, "en or, ce qui change. Un point d'écoute du test ne sert jamais à l'entraînement. Limite : il faut savoir où l'espèce est présente en 2026.", h=0.3)
+for j, (nom, d) in enumerate(etapes):
+    x = 0.6 + j * (LC + EC)
+    box(s, x, 2.5, LC, 3.05, PALER, radius=0.04)
+    dot(s, x + 0.22, 2.68, 0.52, TEAL)
+    text(s, x + 0.22, 2.68, 0.52, 0.52, P(str(j + 1), size=19, bold=True, color="FFFFFF", font="Cambria", align="c", after=0), anchor="m")
+    text(s, x + 0.88, 2.62, LC - 1.0, 0.64, P(nom, size=18, bold=True, color=TEAL, after=0, line=0.9), anchor="m")
+    text(s, x + 0.22, 3.4, LC - 0.42, 0.95, P(d, size=14.5, after=0, line=0.97))
+    box(s, x + 0.18, 4.48, LC - 0.36, 0.9, "FFFFFF", radius=0.1)
+    if j < 2:
+        box(s, x + LC + 0.07, 3.87, 0.24, 0.3, GOLD, shape=MSO_SHAPE.RIGHT_ARROW)
+# 1 : des points d'écoute dont on connaît le statut
+x = 0.6
+for i in range(11):
+    c = GOLD if i in (0, 3, 4, 8) else "FFFFFF"
+    dot(s, x + 0.34 + i * 0.29, 4.6, 0.22, c, line=GOLD if c == GOLD else SAGE)
+text(s, x + 0.3, 4.9, LC - 0.5, 0.4, P(R("● ", color=GOLD), "elle chante ici     ", R("○ ", color=MUTED), "pas entendue", size=12.5, after=0), anchor="m")
+# 2 : de 24 à 60 positifs
+x = 0.6 + LC + EC
+LB = LC - 0.72
+box(s, x + 0.36, 4.62, LB, 0.2, PALE, radius=0.4)
+box(s, x + 0.36, 4.62, LB * test_pos / CIBLE, 0.2, GOLD, radius=0.4)
+text(s, x + 0.36, 4.9, LB, 0.4, P(R(f"{test_pos} positifs", bold=True, color=GOLD_DARK), " aujourd'hui, objectif ", R(f"{CIBLE}", bold=True, color=TEAL), size=13, after=0), anchor="m")
+# 3 : la boucle
+x = 0.6 + 2 * (LC + EC)
+for k, mot in enumerate(("il hésite", "j'écoute", "il réapprend")):
+    chip(s, x + 0.28 + k * 1.1, 4.62, 0.98, 0.3, mot, TEAL if k != 1 else GOLD, color="FFFFFF" if k != 1 else DARK, size=11.5)
+    if k < 2:
+        text(s, x + 1.23 + k * 1.1, 4.62, 0.18, 0.3, P("›", size=14, bold=True, color=MUTED, align="c", after=0), anchor="m")
+text(s, x + 0.28, 4.95, LC - 0.5, 0.35, P("et on recommence", size=12.5, color=MUTED, align="c", after=0), anchor="m")
+# la règle
+box(s, 0.6, 5.75, 12.13, 0.72, PALE, radius=0.12)
+box(s, 0.6, 5.82, 0.07, 0.58, GOLD)
+text(s, 0.9, 5.75, 11.6, 0.72, P(R("La règle   ", bold=True, color=GOLD_DARK), "un point d'écoute sert à l'entraînement ou au test, ", R("jamais aux deux.", bold=True), size=17, after=0), anchor="m")
+methode(s, 0.6, 6.57, 12.13, f"les {ecoutes} écoutes déjà faites sont toutes gardées, et la répartition des points d'écoute, tirée au sort avant toute écoute, ne change pas.", h=0.3)
 notes(s, f"""
-Voici le nouveau plan d'annotation, comparé à l'ancien. En or, ce qui change.
-Première ligne, la plus importante : avant, j'avais supposé la présence de l'espèce. Maintenant, on la vérifie d'abord. Avec vous, par les fiches de site : une page par site, qui réunit ce que disent les données, les documents, et ce que vous savez du terrain. Puis par quelques écoutes guidées à chaque point d'écoute.
-Deuxième ligne : la répartition des points d'écoute entre l'entraînement et le test était saine. Elle avait été tirée au sort avant toute écoute. Je la garde.
-Troisième ligne : ce qui change, c'est le choix des écoutes. Quand l'espèce est rare, un tirage au hasard n'en trouve presque pas : {N1['pos']} positifs sur {N1['n']}. Je vous montre la solution à la diapo suivante.
-RNRT change de rôle. Les {ecoutes} écoutes déjà faites sont toutes gardées.
-Et pour l'entraînement, on est beaucoup plus libre. C'est l'apprentissage actif : le détecteur propose les sons sur lesquels il hésite, je les écoute, et il réapprend avec mes réponses.
+Après toutes ces questions, voici le plan. Il tient en trois étapes et une règle.
+Le but : un jeu de test qui ressemble au terrain, et avec assez de chants dedans pour mesurer un rappel, c'est-à-dire la part des chants que le détecteur retrouve.
+Étape un : vérifier où l'espèce chante. Je fais une fiche par site, avec ce que disent les données et les documents, et surtout avec ce que vous savez du terrain. Puis je fais quelques écoutes guidées à chaque point d'écoute. Sans ça, je ne sais pas si un site sans positif est un site sans grenouille, ou un site où je n'ai pas écouté au bon moment.
+Étape deux : compléter le jeu de test. Environ 150 enregistrements de plus à écouter. Pas au hasard : en 2026, hors RNRT, le tirage au hasard a donné {N1['pos']} positifs sur {N1['n']} écoutes. Il faut aller chercher les chants, et j'ai deux méthodes pour ça, à la diapo suivante. Aujourd'hui {test_pos} positifs, objectif {CIBLE}.
+Étape trois : compléter l'entraînement, par apprentissage actif. Le détecteur propose les sons sur lesquels il hésite, je les écoute, il réapprend, et on recommence. Chaque heure d'écoute sert à ce qu'il ne sait pas encore faire.
+Et une règle, qui ne change jamais : un point d'écoute sert soit à l'entraînement, soit au test. Jamais aux deux. Sinon le détecteur passerait un examen dont il connaît déjà les réponses.
+Si on vous demande ce que devient le travail déjà fait : les {ecoutes} écoutes sont toutes gardées. RNRT, où je n'ai trouvé aucun positif, servira à compter les fausses alertes.
 """)
 
 # ======================================================================== 8 · deux méthodes pour trouver des positifs

@@ -1,0 +1,16 @@
+encodeur,partage,cosinus,bas,haut,n,points,campagnes
+perch_v2-bacpipe1.3.5,enregistrement,0.80018,0.79507,0.80555,30444,191,9
+perch_v2-bacpipe1.3.5,jour,0.54398,0.53028,0.55777,30156,191,9
+perch_v2-bacpipe1.3.5,point,0.51325,0.49922,0.52801,30400,190,9
+perch_v2-bacpipe1.3.5,campagne,0.40356,0.3971,0.40984,30444,191,9
+perch_v2-bacpipe1.3.5,autre_campagne,0.29478,0.28899,0.30061,30444,191,9
+birdnet-bacpipe1.3.5,enregistrement,0.85941,0.85565,0.86312,30444,191,9
+birdnet-bacpipe1.3.5,jour,0.69753,0.68786,0.70657,30156,191,9
+birdnet-bacpipe1.3.5,point,0.67862,0.669,0.68874,30400,190,9
+birdnet-bacpipe1.3.5,campagne,0.61645,0.61083,0.6216,30444,191,9
+birdnet-bacpipe1.3.5,autre_campagne,0.55397,0.55085,0.55711,30444,191,9
+birdnet_v3_0-3.0.1,enregistrement,0.75444,0.74812,0.76056,30444,191,9
+birdnet_v3_0-3.0.1,jour,0.59613,0.58438,0.60786,30156,191,9
+birdnet_v3_0-3.0.1,point,0.58451,0.57307,0.59548,30400,190,9
+birdnet_v3_0-3.0.1,campagne,0.52936,0.5225,0.53552,30444,191,9
+birdnet_v3_0-3.0.1,autre_campagne,0.44501,0.44068,0.44965,30444,191,9
