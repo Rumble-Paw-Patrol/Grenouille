@@ -71,11 +71,14 @@ def asset(blob: bytes, ctype: str) -> str:
 
 
 def couleur(el):
-    """srgbClr d'un solidFill, None si noFill ou absent."""
+    """srgbClr d'un solidFill (avec sa transparence, RRGGBBAA), None si noFill ou absent."""
     if el is None or q(el, "a:noFill") is not None:
         return None
     c = q(el, "a:solidFill/a:srgbClr")
-    return c.get("val") if c is not None else None
+    if c is None:
+        return None
+    alpha = q(c, "a:alpha")
+    return c.get("val") + (f"{round(int(alpha.get('val')) * 255 / 100000):02X}" if alpha is not None else "")
 
 
 def trait(sppr):
