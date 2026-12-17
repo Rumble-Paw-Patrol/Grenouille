@@ -336,7 +336,7 @@ En 2026, cela fait {pos_2026} positifs sur {n_2026} enregistrements écoutés. O
 s = content(0, "Quatre erreurs dans mon premier plan, et deux règles pour ne pas les refaire")
 erreurs = [
     ("Je n'ai pas réuni ce qu'on savait déjà", "L'équipe de Trésor n'avait entendu l'espèce à RNRT que sur les points d'écoute du suivi de 2023. Je ne l'ai appris qu'après."),
-    ("Je n'ai pas justifié mon découpage", "J'ai mis RNRT entier dans le jeu de test sans écrire pourquoi ce site plutôt qu'un autre."),
+    ("Je n'ai pas justifié mon découpage", "J'ai mis RNRT entier dans le jeu de test en notant « présence connue », sans dire d'où je le tenais."),
     ("Ce site n'était pas vraiment nouveau", "RNRT est dans la réserve Trésor, où deux enregistreurs ont tourné un an, de novembre 2023 à novembre 2024."),
     ("Ce site ne contenait pas de positif", f"{N2['n']} enregistrements écoutés sur {N2['points']} points d'écoute : un tiers du jeu de test ne peut pas mesurer de rappel."),
 ]
@@ -359,7 +359,7 @@ card(s, 7.95, 5.35, 4.78, 1.18, [
 notes(s, f"""
 Pourquoi en est-on là ? J'ai fait quatre erreurs, et je préfère vous les dire.
 Un : je n'ai pas réuni ce qu'on savait déjà. L'équipe de Trésor n'avait pas entendu l'espèce à RNRT, sauf aux points d'écoute du suivi de 2023. L'information existait, je ne l'ai pas demandée.
-Deux : je n'ai pas justifié mon découpage. J'ai mis un site entier dans le jeu de test, ce qui est une bonne idée, mais je n'ai pas écrit pourquoi celui-là. Ma propre règle demandait un site où la présence était connue. Je l'ai supposée.
+Deux : je n'ai pas justifié mon découpage. J'ai mis un site entier dans le jeu de test, ce qui est une bonne idée. Ma propre règle demandait un site où la présence était connue. J'ai noté qu'elle l'était à RNRT, sans dire d'où je le tenais, et je ne l'ai pas vérifié avec vous.
 Trois : ce site n'était pas vraiment nouveau. Il est dans la réserve Trésor, où deux enregistreurs avaient déjà tourné un an, à partir de novembre 2023.
 Quatre, la conséquence : aucun positif sur {N2['n']} enregistrements, soit un tiers du jeu de test.
 J'en tire deux règles. Une fiche par site, qui rassemble ce que disent les données, les documents, et vous. Et chaque choix de méthode est justifié par écrit avant d'être exécuté.
@@ -759,7 +759,7 @@ demandes = [
     ("Où seront les prochaines campagnes ?", "Mataroni d'abord, mais quelles forêts ensuite ?"),
     ("Où l'espèce est-elle connue en 2026 ?", "Site par site, et si possible par point d'écoute. Et à Gabaret et Pai ?"),
     ("Les coordonnées de pose de 2026", "Qui les a ? Elles manquent pour les points d'écoute de 2026."),
-    ("Mataroni en mai 2026", "L'espèce y chantait-elle encore ? Personne n'a écouté ces 15 points d'écoute.".replace("15", str(MAT["mai"]))),
+    ("Mataroni en mai 2026", "L'espèce y chantait-elle encore ? Ces 15 points d'écoute n'ont pas été écoutés pour l'espèce.".replace("15", str(MAT["mai"]))),
     ("Votre temps en janvier", "Combien d'écoutes pouvez-vous vérifier à l'aveugle, Élodie et Benoît ?"),
 ]
 for j, (t, d) in enumerate(demandes):
