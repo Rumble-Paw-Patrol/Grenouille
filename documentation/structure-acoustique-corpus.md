@@ -1,6 +1,6 @@
 # Structure acoustique du corpus d'A. blanci
 
-Étude ouverte le 14/12/2026, à la demande de Léonard. État : **point 1 fait ; points 2 à 7 à venir.**
+Étude ouverte le 14/12/2026, à la demande de Léonard. État : **points 1 et 2 faits ; points 3 à 7 à venir.**
 
 ## Pourquoi cette étude
 
@@ -9,7 +9,7 @@ Le premier plan d'annotation tenait le site RNRT à l'écart pour vérifier que 
 Sept questions :
 
 1. À quelle échelle les fenêtres se ressemblent-elles : la campagne de pose, le point d'écoute, le jour, l'enregistrement ? **(fait)**
-2. Les plus proches voisines d'une fenêtre viennent-elles du même enregistrement, du même point, du même site ? Avec le cas d'école de la pluie.
+2. Les plus proches voisines d'une fenêtre viennent-elles du même enregistrement, du même point, du même site ? Avec le cas d'école de la pluie. **(fait)**
 3. Peut-on deviner le site d'un point d'écoute jamais vu ? RNRT se confond-il avec Trésor ?
 4. L'enregistreur laisse-t-il une trace, indépendamment du lieu ?
 5. De combien le score du détecteur baisse-t-il quand on tient à l'écart un enregistrement, puis un point, puis une campagne entière ?
@@ -107,7 +107,7 @@ Sans une campagne, à tour de rôle (`resultats/point1_sans_campagne.csv`, tout 
 - **La campagne pèse 12 à 15 % de la variance, pour les trois encodeurs.** Deux fenêtres de deux campagnes différentes sont en moyenne plus éloignées que deux fenêtres d'une même campagne. Tenir une campagne à l'écart retire donc une ressemblance réelle entre l'entraînement et le test.
 - **Le point d'écoute ajoute 7 à 14 % en 2026, selon l'encodeur.** Pour Perch 2.0, le point pèse autant que la campagne (14 % et 15 %). Pour les deux BirdNET, il pèse moins (9 % et 7 %), avec des intervalles larges.
 - **Campagne et point font ensemble 21 à 29 % de la variance en 2026.** Les 71 à 79 % restants sont à l'intérieur d'un point d'écoute : d'un jour à l'autre, d'un enregistrement à l'autre, d'une fenêtre à l'autre.
-- **L'enregistrement est un niveau fort : 26 à 34 %.** Deux fenêtres d'un même enregistrement de 2 min se ressemblent beaucoup plus que deux fenêtres du même point prises à deux moments de la journée. Tirer les folds par fenêtre met donc des quasi-doublons des deux côtés.
+- **L'enregistrement est un niveau fort : 26 à 34 %.** Deux fenêtres d'un même enregistrement de 2 min se ressemblent plus que deux fenêtres du même point prises à deux moments de la journée. Elles ne sont pas des doublons pour autant : la part « fenêtre » (29 à 46 %) est ce qui les sépare encore.
 - **L'heure et la pluie expliquent peu de variance : 2 à 4 % chacune,** même à point égal.
 - **Ce qui dépend de l'encodeur** : la part « fenêtre » (29 % pour Perch 2.0, 46 % pour BirdNET 3.0.1) et la part « point ». La part « campagne » n'en dépend pas.
 
@@ -122,8 +122,92 @@ Sans une campagne, à tour de rôle (`resultats/point1_sans_campagne.csv`, tout 
 
 ### Pour le découpage entraînement / test (provisoire, en attendant le point 5)
 
-- Jamais de folds tirés par fenêtre ni par enregistrement : 62 à 72 % de la variance de 2026 est à ces deux niveaux, et elle est partagée par les fenêtres d'un même enregistrement ou d'un même jour.
-- Tenir une campagne à l'écart retire plus de ressemblance que tenir un point à l'écart, mais pas beaucoup plus : le point d'écoute seul porte déjà une part comparable pour Perch 2.0.
+Ce que deux fenêtres séparées entre entraînement et test ont encore en commun, en % de la variance de 2026 (somme des niveaux qu'elles partagent) :
+
+| Folds tirés par | Elles peuvent partager | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 |
+|---|---|---|---|---|
+| fenêtre | le même enregistrement | 71 | 67 | 54 |
+| enregistrement | le même jour au même point | 37 | 38 | 28 |
+| point d'écoute | la même campagne | 15 | 14 | 15 |
+| campagne | rien de mesuré ici | 0 | 0 | 0 |
+
+- Ne pas tirer les folds par fenêtre ni par enregistrement.
+- Tirer par point retire plus de la moitié de ce qui reste avec des folds par enregistrement pour Perch 2.0 et BirdNET 2.4, et près de la moitié pour BirdNET 3.0.1 ; tirer par campagne retire les 14 à 15 % restants.
+
+Correction du 17/12/2026 : la première version de cette section disait que les 62 à 72 % des niveaux « enregistrement » et « fenêtre » étaient partagés par les fenêtres d'un même enregistrement. C'était faux : la part « fenêtre » est justement ce qui n'est pas partagé. La conclusion sur les folds ne change pas, le tableau ci-dessus donne les bons chiffres.
+
+## Point 2 : d'où viennent les plus proches voisines d'une fenêtre ?
+
+### Méthode
+
+Pour chaque fenêtre de l'échantillon équilibré, on cherche les 10 fenêtres les plus ressemblantes (cosinus, dans l'espace d'origine de l'encodeur, sans réduction) et on regarde d'où elles viennent. On compare à ce que donnerait le hasard : la part de chaque origine parmi toutes les fenêtres candidates.
+
+- **Effectif** : toutes les fenêtres servent de requête, 30 444 pour 2026 et 39 684 avec 2023 (le plan en prévoyait 2 000 ; le calcul complet supprime l'aléa de ce tirage).
+- **Candidates écartées** : aucune, puis celles du même enregistrement, puis toutes celles du même point d'écoute. On voit ainsi quel niveau attire encore quand le précédent n'est plus disponible.
+- **Moyenne et intervalle** : comme au point 1, chaque campagne pèse autant et chaque point autant dans sa campagne ; intervalle à 95 % par tirage avec remise des points, 1 000 tirages, campagnes fixes.
+- **Contrôle** : k = 1 et k = 50 donnent le même ordre des origines (`resultats/point2_voisins.csv`).
+
+**Cas d'école de la pluie.** On prend un enregistrement sous la pluie et on demande à quoi il ressemble le plus : au même point d'écoute au calme, ou à un autre site sous la pluie ? La ressemblance de deux enregistrements est le cosinus moyen de leurs 4 fenêtres. Le résultat est une probabilité : 100 % veut dire que le même point gagne toujours, 0 % que l'autre site gagne toujours, 50 % qu'on ne peut pas les départager.
+
+- **Effectif** : 303 paires « pluie, puis calme au même point », sur 90 points et 12 campagnes. 43 sont à 30 min après la pluie, 199 à 30 min avant, 61 à 60 min après. La pluie retombe rarement au niveau habituel en 30 min, il a fallu élargir.
+- **Concurrents** : 1 530 enregistrements sous la pluie, 200 au plus par campagne, pris sur les autres sites ; chaque autre site pèse autant.
+
+### Résultats : les voisines
+
+![Origine des 10 plus proches voisines](structure-acoustique/figures/point2_voisins.png)
+
+Part des 10 plus proches voisines, campagnes de 2026, même enregistrement écarté, en % :
+
+| Origine | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 | Au hasard |
+|---|---|---|---|---|
+| Même point, même jour | 11 [10 ; 12] | 12 [11 ; 13] | 3 [3 ; 4] | 0,05 |
+| Même point, autre jour | 35 [33 ; 36] | 37 [35 ; 39] | 14 [13 ; 15] | 0,5 |
+| Même campagne, autre point | 21 [20 ; 22] | 20 [20 ; 21] | 24 [23 ; 25] | 11 |
+| Même site, autre campagne | 5 [4 ; 5] | 4 [4 ; 5] | 6 [6 ; 7] | 6 |
+| Autre site | 29 [27 ; 31] | 27 [25 ; 28] | 52 [50 ; 54] | 83 |
+
+Quand tout le même point d'écoute est écarté, la même campagne fournit 40 % des voisines pour Perch 2.0 et BirdNET 2.4 et 30 % pour BirdNET 3.0.1, contre 11 % au hasard.
+
+Sites visités deux fois, part des voisines (même point écarté) qui viennent de l'autre passage, en % (`resultats/point2_controles.csv`) :
+
+| Campagne | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 | Au hasard |
+|---|---|---|---|---|
+| Mataroni, janvier (71 points) | 10 [9 ; 11] | 7 [6 ; 8] | 11 [10 ; 12] | 8 |
+| Mataroni, mai (15 points) | 43 [39 ; 48] | 42 [38 ; 46] | 50 [47 ; 54] | 38 |
+| Gabaret, février (7 points) | 1,5 [0,8 ; 2,0] | 1,5 [0,8 ; 2,1] | 1,3 [0,8 ; 1,8] | 1,6 |
+| Gabaret, mars-avril (3 points) | 6 [5 ; 7] | 5 [4 ; 6] | 4 [2 ; 6] | 4 |
+
+### Résultats : le cas d'école de la pluie
+
+![Cas d'école de la pluie](structure-acoustique/figures/point2_pluie.png)
+
+Probabilité que le même point d'écoute ressemble plus à la pluie qu'un autre site sous la pluie, en % :
+
+| Même point d'écoute… | Paires | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 |
+|---|---|---|---|---|
+| au calme, tous délais | 303 | 11 [8 ; 14] | 17 [13 ; 21] | 4 [3 ; 6] |
+| au calme, 30 min après | 43 | 20 [12 ; 29] | 31 [23 ; 39] | 8 [5 ; 11] |
+| sous la pluie, 30 à 60 min avant ou après | 669 | 99 [98 ; 99] | 99 [99 ; 99] | 82 [80 ; 84] |
+| sous la pluie, un autre jour | 1 441 | 92 [90 ; 94] | 92 [89 ; 95] | 74 [72 ; 77] |
+
+À tranche horaire égale, les chiffres bougent d'un point au plus. Face à un autre site **au calme**, le même point au calme ne gagne que 61 %, 60 % et 50 % du temps : une fois la pluie retirée, presque plus rien ne relie l'enregistrement pluvieux à son point.
+
+### Ce qu'on peut dire
+
+- **La pluie l'emporte sur le lieu.** Une pluie ressemble plus à une pluie d'un autre site qu'au même point au calme, dans 83 à 96 % des cas selon l'encodeur.
+- **Le lieu ne disparaît pas sous la pluie.** À météo égale, même un autre jour, le même point gagne dans 92 % des cas (74 % pour BirdNET 3.0.1). Les deux effets existent ; la pluie est le plus fort.
+- **Le point d'écoute attire bien plus que la campagne.** Il fournit 45 à 49 % des voisines pour Perch 2.0 et BirdNET 2.4, 17 % pour BirdNET 3.0.1, alors que le hasard en donnerait 0,5 %. Tirer les folds par enregistrement laisse donc dans l'entraînement des fenêtres très proches de celles du test.
+- **La campagne attire encore quand le point est écarté** : 3 à 4 fois plus que le hasard. Tirer les folds par point laisse une ressemblance, moins forte, entre entraînement et test.
+- **Revenir sur un site ne redonne presque pas la même ambiance.** Les voisines venues de l'autre passage sont à peine plus nombreuses qu'au hasard (0,8 à 1,7 fois). Dans nos données, une seconde campagne sur un site est presque aussi étrangère à la première qu'une campagne sur un autre site.
+- **BirdNET 3.0.1 retient moins le lieu que les deux autres**, et réagit plus fortement à la pluie.
+
+### Ce qu'on ne peut pas dire
+
+- **Que ce sont de vraies pluies.** Le marqueur est le logit « Rain » de Perch 2.0, jamais validé à l'oreille ici. Pour Perch 2.0 le résultat est en partie circulaire : le tri et les embeddings viennent du même réseau. Les deux BirdNET, qui n'ont pas servi au tri, donnent le même sens.
+- **Ce que donne le cas exact demandé (30 min après) avec précision.** Il n'y a que 43 paires, sur 25 points et 7 campagnes ; le sens est le même, l'intervalle est large.
+- **Que le lieu ne compte pas d'un passage à l'autre.** Deux sites seulement sont revisités, et on ne sait pas si les enregistreurs sont revenus aux mêmes emplacements.
+- **Que ces proportions valent pour le corpus entier.** L'échantillon a 4 fenêtres par enregistrement et 40 enregistrements par point : avec tout le corpus, les voisines du même point seraient plus nombreuses encore. C'est l'écart au hasard qui se lit, pas la part elle-même.
+- **Ce que cela coûte au détecteur.** C'est le point 5.
 
 ## Rejouer
 
@@ -133,7 +217,8 @@ uv run python scripts/structure_acoustique/extraire.py --encodeur perch_v2-bacpi
 uv run python scripts/structure_acoustique/extraire.py --encodeur birdnet-bacpipe1.3.5
 uv run python scripts/structure_acoustique/extraire.py --encodeur birdnet_v3_0-3.0.1
 uv run python scripts/structure_acoustique/point1_variance.py
+uv run python scripts/structure_acoustique/point2_voisins.py
 uv run python scripts/structure_acoustique/figures.py
 ```
 
-Le disque des stocks (BLANCI_2025-26) doit être branché. La base et les stocks sont lus sans être modifiés. L'extraction prend 3 à 8 minutes par encodeur et écrit dans `rapports/structure_acoustique/` (non versionné) ; les résultats sont dans `scripts/structure_acoustique/resultats/`.
+Le disque des stocks (BLANCI_2025-26) doit être branché. La base et les stocks sont lus sans être modifiés. Le point 2 prend environ 25 minutes. L'extraction prend 3 à 8 minutes par encodeur et écrit dans `rapports/structure_acoustique/` (non versionné) ; les résultats sont dans `scripts/structure_acoustique/resultats/`.

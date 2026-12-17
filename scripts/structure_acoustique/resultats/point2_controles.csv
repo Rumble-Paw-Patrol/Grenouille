@@ -1,0 +1,16 @@
+encodeur,controle,campagne,n,points,valeur,bas,haut,hasard
+perch_v2-bacpipe1.3.5,averse,toutes,1441,114,0.92039,0.89595,0.94128,0.5
+perch_v2-bacpipe1.3.5,site_revisite,Mataroni 2026-01,11360,71,0.09944,0.08624,0.11389,0.07925
+perch_v2-bacpipe1.3.5,site_revisite,Mataroni 2026-05,2400,15,0.428,0.38639,0.47612,0.37512
+perch_v2-bacpipe1.3.5,site_revisite,Gabaret 2026-02,1120,7,0.01464,0.00839,0.02045,0.01585
+perch_v2-bacpipe1.3.5,site_revisite,Gabaret 2026-03,480,3,0.06354,0.04813,0.0725,0.03698
+birdnet-bacpipe1.3.5,averse,toutes,1441,114,0.92071,0.88975,0.94585,0.5
+birdnet-bacpipe1.3.5,site_revisite,Mataroni 2026-01,11360,71,0.0679,0.05995,0.0767,0.07925
+birdnet-bacpipe1.3.5,site_revisite,Mataroni 2026-05,2400,15,0.41908,0.37574,0.46379,0.37512
+birdnet-bacpipe1.3.5,site_revisite,Gabaret 2026-02,1120,7,0.01455,0.00795,0.0209,0.01585
+birdnet-bacpipe1.3.5,site_revisite,Gabaret 2026-03,480,3,0.04771,0.03625,0.06063,0.03698
+birdnet_v3_0-3.0.1,averse,toutes,1441,114,0.74348,0.71745,0.76786,0.5
+birdnet_v3_0-3.0.1,site_revisite,Mataroni 2026-01,11360,71,0.11234,0.10087,0.12269,0.07925
+birdnet_v3_0-3.0.1,site_revisite,Mataroni 2026-05,2400,15,0.49638,0.46508,0.53822,0.37512
+birdnet_v3_0-3.0.1,site_revisite,Gabaret 2026-02,1120,7,0.01277,0.00804,0.01759,0.01585
+birdnet_v3_0-3.0.1,site_revisite,Gabaret 2026-03,480,3,0.03604,0.02063,0.055,0.03698
