@@ -52,7 +52,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 #### `fold_assignment(groups, has_positive, n_splits=5, seed=0)` — [evaluate.py:77](evaluate.py#L77)
 
 - Quand : une fois par commande d'évaluation, dans `inputs/dataset.benchmark_folds` (appelée par `folds_for`).
-- Reçoit : une ligne par enregistrement annoté : son groupe (micro) et s'il contient A. blanci. Renvoie : `{groupe: numéro de fold}`.
+- Reçoit : une ligne par enregistrement annoté : son groupe (micro) et s'il contient A. blanci (0 ou 1), ou, à plusieurs cibles, la signature de ses cibles (entier > 0 par ensemble de cibles, `inputs/dataset.benchmark_folds`, B15 du lot 3a) : la stratification se fait alors sur ces classes. Renvoie : `{groupe: numéro de fold}`.
 - Pourquoi (docstring, DECISIONS n° 91) : calculée sur les enregistrements, elle ne dépend ni de la grille ni des négatifs tirés pour chaque encodeur ; tous les modèles partagent donc ces folds.
 - Positifs sur un seul point (groupe) : `ValueError` « positifs sur un seul point (<point>, parmi N points) : la validation croisée par point tient ce point à l'écart dans un fold, qui n'aurait alors aucun positif à apprendre », que `pipeline.explain` complète d'une consigne (annoter un autre point). Avant : une erreur de scikit-learn au milieu de l'apprentissage (audit de portabilité, B21 ; Kwata).
 - `lomo_assignment(groups, y, seed=0)` ([evaluate.py:60](evaluate.py#L60)) : R77, un fold par micro qui a des positifs ; les micros sans positif sont répartis au hasard entre ces folds, à parts égales. Moins de deux micros positifs : `ValueError`. `LOMO` ([evaluate.py:57](evaluate.py#L57)) est le texte `"lomo"`, la valeur de `head.n_splits` qui le demande.

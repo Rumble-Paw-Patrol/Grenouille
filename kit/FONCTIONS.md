@@ -121,7 +121,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 
 #### `explain(error)` — [pipeline.py:697](pipeline.py#L697)
 
-- Renvoie : le message d'une erreur attendue de l'apprentissage, complété d'une consigne : cible sans positif (« annoter d'abord… lanceur 4 ») ; aucun négatif écouté (`inputs/dataset.NO_LISTENED_NEGATIVE`, rendu tel quel : il dit déjà quoi faire, table « fond » ou file du poste) ; positifs sur un seul point (`evaluation/evaluate.fold_assignment` : « annoter des positifs sur au moins un autre point ») ; trop peu de micros pour la validation croisée groupée par micro (`head.n_splits`). Les autres messages passent tels quels. Jamais de trace.
+- Renvoie : le message d'une erreur attendue de l'apprentissage, complété d'une consigne : cible sans positif (« annoter d'abord… lanceur 4 ») ; aucun négatif écouté (`inputs/dataset.NO_LISTENED_NEGATIVE`, rendu tel quel : il dit déjà quoi faire, table « fond » ou file du poste) ; positifs sur un seul point (`evaluation/evaluate.fold_assignment` : « annoter des positifs sur au moins un autre point ») ; trop peu de micros pour la validation croisée groupée par micro (`head.n_splits`) ; identifiant de tête brut « head inconnu dans la table models » (B13 du lot 3a : version sans tête pour cette cible, « annoter la cible puis train ou retrain »). Les autres messages passent tels quels. Jamais de trace.
 - Pourquoi (audit de portabilité, B21 et F31) : un détecteur dont les positifs sont sur un seul point (Kwata) ou qui n'a pas de négatif écouté (jeux publics de clips, n° 231) s'arrêtait sur une erreur de scikit-learn ou sur « une seule classe dans le jeu étiqueté », sans dire quoi faire.
 
 #### `listened_text(con)` — [pipeline.py:725](pipeline.py#L725)
@@ -280,26 +280,35 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 - Corps déplacé dans `pipeline.head_benchmark_report` (mêmes rapports). L'aide décrit les groupes `classiques` (16 têtes) et `toutes` (26) et le nombre de tirages : `benchmark.n_boot` ≥ 2M/α au strict minimum pour M comparaisons corrigées par Holm (600 pour classiques, 1 000 pour toutes ; en dessous, la plus petite p-valeur que le bootstrap peut donner, 2/(n + 1), ne passe pas le seuil de Holm, et à ce minimum un seul tirage contraire fait perdre l'écart), ≈ 10 × 2M/α conseillé (6 000, 10 000).
 
+#### `_targets(cible)`, `_per_target(cible, run)` — [cli.py:175](cli.py#L175)
+
+- `_targets` : `[cible]` validée (`labels.resolve_target` ; inconnue : `typer.BadParameter` sur `--cible`, code 2), ou toutes les cibles du détecteur.
+- `_per_target` : `run(cible)` pour la cible dite ou pour chacune (`fusion`, `fusion-bench`, `activity`, `evaluate --frozen`). Plusieurs cibles : « — cible <code> » avant chacune ; une `ValueError` est dite par `pipeline.explain` sans arrêter les suivantes, code 1 à la fin. Une seule cible : l'erreur sort telle quelle, comme avant.
+- Pourquoi (F25 de l'audit de portabilité) : sans `--cible`, ces commandes finissaient sur une trace « plusieurs cibles … : préciser laquelle », alors que `score` bouclait.
+
 #### `_learning(function, *args, **kwargs)` — [cli.py:154](cli.py#L154)
 
-- Enveloppe `train`, `heads`, `heads-curve` et `benchmark` : une `ValueError` attendue de l'apprentissage est affichée par `pipeline.explain` (« Erreur : … »), code 2, sans trace (audit de portabilité, B21 et F31 : positifs sur un seul point, aucun négatif écouté).
+- Enveloppe `train`, `heads`, `heads-curve`, `benchmark` et `retrain` (lot 3a : un jeu gelé qui ne juge aucune cible) : une `ValueError` attendue de l'apprentissage est affichée par `pipeline.explain` (« Erreur : … »), code 2, sans trace (audit de portabilité, B21 et F31 : positifs sur un seul point, aucun négatif écouté).
 
 #### `train(…, methods="logistic")` — [cli.py:1235](cli.py#L1235)
 
 - `--methods logistic,lda,…` : têtes déployables entraînées sous une même version (`service.train_and_register(methods=…)`) ; une tête non déployable ou inconnue : code 2 avant tout calcul ; le coût annoncé de chaque tête (`registre.describe_methods(head.n_splits)` ; `lomo` : par micro positif) est affiché ; une annonce qui échoue est dite (« coût non annoncé ») et l'apprentissage suit.
+- `--cible` (lot 3a de l'audit de portabilité, B16) : une seule cible (`_targets` : une cible inconnue est une erreur d'option, code 2). Sans `--cible`, `service.train_and_register` entraîne les cibles qui peuvent l'être et dit les autres « non entraînée » (une seule classe, ou un fold commun sans positif de la cible, B15) ; si aucune ne le peut, erreur expliquée, rien n'est enregistré.
 - `--min-precision` : plancher du seuil pour ce passage ; défaut `decision.min_precision` du détecteur (n° 229 ; avant : `benchmark.precisions[0]`). Le seuil est choisi par `regularization/decision.choose_threshold` et affiché en clair (`service.threshold_lines`).
 
 #### `fusion(…)`, `prevalence(…, encoder=None)` — [cli.py:1608](cli.py#L1608), [cli.py:2125](cli.py#L2125)
 
+- `fusion` et `fusion-bench` sans `--cible` : chaque cible du détecteur l'une après l'autre (`_per_target`, F25 du lot 3a) ; une cible en échec est dite (`pipeline.explain`) et les suivantes sont faites, code 1 à la fin. Une seule cible : comme avant.
 - `fusion` : le seuil de la fusion suit la règle de la tête (`choose_threshold`, n° 229) et s'affiche par `service.threshold_lines`.
 - `prevalence --encoder <stock>` : compte les fenêtres sur la grille de cet encodeur (fenêtre et pas rangés par `embed`, `db.encoder_params`) au lieu de la grille w3 ; la grille est affichée. Une fenêtre de 5 s contient plus souvent la cible qu'une de 3 s : la valeur se reporte par encodeur dans `decision.prevalence` (`{perch_v2: …}`).
 
 #### `score(…, method="logistic")` — [cli.py:1293](cli.py#L1293)
 
-- `--method lda` : `service.score_and_decide(method=…)` ; `--head` reste la version. Points : `pipeline.points_filename` (nom inchangé pour la logistique). Une méthode refusée par le service : code 2.
+- `--method lda` : `service.score_and_decide(method=…)` ; `--head` reste la version. Points : `pipeline.points_filename` (nom inchangé pour la logistique). Une méthode refusée par le service : code 2. `--cible` inconnue : erreur d'option. Sans `--cible`, une cible sans tête dans la version voulue (cible ajoutée depuis, ou sautée par `train`) ou, avec `--fusion`, sans fusion enregistrée est dite « non scorée » et les autres sont scorées ; tout est vérifié avant le premier score écrit (B13, F25 du lot 3a).
 
 #### `activity(…, method="logistic")` — [cli.py:1396](cli.py#L1396)
 
+- Sans `--cible` : chaque cible l'une après l'autre (`_per_target`, F25 du lot 3a), comme `evaluate --frozen`.
 - `--method` passé à `service.activity_curves` ; rapport nommé et titré par ce qu'il rend (`stem`, `description` : ceux d'avant le template pour la logistique), avec ses `notes` (patrons non jugés faute de référence) ; verdict de chaque site par `results/activity.pattern_verdict` (« non jugé » sans référence).
 
 #### `onsets(…)`, `candidates(…)` — [cli.py:1568](cli.py#L1568), [cli.py:2471](cli.py#L2471)

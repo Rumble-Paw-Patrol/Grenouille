@@ -815,12 +815,38 @@ def benchmark_folds(
     )
     annotated = sorted(set(labels["recording_id"]) | set(spans["recording_id"]))
     per_recording = pd.Series([rid in positives for rid in annotated], index=annotated)
+    if len(TARGET_CODES) > 1:  # B15 : strates = signature des cibles entendues
+        per_recording = _target_signatures(labels, spans, intervals, annotated)
     points = recordings_table(con).set_index("recording_id")["point"]
     points = points[~points.index.duplicated()]
     known = per_recording.index.intersection(points.index)
     return fold_assignment(
         points.loc[known].to_numpy(), per_recording.loc[known].to_numpy(), n_splits, seed
     )
+
+
+def _target_signatures(
+    labels: pd.DataFrame, spans: pd.DataFrame, intervals: pd.DataFrame, annotated: list[str]
+) -> pd.Series:
+    """{enregistrement : signature de ses cibles} d'un détecteur à plusieurs cibles : somme
+    des 2**i des cibles i qu'il fait entendre (label positif ou intervalle positif valable),
+    0 sans cible. Les folds stratifiés sur elle répartissent aussi les positifs d'une cible
+    rare (B15 de l'audit de portabilité : sur l'union des cibles, les deux points d'une cible
+    rare tombaient souvent dans le même fold)."""
+    valid = current_intervals(spans, intervals[intervals["span_id"].isin(spans["span_id"])])
+    heard = pd.concat(
+        [
+            labels.loc[labels["label"].isin(POSITIVE_LABELS), ["recording_id", "label"]],
+            valid.loc[valid["label"].isin(POSITIVE_LABELS), ["recording_id", "label"]],
+        ],
+        ignore_index=True,
+    )
+    bits = {code: 1 << i for i, code in enumerate(TARGET_CODES)}
+    heard["bit"] = heard["label"].map(target_of).map(bits)
+    signature = heard.dropna(subset=["bit"]).groupby("recording_id")["bit"].agg(
+        lambda b: int(sum(set(b.astype(int))))
+    )
+    return pd.Series([int(signature.get(rid, 0)) for rid in annotated], index=annotated)
 
 
 def folds_for(

@@ -387,10 +387,23 @@ Adaptateur scikit-learn générique et fabriques de toutes les têtes déployabl
 #### `load_head(con, encoder_id, version, target=None, method="logistic")` — [service.py:521](../service.py#L521)
 
 - Fait : comme avant pour la logistique (paramètres rendus identiques) ; « latest » prend la plus récente tête de la méthode (`_latest_head_version`, [service.py:570](../service.py#L570), filtre sur le préfixe `<enc>:head:` ou `<enc>:head-<méthode>:`) ; « default » prend l'adoptée si cette version a une tête de la méthode (`_has_head`, [service.py:563](../service.py#L563)), sinon la plus récente ; la tête vient de `registre.load_saved_head` ; hors logistique, les paramètres rendus portent `method`.
+- Plusieurs cibles (lot 3a de l'audit de portabilité, F27, B13) : « adopted » et « default » lisent l'adoption de la cible (`adopted_version(con, enc, cible)` : la dernière ligne d'adoption qui la nomme, ou une ligne sans cible, d'avant F27 ou d'un détecteur à une cible, dont la version a une tête de la cible) ; « latest » est la version la plus récente qui a une tête de la cible (`_latest_head_version(…, target)`). Une version sans tête pour la cible : `ValueError` « pas de tête … ; annoter la cible puis train ou retrain », au lieu de « head inconnu dans la table models ».
 
 #### `score_and_decide(con, encoder_id, cfg, version="default", filters=None, fusion=False, target=None, method="logistic")` — [service.py:618](../service.py#L618)
 
 - Fait : scores et décisions de la tête `method` (scores sous `head_id(…, method)`, décisions sous son seuil) ; `fusion=True` refusé hors logistique (la fusion est enregistrée pour la logistique).
+- Sans `target` (lot 3a, B13 et F25) : une cible sans tête dans la version voulue, ou, avec `fusion`, sans fusion enregistrée, est sautée (`ScoreResult.skipped`, dite par `summary` : « cible <code> : non scorée, … ») ; tout est vérifié avant le premier score écrit ; si aucune cible ne reste, ou pour la cible demandée, l'erreur est levée.
+
+#### `train_and_register(…, target=None)`, `_untrainable(con, cfg, encoder_id, data, target)` — [service.py:257](../service.py#L257)
+
+- Lot 3a (B15, B16) : chaque cible est vérifiée avant tout enregistrement : deux classes (`single_class_error`), et, dans chaque fold commun (`folds_for`), des positifs et des négatifs de la cible à apprendre hors du fold. Sans `target`, une cible qui ne passe pas est sautée (`TrainResult.skipped`, « cible <code> : non entraînée, … ») ; si aucune ne passe, ou pour la cible demandée, l'erreur est levée et rien n'est enregistré. Une seule cible : l'erreur d'avant, sans tête enregistrée.
+- Choix fait en autonomie (lot 3a) : le suffixe de cible des identifiants reste absent à une cible (`_target_part`) ; avec `train --cible` et les cibles sautées, retirer une cible de `cibles.yaml` n'est plus nécessaire pour entraîner les autres.
+
+#### `adopted_version(con, encoder_id, target=None)`, `adopt_head(…, target=None)`, `frozen_judgeable(con, encoder_id, cfg, frozen_version)`, `retrain(…)` — [service.py:2190](../service.py#L2190)
+
+- Adoption par (encodeur, cible) (lot 3a, F27) : `adopt_head(…, target=<code>)` range la cible dans la ligne d'adoption ; sans `target`, une ligne pour toutes les cibles, comme avant (détecteur à une cible). `adopted_version` sans cible rend la dernière ligne, comme avant.
+- `frozen_judgeable` (B14) : {cible : None, ou pourquoi le jeu gelé ne la juge pas} : fenêtres encodées du gel, positifs et négatifs de la cible (labels, sans tête ni embeddings).
+- `retrain` : jeu gelé vérifié cible par cible avant d'entraîner (aucune cible jugeable : refus, rien d'entraîné, sauf `force`) ; puis, cible par cible : non entraînée (sautée par `train_and_register`), non jugée (le gel n'a pas ses deux classes), nouvelle cible non comparée (aucune tête adoptée pour elle, S35 : les autres sont comparées), ou comparée à sa tête adoptée ; adoption cible par cible. Une seule cible : le résultat et les textes d'avant.
 
 ## `pooling.py` : résumer les jetons en un vecteur
 

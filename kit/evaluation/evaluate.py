@@ -78,7 +78,10 @@ def fold_assignment(
     groups: np.ndarray, has_positive: np.ndarray, n_splits: int | str = 5, seed: int = 0
 ) -> dict[str, int]:
     """Fold de chaque groupe (micro), calculé une fois sur les **enregistrements** annotés :
-    une ligne par enregistrement, `has_positive` = il contient A. blanci.
+    une ligne par enregistrement, `has_positive` = il contient A. blanci (0 ou 1), ou, pour un
+    détecteur à plusieurs cibles, la signature de ses cibles (entier > 0 propre à chaque
+    ensemble de cibles entendues, `dataset.benchmark_folds`) : la stratification répartit alors
+    aussi les positifs d'une cible rare entre les folds (B15 de l'audit de portabilité).
 
     Indépendant de la grille de chaque encodeur : tous les modèles
     partagent ces folds (DECISIONS n° 91). Stratifié sur les enregistrements positifs.
@@ -91,7 +94,7 @@ def fold_assignment(
     unique = np.unique(groups)
     if len(unique) < 2:
         raise ValueError("au moins deux groupes sont nécessaires pour une validation groupée")
-    positive = np.unique(groups[y == 1])
+    positive = np.unique(groups[y > 0])
     if len(positive) == 1:
         raise ValueError(
             f"positifs sur un seul point ({positive[0]}, parmi {len(unique)} points) : la "
@@ -99,7 +102,7 @@ def fold_assignment(
             "alors aucun positif à apprendre"
         )
     if n_splits == LOMO:
-        return lomo_assignment(groups, y, seed)
+        return lomo_assignment(groups, (y > 0).astype(int), seed)
     k = min(n_splits, len(unique))
     cv = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=seed)
     out: dict[str, int] = {}

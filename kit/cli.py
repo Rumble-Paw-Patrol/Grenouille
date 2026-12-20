@@ -172,6 +172,44 @@ def _learning(function: Any, *args: Any, **kwargs: Any) -> Any:
         raise typer.Exit(2) from error
 
 
+def _targets(cible: str | None) -> list[str]:
+    """[`cible`] si elle est dite, sinon toutes les cibles du détecteur (`TARGET_CODES`) ; une
+    cible inconnue est une erreur d'option (F25 de l'audit de portabilité)."""
+    if cible is None:
+        return list(TARGET_CODES)
+    try:
+        return [resolve_target(cible)]
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--cible") from error
+
+
+def _per_target(cible: str | None, run: Any) -> None:
+    """`run(cible)` pour la cible dite, ou pour chaque cible du détecteur, l'une après l'autre
+    (F25 de l'audit de portabilité : fusion, fusion-bench, activity, evaluate --frozen sans
+    --cible). Une seule cible : comme avant, une erreur sort telle quelle. Plusieurs : une
+    cible en échec est dite (`pipeline.explain`) et les suivantes sont faites ; code 1 à la
+    fin si l'une a échoué."""
+    from kit.pipeline import explain
+
+    targets = _targets(cible)
+    if len(targets) == 1:
+        run(targets[0])
+        return
+    failed = []
+    for target in targets:
+        typer.echo(f"— cible {target}")
+        try:
+            run(target)
+        except ValueError as error:
+            typer.echo(f"Erreur (cible {target}) : {explain(error)}", err=True)
+            failed.append(target)
+        except typer.Exit:  # message déjà écrit (activité non tracée…)
+            failed.append(target)
+    if failed:
+        typer.echo(f"cibles en échec : {', '.join(failed)}", err=True)
+        raise typer.Exit(1)
+
+
 def _partial(metrics: dict) -> str:
     """« (k négatifs écoutés en partie écartés) » au niveau enregistrement (S4), sinon rien."""
     k = int(metrics.get("n_neg_partial") or 0)
@@ -1337,9 +1375,19 @@ def train(
             "chaque fold hors-fold et la tête finale.",
         ),
     ] = "logistic",
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Une seule cible du détecteur (son cibles.yaml) ; défaut : toutes, celles qui "
+            "ne peuvent pas encore être apprises (une seule classe, positifs dans un seul "
+            "fold) sautées et dites."
+        ),
+    ] = None,
 ) -> None:
     """Entraîne une tête par méthode (`--methods`, la logistique par défaut) et par cible du
-    détecteur (son cibles.yaml), et calibre le seuil de chacune sur ses scores hors-fold."""
+    détecteur (son cibles.yaml), et calibre le seuil de chacune sur ses scores hors-fold. Une
+    cible pas encore annotée ne bloque pas les autres : elle est sautée et dite."""
+    target = _targets(cible)[0] if cible is not None else None
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     chosen = _split(methods) or ["logistic"]
@@ -1366,6 +1414,7 @@ def train(
         filters={"site": site} if site else None,
         min_precision=min_precision,
         methods=chosen,
+        target=target,
     )
     typer.echo(result.summary())
     for r in [result, *result.others]:
@@ -1404,6 +1453,8 @@ def score(
     """Score toutes les fenêtres du stock, puis décide par enregistrement (§1) : un score et des
     décisions par cible du détecteur. Points classés : `points_<stock>_<version>[_<cible>].csv`
     (logistique), `points_<stock>_<méthode>_<version>[_<cible>].csv` pour une autre tête."""
+    if cible is not None:
+        _targets(cible)  # cible inconnue : erreur d'option, pas de trace (F25)
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     filters = {k: v for k, v in (("site", site), ("dataset", dataset)) if v}
@@ -1448,13 +1499,16 @@ def retrain(
     force: Annotated[bool, typer.Option(help="Adopter même si moins bonne.")] = False,
 ) -> None:
     """Réentraîne la tête sur tous les labels et ne l'adopte que si elle n'est pas moins
-    bonne sur le jeu gelé (§4, M5). La tête adoptée est celle de `kit <détecteur> score`."""
+    bonne sur le jeu gelé (§4, M5). La tête adoptée est celle de `kit <détecteur> score`.
+    Plusieurs cibles : jugement et adoption cible par cible ; une cible que le jeu gelé ne
+    juge pas, ou qui ne peut pas encore être apprise, garde sa tête adoptée."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = retrain_head(con, encoder, cfg, frozen, tolerance, force)
-    typer.echo(
-        f"nouvelle tête {out['new_version']} (tête adoptée avant : {out['previous_version']})"
-    )
+    out = _learning(retrain_head, con, encoder, cfg, frozen, tolerance, force)
+    before = out["previous_version"]
+    if isinstance(before, dict):  # plusieurs cibles : une adoptée par cible (F27)
+        before = ", ".join(f"{t} {v or 'aucune'}" for t, v in before.items())
+    typer.echo(f"nouvelle tête {out['new_version']} (tête adoptée avant : {before})")
     for key, name in (("new", "nouvelle"), ("previous", "adoptée")):
         found = out.get(key)
         # Une cible : un résumé ; plusieurs : {cible : résumé}.
@@ -1471,8 +1525,13 @@ def retrain(
             )
     if "previous_not_judged" in out:
         typer.echo(f"  adoptée non jugeable : {out['previous_not_judged']}")
-    verdict = "ADOPTÉE" if out["adopted"] else "NON ADOPTÉE"
-    typer.echo(f"{verdict} : {out['reason']}")
+    if "targets" in out:  # plusieurs cibles : un verdict par cible
+        for target, v in out["targets"].items():
+            verdict = "ADOPTÉE" if v["adopted"] else "NON ADOPTÉE"
+            typer.echo(f"{target} : {verdict} : {v['reason']}")
+    else:
+        verdict = "ADOPTÉE" if out["adopted"] else "NON ADOPTÉE"
+        typer.echo(f"{verdict} : {out['reason']}")
     if out["adopted"]:
         typer.echo(f"suite : kit <détecteur> score --encoder {encoder}")
 
@@ -1523,38 +1582,43 @@ def activity(
         for key, path in (("hour", reference_hours), ("month", reference_months))
         if path is not None
     }
-    try:
-        out = activity_curves(
-            con, encoder, cfg, head, fusion, dataset, by, reference or None, suspects_detected,
-            target=cible, method=method,
-        )  # fmt: skip
-    except ActivityUnavailable as error:  # clips sans heure de début : rien à tracer
-        typer.echo(f"Activité non tracée : {error}", err=True)
-        raise typer.Exit(1) from error
-    # Nom et titre rendus par `activity_curves` (`results/activity.activity_stem`) : ceux d'avant
-    # le template pour la logistique ; `notes` : ce qui n'est pas jugé faute de référence.
-    paths = write_activity_report(
-        config_path(cfg, "reports"),
-        out["stem"],
-        out["diel"],
-        out["seasonal"],
-        out["checks"],
-        out["correlations"],
-        cfg["activity"]["min_correlation"],
-        out["description"],
-        notes=out["notes"],
-    )
-    for r in out["checks"].to_dict("records"):  # sans référence : « non jugé »
-        typer.echo(
-            f"  {r[by]:<14} {r['recordings']:>6} enr.  pics/autres {r['peak_ratio']:.2f}  "
-            f"mois forts/creux {r['season_ratio']:.2f}  {pattern_verdict(r)}"
+
+    def one(target: str) -> None:
+        try:
+            out = activity_curves(
+                con, encoder, cfg, head, fusion, dataset, by, reference or None,
+                suspects_detected, target=target, method=method,
+            )  # fmt: skip
+        except ActivityUnavailable as error:  # clips sans heure de début : rien à tracer
+            typer.echo(f"Activité non tracée : {error}", err=True)
+            raise typer.Exit(1) from error
+        # Nom et titre rendus par `activity_curves` (`results/activity.activity_stem`) : ceux
+        # d'avant le template pour la logistique ; `notes` : ce qui n'est pas jugé faute de
+        # référence.
+        paths = write_activity_report(
+            config_path(cfg, "reports"),
+            out["stem"],
+            out["diel"],
+            out["seasonal"],
+            out["checks"],
+            out["correlations"],
+            cfg["activity"]["min_correlation"],
+            out["description"],
+            notes=out["notes"],
         )
-    if out.get("undated"):
-        typer.echo(
-            f"{out['undated']} décisions sur {out['undated'] + out.get('dated', 0)} sans heure de "
-            "début : écartées des courbes (colonne undated des contrôles)"
-        )
-    typer.echo(f"rapport : {paths[0]}")
+        for r in out["checks"].to_dict("records"):  # sans référence : « non jugé »
+            typer.echo(
+                f"  {r[by]:<14} {r['recordings']:>6} enr.  pics/autres {r['peak_ratio']:.2f}  "
+                f"mois forts/creux {r['season_ratio']:.2f}  {pattern_verdict(r)}"
+            )
+        if out.get("undated"):
+            typer.echo(
+                f"{out['undated']} décisions sur {out['undated'] + out.get('dated', 0)} sans "
+                "heure de début : écartées des courbes (colonne undated des contrôles)"
+            )
+        typer.echo(f"rapport : {paths[0]}")
+
+    _per_target(cible, one)  # sans --cible : chaque cible (F25)
 
 
 @app.command()
@@ -1588,33 +1652,38 @@ def evaluate(
     con = connect(config_path(cfg, "db"))
     n_boot = cfg["benchmark"]["n_boot"]
     if frozen:
-        result = evaluate_frozen(
-            con, encoder, cfg, frozen_version=None if frozen == "last" else frozen, target=cible
-        )
-        which = f" ({result['target']})" if len(TARGET_CODES) > 1 else ""
-        typer.echo(
-            f"{encoder} tête {result['head_version']}{which} — jeu gelé "
-            f"{result['frozen_version']} "
-            f"({result['n_recordings']} enregistrements écoutés en entier)"
-        )
-        for lvl in ("recording", "window"):
-            m = result[lvl]
+
+        def one(target: str) -> None:
+            result = evaluate_frozen(
+                con, encoder, cfg, frozen_version=None if frozen == "last" else frozen,
+                target=target,
+            )  # fmt: skip
+            which = f" ({result['target']})" if len(TARGET_CODES) > 1 else ""
             typer.echo(
-                f"  {lvl} : {m['n_pos']} positifs, {m['n_neg']} négatifs{_partial(m)}, "
-                f"AP {m['ap']:.3f} "
-                f"[{m['ap_lo']:.3f} ; {m['ap_hi']:.3f}] "
-                f"({interval_note(m['n_units'], m['n_boot_valid'], n_boot)})"
+                f"{encoder} tête {result['head_version']}{which} — jeu gelé "
+                f"{result['frozen_version']} "
+                f"({result['n_recordings']} enregistrements écoutés en entier)"
             )
-        typer.echo(
-            f"  au seuil de la tête ({result['threshold']:.3f}) : rappel fenêtres "
-            f"{result['recall_at_threshold']:.2f}, "
-            f"{result['false_alarms_per_hour']:.1f} fausses alarmes par heure"
-        )
-        for r in result["by_stratum"].to_dict("records"):
+            for lvl in ("recording", "window"):
+                m = result[lvl]
+                typer.echo(
+                    f"  {lvl} : {m['n_pos']} positifs, {m['n_neg']} négatifs{_partial(m)}, "
+                    f"AP {m['ap']:.3f} "
+                    f"[{m['ap_lo']:.3f} ; {m['ap_hi']:.3f}] "
+                    f"({interval_note(m['n_units'], m['n_boot_valid'], n_boot)})"
+                )
             typer.echo(
-                f"    {r['by']} {r['stratum']:<12} {r['n_pos']:>4} positifs  "
-                f"rappel {r['recall']:.2f}"
+                f"  au seuil de la tête ({result['threshold']:.3f}) : rappel fenêtres "
+                f"{result['recall_at_threshold']:.2f}, "
+                f"{result['false_alarms_per_hour']:.1f} fausses alarmes par heure"
             )
+            for r in result["by_stratum"].to_dict("records"):
+                typer.echo(
+                    f"    {r['by']} {r['stratum']:<12} {r['n_pos']:>4} positifs  "
+                    f"rappel {r['recall']:.2f}"
+                )
+
+        _per_target(cible, one)  # sans --cible : chaque cible (F25)
         return
     metrics = evaluate_holdout(con, encoder, cfg, _split(holdout), level=level)
     typer.echo(f"{metrics['encoder_id']} — {metrics['protocol']}, niveau {metrics['level']}")
@@ -1705,6 +1774,21 @@ def freeze(
         )
     if report["already_frozen"]:
         typer.echo(f"  {report['already_frozen']} déjà gelés dans une autre version")
+    for code in TARGET_CODES:  # F28 : le bilan cible par cible (n_<code>)
+        keys = ("labels", "intervals", "recordings", "left")
+        n = {key: report.get(f"n_{code}_{key}", 0) for key in keys}
+        if len(TARGET_CODES) > 1:
+            typer.echo(
+                f"  {code} : n_{code} retirés, {n['labels']} labels et {n['intervals']} "
+                f"intervalles positifs ({n['recordings']} enregistrements) ; "
+                f"{n['left']} enregistrements où {code} est tracée restent à l'entraînement"
+            )
+        if n["recordings"] and not n["left"]:
+            typer.echo(
+                f"Attention : plus aucun enregistrement positif de {code} hors gel : `train` "
+                "ne pourra pas apprendre cette cible (elle sera sautée)",
+                err=True,
+            )
 
 
 @app.command()
@@ -1769,34 +1853,39 @@ def fusion(
     enregistrée pour `score`."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    result = train_fusion(con, encoder, cfg, head, target=cible)
-    typer.echo(
-        f"{result['model_id']} : {result['n_windows']} fenêtres, "
-        f"{result['n_with_onsets']} avec débuts de notes"
-    )
-    p0 = cfg["benchmark"]["precisions"][0]  # le premier plancher configuré (B31)
-    for level in ("recording", "window"):
-        h, f = result["comparison"][f"head_{level}"], result["comparison"][f"fusion_{level}"]
-        typer.echo(
-            f"  {level} : AP tête {h['ap']:.3f} → fusion {f['ap']:.3f} ; "
-            f"rappel à P≥{f.get(f'floor@p{p0}', p0):.2f} {h.get(f'recall@p{p0}', float('nan')):.2f}"
-            f" → {f.get(f'recall@p{p0}', float('nan')):.2f}"
-        )
-    p = result["paired"]
-    typer.echo(
-        f"  écart d'AP par enregistrement {p['diff']:+.3f} [{p['lo']:+.3f} ; {p['hi']:+.3f}] : "
-        f"{'significatif' if p['significant'] else 'non significatif'}"
-    )
-    coefs = ", ".join(f"{k} {v:+.2f}" for k, v in result["coefficients"].items())
-    typer.echo(f"  {result['method']}, traitement du signal : {result['position'] or 'absent'}")
-    typer.echo(f"  coefficients (standardisés) : {coefs}")
-    parts = ", ".join(f"{k} {v:.0%}" for k, v in result["weights"].items())
-    typer.echo(f"  part de chaque entrée : {parts}")
-    from kit.service import threshold_lines
 
-    for line in threshold_lines(result["decision"]):
-        typer.echo(f"  {line}")
-    typer.echo("  décider avec : kit <détecteur> score --fusion")
+    def one(target: str) -> None:
+        result = train_fusion(con, encoder, cfg, head, target=target)
+        typer.echo(
+            f"{result['model_id']} : {result['n_windows']} fenêtres, "
+            f"{result['n_with_onsets']} avec débuts de notes"
+        )
+        p0 = cfg["benchmark"]["precisions"][0]  # le premier plancher configuré (B31)
+        for level in ("recording", "window"):
+            h, f = result["comparison"][f"head_{level}"], result["comparison"][f"fusion_{level}"]
+            typer.echo(
+                f"  {level} : AP tête {h['ap']:.3f} → fusion {f['ap']:.3f} ; "
+                f"rappel à P≥{f.get(f'floor@p{p0}', p0):.2f} "
+                f"{h.get(f'recall@p{p0}', float('nan')):.2f}"
+                f" → {f.get(f'recall@p{p0}', float('nan')):.2f}"
+            )
+        p = result["paired"]
+        typer.echo(
+            f"  écart d'AP par enregistrement {p['diff']:+.3f} [{p['lo']:+.3f} ; {p['hi']:+.3f}] : "
+            f"{'significatif' if p['significant'] else 'non significatif'}"
+        )
+        coefs = ", ".join(f"{k} {v:+.2f}" for k, v in result["coefficients"].items())
+        typer.echo(f"  {result['method']}, traitement du signal : {result['position'] or 'absent'}")
+        typer.echo(f"  coefficients (standardisés) : {coefs}")
+        parts = ", ".join(f"{k} {v:.0%}" for k, v in result["weights"].items())
+        typer.echo(f"  part de chaque entrée : {parts}")
+        from kit.service import threshold_lines
+
+        for line in threshold_lines(result["decision"]):
+            typer.echo(f"  {line}")
+        typer.echo("  décider avec : kit <détecteur> score --fusion")
+
+    _per_target(cible, one)  # sans --cible : chaque cible (F25)
 
 
 @app.command("fusion-bench")
@@ -1833,33 +1922,39 @@ def fusion_bench(
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     wanted = [positions_from(p) for p in positions.split(";")] if positions else None
-    out = fusion_benchmark(
-        con,
-        cfg,
-        encoder,
-        _split(methods) or None,
-        wanted,
-        _split(sources) if sources is not None else None,
-        target=resolve_target(cible),
-    )
-    reports = config_path(cfg, "reports")
-    stem = f"fusion_{encoder}{target_part(cible, '_')}".replace(":", "_")
-    for name in ("table", "comparisons", "weights"):
-        out[name].to_csv(reports / f"{stem}_{name}.csv", index=False)
-    table = out["table"]
-    shown = ["position", "method", "inputs", "level", "ap", "ap_lo", "ap_hi", "n_units"]
-    shown = report_columns([*shown, "ap_fold_mean", "ap_raw", RECALLS], table)
-    text = [f"# Benchmark de la fusion : {encoder}", ""]
-    for level in ("recording", "window"):
-        part = table[table["level"] == level]
-        text += [f"## Niveau {level}", "", to_markdown(part[[c for c in shown if c in part]]), ""]
-    text += ["## Contre la tête seule (enregistrements)", "", to_markdown(out["comparisons"]), ""]
-    text += ["## Part de chaque entrée", "", to_markdown(out["weights"]), ""]
-    text += report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"])
-    (reports / f"{stem}.md").write_text(chr(10).join(text), encoding="utf-8")
-    for row in table[table["level"] == "recording"].to_dict("records"):
-        typer.echo(f"  {row['position']:<28} {row['method']:<12} {_ap_line(row)}")
-    typer.echo(f"rapport : {reports / (stem + '.md')}")
+
+    def one(target: str) -> None:
+        out = fusion_benchmark(
+            con,
+            cfg,
+            encoder,
+            _split(methods) or None,
+            wanted,
+            _split(sources) if sources is not None else None,
+            target=target,
+        )
+        reports = config_path(cfg, "reports")
+        stem = f"fusion_{encoder}{target_part(target, '_')}".replace(":", "_")
+        for name in ("table", "comparisons", "weights"):
+            out[name].to_csv(reports / f"{stem}_{name}.csv", index=False)
+        table = out["table"]
+        shown = ["position", "method", "inputs", "level", "ap", "ap_lo", "ap_hi", "n_units"]
+        shown = report_columns([*shown, "ap_fold_mean", "ap_raw", RECALLS], table)
+        text = [f"# Benchmark de la fusion : {encoder}", ""]
+        for level in ("recording", "window"):
+            part = table[table["level"] == level]
+            kept = part[[c for c in shown if c in part]]
+            text += [f"## Niveau {level}", "", to_markdown(kept), ""]
+        comparisons = to_markdown(out["comparisons"])
+        text += ["## Contre la tête seule (enregistrements)", "", comparisons, ""]
+        text += ["## Part de chaque entrée", "", to_markdown(out["weights"]), ""]
+        text += report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"])
+        (reports / f"{stem}.md").write_text(chr(10).join(text), encoding="utf-8")
+        for row in table[table["level"] == "recording"].to_dict("records"):
+            typer.echo(f"  {row['position']:<28} {row['method']:<12} {_ap_line(row)}")
+        typer.echo(f"rapport : {reports / (stem + '.md')}")
+
+    _per_target(cible, one)  # sans --cible : chaque cible (F25)
 
 
 @app.command()

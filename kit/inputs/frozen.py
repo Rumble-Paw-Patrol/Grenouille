@@ -29,7 +29,7 @@ import pandas as pd
 from kit.core.config import config_path
 from kit.core.db import utc_now
 from kit.inputs.dataset import current_intervals, current_labels, load_spans, recordings_table
-from kit.inputs.labels import POSITIVE_LABELS
+from kit.inputs.labels import POSITIVE_LABELS, TARGET_CODES, target_of
 
 PREFIX = "jeu_gele_"
 
@@ -97,13 +97,15 @@ def freeze(
     withdrawn = labels[labels["recording_id"].isin(ids)]
     spans, intervals = load_spans(con)
     annotated = set(labels["recording_id"]) | set(spans["recording_id"])
-    intervals = current_intervals(spans, intervals)
-    intervals = intervals[intervals["recording_id"].isin(ids)]
+    every_interval = current_intervals(spans, intervals)
+    intervals = every_interval[every_interval["recording_id"].isin(ids)]
     already = frozen_recordings(cfg)
     outside = annotated - set(ids) - already  # ce qui reste à l'entraînement
     shared = recordings.loc[sorted(outside & set(recordings.index)), "point"]
     shared = shared[shared.isin(points)]
+    by_target = _targets_withdrawn(withdrawn, intervals, labels, every_interval, set(ids) | already)
     report = {
+        **by_target,
         "n_recordings": len(table),
         "already_frozen": len(set(ids) & already),
         "labels_withdrawn": len(withdrawn),
@@ -120,3 +122,46 @@ def freeze(
     table.to_csv(target, index=False)
     os.chmod(target, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)  # lecture seule
     return target, report
+
+
+def _targets_withdrawn(
+    withdrawn: pd.DataFrame,
+    intervals: pd.DataFrame,
+    labels: pd.DataFrame,
+    every: pd.DataFrame,
+    frozen_ids: set[str],
+) -> dict[str, int]:
+    """Bilan du gel cible par cible (F28 de l'audit de portabilité, règle `n_<code>`), pour
+    chaque code de `cibles.yaml` : `n_<code>_labels` (labels positifs de la cible retirés),
+    `n_<code>_intervals` (intervalles positifs valables retirés), `n_<code>_recordings`
+    (enregistrements gelés où la cible est tracée) et `n_<code>_left` (enregistrements où elle
+    est tracée qui restent à l'entraînement, hors de tous les gels et hors verdicts d'un autre
+    détecteur). `withdrawn` et `intervals` : labels et intervalles valables des gelés ; `every` :
+    tous les intervalles valables."""
+    from kit.inputs.dataset import DETECTOR_VERDICT_SOURCES
+
+    own = labels[~labels["source"].isin(DETECTOR_VERDICT_SOURCES)]
+    heard = pd.concat(
+        [own[["recording_id", "label"]], every[["recording_id", "label"]]], ignore_index=True
+    )
+    heard = heard[heard["label"].isin(POSITIVE_LABELS)]
+    left = heard[~heard["recording_id"].isin(frozen_ids)]
+    gone = pd.concat(
+        [withdrawn[["recording_id", "label"]], intervals[["recording_id", "label"]]],
+        ignore_index=True,
+    )
+    gone = gone[gone["label"].isin(POSITIVE_LABELS)]
+    out: dict[str, int] = {}
+    for code in TARGET_CODES:
+        out[f"n_{code}_labels"] = int(
+            (withdrawn["label"].isin(POSITIVE_LABELS) & (withdrawn["label"].map(target_of) == code))
+            .sum()
+        )  # fmt: skip
+        out[f"n_{code}_intervals"] = int(
+            (intervals["label"].isin(POSITIVE_LABELS) & (intervals["label"].map(target_of) == code))
+            .sum()
+        )  # fmt: skip
+        for key, frame in (("recordings", gone), ("left", left)):
+            mine = frame["label"].map(target_of) == code
+            out[f"n_{code}_{key}"] = int(frame.loc[mine, "recording_id"].nunique())
+    return out

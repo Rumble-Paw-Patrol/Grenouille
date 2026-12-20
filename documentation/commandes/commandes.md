@@ -44,12 +44,12 @@
 
 ## Têtes, détection
 
-- `train` : entraîne la tête logistique et calibre son seuil (`--methods` : d'autres têtes déployables, même version)
+- `train` : entraîne la tête logistique et calibre son seuil (`--methods` : d'autres têtes déployables, même version ; `--cible` : une seule cible, sinon celles qui peuvent l'être, les autres sautées et dites)
 - `score` : score toutes les fenêtres, décide par enregistrement (`--method` : une autre tête entraînée)
-- `retrain` : réentraîne la tête, l'adopte si elle n'est pas moins bonne sur le jeu gelé
+- `retrain` : réentraîne la tête, l'adopte si elle n'est pas moins bonne sur le jeu gelé (plusieurs cibles : jugée et adoptée cible par cible)
 - `fusion` : fusion tête + rythme + persistance
 - `prevalence` : part de positifs dans le stock
-- `freeze` : gèle des enregistrements en jeu de test
+- `freeze` : gèle des enregistrements en jeu de test (bilan par cible, `n_<code>`)
 
 ## Benchmarks
 

@@ -714,6 +714,12 @@ def explain(error: Exception) -> str:
             "(4_annoter) ou déposer des bases annotées dans annotations_recues/ puis relancer "
             "1_inventaire_qc"
         )
+    if "inconnu dans la table models" in text and ":head" in text:  # B13 (identifiant brut)
+        return (
+            f"{text} : pas de tête de cette version pour cette cible (cible ajoutée ou sautée "
+            "à l'entraînement depuis) ; annoter la cible puis `kit <détecteur> train` ou "
+            "`retrain`"
+        )
     if "n_splits" in text or "number of groups" in text:
         return (
             f"{text} : trop peu de micros à positifs pour la validation croisée groupée par "
