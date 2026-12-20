@@ -285,7 +285,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 #### `_targets(cible)`, `_per_target(cible, run)` — [cli.py:175](cli.py#L175)
 
 - `_targets` : `[cible]` validée (`labels.resolve_target` ; inconnue : `typer.BadParameter` sur `--cible`, code 2), ou toutes les cibles du détecteur.
-- `_per_target` : `run(cible)` pour la cible dite ou pour chacune (`fusion`, `fusion-bench`, `activity`, `evaluate --frozen`). Plusieurs cibles : « — cible <code> » avant chacune ; une `ValueError` est dite par `pipeline.explain` sans arrêter les suivantes, code 1 à la fin. Une seule cible : l'erreur sort telle quelle, comme avant.
+- `_per_target` : `run(cible)` pour la cible dite ou pour chacune (`fusion`, `fusion-bench`, `activity`, `evaluate --frozen`). Plusieurs cibles : « — cible <code> » avant chacune ; une `ValueError` est dite par `pipeline.explain`, une `OSError` (rapport ouvert dans Excel) ou une `KeyError` par son texte, sans arrêter les suivantes (comme le clic 3), code 1 à la fin. Une seule cible : l'erreur sort telle quelle, comme avant.
 - Pourquoi (F25 de l'audit de portabilité) : sans `--cible`, ces commandes finissaient sur une trace « plusieurs cibles … : préciser laquelle », alors que `score` bouclait.
 
 #### `_learning(function, *args, **kwargs)` — [cli.py:154](cli.py#L154)
@@ -300,7 +300,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 #### `fusion(…)`, `prevalence(…, encoder=None)` — [cli.py:1608](cli.py#L1608), [cli.py:2125](cli.py#L2125)
 
-- `fusion` et `fusion-bench` sans `--cible` : chaque cible du détecteur l'une après l'autre (`_per_target`, F25 du lot 3a) ; une cible en échec est dite (`pipeline.explain`) et les suivantes sont faites, code 1 à la fin. Une seule cible : comme avant.
+- `fusion` et `fusion-bench` sans `--cible` : chaque cible du détecteur l'une après l'autre (`_per_target`, F25 du lot 3a) ; une cible en échec (`ValueError`, `OSError`, `KeyError`) est dite et les suivantes sont faites, code 1 à la fin. Une seule cible : comme avant.
 - `fusion` : le seuil de la fusion suit la règle de la tête (`choose_threshold`, n° 229) et s'affiche par `service.threshold_lines`.
 - `prevalence --encoder <stock>` : compte les fenêtres sur la grille de cet encodeur (fenêtre et pas rangés par `embed`, `db.encoder_params`) au lieu de la grille w3 ; la grille est affichée. Une fenêtre de 5 s contient plus souvent la cible qu'une de 3 s : la valeur se reporte par encodeur dans `decision.prevalence` (`{perch_v2: …}`).
 

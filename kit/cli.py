@@ -188,7 +188,8 @@ def _per_target(cible: str | None, run: Any) -> None:
     (F25 de l'audit de portabilité : fusion, fusion-bench, activity, evaluate --frozen sans
     --cible). Une seule cible : comme avant, une erreur sort telle quelle. Plusieurs : une
     cible en échec est dite (`pipeline.explain`) et les suivantes sont faites ; code 1 à la
-    fin si l'une a échoué."""
+    fin si l'une a échoué. Comme le clic 3, une `KeyError` ou une `OSError` (rapport ouvert
+    dans Excel) n'arrête pas les cibles suivantes non plus (relecture du lot 3a)."""
     from kit.pipeline import explain
 
     targets = _targets(cible)
@@ -202,6 +203,16 @@ def _per_target(cible: str | None, run: Any) -> None:
             run(target)
         except ValueError as error:
             typer.echo(f"Erreur (cible {target}) : {explain(error)}", err=True)
+            failed.append(target)
+        except OSError as error:
+            typer.echo(
+                f"Erreur (cible {target}) : écriture ou lecture impossible ({error}) : fichier "
+                "ouvert ailleurs ?",
+                err=True,
+            )
+            failed.append(target)
+        except KeyError as error:
+            typer.echo(f"Erreur (cible {target}) : clé absente {error}", err=True)
             failed.append(target)
         except typer.Exit:  # message déjà écrit (activité non tracée…)
             failed.append(target)
