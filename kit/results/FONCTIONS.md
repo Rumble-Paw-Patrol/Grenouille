@@ -84,6 +84,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Écrit : `<stem>_horaire.csv`, `<stem>_mensuel.csv`, `<stem>_controles.csv`, `<stem>.png` (si matplotlib), `<stem>_correlations.csv` (si corrélations), `<stem>.md`.
 - Lot 3-A2 : `notes` (ce qui n'est pas jugé, `reference_notes`) s'écrit en puces sous le titre ; un patron non jugé s'écrit « — » et « non jugé » dans le tableau (`_cell`, `_found`, [activity.py:292](activity.py#L292)). Sans `notes` et avec une référence complète, le Markdown est octet pour octet celui d'avant (vérifié sur données synthétiques).
 - F29 (lot 3b) : à plusieurs cibles, `activity_curves` ajoute une colonne `target` en dernier aux courbes et aux contrôles (donc aux trois CSV) et nomme la cible dans `description` ; les points classés reçoivent `target` en première colonne (CLI `score`, étape `scores`). Une seule cible : colonnes d'avant.
+- S44 (reprise du lot 3b) : `min_correlation` vient de `activity_curves` (`out["min_correlation"]`, celui de la cible : bloc `ecologie.activity` de `cibles.yaml`, sinon `activity.min_correlation`) ; `cli.activity` et l'étape `scores` le passent tel quel (avant : la configuration globale, la cible ignorée).
 
 ## Fonctions de `service.py` changées au lot 3-A2
 

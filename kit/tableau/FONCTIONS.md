@@ -86,6 +86,7 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 
 - Fait : compare les encodeurs sur les MÊMES enregistrements, chacun avec sa tête de référence, à partir des scores hors fold déjà écrits (`<reports>/oof/`) : `run_full_benchmark(…, common=True)`, niveau enregistrement, AP [IC bootstrap par micro], rappel aux précisions plancher [Wilson], écart apparié à l'encodeur de référence avec Holm, rappel par site. Rien n'est réentraîné.
 - Renvoie : la sortie de `run_full_benchmark`, plus la tête, les noms d'encodeurs, `n_boot`, `n_boot_holm` (`holm_needs`), le nombre de comparaisons et la plus petite p atteignable. None s'il y a moins de deux stocks à comparer.
+- Plusieurs cibles (reprise du lot 3b, 20/12/2026) : `ValueError` qui renvoie à `kit <détecteur> benchmark-all` (rapports `benchmark_complet_<cible>.md`), que l'onglet dit « Comparaison impossible : … ». La comparaison du tableau de bord n'est pas encore faite cible par cible : les sources s'y appellent `<stock>/<tête>:<cible>`, que `reference_sources` ne reconnaît pas, et le message était « il faut au moins deux stocks », faux. Reste : `head_report_stocks` liste un rapport suffixé `tetes_<stock>_<cible>.csv` comme un stock « <stock>_<cible> » (le rapport affiché est le bon, son nom de stock non).
 - Coût : ≈ 40 s sur Blanci (959 enregistrements communs, 1 000 tirages), une fois par version des scores et de la base (cache de la page).
 
 #### `oof_sources(cfg)` — [donnees.py:331](donnees.py#L331)

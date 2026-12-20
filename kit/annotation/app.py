@@ -177,6 +177,12 @@ MODES = {
 ENCODER_MODES = (*NEEDS_ENCODER, MAP)  # la carte lit aussi un stock d'embeddings
 # Modes qui lisent les scores d'une tête (une par cible du détecteur).
 HEAD_MODES = ("active", "negative_mining", "suspects", "gaps")
+# Files sans tête qui lisent pourtant une cible : {mode : aide de la liste des cibles}.
+TARGET_MODES = {
+    "positive_mining": "Les positifs annotés de cette cible servent de requêtes.",
+    "phenology": "Strates de cette cible : heures de pic et mois de son bloc `ecologie` "
+    "(cibles.yaml), sinon ceux du détecteur.",
+}
 
 
 def _config_file() -> Path | None:
@@ -384,16 +390,17 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
         options["whole"] = st.checkbox("Enregistrements entiers")
     # Files qui lisent les scores d'une tête : celle d'une cible du détecteur (une tête par
     # cible) ; s'il y en a plusieurs, on dit laquelle. Positive mining : les positifs de la cible
-    # choisie servent de requêtes (F26).
-    if (mode in HEAD_MODES or mode == "positive_mining") and len(TARGETS) > 1:
+    # choisie servent de requêtes (F26). Phénologie : strates de la cible (bloc `ecologie` de
+    # cibles.yaml, S44).
+    if (mode in HEAD_MODES or mode in TARGET_MODES) and len(TARGETS) > 1:
         options["target"] = st.selectbox(
             "Cible du détecteur",
             [t["code"] for t in TARGETS],
             format_func={t["code"]: t["nom_court"] for t in TARGETS}.get,
             key=f"target::{mode}",
-            help="Les positifs annotés de cette cible servent de requêtes."
-            if mode == "positive_mining"
-            else "La file se tire sur les scores de la tête de cette cible.",
+            help=TARGET_MODES.get(
+                mode, "La file se tire sur les scores de la tête de cette cible."
+            ),
         )
     if st.button("Générer la file", type="primary", use_container_width=True):
         try:

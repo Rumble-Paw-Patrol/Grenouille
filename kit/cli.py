@@ -1661,7 +1661,7 @@ def activity(
             out["seasonal"],
             out["checks"],
             out["correlations"],
-            cfg["activity"]["min_correlation"],
+            out["min_correlation"],  # celle de la cible (bloc ecologie, S44)
             out["description"],
             notes=out["notes"],
         )
@@ -2074,12 +2074,16 @@ def ensemble(
         return
     if not sources:
         raise typer.BadParameter("--sources ou --concat")
-    wanted = _targets(cible)[0] if cible else None
+    if cible:  # vérifiée avant tout calcul : un ensemble refusé n'est pas rangé au stock
+        from kit.evaluation.oof import load_oof, same_target
+
+        wanted = _targets(cible)[0]
+        found = _learning(lambda: same_target(load_oof(cfg, _split(sources))))
+        if found not in (None, wanted):
+            raise typer.BadParameter(
+                f"les sources jugent la cible {found}, pas {wanted}", param_hint="--cible"
+            )
     out = _learning(run_ensemble, con, cfg, _split(sources), _split(methods) or None, allow_mixed)
-    if wanted and out["target"] not in (None, wanted):
-        raise typer.BadParameter(
-            f"les sources jugent la cible {out['target']}, pas {wanted}", param_hint="--cible"
-        )
     stem = f"ensemble{target_part(out['target'], '_')}"
     out["table"].to_csv(reports / f"{stem}.csv", index=False)
     out["comparisons"].to_csv(reports / f"{stem}_comparaisons.csv", index=False)

@@ -1507,7 +1507,7 @@ def score_one(
         try:
             paths = write_activity_report(
                 reports, out["stem"], out["diel"], out["seasonal"], out["checks"],
-                out["correlations"], cfg["activity"]["min_correlation"], out["description"],
+                out["correlations"], out["min_correlation"], out["description"],
                 notes=out["notes"],
             )  # fmt: skip
         except OSError as error:

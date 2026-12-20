@@ -304,10 +304,19 @@ def compare_encoders(con: sqlite3.Connection, cfg: dict[str, Any]) -> dict[str, 
     (`head.reference`), scores hors fold, niveau enregistrement, AP [IC bootstrap par micro],
     rappel aux précisions plancher [Wilson], écart apparié à l'encodeur de référence avec Holm
     (`run_full_benchmark`, `common=True`). None s'il y a moins de deux stocks à comparer.
-    Ajoute : la tête, les noms d'encodeurs, le nombre de tirages et le minimum pour Holm."""
+    Ajoute : la tête, les noms d'encodeurs, le nombre de tirages et le minimum pour Holm.
+    Plusieurs cibles : ValueError qui renvoie à `benchmark-all` (la comparaison du tableau
+    de bord n'est pas encore faite cible par cible ; avant, « moins de deux stocks », faux)."""
     from kit.evaluation.full_benchmark import run_full_benchmark
     from kit.evaluation.oof import list_sources
+    from kit.inputs.labels import TARGET_CODES
 
+    if len(TARGET_CODES) > 1:
+        raise ValueError(
+            "à plusieurs cibles, le tableau de bord ne compare pas encore les encodeurs ; "
+            "`kit <détecteur> benchmark-all` le fait cible par cible "
+            "(rapports benchmark_complet_<cible>.md)"
+        )
     head = (cfg.get("head") or {}).get("reference", "logistic")
     candidates = reference_sources(list_sources(cfg), head)
     if len(candidates) < 2:

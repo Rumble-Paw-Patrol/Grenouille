@@ -2522,7 +2522,8 @@ def activity_curves(
     {"hour": ..., "month": ...}). `method` : la tête du registre dont on lit les décisions
     (`kit … score --method`), sous son propre seuil ; la logistique par défaut, seule à avoir
     une fusion. Rend aussi `stem` (nom des sorties, `activity_stem` : la méthode y entre hors
-    logistique) et `description`.
+    logistique), `description` et `min_correlation` (seuil d'alerte des corrélations à la
+    référence, celui de la cible : bloc `ecologie` de `cibles.yaml`, S44).
 
     Décisions sans heure de début (clips non datés) : écartées des courbes, comptées dans
     `undated` (et `dated`), dans `notes` et, par groupe, dans la colonne `undated` des contrôles
@@ -2604,6 +2605,7 @@ def activity_curves(
         "checks": checks,
         "correlations": correlations,
         "notes": notes,
+        "min_correlation": float((cfg.get("activity") or {}).get("min_correlation", 0.5)),
         "dated": int(len(detections)),
         "undated": int(len(undated)),
         "stem": activity_stem(
