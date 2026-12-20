@@ -1133,22 +1133,28 @@ def heads(
         ),
     ] = None,
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
+        ),
+    ] = None,
 ) -> None:
     """Benchmark des têtes (DECISIONS n° 92) : recherche par l'exemple, prototypes, kNN, linear
     probe (et ses poolings), attentive, cascade, têtes du registre ; mêmes fenêtres, mêmes
-    folds. Rapports `tetes_<stock>` sous paths.reports (`pipeline.head_benchmark_report`)."""
+    folds, une cible à la fois. Rapports `tetes_<stock>[_<cible>]` sous paths.reports
+    (`pipeline.head_benchmark_report`)."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    _, _, lines = _learning(
-        head_benchmark_report,
-        con,
-        cfg,
-        encoder,
-        _split(methods) or None,
-        {"site": site} if site else None,
-    )
-    for line in lines:
-        typer.echo(line)
+
+    def one(target: str) -> None:
+        _, _, lines = head_benchmark_report(
+            con, cfg, encoder, _split(methods) or None, {"site": site} if site else None, target
+        )
+        for line in lines:
+            typer.echo(line)
+
+    _learning(_per_target, cible, one)  # S43
 
 
 def _ap_line(row: dict) -> str:
@@ -1165,52 +1171,62 @@ def heads_curve(
         str | None, typer.Option(help="Têtes (défaut : head.curve.methods).")
     ] = None,
     k: Annotated[str | None, typer.Option(help="Valeurs de k, ex. « 0,1,2,5,10 ».")] = None,
-    repeats: Annotated[int | None, typer.Option(help="Tirages par cible.")] = None,
-    by: Annotated[str | None, typer.Option(help="Cible : point (micro) ou site.")] = None,
+    repeats: Annotated[
+        int | None, typer.Option(help="Tirages par point ou site jugé.")
+    ] = None,
+    by: Annotated[
+        str | None, typer.Option(help="Point ou site jugé : point (micro) ou site.")
+    ] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
+        ),
+    ] = None,
 ) -> None:
-    """Courbe selon le nombre d'annotations du site cible (DECISIONS n° 93) : le prototype
-    différentiel fait-il mieux que le linear probe sur un site peu annoté ?"""
+    """Courbe selon le nombre d'annotations du site jugé : le prototype différentiel fait-il
+    mieux que le linear probe sur un site peu annoté ? Une cible à la fois."""
     from kit.evaluation.benchmark import to_markdown
     from kit.evaluation.head_benchmark import annotation_curve, plot_curve
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = _learning(
-        annotation_curve,
-        con,
-        cfg,
-        encoder,
-        _split(methods) or None,
-        [int(v) for v in _split(k)] or None,
-        repeats,
-        by,
-    )
-    reports = config_path(cfg, "reports")
-    stem = f"courbe_annotations_{encoder}".replace(":", "_")
-    for name, table in out.items():
-        table.to_csv(reports / f"{stem}_{name}.csv", index=False)
-    text = [
-        f"# Courbe selon le nombre d'annotations du site cible : {encoder}",
-        "",
-        "## AP moyenne par tête et par k",
-        "",
-        to_markdown(out["summary"]),
-        "",
-        "## Écart à la référence (apparié par cible et tirage)",
-        "",
-        to_markdown(out["gaps"]),
-        "",
-    ]
-    if plot_curve(out["summary"], reports / f"{stem}.png"):
-        text += [f"![courbe]({stem}.png)", ""]
-    (reports / f"{stem}.md").write_text("\n".join(text), encoding="utf-8")
-    for row in out["gaps"].itertuples():
-        mark = " *" if row.significant else ""
-        typer.echo(
-            f"  k={row.k:<3} {row.head:<18} − {row.reference} : {row.gap:+.3f} "
-            f"[{row.lo:+.3f} ; {row.hi:+.3f}]{mark}"
-        )
-    typer.echo(f"rapport : {reports / (stem + '.md')}")
+
+    def one(target: str) -> None:
+        out = annotation_curve(
+            con, cfg, encoder, _split(methods) or None, [int(v) for v in _split(k)] or None,
+            repeats, by, target=target,
+        )  # fmt: skip
+        reports = config_path(cfg, "reports")
+        reports.mkdir(parents=True, exist_ok=True)
+        stem = f"courbe_annotations_{encoder}{target_part(target, '_')}".replace(":", "_")
+        for name, table in out.items():
+            table.to_csv(reports / f"{stem}_{name}.csv", index=False)
+        about = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
+        text = [
+            f"# Courbe selon le nombre d'annotations du site jugé : {encoder}{about}",
+            "",
+            "## AP moyenne par tête et par k",
+            "",
+            to_markdown(out["summary"]),
+            "",
+            "## Écart à la référence (apparié par point ou site jugé et tirage)",
+            "",
+            to_markdown(out["gaps"]),
+            "",
+        ]
+        if plot_curve(out["summary"], reports / f"{stem}.png"):
+            text += [f"![courbe]({stem}.png)", ""]
+        (reports / f"{stem}.md").write_text("\n".join(text), encoding="utf-8")
+        for row in out["gaps"].itertuples():
+            mark = " *" if row.significant else ""
+            typer.echo(
+                f"  k={row.k:<3} {row.head:<18} − {row.reference} : {row.gap:+.3f} "
+                f"[{row.lo:+.3f} ; {row.hi:+.3f}]{mark}"
+            )
+        typer.echo(f"rapport : {reports / (stem + '.md')}")
+
+    _learning(_per_target, cible, one)  # S43, D20
 
 
 def upstream_chain(cfg: dict, override: str | None) -> Upstream:
@@ -1288,25 +1304,38 @@ def benchmark(
     encoders: Annotated[str, typer.Option(help="Identifiants séparés par des virgules.")],
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
     dataset: Annotated[str | None, typer.Option(help="Restreindre à un jeu.")] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
+        ),
+    ] = None,
 ) -> None:
-    """Tableau comparatif des encodeurs (§2), en folds groupés par micro."""
+    """Tableau comparatif des encodeurs (§2), en folds groupés par micro ; une cible à la fois
+    (ses positifs contre tout le reste), rapport `benchmark_<cible>` s'il y en a plusieurs."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     filters = {k: v for k, v in (("site", site), ("dataset", dataset)) if v}
-    results, comparisons = _learning(
-        run_benchmark, con, _split(encoders), config_path(cfg, "embeddings"), cfg, filters or None
-    )
     n_boot = cfg["benchmark"]["n_boot"]
-    paths = write_report(results, comparisons, config_path(cfg, "reports"), n_boot=n_boot)
-    for level in ("window", "recording"):
-        part = results[results["level"] == level]
-        typer.echo(f"Niveau {level} (AP décroissante) :")
-        for r in part.itertuples():
-            typer.echo(
-                f"  {r.encoder_id:<16} {r.probe:<10} AP {r.ap:.3f} [{r.ap_lo:.3f} ; {r.ap_hi:.3f}]"
-            )
-    _warn_holm(comparisons, n_boot)
-    typer.echo(f"rapport : {paths['markdown']}")
+
+    def one(target: str) -> None:
+        results, comparisons = run_benchmark(
+            con, _split(encoders), config_path(cfg, "embeddings"), cfg, filters or None, target
+        )
+        stem = f"benchmark{target_part(target, '_')}"
+        paths = write_report(results, comparisons, config_path(cfg, "reports"), stem, n_boot)
+        for level in ("window", "recording"):
+            part = results[results["level"] == level]
+            typer.echo(f"Niveau {level} (AP décroissante) :")
+            for r in part.itertuples():
+                typer.echo(
+                    f"  {r.encoder_id:<16} {r.probe:<10} AP {r.ap:.3f} "
+                    f"[{r.ap_lo:.3f} ; {r.ap_hi:.3f}]"
+                )
+        _warn_holm(comparisons, n_boot)
+        typer.echo(f"rapport : {paths['markdown']}")
+
+    _learning(_per_target, cible, one)  # S43
 
 
 @app.command()
@@ -1469,6 +1498,8 @@ def score(
     several = len(TARGET_CODES) > 1
     for res in [result, *result.others]:
         points = ranked_points(con, encoder, res.version, res.threshold_id, cfg)
+        if several:  # F29 : la cible des points, en première colonne
+            points.insert(0, "target", res.target)
         _write_csv(
             points,
             config_path(cfg, "reports")
@@ -1634,7 +1665,7 @@ def evaluate(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
         ),
     ] = None,
 ) -> None:
@@ -1683,45 +1714,54 @@ def evaluate(
 
         _per_target(cible, one)  # sans --cible : chaque cible (F25)
         return
-    metrics = evaluate_holdout(con, encoder, cfg, _split(holdout), level=level)
-    typer.echo(f"{metrics['encoder_id']} — {metrics['protocol']}, niveau {metrics['level']}")
-    typer.echo(f"  {metrics['n_pos']} positifs, {metrics['n_neg']} négatifs{_partial(metrics)}")
-    typer.echo(
-        f"  AP {metrics['ap']:.3f} [{metrics['ap_lo']:.3f} ; {metrics['ap_hi']:.3f}] "
-        f"({interval_note(metrics['n_units'], metrics['n_boot_valid'], n_boot)})"
-    )
-    source = {
-        "folds": "seuil de chaque fold choisi sur les autres folds",
-        "training": "seuil choisi sur les scores hors-fold de l'entraînement",
-        "oracle": "seuil choisi sur les scores jugés : oracle, optimiste",
-    }[metrics["recall_source"]]
-    typer.echo(f"  rappel ({source}) :")
-    for p in cfg["benchmark"]["precisions"]:
-        floor = metrics[f"floor@p{p}"]
-        raised = f" (plancher {p} relevé : part de positifs)" if floor > p + 1e-12 else ""
-        obtained = metrics.get(f"precision@p{p}", float("nan"))
+    def holdout_one(target: str) -> None:
+        metrics = evaluate_holdout(
+            con, encoder, cfg, _split(holdout), level=level, target=target
+        )
+        which = f" ({metrics['target']})" if len(TARGET_CODES) > 1 else ""
         typer.echo(
-            f"    à P≥{floor:.2f}{raised} : {metrics[f'recall@p{p}']:.3f} "
-            f"[{metrics[f'recall@p{p}_lo']:.3f} ; {metrics[f'recall@p{p}_hi']:.3f}]"
-            + (f", précision obtenue {obtained:.3f}" if obtained == obtained else "")
-            + (
-                f", oracle {metrics[f'recall@p{p}_oracle']:.3f}"
-                if f"recall@p{p}_oracle" in metrics
-                else ""
+            f"{metrics['encoder_id']}{which} — {metrics['protocol']}, niveau {metrics['level']}"
+        )
+        typer.echo(f"  {metrics['n_pos']} positifs, {metrics['n_neg']} négatifs{_partial(metrics)}")
+        typer.echo(
+            f"  AP {metrics['ap']:.3f} [{metrics['ap_lo']:.3f} ; {metrics['ap_hi']:.3f}] "
+            f"({interval_note(metrics['n_units'], metrics['n_boot_valid'], n_boot)})"
+        )
+        source = {
+            "folds": "seuil de chaque fold choisi sur les autres folds",
+            "training": "seuil choisi sur les scores hors-fold de l'entraînement",
+            "oracle": "seuil choisi sur les scores jugés : oracle, optimiste",
+        }[metrics["recall_source"]]
+        typer.echo(f"  rappel ({source}) :")
+        for p in cfg["benchmark"]["precisions"]:
+            floor = metrics[f"floor@p{p}"]
+            raised = f" (plancher {p} relevé : part de positifs)" if floor > p + 1e-12 else ""
+            obtained = metrics.get(f"precision@p{p}", float("nan"))
+            typer.echo(
+                f"    à P≥{floor:.2f}{raised} : {metrics[f'recall@p{p}']:.3f} "
+                f"[{metrics[f'recall@p{p}_lo']:.3f} ; {metrics[f'recall@p{p}_hi']:.3f}]"
+                + (f", précision obtenue {obtained:.3f}" if obtained == obtained else "")
+                + (
+                    f", oracle {metrics[f'recall@p{p}_oracle']:.3f}"
+                    if f"recall@p{p}_oracle" in metrics
+                    else ""
+                )
             )
-        )
-    if metrics.get("threshold_note"):
-        typer.echo(f"  {metrics['threshold_note']}")
-    typer.echo(
-        f"  rappel par strate, fenêtres, au seuil de précision ≥ "
-        f"{metrics['stratum_precision']:.2f} (même choix du seuil) :"
-    )
-    for r in metrics["by_stratum"].to_dict("records"):
+        if metrics.get("threshold_note"):
+            typer.echo(f"  {metrics['threshold_note']}")
         typer.echo(
-            f"    {r['by']} {r['stratum']:<12} {r['n_pos']:>4} positifs  rappel {r['recall']:.2f} "
-            f"[{r['recall_lo']:.2f} ; {r['recall_hi']:.2f}]"
+            f"  rappel par strate, fenêtres, au seuil de précision ≥ "
+            f"{metrics['stratum_precision']:.2f} (même choix du seuil) :"
         )
+        for r in metrics["by_stratum"].to_dict("records"):
+            typer.echo(
+                f"    {r['by']} {r['stratum']:<12} {r['n_pos']:>4} positifs  "
+                f"rappel {r['recall']:.2f} "
+                f"[{r['recall_lo']:.2f} ; {r['recall_hi']:.2f}]"
+            )
 
+
+    _per_target(cible, holdout_one)  # S43 : la cible lue, sans --cible chacune
 
 @app.command()
 def freeze(
@@ -1973,9 +2013,17 @@ def ensemble(
     allow_mixed: Annotated[
         bool, typer.Option(help="Accepter des sources calculées sur des labels différents.")
     ] = False,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="--concat : cible jugée (sans : chaque cible). --sources : la cible commune "
+            "des sources, vérifiée (des sources de cibles différentes sont refusées)."
+        ),
+    ] = None,
 ) -> None:
     """Ensemble de modèles (DECISIONS n° 96) : combinaison par enregistrement de sources du
-    stock hors-fold (`kit <détecteur> sources` les liste), ou concaténation d'embeddings."""
+    stock hors-fold (`kit <détecteur> sources` les liste), ou concaténation d'embeddings. Une
+    cible à la fois (S34, S36 de l'audit de portabilité)."""
     from kit.combination.ensemble import concat_benchmark, run_ensemble
     from kit.evaluation.benchmark import to_markdown
 
@@ -1983,21 +2031,32 @@ def ensemble(
     con = connect(config_path(cfg, "db"))
     reports = config_path(cfg, "reports")
     if concat:
-        table = concat_benchmark(con, cfg, _split(concat), _split(methods) or None)
-        stem = "ensemble_concat_" + "+".join(_split(concat)).replace(":", "_")
-        table.to_csv(reports / f"{stem}.csv", index=False)
-        for row in table[table["level"] == "recording"].itertuples():
-            typer.echo(f"  {row.encoders} / {row.head} : AP {row.ap:.3f}")
-        typer.echo(f"tableau : {reports / (stem + '.csv')}")
+
+        def one(target: str) -> None:
+            table = concat_benchmark(con, cfg, _split(concat), _split(methods) or None, target)
+            stem = "ensemble_concat_" + "+".join(_split(concat)) + target_part(target, "_")
+            stem = stem.replace(":", "_")
+            table.to_csv(reports / f"{stem}.csv", index=False)
+            for row in table[table["level"] == "recording"].itertuples():
+                typer.echo(f"  {row.encoders} / {row.head} : AP {row.ap:.3f}")
+            typer.echo(f"tableau : {reports / (stem + '.csv')}")
+
+        _learning(_per_target, cible, one)  # S36
         return
     if not sources:
         raise typer.BadParameter("--sources ou --concat")
-    out = run_ensemble(con, cfg, _split(sources), _split(methods) or None, allow_mixed)
-    stem = "ensemble"
+    wanted = _targets(cible)[0] if cible else None
+    out = _learning(run_ensemble, con, cfg, _split(sources), _split(methods) or None, allow_mixed)
+    if wanted and out["target"] not in (None, wanted):
+        raise typer.BadParameter(
+            f"les sources jugent la cible {out['target']}, pas {wanted}", param_hint="--cible"
+        )
+    stem = f"ensemble{target_part(out['target'], '_')}"
     out["table"].to_csv(reports / f"{stem}.csv", index=False)
     out["comparisons"].to_csv(reports / f"{stem}_comparaisons.csv", index=False)
+    about = f", cible {out['target']}" if out["target"] else ""
     text = [
-        f"# Ensemble de modèles ({out['n_recordings']} enregistrements communs)",
+        f"# Ensemble de modèles ({out['n_recordings']} enregistrements communs{about})",
         "",
         to_markdown(out["table"]),
         "",
@@ -2070,65 +2129,90 @@ def benchmark_all(
     own: Annotated[
         bool, typer.Option(help="Chaque source sur ses enregistrements (défaut : communs).")
     ] = False,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
+        ),
+    ] = None,
 ) -> None:
     """Benchmark complet des modèles (DECISIONS n° 98) : encodeurs × têtes, baselines,
-    fusions, ensembles, détecteurs, sur les mêmes enregistrements."""
+    fusions, ensembles, détecteurs, sur les mêmes enregistrements ; à plusieurs cibles, un
+    tableau par cible (`benchmark_complet_<cible>`), ses seules sources (S39)."""
     from kit.evaluation.benchmark import to_markdown
     from kit.evaluation.full_benchmark import run_full_benchmark
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = run_full_benchmark(con, cfg, _split(sources) or None, reference, common=not own)
-    reports = config_path(cfg, "reports")
-    out["table"].to_csv(reports / "benchmark_complet.csv", index=False)
-    out["comparisons"].to_csv(reports / "benchmark_complet_comparaisons.csv", index=False)
-    shown = [
-        "source",
-        "kind",
-        "n_recordings",
-        "n_pos",
-        "ap",
-        "ap_lo",
-        "ap_hi",
-        "n_units",
-        "ap_fold_mean",
-        RECALLS,
-        "dim",
-        "windows_per_s",
-        "up_to_date",
-    ]
-    table = out["table"]
-    shown = report_columns(shown, table)
-    chosen = (
-        " (la meilleure AP, choisie après coup : les écarts à elle sont gonflés)"
-        if out["reference_post_hoc"]
-        else ""
-    )
-    text = [
-        "# Benchmark complet des modèles",
-        "",
-        f"{out['n_common_recordings']} enregistrements ; référence : {out['reference']}{chosen}.",
-        "Rappel : seuil choisi sur les autres folds (DECISIONS n° 140), sauf les sources sans "
-        "folds (`recall_source` oracle).",
-        "Colonnes à remplir à la main : licence, prise en main (§2).",
-        "",
-        to_markdown(table[[c for c in shown if c in table]]),
-        "",
-        "## Contre la référence (bootstrap apparié par micro, Holm sur le tableau)",
-        "",
-        to_markdown(out["comparisons"]),
-        "",
-        "## Rappel par site (précision plancher)",
-        "",
-        to_markdown(out["by_site"].reset_index()) if len(out["by_site"]) else "_(vide)_",
-        "",
-        *report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"]),
-    ]
-    (reports / "benchmark_complet.md").write_text(chr(10).join(text), encoding="utf-8")
-    for row in table.itertuples():
-        stale = "" if row.up_to_date else "  (labels changés depuis : à relancer)"
-        typer.echo(f"  {row.kind:<13} {row.source:<55} AP {row.ap:.3f}{stale}")
-    typer.echo(f"rapport : {reports / 'benchmark_complet.md'}")
+
+    def one(target: str) -> None:
+        out = run_full_benchmark(
+            con, cfg, _split(sources) or None, reference, common=not own, target=target
+        )
+        reports = config_path(cfg, "reports")
+        stem = f"benchmark_complet{target_part(target, '_')}"
+        out["table"].to_csv(reports / f"{stem}.csv", index=False)
+        out["comparisons"].to_csv(reports / f"{stem}_comparaisons.csv", index=False)
+        shown = [
+            "source",
+            "kind",
+            "n_recordings",
+            "n_pos",
+            "ap",
+            "ap_lo",
+            "ap_hi",
+            "n_units",
+            "ap_fold_mean",
+            RECALLS,
+            "dim",
+            "windows_per_s",
+            "up_to_date",
+        ]
+        table = out["table"]
+        shown = report_columns(shown, table)
+        chosen = (
+            " (la meilleure AP, choisie après coup : les écarts à elle sont gonflés)"
+            if out["reference_post_hoc"]
+            else ""
+        )
+        about = f" : cible {out['target']}" if out["target"] else ""
+        text = [
+            f"# Benchmark complet des modèles{about}",
+            "",
+            f"{out['n_common_recordings']} enregistrements ; référence : "
+            f"{out['reference']}{chosen}.",
+            "Rappel : seuil choisi sur les autres folds (DECISIONS n° 140), sauf les sources sans "
+            "folds (`recall_source` oracle).",
+            "Colonnes à remplir à la main : licence, prise en main (§2).",
+            "",
+            to_markdown(table[[c for c in shown if c in table]]),
+            "",
+            "## Contre la référence (bootstrap apparié par micro, Holm sur le tableau)",
+            "",
+            to_markdown(out["comparisons"]),
+            "",
+            "## Rappel par site (précision plancher)",
+            "",
+            to_markdown(out["by_site"].reset_index()) if len(out["by_site"]) else "_(vide)_",
+            "",
+            *report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"]),
+        ]
+        if out["excluded"]:  # S39 : sources d'une autre cible ou de leur réunion
+            dropped = ", ".join(f"{s} ({t})" for s, t in sorted(out["excluded"].items()))
+            text += ["", f"Sources écartées (autre cible, ou réunion des cibles) : {dropped}."]
+        if len(out["not_compared"]):
+            text += ["", "## Non comparées à la référence (vérités différentes)", "",
+                     to_markdown(out["not_compared"])]  # fmt: skip
+        (reports / f"{stem}.md").write_text(chr(10).join(text), encoding="utf-8")
+        for row in table.itertuples():
+            stale = "" if row.up_to_date else "  (labels changés depuis : à relancer)"
+            typer.echo(f"  {row.kind:<13} {row.source:<55} AP {row.ap:.3f}{stale}")
+        if out["excluded"]:
+            n_out = len(out["excluded"])
+            typer.echo(f"  {n_out} sources d'une autre cible ou de leur réunion écartées")
+        typer.echo(f"rapport : {reports / (stem + '.md')}")
+
+    _learning(_per_target, cible, one)  # S39 : une cible à la fois
 
 
 @app.command()
@@ -2178,7 +2262,9 @@ def select(
         str | None,
         typer.Option(
             help="active, negative_mining, suspects, gaps : la cible dont on lit les scores ; "
-            "facultative s'il n'y en a qu'une."
+            "positive_mining : celle dont les positifs servent de requêtes ; phenology : ses "
+            "strates (bloc ecologie de cibles.yaml). Facultative s'il n'y en a qu'une ; refusée "
+            "par les autres méthodes."
         ),
     ] = None,
 ) -> None:
@@ -2199,7 +2285,15 @@ def select(
     if head:
         options["version"] = head
     if cible:
-        options["target"] = cible
+        from kit.annotation.selection import READS_TARGET
+
+        if method not in READS_TARGET:  # F26 : jamais avalée en silence
+            raise typer.BadParameter(
+                f"la méthode {method} ne lit aucune cible (méthodes qui la lisent : "
+                f"{', '.join(READS_TARGET)})",
+                param_hint="--cible",
+            )
+        options["target"] = _targets(cible)[0]  # cible inconnue : erreur d'option
     if dataset:
         options["dataset"] = dataset
     if not negatives:
@@ -2377,28 +2471,52 @@ def prevalence(
             "fenêtre de 5 s contient plus souvent la cible qu'une de 3 s. Défaut : la grille w3."
         ),
     ] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(help="Cible mesurée (défaut : chacune, une ligne par cible)."),
+    ] = None,
 ) -> None:
     """R73 : part des fenêtres positives dans le stock, mesurée sur les seules fenêtres écoutées
     sans que le détecteur les ait choisies (strate aléatoire, audit). À reporter dans
     decision.prevalence de la config, par encodeur ({birdnet: …, perch_v2: …}), pour choisir le
-    seuil (kit <détecteur> train, n° 229)."""
+    seuil (kit <détecteur> train, n° 229). Plusieurs cibles : une valeur par cible
+    ({code: …}), chacune mesurée sur ses fenêtres ; la réunion n'est dite que pour mémoire."""
     from kit.core.db import encoder_params
     from kit.service import estimate_prevalence
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     grid = encoder_params(con, encoder) if encoder else cfg["grids"]["w3"]
-    out = estimate_prevalence(con, window_s=grid["window_s"], hop_s=grid["hop_s"])
+    targets = _targets(cible)
+    out = estimate_prevalence(
+        con, window_s=grid["window_s"], hop_s=grid["hop_s"], target=targets[0] if cible else None
+    )
     typer.echo(f"grille : fenêtres de {grid['window_s']:g} s au pas de {grid['hop_s']:g} s")
     if not out["n_windows"]:
         typer.echo("aucune fenêtre écoutée au hasard (sources random, audit) : rien à estimer")
         return
-    typer.echo(
-        f"{out['n_positive']} positives sur {out['n_windows']} fenêtres écoutées au hasard : "
-        f"prévalence {out['prevalence']:.4f} [{out['lo']:.4f} ; {out['hi']:.4f}]"
-    )
-    if out["n_positive"] < 20:
-        typer.echo("moins de 20 positives : intervalle large, à consolider avant de s'en servir")
+    lines = (out.get("targets") or {}).items() or [(None, out)]
+    if out.get("targets"):  # S40 : la réunion pour mémoire, une valeur par cible à reporter
+        typer.echo(
+            f"toutes cibles confondues (pour mémoire, à ne pas reporter) : "
+            f"{out['n_positive']} positives sur {out['n_windows']} fenêtres"
+        )
+    for code, one in lines:
+        which = f"cible {code} : " if code else ""
+        typer.echo(
+            f"{which}{one['n_positive']} positives sur {one['n_windows']} fenêtres écoutées au "
+            f"hasard : prévalence {one['prevalence']:.4f} [{one['lo']:.4f} ; {one['hi']:.4f}]"
+        )
+        if one["n_positive"] < 20:
+            typer.echo(
+                "moins de 20 positives : intervalle large, à consolider avant de s'en servir"
+            )
+    if out.get("targets"):
+        typer.echo(
+            "à reporter par cible : decision.prevalence: {"
+            + ", ".join(f"{c}: {o['prevalence']:.4g}" for c, o in out["targets"].items())
+            + "}"
+        )
 
 
 @anuraset_app.command("heads")
@@ -2599,13 +2717,26 @@ def cluster(
     n: Annotated[
         int | None, typer.Option(help="C0 : fenêtres tirées ; C1 : négatifs annotés gardés.")
     ] = None,
+    cible: Annotated[
+        str | None,
+        typer.Option(
+            help="C1 : cible dont les positifs sont groupés (son cibles.yaml) ; facultative s'il "
+            "n'y en a qu'une. C0 ne lit pas de cible."
+        ),
+    ] = None,
 ) -> None:
-    """Clustering HDBSCAN sur ACP (§5 bis) : groupes, AMI avec les micros, verdict C1."""
+    """Clustering HDBSCAN sur ACP (§5 bis) : groupes, AMI avec les micros, verdict C1 (une
+    cible, S36 de l'audit de portabilité)."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     if mode not in ("c0", "c1"):
         raise typer.BadParameter("c0 ou c1", param_hint="--mode")
-    summary, table, windows = run_clustering(con, encoder, cfg, mode, n)
+    if cible and mode == "c0":
+        raise typer.BadParameter("c0 ne lit pas de cible", param_hint="--cible")
+    target = (_targets(cible)[0] if cible else resolve_target(None)) if mode == "c1" else None
+    summary, table, windows = _learning(run_clustering, con, encoder, cfg, mode, n, target)
+    if summary.get("target"):
+        typer.echo(f"cible {summary['target']}")
     typer.echo(
         f"{summary['n_windows']} fenêtres, {summary['n_clusters']} groupes, "
         f"{summary['noise_share']:.0%} de bruit, AMI groupes/micros {summary['ami_mic']:.2f}"
@@ -2623,8 +2754,9 @@ def cluster(
             + (f" ; AMI groupes/sites {summary['ami_site']:.2f}" if "ami_site" in summary else "")
         )
     reports = config_path(cfg, "reports")
-    _write_csv(table, reports / f"cluster_{mode}_{encoder}.csv", "groupes")
-    _write_csv(windows, reports / f"cluster_{mode}_{encoder}_fenetres.csv", "fenêtres")
+    stem = f"cluster_{mode}_{encoder}{target_part(target, '_') if target else ''}"
+    _write_csv(table, reports / f"{stem}.csv", "groupes")
+    _write_csv(windows, reports / f"{stem}_fenetres.csv", "fenêtres")
 
 
 @app.command()
@@ -2677,11 +2809,20 @@ def agreement(
         raise typer.Exit(1)
     typer.echo(
         f"{summary['n_windows']} fenêtres communes : même label {summary['label_agreement']:.0%}, "
-        f"même réponse cible ({TARGETS_TEXT}) ou non {summary['target_agreement']:.0%}, accord sur "
+        f"même réponse cible ({TARGETS_TEXT}) ou non {summary['target_agreement']:.0%}"
+        + (" (toutes cibles confondues)" if summary.get("targets") else "")
+        + ", accord sur "
         f"les positifs {summary['positive_agreement']:.2f} ({summary['n_positive_first']} "
         f"contre {summary['n_positive_second']} positifs) ; {summary['n_edge']} fenêtres au bord "
         "d'une fenêtre tracée, mises de côté"
     )
+    for code, one in (summary.get("targets") or {}).items():  # S38 : une ligne par cible
+        typer.echo(
+            f"  cible {code} : {one['n_windows']} fenêtres, même réponse {code} ou non "
+            f"{one['target_agreement']:.0%}, accord sur les positifs "
+            f"{one['positive_agreement']:.2f} ({one['n_positive_first']} contre "
+            f"{one['n_positive_second']} positifs)"
+        )
     _write_csv(
         table.reset_index(),
         config_path(cfg, "reports") / f"accord_{names[0]}_{names[1]}.csv",

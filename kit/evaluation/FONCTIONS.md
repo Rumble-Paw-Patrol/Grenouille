@@ -159,11 +159,12 @@ Colonnes (`OOF_COLUMNS`, [oof.py:34](oof.py#L34)) : `source`, `kind`, `window_id
 - Renvoie : 12 caractères hexadécimaux, le début du SHA-256 de ce qui définit un benchmark : les labels courants, les jeux gelés, `"negatives": "annotated"`, `head.n_splits`, `head.seed`. Depuis le n° 231, les réglages d'appariement et `negatives_per_positive` n'y sont plus : les scores d'avant, avec négatifs présumés, gardent une autre empreinte.
 - Pourquoi (docstring du fichier) : deux sources d'empreintes différentes n'ont pas vu les mêmes données ; le benchmark complet le signale au lieu de les comparer en silence. L'empreinte change dès qu'un label est ajouté.
 
-#### `oof_frame(source, kind, data, scores, assignment, fingerprint, dur_s=None)` — [oof.py:81](oof.py#L81)
+#### `oof_frame(source, kind, data, scores, assignment, fingerprint, dur_s=None, target=None)` — [oof.py:83](oof.py#L83)
 
 - Quand : juste avant `save_oof`, par les mêmes appelants.
 - Reçoit : le nom de la source (`<stock>/<tête>`, `baseline/…`, `<stock>/fusion:…`, `ensemble:…`), sa sorte, le tableau des fenêtres évaluées, leurs scores, l'affectation des points aux folds, l'empreinte. Renvoie : le tableau au format du stock.
 - Détail : une sorte hors de `KINDS` ou un nombre de scores différent du nombre de fenêtres lève `ValueError` ; sans affectation, le fold vaut −1. Si le jeu a la colonne `listened` (part écoutée de l'enregistrement, `dataset.training_set`), elle est rangée aussi : colonne facultative (`OPTIONAL_COLUMNS`, [oof.py:50](oof.py#L50)), que `save_oof` écrit quand elle est là ; les sources rangées avant ne l'ont pas et gardent tous leurs enregistrements.
+- Plusieurs cibles (S34, S39 de l'audit de portabilité, lot 3b) : `target` range la cible dont `y` est la vérité dans la colonne facultative `target` (`OPTIONAL_COLUMNS`), à plusieurs cibles seulement. `source_targets(table)` ([oof.py:132](oof.py#L132)) rend la cible de chaque source (la colonne, sinon le suffixe `:<code>` du nom ; None : jugée sur la réunion des cibles) ; `same_target(table)` ([oof.py:157](oof.py#L157)) lève si des sources n'ont pas de cible connue ou en ont plusieurs. Une seule cible : rien ne change.
 
 #### `save_oof(cfg, frame)` — [oof.py:124](oof.py#L124)
 
@@ -191,16 +192,18 @@ Colonnes (`OOF_COLUMNS`, [oof.py:34](oof.py#L34)) : `source`, `kind`, `window_id
 
 Compare des encodeurs avec les mêmes labels, les mêmes folds et quatre têtes légères appelées sondes (`PROBES`, [benchmark.py:52](benchmark.py#L52)) : `knn`, `simple_prototype`, `prototype`, `logistic` ; plus `attentive` si des jetons existent. Lit : la base, les stocks d'embeddings, le stock de jetons. Écrit : les scores hors-fold de chaque sonde (`oof/`), et les rapports `benchmark.csv`, `benchmark_comparaisons.csv`, `benchmark.md` sous `paths.reports`. Tests : [`tests/evaluation/test_benchmark.py`](../../tests/evaluation/test_benchmark.py).
 
-#### `run_benchmark(con, encoder_ids, store_root, cfg, filters=None)` — [benchmark.py:212](benchmark.py#L212)
+#### `run_benchmark(con, encoder_ids, store_root, cfg, filters=None, target=None)` — [benchmark.py:223](benchmark.py#L223)
 
 - Quand : c'est la commande `kit <détecteur> benchmark` ([`cli.benchmark`](../cli.py#L1179)).
 - Renvoie : `(tableau par encodeur, sonde et niveau, trié par AP décroissante ; comparaisons appariées entre encodeurs)`.
+- Plusieurs cibles (S43, lot 3b) : une cible à la fois (`target`, obligatoire à plusieurs cibles), passée à `benchmark_encoder` ; la commande `benchmark` passe chaque cible sans `--cible` et écrit `benchmark_<cible>`.
 
-#### `benchmark_encoder(con, encoder_id, store_root, cfg, filters=None)` — [benchmark.py:140](benchmark.py#L140)
+#### `benchmark_encoder(con, encoder_id, store_root, cfg, filters=None, target=None)` — [benchmark.py:142](benchmark.py#L142)
 
 - Quand : une fois par encodeur dans `run_benchmark`.
 - Renvoie : `(tableau, scores hors-fold de la sonde logistique, labels, enregistrements)` ; les trois derniers servent aux comparaisons entre encodeurs.
 - Fait : 1. charge les fenêtres étiquetées (écoutées seulement, n° 231) et leurs embeddings, jeu gelé exclu ; une seule classe lève `ValueError` ; 2. `probe_table` avec les folds communs, les jetons s'il y en a, et le micro comme unité du bootstrap ; 3. range les scores hors-fold de chaque sonde sous `<stock>/<sonde>` ; 4. ajoute au tableau la dimension, la durée de fenêtre, `knn_top1`, le débit du dernier passage d'`embed` (`last_run`) et le nombre de micros.
+- Plusieurs cibles (S43, lot 3b) : `dataset.select_target` garde les fenêtres qui jugent la cible, `y` le sien (avant : la réunion des cibles, portée par la cible fréquente) ; colonne `target` et sources `<stock>/<sonde>:<cible>`.
 
 #### `probe_table(X, y, groups, recordings, n_splits=5, C_grid=None, precisions=(0.1, 0.5), n_boot=1000, seed=0, tokens=None, gated=None, assignment=None, calibration=None, clusters=None)` — [benchmark.py:77](benchmark.py#L77)
 
@@ -236,17 +239,19 @@ Compare des encodeurs avec les mêmes labels, les mêmes folds et quatre têtes 
 
 Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base, le stock d'embeddings, le stock de jetons. Écrit : les scores hors-fold de chaque tête (`oof/`) ; les rapports sont écrits par `cli.heads` et `cli.heads_curve`. Tests : [`tests/evaluation/test_head_benchmark.py`](../../tests/evaluation/test_head_benchmark.py).
 
-#### `run_head_benchmark(con, cfg, encoder_id, methods=None, filters=None)` — [head_benchmark.py:255](head_benchmark.py#L255)
+#### `run_head_benchmark(con, cfg, encoder_id, methods=None, filters=None, target=None)` — [head_benchmark.py:270](head_benchmark.py#L270)
 
 - Quand : c'est la commande `kit <détecteur> heads` ([`cli.heads`](../cli.py#L1013)).
 - Renvoie : un dictionnaire : `table` (une ligne par tête et par niveau), `comparisons` (chaque tête contre la référence `head.reference`, `logistic` par défaut), `selection`, `by_positive`, `background`, `scores`, `n_mics`.
 - Fait : 1. `benchmark_data` ; 2. liste des têtes : celles demandées (`expand_methods`), sinon toutes (`head_methods`) ; 3. `regularization_context` ; 4. pour chaque tête : `regularizer_for` sépare le nom de la tête et ses régularisations, `_inputs` choisit l'entrée (embedding ou jetons), `oof_scores` donne les scores hors-fold sur les folds communs, rangés sous `<stock>/<tête>`, puis `level_rows` ; 5. comparaisons à la référence ; 6. `selection_estimate` (R74, R80) : la tête gagnante doit-elle sa place à la chance ; 7. AP par type de positif ; 8. diagnostic du fond capté.
+- Plusieurs cibles (S43, lot 3b) : une cible (`labels.resolve_target`, obligatoire à plusieurs cibles), ses positifs contre tout le reste ; colonne `target`, sources `<stock>/<tête>:<cible>`, `out["target"]`. `pipeline.head_benchmark_report` écrit `tetes_<stock>_<cible>` ; l'étape `tetes` et `heads` sans `--cible` passent chaque cible.
 
-#### `benchmark_data(con, cfg, encoder_id, filters=None)` — [head_benchmark.py:232](head_benchmark.py#L232)
+#### `benchmark_data(con, cfg, encoder_id, filters=None, target=None)` — [head_benchmark.py:236](head_benchmark.py#L236)
 
 - Quand : `run_head_benchmark`, `annotation_curve`, [`combination/ensemble.concat_training_set`](../combination/ensemble.py#L136).
 - Renvoie : `(fenêtres évaluées, embeddings, jetons ou None)` : les mêmes fenêtres que le benchmark des encodeurs ; une seule classe lève `ValueError` (`inputs/dataset.single_class_error` : sans négatif écouté, le message dit quoi faire ; de même dans `benchmark.benchmark_encoder` et `service.train_and_register`).
 - `load_tokens(con, cfg, encoder_id, window_ids)` ([head_benchmark.py:216](head_benchmark.py#L216)) : les jetons de ces fenêtres, relus du stock de jetons, et remis en grille temps × fréquence si l'entrée de l'encodeur dans la configuration a un réglage `token_grid`.
+- `target` (S43, lot 3b) : `dataset.select_target` ; « une seule classe » nomme la cible à plusieurs cibles. Sans `target` : toutes les fenêtres, `y` = une cible ou non.
 
 #### `head_methods(tokens, variants=None)` — [head_benchmark.py:125](head_benchmark.py#L125)
 
@@ -286,13 +291,14 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 
 - Renvoie : l'AP de chaque tête par type de positif (`blanci_solo`, `blanci_chorus`, `blanci`) : les positifs de ce type contre tous les négatifs, au niveau fenêtre ; les types de moins de 5 fenêtres sont omis.
 
-#### `annotation_curve(con, cfg, encoder_id, methods=None, k_grid=None, repeats=None, by=None, level="recording")` — [head_benchmark.py:507](head_benchmark.py#L507)
+#### `annotation_curve(con, cfg, encoder_id, methods=None, k_grid=None, repeats=None, by=None, level="recording", target=None)` — [head_benchmark.py:532](head_benchmark.py#L532)
 
 - Quand : c'est la commande `kit <détecteur> heads-curve` ([`cli.heads_curve`](../cli.py#L1054)).
 - Renvoie : `runs` (une ligne par tête, cible, tirage et k), `summary` (moyenne par tête et k), `gaps` (écart de chaque tête à la référence, par k, avec intervalle).
 - Fait : 1. réglages par défaut dans `head.curve` (têtes `prototype` et `logistic`, k = 0, 1, 2, 5, 10, 20, 5 tirages, cible = point d'écoute) ; 2. écarte les fenêtres arrêtées par une porte ; 3. pour chaque cible ayant au moins deux enregistrements positifs : choisit le C de chaque tête une fois, sur les autres cibles (`choose_C`) ; 4. pour chaque tirage : coupe en deux moitiés au hasard les enregistrements positifs et les enregistrements négatifs de la cible ; une moitié sert de test, fixe pour tous les k, l'autre de réserve ; 5. pour chaque k : entraînement = toutes les autres cibles + k enregistrements positifs de la réserve et une part proportionnelle de ses négatifs annotés (plus de sorte « presumed » depuis le n° 231) ; chaque tête est entraînée et notée sur le test (`fit_and_score`) ; 6. résumé et écarts.
 - Pourquoi (docstring du fichier, DECISIONS n° 93) : tester si le prototype différentiel fait mieux que la régression logistique sur un site peu annoté. k = 0 est le transfert pur ; les k sont emboîtés (k = 2 contient k = 1).
 - `_half(items, rng)` ([head_benchmark.py:499](head_benchmark.py#L499)) : `(test, réserve)`, moitié au hasard, le test prenant l'élément impair. `_stable_id(text)` ([head_benchmark.py:494](head_benchmark.py#L494)) : un entier stable tiré du nom de la cible, pour la graine (le `hash()` de Python change à chaque lancement). `_ap(scores, y, recordings, level)` ([head_benchmark.py:630](head_benchmark.py#L630)) : l'AP au niveau demandé. `_curve_summary(runs)` ([head_benchmark.py:643](head_benchmark.py#L643)) : moyenne, écart-type et effectifs par tête et k. `_curve_gaps(runs, reference, n_boot, seed)` ([head_benchmark.py:656](head_benchmark.py#L656)) : écart moyen à la référence par k, apparié par cible et tirage, intervalle par bootstrap sur les cibles.
+- D20, S43 (lot 3b) : l'unité tenue à l'écart est un point ou un site jugé (colonnes `unit` et `n_units`, plus `target` et `n_targets`) : « cible » est réservé à `cibles.yaml`. La courbe porte sur une cible (`target`, obligatoire à plusieurs cibles) ; `heads-curve --cible`, rapport `courbe_annotations_<stock>_<cible>`.
 
 #### `plot_curve(summary, path)` — [head_benchmark.py:690](head_benchmark.py#L690)
 
@@ -306,13 +312,14 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 
 Classe tout ce que le stock hors-fold contient. Lit : `paths.reports/oof/`, la base (empreinte des labels, table `models`). N'écrit rien : `cli.benchmark_all` écrit `benchmark_complet.csv`, `benchmark_complet_comparaisons.csv`, `benchmark_complet.md`. Test : dans `tests/combination/test_stacking.py`.
 
-#### `run_full_benchmark(con, cfg, sources=None, reference=None, common=True)` — [full_benchmark.py:70](full_benchmark.py#L70)
+#### `run_full_benchmark(con, cfg, sources=None, reference=None, common=True, target=None)` — [full_benchmark.py:79](full_benchmark.py#L79)
 
 - Quand : c'est la commande `kit <détecteur> benchmark-all` ([`cli.benchmark_all`](../cli.py#L1823)).
 - Renvoie : `table` (une ligne par source), `comparisons` (chaque source contre la référence), `by_site` (rappel par site), `reference`, `reference_post_hoc`, `n_common_recordings`.
 - Fait : 1. charge les sources, les ramène à un score par enregistrement ; 2. par défaut (`common`), ne garde que les enregistrements évalués par toutes les sources ; s'il n'y en a aucun, `ValueError` ; 3. pour chaque source : AP et intervalle (bootstrap par micro), AP moyenne par fold, rappel aux précisions plancher avec un seuil choisi sur les autres folds, rappel par site à la précision la plus basse, coût de l'encodeur (`_encoder_costs`), et `up_to_date` (son empreinte est celle des labels d'aujourd'hui) ; 4. référence : celle donnée, sinon `benchmark.reference`, sinon la meilleure AP, alors marquée `reference_post_hoc` ; 5. comparaison appariée de chaque source à la référence, p-valeurs corrigées de Holm.
 - Pourquoi (docstring du fichier) : une référence choisie après coup doit une part de sa place à la chance ; « meilleur » seulement si la p-valeur corrigée de Holm est sous 5 %.
 - `_encoder_costs(con)` ([full_benchmark.py:51](full_benchmark.py#L51)) : dimension, fenêtre et débit du dernier passage de chaque stock, relus de la table `models`.
+- Plusieurs cibles (S39, lot 3b) : seules les sources de `target` (obligatoire) sont comparées, référence et Holm compris ; les autres et celles de la réunion des cibles vont dans `excluded` ({source : cible}) ; une comparaison dont les `y` diffèrent de la référence sur les enregistrements communs n'est pas faite (`not_compared`, `n_y_discordant`). Une `benchmark.reference` sans suffixe prend celui de la cible. `benchmark-all` sans `--cible` écrit `benchmark_complet_<cible>` pour chacune. Une seule cible : comme avant.
 
 ## `anuraset.py` : le pré-benchmark AnuraSet
 

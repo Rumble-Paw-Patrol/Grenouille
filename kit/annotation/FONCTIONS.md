@@ -157,12 +157,13 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Quand : tout ce qui lit ou écrit une file (`write_queue`, poste, `kit <détecteur> candidates`, `paquet`).
 - Changé : sans `paths.queues`, `files_ecoute/` du dossier d'annotations du détecteur de `cfg["detecteur"]`, pour tous ; une configuration sans détecteur (faite à la main) : `paths.reports/files/`. Avant le n° 228, Blanci gardait `paths.reports/files/` ; ses files du lot 1 sont dans `detecteurs/Blanci/annotations/files_ecoute/`. Les tests ne peuvent plus écrire une file sans `paths.queues` : `tests/conftest.py` refuse un `write_queue` dont le dossier est dans le dépôt.
 
-#### `phenology_candidates`, `negative_mining_candidates` — [selection.py:383](selection.py#L383), [selection.py:317](selection.py#L317)
+#### `phenology_candidates`, `negative_mining_candidates` — [selection.py:392](selection.py#L392), [selection.py:317](selection.py#L317)
 
 - Quand : méthodes « phenology » et « negative_mining » du sélecteur.
 - `phenology_candidates` : drapeaux du détecteur (`excluding_flags(cfg)`) ; testé par `test_the_phenology_template_follows_the_exclusions_of_the_detector`.
 - `phenology_candidates`, enregistrements sans heure (clips d'un jeu public, `start_utc` vide ; audit de portabilité, B12) : une strate « undated » (raison `phenology_undated`), à sa part du corpus ; les strates datées se partagent le reste. Elle est tirée après elles : le hasard d'un corpus tout daté (Blanci) ne change pas. Avant : ces enregistrements n'étaient jamais proposés.
 - Lot 4 de l'audit de portabilité (20/12/2026) : S46, en mode `unlikely`, une heure inconnue n'est plus « hors pic » : les enregistrements sans heure n'entrent dans le tri que si aucun daté n'est improbable. S47, à défaut de `selection.phenology` (que `config/default.yaml` ne remplit plus), heures = `peak_hours_local`, mois forts = `activity.reference.high_months` (sinon tous), mois secondaires = aucun, parts 0,6 / 0,2 / 0,2 ; la part d'une strate vide revient aux autres au prorata (Blanci, dont toutes les strates sont remplies, tire comme avant). S48, plages par `core.heures.in_hours` ; S53, décalage du site de chaque jeu.
+- S44, F26 (lot 3b) : avec `target`, la phénologie et le minage « improbable » lisent le bloc `ecologie` de la cible (`labels.config_for`) ; `positive_mining` interroge les seuls positifs de la cible (`service.similarity_search(…, target)`) ; une méthode hors `READS_TARGET` refuse `--cible`.
 
 #### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:507](selection.py#L507), [selection.py:470](selection.py#L470)
 
@@ -183,12 +184,13 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - `_setup` surveille toutes les couches de la config et ouvre `require_database(cfg)` ; `main` crée l'en-tête de départ (`ensure_start_project`), affiche le message et s'arrête si la base manque, lit les taxons du projet (`header_taxa`), en tire les cibles (`project_targets`), la bande d'écoute, les bandes par étiquette, le haut de la vue et le calage des couleurs, passés au visualiseur et à `_save_extract` (FME).
 - `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2170](app.py#L2170)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
 
-#### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2739](viewer.py#L2739) ; `paquet.build_package` — [paquet.py:96](paquet.py#L96)
+#### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2758](viewer.py#L2758) ; `paquet.build_package` — [paquet.py:96](paquet.py#L96)
 
 - Quand : à chaque passage du poste (`app.main`) ; le paquet écrit les mêmes valeurs dans `paquet.js`, que `web/poste.html` transmet.
 - Fait : `viewer_args` passe `bands` (FME par étiquette, `fmeOf`), `fcolor` (bas du calage des couleurs, `reference`) et `detector` (défaut : `detecteurs.detector_name()`) au composant ; sans `bands` ni `fcolor`, le comportement d'avant (bande d'écoute, 500 Hz). Le paquet écrit `band`, `bands`, `fview`, `fcolor` tirés des cibles du détecteur (Blanci : 4,4–5,5 kHz, 10 kHz, 500 Hz, comme avant) et `detector`.
 - Côté navigateur : le passe-bande (pointillés, « Bande seule ») est retenu dans `localStorage` par détecteur (`S.bandBy[D.detector]`, `S.bandFor`) ; un détecteur qui n'en a pas encore part de `D.band`, la bande de ses cibles ; le passe-bande gardé avant le template est rangé sous Blanci (migration au premier passage). La vue d'ouverture `D.fview` est ramenée sous `fmax()` (moitié de la fréquence d'échantillonnage, 24 kHz au plus) dès la piste décodée, et l'extrait suivant est préparé à cette hauteur.
 - Pourquoi : `localStorage` est propre à l'adresse, donc au port, pas au détecteur : sans cela, un poste de coups de feu ouvert sur le port de Blanci gardait 4,4–5,5 kHz et « Bande seule » filtrait la cible hors de la bande.
+- `choose_label` (S33, lot 3b) : projet à plusieurs cibles, aucune étiquette implicite ; tracer est refusé (pastille « Aucune » qui clignote) tant qu'aucune étiquette n'est affichée. `workbench.default_label_of(species, targets, codes)` le décide ; le paquet le passe aussi (`choose_label`, ligne du LISEZ-MOI).
 
 ## Commandes (`cli.py`)
 

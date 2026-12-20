@@ -325,9 +325,13 @@ def annotation_status(
     en désaccord (positif / négatif) écartent la fenêtre : elle reste écoutée (jamais
     reproposée), de label `blanci_uncertain` et jamais positive ferme.
     `ignore_sources` : labels de fenêtre de ces sources non comptés
-    (« bulk » : ce qui a été entendu, pas ce qui a été propagé)."""
+    (« bulk » : ce qui a été entendu, pas ce qui a été propagé).
+    Plusieurs cibles : en plus, `targets_present` et `targets_excluded` des intervalles
+    (`dataset.interval_labels`, vides pour une fenêtre étiquetée seule ou en conflit)."""
     from kit.inputs.dataset import (
         EXCLUDED_LABELS,
+        TARGETS_EXCLUDED,
+        TARGETS_PRESENT,
         current_labels,
         interval_labels,
         load_spans,
@@ -364,7 +368,7 @@ def annotation_status(
         _uncertain_of(own.get(i), spans.get(i)) if c else lab
         for i, c, lab in zip(ids, conflict, label, strict=True)
     ]
-    return pd.DataFrame(
+    out = pd.DataFrame(
         {
             "window_id": ids,
             "label": pd.Series(label, dtype=object).to_numpy(),
@@ -376,6 +380,13 @@ def annotation_status(
         },
         index=frame.index,
     )
+    if TARGETS_PRESENT in derived:  # plusieurs cibles (S40, S41)
+        for column in (TARGETS_PRESENT, TARGETS_EXCLUDED):
+            values = dict(zip(derived["window_id"], derived[column], strict=True))
+            out[column] = [
+                None if c else values.get(i) for c, i in zip(conflict, ids, strict=True)
+            ]
+    return out
 
 
 def annotated_recordings(con: sqlite3.Connection) -> tuple[set[str], set[str]]:
@@ -939,6 +950,23 @@ def project_targets(taxa: list[str], path: Path | None = None) -> tuple[str, ...
     return found or TARGET_CODES
 
 
+def default_label_of(
+    species: str, targets: tuple[str, ...], codes: set[str] | frozenset[str]
+) -> tuple[str | None, bool]:
+    """(étiquette des fenêtres quand le visualiseur n'en affiche aucune, choix obligé) d'un
+    projet : à une cible, celle de l'espèce du projet (`etiquettes.species_code`) si elle est
+    parmi `codes`, les étiquettes proposées (sinon None : la première de la liste) ; à plusieurs
+    cibles (`project_targets`), aucune, et le visualiseur refuse de tracer tant qu'aucune n'est
+    affichée : une fenêtre tracée « sans étiquette » ne doit pas revenir à la première cible
+    de `cibles.yaml` (S33 de l'audit de portabilité)."""
+    from kit.annotation.etiquettes import species_code
+
+    if len(targets) > 1:
+        return None, True
+    label = species_code(species)
+    return (label if label in codes else None), False
+
+
 def listening_band(cfg: dict, targets: tuple[str, ...] | None = None) -> tuple[float, float]:
     """Bande d'écoute du poste (Hz) : de la plus basse à la plus haute des bandes de `targets`
     (défaut : toutes les cibles du détecteur). Elle règle le passe-bande de départ du
@@ -1026,6 +1054,7 @@ def save_span(
     channel: int | None = None,
     species: str | None = None,
     multiclass: bool = False,
+    targets: tuple[str, ...] | list[str] | None = None,
 ) -> int:
     """Enregistre un extrait écouté et les fenêtres qu'on y a tracées ; renvoie span_id.
 
@@ -1035,6 +1064,10 @@ def save_span(
     prend la première des autres classes (`ordered_classes`), « rien » sinon.
     `multiclass` faux (par défaut) : seule A. blanci a été notée, les autres classes n'ont pas
     été cherchées (`conditions.multiclass` = false) ; « rien » veut alors dire « pas d'A. blanci ».
+    `targets` : cibles cherchées dans l'extrait (celles du projet, `project_targets`), rangées
+    dans `conditions.targets` à plusieurs cibles : l'extrait ne dit rien des autres, ses
+    fenêtres ne sont pas leurs négatifs (`dataset.target_mask`, S37 de l'audit de portabilité).
+    None, ou toutes les cibles : rien de rangé (toutes cherchées, comme avant).
     """
     if set(TARGET_INTERVAL_LABELS) & set(classes) and not intervals:
         raise ValueError(
@@ -1050,6 +1083,9 @@ def save_span(
         conditions["channel_listened"] = channel
     if not multiclass:
         conditions["multiclass"] = False
+    searched = [t for t in TARGET_CODES if t in set(targets or ())]
+    if searched and len(searched) < len(TARGET_CODES):
+        conditions["targets"] = searched
     conditions = {k: v for k, v in conditions.items() if v is not None}
     return append_span(
         con,
@@ -1230,6 +1266,22 @@ def local_times(start_utc: pd.Series, utc_offset_h: float) -> list[str]:
 # --- Accord entre annotateurs ---------------------------------------------------------------------
 
 
+def _pair_agreement(pos_a: np.ndarray, pos_b: np.ndarray, keep: np.ndarray) -> dict[str, Any]:
+    """Accords de deux annotateurs sur une cible (`agreement`, `targets`) : positifs de chacun
+    (0/1) sur les fenêtres `keep`."""
+    pos_a, pos_b = np.asarray(pos_a, bool)[keep], np.asarray(pos_b, bool)[keep]
+    n_both, only, n = int((pos_a & pos_b).sum()), int((pos_a ^ pos_b).sum()), len(pos_a)
+    return {
+        "n_windows": n,
+        "target_agreement": float((pos_a == pos_b).mean()) if n else float("nan"),
+        "positive_agreement": (
+            2 * n_both / (2 * n_both + only) if (n_both + only) else float("nan")
+        ),
+        "n_positive_first": int(pos_a.sum()),
+        "n_positive_second": int(pos_b.sum()),
+    }
+
+
 def agreement(
     con: sqlite3.Connection,
     first: str,
@@ -1244,11 +1296,18 @@ def agreement(
     de chacun) ; on compare les fenêtres de la grille que les deux ont écoutées. Celles qui ne
     font qu'effleurer une fenêtre tracée par l'un ou l'autre (`edge`) sont mises de côté et
     comptées (`n_edge`). Rapporte l'accord brut sur le label, l'accord sur la question
-    « A. blanci ou non » (un « A. blanci ? » compte comme non) et l'accord sur les positifs,
+    « une cible ou non » (un douteux compte comme non) et l'accord sur les positifs,
     2a / (2a + b + c), qui ne se laisse pas gonfler par les nombreux négatifs faciles. Renvoie
     aussi le tableau croisé des labels.
+
+    Plusieurs cibles (S38 de l'audit de portabilité) : « une cible ou non » est la réunion des
+    cibles (l'un trace kwata, l'autre coup_de_feu : accord parfait) ; `targets` donne donc, pour
+    chaque cible, les mêmes accords sur ses seules fenêtres (`n_windows`, `target_agreement`,
+    `positive_agreement`, `n_positive_first`, `n_positive_second`), positives si elle y est
+    certaine (`dataset.target_y`), sans les fenêtres douteuses ou au bord pour elle chez l'un ou
+    l'autre (`dataset.target_mask`).
     """
-    from kit.inputs.dataset import interval_labels, load_spans
+    from kit.inputs.dataset import interval_labels, load_spans, target_mask, target_y
     from kit.inputs.labels import POSITIVE_LABELS
 
     heard = [load_spans(con, [name]) for name in (first, second)]
@@ -1260,11 +1319,8 @@ def agreement(
                 rows.append((window_id_for(rid, offset, dur), rid, offset, dur))
     grid = pd.DataFrame(rows, columns=["window_id", "recording_id", "offset_s", "dur_s"])
 
-    def labels(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.Series:
-        derived = interval_labels(spans, intervals, grid)
-        return pd.Series(dict(zip(derived["window_id"], derived["label"], strict=True)))
-
-    a, b = (labels(*h) for h in heard)
+    derived = [interval_labels(*h, grid).set_index("window_id") for h in heard]
+    a, b = (d["label"] for d in derived)
     shared = a.index.intersection(b.index)
     a, b = a.loc[shared].astype(object), b.loc[shared].astype(object)
     edge = (a == "edge") | (b == "edge")
@@ -1285,5 +1341,14 @@ def agreement(
         "n_positive_first": int(pos_a.sum()),
         "n_positive_second": int(pos_b.sum()),
     }
+    if len(TARGET_CODES) > 1:
+        kept = [d.loc[a.index] for d in derived]
+        summary["targets"] = {
+            code: _pair_agreement(
+                *(target_y(d, code) for d in kept),
+                target_mask(kept[0], code) & target_mask(kept[1], code),
+            )
+            for code in TARGET_CODES
+        }
     table = pd.crosstab(a.rename(first), b.rename(second), dropna=False) if n else pd.DataFrame()
     return summary, table

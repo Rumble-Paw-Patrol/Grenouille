@@ -107,7 +107,6 @@ from kit.annotation.etiquettes import (
     read_set,
     remove_quality,
     rename_label,
-    species_code,
     species_positives,
     suggestions,
 )
@@ -120,6 +119,7 @@ from kit.annotation.workbench import (
     add_annotator,
     color_floor_hz,
     content_filter_names,
+    default_label_of,
     extract_comments,
     extract_history,
     extract_intervals,
@@ -382,14 +382,17 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
     if mode == "phenology":
         options["whole"] = st.checkbox("Enregistrements entiers")
     # Files qui lisent les scores d'une tête : celle d'une cible du détecteur (une tête par
-    # cible) ; s'il y en a plusieurs, on dit laquelle.
-    if mode in HEAD_MODES and len(TARGETS) > 1:
+    # cible) ; s'il y en a plusieurs, on dit laquelle. Positive mining : les positifs de la cible
+    # choisie servent de requêtes (F26).
+    if (mode in HEAD_MODES or mode == "positive_mining") and len(TARGETS) > 1:
         options["target"] = st.selectbox(
             "Cible du détecteur",
             [t["code"] for t in TARGETS],
             format_func={t["code"]: t["nom_court"] for t in TARGETS}.get,
             key=f"target::{mode}",
-            help="La file se tire sur les scores de la tête de cette cible.",
+            help="Les positifs annotés de cette cible servent de requêtes."
+            if mode == "positive_mining"
+            else "La file se tire sur les scores de la tête de cette cible.",
         )
     if st.button("Générer la file", type="primary", use_container_width=True):
         try:
@@ -881,11 +884,13 @@ def _save_extract(
     full=None,
     band_hz=None,
     bands=None,
+    targets=None,
 ) -> bool:
     """Enregistre l'extrait écouté et ses fenêtres ; vrai si c'est fait. `full` :
     l'enregistrement, où la FME de chaque fenêtre est mesurée (`with_peak_frequencies` ; une
     fenêtre en temps seulement, dans la bande de sa cible, `bands` : {étiquette : bande}, sinon
-    dans `band_hz`)."""
+    dans `band_hz`) ; `targets` : cibles cherchées dans le projet (`project_targets`), rangées
+    avec l'extrait (S37)."""
     if not annotator.strip():
         st.error(_NO_ANNOTATOR)
         return False
@@ -902,6 +907,7 @@ def _save_extract(
             annotator.strip(),
             comment=comment,
             channel=channel,
+            targets=targets,
         )
     except ValueError as exc:
         st.error(str(exc))
@@ -1750,11 +1756,6 @@ def main() -> None:
     used = [r[0] for r in con.execute("SELECT DISTINCT label FROM intervals ORDER BY label")]
     for code in used:
         NAMES.setdefault(code, code)
-    # Étiquette des fenêtres quand le visualiseur n'en affiche aucune : celle de l'espèce du
-    # projet, si elle est proposée (sinon la première de la liste).
-    default_label = species_code(species)
-    if default_label not in {e["code"] for e in label_set["labels"]}:
-        default_label = None
     # Taxons de l'en-tête du projet (espèces, genres…, tous ceux qu'il montre) : le filtre de
     # contenu les nomme tous, et un extrait est positif dès que l'un d'eux y a été entendu.
     # Un en-tête tiré des cibles d'un détecteur les nomme toutes (`taxa`).
@@ -1766,6 +1767,12 @@ def main() -> None:
     # fenêtre en temps seulement ; la vue s'ouvre assez haut pour les montrer toutes. A. blanci :
     # 4,4–5,5 kHz, vue 0–10 kHz, comme avant le template.
     targets = project_targets(project_taxa)
+    # Étiquette des fenêtres quand le visualiseur n'en affiche aucune : celle de l'espèce d'un
+    # projet à une cible, si elle est proposée (sinon la première de la liste) ; à plusieurs
+    # cibles, aucune : tracer sans étiquette affichée est refusé (S33).
+    default_label, choose_label = default_label_of(
+        species, targets, {e["code"] for e in label_set["labels"]}
+    )
     band_hz = listening_band(cfg, targets)
     bands = label_bands(cfg, targets)
     every_band = [band_hz, *bands.values()]
@@ -2014,6 +2021,7 @@ def main() -> None:
                 full,
                 band_hz,
                 bands,
+                targets,
             ):
                 st.session_state.pop(ikey, None)  # enregistré : plus rien à valider ici
                 _advance(con, queue, pos, nav_args, key, end)
@@ -2077,6 +2085,7 @@ def main() -> None:
                 comment_reset=st.session_state.get("validated", 0),
                 track=track,
                 default_label=default_label,
+                choose_label=choose_label,
                 project=projets.label(project),
                 toolbox=projets.toolbox_for(project),
                 gap_choices=_encoder_windows(con, _project_encoders(con, project)),
@@ -2119,6 +2128,7 @@ def main() -> None:
                 full,
                 band_hz,
                 bands,
+                targets,
             )
         ):
             # Enregistré : ce qu'on vient de tracer n'est plus à valider. Rouvrir l'extrait le

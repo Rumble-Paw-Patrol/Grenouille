@@ -142,19 +142,21 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers. La fusion appr
 
 Combine des modèles déjà évalués. Lit : le stock de scores hors-fold `paths.reports/oof/` (`run_ensemble`) ; la base et les stocks d'embeddings (`concat_benchmark`). Écrit : les scores hors-fold de chaque ensemble dans ce même stock. Utilisé par `kit <détecteur> ensemble`. Tests : dans [`tests/combination/test_stacking.py`](../../tests/combination/test_stacking.py).
 
-#### `run_ensemble(con, cfg, sources, methods=None, allow_mixed=False)` — [ensemble.py:68](ensemble.py#L68)
+#### `run_ensemble(con, cfg, sources, methods=None, allow_mixed=False)` — [ensemble.py:73](ensemble.py#L73)
 
 - Quand : `kit <détecteur> ensemble --sources a,b,…` ([`cli.ensemble`](../cli.py#L1616)).
 - Reçoit : au moins deux noms de sources du stock hors-fold (encodeur et tête, baseline, fusion, détecteur ; `kit <détecteur> sources` les liste), et les méthodes (défaut : `mean`, `rank_mean`, `max`, `logistic`, `weight_grid`). Renvoie : `table` (AP de chaque source et de chaque ensemble, par enregistrement), `comparisons` (chaque ensemble contre la meilleure source seule, bootstrap apparié), `n_recordings`.
 - Fait : 1. refuse une méthode inconnue ; 2. `recording_table` ; 3. évalue chaque source seule et retient la meilleure ; les métriques gardées sont l'AP, son intervalle, les unités tirées, la source du seuil et les rappels de `benchmark.precisions` (`evaluation/evaluate.recall_columns` ; `recall@p0.1` était écrit en dur et levait `KeyError` hors des précisions par défaut, B31 de l'audit de portabilité) ; 4. pour chaque méthode, scores hors-fold de la combinaison (`fusion_model_oof`, sur les folds déjà attribués aux points d'écoute, avec des poids égaux pour `weighted`) ; 5. range ces scores sous `ensemble:<méthode>(<a>+<b>)`.
 - Pourquoi (docstring du fichier) : un ensemble n'est jugé que contre sa meilleure source seule ; s'il n'y gagne pas, il ne vaut pas le double calcul. Travailler par enregistrement permet de combiner des grilles différentes (3 s, 5 s).
 - `recording_table(cfg, sources, allow_mixed=False)` ([ensemble.py:47](ensemble.py#L47)) : une ligne par enregistrement évalué par toutes les sources, avec son point d'écoute, son fold, son label et le score maximal de ses fenêtres pour chaque source. Refuse moins de deux sources, et des sources calculées sur des labels différents (empreintes différentes), sauf `allow_mixed`.
+- Plusieurs cibles (S34, lot 3b) : `recording_table` ([ensemble.py:48](ensemble.py#L48)) refuse des sources de cibles différentes ou sans cible connue (`oof.same_target` ; avant : `y` = maximum des sources, tir jugé sur « tir ou scie ») ; l'ensemble est rangé avec la cible commune (`out["target"]`, rapport `ensemble_<cible>`). `ensemble --cible` vérifie cette cible.
 
-#### `concat_benchmark(con, cfg, encoder_ids, methods=None)` — [ensemble.py:166](ensemble.py#L166)
+#### `concat_benchmark(con, cfg, encoder_ids, methods=None, target=None)` — [ensemble.py:177](ensemble.py#L177)
 
 - Quand : `kit <détecteur> ensemble --concat a,b` ([`cli.ensemble`](../cli.py#L1616)).
 - Renvoie : un tableau des métriques, aux niveaux fenêtre et enregistrement, de chaque tête (défaut : `logistic`, `prototype`) apprise sur les embeddings mis bout à bout ; scores hors-fold rangés sous `<a>+<b>/<tête>`.
 - `concat_training_set(con, cfg, encoder_ids)` ([ensemble.py:134](ensemble.py#L134)) : les fenêtres évaluées du premier encodeur, et les embeddings de tous, chaque bloc normalisé à la norme 1 (aucun encodeur ne pèse par sa seule échelle, docstring). Refuse moins de deux encodeurs, des grilles différentes (fenêtre ou pas), et un encodeur qui n'a pas encodé toutes les fenêtres du premier.
+- Plusieurs cibles (S36, lot 3b) : une cible (`target`, obligatoire à plusieurs cibles), passée à `concat_training_set` puis `benchmark_data` ; sources `<a>+<b>/<tête>:<cible>`, colonne `target` ; `ensemble --concat` sans `--cible` passe chaque cible.
 
 ## `__init__.py`
 

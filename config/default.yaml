@@ -384,6 +384,9 @@ regularization:
 #     prevalence --encoder <stock>` (fenêtres écoutées au hasard : sources random, audit) ou par
 #     un plan de sondage pondéré. null : la part de positifs du JEU ANNOTÉ, qui dépend de l'effort
 #     d'annotation (fenêtres écoutées seulement, n° 231), pas du stock ; le seuil le dit.
+#     Plusieurs cibles : une valeur par cible, {tir: 0.05, scie: {perch_v2: 0.002}} (`kit
+#     <détecteur> prevalence` les mesure une à une) ; un nombre commun est refusé, il mesurerait
+#     la réunion des cibles (S40 de l'audit de portabilité).
 #   min_likelihood_ratio : tout signaler a pour précision la prévalence ; un plancher dessous est
 #     tenu sans rien trier (Blanci, tête v1 : 13 % de fenêtres positives annotées, plancher 0,1,
 #     seuil le plus bas, rappel 1). Précision ≥ p à la prévalence π revient à exiger du seuil un

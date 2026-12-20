@@ -135,11 +135,12 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - `annotated_text` ([pipeline.py:764](pipeline.py#L764)) : le son étouffé n'est « jamais encodé » que si `muffled` écarte.
 - `survey_rule_lines` ([pipeline.py:773](pipeline.py#L773)) : relevés aux dates déclarées, relevés à la règle de repli ; avec `qc.campaign_gap_days` vide, « pas de règle de repli », au lieu d'une ligne fausse (reste du lot 2).
 
-#### `head_benchmark_report(con, cfg, encoder, methods=None, filters=None)`, `ap_line(row)`, `best_head(table)` — [pipeline.py:815](pipeline.py#L815)
+#### `head_benchmark_report(con, cfg, encoder, methods=None, filters=None)`, `ap_line(row)`, `best_head(table)` — [pipeline.py:821](pipeline.py#L821)
 
 - `head_benchmark_report` : le corps de `kit <détecteur> heads`, sorti de `cli.py` pour l'étape `tetes` : `run_head_benchmark`, puis `tetes_<stock>.csv`, `tetes_<stock>_comparaisons.csv` et `tetes_<stock>.md` sous `paths.reports` (noms inchangés). Renvoie (sortie du benchmark, rapport, lignes à afficher). Le rapport dit le nombre de points (micros) du jeu, unité des plis et du tirage, et se termine par `evaluation/benchmark.report_notes` ; les lignes à afficher préviennent sous 5 points (intervalles non interprétables) et quand Holm ne peut rien conclure au nombre de tirages configuré (`evaluate.holm_reach`, S1 et S101 de l'audit de portabilité).
 - `ap_line` ([pipeline.py:803](pipeline.py#L803)) : « AP x [bas ; haut] ; par fold … ; avant recalibration … ».
 - `best_head` ([pipeline.py:876](pipeline.py#L876)) : la tête à la meilleure AP par enregistrement. Le journal la donne avec son intervalle et dit comment la déployer ; limite : l'écart entre têtes est souvent dans l'intervalle, la « meilleure » n'est pas une preuve (la sélection honnête R74 est affichée à côté).
+- `target` (S43, lot 3b) : passé à `run_head_benchmark` ; rapports `tetes_<stock>_<cible>` à plusieurs cibles, titre « (cible …) ». L'étape `tetes` lance un benchmark par cible et par stock.
 
 #### `points_filename(encoder, version, target="", method="logistic", several=False)` — [pipeline.py:886](pipeline.py#L886)
 
@@ -221,11 +222,12 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 - `kit/modele/` ; les cinq étapes des lanceurs (`1_inventaire_qc` … `5_visualiser`) et leurs dix fichiers (`.cmd`, `.command`) ; les deux LISEZMOI copiés ; la forme d'un nom de détecteur (une lettre, puis lettres sans accent, chiffres, `_` ou `-`).
 
-#### `normalize_name(name)`, `code_from(species)`, `targets_from(species, codes)` — [nouveau.py:42](nouveau.py#L42), [nouveau.py:57](nouveau.py#L57), [nouveau.py:67](nouveau.py#L67)
+#### `normalize_name(name)`, `code_from(species)`, `targets_from(species, codes)` — [nouveau.py:67](nouveau.py#L67), [nouveau.py:57](nouveau.py#L57), [nouveau.py:67](nouveau.py#L67)
 
 - `normalize_name` : le nom du dossier, espaces des bords retirés et première lettre en capitale (« pluie » → « Pluie ») ; ValueError s'il ne suit pas `NAME_PATTERN` (accent, espace, chiffre en tête, `../x`), ou si c'est le nom d'une commande (`core/detecteurs.check_name`, casse ignorée : `qc`, `Pipeline`).
 - `code_from` : le code de cible tiré d'un nom (« Ateles paniscus » → `ateles_paniscus`, « Coup de feu (fusil) » → `coup_de_feu_fusil`) : minuscules sans accent, `_` entre les mots ; ValueError (« le donner (--code) ») s'il ne commence pas par une lettre.
 - `targets_from` : les cibles `{espece, code}` des options répétées `--espece` et `--code`, prises dans l'ordre ; un `--espece` sans `--code` reçoit `code_from` de son nom ; plus de `--code` que de `--espece`, ou un `--espece` vide : ValueError.
+- S45 (lot 3b) : `targets_from` garde son contrat (codes dans l'ordre, pour l'application) et passe par `_targets(pairs)` ; la ligne de commande lie chaque `--code` au `--espece` qui le précède (action `_Pair`), refuse un `--code` sans son `--espece` et affiche la table espèce → code après la création.
 
 #### `create(name, targets=None, model=None, parent=None)` — [nouveau.py:136](nouveau.py#L136)
 

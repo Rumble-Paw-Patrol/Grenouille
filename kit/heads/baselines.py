@@ -51,7 +51,7 @@ from kit.inputs.dataset import (
     folds_for,
     gap_radius_of,
     recordings_table,
-    target_y,
+    select_target,
     training_set,
 )
 from kit.inputs.frozen import frozen_recordings
@@ -334,7 +334,7 @@ def run_baselines(
     cible = resolve_target(target)
     signal = signal_of(cfg, cible)
     windows = evaluation_windows(con, cfg)
-    windows = windows.assign(y=target_y(windows, cible))
+    windows = select_target(windows, cible)[0]  # y de la cible (S37, S41)
     if windows["y"].nunique() < 2:
         raise ValueError("il faut des positifs et des négatifs pour évaluer les baselines")
     windows = windows.reset_index(drop=True)

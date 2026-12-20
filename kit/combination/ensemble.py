@@ -40,16 +40,20 @@ from kit.evaluation.oof import (
     load_oof,
     oof_frame,
     recording_scores,
+    same_target,
     save_oof,
 )
 
 
 def recording_table(cfg: dict, sources: list[str], allow_mixed: bool = False) -> pd.DataFrame:
     """Une ligne par enregistrement évalué par **toutes** les sources : recording_id, point,
-    fold, y, puis une colonne de score par source (maximum de ses fenêtres)."""
+    fold, y, puis une colonne de score par source (maximum de ses fenêtres). Plusieurs cibles :
+    des sources d'une même cible seulement (`oof.same_target`, S34 de l'audit de portabilité :
+    `y` = maximum des sources jugeait tir et scie sur « tir ou scie ») ; `attrs["target"]`."""
     if len(sources) < 2:
         raise ValueError("un ensemble demande au moins deux sources")
     table = load_oof(cfg, sources)
+    target = same_target(table)
     fingerprints = table.groupby("source")["fingerprint"].first()
     if fingerprints.nunique() > 1 and not allow_mixed:
         raise ValueError(
@@ -61,8 +65,9 @@ def recording_table(cfg: dict, sources: list[str], allow_mixed: bool = False) ->
     wide = scores.pivot_table(index="recording_id", columns="source", values="score")
     wide = wide[sources].dropna()
     labels = scores.groupby("recording_id").agg(y=("y", "max"), point=("point", "first"))
-    out = labels.join(wide, how="inner").join(folds.rename("fold"))
-    return out.reset_index()
+    out = labels.join(wide, how="inner").join(folds.rename("fold")).reset_index()
+    out.attrs["target"] = target
+    return out
 
 
 def run_ensemble(
@@ -121,11 +126,15 @@ def run_ensemble(
             }
         )
         rec = table.assign(window_id=table["recording_id"] + ":enregistrement", offset_s=0.0)
-        save_oof(cfg, oof_frame(name, "ensemble", rec, values, assignment, fingerprint, np.nan))
+        frame = oof_frame(
+            name, "ensemble", rec, values, assignment, fingerprint, np.nan, table.attrs["target"]
+        )
+        save_oof(cfg, frame)
     return {
         "table": pd.DataFrame(rows).sort_values("ap", ascending=False).reset_index(drop=True),
         "comparisons": pd.DataFrame(comparisons),
         "n_recordings": len(table),
+        "target": table.attrs["target"],
     }
 
 
@@ -133,10 +142,11 @@ def run_ensemble(
 
 
 def concat_training_set(
-    con: sqlite3.Connection, cfg: dict, encoder_ids: list[str]
+    con: sqlite3.Connection, cfg: dict, encoder_ids: list[str], target: str | None = None
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Fenêtres évaluées du premier encodeur, embeddings de tous bout à bout (chaque bloc
-    normalisé L2 : aucun encodeur ne pèse par sa seule échelle). Même grille exigée."""
+    normalisé L2 : aucun encodeur ne pèse par sa seule échelle). Même grille exigée. `target` :
+    la cible jugée (`head_benchmark.benchmark_data`), facultative s'il n'y en a qu'une."""
     from kit.evaluation.head_benchmark import benchmark_data
 
     if len(encoder_ids) < 2:
@@ -150,7 +160,7 @@ def concat_training_set(
             f"grilles différentes {grids} : concaténer demande la même fenêtre et le même pas ; "
             "combiner plutôt par enregistrement (run_ensemble) ou par fenêtre (fusion.sources)"
         )
-    data, X, _ = benchmark_data(con, cfg, encoder_ids[0])
+    data, X, _ = benchmark_data(con, cfg, encoder_ids[0], target=target)
     blocks = [l2_normalize(X)]
     wanted = data["window_id"].tolist()
     for eid in encoder_ids[1:]:
@@ -169,14 +179,20 @@ def concat_benchmark(
     cfg: dict,
     encoder_ids: list[str],
     methods: list[str] | None = None,
+    target: str | None = None,
 ) -> pd.DataFrame:
     """Têtes sur les embeddings concaténés, mêmes folds que tous les autres modèles ; scores
-    hors-fold enregistrés sous `<a>+<b>/<tête>`."""
+    hors-fold enregistrés sous `<a>+<b>/<tête>` (suivi de `:<cible>` s'il y a plusieurs
+    cibles). `target` : la cible jugée, un contre les autres (S36 de l'audit de portabilité :
+    la réunion des cibles mêlait une cible fréquente et une rare), facultative s'il n'y en a
+    qu'une (`labels.resolve_target`)."""
     from kit.heads.head import oof_scores
     from kit.inputs.dataset import folds_for
+    from kit.inputs.labels import TARGET_CODES, resolve_target, target_part
 
     methods = methods or ["logistic", "prototype"]
-    data, X = concat_training_set(con, cfg, encoder_ids)
+    target = resolve_target(target)
+    data, X = concat_training_set(con, cfg, encoder_ids, target)
     head_cfg, bench = cfg["head"], cfg["benchmark"]
     y, groups = data["y"].to_numpy(), data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
@@ -199,14 +215,16 @@ def concat_benchmark(
         save_oof(
             cfg,
             oof_frame(
-                f"{name}/{method}", "encoder_head", data, oof.values, assignment, fingerprint
-            ),
+                f"{name}/{method}{target_part(target)}", "encoder_head", data, oof.values,
+                assignment, fingerprint, target=target,
+            ),  # fmt: skip
         )
         for level in ("window", "recording"):
             rows.append(
                 {
                     "encoders": name,
                     "head": method,
+                    **({"target": target} if len(TARGET_CODES) > 1 else {}),
                     **evaluate(
                         oof.values,
                         y,

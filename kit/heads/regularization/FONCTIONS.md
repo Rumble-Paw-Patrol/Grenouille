@@ -419,12 +419,13 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 - Quand : dans `prevalence_for` et `choose_threshold`.
 - Renvoie : la prévalence en nombre ; `ValueError` (« decision.prevalence … ») si ce n'est pas un nombre strictement entre 0 et 1.
 
-#### `prevalence_for(decision, encoder_id)` — [decision.py:117](decision.py#L117)
+#### `prevalence_for(decision, encoder_id, target=None)` — [decision.py:117](decision.py#L117)
 
 - Quand : dans [`service.decision_settings`](../../service.py#L157), pour chaque tête et chaque fusion.
 - Reçoit : la section `decision` de la configuration, l'identifiant du stock (`birdnet-bacpipe1.3.5`).
 - Renvoie : la prévalence du stock pour cet encodeur, ou None. Un nombre vaut pour tous ; un dictionnaire donne une valeur par nom d'encodeur (`birdnet` vaut pour `birdnet-…`, `birdnet+…`, pas pour `birdnet3-…`) ou par identifiant de stock ; un encodeur absent : None.
 - Pourquoi : la prévalence est une part de fenêtres, et une fenêtre de 5 s (Perch 2.0) contient plus souvent la cible qu'une de 3 s (BirdNET). La règle du seuil ne change pas avec l'encodeur ; son entrée, si.
+- Plusieurs cibles (S40, lot 3b) : `decision.prevalence` donne une valeur par cible ({code : nombre ou {stock : nombre}}) ; un nombre commun, ou un dictionnaire sans aucun code de cible, est refusé (il mesurerait la réunion des cibles). `service.decision_settings(…, target)` la lit pour la cible entraînée ; `kit … prevalence` l'estime cible par cible.
 
 #### `choose_threshold(y, scores, min_precision, prevalence=None, min_likelihood_ratio=2.0, folds=None, units=None, recordings=None, min_positives=30, n_boot=1000, seed=0)` — [decision.py:162](decision.py#L162)
 

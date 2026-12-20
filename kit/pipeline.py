@@ -824,27 +824,31 @@ def head_benchmark_report(
     encoder: str,
     methods: list[str] | None = None,
     filters: dict | None = None,
+    target: str | None = None,
 ) -> tuple[dict[str, Any], Path, list[str]]:
     """Benchmark des têtes d'un stock (`head_benchmark.run_head_benchmark`) et ses rapports,
     pour `kit … heads` et l'étape `tetes` : `tetes_<stock>.csv`, `_comparaisons.csv` et `.md`
-    sous `paths.reports` (noms d'avant le template). Rend (sortie du benchmark, rapport
-    Markdown, lignes à afficher)."""
+    sous `paths.reports` (noms d'avant le template ; `_<cible>` en plus s'il y a plusieurs
+    cibles : une cible par rapport, S43). Rend (sortie du benchmark, rapport Markdown, lignes à
+    afficher)."""
     from kit.evaluation.benchmark import RECALLS, report_columns, report_notes, to_markdown
     from kit.evaluation.evaluate import MIN_UNITS, holm_reach
     from kit.evaluation.head_benchmark import run_head_benchmark
+    from kit.inputs.labels import target_part
 
-    out = run_head_benchmark(con, cfg, encoder, methods, filters)
+    out = run_head_benchmark(con, cfg, encoder, methods, filters, target)
     table = out["table"]
     reports = config_path(cfg, "reports")
     reports.mkdir(parents=True, exist_ok=True)
-    stem = f"tetes_{encoder}".replace(":", "_")
+    stem = f"tetes_{encoder}{target_part(out['target'], '_')}".replace(":", "_")
+    about = f" (cible {out['target']})" if target_part(out["target"]) else ""
     table.to_csv(reports / f"{stem}.csv", index=False)
     out["comparisons"].to_csv(reports / f"{stem}_comparaisons.csv", index=False)
     shown = ["head", "level", "n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "n_units"]
     shown += ["ap_fold_mean", "ap_raw", RECALLS]
     shown = report_columns(shown, table)
     text = [
-        f"# Benchmark des têtes : {encoder}",
+        f"# Benchmark des têtes : {encoder}{about}",
         "",
         f"{out.get('n_mics', '?')} points (micros) dans le jeu : unité des plis et du tirage "
         "avec remise des intervalles.",
@@ -1213,8 +1217,10 @@ def step_tetes(chain: Chain) -> StepResult:
     `pipeline.encoders` (rapports de `kit … heads`, `head_benchmark_report`), avec la
     meilleure tête et la façon de la déployer ; puis entraînement des têtes déployables de
     `pipeline.score_heads` (têtes ENTRAÎNÉES et qui scorent) pour chaque encodeur de
-    `pipeline.score_encoders`. Stock absent ou vide : sauté, et dit."""
+    `pipeline.score_encoders`. Stock absent ou vide : sauté, et dit. Plusieurs cibles : un
+    benchmark par cible et par stock (S43 de l'audit de portabilité)."""
     from kit.evaluation.head_benchmark import expand_methods
+    from kit.inputs.labels import TARGET_CODES
 
     cfg = chain.cfg
     settings = pipeline_settings(cfg)
@@ -1242,33 +1248,38 @@ def step_tetes(chain: Chain) -> StepResult:
     if con is None:
         chain.fail(result, _missing_database(cfg))
         return result
+    # S43 : une cible à la fois (ses positifs contre tout le reste), jamais leur réunion.
+    targets = TARGET_CODES if len(TARGET_CODES) > 1 else (None,)
     for name in settings["encoders"]:
         stock = _usable_stock(chain, result, con, name)
         if stock is None:
             continue
         count = f"{len(methods)} têtes" if methods else "liste par défaut de kit <détecteur> heads"
-        chain.say(result, f"benchmark des têtes de {stock} ({count}) :")
-        try:
-            out, report, lines = head_benchmark_report(con, cfg, stock, methods)
-        except ValueError as error:
-            chain.fail(result, f"{stock} : benchmark impossible : {explain(error)}")
-            continue
-        for line in lines:
-            chain.say(result, line)
-        best = best_head(out["table"])
-        if best is not None:
-            deployable = not deployable_heads([best["head"]])[1]
-            how = (
-                "pour la déployer, l'ajouter à pipeline.score_heads (detecteur.yaml) puis "
-                "relancer 2_encodage_tetes et 3_scores"
-                if deployable
-                else "non déployable (benchmark seulement)"
-            )
-            chain.say(
-                result,
-                f"meilleure tête de {stock} (enregistrements) : {best['head']}, "
-                f"{ap_line(best)} ; {how}",
-            )
+        for target in targets:
+            which = f", cible {target}" if target else ""
+            chain.say(result, f"benchmark des têtes de {stock} ({count}{which}) :")
+            try:  # une seule cible : l'appel d'avant
+                options = {"target": target} if target else {}
+                out, report, lines = head_benchmark_report(con, cfg, stock, methods, **options)
+            except ValueError as error:
+                chain.fail(result, f"{stock}{which} : benchmark impossible : {explain(error)}")
+                continue
+            for line in lines:
+                chain.say(result, line)
+            best = best_head(out["table"])
+            if best is not None:
+                deployable = not deployable_heads([best["head"]])[1]
+                how = (
+                    "pour la déployer, l'ajouter à pipeline.score_heads (detecteur.yaml) puis "
+                    "relancer 2_encodage_tetes et 3_scores"
+                    if deployable
+                    else "non déployable (benchmark seulement)"
+                )
+                chain.say(
+                    result,
+                    f"meilleure tête de {stock}{which} (enregistrements) : {best['head']}, "
+                    f"{ap_line(best)} ; {how}",
+                )
     if refused:
         chain.say(result, f"têtes de score_heads non déployables, ignorées : {', '.join(refused)}")
     for name in settings["score_encoders"]:
@@ -1405,6 +1416,8 @@ def score_one(
         return
     for res in [scored, *scored.others]:
         points = ranked_points(con, stock, res.version, res.threshold_id, cfg)
+        if several:  # F29 : la cible des points, en première colonne
+            points.insert(0, "target", res.target)
         path = reports / points_filename(stock, res.version, res.target, method, several)
         try:
             points.to_csv(path, index=False)

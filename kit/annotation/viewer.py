@@ -53,7 +53,8 @@ en fréquence ; **Alt + glisser** (ou un geste sans hauteur) trace une fenêtre 
 hauteur). Le bouton **Temps / Temps-fréquence** (🧰) change la sorte par défaut |
 | Choisir l'étiquette des prochaines fenêtres | Étiquettes affichées en haut (les mêmes que \
 celles cochées dans la 🧰) : touches **1** à **9** du clavier, ou **clic** sur l'une (aucune \
-fenêtre sélectionnée). Aucune affichée : chaque fenêtre prend celle de l'espèce du projet |
+fenêtre sélectionnée). Aucune affichée : chaque fenêtre prend celle de l'espèce du projet ; \
+projet à plusieurs cibles : en afficher une avant de tracer, sinon la fenêtre est refusée |
 | Afficher, masquer, créer, renommer ou recolorer une étiquette | **✎** à côté des étiquettes : \
 la **croix** d'une étiquette la masque (comme la décocher dans la 🧰) ; l'encadré qui s'ouvre \
 liste, par ordre alphabétique, toutes les autres étiquettes connues (du projet ou vues dans les \
@@ -146,6 +147,9 @@ INDEX = r"""<!doctype html>
   .popup .hint { color: var(--muted); font-size: 11.5px; }
   .popup label.all { color: var(--muted); font-style: italic; }
   .types .none { color: var(--muted); font-style: italic; font-size: 12px; }
+  /* Tracé refusé faute d'étiquette (plusieurs cibles) : la mention clignote en rouge. */
+  .types .none.refused { color: #e5534b; animation: refused 0.4s 3; }
+  @keyframes refused { 50% { opacity: 0.2; } }
   /* Zones tampons : le bouton, et sa flèche qui ouvre le choix des zones. */
   .split { display: inline-flex; position: relative; }
   .split > button:first-child { border-radius: 8px 0 0 8px; }
@@ -650,12 +654,15 @@ const edge = z => {
 // Largeur d'une zone en temps pour une fenêtre : celle tapée, sinon celle de sa cible.
 const edgeWidth = (e, iv, k) => e.w == null ? trainEdges(iv.label)[k] : e.w;
 // Étiquette des prochaines fenêtres : une de celles affichées ; aucune affichée, celle de
-// l'espèce du projet (sinon la première de la liste).
+// l'espèce du projet (sinon la première de la liste), sauf à plusieurs cibles
+// (`D.choose_label`) : aucune, et tracer est refusé tant qu'aucune n'est choisie (S33).
+const defaultLabel = () => D.choose_label ? null
+  : (D.labels.find(([c]) => c === D.default_label) || D.labels[0]);
 function fixNewLabel() {
   const all = D.labels, vis = shownLabels();
   if (!all.length) { newLabel = null; return; }
   const def = all.some(([c]) => c === D.default_label) ? D.default_label : all[0][0];
-  if (!vis.length) newLabel = def;
+  if (!vis.length) newLabel = D.choose_label ? null : def;
   else if (!vis.some(([c]) => c === newLabel)) {
     newLabel = vis.some(([c]) => c === def) ? def : vis[0][0];
   }
@@ -747,14 +754,16 @@ function buildToolbox() {
     items.map(([id, name]) => [name, tool(id), on => setTool(id, on)]),
     on => setTools(items.map(([id]) => id), on)));
   if (D) {
-    const def = D.labels.find(([c]) => c === D.default_label) || D.labels[0];
+    const def = defaultLabel();
     const codes = D.labels.map(([c]) => c);
     toolSection(box, "Étiquettes",
       D.labels.map(([code, name]) => [name, (S.labelsOn || []).includes(code),
         on => setLabelsShown([code], on), `rgb(${rgb(code)})`]),
       on => setLabelsShown(codes, on),
       def ? `Aucune cochée : chaque fenêtre est « ${def[1]} ». Touches 1 à 9 : les étiquettes`
-        + " cochées, dans l'ordre." : "");
+        + " cochées, dans l'ordre."
+      : D.choose_label ? "Plusieurs cibles : en cocher au moins une pour tracer. Touches 1 à 9 :"
+        + " les étiquettes cochées, dans l'ordre." : "");
   }
   const reset = document.createElement("button");
   reset.textContent = "Revenir aux réglages de départ";
@@ -1315,10 +1324,15 @@ function labelPills() {
   $("ivbtns").innerHTML = "";
   if (!pills.length) {
     const none = document.createElement("span");
-    const def = D.labels.find(([c]) => c === D.default_label) || D.labels[0];
-    none.className = "none"; none.textContent = "Aucune";
+    const def = defaultLabel();
+    none.className = "none";
+    none.textContent = D.choose_label && D.labels.length
+      ? "Aucune : en afficher une (✎) pour tracer" : "Aucune";
     none.title = def ? `Aucune étiquette affichée : chaque fenêtre est « ${def[1]} ». Le crayon`
       + " (✎) ou la boîte à outils (🧰) en affichent."
+      : D.choose_label && D.labels.length ? "Plusieurs cibles : aucune étiquette par défaut."
+        + " Le crayon (✎) ou la boîte à outils (🧰) en affichent ; tracer sans étiquette est"
+        + " refusé."
       : "Aucune étiquette : le crayon (✎) en crée.";
     $("ivbtns").appendChild(none);
   }
@@ -2506,7 +2520,12 @@ window.addEventListener("mouseup", e => {
   }
   if (d.mode === "draw") {
     const box = drawnBox(d);
-    if (box.t1 - box.t0 >= 0.05) {
+    if (box.label == null) {  // plusieurs cibles, aucune étiquette choisie : rien n'est rangé
+      const none = document.querySelector("#ivbtns .none");
+      if (none) { none.classList.remove("refused"); void none.offsetWidth;
+                  none.classList.add("refused"); }
+      draw();
+    } else if (box.t1 - box.t0 >= 0.05) {
       intervals.push({...box, quality: tool("quality") ? newQuality : null,
                       channel: shownTrack(), fme: null, note: null});
       selected = -1; changed();
@@ -2767,6 +2786,7 @@ def viewer_args(
     bands: dict[str, tuple[float, float]] | None = None,
     color_floor_hz: float = 500.0,
     detector: str | None = None,
+    choose_label: bool = False,
 ) -> dict:
     """Arguments du composant. `audios` : (nom, chemin rendu par `asset`, début en s dans
     l'enregistrement), couvrant [t0, t1] ; `candidate` : (début, fin) du candidat de la file,
@@ -2808,7 +2828,9 @@ def viewer_args(
     où se cale l'échelle des couleurs (`workbench.color_floor_hz`, 500 Hz pour A. blanci) ;
     `detector` : nom du détecteur (défaut : celui du processus, `detecteurs.detector_name`),
     sous lequel le navigateur retient le passe-bande réglé (les autres réglages d'oreille sont
-    communs à tous les détecteurs)."""
+    communs à tous les détecteurs) ; `choose_label` : projet à plusieurs cibles sans étiquette
+    par défaut (`workbench.default_label_of`) : aucune étiquette implicite, tracer sans en avoir
+    affiché une est refusé (S33 de l'audit de portabilité)."""
     from kit.core import detecteurs
 
     return {
@@ -2855,6 +2877,7 @@ def viewer_args(
         "channel": int(channel),
         "track": None if track is None else int(track),
         "default_label": None if default_label is None else str(default_label),
+        "choose_label": bool(choose_label),
         "project": None if project is None else str(project),
         "toolbox": toolbox,
         "gap_choices": [[str(n), float(s)] for n, s in gap_choices or []],

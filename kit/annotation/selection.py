@@ -58,6 +58,7 @@ from kit.core.heures import in_hours, local_datetimes, utc_offsets
 from kit.embedding.index import l2_normalize, search
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.inputs.dataset import current_labels, embedded_training_set, recordings_table
+from kit.inputs.labels import config_for
 
 SELECTION_METHODS = (
     "active",
@@ -71,6 +72,9 @@ SELECTION_METHODS = (
     "suspects",
     "gaps",
 )
+# Méthodes qui lisent une cible (`target`, option `--cible`) ; les autres la refusent (F26 de
+# l'audit de portabilité : avalée sans erreur, elle s'écrivait dans le LISEZMOI de la file).
+READS_TARGET = ("active", "positive_mining", "negative_mining", "phenology", "suspects", "gaps")
 # Méthodes qui lisent un stock d'embeddings (le poste y ajoute sa carte).
 NEEDS_ENCODER = (
     "active",
@@ -221,8 +225,10 @@ def active_candidates(
 
 
 def positive_mining_candidates(
-    con, cfg, encoder_id, n=300, site=None, dataset=None, negatives=True, **_
+    con, cfg, encoder_id, n=300, site=None, dataset=None, negatives=True, target=None, **_
 ) -> pd.DataFrame:
+    """Fenêtres proches des positifs annotés de la cible `target` (`service.similarity_search`,
+    F26), facultative s'il n'y en a qu'une."""
     from kit.service import similarity_search
 
     filters = {key: value for key, value in (("site", site), ("dataset", dataset)) if value}
@@ -233,6 +239,7 @@ def positive_mining_candidates(
         k=n,
         filters=filters or None,
         use_negatives=negatives,
+        target=target,
     )
     found["dur_s"] = encoder_params(con, encoder_id)["window_s"]
     return _finish(con, found, "positive_mining", "positive_mining")
@@ -329,7 +336,8 @@ def negative_mining_candidates(
       insectes…) et loin des positifs (recherche par similarité, requêtes négatives).
     """
     if mode == "unlikely":
-        model_id, _ = _head_model(con, encoder_id, version, target)
+        model_id, head = _head_model(con, encoder_id, version, target)
+        cfg = config_for(cfg, head.get("target"))  # heures de pic et mois creux de la cible (S44)
         scores = pd.read_sql_query(
             "SELECT w.recording_id, w.offset_s, w.dur_s, s.score FROM scores s "
             "JOIN windows w USING (window_id) WHERE s.model_id = ?",
@@ -381,7 +389,9 @@ def negative_mining_candidates(
     raise ValueError(f"mode inconnu : {mode!r} (unlikely ou false_friends)")
 
 
-def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -> pd.DataFrame:
+def phenology_candidates(
+    con, cfg, n=40, whole=False, sites=None, seed=0, target=None, **_
+) -> pd.DataFrame:
     """Template d'échantillonnage phénologique (`selection.phenology`) : strates « priorité »
     (heures de pic, mois forts), « secondaire » (heures de pic, mois secondaires) et « hors
     strates », tirées dans les proportions `shares`, à parts égales entre micros. À affiner avec
@@ -394,11 +404,15 @@ def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -
     `activity.reference.high_months` (sinon tous), mois secondaires = aucun. La part d'une
     strate vide revient aux autres, au prorata de leurs parts : un détecteur sans saison connue
     (tout en « priorité ») tire bien `n`. Heure locale : décalage du site de chaque jeu
-    (`core.heures.utc_offsets`) ; plages qui passent minuit permises (`in_hours`)."""
+    (`core.heures.utc_offsets`) ; plages qui passent minuit permises (`in_hours`).
+    `target` : strates de cette cible (bloc `ecologie` de `cibles.yaml`, `labels.config_for`,
+    S44) ; sans elle, celles de la configuration."""
     from kit.embedding.embed import select_recordings
     from kit.embedding.grid import window_grid
     from kit.inputs.qc import excluding_flags
 
+    if target is not None:
+        cfg = config_for(cfg, target)
     pcfg = cfg.get("selection", {}).get("phenology", {})
     rng = np.random.default_rng(seed)
     recordings = select_recordings(con, exclude_flags=excluding_flags(cfg))
@@ -626,6 +640,11 @@ def select_candidates(
     """File de candidats de la méthode `method` (voir le tableau du module)."""
     if method not in _DISPATCH:
         raise ValueError(f"méthode inconnue : {method!r} (connues : {SELECTION_METHODS})")
+    if options.get("target") is not None and method not in READS_TARGET:
+        raise ValueError(
+            f"--cible : la méthode {method} ne lit aucune cible (méthodes qui la lisent : "
+            f"{', '.join(READS_TARGET)})"
+        )
     if method in NEEDS_ENCODER:
         if not encoder_id:
             raise ValueError(f"{method} demande un encodeur (stock d'embeddings)")

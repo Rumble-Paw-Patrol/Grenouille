@@ -19,6 +19,13 @@ seulement si la p-valeur corrigée de Holm sur toutes les comparaisons est sous 
 (`significant_holm`, DECISIONS n° 139, 140). Une source dont l'empreinte des labels n'est plus
 celle d'aujourd'hui est signalée (`up_to_date`) : à relancer.
 
+Plusieurs cibles (S39 de l'audit de portabilité) : un benchmark par cible. Seules les sources
+de cette cible (`oof.source_targets` : colonne `target` du stock, sinon suffixe `:<code>`) sont
+comparées, référence et Holm compris ; les autres, et celles jugées sur la réunion des cibles,
+sont écartées et dites (`excluded`). Une comparaison dont les `y` diffèrent de ceux de la
+référence sur les enregistrements communs n'est pas faite (`not_compared`) : la référence
+serait jugée sur la vérité d'une autre tâche.
+
 Licence et prise en main : colonnes à remplir à la main (§2).
 """
 
@@ -45,7 +52,9 @@ from kit.evaluation.oof import (
     labels_fingerprint,
     load_oof,
     recording_scores,
+    source_targets,
 )
+from kit.inputs.labels import TARGET_CODES, resolve_target, target_part
 
 
 def _encoder_costs(con: sqlite3.Connection) -> dict[str, dict[str, Any]]:
@@ -73,11 +82,26 @@ def run_full_benchmark(
     sources: list[str] | None = None,
     reference: str | None = None,
     common: bool = True,
+    target: str | None = None,
 ) -> dict[str, Any]:
-    """Tableau de toutes les sources, comparaisons à la référence, rappel par site."""
+    """Tableau de toutes les sources, comparaisons à la référence, rappel par site. Plusieurs
+    cibles : celles de `target` seulement (obligatoire, `labels.resolve_target`), les autres
+    dans `excluded` ; une seule : `target` facultative, rien d'écarté."""
     table = load_oof(cfg, sources)
     if table.empty:
         raise ValueError("aucun score hors-fold enregistré (benchmark, heads, baselines…)")
+    several = len(TARGET_CODES) > 1
+    target = resolve_target(target)
+    excluded: dict[str, str] = {}
+    if several:  # S39 : une cible à la fois, jamais leur mélange
+        of = source_targets(table)
+        excluded = {s: t or "réunion des cibles" for s, t in of.items() if t != target}
+        table = table[table["source"].map(of) == target]
+        if table.empty:
+            raise ValueError(
+                f"aucune source hors-fold de la cible {target} (écartées : "
+                f"{', '.join(sorted(excluded)) or 'aucune'})"
+            )
     table = table.dropna(subset=["score"])
     per_recording = recording_scores(table)
     # négatifs écoutés en partie, retirés du niveau enregistrement (S4)
@@ -156,9 +180,11 @@ def run_full_benchmark(
     reference = reference or bench.get("reference") or None
     post_hoc = reference is None
     reference = reference or str(result.iloc[0]["source"])
+    if several and reference not in names and f"{reference}{target_part(target)}" in names:
+        reference = f"{reference}{target_part(target)}"  # référence commune, à sa cible
     if reference not in names:
         raise ValueError(f"référence inconnue : {reference!r}")
-    comparisons = []
+    comparisons, not_compared = [], []
     ref = per_recording[per_recording["source"] == reference].set_index("recording_id")
     for name in names:
         if name == reference:
@@ -168,6 +194,10 @@ def run_full_benchmark(
         if not len(shared):
             continue
         units = part.loc[shared, "point"].fillna(pd.Series(shared, index=shared)).to_numpy()
+        differ = int((part.loc[shared, "y"] != ref.loc[shared, "y"]).sum())
+        if several and differ:  # S39 : pas la même vérité, pas de comparaison
+            not_compared.append({"source": name, "reference": reference, "n_y_discordant": differ})
+            continue
         comparisons.append(
             {
                 "source": name,
@@ -193,4 +223,7 @@ def run_full_benchmark(
         "reference": reference,
         "reference_post_hoc": post_hoc,
         "n_common_recordings": int(per_recording["recording_id"].nunique()),
+        "target": target if several else None,
+        "excluded": excluded,
+        "not_compared": pd.DataFrame(not_compared),
     }

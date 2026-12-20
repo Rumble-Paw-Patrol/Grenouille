@@ -50,7 +50,7 @@ README = """Paquet d'écoute « {name} »
    mon nom, en dessous du spectrogramme. Pour chaque extrait :
    - un avis : le champ « Commentaire » ;
    - si mes intervalles vous conviennent : ne rien tracer et cliquer sur « Envoyer l'extrait » ;
-   - sinon, tracer ses propres intervalles (clic gauche + glisser) ;
+   - sinon, tracer ses propres intervalles (clic gauche + glisser) ;{cibles}
    - cliquer sur « Envoyer l'extrait » enregistre votre choix et passe à l'extrait suivant.
 4. Au premier envoi, Chrome et Edge demandent le dossier où écrire vos réponses : choisir
    par exemple ce dossier-ci. Elles y sont réécrites après chaque extrait. Avec un autre
@@ -122,7 +122,7 @@ def build_package(
     )
     from kit.core import detecteurs
     from kit.core.config import config_path
-    from kit.inputs.labels import QUALITIES, TARGET_INTERVAL_LABELS, target_of
+    from kit.inputs.labels import QUALITIES, TARGET_CODES, TARGET_INTERVAL_LABELS, target_of
 
     folder = out_root / name
     if folder.exists():
@@ -197,6 +197,9 @@ def build_package(
         "message": message,
         "annotateurs": read_annotators(),
         "labels": [list(a) for a in INTERVAL_ANSWERS],
+        # Plusieurs cibles : aucune étiquette implicite, tracer sans en avoir affiché une est
+        # refusé (S33 ; sinon la fenêtre irait à la première cible de cibles.yaml).
+        "choose_label": len(TARGET_CODES) > 1,
         "qualities": list(QUALITIES),
         # Cibles du détecteur : {étiquette : code de sa cible}, pour les colonnes n_<code>.
         "cibles": {label: target_of(label) for label in TARGET_INTERVAL_LABELS},
@@ -227,6 +230,13 @@ def build_package(
             line="=" * (len(name) + 20),
             message=message or "Merci pour votre écoute !",
             n=len(items),
+            cibles=(
+                f"\n   - plusieurs cibles ({', '.join(TARGET_CODES)}) : afficher d'abord "
+                "l'étiquette de ce que vous entendez (crayon ✎ à côté de « Étiquette »), sinon "
+                "la fenêtre est refusée ;"
+                if len(TARGET_CODES) > 1
+                else ""
+            ),
         ),
         encoding="utf-8",
     )

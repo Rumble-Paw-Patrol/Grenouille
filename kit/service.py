@@ -78,6 +78,7 @@ from kit.inputs.dataset import (
     local_minutes,
     reannotations,
     recordings_table,
+    select_target,
     single_class_error,
     target_y,
     training_set,
@@ -91,6 +92,7 @@ from kit.inputs.labels import (
     TARGET_CODES,
     TARGET_INTERVAL_LABELS,
     comment_fields,
+    config_for,
     resolve_target,
     signal_of,
 )
@@ -162,12 +164,13 @@ def store_for(cfg: dict, encoder_id: str) -> EmbeddingStore:
 
 
 def decision_settings(
-    cfg: dict, encoder_id: str, min_precision: float | None = None
+    cfg: dict, encoder_id: str, min_precision: float | None = None, target: str | None = None
 ) -> dict[str, Any]:
     """Réglages du seuil de décision d'un stock (section `decision`, n° 229) : précision
     plancher (`min_precision` donné, sinon `decision.min_precision`), prévalence du stock pour
-    cet encodeur (`prevalence_for` : None si elle n'est pas connue), rapport de vraisemblance
-    minimal du seuil et enregistrements positifs en dessous desquels il est provisoire."""
+    cet encodeur et cette cible (`prevalence_for` : None si elle n'est pas connue ; `target`
+    facultative s'il n'y a qu'une cible, S40), rapport de vraisemblance minimal du seuil et
+    enregistrements positifs en dessous desquels il est provisoire."""
     decision = cfg.get("decision") or {}
     if min_precision is None:
         min_precision = decision.get("min_precision", cfg["benchmark"]["precisions"][0])
@@ -175,7 +178,7 @@ def decision_settings(
     positives = decision.get("min_positives")
     return {
         "min_precision": float(min_precision),
-        "prevalence": prevalence_for(decision, encoder_id),
+        "prevalence": prevalence_for(decision, encoder_id, target),
         "min_likelihood_ratio": float(MIN_LIKELIHOOD_RATIO if ratio is None else ratio),
         "min_positives": int(MIN_POSITIVES if positives is None else positives),
     }
@@ -288,7 +291,8 @@ def train_and_register(
     for method in methods:
         check_deployable(method)
     params = encoder_params(con, encoder_id)
-    decision_settings(cfg, encoder_id, min_precision)  # réglages faux : refusés avant tout calcul
+    for code in [resolve_target(target)] if target is not None else TARGET_CODES:
+        decision_settings(cfg, encoder_id, min_precision, code)  # réglages faux : refusés avant
 
     data, X = embedded_training_set(
         con,
@@ -322,6 +326,7 @@ def _untrainable(
     sur des points de ce fold, et la logistique s'arrêterait sur une erreur de scikit-learn
     après l'enregistrement des têtes des autres cibles (B15 de l'audit de portabilité)."""
     which = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
+    data = select_target(data, target)[0]  # S37, S41 : fenêtres qui jugent la cible
     y = target_y(data, target)
     if len(np.unique(y)) < 2:
         return single_class_error(encoder_id, y, which)
@@ -360,6 +365,7 @@ def _train_target(
     `head.n_splits` n'y est pas transmis) ; une autre méthode par
     `registre.fit_deployable`, réglage choisi sur `head.n_splits` folds internes groupés."""
     bench, head_cfg = cfg["benchmark"], cfg["head"]
+    data, X = select_target(data, target, X)  # S37, S41 : fenêtres qui jugent la cible
     y = target_y(data, target)
     groups = data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
@@ -379,7 +385,7 @@ def _train_target(
     # n° 229 : plancher du détecteur, relevé s'il ne trie rien à la prévalence (celle du stock si
     # elle est connue pour cet encodeur, R73, sinon celle du jeu annoté) ; R74 : le même seuil
     # choisi fold par fold sur les autres folds, ce qu'il fera sur des micros qu'il n'a pas vus.
-    settings = decision_settings(cfg, encoder_id, min_precision)
+    settings = decision_settings(cfg, encoder_id, min_precision, target)
     min_precision = settings["min_precision"]
     rule = {k: settings[k] for k in ("min_precision", "min_likelihood_ratio")}
     decision = choose_threshold(
@@ -563,13 +569,18 @@ def estimate_prevalence(
     sources=("random", "audit"),
     window_s: float = 3.0,
     hop_s: float = 1.5,
+    target: str | None = None,
 ) -> dict[str, Any]:
     """R73 : part des fenêtres positives parmi celles écoutées **sans que le détecteur les ait
     choisies** (strate aléatoire de la file, audit d'enregistrements entiers), avec
     l'intervalle de Wilson. Jamais sur les autres sources : elles sont choisies parce qu'elles
     ont l'air positives. Fenêtres annotées une à une, et fenêtres de la grille (`window_s`,
     `hop_s` : celle de w3 par défaut) couvertes par un extrait annoté par intervalles (n° 182) :
-    un enregistrement d'audit écouté en entier compte toutes ses fenêtres."""
+    un enregistrement d'audit écouté en entier compte toutes ses fenêtres.
+    Plusieurs cibles (S40 de l'audit de portabilité) : les clés du haut comptent la réunion des
+    cibles ; `targets` donne la même chose par cible ({code : n_windows, n_positive,
+    prevalence, lo, hi}), sur les fenêtres qui la jugent (`dataset.select_target`) ; `target` :
+    cette cible seulement. C'est elle qui va dans `decision.prevalence` ({code : …})."""
     from kit.annotation.workbench import annotation_status  # workbench importe ce module
     from kit.embedding.grid import window_grid
 
@@ -591,17 +602,25 @@ def estimate_prevalence(
     heard = pd.concat(frames, ignore_index=True)
     status = annotation_status(con, heard).drop_duplicates("window_id")
     status = status[status["heard"] & ~status["label"].isin(EXCLUDED_LABELS)]
-    n = int(len(status))
-    k = int(status["positive"].sum())
-    lo, hi = wilson_interval(k, n)
-    return {
-        "n_windows": n,
-        "n_positive": k,
-        "prevalence": k / n if n else float("nan"),
-        "lo": lo,
-        "hi": hi,
-        "sources": list(sources),
-    }
+
+    def share(k: int, n: int) -> dict[str, Any]:
+        lo, hi = wilson_interval(k, n)
+        return {
+            "n_windows": n,
+            "n_positive": k,
+            "prevalence": k / n if n else float("nan"),
+            "lo": lo,
+            "hi": hi,
+        }
+
+    out = share(int(status["positive"].sum()), int(len(status))) | {"sources": list(sources)}
+    if len(TARGET_CODES) > 1:
+        frame = status.assign(y=status["positive"].astype(int))
+        out["targets"] = {}
+        for code in [resolve_target(target)] if target is not None else TARGET_CODES:
+            mine = select_target(frame, code)[0]
+            out["targets"][code] = share(int(mine["y"].sum()), int(len(mine)))
+    return out
 
 
 def write_regularization_path(cfg: dict, head: Any, stem: str) -> Path:
@@ -1471,13 +1490,18 @@ def similarity_search(
     k: int = 300,
     filters: dict | None = None,
     use_negatives: bool = True,
+    target: str | None = None,
 ) -> pd.DataFrame:
-    """Fenêtres les plus proches des positifs annotés (§5, récolte hors Mataroni).
+    """Fenêtres les plus proches des positifs annotés d'une cible (`target`, facultative s'il
+    n'y en a qu'une : `resolve_target`) (§5, récolte hors Mataroni). Plusieurs cibles : les
+    requêtes sont ses seuls positifs, un contre les autres (`dataset.select_target`, F26 de
+    l'audit de portabilité : la réunion faisait dominer la cible la plus annotée).
 
     Avec `use_negatives`, la similarité aux négatifs annotés (fenêtres écoutées, n° 231) est
     retranchée : c'est le prototype différentiel appliqué à la recherche, il retire le fond
     sonore partagé (§3).
     """
+    target = resolve_target(target)
     params = encoder_params(con, encoder_id)
     store = store_for(cfg, encoder_id)
     data, X = embedded_training_set(
@@ -1488,10 +1512,13 @@ def similarity_search(
         gap_radius_s=gap_radius_of(cfg),
     )
     open_rows = ~data["gated"].to_numpy()  # une fenêtre arrêtée n'a pas d'embedding
-    data, X = data[open_rows].reset_index(drop=True), X[open_rows]
+    data, X = select_target(data[open_rows].reset_index(drop=True), target, X[open_rows])
     y = data["y"].to_numpy()
     if not (y == 1).any():
-        raise ValueError("aucun positif annoté : la recherche par similarité a besoin de requêtes")
+        which = f" de la cible {target}" if len(TARGET_CODES) > 1 else ""
+        raise ValueError(
+            f"aucun positif annoté{which} : la recherche par similarité a besoin de requêtes"
+        )
     negatives = X[y == 0] if use_negatives and (y == 0).any() else None
     found = search(X[y == 1], store, k=k, filters=filters, negatives=negatives)
     recordings = recordings_table(con)
@@ -1511,8 +1538,11 @@ def evaluate_holdout(
     cfg: dict,
     holdout_sites: list[str] | None = None,
     level: str = "recording",
+    target: str | None = None,
 ) -> dict[str, Any]:
-    """Entraîne hors des sites tenus à l'écart, évalue dessus (§6, niveau 2).
+    """Entraîne hors des sites tenus à l'écart, évalue dessus (§6, niveau 2), pour une cible
+    (`target`, facultative s'il n'y en a qu'une ; ses positifs contre tout le reste, S43 de
+    l'audit de portabilité : `--cible` n'était pas lue, la réunion des cibles était jugée).
 
     Sans `holdout_sites`, retombe sur la validation groupée par micro (§6, niveau 1).
 
@@ -1525,6 +1555,7 @@ def evaluate_holdout(
     """
     params = encoder_params(con, encoder_id)
     bench, head_cfg = cfg["benchmark"], cfg["head"]
+    target = resolve_target(target)
     data, X = embedded_training_set(
         con,
         store_for(cfg, encoder_id),
@@ -1532,6 +1563,7 @@ def evaluate_holdout(
         exclude_recordings=frozen_recordings(cfg),
         gap_radius_s=gap_radius_of(cfg),
     )
+    data, X = select_target(data, target, X)  # S43 : la cible, un contre les autres
     y = data["y"].to_numpy()
     recordings = data["recording_id"].to_numpy()
     points = data["point"].to_numpy()
@@ -1629,6 +1661,7 @@ def evaluate_holdout(
     )
     return {
         "encoder_id": encoder_id,
+        "target": target,
         "protocol": protocol,
         "holdout": sorted(wanted),  # normalisés en minuscules, comme la comparaison
         "n_windows": int(mask.sum()),
@@ -1670,9 +1703,12 @@ def run_clustering(
     cfg: dict,
     mode: str = "c0",
     n: int | None = None,
+    target: str | None = None,
 ) -> tuple[dict[str, Any], pd.DataFrame, pd.DataFrame]:
-    """C0 : échantillon global du stock. C1 : positifs du site de `cluster.c1_site` (vide : de
-    tous les sites) + au plus `n` négatifs annotés (fenêtres écoutées, n° 231).
+    """C0 : échantillon global du stock. C1 : positifs d'une cible (`target`, facultative s'il
+    n'y en a qu'une ; S36 de l'audit de portabilité : la réunion des cibles mêlait leurs
+    groupes) du site de `cluster.c1_site` (vide : de tous les sites) + au plus `n` négatifs
+    annotés d'elle (fenêtres écoutées, n° 231) ; le résumé nomme la cible (`target`).
 
     Renvoie (résumé, tableau par groupe, groupe de chaque fenêtre).
     """
@@ -1706,7 +1742,8 @@ def run_clustering(
             gap_radius_s=gap_radius_of(cfg),
         )
         open_rows = ~meta["gated"].to_numpy()
-        meta, X = meta[open_rows].reset_index(drop=True), X[open_rows]
+        target = resolve_target(target)
+        meta, X = select_target(meta[open_rows].reset_index(drop=True), target, X[open_rows])
         # Tous les positifs, au plus n_neg négatifs annotés (fenêtres écoutées, n° 231).
         y = meta["y"].to_numpy()
         negative = np.flatnonzero(y == 0)
@@ -1744,6 +1781,8 @@ def run_clustering(
         sites = rec["site"].astype(str).to_numpy()
         summary = c0_summary(assignments, mics, sites) | variance_partition(X, sites, mics)
     summary = {"encoder_id": encoder_id, "mode": mode} | summary
+    if mode == "c1" and len(TARGET_CODES) > 1:
+        summary["target"] = target
     windows = meta[["window_id", "recording_id", "offset_s", "y"]].assign(
         point=mics, cluster=assignments
     )
@@ -1881,7 +1920,7 @@ def evaluate_frozen(
     grid = (
         meta[keep].reset_index(drop=True).assign(dur_s=encoder_params(con, encoder_id)["window_s"])
     )
-    data = training_set(con, grid)
+    data = select_target(training_set(con, grid), target)[0]  # S37, S41
     if data.empty or len(np.unique(target_y(data, target))) < 2:
         which = f" pour la cible {target}" if len(TARGET_CODES) > 1 else ""
         raise ValueError(
@@ -1986,7 +2025,7 @@ def train_fusion(
     y, recordings, head_oof = level1.y, level1.recordings, level1.head.values
     listened = listened_of(level1.data)  # négatifs écoutés en partie : pas jugés (S4)
     # Seuil de la fusion : la règle de la tête (n° 229), sur les scores hors-fold de la fusion.
-    settings = decision_settings(cfg, encoder_id)
+    settings = decision_settings(cfg, encoder_id, target=target)
     floor = settings["min_precision"]
     decision = choose_threshold(
         y,
@@ -2280,7 +2319,8 @@ def frozen_judgeable(
     data = training_set(con, grid.assign(dur_s=window_s))
     out: dict[str, str | None] = {}
     for target in TARGET_CODES:
-        y = target_y(data, target) if not data.empty else np.zeros(0, dtype=int)
+        mine = select_target(data, target)[0] if not data.empty else data  # S37, S41
+        y = target_y(mine, target) if not mine.empty else np.zeros(0, dtype=int)
         n_pos, n_neg = int(y.sum()), int(len(y) - y.sum())
         which = f" de la cible {target}" if len(TARGET_CODES) > 1 else ""
         out[target] = (
@@ -2475,6 +2515,7 @@ def activity_curves(
         )
     _, params = load_head(con, encoder_id, version, target, method)
     version, target = params["version"], params["target"]
+    cfg = config_for(cfg, target)  # activité de référence de la cible (S44)
     tid = params["threshold_id"]
     if fusion:
         fid = fusion_id(encoder_id, version, target)
@@ -2530,6 +2571,8 @@ def activity_curves(
         ]
         correlations = pd.concat([p for p in parts if p is not None], ignore_index=True)
     head = "tête" if method == DEFAULT_HEAD else f"tête {method}"
+    if len(TARGET_CODES) > 1:  # F29 : colonne `target` en dernier dans les CSV d'activité
+        diel, seasonal, checks = (f.assign(target=target) for f in (diel, seasonal, checks))
     return {
         "encoder_id": encoder_id,
         "target": target,
@@ -2547,7 +2590,9 @@ def activity_curves(
         "stem": activity_stem(
             encoder_id, version, target, dataset, method, several_targets=len(TARGET_CODES) > 1
         ),
-        "description": f"{encoder_id} {head} {version}" + (f", jeu {dataset}" if dataset else ""),
+        "description": f"{encoder_id} {head} {version}"
+        + (f", cible {target}" if len(TARGET_CODES) > 1 else "")  # F29
+        + (f", jeu {dataset}" if dataset else ""),
     }
 
 
@@ -2638,6 +2683,7 @@ def upstream_bench(
         )
         data = data.assign(dur_s=params["window_s"])
     target = resolve_target(target)
+    data, X = select_target(data, target, X)  # S37, S41 : fenêtres qui jugent la cible
     values = window_gate_values(con, cfg, data, target)
     y = target_y(data, target)
     recordings = data["recording_id"].to_numpy()

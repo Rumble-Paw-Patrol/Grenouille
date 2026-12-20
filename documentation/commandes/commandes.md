@@ -48,7 +48,7 @@
 - `score` : score toutes les fenêtres, décide par enregistrement (`--method` : une autre tête entraînée)
 - `retrain` : réentraîne la tête, l'adopte si elle n'est pas moins bonne sur le jeu gelé (plusieurs cibles : jugée et adoptée cible par cible)
 - `fusion` : fusion tête + rythme + persistance
-- `prevalence` : part de positifs dans le stock
+- `prevalence` : part de positifs dans le stock (plusieurs cibles : une part par cible, à reporter dans `decision.prevalence: {<code>: …}` ; `--cible`)
 - `freeze` : gèle des enregistrements en jeu de test (bilan par cible, `n_<code>`)
 
 ## Benchmarks
@@ -56,7 +56,8 @@
 - `baselines` : références sans encodeur
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
-- `heads-curve` : performance selon le nombre d'annotations du site
+- `heads-curve` : performance selon le nombre d'annotations du point ou site jugé
+- Plusieurs cibles : `benchmark`, `heads`, `heads-curve`, `evaluate`, `benchmark-all` et `ensemble --concat` jugent une cible à la fois (`--cible`, sinon chaque cible l'une après l'autre, rapports suffixés par la cible) ; `ensemble --sources` refuse des sources de cibles différentes ; `cluster --mode c1` prend `--cible`
 - `fusion-bench` : compare les fusions
 - `ensemble` : combine plusieurs modèles
 - `sources` : contenu du stock de scores hors-fold

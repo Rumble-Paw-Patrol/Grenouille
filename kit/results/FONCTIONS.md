@@ -78,11 +78,12 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 - Deux panneaux (indice horaire, probabilité journalière par mois) avec les bandes de Wilson ; demande matplotlib (groupe `app`).
 
-#### `write_activity_report(directory, stem, diel, seasonal, checks, correlations, min_correlation, description, notes=None)` — [activity.py:296](activity.py#L296)
+#### `write_activity_report(directory, stem, diel, seasonal, checks, correlations, min_correlation, description, notes=None)` — [activity.py:318](activity.py#L318)
 
 - Quand : par `cli.activity` et l'étape `scores` de `pipeline.py` (`score_one`), qui passent `stem`, `description` et `notes` tels que `service.activity_curves` les rend : le rapport d'un détecteur sans référence dit ce qui n'est pas jugé.
 - Écrit : `<stem>_horaire.csv`, `<stem>_mensuel.csv`, `<stem>_controles.csv`, `<stem>.png` (si matplotlib), `<stem>_correlations.csv` (si corrélations), `<stem>.md`.
 - Lot 3-A2 : `notes` (ce qui n'est pas jugé, `reference_notes`) s'écrit en puces sous le titre ; un patron non jugé s'écrit « — » et « non jugé » dans le tableau (`_cell`, `_found`, [activity.py:292](activity.py#L292)). Sans `notes` et avec une référence complète, le Markdown est octet pour octet celui d'avant (vérifié sur données synthétiques).
+- F29 (lot 3b) : à plusieurs cibles, `activity_curves` ajoute une colonne `target` en dernier aux courbes et aux contrôles (donc aux trois CSV) et nomme la cible dans `description` ; les points classés reçoivent `target` en première colonne (CLI `score`, étape `scores`). Une seule cible : colonnes d'avant.
 
 ## Fonctions de `service.py` changées au lot 3-A2
 
@@ -98,6 +99,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Quand : par `run_clustering`, pour la colonne « signalée » du tableau des groupes.
 - Renvoie : `CLUSTER_FLAGS` = `saturation`, `rain`, `muffled` ([service.py:1397](../service.py#L1397)), sans `muffled` si le détecteur garde les micros étouffés (`qc.excluding_flags` sans lui : Kwata, Gunshot, Rain) et sans un drapeau que `annotations.correspondances` lit comme une de ses cibles (Rain : `rain` → `pluie`, qui serait la cible elle-même). Blanci : les trois, comme avant.
 
-#### `run_clustering(con, encoder_id, cfg, mode="c0", n=None)` — [service.py:1418](../service.py#L1418)
+#### `run_clustering(con, encoder_id, cfg, mode="c0", n=None, target=None)` — [service.py:1706](../service.py#L1706)
 
 - Lot 3-A2 : en mode `c1`, `cluster.c1_site` vide (générique) ne passe plus `filters={"site": None}` mais aucun filtre : les positifs de tous les sites (avant, `None` ne filtrait déjà rien, mais un `c1_site: ""` aurait cherché un site vide et levé « aucun embedding ») ; la colonne « signalée » suit `cluster_flags(cfg)`.
+- C1 à plusieurs cibles (S36, lot 3b) : les positifs d'une cible (`target`, obligatoire en C1), le résumé la nomme ; `cluster --cible`, fichiers `cluster_c1_<stock>_<cible>`. C0 ne lit pas de cible (`--cible` refusée).

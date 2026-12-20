@@ -65,17 +65,42 @@ def code_from(species: str) -> str:
 
 
 def targets_from(species: list[str], codes: list[str]) -> list[dict[str, str]]:
-    """Cibles {espece, code} des options répétées `--espece` et `--code`, prises dans l'ordre ;
-    un `--espece` sans `--code` reçoit le code tiré de son nom (`code_from`)."""
+    """Cibles {espece, code} de deux listes prises dans l'ordre (l'application : une espèce et
+    son code) ; une espèce sans code de même rang reçoit le code tiré de son nom (`code_from`).
+    La CLI ne passe pas par là : elle attache chaque `--code` au `--espece` qui le précède
+    (`_Pair`, S45 de l'audit de portabilité)."""
     if len(codes) > len(species):
         raise ValueError("chaque --code suit un --espece (une cible = un nom et un code)")
+    return _targets([(n, codes[i] if i < len(codes) else None) for i, n in enumerate(species)])
+
+
+def _targets(pairs: list[tuple[str, str | None]]) -> list[dict[str, str]]:
+    """Cibles {espece, code} de paires (espèce, code ou None : tiré du nom)."""
     out = []
-    for i, name in enumerate(species):
+    for name, code in pairs:
         if not name.strip():
             raise ValueError("--espece vide")
-        code = codes[i].strip() if i < len(codes) else code_from(name)
+        code = code.strip() if code is not None and code.strip() else code_from(name)
         out.append({"espece": name.strip(), "code": code})
     return out
+
+
+class _Pair(argparse.Action):
+    """`--espece` ouvre une cible, `--code` donne le code de la dernière ouverte (S45) : un
+    `--code` sans `--espece` avant lui, ou un second pour la même espèce, est une erreur."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        pairs = list(getattr(namespace, "cibles", None) or [])
+        if "--espece" in self.option_strings:
+            pairs.append([value, None])
+        elif not pairs or pairs[-1][1] is not None:
+            parser.error(
+                f"--code {value} : chaque --code suit le --espece de sa cible "
+                '(--espece "Strix virgata" --code strix --espece …)'
+            )
+        else:
+            pairs[-1][1] = value
+        namespace.cibles = pairs
 
 
 def _write_text(path: Path, text: str, crlf: bool = False) -> None:
@@ -208,6 +233,18 @@ def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path |
     )
 
 
+def _read_codes(folder: Path) -> list[dict[str, str]]:
+    """[{espece, code}] du `cibles.yaml` écrit, pour la table affichée après la création."""
+    import yaml
+
+    data = yaml.safe_load((folder / detecteurs.TARGETS_NAME).read_text(encoding="utf-8")) or {}
+    return [
+        {"espece": str(t.get("espece") or t.get("code")), "code": str(t.get("code"))}
+        for t in (data.get("cibles") or [])
+        if t.get("code")
+    ]
+
+
 def model_warnings(folder: Path) -> list[str]:
     """Réglages repris d'un modèle qui ne valent sans doute pas pour un autre détecteur : jeux
     comptés par l'inventaire (`inventaire.datasets`), inventaire coupé (`pipeline.ingest: off`),
@@ -231,7 +268,8 @@ def model_warnings(folder: Path) -> list[str]:
 
 def main(name: str, argv: list[str] | None = None) -> int:
     """`kit <nom> nouveau [--espece E [--code C]]… [--modele M]` : crée le détecteur, dit ce qui
-    a été écrit et la suite ; code 0, ou 2 avec le message d'erreur."""
+    a été écrit (cibles : espèce → code) et la suite ; code 0, ou 2 avec le message d'erreur
+    (un `--code` qui ne suit pas son `--espece` : erreur d'argparse, code 2)."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):  # console Windows en cp1252 (voir cli.py)
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -241,20 +279,21 @@ def main(name: str, argv: list[str] | None = None) -> int:
         "lanceurs en un clic, README.",
     )
     parser.add_argument(
-        "--espece", action="append", default=[], help="espèce ou taxon cible (répétable)"
+        "--espece", action=_Pair, dest="cibles", help="espèce ou taxon cible (répétable)"
     )
     parser.add_argument(
         "--code",
-        action="append",
-        default=[],
-        help="code de la cible de même rang (préfixe des étiquettes ; défaut : tiré du nom)",
+        action=_Pair,
+        dest="cibles",
+        help="code de la cible du --espece qui le précède (préfixe des étiquettes ; défaut : "
+        "tiré du nom)",
     )
     parser.add_argument(
         "--modele", help="détecteur dont reprendre detecteur.yaml (et cibles.yaml sans --espece)"
     )
     args = parser.parse_args(argv)
     try:
-        targets = targets_from(args.espece, args.code) if args.espece or args.code else None
+        targets = _targets([tuple(p) for p in args.cibles]) if args.cibles else None
         folder = create(name, targets, args.modele)
     except ValueError as error:
         print(f"Erreur : {error}", file=sys.stderr)
@@ -265,6 +304,9 @@ def main(name: str, argv: list[str] | None = None) -> int:
         shown = str(folder)
     print(f"Détecteur {folder.name} créé : {shown}/")
     print("  cibles.yaml, detecteur.yaml, README.md, dix lanceurs, audio/, annotations_recues/")
+    print("Cibles (espèce → code) :")
+    for target in _read_codes(folder):
+        print(f"  {target['espece']} → {target['code']}")
     for warning in model_warnings(folder) if args.modele else []:
         print(f"  À revoir : {warning}")
     print("Suite :")

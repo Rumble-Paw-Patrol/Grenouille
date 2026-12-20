@@ -37,20 +37,22 @@ Deux mesures :
    comparaisons appariées contre la tête de référence (`head.reference`) ; diagnostic du fond
    capté (prototype différentiel contre prototype simple, §3) ; scores hors-fold enregistrés
    (`kit/evaluation/oof.py`).
-2. `annotation_curve` : AP sur un site cible selon le nombre k d'enregistrements positifs de ce
+2. `annotation_curve` : AP sur un site jugé selon le nombre k d'enregistrements positifs de ce
    site ajoutés à l'entraînement (k = 0 : transfert pur). Hypothèse à tester (notes.md) : le
    prototype différentiel, qui retire la moyenne du site, ferait mieux que le linear probe
    quand le site est peu annoté ; le linear probe reprendrait l'avantage avec k. Protocole :
-   - pour chaque cible (micro tant que tous les positifs viennent de Mataroni, site ensuite),
-     ses enregistrements sont coupés en deux moitiés tirées au hasard (positifs et négatifs
+   - pour chaque unité jugée (point, c'est-à-dire micro, tant que tous les positifs viennent
+     de Mataroni, site ensuite ; colonne `unit`, jamais une cible de `cibles.yaml`), ses
+     enregistrements sont coupés en deux moitiés tirées au hasard (positifs et négatifs
      séparément) : une moitié de test, fixe pour tous les k, et une réserve ;
-   - l'entraînement = toutes les autres cibles + k enregistrements positifs de la réserve, et
+   - l'entraînement = toutes les autres unités + k enregistrements positifs de la réserve, et
      une part proportionnelle de ses négatifs (fenêtres écoutées, n° 231). Les k sont emboîtés
      (k = 2 contient k = 1) ;
-   - `repeats` tirages par cible ; C des têtes logistiques choisi une fois par cible, sur les
-     autres cibles ;
-   - écart de chaque tête à la référence, apparié par (cible, tirage), avec intervalle
+   - `repeats` tirages par unité ; C des têtes logistiques choisi une fois par unité, sur les
+     autres unités ;
+   - écart de chaque tête à la référence, apparié par (unité, tirage), avec intervalle
      bootstrap : l'hypothèse tient si l'écart différentiel − logistique est > 0 aux petits k.
+   Plusieurs cibles : la courbe porte sur une cible (`target`, un contre les autres).
 """
 
 from __future__ import annotations
@@ -96,9 +98,11 @@ from kit.inputs.dataset import (
     embedded_training_set,
     folds_for,
     gap_radius_of,
+    select_target,
     single_class_error,
 )
 from kit.inputs.frozen import frozen_recordings
+from kit.inputs.labels import TARGET_CODES, resolve_target, target_part
 
 TOKEN_METHODS = registre.TOKEN_METHODS  # attentive, proto_probe, cascade
 LEVELS = ("window", "recording")
@@ -230,10 +234,16 @@ def load_tokens(
 
 
 def benchmark_data(
-    con: sqlite3.Connection, cfg: dict, encoder_id: str, filters: dict | None = None
+    con: sqlite3.Connection,
+    cfg: dict,
+    encoder_id: str,
+    filters: dict | None = None,
+    target: str | None = None,
 ) -> tuple[pd.DataFrame, np.ndarray, np.ndarray | None]:
     """(fenêtres évaluées, embeddings, jetons ou None) : les mêmes que le benchmark des
-    encodeurs (labels, jeu gelé exclu)."""
+    encodeurs (labels, jeu gelé exclu). `target` : celles qui jugent cette cible, `y` le sien
+    (`dataset.select_target`, S43 de l'audit de portabilité) ; None : toutes, `y` = une cible
+    ou non (la réunion à plusieurs cibles)."""
     params = encoder_params(con, encoder_id)
     data, X = embedded_training_set(
         con,
@@ -243,8 +253,13 @@ def benchmark_data(
         exclude_recordings=frozen_recordings(cfg),
         gap_radius_s=gap_radius_of(cfg),
     )
+    which = ""
+    if target is not None:
+        target = resolve_target(target)
+        data, X = select_target(data, target, X)
+        which = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
     if data["y"].nunique() < 2:
-        raise single_class_error(encoder_id, data["y"].to_numpy())
+        raise single_class_error(encoder_id, data["y"].to_numpy(), which)
     data = data.assign(dur_s=params["window_s"])
     return data, X, load_tokens(con, cfg, encoder_id, data["window_id"].tolist())
 
@@ -258,10 +273,16 @@ def run_head_benchmark(
     encoder_id: str,
     methods: list[str] | None = None,
     filters: dict | None = None,
+    target: str | None = None,
 ) -> dict[str, Any]:
-    """Tableau des têtes, comparaisons à la référence, diagnostic du fond capté."""
+    """Tableau des têtes, comparaisons à la référence, diagnostic du fond capté, pour une
+    cible (`target`, facultative s'il n'y en a qu'une : `labels.resolve_target`) : ses
+    positifs contre tout le reste (S43 de l'audit de portabilité : la réunion des cibles
+    choisissait la tête sur une autre tâche, portée par la cible fréquente). Plusieurs cibles :
+    colonne `target`, scores hors-fold sous `<stock>/<tête>:<cible>`."""
     head_cfg = cfg["head"]
-    data, X, tokens = benchmark_data(con, cfg, encoder_id, filters)
+    target = resolve_target(target)
+    data, X, tokens = benchmark_data(con, cfg, encoder_id, filters, target)
     variants = (cfg.get("regularization", {}) or {}).get("variants", [])
     methods = expand_methods(methods) or head_methods(tokens, variants)
     context = regularization_context(con, cfg, encoder_id, data, methods, filters)
@@ -297,10 +318,13 @@ def run_head_benchmark(
         save_oof(
             cfg,
             oof_frame(
-                f"{encoder_id}/{method}", "encoder_head", data, oof.values, assignment, fingerprint
-            ),
+                f"{encoder_id}/{method}{target_part(target)}", "encoder_head", data, oof.values,
+                assignment, fingerprint, target=target,
+            ),  # fmt: skip
         )
         labels = {"encoder_id": encoder_id, "head": method}
+        if len(TARGET_CODES) > 1:
+            labels["target"] = target
         rows += level_rows(oof, y, recordings, cfg, labels, clusters=groups, listened=listened)
     table = pd.DataFrame(rows).sort_values(["level", "ap"], ascending=[True, False], kind="stable")
 
@@ -325,6 +349,7 @@ def run_head_benchmark(
         ),
         "scores": scores,
         "n_mics": int(len(np.unique(groups))),
+        "target": target,
     }
 
 
@@ -513,10 +538,14 @@ def annotation_curve(
     repeats: int | None = None,
     by: str | None = None,
     level: str = "recording",
+    target: str | None = None,
 ) -> dict[str, pd.DataFrame]:
-    """Courbe d'apprentissage par cible (voir le module). Renvoie `runs` (une ligne par
-    tête, cible, tirage et k), `summary` (moyenne par tête et k) et `gaps` (écart apparié de
-    chaque tête à la référence, par k, avec intervalle bootstrap)."""
+    """Courbe d'apprentissage par unité jugée, point ou site (`by`, voir le module). Renvoie
+    `runs` (une ligne par tête, unité `unit`, tirage et k), `summary` (moyenne par tête et k,
+    `n_units`) et `gaps` (écart apparié de chaque tête à la référence, par k, avec intervalle
+    bootstrap). `target` : la cible jugée, facultative s'il n'y en a qu'une (D20 et S43 de
+    l'audit de portabilité : « cible » désignait les points, et la courbe la réunion des
+    cibles)."""
     head_cfg = cfg["head"]
     curve = head_cfg.get("curve", {}) or {}
     methods = expand_methods(methods) or list(curve.get("methods", ["prototype", "logistic"]))
@@ -525,35 +554,36 @@ def annotation_curve(
     by = by or curve.get("by", "point")
     seed = head_cfg["seed"]
 
-    data, X, tokens = benchmark_data(con, cfg, encoder_id)
+    target = resolve_target(target)
+    data, X, tokens = benchmark_data(con, cfg, encoder_id, target=target)
     open_rows = ~data["gated"].to_numpy()
     data, X = data[open_rows].reset_index(drop=True), X[open_rows]
     tokens = tokens[open_rows] if tokens is not None else None
     context = regularization_context(con, cfg, encoder_id, data, methods)
     heads = {spec: regularizer_for(spec, cfg, context) for spec in methods}
     y = data["y"].to_numpy()
-    targets_of = data[by].astype(str).to_numpy()
+    units_of = data[by].astype(str).to_numpy()
     recordings = data["recording_id"].to_numpy()
     listened = listened_of(data)  # négatifs écoutés en partie : pas jugés (S4)
     groups = data["point"].to_numpy()
 
     kind = np.where(y == 1, "pos", "neg")
     rec_kind = (
-        pd.DataFrame({"recording_id": recordings, "kind": kind, "target": targets_of})
+        pd.DataFrame({"recording_id": recordings, "kind": kind, "unit": units_of})
         .assign(rank=lambda d: d["kind"].map({"pos": 0, "neg": 1}))
         .sort_values("rank")
         .drop_duplicates("recording_id")  # un enregistrement à positif est « pos »
     )
     runs = []
-    for target in sorted(set(targets_of)):
-        mine = rec_kind[rec_kind["target"] == target]
+    for unit in sorted(set(units_of)):
+        mine = rec_kind[rec_kind["unit"] == unit]
         pos = mine.loc[mine["kind"] == "pos", "recording_id"].tolist()
         if len(pos) < 2:  # il faut au moins un positif en test et un en réserve
             continue
-        others = np.flatnonzero(targets_of != target)
+        others = np.flatnonzero(units_of != unit)
         if len(np.unique(y[others])) < 2:
             continue
-        # C de chaque tête, choisi une fois par cible sur les autres cibles (régularisations
+        # C de chaque tête, choisi une fois par unité sur les autres unités (régularisations
         # comprises : ACP et INLP ajustées sur ces mêmes fenêtres).
         C_of = {}
         for spec, (_, head, regularizer) in heads.items():
@@ -570,7 +600,7 @@ def annotation_curve(
                 regularizer,
             )
         for r in range(repeats):
-            rng = np.random.default_rng([seed, r, _stable_id(target)])
+            rng = np.random.default_rng([seed, r, _stable_id(unit)])
             test_pos, pool_pos = _half(pos, rng)
             neg = mine.loc[mine["kind"] == "neg", "recording_id"].tolist()
             test_neg, pool_neg = _half(neg, rng)
@@ -602,7 +632,7 @@ def annotation_curve(
                     runs.append(
                         {
                             "head": method,
-                            "target": target,
+                            "unit": unit,
                             "repeat": r,
                             "k": k,
                             "ap": _ap(
@@ -618,7 +648,7 @@ def annotation_curve(
                     )
     runs = pd.DataFrame(runs)
     if runs.empty:
-        raise ValueError(f"aucune cible ({by}) n'a au moins deux enregistrements positifs")
+        raise ValueError(f"aucune unité ({by}) n'a au moins deux enregistrements positifs")
     reference = canonical(head_cfg.get("reference", "logistic"))
     return {
         "runs": runs,
@@ -647,28 +677,28 @@ def _curve_summary(runs: pd.DataFrame) -> pd.DataFrame:
             ap_mean=("ap", "mean"),
             ap_sd=("ap", "std"),
             n_runs=("ap", "count"),
-            n_targets=("target", "nunique"),
+            n_units=("unit", "nunique"),
         )
         .reset_index()
     )
 
 
 def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> pd.DataFrame:
-    """Écart moyen AP(tête) − AP(référence) par k, apparié par (cible, tirage) ; intervalle
-    bootstrap en rééchantillonnant les cibles (unités indépendantes)."""
+    """Écart moyen AP(tête) − AP(référence) par k, apparié par (unité jugée, tirage) ;
+    intervalle bootstrap en rééchantillonnant les unités (indépendantes)."""
     if reference not in set(runs["head"]):
         return pd.DataFrame()
-    wide = runs.pivot_table(index=["target", "repeat", "k"], columns="head", values="ap")
+    wide = runs.pivot_table(index=["unit", "repeat", "k"], columns="head", values="ap")
     rng = np.random.default_rng(seed)
     rows = []
     for method in [m for m in wide.columns if m != reference]:
         diff = (wide[method] - wide[reference]).dropna().rename("gap").reset_index()
         for k, part in diff.groupby("k"):
-            per_target = part.groupby("target")["gap"].mean().to_numpy()
-            if not len(per_target):
+            per_unit = part.groupby("unit")["gap"].mean().to_numpy()
+            if not len(per_unit):
                 continue
             boots = [
-                rng.choice(per_target, len(per_target), replace=True).mean()
+                rng.choice(per_unit, len(per_unit), replace=True).mean()
                 for _ in range(max(1, n_boot))
             ]
             lo, hi = np.quantile(boots, [0.025, 0.975])
@@ -677,10 +707,10 @@ def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> p
                     "head": method,
                     "reference": reference,
                     "k": int(k),
-                    "gap": float(per_target.mean()),
+                    "gap": float(per_unit.mean()),
                     "lo": float(lo),
                     "hi": float(hi),
-                    "n_targets": len(per_target),
+                    "n_units": len(per_unit),
                     "significant": bool(lo > 0 or hi < 0),
                 }
             )
@@ -701,8 +731,8 @@ def plot_curve(summary: pd.DataFrame, path) -> bool:
         ax.errorbar(
             part["k"], part["ap_mean"], yerr=part["ap_sd"], marker="o", capsize=3, label=head
         )
-    ax.set_xlabel("enregistrements positifs annotés du site cible (k)")
-    ax.set_ylabel("AP moyenne (site cible)")
+    ax.set_xlabel("enregistrements positifs annotés du site jugé (k)")
+    ax.set_ylabel("AP moyenne (site jugé)")
     ax.set_xscale("symlog", linthresh=1)
     ax.legend()
     fig.tight_layout()

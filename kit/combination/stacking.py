@@ -68,7 +68,13 @@ from kit.heads.signal_processing import (
     recording_persistence,
     window_rhythm,
 )
-from kit.inputs.dataset import embedded_training_set, folds_for, gap_radius_of, target_y
+from kit.inputs.dataset import (
+    embedded_training_set,
+    folds_for,
+    gap_radius_of,
+    select_target,
+    target_y,
+)
 from kit.inputs.frozen import frozen_recordings
 from kit.inputs.labels import resolve_target, signal_of, target_part
 
@@ -208,7 +214,7 @@ def build_level1(
         exclude_recordings=frozen_recordings(cfg),
         gap_radius_s=gap_radius_of(cfg),
     )
-    data = data.assign(dur_s=enc["window_s"])
+    data, X = select_target(data.assign(dur_s=enc["window_s"]), cible, X)  # S37, S41
     y, groups = target_y(data, cible), data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
     onsets = load_onsets(con, set(recordings), cible)
@@ -285,6 +291,7 @@ def _secondary_head_oof(
         exclude_recordings=frozen_recordings(cfg),
         gap_radius_s=gap_radius_of(cfg),
     )
+    data, X = select_target(data, resolve_target(cible), X)  # S37, S41
     y, points = target_y(data, resolve_target(cible)), data["point"].astype(str).to_numpy()
     fold_of = np.array([assignment.get(p, -1) for p in points])
     target_fold = target["point"].astype(str).map(assignment).fillna(-1).to_numpy()

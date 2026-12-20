@@ -6,7 +6,7 @@ Le dépôt est un template de détecteurs bioacoustiques : un seul code (le paqu
 
 Un détecteur, c'est un dossier `detecteurs/<Nom>/` qui reconnaît une ou plusieurs cibles (espèces, ou taxons au sens large : un genre, les coups de feu, la pluie) dans des enregistrements. Il contient :
 
-- `cibles.yaml` : ses cibles, une liste (`espece`, `code`, `nom_court`, zones tampons, bloc `signal` : bande, durée des notes, rythme), au format de `Blanci/cibles.yaml`. Un code de cible ne doit pas produire une étiquette hors cibles ni un drapeau (`rain`, `muffled`…), ni la pseudo-étiquette `edge`, ni une colonne de comptage déjà prise (`n_positive`, `n_windows`…) : `kit` le refuse et propose un autre code ;
+- `cibles.yaml` : ses cibles, une liste (`espece`, `code`, `nom_court`, zones tampons, bloc `signal` : bande, durée des notes, rythme ; bloc `ecologie` facultatif : `peak_hours_local`, `activity`, `phenology` propres à la cible, qui remplacent ceux de `detecteur.yaml` pour son activité, sa phénologie et son minage « improbable »), au format de `Blanci/cibles.yaml`. Une clé inconnue est refusée. Un code de cible ne doit pas produire une étiquette hors cibles ni un drapeau (`rain`, `muffled`…), ni la pseudo-étiquette `edge`, ni une colonne de comptage déjà prise (`n_positive`, `n_windows`…) : `kit` le refuse et propose un autre code ;
 - `detecteur.yaml` : ses réglages, par-dessus `config/default.yaml` (seulement ce qui change, chaque valeur avec sa source et sa limite) ;
 - `README.md` : ses cibles et leurs sources, quoi déposer où, les clics, les contrôles retenus, les limites ;
 - les cinq lanceurs en un clic (ci-dessous), en `.cmd` (Windows) et en `.command` (macOS, Linux) ;

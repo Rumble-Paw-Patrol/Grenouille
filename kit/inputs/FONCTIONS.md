@@ -262,7 +262,7 @@ Range dans la base les annotations faites ailleurs (Raven Pro, tableur d'un part
 
 Des listes de référence et des fonctions de lecture de texte. Ne lit pas la base, n'écrit rien. Utilisé par `service.py` (contrôle de ce qu'on enregistre), le poste d'annotation, `qc.py`, `dataset.py`.
 
-#### `read_targets`, `check_target_code`, `TARGET_CODES`, `target_of`, `edges_of`, `signal_of`, `POSITIVE_LABELS`, `LABELS`, `QUALITIES`, `SOURCES` — [labels.py:335](labels.py#L335)
+#### `read_targets`, `check_target_code`, `TARGET_CODES`, `target_of`, `edges_of`, `signal_of`, `POSITIVE_LABELS`, `LABELS`, `QUALITIES`, `SOURCES` — [labels.py:229](labels.py#L229)
 
 - `read_targets(path=None, detecteur=None)` ([labels.py:185](labels.py#L185)) : les cibles du détecteur, une ou plusieurs espèces ou taxons, lues à l'import dans le `cibles.yaml` du détecteur du processus (`TARGET_FILE = detecteurs.targets_file()`, [labels.py:22](labels.py#L22) ; Blanci : `detecteurs/Blanci/cibles.yaml`, ex-`config/cible.yaml`) : code, nom, nom court, zones tampons et bloc `signal` de chacune, tampons par défaut ; l'ancien format à une cible est relu. Fichier manquant ou sans cible : `FileNotFoundError` (« cibles du détecteur X introuvables : … ; `kit <nom> nouveau` en écrit une ») ou `ValueError` (« aucune cible », ou aucune cible avec un code), pour tout détecteur, jamais une cible d'emprunt. Avant le n° 228, le détecteur par défaut (Blanci) retombait sur A. blanci (`_TARGETS_DEFAULT`, supprimée) ; un `cibles.yaml` absent arrête maintenant Blanci comme les autres. Chaque code passe par `check_target_code`. Pourquoi (docstring) : pour en étudier d'autres, on change ce fichier et la base annotée, pas le code ; le détecteur doit être connu avant l'import (lanceur `kit <détecteur> <commande>`).
 - `check_target_code(code, taken)` ([labels.py:114](labels.py#L114)) et `target_labels(code)` ([labels.py:108](labels.py#L108)) : refusent (`ValueError`) un code dont une étiquette (`<code>`, `_solo`, `_chorus`, `_uncertain`) est déjà une étiquette hors cibles (`OTHER_LABELS`, [labels.py:28](labels.py#L28) : `rain`, `uncertain`…), un drapeau (`FLAG_NAMES`, [labels.py:79](labels.py#L79) : `muffled`, `keep`…) ou une étiquette d'une autre cible ; le message propose un autre code (`rain` → `pluie`, sinon `<code>_cible`). `FLAG_NAMES` est tenue ici parce que `qc.py` importe `labels.py` ; un test vérifie qu'elle contient tous les drapeaux de `qc.py`. Pourquoi : un détecteur Rain de code `rain` aurait mêlé son chant au drapeau de pluie posé à l'écoute et à la classe négative `rain`.
@@ -271,6 +271,7 @@ Des listes de référence et des fonctions de lecture de texte. Ne lit pas la ba
 - `POSITIVE_LABELS` : `blanci`, `blanci_solo`, `blanci_chorus`, tirés du code. C'est la définition de « positif » pour tout le projet (19 fonctions hors tests y font référence) ; le filtre de contenu du poste prend, lui, les espèces du projet (`etiquettes.species_positives`).
 - `LABELS` ([labels.py:323](labels.py#L323)) : les 15 labels acceptés, `POSITIVE_LABELS` + `UNCERTAIN_LABELS` + `OTHER_LABELS`. `service.append_span` et `append_labels_bulk` s'en servent pour vérifier ce qu'ils reçoivent ; les labels de fenêtre d'avant le poste (table `labels`) sont lus avec les mêmes. `artefact_in_bag` est l'ancien nom de `artefact_muffled`, encore lu.
 - `QUALITIES` : `A`, `B`, `C`. `SOURCES` : les 14 origines possibles d'un label, c'est-à-dire la méthode qui a proposé la fenêtre (DECISIONS n° 99). Le commentaire explique les moins évidentes : `bulk`, `gap`, `flag`, `external`, `plan`.
+- S44 (lot 3b) : une clé de cible inconnue est refusée (`TARGET_KEYS`) ; le bloc `ecologie` d'une cible (`peak_hours_local`, `activity`, `phenology`, plages vérifiées) va dans `TARGET_ECOLOGY`, et `config_for(cfg, target)` ([labels.py:374](labels.py#L374)) le pose sur la configuration (heures de pic remplacées, `activity` fusionnée, `selection.phenology` remplacée ; sans bloc : `cfg` lui-même) pour l'activité, la phénologie et le minage « improbable ».
 
 #### `comment_fields(comment)` — [labels.py:450](labels.py#L450)
 
@@ -292,11 +293,12 @@ Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, 
 - Quand : dès qu'on a besoin des labels de fenêtres : `training_set`, `benchmark_recordings`, `benchmark_folds`, `frozen.freeze`, `workbench.annotation_status`, `service.export_annotations`, `explore.py`, le tableau de bord.
 - Renvoie : un tableau, le dernier label de chaque fenêtre annotée (une correction est une ligne plus récente), avec l'enregistrement, le décalage, la durée, la qualité, la source et le commentaire.
 
-#### `load_spans(con, annotator=None)` — [dataset.py:148](dataset.py#L148)
+#### `load_spans(con, annotator=None)` — [dataset.py:201](dataset.py#L201)
 
 - Quand : dès qu'on a besoin de l'annotation par intervalles : mêmes appelants que `current_labels`, plus `qc.positive_recordings` et `evaluation/qc_calibration.labelled_windows`.
 - Renvoie : deux tableaux, les extraits écoutés et les intervalles ; au besoin ceux d'un seul annotateur ou d'une liste.
 - `annotator_filter(annotator, column="annotator")` ([dataset.py:132](dataset.py#L132)) : la condition SQL correspondante ; `None` dans la liste veut dire « les lignes sans annotateur ». Aussi appelée par trois fonctions de `workbench.py`.
+- S37 (lot 3b) : à plusieurs cibles, colonne `searched` : les cibles cherchées dans l'extrait (`conditions.targets` du poste ; absent : toutes).
 
 #### `current_intervals(spans, intervals)` — [dataset.py:325](dataset.py#L325)
 
@@ -305,7 +307,7 @@ Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, 
 
 ### Donner un label à chaque fenêtre de la grille
 
-#### `interval_labels(spans, intervals, grid, min_overlap=0.5, start_s=0.07, end_s=0.2)` — [dataset.py:376](dataset.py#L376)
+#### `interval_labels(spans, intervals, grid, min_overlap=0.5, start_s=0.07, end_s=0.2)` — [dataset.py:431](dataset.py#L431)
 
 - Quand : dans `training_set` ; au poste, pour dire ce qui est déjà écouté (`workbench.annotation_status`, `workbench.progress`) ; dans `evaluation/qc_calibration.labelled_windows`.
 - Reçoit : les extraits, les intervalles, et une grille de fenêtres (identifiant, enregistrement, décalage, durée), quelle que soit sa durée de fenêtre. Renvoie : un tableau avec le label de chaque fenêtre, `y` (1 ou 0), la qualité, le commentaire.
@@ -314,6 +316,7 @@ Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, 
 - Pourquoi (commentaire, DECISIONS n° 182, 183, 201) : avec des fenêtres qui se recouvrent de moitié, la règle de la moitié garantit au moins une fenêtre positive par intervalle. Les deux seuils de bord suivent la précision du tracé : le début d'un intervalle est posé sur l'attaque de la note, la fin dans sa décroissance, bien moins nette.
 - Détail : la qualité est celle de l'intervalle s'il en porte une, sinon celle de son extrait. Les fenêtres `blanci_uncertain` et `edge` sortent avec `y = 0` : c'est à l'appelant de les écarter (`EXCLUDED_LABELS`, [dataset.py:60](dataset.py#L60)).
 - `_within_union(w0, w1, s0, s1)` ([dataset.py:351](dataset.py#L351)) : dit si une fenêtre est entièrement couverte par la réunion des extraits ; deux extraits qui se touchent (4 × 30 s d'un enregistrement) comptent pour une seule plage.
+- Plusieurs cibles (S41, S37, lot 3b) : colonnes `targets_present` (cibles sûres de la fenêtre, jointes par « | ») et `targets_excluded` (douteuses, de bord ou non cherchées dans l'extrait, sans une sûre) ; `target_y` lit `targets_present`, `target_mask(data, target)` ([dataset.py:111](dataset.py#L111)) et `select_target(data, target, X=None)` ([dataset.py:120](dataset.py#L120)) gardent les fenêtres qui jugent la cible. Une fenêtre douteuse ou de bord sans cible sûre reste écartée pour toutes. Une seule cible : rien ne change.
 
 #### `transfer_labels(annotations, grid)` — [dataset.py:522](dataset.py#L522)
 

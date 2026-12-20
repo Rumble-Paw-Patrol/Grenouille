@@ -45,9 +45,11 @@ from kit.inputs.dataset import (
     folds_for,
     gap_radius_of,
     recordings_table,
+    select_target,
     single_class_error,
 )
 from kit.inputs.frozen import frozen_recordings
+from kit.inputs.labels import TARGET_CODES, resolve_target, target_part
 
 PROBES = ("knn", "simple_prototype", "prototype", "logistic")
 LEVELS = ("window", "recording")
@@ -143,12 +145,16 @@ def benchmark_encoder(
     store_root: Path,
     cfg: dict,
     filters: dict | None = None,
+    target: str | None = None,
 ) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]:
-    """Évalue un encodeur. Renvoie (tableau, scores logistiques hors-fold, labels,
-    enregistrements, part écoutée de l'enregistrement de chaque fenêtre).
+    """Évalue un encodeur pour une cible (`target`, facultative s'il n'y en a qu'une : ses
+    positifs contre tout le reste, S43 de l'audit de portabilité ; colonne `target` et sources
+    `<stock>/<sonde>:<cible>` s'il y en a plusieurs). Renvoie (tableau, scores logistiques
+    hors-fold, labels, enregistrements, part écoutée de l'enregistrement de chaque fenêtre).
 
     Les quatre derniers servent aux comparaisons appariées entre encodeurs.
     """
+    target = resolve_target(target)
     params = encoder_params(con, encoder_id)
     bench, head = cfg["benchmark"], cfg["head"]
     data, X = embedded_training_set(
@@ -159,8 +165,10 @@ def benchmark_encoder(
         exclude_recordings=frozen_recordings(cfg),
         gap_radius_s=gap_radius_of(cfg),
     )
+    data, X = select_target(data, target, X)
     if data["y"].nunique() < 2:
-        raise single_class_error(encoder_id, data["y"].to_numpy())
+        which = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
+        raise single_class_error(encoder_id, data["y"].to_numpy(), which)
 
     y = data["y"].to_numpy()
     groups = data["point"].to_numpy()
@@ -188,17 +196,20 @@ def benchmark_encoder(
     fingerprint = labels_fingerprint(con, cfg)
     for probe, values in scores.items():  # scores hors-fold : benchmark complet, ensembles
         frame = oof_frame(
-            f"{encoder_id}/{probe}",
+            f"{encoder_id}/{probe}{target_part(target)}",
             "encoder_head",
             data,
             values,
             assignment,
             fingerprint,
             params["window_s"],
+            target,
         )
         save_oof(cfg, frame)
     last_run = params.get("last_run", {})
     table.insert(0, "encoder_id", encoder_id)
+    if len(TARGET_CODES) > 1:
+        table.insert(1, "target", target)
     table["dim"] = params["dim"]
     table["has_tokens"] = params["has_tokens"]
     table["window_s"] = params["window_s"]
@@ -215,11 +226,13 @@ def run_benchmark(
     store_root: Path,
     cfg: dict,
     filters: dict | None = None,
+    target: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Benchmark complet : (tableau par encodeur et sonde, comparaisons appariées)."""
+    """Benchmark complet : (tableau par encodeur et sonde, comparaisons appariées), pour une
+    cible (`target`, facultative s'il n'y en a qu'une, S43)."""
     tables, per_encoder = [], {}
     for encoder_id in encoder_ids:
-        table, *rest = benchmark_encoder(con, encoder_id, store_root, cfg, filters)
+        table, *rest = benchmark_encoder(con, encoder_id, store_root, cfg, filters, target)
         tables.append(table)
         per_encoder[encoder_id] = tuple(rest)
     results = pd.concat(tables, ignore_index=True)

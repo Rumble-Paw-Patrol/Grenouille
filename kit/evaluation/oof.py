@@ -45,9 +45,11 @@ OOF_COLUMNS = [
     "fold",
     "fingerprint",
 ]
-# Colonne facultative : part écoutée de l'enregistrement (`dataset.training_set`, S4). Les
-# sources rangées avant ne l'ont pas ; leurs enregistrements restent tous jugés.
-OPTIONAL_COLUMNS = ["listened"]
+# Colonnes facultatives : part écoutée de l'enregistrement (`dataset.training_set`, S4) ; les
+# sources rangées avant ne l'ont pas, leurs enregistrements restent tous jugés. Cible jugée
+# (`target`, plusieurs cibles, S34 et S39 de l'audit de portabilité) : `y` est celui de cette
+# cible ; une source rangée sans elle à plusieurs cibles jugeait la réunion des cibles.
+OPTIONAL_COLUMNS = ["listened", "target"]
 KINDS = ("encoder_head", "baseline", "fusion", "ensemble", "detector")
 
 
@@ -86,10 +88,12 @@ def oof_frame(
     assignment: dict[str, int] | None,
     fingerprint: str,
     dur_s: float | None = None,
+    target: str | None = None,
 ) -> pd.DataFrame:
     """Lignes d'une source à partir d'un jeu évalué (`embedded_training_set`, fenêtres des
     baselines…) : window_id, recording_id, offset_s, y, point, site[, dur_s], et
-    `listened` si le jeu l'a (part écoutée de l'enregistrement, S4)."""
+    `listened` si le jeu l'a (part écoutée de l'enregistrement, S4). `target` : la cible dont
+    `y` est la vérité (colonne `target`, rangée à plusieurs cibles seulement)."""
     if kind not in KINDS:
         raise ValueError(f"sorte de source inconnue : {kind!r} (attendues : {KINDS})")
     scores = np.asarray(scores, dtype=float)
@@ -114,7 +118,63 @@ def oof_frame(
     )
     if "listened" in data:
         out["listened"] = data["listened"].to_numpy(dtype=float)
+    if target is not None and _several_targets():
+        out["target"] = str(target)
     return out[_columns(out)]
+
+
+def _several_targets() -> bool:
+    from kit.inputs.labels import TARGET_CODES
+
+    return len(TARGET_CODES) > 1
+
+
+def source_targets(table: pd.DataFrame) -> pd.Series:
+    """{source : cible jugée} d'un extrait du stock hors-fold : la colonne `target`, sinon le
+    suffixe `:<code>` du nom (sources rangées avant la colonne : baselines, détecteurs) ; None
+    pour une source sans cible connue (à plusieurs cibles : jugée sur la réunion des cibles,
+    à relancer). Une seule cible : None partout (rien à séparer)."""
+    from kit.inputs.labels import TARGET_CODES
+
+    names = list(dict.fromkeys(table["source"]))
+    if len(TARGET_CODES) == 1:
+        return pd.Series(dict.fromkeys(names), dtype=object)
+    given = (
+        table.dropna(subset=["target"]).groupby("source")["target"].first()
+        if "target" in table
+        else pd.Series(dtype=object)
+    )
+    out = {}
+    for name in names:
+        code = given.get(name)
+        if code is None:
+            suffix = str(name).rsplit(":", 1)[-1] if ":" in str(name) else None
+            code = suffix if suffix in TARGET_CODES else None
+        out[name] = code
+    return pd.Series(out, dtype=object)
+
+
+def same_target(table: pd.DataFrame) -> str | None:
+    """La cible commune des sources de `table` (None à une seule cible). ValueError à plusieurs
+    cibles si une source n'en a pas (rangée avant le jugement par cible) ou si elles en ont
+    plusieurs : leurs `y` ne sont pas la même vérité (S34 de l'audit de portabilité)."""
+    targets = source_targets(table)
+    if not _several_targets():
+        return None
+    unknown = sorted(targets[targets.isna()].index)
+    if unknown:
+        raise ValueError(
+            f"sources sans cible connue (jugées sur la réunion des cibles) : {unknown} ; les "
+            "relancer pour une cible (--cible)"
+        )
+    found = sorted(set(targets))
+    if len(found) > 1:
+        raise ValueError(
+            "sources de cibles différentes ("
+            + ", ".join(f"{s} : {t}" for s, t in targets.items())
+            + ") : leurs vérités ne se comparent pas ; une seule cible à la fois"
+        )
+    return found[0]
 
 
 def _columns(frame: pd.DataFrame) -> list[str]:

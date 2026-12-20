@@ -114,7 +114,9 @@ def check_prevalence(value: Any) -> float:
     return pi
 
 
-def prevalence_for(decision: dict | None, encoder_id: str) -> float | None:
+def prevalence_for(
+    decision: dict | None, encoder_id: str, target: str | None = None
+) -> float | None:
     """Prévalence du stock pour l'encodeur `encoder_id` (`decision.prevalence`), ou None.
 
     Un nombre vaut pour tous les encodeurs ; un dictionnaire donne une valeur par encodeur, par
@@ -122,10 +124,28 @@ def prevalence_for(decision: dict | None, encoder_id: str) -> float | None:
     identifiant de stock. La prévalence est une part de FENÊTRES : une fenêtre de 5 s (Perch 2.0)
     contient plus souvent la cible qu'une fenêtre de 3 s (BirdNET), d'où une valeur par
     encodeur, mesurée sur sa grille (`kit … prevalence --encoder`). Un encodeur absent du
-    dictionnaire : None (part de positifs du jeu annoté)."""
+    dictionnaire : None (part de positifs du jeu annoté).
+
+    Plusieurs cibles (S40 de l'audit de portabilité) : une valeur par cible, {code : nombre ou
+    {encodeur : nombre}}, lue pour `target` (absente : None) ; un nombre commun, ou un
+    dictionnaire sans code de cible, est refusé (ValueError) : il mesure la réunion des cibles,
+    et le seuil d'une cible rare serait choisi à la prévalence d'une fréquente."""
     value = (decision or {}).get("prevalence")
     if value is None:
         return None
+    from kit.inputs.labels import TARGET_CODES, resolve_target
+
+    if len(TARGET_CODES) > 1:
+        if not isinstance(value, dict) or not {str(k) for k in value} & set(TARGET_CODES):
+            raise ValueError(
+                f"decision.prevalence {value!r} : à plusieurs cibles, une valeur par cible "
+                f"({{{', '.join(f'{c}: …' for c in TARGET_CODES)}}}, chacune un nombre ou "
+                "{encodeur: nombre}) ; un nombre commun mesure la réunion des cibles. "
+                "`kit <détecteur> prevalence` les mesure cible par cible"
+            )
+        value = {str(k): v for k, v in value.items()}.get(resolve_target(target))
+        if value is None:
+            return None
     if not isinstance(value, dict):
         return check_prevalence(value)
     for key, pi in value.items():

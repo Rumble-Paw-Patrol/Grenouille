@@ -74,18 +74,61 @@ DETECTOR_VERDICT_SOURCES = ("import",)
 INTERVAL_START_S, INTERVAL_END_S = DEFAULT_EDGES_S
 
 
+# Plusieurs cibles (S37, S41 de l'audit de portabilité) : colonnes des fenêtres tirées des
+# intervalles, cibles séparées par « | ». `targets_present` : cibles certaines dans la fenêtre
+# (toutes, pas seulement celle du label) ; `targets_excluded` : cibles pour lesquelles la
+# fenêtre ne juge rien (douteuse ou au bord d'un intervalle de cette cible, ou cible non
+# cherchée dans l'extrait, `conditions.targets`). Absentes à une cible et pour les fenêtres
+# étiquetées une à une (le label seul dit la cible).
+TARGETS_PRESENT, TARGETS_EXCLUDED = "targets_present", "targets_excluded"
+
+
+def _has_target(values: pd.Series, target: str) -> np.ndarray:
+    return values.fillna("").map(lambda s: target in str(s).split("|")).to_numpy(dtype=bool)
+
+
 def target_y(data: pd.DataFrame, target: str) -> np.ndarray:
-    """y d'une cible du détecteur (un contre les autres) : 1 pour les fenêtres positives dont le
-    label dit cette cible (`labels.target_of`), 0 pour les autres, positives d'une autre cible
-    comprises. Une seule cible : le `y` du jeu tel quel (un positif sans cible dite, ancien
-    label de fenêtre, lui revient)."""
+    """y d'une cible du détecteur (un contre les autres) : 1 pour les fenêtres positives où
+    cette cible est certaine (`targets_present`, sinon le label : `labels.target_of`), 0 pour
+    les autres, positives d'une autre cible comprises. Une fenêtre où chantent deux cibles est
+    positive pour chacune (S41). Une seule cible : le `y` du jeu tel quel (un positif sans cible
+    dite, ancien label de fenêtre, lui revient). Les fenêtres qui ne jugent pas la cible
+    (`target_mask`) restent dans le résultat : `select_target` les retire."""
     y = data["y"].to_numpy().astype(int)
     if len(TARGET_CODES) == 1:
         return y
     targets = data["label"].map(target_of).to_numpy() if "label" in data else None
     if targets is None:
         raise ValueError("jeu sans label : impossible de séparer les cibles")
-    return ((y == 1) & (targets == target)).astype(int)
+    out = (y == 1) & (targets == target)
+    if TARGETS_PRESENT in data:
+        present = data[TARGETS_PRESENT]
+        known = present.notna().to_numpy()
+        out = np.where(known, (y == 1) & _has_target(present, target), out)
+    return out.astype(int)
+
+
+def target_mask(data: pd.DataFrame, target: str) -> np.ndarray:
+    """Fenêtres de `data` qui jugent la cible `target` : toutes, sauf celles douteuses ou au
+    bord pour elle, ou prises dans un extrait où elle n'était pas cherchée (`targets_excluded`,
+    S37 et S41). Une seule cible : toutes."""
+    if len(TARGET_CODES) == 1 or TARGETS_EXCLUDED not in data:
+        return np.ones(len(data), dtype=bool)
+    return ~_has_target(data[TARGETS_EXCLUDED], target)
+
+
+def select_target(
+    data: pd.DataFrame, target: str, X: np.ndarray | None = None
+) -> tuple[pd.DataFrame, np.ndarray | None]:
+    """(fenêtres qui jugent `target`, leurs embeddings) avec `y` = celui de la cible
+    (`target_y`, `target_mask`) : le jeu d'une cible, un contre les autres. Une seule cible :
+    `data` et `X` tels quels (mêmes objets)."""
+    if len(TARGET_CODES) == 1:
+        return data, X
+    keep = target_mask(data, target)
+    y = target_y(data, target)
+    out = data[keep].reset_index(drop=True).assign(y=y[keep])
+    return out, (None if X is None else X[keep])
 
 
 NO_LISTENED_NEGATIVE = (
@@ -114,6 +157,15 @@ def _comment(conditions: str | None) -> str | None:
     if not conditions:
         return None
     return json.loads(conditions).get("comment") or None
+
+
+def _searched(conditions: str | None) -> str | None:
+    """Cibles cherchées dans un extrait (`conditions.targets`, « strix|pulsatrix »), None si
+    l'envoi ne les dit pas (envoi d'avant S37, import : toutes)."""
+    if not conditions:
+        return None
+    targets = json.loads(conditions).get("targets")
+    return "|".join(targets) if targets else None
 
 
 def current_labels(con: sqlite3.Connection) -> pd.DataFrame:
@@ -166,6 +218,8 @@ def load_spans(
         params=params,
     )
     spans["comment"] = spans["conditions"].map(_comment)
+    if len(TARGET_CODES) > 1:  # S37 : cibles cherchées dans l'extrait (vide : toutes)
+        spans["searched"] = spans["conditions"].map(_searched)
     spans = spans.drop(columns="conditions")
     intervals = pd.read_sql_query(
         "SELECT i.span_id, s.recording_id, i.start_s, i.end_s, i.label, i.quality, "
@@ -392,8 +446,17 @@ def interval_labels(
     de la cible de l'intervalle le plus récent (`<cible>_chorus` si cette cible y est notée
     en chœur) ; une étiquette hors cibles (faux ami, autre taxon) ne la rend jamais positive
     et lui donne son label. Tampons : `start_s`, `end_s` pour tous les intervalles, sinon ceux
-    de la cible de chacun (`labels.edges_of`)."""
+    de la cible de chacun (`labels.edges_of`).
+
+    Plusieurs cibles (S37, S41) : en plus, `targets_present` (toutes les cibles certaines de la
+    fenêtre, quel que soit l'ordre des intervalles) et `targets_excluded` (cibles douteuses ou
+    au bord dans la fenêtre sans y être certaines, et cibles non cherchées dans l'extrait :
+    colonne `searched` de `spans`, vide = toutes) ; `target_y` et `target_mask` les lisent.
+    Une fenêtre douteuse ou au bord sans aucune cible certaine reste écartée pour toutes."""
     columns = ["window_id", "recording_id", "offset_s", "label", "y", "quality", "comment"]
+    multi = len(TARGET_CODES) > 1
+    if multi:
+        columns += [TARGETS_PRESENT, TARGETS_EXCLUDED]
     if spans.empty or grid.empty:
         return pd.DataFrame(columns=columns)
     # Seuls les enregistrements de la grille comptent (tout se joue enregistrement par
@@ -455,6 +518,9 @@ def interval_labels(
 
         for j, (wid, off) in enumerate(zip(g["window_id"], g["offset_s"], strict=True)):
             hits = touch[j] & ~friend
+            if multi:
+                sure = set(targets[enough[j] & certain])
+                unsure = set(targets[hits & ~(enough[j] & certain)]) - sure
             if (enough[j] & certain).any():
                 k = enough[j] & certain
                 code = targets[_latest_index(k, ids)]
@@ -482,7 +548,17 @@ def interval_labels(
                 label, y, quality = info["other_label"], 0, info["quality"]
             else:
                 continue
-            rows.append((wid, rid, off, label, y, quality, info["comment"]))
+            row = (wid, rid, off, label, y, quality, info["comment"])
+            if multi:
+                searched = info.get("searched")
+                unsearched = (
+                    set(TARGET_CODES) - set(str(searched).split("|"))
+                    if isinstance(searched, str) and searched
+                    else set()
+                )
+                out = (unsure | unsearched) - sure
+                row += ("|".join(sorted(sure)), "|".join(sorted(out)) or None)
+            rows.append(row)
     return pd.DataFrame(rows, columns=columns)
 
 

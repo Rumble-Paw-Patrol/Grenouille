@@ -183,13 +183,57 @@ def _foundation_block(code: str, block: Any) -> dict[str, dict]:
     return out
 
 
+# Clés d'une cible dans `cibles.yaml` ; une autre est refusée (S44 de l'audit de portabilité :
+# `peak_hours_local` écrit sous une cible était perdu sans un mot).
+TARGET_KEYS = (
+    "code", "espece", "nom_court", "tampons_s", "signal", "modeles_fondation", "ecologie",
+)  # fmt: skip
+# Bloc `ecologie` d'une cible : ses heures de pic, sa référence d'activité, sa phénologie, qui
+# remplacent pour elle celles de la configuration (`config_for`) ; le reste de la config vaut
+# pour toutes les cibles.
+ECOLOGY_KEYS = ("peak_hours_local", "activity", "phenology")
+
+
+def _ecology_block(code: str, block: Any) -> dict[str, Any]:
+    """Bloc `ecologie` d'une cible, contrôlé : seules les clés `ECOLOGY_KEYS`, plages d'heures
+    valides (`core.heures.check_ranges`), `activity` et `phenology` des dictionnaires."""
+    from kit.core.heures import check_ranges
+
+    if block is None:
+        return {}
+    if not isinstance(block, dict):
+        raise ValueError(f"cible {code}, ecologie : un dictionnaire attendu, pas {block!r}")
+    unknown = sorted(set(map(str, block)) - set(ECOLOGY_KEYS))
+    if unknown:
+        raise ValueError(
+            f"cible {code}, ecologie : clé(s) inconnue(s) {', '.join(unknown)} (clés possibles : "
+            f"{', '.join(ECOLOGY_KEYS)})"
+        )
+    out = dict(block)
+    if "peak_hours_local" in out:
+        out["peak_hours_local"] = check_ranges(
+            out["peak_hours_local"], f"cible {code}, ecologie.peak_hours_local"
+        )
+    for key in ("activity", "phenology"):
+        if key in out and not isinstance(out[key], dict):
+            raise ValueError(f"cible {code}, ecologie.{key} : un dictionnaire attendu")
+    reference = (out.get("activity") or {}).get("reference") or {}
+    check_ranges(reference.get("peak_hours"), f"cible {code}, ecologie.activity.reference")
+    check_ranges(
+        (out.get("phenology") or {}).get("priority_hours"),
+        f"cible {code}, ecologie.phenology.priority_hours",
+    )
+    return out
+
+
 def read_targets(path: Path | None = None, detecteur: str | Path | None = None) -> dict:
     """Les cibles du détecteur (`cibles.yaml` ; défaut : celui du détecteur `detecteur`, sinon du
     processus) : {"tampons_s" : par défaut, "cibles" : [{espece, code, nom_court, tampons_s,
     signal}, …]}, chaque cible complétée (nom : son code ; nom court : tiré du nom ; tampons :
     ceux par défaut ; signal : les seules clés qu'elle donne, le reste venant de la config,
-    `signal_of`). Fichier manquant ou sans cible : FileNotFoundError ou ValueError, pour tout
-    détecteur (jamais une cible d'emprunt). Un code en
+    `signal_of` ; écologie : son bloc `ecologie`, `config_for`). Une clé inconnue d'une cible
+    est refusée (ValueError, S44). Fichier manquant ou sans cible : FileNotFoundError ou
+    ValueError, pour tout détecteur (jamais une cible d'emprunt). Un code en
     collision avec une étiquette hors cibles ou un drapeau est refusé (`check_target_code`).
     L'ancien format, une seule cible à la racine (`code`, `espece`…), est relu."""
     import yaml
@@ -215,6 +259,19 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
         code = str(item.get("code") or "").strip()
         if not code or code in {t["code"] for t in targets}:
             continue
+        unknown = sorted(set(map(str, item)) - set(TARGET_KEYS))
+        if unknown:
+            ecology = [k for k in unknown if k in (*ECOLOGY_KEYS, "activite", "gap_radius_s")]
+            hint = (
+                f" ; {', '.join(ecology)} d'une cible : dans son bloc `ecologie` "
+                f"({', '.join(ECOLOGY_KEYS)})"
+                if ecology
+                else ""
+            )
+            raise ValueError(
+                f"{path} : cible {code}, clé(s) inconnue(s) {', '.join(unknown)} (clés d'une "
+                f"cible : {', '.join(TARGET_KEYS)}){hint}"
+            )
         check_target_code(code, taken)
         taken |= {label.lower() for label in target_labels(code)}
         name = str(item.get("espece") or code).strip()
@@ -226,6 +283,7 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
                 "tampons_s": {**edges, **(item.get("tampons_s") or {})},
                 "signal": dict(item.get("signal") or {}),
                 "modeles_fondation": _foundation_block(code, item.get("modeles_fondation")),
+                "ecologie": _ecology_block(code, item.get("ecologie")),
             }
         )
     if not targets:
@@ -263,6 +321,9 @@ TARGET_SIGNALS = {t["code"]: dict(t["signal"]) for t in TARGETS}
 # Classes des modèles de fondation qui disent chaque cible (`cibles.yaml`, bloc
 # `modeles_fondation` ; `foundation_classes`).
 TARGET_FOUNDATION = {t["code"]: t["modeles_fondation"] for t in TARGETS}
+# Écologie propre à chaque cible (`cibles.yaml`, bloc `ecologie` : heures de pic, activité,
+# phénologie), qui remplace pour elle celle de la configuration (`config_for`).
+TARGET_ECOLOGY = {t["code"]: t["ecologie"] for t in TARGETS}
 _TARGET_OF = {x: c for c in TARGET_CODES for x in (c, f"{c}_solo", f"{c}_chorus", f"{c}_uncertain")}
 
 
@@ -308,6 +369,25 @@ def foundation_classes(encoder: str, target: str | None = None) -> dict | None:
     cible (`resolve_target`)."""
     name = str(encoder).split("@")[0].split("+")[0].split("-")[0]
     return TARGET_FOUNDATION.get(resolve_target(target), {}).get(name)
+
+
+def config_for(cfg: dict, target: str | None = None) -> dict:
+    """La configuration vue par une cible (S44 de l'audit de portabilité) : `cfg`, où le bloc
+    `ecologie` de la cible dans `cibles.yaml` remplace les heures de pic (`peak_hours_local`),
+    complète clé par clé la section `activity` (sa référence publiée, `min_dated`…) et remplace
+    `selection.phenology`. Sans bloc (Blanci, et toute cible qui n'en donne pas) : `cfg` tel
+    quel, le même objet. `target` facultatif s'il n'y a qu'une cible (`resolve_target`)."""
+    ecology = TARGET_ECOLOGY.get(resolve_target(target)) or {}
+    if not ecology:
+        return cfg
+    out = dict(cfg)
+    if "peak_hours_local" in ecology:
+        out["peak_hours_local"] = ecology["peak_hours_local"]
+    if "activity" in ecology:
+        out["activity"] = {**(cfg.get("activity") or {}), **ecology["activity"]}
+    if "phenology" in ecology:
+        out["selection"] = {**(cfg.get("selection") or {}), "phenology": ecology["phenology"]}
+    return out
 
 
 def signals_of(cfg: dict) -> dict[str, dict]:

@@ -76,12 +76,14 @@ def evaluate_detector(
     lues (tests, plusieurs détecteurs)."""
     from kit.evaluation.evaluate import evaluate, grouped_folds, listened_of
     from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
-    from kit.inputs.dataset import folds_for, target_y
+    from kit.inputs.dataset import folds_for, target_mask, target_y
     from kit.inputs.labels import resolve_target, target_part
 
     cible = resolve_target(target)
     windows, waves, sr = audio or read_evaluation_audio(con, cfg)
-    windows = windows.assign(y=target_y(windows, cible))
+    keep = target_mask(windows, cible)  # fenêtres qui jugent la cible (S37, S41)
+    windows = windows[keep].reset_index(drop=True).assign(y=target_y(windows, cible)[keep])
+    waves = [w for w, k in zip(waves, keep, strict=True) if k]
     y = windows["y"].to_numpy(dtype=int)
     groups = windows["point"].to_numpy()
     assignment = folds_for(con, cfg)
