@@ -12,6 +12,7 @@ La racine audio n'est jamais modifiée.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import io
 import json
@@ -39,6 +40,22 @@ from kit.inputs.qc import (
 SONGMETER_NAME = re.compile(r"^(?P<prefix>.+?)_(?P<date>\d{8})_(?P<time>\d{6})(?:_.*)?$")
 # <AAAAMMJJ>_<HHMMSS> — AudioMoth (Open Acoustic Devices), sans préfixe de série.
 AUDIOMOTH_NAME = re.compile(r"^(?P<date>\d{8})_(?P<time>\d{6})$")
+# Autres noms datés, lus après Song Meter et AudioMoth et après ceux du détecteur
+# (`recorder.filename_patterns`). Groupes nommés : year (2 ou 4 chiffres), month, day, hour,
+# minute, second (facultatif), tz (facultatif, « +1000 », « -03:00 » : l'heure du nom est alors
+# celle de ce fuseau, sans `recorder.filename_tz_h`), prefix (facultatif : le micro, comme le
+# préfixe d'un Song Meter).
+NAME_PATTERNS = (
+    # BAR-LT (Frontier Labs) : 20190403T000000+1000_REC, fuseau écrit dans le nom.
+    r"^(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})T(?P<hour>\d{2})(?P<minute>\d{2})"
+    r"(?P<second>\d{2})(?P<tz>[+-]\d{2}:?\d{2})(?:_.*)?$",
+    # SoundTrap (Ocean Instruments) : <numéro de série>.<AAMMJJHHMMSS>.
+    r"^(?P<prefix>\d+)\.(?P<year>\d{2})(?P<month>\d{2})(?P<day>\d{2})(?P<hour>\d{2})"
+    r"(?P<minute>\d{2})(?P<second>\d{2})$",
+    # Date ISO à tirets : [préfixe_]AAAA-MM-JJ_HH-MM-SS (ou « T », espace ; « : » ou « - »).
+    r"^(?:.+?_)?(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})[_T ](?P<hour>\d{2})[-:]"
+    r"(?P<minute>\d{2})[-:](?P<second>\d{2})(?:_.*)?$",
+)
 # Commentaire WAV d'un AudioMoth : « Recorded at 21:00:00 24/02/2019 (UTC) by AudioMoth
 # 0FE081F80FE081F0 … », fuseau « (UTC) », « (UTC-3) » ou « (UTC+5:30) » (guide de
 # configuration AudioMoth, firmware 1.4 et suivants).
@@ -151,19 +168,67 @@ def parse_songmeter_name(stem: str) -> tuple[str, datetime] | None:
     return match["prefix"], stamp
 
 
-def parse_recording_name(stem: str) -> tuple[str | None, datetime] | None:
-    """(préfixe ou None, horodatage naïf) : nom Song Meter (`parse_songmeter_name`), sinon
-    AudioMoth `AAAAMMJJ_HHMMSS` (pas de préfixe) ; None si le nom ne porte pas d'heure."""
+def parse_recording_name(
+    stem: str, patterns: Sequence[str] | None = None
+) -> tuple[str | None, datetime] | None:
+    """(préfixe ou None, horodatage) : nom Song Meter (`parse_songmeter_name`), sinon
+    AudioMoth `AAAAMMJJ_HHMMSS` (pas de préfixe), sinon les motifs du détecteur (`patterns`,
+    `recorder.filename_patterns`) puis ceux du kit (`NAME_PATTERNS` : BAR-LT, SoundTrap, date
+    ISO à tirets) ; None si le nom ne porte pas d'heure. Horodatage naïf, sauf un motif à
+    groupe `tz` (BAR-LT) : il porte alors son fuseau."""
     parsed = parse_songmeter_name(stem)
     if parsed is not None:
         return parsed
     match = AUDIOMOTH_NAME.match(stem)
-    if not match:
-        return None
+    if match:
+        try:
+            return None, datetime.strptime(match["date"] + match["time"], "%Y%m%d%H%M%S")
+        except ValueError:
+            return None
+    for pattern in (*(patterns or ()), *NAME_PATTERNS):
+        found = _compiled(pattern).match(stem)
+        if found:
+            stamp = _stamp_of(found)
+            if stamp is not None:
+                return found.groupdict().get("prefix"), stamp
+    return None
+
+
+@functools.lru_cache(maxsize=64)
+def _compiled(pattern: str) -> re.Pattern[str]:
+    """Motif de nom compilé ; ValueError qui le nomme s'il est invalide ou incomplet."""
     try:
-        return None, datetime.strptime(match["date"] + match["time"], "%Y%m%d%H%M%S")
+        compiled = re.compile(pattern)
+    except re.error as error:
+        raise ValueError(
+            f"recorder.filename_patterns : motif {pattern!r} invalide ({error})"
+        ) from error
+    missing = {"year", "month", "day", "hour", "minute"} - set(compiled.groupindex)
+    if missing:
+        raise ValueError(
+            f"recorder.filename_patterns : motif {pattern!r} sans les groupes nommés "
+            + ", ".join(sorted(missing))
+        )
+    return compiled
+
+
+def _stamp_of(match: re.Match[str]) -> datetime | None:
+    """Horodatage d'un nom reconnu par un motif à groupes nommés (`NAME_PATTERNS`) ; None si
+    la date est impossible (mois 13…)."""
+    parts = match.groupdict()
+    year = int(parts["year"])
+    year += 2000 if len(parts["year"]) == 2 else 0
+    try:
+        stamp = datetime(year, int(parts["month"]), int(parts["day"]), int(parts["hour"]),
+                         int(parts["minute"]), int(parts.get("second") or 0))  # fmt: skip
     except ValueError:
         return None
+    tz = parts.get("tz")
+    if tz:
+        digits = tz[1:].replace(":", "")
+        hours = int(digits[:2]) + int(digits[2:4] or 0) / 60
+        stamp = stamp.replace(tzinfo=timezone(timedelta(hours=hours * (-1 if tz[0] == "-" else 1))))
+    return stamp
 
 
 def read_wav_comment(source: Path | BinaryIO) -> str | None:
@@ -212,13 +277,19 @@ def audiomoth_timestamp(comment: str | None) -> datetime | None:
     return stamp.replace(tzinfo=timezone(timedelta(hours=sign * hours)))
 
 
-def filename_tz(recorder: dict[str, Any]) -> float:
+def filename_tz(recorder: dict[str, Any], dataset: str | None = None) -> float:
     """Décalage horaire des noms de fichiers (et de l'horodatage sans fuseau), en heures :
-    `recorder.filename_tz_h`, par défaut `recorder.filename_utc_offset_h` (l'enregistreur est
-    réglé à l'heure locale du site, cas des Song Meter de l'ONF). 0 pour un enregistreur réglé
-    en UTC (réglage recommandé des AudioMoth) sur un site qui ne l'est pas."""
+    `recorder.filename_tz_h`, par défaut le décalage du site (l'enregistreur est réglé à
+    l'heure locale du site, cas des Song Meter de l'ONF) : celui du jeu `dataset` dans
+    `recorder.dataset_utc_offset_h`, sinon `recorder.filename_utc_offset_h`. 0 pour un
+    enregistreur réglé en UTC (réglage recommandé des AudioMoth) sur un site qui ne l'est pas."""
     value = recorder.get("filename_tz_h")
-    return float(recorder["filename_utc_offset_h"] if value is None else value)
+    if value is not None:
+        return float(value)
+    by_dataset = recorder.get("dataset_utc_offset_h") or {}
+    if dataset is not None and str(dataset) in {str(k) for k in by_dataset}:
+        return float({str(k): v for k, v in by_dataset.items()}[str(dataset)])
+    return float(recorder["filename_utc_offset_h"])
 
 
 # Décalage horaire GUANO écrit par les Song Meter sans zéro : « -3:00 », « +0:00 ».
@@ -239,16 +310,22 @@ def parse_guano_timestamp(value: str) -> datetime | None:
 
 
 def start_utc(
-    guano: dict[str, str], stem: str, utc_offset_h: float, comment: str | None = None
+    guano: dict[str, str],
+    stem: str,
+    utc_offset_h: float,
+    comment: str | None = None,
+    patterns: Sequence[str] | None = None,
 ) -> str | None:
     """Début en UTC : horodatage GUANO en priorité, puis commentaire d'un AudioMoth (fuseau
-    écrit), sinon nom de fichier + `utc_offset_h`, le décalage des noms (`filename_tz`)."""
+    écrit), sinon nom de fichier (`parse_recording_name`, motifs `patterns` du détecteur
+    compris) + `utc_offset_h`, le décalage des noms (`filename_tz`), sauf fuseau écrit dans le
+    nom (BAR-LT)."""
     local_tz = timezone(timedelta(hours=utc_offset_h))
     stamp = parse_guano_timestamp(guano["Timestamp"]) if "Timestamp" in guano else None
     if stamp is None:
         stamp = audiomoth_timestamp(comment)
     if stamp is None:
-        parsed = parse_recording_name(stem)
+        parsed = parse_recording_name(stem, patterns)
         if parsed is None:
             return None
         stamp = parsed[1]
@@ -302,11 +379,13 @@ def same_signature(sa: dict[str, Any], sb: dict[str, Any]) -> tuple[bool, str]:
     return True, ""
 
 
-def clock_corrected(stem: str, mic_id: str | None, corrections: Any) -> bool:
+def clock_corrected(
+    stem: str, mic_id: str | None, corrections: Any, patterns: Sequence[str] | None = None
+) -> bool:
     """L'horloge de ce fichier est dans `recorder.clock_corrections` : micro, et horodatage du
     nom de fichier dans [from, to[ (« AAAA-MM-JJ » ou « AAAA-MM-JJTHH:MM », comparés au format
     ISO). Son heure de début se lit alors dans le nom, pas dans le GUANO."""
-    parsed = parse_recording_name(stem)
+    parsed = parse_recording_name(stem, patterns)
     if parsed is None or mic_id is None:
         return False
     stamp = parsed[1].isoformat()
@@ -342,7 +421,7 @@ def apply_clock_corrections(con: sqlite3.Connection, recorder: dict[str, Any]) -
                 updates.append((start, json.dumps(flags), rid))
             continue
         concerned += 1
-        new_start = start_utc({}, stem, offset)
+        new_start = start_utc({}, stem, offset, patterns=recorder.get("filename_patterns"))
         flags = parse_flags(qc)
         new_flags = flags | {"clock_corrected": True}
         if new_start != start or new_flags != flags:
@@ -389,7 +468,8 @@ def describe_recording(
     info = sf.info(source)
     guano = read_guano(source)
     comment = read_wav_comment(source) if "Timestamp" not in guano else None
-    parsed = parse_recording_name(path.stem)
+    patterns = cfg["recorder"].get("filename_patterns")
+    parsed = parse_recording_name(path.stem, patterns)
 
     mic_id = guano.get("Serial") or (parsed[0] if parsed else None)
     if mic_id is None and len(parts) >= 3:
@@ -410,7 +490,7 @@ def describe_recording(
     if run_qc:
         qc = json.dumps(audio_qc(io.BytesIO(data), cfg["qc"]) | source_flags)
     # Horloge corrigée : l'heure du nom de fichier fait foi (`apply_clock_corrections`).
-    if clock_corrected(path.stem, mic_id, cfg["recorder"].get("clock_corrections")):
+    if clock_corrected(path.stem, mic_id, cfg["recorder"].get("clock_corrections"), patterns):
         guano = {k: v for k, v in guano.items() if k != "Timestamp"}
         comment = None
 
@@ -420,7 +500,9 @@ def describe_recording(
         "dataset": dataset,
         "site": site,
         "mic_id": mic_id,
-        "start_utc": start_utc(guano, path.stem, filename_tz(cfg["recorder"]), comment),
+        "start_utc": start_utc(
+            guano, path.stem, filename_tz(cfg["recorder"], dataset), comment, patterns
+        ),
         "duration_s": info.frames / info.samplerate,
         "sample_rate": info.samplerate,
         "channels": info.channels,

@@ -13,6 +13,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from kit.core.heures import local_datetimes
+
 RECORDING_STATUSES = ("positive", "suspect", "negative", "verified_positive", "verified_negative")
 POINT_CONFIRMED, POINT_TO_CHECK, POINT_NOT_DETECTED = (
     "présence confirmée",
@@ -46,14 +48,18 @@ def aggregate_recording(
     return fraction, "positive"
 
 
-def rank_points(decisions: pd.DataFrame) -> pd.DataFrame:
+def rank_points(decisions: pd.DataFrame, utc_offset_h: float | pd.Series = 0.0) -> pd.DataFrame:
     """Classement des points (dataset, site, mic_id) à partir des décisions par enregistrement.
 
     Colonnes attendues : dataset, site, mic_id, recording_id, start_utc, fraction, status.
     Force = nombre d'enregistrements positifs, puis de jours, puis fraction maximale.
+    Jours : jours locaux, au décalage `utc_offset_h` (heure locale du site − UTC : un nombre, ou
+    une série alignée sur `decisions`, `core.heures.utc_offsets`) ; 0 = jours UTC.
+    `n_days_positive` ne compte que les positifs datés : vide pour un point dont aucun positif
+    n'a d'heure de début (clips), plutôt qu'un jour « None ».
     """
     df = decisions.copy()
-    df["day"] = df["start_utc"].astype(str).str[:10]
+    df["day"] = local_datetimes(df["start_utc"], utc_offset_h).dt.strftime("%Y-%m-%d")
     df["is_pos"] = df["status"].isin(["positive", "verified_positive"])
     df["is_flag"] = df["status"].isin(["positive", "suspect"])
     df["is_verified"] = df["status"] == "verified_positive"
@@ -65,11 +71,12 @@ def rank_points(decisions: pd.DataFrame) -> pd.DataFrame:
             n_suspect=("status", lambda s: int((s == "suspect").sum())),
             n_verified=("is_verified", "sum"),
             n_to_check=("is_flag", "sum"),
-            n_days_positive=("day", lambda d: d[df.loc[d.index, "is_pos"]].nunique()),
+            n_days_positive=("day", lambda d: _positive_days(d, df.loc[d.index, "is_pos"])),
             max_fraction=("fraction", "max"),
         )
         .reset_index()
     )
+    points["n_days_positive"] = points["n_days_positive"].astype("Int64")  # vide : sans date
     points["status"] = np.select(
         [points["n_verified"] > 0, points["n_to_check"] > 0],
         [POINT_CONFIRMED, POINT_TO_CHECK],
@@ -82,3 +89,11 @@ def rank_points(decisions: pd.DataFrame) -> pd.DataFrame:
         ascending=[True, False, False, False],
     )
     return points.drop(columns=["_order", "n_to_check"]).reset_index(drop=True)
+
+
+def _positive_days(days: pd.Series, positive: pd.Series) -> float:
+    """Jours distincts des positifs datés ; NaN si le point a des positifs, tous sans date."""
+    mine = days[positive.to_numpy()]
+    if len(mine) and mine.isna().all():
+        return np.nan
+    return float(mine.nunique())

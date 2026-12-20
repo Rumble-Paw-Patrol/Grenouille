@@ -8,7 +8,12 @@
 # ailleurs se déclarent dans local.yaml.
 #
 # À régler d'abord (sinon, valeurs génériques de config/default.yaml) :
-#   recorder.filename_utc_offset_h : heure des noms de fichiers (0 = UTC) ;
+#   recorder.filename_utc_offset_h : heure locale du SITE − UTC (0 = site à l'heure UTC) ;
+#     c'est elle qui donne les heures locales (heures de pic, activité, phénologie, jours) ;
+#   recorder.filename_tz_h : heure de l'horloge de l'enregistreur − UTC, si elle diffère de
+#     celle du site (AudioMoth réglé en UTC : 0) ; absente, égale à la précédente ;
+#   recorder.dataset_utc_offset_h : {jeu : décalage du site} des jeux d'un autre fuseau ;
+#   audio.channel : piste lue (0, 1 ou mean) d'un enregistreur à plusieurs pistes ;
 #   qc.checks et qc.exclude : contrôles de qualité calculés, et ceux qui écartent ;
 #   peak_hours_local : heures de pic d'activité des cibles ;
 #   aggregate : règle de décision par enregistrement ;
@@ -16,4 +21,5 @@
 #
 # Exemple :
 # recorder:
-#   filename_utc_offset_h: -3        # Song Meter réglés à l'heure de Guyane (UTC-3)
+#   filename_utc_offset_h: -3        # sites en Guyane (UTC-3)
+#   filename_tz_h: 0                 # AudioMoth réglés en UTC (noms AAAAMMJJ_HHMMSS en UTC)

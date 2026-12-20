@@ -138,6 +138,7 @@ from kit.annotation.workbench import (
     read_channels,
     require_database,
     save_span,
+    undated_note,
     view_top_hz,
     visible_annotators,
     wav_bytes,
@@ -243,6 +244,9 @@ def _open_queue(path: Path) -> None:
 def _apply_pending_queue() -> None:
     """Début d'exécution, avant tout widget : la file demandée devient la file ouverte."""
     pending = st.session_state.pop("pending_queue", None)
+    note = st.session_state.pop("queue_note", None)  # ce que le tirage a écarté (B12)
+    if note:
+        st.info(note)
     if pending:
         st.session_state["mode"] = EXISTING
         st.session_state["queue_path"] = st.session_state["queue_pick"] = pending
@@ -393,9 +397,13 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
         except (ValueError, NotImplementedError, TypeError) as exc:
             st.error(str(exc))
             return mode, None, encoder
+        # Tirage aléatoire aux heures de pic : les enregistrements sans heure qu'il écarte (B12).
+        note = undated_note(con, cfg, options.get("sites")) if mode == "random" else ""
         if queue.empty:
-            st.warning("Aucun extrait.")
+            st.warning("Aucun extrait." + (f" {note}." if note else ""))
             return mode, None, encoder
+        if note:
+            st.session_state["queue_note"] = note
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         about = {"mode": MODES[mode], "encodeur": encoder} | options
         about["annotateur"] = st.session_state.get("annotator")

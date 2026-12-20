@@ -64,7 +64,7 @@
 - `detector-bench` : détecteurs audio
 - `benchmark-all` : tout, sur les mêmes enregistrements
 - `evaluate` : évaluation par sites tenus à l'écart ou folds par micro
-- `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête)
+- `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé
 
 ## AnuraSet (archivé)
 

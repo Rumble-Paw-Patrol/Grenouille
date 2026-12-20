@@ -45,6 +45,7 @@ from collections.abc import Iterable, Sequence
 import numpy as np
 import pandas as pd
 
+from kit.core.heures import local_datetimes
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.heads.signal_processing import GAP_RADIUS_S, surrounded_by_positives
 from kit.inputs.labels import (
@@ -507,16 +508,16 @@ def recordings_table(con: sqlite3.Connection) -> pd.DataFrame:
     return df
 
 
-def local_minutes(start_utc: pd.Series, utc_offset_h: float) -> pd.Series:
-    """Minute du jour en heure locale."""
-    t = pd.to_datetime(start_utc, utc=True) + pd.Timedelta(hours=utc_offset_h)
+def local_minutes(start_utc: pd.Series, utc_offset_h: float | pd.Series) -> pd.Series:
+    """Minute du jour en heure locale. `utc_offset_h` : un nombre, ou une série alignée
+    (`core.heures.utc_offsets`, décalage du site de chaque jeu)."""
+    t = local_datetimes(start_utc, utc_offset_h)
     return t.dt.hour * 60 + t.dt.minute
 
 
-def local_days(start_utc: pd.Series, utc_offset_h: float) -> pd.Series:
-    """Jour calendaire en heure locale."""
-    t = pd.to_datetime(start_utc, utc=True) + pd.Timedelta(hours=utc_offset_h)
-    return t.dt.strftime("%Y-%m-%d")
+def local_days(start_utc: pd.Series, utc_offset_h: float | pd.Series) -> pd.Series:
+    """Jour calendaire en heure locale (NaN sans `start_utc`), comme `local_minutes`."""
+    return local_datetimes(start_utc, utc_offset_h).dt.strftime("%Y-%m-%d")
 
 
 def transfer_labels(

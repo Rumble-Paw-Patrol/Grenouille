@@ -9,6 +9,7 @@ Mis à jour le 02/12/2026 (template de détecteurs, lot 1) : `config.py` réécr
 | Fichier | Lignes | Rôle |
 |---|---|---|
 | [`config.py`](config.py) | 205 | lire la configuration en couches (défaut, détecteur, machine, fichier local), résoudre les chemins, refuser les données d'un autre détecteur |
+| [`heures.py`](heures.py) | 146 | plages d'heures locales (passer minuit, bornes décimales), décalage du site jeu par jeu, heures locales (lot 4 de l'audit de portabilité) |
 | [`detecteurs.py`](detecteurs.py) | 176 | les détecteurs du template : dossier, cibles, fichier local, dossier d'annotations, détecteur du processus |
 | [`db.py`](db.py) | 355 | schéma et migrations de la base, registre des modèles, identifiants des enregistrements et des fenêtres |
 | [`locate.py`](locate.py) | 132 | retrouver un enregistrement sur les disques branchés |
@@ -63,6 +64,7 @@ Lit la configuration en couches, chacune fusionnée clé par clé sur la précé
 - Changement du 07/12/2026 (n° 228) : `detecteurs/Blanci/detecteur.yaml` n'a plus de section `paths` (plus de `root: ../..`) ; les chemins de Blanci sur le PC du stage (PC et disques externes) sont dans `detecteurs/Blanci/local.yaml`, en absolu, ignoré par git.
 - Pourquoi : `sequential` est l'ancien nom de la section (DECISIONS n° 175) ; les couches séparent ce qui est générique, propre au détecteur, propre à la machine.
 - `_merge(base, override)` ([config.py:38](config.py#L38)) : pose `override` sur `base`, section par section et en descendant dans les sous-sections. Une liste ou une valeur simple remplace celle d'en dessous en entier. Une section écrite vide dans une couche (`qc:` suivi seulement de commentaires, que YAML lit `None`) garde la section d'en dessous au lieu de la remplacer par `None` (DECISIONS n° 144, 4ᵉ point).
+- Lot 4 de l'audit de portabilité (20/12/2026) : vérifie aussi les plages d'heures (`heures.check_config_ranges` : `peak_hours_local`, `activity.reference.peak_hours`, `selection.phenology.priority_hours` et `site_hours`) ; une borne hors de [0, 24] ou une plage vide lève `ValueError`, qui nomme la clé.
 
 #### `project_path(value)` — [config.py:159](config.py#L159)
 
@@ -122,6 +124,25 @@ Un détecteur = un dossier `detecteurs/<Nom>/` (`cibles.yaml`, `detecteur.yaml`,
 - `local_file` ([detecteurs.py:169](detecteurs.py#L169)) : `<dossier>/local.yaml` pour tous les détecteurs, Blanci compris : ce qui est propre à cette machine (où sont l'audio, la base, les stocks quand ils ne sont pas dans le dossier du détecteur ; réglages de l'encodeur). Ignoré par git ; il peut ne pas exister. `annotations_dir` ([detecteurs.py:176](detecteurs.py#L176)) : `<dossier>/annotations` (`ANNOTATIONS_NAME`) pour tous : étiquettes, annotateurs, files d'écoute, en-tête du poste, exports d'annotations versionnés.
 - `inside(path, name=None)` ([detecteurs.py:182](detecteurs.py#L182)) : `path` est-il le dossier du détecteur ou dedans (chemins rendus absolus, casse normalisée sous Windows, liens non suivis) ? Un chemin hors du dossier vient de son `local.yaml` (disque externe, autre dossier de la machine) : absent, il veut dire un disque non branché plutôt qu'un détecteur neuf. Appelée par `pipeline._unplugged` (base jamais créée sur un disque débranché) et `annotation/workbench.require_database` (message « disque de données branché ? »).
 - Pourquoi : jusqu'au n° 228, Blanci gardait son fichier local `config/local.yaml` et ses annotations `annotations/` à la racine du dépôt (chemins d'avant le template). Depuis, l'ancien `annotations/` est `detecteurs/Blanci/annotations/` (la partition `config/plan/partition_v1.csv` y est devenue `plan/partition_v1.csv`) et son fichier local `detecteurs/Blanci/local.yaml` : chaque détecteur a tout dans son dossier.
+
+## `heures.py` : plages d'heures et fuseau (lot 4 de l'audit de portabilité, 20/12/2026)
+
+Une seule source pour les heures locales : plages qui passent minuit, heure inconnue comptée à part, décalage du site jeu par jeu.
+
+#### `in_hours(hours, ranges)`, `split_ranges(ranges)`, `whole_day(ranges)` — [heures.py](heures.py)
+
+- `in_hours` : vrai pour chaque heure locale décimale (18,5 = 18 h 30) dans l'une des plages `[début, fin[` ; une plage `[a, b]` avec `a > b` passe minuit (`[19, 5]`, cible nocturne) ; heure inconnue (NaN) : faux, ni dans les plages ni hors d'elles. Appelée par `embed.select_recordings`, `selection.negative_mining_candidates` et `phenology_candidates`, `results/activity._hours`.
+- `whole_day` : vrai si les plages couvrent les 24 h (alors un filtre d'heures n'écarte rien, pas même un enregistrement sans heure) ; ré-exportée par `embedding/embed.py`.
+
+#### `check_ranges(ranges, where)`, `check_config_ranges(cfg)` — [heures.py](heures.py)
+
+- Bornes numériques dans [0, 24], distinctes ; `ValueError` qui nomme la clé. `check_config_ranges` est appelée par `config.load_config`.
+
+#### `dataset_offsets(cfg)`, `utc_offsets(cfg, datasets)`, `row_offsets(datasets, default, by_dataset)`, `local_datetimes(start_utc, offsets)`, `local_hours(start_utc, offsets)` — [heures.py](heures.py)
+
+- `utc_offsets` : décalage de l'heure locale du site de chaque ligne, `recorder.dataset_utc_offset_h[jeu]`, sinon `recorder.filename_utc_offset_h` (un détecteur à UTC−3 qui reçoit un jeu du Belize : `{belize: -6}`).
+- `local_datetimes` : heures locales naïves au décalage donné (un nombre, ou une série alignée) ; NaT sans `start_utc`. Lues par `inputs/dataset.local_minutes` et `local_days`, `results/activity.detections_table`, `results/aggregate.rank_points`, `exploration/inventaire.load_recordings`, l'onglet Logits du tableau, `scripts/tirs_pluie_kwata/explorer_logits.py`.
+- Limite : `qc.metadata_flags` (`off_campaign`, `clock_off`), `inventaire.clock_offsets`, `annotation/plan.py`, l'heure affichée par le poste et le paquet, `exploration/explore.py` lisent encore le seul `recorder.filename_utc_offset_h`.
 
 ## `db.py` : la base SQLite
 

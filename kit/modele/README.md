@@ -12,7 +12,7 @@ Le code se choisit au début : le changer rendrait les étiquettes déjà posée
 
 ## À faire avant le premier clic
 
-1. Relire `cibles.yaml` et `detecteur.yaml` : ce qui diffère de `config/default.yaml` (heure des noms de fichiers, contrôles de qualité, heures de pic, agrégation, encodeurs), chaque valeur justifiée.
+1. Relire `cibles.yaml` et `detecteur.yaml` : ce qui diffère de `config/default.yaml`, chaque valeur justifiée. D'abord le fuseau : `recorder.filename_utc_offset_h` est l'heure locale du site − UTC (elle donne toutes les heures locales) ; `recorder.filename_tz_h`, l'heure de l'horloge de l'enregistreur − UTC quand elle diffère (AudioMoth réglé en UTC : 0) ; `recorder.dataset_utc_offset_h`, le décalage des jeux d'un autre fuseau. Puis `audio.channel` (piste lue d'un enregistreur à plusieurs pistes), les contrôles de qualité, les heures de pic, l'agrégation et les encodeurs.
 2. Déposer les enregistrements dans `audio/<jeu>/<site>/<micro>/` (voir `audio/LISEZMOI.md`) et les bases annotées reçues dans `annotations_recues/`.
 3. Données rangées ailleurs (disque externe) : les déclarer chemin par chemin, en absolu, dans `local.yaml` (modèle `config/local.example.yaml`, ignoré par git). Sans lui, tout est dans ce dossier.
 4. Double-cliquer `1_inventaire_qc` (`.cmd` sous Windows, `.command` sous macOS et Linux), puis lire le rapport d'inventaire.

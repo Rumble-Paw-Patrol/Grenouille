@@ -1073,6 +1073,9 @@ def step_inventaire(chain: Chain) -> StepResult:
     audio = apply_audio_flags(con, cfg["qc"])
     chain.say(result, "drapeaux audio : " + ", ".join(f"{k} {audio[k]}" for k in AUDIO_FLAGS))
     chain.say(result, annotated_text(apply_annotation_flags(con), cfg))
+    line = undated_text(con)
+    if line:
+        chain.say(result, line)
     con.close()
     path = write_inventory_report(cfg)
     chain.say(result, f"rapport d'inventaire : {path}")
@@ -1080,6 +1083,24 @@ def step_inventaire(chain: Chain) -> StepResult:
         if line and not line.startswith(("|", "#", "Base :")):
             chain.echo(f"  {line}")
     return result
+
+
+def undated_text(con) -> str:
+    """Enregistrements sans heure de début, jeu par jeu (clic 1) ; vide s'il n'y en a pas. Ni
+    GUANO, ni commentaire d'AudioMoth, ni nom reconnu (`ingest.parse_recording_name`,
+    `recorder.filename_patterns`) : heures de pic, activité, `off_campaign` et `clock_off` ne
+    les voient pas."""
+    rows = con.execute(
+        "SELECT dataset, COUNT(*) FROM recordings WHERE start_utc IS NULL OR start_utc = '' "
+        "GROUP BY dataset ORDER BY dataset"
+    ).fetchall()
+    if not rows:
+        return ""
+    return (
+        "sans heure de début : " + ", ".join(f"jeu {d} {n}" for d, n in rows)
+        + " (ni en-tête daté, ni nom reconnu : recorder.filename_patterns lit d'autres noms ; "
+        "heures de pic, activité, off_campaign et clock_off ne les jugent pas)"
+    )
 
 
 def write_inventory_report(cfg: dict[str, Any]) -> Path:
@@ -1353,7 +1374,7 @@ def score_one(
     inaccessible) est un échec dit, pas une erreur qui arrête l'étape : les décisions sont déjà
     en base, l'activité et les têtes et encodeurs suivants sont traités."""
     from kit.inputs.labels import TARGET_CODES
-    from kit.results.activity import write_activity_report
+    from kit.results.activity import ActivityUnavailable, write_activity_report
     from kit.service import activity_curves, ranked_points, score_and_decide
 
     cfg = chain.cfg
@@ -1379,7 +1400,7 @@ def score_one(
         unwritable(error)
         return
     for res in [scored, *scored.others]:
-        points = ranked_points(con, stock, res.version, res.threshold_id)
+        points = ranked_points(con, stock, res.version, res.threshold_id, cfg)
         path = reports / points_filename(stock, res.version, res.target, method, several)
         try:
             points.to_csv(path, index=False)
@@ -1391,9 +1412,19 @@ def score_one(
             out = activity_curves(
                 con, stock, cfg, res.version, target=res.target or None, method=method
             )
+        except ActivityUnavailable as error:  # clips sans heure : dit, pas un échec
+            chain.say(result, f"  activité non tracée : {error}")
+            continue
         except (ValueError, KeyError) as error:
             chain.fail(result, f"{stock} / {method} : activité impossible : {error}")
             continue
+        if out.get("undated"):
+            total = out["undated"] + out.get("dated", 0)
+            chain.say(
+                result,
+                f"  activité : {out['undated']} décisions sur {total} sans heure de début, "
+                "écartées des courbes",
+            )
         # Nom et titre rendus par `activity_curves` (`results/activity.activity_stem`) ; `notes` :
         # ce qui n'est pas jugé faute de référence (détecteur sans `activity.reference`).
         try:

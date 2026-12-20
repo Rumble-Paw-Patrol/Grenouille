@@ -33,6 +33,7 @@ import soundfile as sf
 from kit.core import detecteurs
 from kit.core.config import config_path
 from kit.core.db import window_id_for
+from kit.core.heures import dataset_offsets, utc_offsets
 from kit.embedding.embed import select_recordings
 from kit.embedding.grid import window_grid
 from kit.inputs.dataset import local_minutes, recordings_table
@@ -183,6 +184,7 @@ def random_candidates(
         con,
         peak_hours=cfg["peak_hours_local"] if peak_hours else None,
         utc_offset_h=cfg["recorder"]["filename_utc_offset_h"],
+        dataset_offsets=dataset_offsets(cfg),
         exclude_flags=excluding_flags(cfg),
     )
     if sites:
@@ -205,6 +207,22 @@ def random_candidates(
         offset_s=offsets, dur_s=w3["window_s"], score=np.nan, reason="random", source="random"
     )
     return _finish(_drop_labelled(con, out), seed)
+
+
+def undated_note(con: sqlite3.Connection, cfg: dict, sites: list[str] | None = None) -> str:
+    """Ce que les vraies heures de pic écartent du tirage aléatoire : les enregistrements sans
+    heure (`start_utc` vide) de la base, ou de ces `sites`, quand `peak_hours_local` ne couvre
+    pas toute la journée ; vide sinon. Dit par `candidates --random` et par le poste."""
+    from kit.embedding.embed import undated_count, whole_day
+
+    peak = cfg["peak_hours_local"]
+    undated = 0 if whole_day(peak) else undated_count(con, sites)
+    if not undated:
+        return ""
+    return (
+        f"{undated} enregistrements sans heure écartés du tirage aléatoire : peak_hours_local "
+        f"{peak} ne couvre pas toute la journée (avec [[0, 24]], ils sont gardés)"
+    )
 
 
 def recording_candidates(
@@ -231,6 +249,7 @@ def recording_candidates(
         con,
         peak_hours=cfg["peak_hours_local"] if peak_hours else None,
         utc_offset_h=cfg["recorder"]["filename_utc_offset_h"],
+        dataset_offsets=dataset_offsets(cfg),
         exclude_flags=excluding_flags(cfg),
     )
     if sites:
@@ -242,7 +261,7 @@ def recording_candidates(
     recordings = _drop_labelled(con, recordings)
     if recordings.empty:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
-    hours = local_minutes(recordings["start_utc"], cfg["recorder"]["filename_utc_offset_h"]) // 60
+    hours = local_minutes(recordings["start_utc"], utc_offsets(cfg, recordings["dataset"])) // 60
     recordings = recordings.assign(
         stratum=recordings["mic_id"].astype(str) + "@" + hours.astype(str)
     )

@@ -25,6 +25,7 @@ from kit.annotation.workbench import (
     read_annotators,
     recording_candidates,
     register_imported,
+    undated_note,
 )
 from kit.annotation.workbench import agreement as annotator_agreement
 from kit.core import detecteurs
@@ -36,7 +37,8 @@ from kit.core.config import (
     project_path,
 )
 from kit.core.db import connect
-from kit.embedding.embed import embed_recordings, select_recordings, undated_count, whole_day
+from kit.core.heures import dataset_offsets
+from kit.embedding.embed import embed_recordings, select_recordings
 from kit.embedding.encoders import get_encoder
 from kit.embedding.grid import (
     containing_windows,
@@ -97,7 +99,7 @@ from kit.pipeline import (
     points_filename,
     survey_rule_lines,
 )
-from kit.results.activity import pattern_verdict, write_activity_report
+from kit.results.activity import ActivityUnavailable, pattern_verdict, write_activity_report
 from kit.service import (
     activity_curves,
     compute_tokens,
@@ -929,6 +931,7 @@ def embed(
         site=site,
         peak_hours=cfg["peak_hours_local"] if peak_hours else None,
         utc_offset_h=cfg["recorder"]["filename_utc_offset_h"],
+        dataset_offsets=dataset_offsets(cfg),
         exclude_flags=excluding_flags(cfg),
     )
     if subset == "benchmark":
@@ -1416,7 +1419,7 @@ def score(
     typer.echo(result.summary())
     several = len(TARGET_CODES) > 1
     for res in [result, *result.others]:
-        points = ranked_points(con, encoder, res.version, res.threshold_id)
+        points = ranked_points(con, encoder, res.version, res.threshold_id, cfg)
         _write_csv(
             points,
             config_path(cfg, "reports")
@@ -1426,7 +1429,9 @@ def score(
         for r in points.head(10).itertuples():
             typer.echo(
                 f"  {r.site}/{r.mic_id:<6} {r.status:<18} {r.n_positive} positifs "
-                f"sur {r.n_recordings} enregistrements, {r.n_days_positive} jours"
+                f"sur {r.n_recordings} enregistrements, "
+                + ("jours inconnus (sans date)" if pd.isna(r.n_days_positive)
+                   else f"{r.n_days_positive} jours")
             )
 
 
@@ -1518,10 +1523,14 @@ def activity(
         for key, path in (("hour", reference_hours), ("month", reference_months))
         if path is not None
     }
-    out = activity_curves(
-        con, encoder, cfg, head, fusion, dataset, by, reference or None, suspects_detected,
-        target=cible, method=method,
-    )  # fmt: skip
+    try:
+        out = activity_curves(
+            con, encoder, cfg, head, fusion, dataset, by, reference or None, suspects_detected,
+            target=cible, method=method,
+        )  # fmt: skip
+    except ActivityUnavailable as error:  # clips sans heure de début : rien à tracer
+        typer.echo(f"Activité non tracée : {error}", err=True)
+        raise typer.Exit(1) from error
     # Nom et titre rendus par `activity_curves` (`results/activity.activity_stem`) : ceux d'avant
     # le template pour la logistique ; `notes` : ce qui n'est pas jugé faute de référence.
     paths = write_activity_report(
@@ -1539,6 +1548,11 @@ def activity(
         typer.echo(
             f"  {r[by]:<14} {r['recordings']:>6} enr.  pics/autres {r['peak_ratio']:.2f}  "
             f"mois forts/creux {r['season_ratio']:.2f}  {pattern_verdict(r)}"
+        )
+    if out.get("undated"):
+        typer.echo(
+            f"{out['undated']} décisions sur {out['undated'] + out.get('dated', 0)} sans heure de "
+            "début : écartées des courbes (colonne undated des contrôles)"
         )
     typer.echo(f"rapport : {paths[0]}")
 
@@ -2673,13 +2687,9 @@ def candidates(
     parts = []
     if random:
         parts.append(random_candidates(con, cfg, random, wanted, seed=seed))
-        undated = 0 if whole_day(cfg["peak_hours_local"]) else undated_count(con, wanted)
-        if undated:
-            typer.echo(
-                f"{undated} enregistrements sans heure écartés du tirage aléatoire : "
-                f"peak_hours_local {cfg['peak_hours_local']} ne couvre pas toute la journée "
-                "(avec [[0, 24]], ils sont gardés)"
-            )
+        note = undated_note(con, cfg, wanted)
+        if note:
+            typer.echo(note)
     if whole:
         parts.append(recording_candidates(con, cfg, whole, wanted, reason=reason, seed=seed))
     if flag:

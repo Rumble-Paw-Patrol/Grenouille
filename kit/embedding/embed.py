@@ -31,6 +31,7 @@ import pandas as pd
 from kit.core.ahead import ahead as read_ahead
 from kit.core.audio import cut_windows, load_audio, resample
 from kit.core.db import utc_now, window_id_for
+from kit.core.heures import in_hours, local_hours, row_offsets, whole_day  # noqa: F401
 from kit.core.locate import mounted_disks, variants
 from kit.embedding.channels import (
     MUFFLED_0_CHANNEL,
@@ -93,6 +94,7 @@ def select_recordings(
     peak_hours: list[list[int]] | None = None,
     utc_offset_h: float | None = None,
     exclude_flags: tuple[str, ...] = EXCLUDING_FLAGS,
+    dataset_offsets: dict[str, float] | None = None,
 ) -> pd.DataFrame:
     """Enregistrements à encoder, filtrés par jeu, site, heures de pic locales et drapeaux QC.
 
@@ -104,6 +106,9 @@ def select_recordings(
     Des heures de pic qui couvrent toute la journée ([[0, 24]], le défaut) ne filtrent rien :
     un enregistrement sans heure (`start_utc` vide, clip d'un jeu public) est gardé. Avec de
     vraies plages, il est écarté (son heure est inconnue) : `undated_count` les compte.
+    Plages : `core.heures.in_hours` (une plage `[19, 5]` passe minuit, bornes décimales).
+    `dataset_offsets` (`recorder.dataset_utc_offset_h`) : décalage du site par jeu, qui
+    l'emporte sur `utc_offset_h` pour les enregistrements de ces jeux.
     """
     df = pd.read_sql_query("SELECT * FROM recordings ORDER BY path", con)
     if dataset:
@@ -113,24 +118,11 @@ def select_recordings(
     if peak_hours and not whole_day(peak_hours):
         if utc_offset_h is None:
             raise ValueError("heures de pic sans décalage horaire (recorder.filename_utc_offset_h)")
-        hours = (
-            pd.to_datetime(df["start_utc"], utc=True) + pd.Timedelta(hours=utc_offset_h)
-        ).dt.hour
-        df = df[np.logical_or.reduce([(hours >= a) & (hours < b) for a, b in peak_hours])]
+        offsets = row_offsets(df["dataset"], utc_offset_h, dataset_offsets)
+        df = df[in_hours(local_hours(df["start_utc"], offsets), peak_hours)]
     bad = df["qc_flags"].map(lambda q: is_excluded(q, exclude_flags))
     bad &= ~df["recording_id"].isin(positive_recordings(con))
     return df[~bad].reset_index(drop=True)
-
-
-def whole_day(peak_hours: list[list[float]] | None) -> bool:
-    """Vrai si les plages [début, fin) d'heures locales couvrent les 24 h : le filtre des
-    heures de pic n'écarte alors rien, pas même un enregistrement sans heure."""
-    covered = 0.0
-    for a, b in sorted((float(a), float(b)) for a, b in peak_hours or []):
-        if a > covered:
-            return False
-        covered = max(covered, b)
-    return covered >= 24
 
 
 def undated_count(con: sqlite3.Connection, sites: list[str] | None = None) -> int:

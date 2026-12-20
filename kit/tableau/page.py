@@ -24,6 +24,7 @@ import pandas as pd
 import streamlit as st
 
 from kit.core import detecteurs
+from kit.core.heures import utc_offsets
 from kit.tableau import donnees as d
 from kit.tableau import graphiques as g
 
@@ -36,6 +37,8 @@ TABS = (
     "Logits",
 )
 PAGE_TITLE = "Encodeurs et têtes"
+# Enregistrements datés sous lesquels l'onglet Logits ne trace pas la lecture par heure.
+LOGIT_MIN_DATED = 20
 
 # Tuiles, jauges et légendes de la page, aux variables de l'habillage du poste (`--surface`,
 # `--line`, `--muted`, `--accent` : `annotation/habillage.py`).
@@ -687,22 +690,41 @@ def _logit_stock(
         format_func=lambda q: f"q{q * 100:g}",
     )  # fmt: skip
     context = _context(_key(cfg), d.modified(where.db), cfg)
+    context = context.assign(utc_offset_h=utc_offsets(cfg, context["dataset"]))
     offset = float((cfg.get("recorder") or {}).get("filename_utc_offset_h") or 0.0)
-    hours = d.logit_share_by(frame, target, context, "heure", quantile, offset)
-    if hours.empty:
-        st.info("Enregistrements des logits introuvables dans la base : pas de lecture par heure.")
+    coverage = d.logit_hours_coverage(frame, context)
+    if not coverage["en_base"]:
+        st.info("Enregistrements des logits introuvables dans la base : ni heure, ni site.")
         return
-    threshold = _num(hours["seuil"].iloc[0])
+    hours = d.logit_share_by(frame, target, context, "heure", quantile, offset)
+    sites = d.logit_share_by(frame, target, context, "site", quantile, offset)
+    threshold = _num(sites["seuil"].iloc[0]) if not sites.empty else "—"
     st.subheader(
         f"{target} : enregistrements au-dessus de q{quantile * 100:g} (logit ≥ {threshold})"
     )
+    zones = sorted(set(context["utc_offset_h"]))
+    zone = f"UTC{offset:+g}" if len(zones) <= 1 else "heure locale du site de chaque jeu"
     st.caption(
-        "Part des enregistrements dont au moins une fenêtre dépasse le seuil, par heure locale "
-        f"(UTC{offset:+g}) ; bande : IC de Wilson à 95 %. L'enregistrement est l'unité, pas la "
-        "fenêtre (les fenêtres d'un enregistrement ne sont pas indépendantes)."
-    )
-    _chart(g.share_by_hour(hours, theme=theme))
-    sites = d.logit_share_by(frame, target, context, "site", quantile, offset)
+        f"{coverage['dates']} enregistrements sur {coverage['en_base']} ont une heure de début"
+        + (f" ({coverage['enregistrements'] - coverage['en_base']} absents de la base)"
+           if coverage["enregistrements"] > coverage["en_base"] else "")
+        + "."
+    )  # fmt: skip
+    if coverage["dates"] < LOGIT_MIN_DATED or hours.empty:
+        st.info(
+            f"Lecture par heure non tracée : {coverage['dates']} enregistrements datés, moins "
+            f"de {LOGIT_MIN_DATED} (clips sans heure de début). Lecture par site ci-dessous."
+        )
+        hours = hours.iloc[:0]  # ni courbe ni lignes horaires tirées de quelques datés
+    else:
+        st.caption(
+            "Part des enregistrements dont au moins une fenêtre dépasse le seuil, par heure "
+            f"locale ({zone}) ; bande : IC de Wilson à 95 %. L'enregistrement est l'unité, pas "
+            "la fenêtre (les fenêtres d'un enregistrement ne sont pas indépendantes)."
+        )
+        _chart(g.share_by_hour(hours, theme=theme))
+    if sites.empty:
+        return
     st.caption("Par site, même seuil :")
     _chart(
         g.forest(
@@ -719,7 +741,7 @@ def _logit_stock(
         )  # fmt: skip
     )
     st.dataframe(
-        pd.concat([hours, sites], ignore_index=True),
+        pd.concat([f for f in (hours, sites) if not f.empty], ignore_index=True),
         hide_index=True,
         column_config={
             c: st.column_config.NumberColumn(c, format="%.4f")

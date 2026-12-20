@@ -54,6 +54,7 @@ from kit.annotation.workbench import (
 )
 from kit.core.config import config_path
 from kit.core.db import encoder_params
+from kit.core.heures import in_hours, local_datetimes, utc_offsets
 from kit.embedding.index import l2_normalize, search
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.inputs.dataset import current_labels, embedded_training_set, recordings_table
@@ -320,8 +321,10 @@ def negative_mining_candidates(
     """Négatifs durs probables, à écouter puis réinjecter.
 
     - `unlikely` : meilleurs scores de la tête dans les enregistrements sans positif, là où
-      A. blanci est improbable (mois creux, `activity.reference.low_months`, ou hors des heures
-      de pic) : ce qui score haut là est d'abord un faux ami ;
+      la cible est improbable (mois creux, `activity.reference.low_months`, ou hors des heures
+      de pic) : ce qui score haut là est d'abord un faux ami. Un enregistrement sans heure
+      (`start_utc` vide) n'est ni dans un mois creux ni hors des heures de pic : il n'entre
+      pas dans ce tri (il ne le remplit que si aucun daté n'est improbable) ;
     - `false_friends` : fenêtres proches des faux amis déjà annotés (oiseaux, amphibiens,
       insectes…) et loin des positifs (recherche par similarité, requêtes négatives).
     """
@@ -337,17 +340,15 @@ def negative_mining_candidates(
             raise ValueError(f"aucun score pour {model_id} (lancer `kit <détecteur> score`)")
         _, positives = annotated_recordings(con)  # labels et intervalles (n° 182)
         rec = recordings_table(con).set_index("recording_id")
-        offset = cfg["recorder"]["filename_utc_offset_h"]
-        local = pd.to_datetime(rec["start_utc"], utc=True) + pd.Timedelta(hours=offset)
+        local = local_datetimes(rec["start_utc"], utc_offsets(cfg, rec["dataset"]))
         # Mois creux de la référence d'activité, facultative (`activity.reference: {}` d'un
         # détecteur sans référence connue) : sans elle, seules les heures hors pic comptent.
         reference = (cfg.get("activity") or {}).get("reference") or {}
         low = set(reference.get("low_months") or [])
-        peak = cfg["peak_hours_local"]
-        off_peak = ~np.logical_or.reduce(
-            [(local.dt.hour >= a) & (local.dt.hour < b) for a, b in peak]
-        )
-        unlikely = set(rec.index[local.dt.month.isin(low) | off_peak])
+        dated = local.notna().to_numpy()
+        hours = local.dt.hour + local.dt.minute / 60
+        off_peak = dated & ~in_hours(hours, cfg["peak_hours_local"])  # heure connue, hors pic
+        unlikely = set(rec.index[local.dt.month.isin(low).to_numpy() | off_peak])
         pool = scores[~scores["recording_id"].isin(positives)]
         narrowed = pool[pool["recording_id"].isin(unlikely)]
         pool = narrowed if len(narrowed) else pool
@@ -387,7 +388,13 @@ def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -
     l'étude de phénologie (Courtois et al. 2025) quand l'inventaire 2023 sera fini.
     Enregistrements sans heure (`start_utc` vide, clips des jeux publics) : strate « undated »,
     à part, qui prend leur part du corpus (n × leur proportion) ; les strates datées se
-    partagent le reste. Un corpus tout daté (Blanci) tire comme avant."""
+    partagent le reste. Un corpus tout daté (Blanci) tire comme avant.
+
+    Strates, à défaut de `selection.phenology` : heures = `peak_hours_local`, mois forts =
+    `activity.reference.high_months` (sinon tous), mois secondaires = aucun. La part d'une
+    strate vide revient aux autres, au prorata de leurs parts : un détecteur sans saison connue
+    (tout en « priorité ») tire bien `n`. Heure locale : décalage du site de chaque jeu
+    (`core.heures.utc_offsets`) ; plages qui passent minuit permises (`in_hours`)."""
     from kit.embedding.embed import select_recordings
     from kit.embedding.grid import window_grid
     from kit.inputs.qc import excluding_flags
@@ -399,28 +406,33 @@ def phenology_candidates(con, cfg, n=40, whole=False, sites=None, seed=0, **_) -
         recordings = recordings[recordings["site"].str.lower().isin({s.lower() for s in sites})]
     if recordings.empty:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
-    offset = cfg["recorder"]["filename_utc_offset_h"]
-    local = pd.to_datetime(recordings["start_utc"], utc=True) + pd.Timedelta(hours=offset)
-    hour, month = local.dt.hour, local.dt.month
+    local = local_datetimes(recordings["start_utc"], utc_offsets(cfg, recordings["dataset"]))
+    hour, month = local.dt.hour + local.dt.minute / 60, local.dt.month
     site_hours = {k.lower(): v for k, v in (pcfg.get("site_hours") or {}).items()}
     default_hours = pcfg.get("priority_hours", cfg["peak_hours_local"])
-    in_hours = np.array(
-        [
-            any(a <= h < b for a, b in site_hours.get(str(s).lower(), default_hours))
-            for s, h in zip(recordings["site"], hour, strict=True)
-        ]
-    )
-    priority = in_hours & month.isin(pcfg.get("priority_months", [1, 2, 3, 4])).to_numpy()
-    secondary = in_hours & month.isin(pcfg.get("secondary_months", [11, 12])).to_numpy() & ~priority
+    reference = (cfg.get("activity") or {}).get("reference") or {}
+    strong = pcfg.get("priority_months") or reference.get("high_months") or list(range(1, 13))
+    peak = in_hours(hour, default_hours)
+    site_of = recordings["site"].astype(str).str.lower().to_numpy()
+    for site, ranges in site_hours.items():  # heures propres à un site (Blanci : Molokoi)
+        mine = site_of == site
+        peak[mine] = in_hours(hour[mine], ranges)
+    priority = peak & month.isin(strong).to_numpy()
+    secondary = peak & month.isin(pcfg.get("secondary_months") or []).to_numpy() & ~priority
     stratum = np.where(priority, "priority", np.where(secondary, "secondary", "outside"))
     undated = local.isna().to_numpy()
     recordings = recordings.assign(stratum=np.where(undated, "undated", stratum))
     n_undated = round(n * undated.mean())
-    shares = pcfg.get("shares", {"priority": 0.6, "secondary": 0.2, "outside": 0.2})
+    shares = pcfg.get("shares") or {"priority": 0.6, "secondary": 0.2, "outside": 0.2}
+    present = set(recordings["stratum"])
+    total = sum(v for k, v in shares.items() if k in present)
     picked = []
     for name, share in shares.items():
+        if name not in present or not total:
+            continue
         part = recordings[recordings["stratum"] == name]
-        picked.append(_round_robin(part, "mic_id", round((n - n_undated) * share), rng))
+        quota = round((n - n_undated) * share / total)
+        picked.append(_round_robin(part, "mic_id", quota, rng))
     picked.append(
         _round_robin(recordings[recordings["stratum"] == "undated"], "mic_id", n_undated, rng)
     )

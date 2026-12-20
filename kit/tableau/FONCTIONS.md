@@ -129,12 +129,14 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 #### `recording_context(con, recording_ids=None)` — [donnees.py:547](donnees.py#L547)
 
 - Renvoie : le site et le début (UTC) des enregistrements, lus dans `recordings`.
+- Lot 4 de l'audit de portabilité (20/12/2026) : rend aussi `dataset`, pour le décalage du site de chaque jeu.
 
 #### `logit_share_by(frame, name, context, by, quantile=0.999, utc_offset_h=0.0)` — [donnees.py:559](donnees.py#L559)
 
 - Renvoie : par heure locale (`by="heure"`, décalage `recorder.filename_utc_offset_h`) ou par site (`by="site"`), la part des ENREGISTREMENTS dont au moins une fenêtre atteint le quantile `quantile` de la classe (calculé sur tout le stock), avec l'intervalle de Wilson à 95 % (`evaluate.wilson_interval`). Colonnes : groupe, enregistrements, au_dessus, part, part_lo, part_hi, seuil.
 - Pourquoi l'enregistrement : les fenêtres d'un même enregistrement ne sont pas indépendantes ; une part de fenêtres aurait un intervalle trop étroit. Un enregistrement à cheval sur deux heures compte dans chacune ; un enregistrement absent de la base est laissé de côté.
 - Calcul sur les codes de la catégorie recording_id : 1,7 s pour les 2,6 millions de fenêtres de Blanci, contre 25 s par une jointure sur le texte.
+- Lot 4 de l'audit de portabilité (20/12/2026) (S52, F72) : une colonne `utc_offset_h` de `context` (`core.heures.utc_offsets`) l'emporte sur `utc_offset_h`. `logit_hours_coverage(frame, context)` ([donnees.py](donnees.py)) : enregistrements du stock, en base, datés. L'onglet Logits sépare « absents de la base » (rien) et « sans heure de début » : il écrit « N sur M ont une heure de début », ne trace pas la lecture par heure sous `page.LOGIT_MIN_DATED` (20) enregistrements datés, et garde la forêt par site et la table.
 
 #### `classifier_logits(con)` — [donnees.py:626](donnees.py#L626)
 

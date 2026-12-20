@@ -2,18 +2,23 @@
 
 Lit les lots écrits par `scripts/encodage/logits_perch_v2.py` (un préfixe de l'ordre aléatoire :
 un échantillon aléatoire simple des enregistrements du corpus) et la base, en lecture seule.
-Écrit dans `documentation/tirs-pluie-kwata/logits-partiels/` :
+Écrit dans `<rapports du détecteur>/logits-partiels/` (`--sortie` ; le premier regard publié
+est dans `documentation/tirs-pluie-kwata/logits-partiels/`) :
 
 - `classes.csv` : par classe, quantiles des logits par fenêtre et part des fenêtres au-dessus
   de 0, 2, 4 ;
 - `<cible>_sites.csv`, `<cible>_heures.csv`, `<cible>_mois.csv` : pour le logit principal de
   chaque cible, part des fenêtres au-dessus de son quantile 99,9 % (calculé sur tout
-  l'échantillon), par site, heure locale (UTC−3) et mois ;
+  l'échantillon), par site, heure locale (fuseau du site de chaque jeu, lu dans la
+  configuration du détecteur `--detecteur` : `core.heures.utc_offsets`) et mois. Les fenêtres
+  sans heure (clips sans `start_utc`) n'entrent pas dans les tables par heure et par mois,
+  qui ne sont pas écrites quand moins de `--couverture-min` des fenêtres ont une heure ;
 - `<cible>_meilleures.csv` : les 50 fenêtres de plus haut logit, avec les trois autres
   classes les plus hautes de la fenêtre (ce que Perch « croit entendre » en même temps) ;
 - `correlations.csv` : corrélations de rang (Spearman) entre classes, sur un tirage de 200 000
   fenêtres au plus ;
-- `echantillon.json` : taille de l'échantillon (enregistrements, fenêtres, part du corpus).
+- `echantillon.json` : taille de l'échantillon (enregistrements, fenêtres, part du corpus,
+  fenêtres sans heure).
 
 Limite : le logit n'est pas une probabilité calibrée ; un quantile dit où une fenêtre se range
 dans le corpus, pas si la cible y est.
@@ -26,12 +31,15 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[2]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
 CLES = ["recording_id", "rang", "window_id", "offset_s"]
 PRINCIPALES = {"tirs": "Gunshot_and_gunfire", "pluie": "Rain", "kwata": "Ateles paniscus"}
 QUANTILES = [0.5, 0.9, 0.99, 0.999, 0.9999]
@@ -60,9 +68,21 @@ def main() -> None:
     p.add_argument("--logits", type=Path, default=REPO / "data/logits/perch_v2-bacpipe1.3.5")
     p.add_argument("--db", type=Path, default=Path("C:/Users/ll34272/base_blanci/blanci.sqlite"))
     p.add_argument(
-        "--sortie", type=Path, default=REPO / "documentation/tirs-pluie-kwata/logits-partiels"
-    )
+        "--detecteur", default="blanci",
+        help="détecteur (nom ou chemin) dont la configuration donne le fuseau des sites et le "
+        "dossier des rapports ; défaut : blanci, dont la base est lue",
+    )  # fmt: skip
+    p.add_argument("--sortie", type=Path, help="défaut : <rapports du détecteur>/logits-partiels")
+    p.add_argument(
+        "--couverture-min", type=float, default=0.5,
+        help="part des fenêtres avec une heure en dessous de laquelle les tables par heure et "
+        "par mois ne sont pas écrites",
+    )  # fmt: skip
     a = p.parse_args()
+    from kit.core.config import config_path, load_config
+
+    cfg = load_config(None, a.detecteur)
+    a.sortie = a.sortie or config_path(cfg, "reports") / "logits-partiels"
     a.sortie.mkdir(parents=True, exist_ok=True)
 
     d = lire_lots(a.logits)
@@ -72,10 +92,11 @@ def main() -> None:
     n_echecs = len(pd.read_csv(echecs)) if echecs.exists() else 0
     rec = lire_enregistrements(a.db, d["recording_id"].unique().tolist())
     d = d.merge(rec, on="recording_id", how="left")
-    debut = pd.to_datetime(d["start_utc"], utc=True) + pd.to_timedelta(d["offset_s"], unit="s")
-    local = debut - pd.Timedelta(hours=3)  # Guyane : UTC−3, sans heure d'été
+    local = heures_locales(d, cfg)
     d["heure"] = local.dt.hour
     d["mois"] = local.dt.strftime("%Y-%m")
+    sans_heure = int(local.isna().sum())
+    couverture = 1 - sans_heure / len(d) if len(d) else 0.0
 
     n_rec = d["recording_id"].nunique()
     rangs = d["rang"].max() + 1
@@ -87,9 +108,19 @@ def main() -> None:
         "prefixe_de_l_ordre": int(rangs),
         "echecs": int(n_echecs),
         "sites": int(d["site"].nunique()),
+        "fenetres_sans_heure": sans_heure,
+        "enregistrements_sans_heure": int(d.loc[local.isna(), "recording_id"].nunique()),
     }
     (a.sortie / "echantillon.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
     print(info)
+    par_temps = couverture >= a.couverture_min
+    if sans_heure:
+        print(
+            f"{sans_heure} fenêtres sur {len(d)} sans heure de début : hors des tables par heure "
+            "et par mois"
+            + ("" if par_temps else f" (couverture {couverture:.1%} < {a.couverture_min:.0%} : "
+               "tables par heure et par mois non écrites)")
+        )  # fmt: skip
 
     x = d[classes].to_numpy(np.float32)
     q = np.quantile(x, QUANTILES, axis=0)
@@ -110,7 +141,8 @@ def main() -> None:
     for cible, col in PRINCIPALES.items():
         seuil = float(np.quantile(d[col], 0.999))
         haut = d[col] > seuil
-        for cle, nom in (("site", "sites"), ("heure", "heures"), ("mois", "mois")):
+        cles = (("site", "sites"), ("heure", "heures"), ("mois", "mois"))
+        for cle, nom in cles if par_temps else cles[:1]:
             g = d.assign(haut=haut).groupby(cle)
             t = pd.DataFrame(
                 {
@@ -139,6 +171,16 @@ def main() -> None:
     rng = np.random.default_rng(0)
     idx = rng.choice(len(d), size=min(200_000, len(d)), replace=False)
     d.iloc[idx][classes].rank().corr().round(3).to_csv(a.sortie / "correlations.csv")
+
+
+def heures_locales(d: pd.DataFrame, cfg: dict) -> pd.Series:
+    """Heure locale (naïve) du début de chaque fenêtre : début de l'enregistrement plus le
+    décalage de la fenêtre, au fuseau du site de son jeu (`core.heures.utc_offsets`) ; NaT
+    sans `start_utc`."""
+    from kit.core.heures import local_datetimes, utc_offsets
+
+    debut = local_datetimes(d["start_utc"], utc_offsets(cfg, d["dataset"]))
+    return debut + pd.to_timedelta(d["offset_s"], unit="s")
 
 
 if __name__ == "__main__":

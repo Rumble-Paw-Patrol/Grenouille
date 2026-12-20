@@ -22,6 +22,7 @@ from typing import Any
 import yaml
 
 from kit.core import detecteurs
+from kit.core.heures import check_config_ranges
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.yaml"
@@ -80,6 +81,7 @@ def load_config(path: Path | None = None, detecteur: str | Path | None = None) -
     folder = detecteurs.detector_dir(detecteur)
     cfg = _load(path, folder)
     _check_own_data(cfg)
+    check_config_ranges(cfg)  # plages d'heures : bornes dans [0, 24] (`core.heures`)
     return cfg
 
 

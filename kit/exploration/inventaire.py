@@ -34,6 +34,7 @@ import pandas as pd
 from scipy.stats import theilslopes
 
 from kit.core.config import config_path
+from kit.core.heures import utc_offsets
 from kit.core.locate import locate, variants
 from kit.inputs.ingest import (
     AUDIO_SUFFIXES,
@@ -157,8 +158,9 @@ def load_recordings(
     `inventaire.datasets` : 2023 et 2026 pour Blanci, tous les jeux quand la clé est nulle ;
     `None` = tous, y compris `2018` et `reference`). Sortie : les colonnes de la
     table, plus `fl` (dict lu par `qc.parse_flags`), `t` (début en UTC, sans fuseau), `local`
-    (heure locale à
-    `recorder.filename_utc_offset_h`), `day`, `slot` (« HH:MM » local), `excluded`
+    (heure locale au décalage du site de chaque jeu, `core.heures.utc_offsets` :
+    `recorder.dataset_utc_offset_h`, sinon `recorder.filename_utc_offset_h`), `day`, `slot`
+    (« HH:MM » local), `excluded`
     (`qc.is_excluded` aux drapeaux du détecteur, `qc.excluding_flags`), `campaign` (sans
     `off_campaign`), `normal` (durée à `qc.duration_tolerance_s` de `qc.expected_duration_s` ;
     toujours vrai sans durée attendue), `survey` (les deux premiers dossiers du chemin : le
@@ -166,7 +168,7 @@ def load_recordings(
     Règle : reprise de `charger()` (`documentation/prez/scripts/presentation_4_figures.py`) et
     des cellules d'ouverture des notebooks 05 et 06 ; `campaign` lit `off_campaign` comme
     elles (`flags.get`).
-    Limite : l'heure locale suppose un décalage fixe (Guyane, UTC−3, sans heure d'été) ; les
+    Limite : l'heure locale suppose un décalage fixe par jeu (sans heure d'été) ; les
     drapeaux sont ceux rangés, à jour seulement si `kit … flag` a tourné après le dernier
     changement de configuration (`stale_flags`).
     """
@@ -183,7 +185,7 @@ def load_recordings(
     rec = pd.read_sql_query(query, con, params=params)
     rec["dataset"] = rec["dataset"].astype(str)
     rec["fl"] = rec["qc_flags"].map(parse_flags)
-    offset = pd.Timedelta(hours=float(cfg["recorder"]["filename_utc_offset_h"]))
+    offset = pd.to_timedelta(utc_offsets(cfg, rec["dataset"]).to_numpy(dtype=float), unit="h")
     rec["t"] = pd.to_datetime(rec["start_utc"], utc=True, errors="coerce").dt.tz_convert(None)
     rec["local"] = rec["t"] + offset
     rec["day"] = rec["local"].dt.normalize()
@@ -2447,10 +2449,10 @@ def inventory_totals(rec: pd.DataFrame) -> dict[str, Any]:
     Question : combien de jeux, de sites, de micros, d'enregistrements, d'heures, sur quelles
     dates ? Entrée : `load_recordings`. Sortie : dict `datasets`, `sites` (couples jeu, site),
     `mics` (triplets jeu, site, micro : les points), `recordings`, `hours`, `first_day`,
-    `last_day` (jours locaux, `None` sans date).
+    `last_day` (jours locaux, `None` sans date), `undated` (enregistrements sans heure de début).
     Règle : un site de même nom dans deux jeux compte deux fois (rien ne dit que c'est le même
     lieu) ; les heures somment les durées réelles, écartés compris. Limite : un enregistrement
-    sans date (`start_utc` vide) compte, mais ne borne pas les dates.
+    sans date (`start_utc` vide) compte, mais ne borne pas les dates : `undated` le dit.
     """
     days = rec["day"].dropna()
     return {
@@ -2461,6 +2463,7 @@ def inventory_totals(rec: pd.DataFrame) -> dict[str, Any]:
         "hours": float(rec["duration_s"].fillna(0).sum() / 3600),
         "first_day": days.min().date().isoformat() if len(days) else None,
         "last_day": days.max().date().isoformat() if len(days) else None,
+        "undated": int(rec["day"].isna().sum()),
     }
 
 
@@ -2468,7 +2471,8 @@ def inventory_by_dataset(rec: pd.DataFrame) -> pd.DataFrame:
     """Les mêmes totaux, jeu par jeu.
 
     Question : que contient chaque jeu ? Entrée : `load_recordings`. Sortie : une ligne par jeu :
-    `dataset`, `sites`, `mics`, `recordings`, `hours`, `first_day`, `last_day`, `excluded`.
+    `dataset`, `sites`, `mics`, `recordings`, `hours`, `first_day`, `last_day`, `undated`,
+    `excluded`.
     Règle : `inventory_totals` sur chaque jeu ; `excluded` selon `load_recordings` (drapeaux
     du détecteur, avant la protection des positifs). Limite : comme `inventory_totals`.
     """
@@ -2478,9 +2482,9 @@ def inventory_by_dataset(rec: pd.DataFrame) -> pd.DataFrame:
         rows.append({"dataset": str(dataset), "sites": tot["sites"], "mics": tot["mics"],
                      "recordings": tot["recordings"], "hours": tot["hours"],
                      "first_day": tot["first_day"], "last_day": tot["last_day"],
-                     "excluded": int(g["excluded"].sum())})
+                     "undated": tot["undated"], "excluded": int(g["excluded"].sum())})
     return pd.DataFrame(rows, columns=["dataset", "sites", "mics", "recordings", "hours",
-                                       "first_day", "last_day", "excluded"])
+                                       "first_day", "last_day", "undated", "excluded"])
 
 
 def flag_table(rec: pd.DataFrame, cfg: dict[str, Any],
@@ -2646,6 +2650,29 @@ def _md_table(df: pd.DataFrame) -> list[str]:
     return lines
 
 
+# Contrôles qui lisent l'heure de début : sans elle, un enregistrement n'est pas jugé.
+TIMED_CHECKS = ("off_campaign", "clock_off")
+
+
+def undated_checks_lines(undated: int, checks: pd.DataFrame) -> list[str]:
+    """Ce que les contrôles font des `undated` enregistrements sans heure de début : ni
+    `off_campaign` ni `clock_off` ne les jugent ; `muffled` les suit dans l'ordre de leurs
+    chemins (`qc.muffled_cusum`). Vide sans eux ou sans ces contrôles."""
+    if not undated:
+        return []
+    computed = set(checks.loc[checks["computed"], "check"])
+    skipped = [c for c in TIMED_CHECKS if c in computed]
+    lines = []
+    if skipped:
+        lines.append(f"Sans heure de début : {undated} enregistrements, que "
+                     + " et ".join(skipped)
+                     + " ne jugent pas (calculés pour les autres seulement).")
+    if "muffled" in computed:
+        lines.append(f"muffled : les {undated} enregistrements sans heure forment, micro par "
+                     "micro, une série à part, dans l'ordre de leurs chemins.")
+    return lines
+
+
 def format_inventory_report(summary: dict[str, Any]) -> str:
     """Le rapport d'inventaire en Markdown, depuis `inventory_summary`.
 
@@ -2668,7 +2695,9 @@ def format_inventory_report(summary: dict[str, Any]) -> str:
     lines.append(
         f"{tot['datasets']} jeux, {tot['sites']} sites, {tot['mics']} micros, "
         f"{tot['recordings']} enregistrements, {tot['hours']:.1f} h, du {tot['first_day'] or '—'} "
-        f"au {tot['last_day'] or '—'} (jours locaux).")
+        f"au {tot['last_day'] or '—'} (jours locaux)"
+        + (f", dont {tot['undated']} sans heure de début (colonne undated)." if tot.get("undated")
+           else "."))
     lines += [""] + _md_table(summary["by_dataset"])
     lines += ["", "## Contrôle qualité", ""]
     checks = summary["checks"]
@@ -2678,6 +2707,7 @@ def format_inventory_report(summary: dict[str, Any]) -> str:
     lines.append("Contrôles non calculés : "
                  + (", ".join(f"{c} ({r})" for c, r in zip(off["check"], off["reason"],
                                                          strict=True)) or "aucun") + ".")
+    lines += undated_checks_lines(tot.get("undated") or 0, checks)
     lines.append("Drapeaux qui écartent (qc.exclude et leurs confirmations) : "
                  + (", ".join(summary["exclude"]) or "aucun") + ".")
     lines.append(

@@ -547,10 +547,12 @@ def logit_summary(
 def recording_context(
     con: sqlite3.Connection | None, recording_ids: pd.Series | None = None
 ) -> pd.DataFrame:
-    """Site et début (UTC) des enregistrements, lus dans la base (`recordings`)."""
+    """Jeu, site et début (UTC) des enregistrements, lus dans la base (`recordings`)."""
     if con is None:
-        return pd.DataFrame(columns=["recording_id", "site", "start_utc"])
-    frame = pd.read_sql_query("SELECT recording_id, site, start_utc FROM recordings", con)
+        return pd.DataFrame(columns=["recording_id", "dataset", "site", "start_utc"])
+    frame = pd.read_sql_query(
+        "SELECT recording_id, dataset, site, start_utc FROM recordings", con
+    )
     if recording_ids is not None:
         frame = frame[frame["recording_id"].isin(set(recording_ids.astype(str)))]
     return frame.reset_index(drop=True)
@@ -569,6 +571,9 @@ def logit_share_by(
     `recorder.filename_utc_offset_h`) ou par site (`by="site"`), avec l'intervalle de Wilson à
     95 %. L'enregistrement, pas la fenêtre, est l'unité : les fenêtres d'un même enregistrement
     ne sont pas indépendantes. Un enregistrement à cheval sur deux heures compte dans chacune.
+    Une colonne `utc_offset_h` de `context` (`core.heures.utc_offsets`, décalage du site de
+    chaque jeu) l'emporte sur `utc_offset_h`. Un enregistrement sans heure de début n'entre pas
+    dans la lecture par heure : `logit_hours_coverage` les compte.
     Colonnes : groupe, enregistrements, au_dessus, part, part_lo, part_hi, seuil."""
     from kit.evaluation.evaluate import wilson_interval
 
@@ -592,7 +597,11 @@ def logit_share_by(
         start_s = np.where(
             start.isna(), np.nan, start.to_numpy(dtype="datetime64[ns]").astype("int64") / 1e9
         )
-        local_s = start_s[codes] + frame["offset_s"].to_numpy(dtype=float) + utc_offset_h * 3600
+        if "utc_offset_h" in known:
+            shift = known["utc_offset_h"].to_numpy(dtype=float)[codes] * 3600
+        else:
+            shift = utc_offset_h * 3600
+        local_s = start_s[codes] + frame["offset_s"].to_numpy(dtype=float) + shift
         valid = np.isfinite(local_s) & (codes >= 0)
         group = np.floor(np.nan_to_num(local_s) / 3600).astype(np.int64) % 24
         labels = None
@@ -621,6 +630,23 @@ def logit_share_by(
         )
     out = pd.DataFrame(rows, columns=empty.columns)
     return out.sort_values(by, kind="stable").reset_index(drop=True)
+
+
+def logit_hours_coverage(frame: pd.DataFrame, context: pd.DataFrame) -> dict[str, int]:
+    """Enregistrements du stock de logits : `enregistrements` (distincts), `en_base` (connus de
+    `recordings`), `dates` (en base, avec une heure de début). L'onglet Logits sépare ainsi
+    « absents de la base » et « sans heure de début » : des clips non datés gardent la lecture
+    par site."""
+    ids = set(frame["recording_id"].astype(str)) if "recording_id" in frame else set()
+    known = context[context["recording_id"].astype(str).isin(ids)].drop_duplicates(
+        "recording_id"
+    )
+    start = pd.to_datetime(known["start_utc"], utc=True, errors="coerce")
+    return {
+        "enregistrements": len(ids),
+        "en_base": int(len(known)),
+        "dates": int(start.notna().sum()),
+    }
 
 
 def classifier_logits(con: sqlite3.Connection | None) -> pd.DataFrame:

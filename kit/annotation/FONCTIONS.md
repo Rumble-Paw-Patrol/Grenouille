@@ -108,6 +108,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Changé : les drapeaux qui écartent un enregistrement sont ceux du détecteur, `qc.excluding_flags(cfg)` (`qc.exclude`, avec les versions confirmées) ; avant, `EXCLUDING_FLAGS` en dur. `flagged_candidates` reçoit `cfg` en mot-clé (sans lui : les drapeaux par défaut, comme avant).
 - Pourquoi : sans `muffled` dans `qc.exclude` (coups de feu, kwata, pluie : cibles basses ou larges), les micros étouffés entrent dans les files. Testé par `test_the_queues_follow_the_exclusions_of_the_detector`.
 - Heures de pic (audit de portabilité, B12) : `random_candidates` passe par `embedding/embed.select_recordings`, qui ne filtre plus quand `peak_hours_local` couvre toute la journée (`whole_day`, défaut `[[0, 24]]`) : les enregistrements sans heure sont gardés. Avec de vraies plages, ils sont écartés et `kit <détecteur> candidates --random` le dit (`undated_count`).
+- Lot 4 de l'audit de portabilité (20/12/2026) : heure locale au décalage du site de chaque jeu (`core.heures`). `undated_note(con, cfg, sites=None)` ([workbench.py](workbench.py)) : la phrase qui dit combien d'enregistrements sans heure de vraies heures de pic écartent ; dite par `candidates --random` et, reste B12 du lot 1, par le poste (tirage « random » : message sous la file ouverte, ou à côté de « Aucun extrait »).
 
 #### `default_annotators(path=None, present=None)`, `base_annotators(con)` — [workbench.py:533](workbench.py#L533), [workbench.py:517](workbench.py#L517)
 
@@ -161,6 +162,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Quand : méthodes « phenology » et « negative_mining » du sélecteur.
 - `phenology_candidates` : drapeaux du détecteur (`excluding_flags(cfg)`) ; testé par `test_the_phenology_template_follows_the_exclusions_of_the_detector`.
 - `phenology_candidates`, enregistrements sans heure (clips d'un jeu public, `start_utc` vide ; audit de portabilité, B12) : une strate « undated » (raison `phenology_undated`), à sa part du corpus ; les strates datées se partagent le reste. Elle est tirée après elles : le hasard d'un corpus tout daté (Blanci) ne change pas. Avant : ces enregistrements n'étaient jamais proposés.
+- Lot 4 de l'audit de portabilité (20/12/2026) : S46, en mode `unlikely`, une heure inconnue n'est plus « hors pic » : les enregistrements sans heure n'entrent dans le tri que si aucun daté n'est improbable. S47, à défaut de `selection.phenology` (que `config/default.yaml` ne remplit plus), heures = `peak_hours_local`, mois forts = `activity.reference.high_months` (sinon tous), mois secondaires = aucun, parts 0,6 / 0,2 / 0,2 ; la part d'une strate vide revient aux autres au prorata (Blanci, dont toutes les strates sont remplies, tire comme avant). S48, plages par `core.heures.in_hours` ; S53, décalage du site de chaque jeu.
 
 #### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:507](selection.py#L507), [selection.py:470](selection.py#L470)
 

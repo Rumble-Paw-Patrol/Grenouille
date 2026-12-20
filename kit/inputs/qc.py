@@ -28,6 +28,7 @@ pluie, kwata) peut ne pas calculer ni écarter le son étouffé. Un enregistreme
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import unicodedata
 from collections import Counter, defaultdict
@@ -883,13 +884,18 @@ def muffled_cusum(
 
     `series` : `SERIES_COLUMNS` ; toutes les lignes du micro servent à lire son programme,
     seules celles qui ont un `hf_ratio` entrent dans la carte.
+
+    Enregistrements sans heure de début (`start_utc` vide : AudioMoth renommés, clips) : sans
+    programme à lire, ils forment, micro par micro, une série à part, d'un seul tenant, dans
+    l'ordre naturel de leur identifiant (le chemin du fichier en mode `path`) ; sans elle, un
+    micro dans un sac aux noms sans heure n'était jamais retenu.
     """
     t = pd.to_datetime(series["start_utc"], utc=True, errors="coerce")
-    ordered = series.assign(t=t).dropna(subset=["t"]).sort_values("t", kind="stable")
-    keys = [ordered[c].fillna("?") for c in ("dataset", "site", "mic_id")]
+    dated = series.assign(t=t).dropna(subset=["t"]).sort_values("t", kind="stable")
+    keys = [dated[c].fillna("?") for c in ("dataset", "site", "mic_id")]
     ref = np.log10(ref_ratio)
     kept: set[str] = set()
-    for _, mic in ordered.groupby(keys, sort=False):
+    for _, mic in dated.groupby(keys, sort=False):
         hf = mic["hf_ratio"].to_numpy(dtype=float)
         measured = ~np.isnan(hf)
         if not measured.any():
@@ -898,7 +904,26 @@ def muffled_cusum(
         increments = ref - np.log10(np.maximum(hf[measured], HF_FLOOR))
         retained = _cusum_episodes(increments, segments, h)
         kept.update(mic["recording_id"].to_numpy()[measured][retained])
+    undated = series[t.isna().to_numpy()]
+    if len(undated):
+        order = sorted(range(len(undated)), key=lambda i: _natural(undated["recording_id"].iloc[i]))
+        undated = undated.iloc[order]
+        keys = [undated[c].fillna("?") for c in ("dataset", "site", "mic_id")]
+        for _, mic in undated.groupby(keys, sort=False):
+            hf = mic["hf_ratio"].to_numpy(dtype=float)
+            measured = ~np.isnan(hf)
+            if not measured.any():
+                continue
+            segments = np.zeros(int(measured.sum()), dtype=int)  # un seul tenant
+            increments = ref - np.log10(np.maximum(hf[measured], HF_FLOOR))
+            retained = _cusum_episodes(increments, segments, h)
+            kept.update(mic["recording_id"].to_numpy()[measured][retained])
     return kept
+
+
+def _natural(text: Any) -> list[Any]:
+    """Clé de tri naturel : « clip2 » avant « clip10 »."""
+    return [(0, int(t)) if t.isdigit() else (1, t.lower()) for t in re.split(r"(\d+)", str(text))]
 
 
 def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> dict[str, int]:

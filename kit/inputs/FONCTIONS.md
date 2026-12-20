@@ -86,6 +86,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - `read_wav_comment(source)` ([ingest.py:149](ingest.py#L149)) et `audiomoth_timestamp(comment)` ([ingest.py:180](ingest.py#L180)) : le champ `ICMT` du bloc `LIST`/`INFO`, et l'heure qu'y écrit un AudioMoth (« Recorded at 10:00:00 01/02/2024 (UTC-3) by AudioMoth … », fuseau `UTC`, `UTC±H` ou `UTC±H:MM`).
 - `parse_guano_timestamp(value)` ([ingest.py:208](ingest.py#L208)) : lit « 2025-12-27 15:30:00-3:00 » en ajoutant le zéro que le Song Meter omet dans « -3:00 », que Python refuse sinon. Pourquoi (docstring) : le fuseau varie d'un enregistreur à l'autre ; le perdre fausse l'heure de 3 h sans le dire.
 - `parse_songmeter_name(stem)` ([ingest.py:122](ingest.py#L122)) : `<préfixe>_<AAAAMMJJ>_<HHMMSS>` → (préfixe, date et heure sans fuseau), ou `None`.
+- Lot 4 de l'audit de portabilité (20/12/2026) (S54) : `parse_recording_name(stem, patterns=None)` lit aussi les motifs du détecteur (`recorder.filename_patterns`, expressions à groupes nommés year, month, day, hour, minute [, second, tz, prefix]) puis ceux du kit (`NAME_PATTERNS` : BAR-LT « 20190403T000000+1000_REC », fuseau écrit dans le nom ; SoundTrap « 5815.180103120000 », préfixe = numéro de série ; date ISO à tirets « 2024-01-01_12-00-00 »), après Song Meter et AudioMoth (Blanci inchangé) ; `start_utc`, `clock_corrected` et `describe_recording` les passent. `filename_tz(recorder, dataset=None)` : sans `filename_tz_h`, le décalage du site du jeu (`recorder.dataset_utc_offset_h`), sinon `filename_utc_offset_h`.
 
 #### `same_recording(a, b)` — [ingest.py:266](ingest.py#L266)
 
@@ -200,6 +201,7 @@ Les clés que ce code écrit dans `qc_flags` :
 - `cusum_settings(thresholds)` ([qc.py:776](qc.py#L776)) : le réglage lu dans `qc` : `muffled_hf_ratio` (référence), `muffled_cusum_h`, `muffled_max_missed_slots`. `_track_hf` ([qc.py:787](qc.py#L787)) : `hf_ratio` d'une piste, NaN si elle n'est pas lue ou muette.
 - `_programme_ranks(t)` ([qc.py:795](qc.py#L795)) : le rang de chaque enregistrement d'un micro dans son programme, lu dans les données (créneaux présents au moins un jour sur deux, grille au pas médian, jour commencé après le plus grand écart : la nuit) ; le dernier créneau du soir et le premier du lendemain ont des rangs voisins. `_segments` ([qc.py:825](qc.py#L825)) coupe la série après plus de `max_missed` créneaux manqués.
 - `_cusum`, `_alarmed`, `_cusum_episodes` ([qc.py:855](qc.py#L855), [845](qc.py#L845), [855](qc.py#L855)) : la statistique, les excursions qui atteignent `h`, et les points retenus : le cœur de l'épisode (excursion qui alarme lue dans le sens du temps et à l'envers) en entier, la traîne d'un seul sens seulement sous la référence.
+- Lot 4 de l'audit de portabilité (20/12/2026) (S49) : `muffled_cusum` suit aussi les enregistrements sans heure de début : micro par micro, une série à part, d'un seul tenant, dans l'ordre naturel de leur identifiant (le chemin en mode `path`) ; avant, un micro dans un sac aux noms sans heure n'était jamais retenu.
 
 #### `apply_metadata_flags(con, thresholds, utc_offset_h, filename_tz_h=None)` — [qc.py:532](qc.py#L532)
 
@@ -379,6 +381,7 @@ L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_optio
 - Renvoie : toute la table `recordings`, avec une colonne `point` = `site/micro`. C'est ce `point` qui sert de groupe aux folds.
 - `recordings_info(con, recording_ids)` ([dataset.py:488](dataset.py#L488)) : la même chose pour quelques enregistrements seulement. Pourquoi (docstring) : lire toute la table coûtait 0,7 s à chaque export du poste.
 - `local_minutes(start_utc, utc_offset_h)` ([dataset.py:510](dataset.py#L510)) et `local_days` ([dataset.py:516](dataset.py#L516)) : minute du jour et jour calendaire en heure locale ; appelées par `annotation/plan.py`, `annotation/workbench.py` et `service.py`.
+- Lot 4 de l'audit de portabilité (20/12/2026) : `local_minutes` et `local_days` acceptent un décalage par ligne (`core.heures.utc_offsets`) ; NaN sans `start_utc`.
 
 #### `annotated_spans(con)`, `add_versions(extracts)`, `reannotations(extracts)` — [dataset.py:284](dataset.py#L284)
 

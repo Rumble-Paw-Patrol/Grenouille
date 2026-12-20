@@ -29,10 +29,18 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from kit.core.heures import in_hours, local_datetimes, row_offsets
 from kit.evaluation.evaluate import wilson_interval
 
 DETECTED = ("positive", "verified_positive")
 DEFAULT_HEAD = "logistic"  # comme `service.DEFAULT_HEAD` : la tête aux noms d'avant le registre
+# Décisions datées en dessous desquelles les courbes ne sont pas tracées (`activity.min_dated`).
+MIN_DATED = 20
+
+
+class ActivityUnavailable(ValueError):
+    """Trop peu de décisions datées pour des courbes d'activité (clips sans heure de début) :
+    rien n'est écrit, et le message dit combien de décisions n'ont pas d'heure."""
 
 
 def activity_stem(
@@ -60,8 +68,15 @@ def detections_table(
     utc_offset_h: float,
     dataset: str | None = None,
     include_suspect: bool = False,
+    dataset_offsets: dict[str, float] | None = None,
+    keep_undated: bool = False,
 ) -> pd.DataFrame:
-    """Une ligne par enregistrement décidé : site, micro, heure et jour locaux, détecté."""
+    """Une ligne par enregistrement décidé : site, micro, heure et jour locaux, détecté.
+
+    Heure locale : décalage du site du jeu de l'enregistrement (`dataset_offsets`,
+    `recorder.dataset_utc_offset_h`), sinon `utc_offset_h`. Un enregistrement sans heure de
+    début (`start_utc` vide) n'a ni heure ni jour : écarté, sauf `keep_undated` (heure, jour et
+    mois vides), pour être compté (`activity_curves`)."""
     df = pd.read_sql_query(
         """SELECT d.recording_id, d.status, r.dataset, r.site, r.mic_id, r.start_utc
            FROM decisions d JOIN recordings r USING (recording_id)
@@ -76,15 +91,16 @@ def detections_table(
             + (f" sur le jeu {dataset}" if dataset else "")
             + " : lancer `kit <détecteur> score`"
         )
-    df = df.dropna(subset=["start_utc"])  # sans date, ni heure ni jour
     detected = DETECTED + (("suspect",) if include_suspect else ())
-    local = pd.to_datetime(df["start_utc"], utc=True) + pd.Timedelta(hours=utc_offset_h)
-    return df.assign(
+    local = local_datetimes(df["start_utc"], row_offsets(df["dataset"], utc_offset_h,
+                                                          dataset_offsets))  # fmt: skip
+    out = df.assign(
         detected=df["status"].isin(detected),
         hour=local.dt.hour,
         day=local.dt.strftime("%Y-%m-%d"),
         month=local.dt.strftime("%Y-%m"),
     )
+    return out if keep_undated else out[local.notna().to_numpy()]  # sans date, ni heure ni jour
 
 
 def _with_wilson(frame: pd.DataFrame, k: str, n: str, value: str) -> pd.DataFrame:
@@ -115,8 +131,10 @@ def daily_probability(detections: pd.DataFrame, by: str = "site") -> pd.DataFram
     return _with_wilson(table, "days_detected", "days", "probability")
 
 
-def _hours(ranges: list[list[int]]) -> set[int]:
-    return {h for a, b in ranges for h in range(a, b)}
+def _hours(ranges: list[list[float]]) -> set[int]:
+    """Heures entières dont le début tombe dans les plages (`core.heures.in_hours` : une plage
+    `[19, 5]` passe minuit, bornes décimales permises)."""
+    return {h for h in range(24) if in_hours([h], ranges)[0]}
 
 
 def _pooled(frame: pd.DataFrame, mask: pd.Series, k: str, n: str) -> tuple[float, float, float]:

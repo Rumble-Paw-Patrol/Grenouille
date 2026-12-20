@@ -29,6 +29,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Quand : par [`service.ranked_points`](../service.py#L737) (CSV de points de `kit <détecteur> score` et de la chaîne).
 - Reçoit : une ligne par enregistrement décidé (dataset, site, mic_id, recording_id, start_utc, fraction, status). Renvoie : une ligne par point, classée.
 - Fait : compte par point les enregistrements, positifs, suspects, vérifiés, jours positifs, fraction maximale ; statut « présence confirmée » seulement avec une validation humaine, « à vérifier » s'il y a un positif ou un suspect, sinon « non détecté » (jamais « absent ») ; tri par statut puis force.
+- Lot 4 de l'audit de portabilité (20/12/2026) (S55) : `rank_points(decisions, utc_offset_h=0.0)` compte des jours locaux (décalage du site, un nombre ou une série ; 0 = jours UTC, comme avant) ; `n_days_positive` (entier nullable) ne compte que les positifs datés et reste vide pour un point dont tous les positifs sont sans date. `service.ranked_points(…, cfg)` passe le décalage de chaque jeu ; `cli.score` écrit « jours inconnus (sans date) ».
 
 ## `activity.py` : courbes d'activité et patrons publiés
 
@@ -43,6 +44,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Quand : par `service.activity_curves`.
 - Lit : la table `decisions` pour le triplet (encodeur, version, seuil), jointe aux enregistrements. Renvoie : une ligne par enregistrement décidé, avec l'heure, le jour et le mois locaux (décalage `recorder.filename_utc_offset_h`) et `detected` (`positive`, `verified_positive`, et `suspect` si demandé). Aucune décision : `ValueError` « … lancer `kit <détecteur> score` ».
 - Le seuil (`threshold_id`) porte la méthode de la tête (`…:head-<méthode>:…`) : les décisions de deux têtes d'une version ne se mêlent pas.
+- Lot 4 de l'audit de portabilité (20/12/2026) (S51, S53) : `dataset_offsets` (décalage du site par jeu) et `keep_undated` (garder les décisions sans heure, heure et jour vides, pour les compter). `ActivityUnavailable` (sous-classe de `ValueError`) et `MIN_DATED` (20) : trop peu de décisions datées pour des courbes.
 
 #### `diel_index(detections, by="site")` et `daily_probability(detections, by="site")` — [activity.py:99](activity.py#L99)
 
@@ -89,6 +91,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Quand : `kit <détecteur> activity` et l'étape `scores` de `kit <détecteur> pipeline` (lot 3-A1).
 - Fait : charge la tête de la méthode (`load_head(…, method=method)`), prend son `threshold_id` (ou celui de la fusion, logistique seulement : `fusion=True` avec une autre méthode lève `ValueError` « --fusion : la fusion est enregistrée pour la logistique seulement »), lit les décisions (`detections_table`), trace les courbes, les confronte à `activity.reference` (lue par `cfg.get`, section facultative) et aux courbes numérisées.
 - Renvoie : le dictionnaire d'avant (`encoder_id`, `target`, `head_version`, `threshold_id`, `detections`, `diel`, `seasonal`, `checks`, `correlations`), plus `method`, `notes` (`reference_notes`), `stem` (`activity_stem`) et `description` (« <enc> tête <v> » pour la logistique, « <enc> tête <méthode> <v> » sinon, « , jeu <jeu> » au besoin).
+- Lot 4 de l'audit de portabilité (20/12/2026) (S51) : les décisions sans heure de début sont comptées (`undated`, `dated`), dites dans `notes` (donc dans le rapport Markdown) et, par groupe, dans la colonne `undated` des contrôles (`controles.csv`), où un site sans décision datée garde sa ligne ; aucune décision datée, ou des décisions sans heure et moins de `activity.min_dated` datées (20 par défaut) : `ActivityUnavailable`, rien n'est écrit (un corpus tout daté, même petit, est tracé comme avant). `cli.activity` le dit (code 1), l'étape `scores` le dit sans échouer, et elle écrit le nombre de décisions sans heure dans le journal.
 
 #### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:1404](../service.py#L1404)
 

@@ -33,6 +33,7 @@ from kit.core.db import (
     register_model,
     utc_now,
 )
+from kit.core.heures import dataset_offsets, utc_offsets
 from kit.embedding.index import search
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import (
@@ -95,6 +96,8 @@ from kit.inputs.labels import (
 )
 from kit.inputs.qc import apply_annotation_flags, excluding_flags, is_excluded
 from kit.results.activity import (
+    MIN_DATED,
+    ActivityUnavailable,
     activity_stem,
     curve_correlation,
     daily_probability,
@@ -825,10 +828,12 @@ def ranked_points(
     encoder_id: str,
     version: str = "latest",
     threshold_id: str | None = None,
+    cfg: dict | None = None,
 ) -> pd.DataFrame:
     """Classement des points à partir des décisions enregistrées (§1).
 
-    `threshold_id` sépare les décisions de la tête seule de celles de la fusion.
+    `threshold_id` sépare les décisions de la tête seule de celles de la fusion. `cfg` : jours
+    locaux au décalage du site de chaque jeu (`core.heures.utc_offsets`) ; sans lui, jours UTC.
     """
     if version == "latest":
         row = con.execute(
@@ -848,7 +853,7 @@ def ranked_points(
     )
     if decisions.empty:
         raise ValueError(f"aucune décision pour {encoder_id} {version}")
-    return rank_points(decisions)
+    return rank_points(decisions, utc_offsets(cfg, decisions["dataset"]) if cfg else 0.0)
 
 
 # --- File de vérification ---------------------------------------------------------------------
@@ -886,10 +891,11 @@ def make_queue(
 
     recordings = recordings_table(con)
     scores = scores.merge(
-        recordings[["recording_id", "mic_id", "start_utc"]], on="recording_id", how="left"
-    )
-    offset = cfg["recorder"]["filename_utc_offset_h"]
-    scores["hour"] = (local_minutes(scores["start_utc"], offset) // 60).astype("Int64")
+        recordings[["recording_id", "dataset", "mic_id", "start_utc"]], on="recording_id",
+        how="left",
+    )  # fmt: skip
+    offsets = utc_offsets(cfg, scores["dataset"])  # décalage du site de chaque jeu
+    scores["hour"] = (local_minutes(scores["start_utc"], offsets) // 60).astype("Int64")
 
     from kit.annotation.workbench import annotated_recordings
 
@@ -2230,7 +2236,14 @@ def activity_curves(
     {"hour": ..., "month": ...}). `method` : la tête du registre dont on lit les décisions
     (`kit … score --method`), sous son propre seuil ; la logistique par défaut, seule à avoir
     une fusion. Rend aussi `stem` (nom des sorties, `activity_stem` : la méthode y entre hors
-    logistique) et `description`."""
+    logistique) et `description`.
+
+    Décisions sans heure de début (clips non datés) : écartées des courbes, comptées dans
+    `undated` (et `dated`), dans `notes` et, par groupe, dans la colonne `undated` des contrôles
+    (un groupe sans aucune décision datée y garde sa ligne). Aucune décision datée, ou des
+    décisions sans heure et moins de `activity.min_dated` datées (20 par défaut) :
+    `ActivityUnavailable`, rien n'est tracé ; un corpus tout daté, même petit, l'est comme avant.
+    Heure locale : décalage du site de chaque jeu (`core.heures.utc_offsets`)."""
     if fusion and method != DEFAULT_HEAD:
         raise ValueError(
             f"--fusion : la fusion est enregistrée pour la logistique seulement, pas pour {method}"
@@ -2249,11 +2262,37 @@ def activity_curves(
         cfg["recorder"]["filename_utc_offset_h"],
         dataset=dataset,
         include_suspect=include_suspect,
+        dataset_offsets=dataset_offsets(cfg),
+        keep_undated=True,
     )
+    dated = detections["hour"].notna()
+    undated = detections[~dated]
+    detections = detections[dated].astype({"hour": int})
+    minimum = int((cfg.get("activity") or {}).get("min_dated", MIN_DATED) or 0)
+    if detections.empty or (len(undated) and len(detections) < minimum):
+        raise ActivityUnavailable(
+            f"{len(undated)} décisions sur {len(dated)} sans heure de début (enregistrements non "
+            f"datés) : {len(detections)} datées, moins que activity.min_dated ({minimum}) ; "
+            "pas de courbes d'activité"
+        )
     diel = diel_index(detections, by)
     seasonal = daily_probability(detections, by)
     published = (cfg.get("activity") or {}).get("reference")
     checks = reference_checks(diel, seasonal, published, by)
+    per_group = undated.groupby(by).size()
+    alone = sorted(set(per_group.index) - set(checks[by]))  # groupes sans décision datée
+    if alone:
+        checks = pd.concat(
+            [checks, pd.DataFrame({by: alone, "recordings": 0})], ignore_index=True
+        )
+    checks = checks.assign(undated=checks[by].map(per_group).fillna(0).astype(int))
+    notes = reference_notes(published)
+    if len(undated):
+        notes.append(
+            f"{len(undated)} décisions sur {len(dated)} sans heure de début (enregistrements non "
+            "datés) : écartées des courbes, comptées par groupe dans la colonne `undated` des "
+            "contrôles"
+        )
     correlations = None
     if reference:
         parts = [
@@ -2277,7 +2316,9 @@ def activity_curves(
         "seasonal": seasonal,
         "checks": checks,
         "correlations": correlations,
-        "notes": reference_notes(published),
+        "notes": notes,
+        "dated": int(len(detections)),
+        "undated": int(len(undated)),
         "stem": activity_stem(
             encoder_id, version, target, dataset, method, several_targets=len(TARGET_CODES) > 1
         ),

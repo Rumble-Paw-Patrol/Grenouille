@@ -44,12 +44,24 @@ audio:
   renamed: {}
 
 recorder:
-  # Heure locale du site − UTC, en heures. Sert à toutes les heures et jours locaux (heures de
-  # pic, phénologie, dates des relevés, courbes d'activité) et, par défaut, à
-  # lire l'heure du nom de fichier faute d'en-tête avec fuseau (GUANO des Song Meter,
-  # commentaire des AudioMoth ; jamais en FLAC). 0 = site à l'heure UTC ; Guyane : −3
-  # (detecteurs/Blanci).
+  # Heure locale du SITE − UTC, en heures (pas le réglage de l'enregistreur : voir
+  # filename_tz_h). Sert à toutes les heures et jours locaux (heures de pic, phénologie, dates
+  # des relevés, courbes d'activité, jours des points) et, par défaut, à lire l'heure du nom
+  # de fichier faute d'en-tête avec fuseau (GUANO des Song Meter, commentaire des AudioMoth ;
+  # jamais en FLAC). 0 = site à l'heure UTC ; Guyane : −3 (detecteurs/Blanci).
   filename_utc_offset_h: 0
+  # Jeux dont le site n'est pas dans ce fuseau : {jeu : heure locale du site − UTC}, qui
+  # l'emporte sur filename_utc_offset_h pour leurs enregistrements (heures locales, et lecture
+  # des noms sans filename_tz_h), lu par `core.heures.utc_offsets`. Ex. un détecteur à UTC−3
+  # qui reçoit un jeu du Belize : {belize: -6}. Aucun par défaut.
+  dataset_utc_offset_h: {}
+  # Noms de fichiers datés au-delà des Song Meter (<préfixe>_AAAAMMJJ_HHMMSS) et des AudioMoth
+  # (AAAAMMJJ_HHMMSS) : expressions régulières à groupes nommés year, month, day, hour, minute
+  # [, second, tz, prefix], essayées dans l'ordre avant celles du kit (BAR-LT
+  # « 20190403T000000+1000_REC », SoundTrap « 5815.180103120000 », date ISO à tirets
+  # « 2024-01-01_12-00-00 » : `ingest.NAME_PATTERNS`). Un nom sans heure reconnue n'a pas de
+  # start_utc : l'inventaire compte ces enregistrements, jeu par jeu. Aucun par défaut.
+  filename_patterns: []
   # Décalage horaire des NOMS de fichiers (heure de l'horloge de l'enregistreur − UTC), quand il
   # diffère de celui du site : un AudioMoth réglé en UTC (son réglage recommandé) sur un site à
   # UTC−3 s'écrit `filename_tz_h: 0` avec `filename_utc_offset_h: -3`. Absent : égal à
@@ -429,6 +441,10 @@ retrain:
 activity:
   reference: {}
   min_correlation: 0.5                 # corrélation des courbes en dessous : alerte (§11, 6)
+  # Décisions datées (`start_utc` connu) en dessous desquelles les courbes ne sont pas tracées
+  # quand d'autres n'ont pas d'heure (clips sans heure de début : ni heure ni jour) ; les non
+  # datés sont comptés à part. Un corpus tout daté est tracé quelle que soit sa taille.
+  min_dated: 20
 
 aggregate:
   # Règle enregistrement (§1) : en dessous, l'enregistrement est « suspect » (détection isolée).
@@ -562,13 +578,13 @@ active:
 selection:
   cluster_min_checked: 10          # écoutes, toutes du même label, avant l'étiquetage en bloc
   # Template d'échantillonnage phénologique : strates priorité (heures × mois forts), secondaire
-  # (heures × mois secondaires), hors strates. Par défaut aucune saison connue : toute heure et
-  # tout mois en priorité, soit un tirage à parts égales entre micros.
-  phenology:
-    priority_hours: [[0, 24]]
-    priority_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    secondary_months: []
-    shares: {priority: 1.0}
+  # (heures × mois secondaires), hors strates, plus « undated » pour les enregistrements sans
+  # heure. Clés facultatives, à défaut : priority_hours = peak_hours_local, priority_months =
+  # activity.reference.high_months (sinon tous les mois), secondary_months = aucun, shares =
+  # {priority: 0.6, secondary: 0.2, outside: 0.2} ; la part d'une strate vide revient aux
+  # autres. Sans heures de pic ni saison connues : tout en priorité, soit un tirage à parts
+  # égales entre micros. site_hours : {site : plages}, heures propres à un site.
+  phenology: {}
 
 # Bases annotées reçues (`annotations_recues/` du détecteur ; `kit <détecteur> import-annotations`, clic 1)
 # : étiquette reçue → code de cible, étiquette du poste ou `custom_…`, lue par
