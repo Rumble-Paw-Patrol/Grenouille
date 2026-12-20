@@ -19,6 +19,12 @@ recorder:
   # inventaire, d'après le réglage des enregistreurs déposés ; une erreur se voit au drapeau
   # `clock_off` du rapport d'inventaire (heure du nom contre heure de l'en-tête).
   # filename_tz_h: 0
+  # Jeux d'un autre fuseau : heure locale de leur site − UTC. Belize (Katsis et al. 2022) : UTC−6
+  # toute l'année (America/Belize, sans heure d'été) ; ses heures de début, lues dans l'en-tête en
+  # UTC, sont justes, seules les heures et les jours locaux en dépendent (activité, heures de
+  # pic, phénologie, onglet Logits). Les autres jeux (Vietnam, Albufera, savane) sont des clips
+  # sans heure de début.
+  dataset_utc_offset_h: {belize: -6}
 
 qc:
   # Contrôles calculés : la liste générique, écrite ici pour se changer ici. `muffled` reste

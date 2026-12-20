@@ -18,6 +18,11 @@ recorder:
   # inventaire, d'après le réglage des enregistreurs déposés ; une erreur se voit au drapeau
   # `clock_off` du rapport d'inventaire (heure du nom contre heure de l'en-tête).
   # filename_tz_h: 0
+  # Jeux d'un autre fuseau : heure locale de leur site − UTC. Mamirauá (Xavier et al. 2024,
+  # Amazonas) : UTC−4 toute l'année (America/Manaus) ; l'heure de début, lue dans l'en-tête avec
+  # son fuseau, est juste, seules les heures et les jours locaux en dépendent. Les autres jeux
+  # sont des clips sans heure de début.
+  dataset_utc_offset_h: {xavier2024: -4}
 
 qc:
   # Contrôles calculés : la liste générique, écrite ici pour se changer ici. `muffled` reste

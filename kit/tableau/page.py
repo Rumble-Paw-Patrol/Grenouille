@@ -37,7 +37,8 @@ TABS = (
     "Logits",
 )
 PAGE_TITLE = "Encodeurs et têtes"
-# Enregistrements datés sous lesquels l'onglet Logits ne trace pas la lecture par heure.
+# Enregistrements datés sous lesquels l'onglet Logits ne trace pas la lecture par heure, quand
+# des enregistrements sans heure de début s'y mêlent (`donnees.logit_hours_shown`).
 LOGIT_MIN_DATED = 20
 
 # Tuiles, jauges et légendes de la page, aux variables de l'habillage du poste (`--surface`,
@@ -702,19 +703,21 @@ def _logit_stock(
     st.subheader(
         f"{target} : enregistrements au-dessus de q{quantile * 100:g} (logit ≥ {threshold})"
     )
-    zones = sorted(set(context["utc_offset_h"]))
-    zone = f"UTC{offset:+g}" if len(zones) <= 1 else "heure locale du site de chaque jeu"
+    zone = d.logit_zone(frame, context, offset)
     st.caption(
         f"{coverage['dates']} enregistrements sur {coverage['en_base']} ont une heure de début"
         + (f" ({coverage['enregistrements'] - coverage['en_base']} absents de la base)"
            if coverage["enregistrements"] > coverage["en_base"] else "")
         + "."
     )  # fmt: skip
-    if coverage["dates"] < LOGIT_MIN_DATED or hours.empty:
+    if not d.logit_hours_shown(coverage, LOGIT_MIN_DATED) or hours.empty:
+        undated = coverage["en_base"] - coverage["dates"]
         st.info(
-            f"Lecture par heure non tracée : {coverage['dates']} enregistrements datés, moins "
-            f"de {LOGIT_MIN_DATED} (clips sans heure de début). Lecture par site ci-dessous."
-        )
+            f"Lecture par heure non tracée : {coverage['dates']} enregistrements datés"
+            + (f", moins de {LOGIT_MIN_DATED}, et {undated} sans heure de début (clips)"
+               if undated else "")
+            + ". Lecture par site ci-dessous."
+        )  # fmt: skip
         hours = hours.iloc[:0]  # ni courbe ni lignes horaires tirées de quelques datés
     else:
         st.caption(

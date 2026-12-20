@@ -28,7 +28,7 @@ os.environ.setdefault("KIT_DETECTEUR", "blanci")  # kit lit le détecteur à l'i
 
 from kit.core.config import config_path, load_config  # noqa: E402
 from kit.core.db import connect  # noqa: E402
-from kit.inputs.ingest import filename_tz  # noqa: E402
+from kit.inputs.ingest import metadata_offsets  # noqa: E402
 from kit.inputs.qc import apply_annotation_flags, apply_metadata_flags  # noqa: E402
 
 TRESOR = "audio/R2_2024-02_fevrier/Trésor 20022024"
@@ -137,9 +137,7 @@ def main() -> None:
         for path in [*sorted(folder.rglob("*"), reverse=True), folder]:
             if path.is_dir() and not any(path.iterdir()):
                 path.rmdir()  # seulement les dossiers vidés
-    apply_metadata_flags(
-        con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"], filename_tz(cfg["recorder"])
-    )
+    apply_metadata_flags(con, cfg["qc"], **metadata_offsets(cfg["recorder"]))
     apply_annotation_flags(con)
     after = flags(con)
     changed = {rid for rid in after if (before.get(rid) or "{}") != (after[rid] or "{}")}

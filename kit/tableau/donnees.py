@@ -649,6 +649,32 @@ def logit_hours_coverage(frame: pd.DataFrame, context: pd.DataFrame) -> dict[str
     }
 
 
+def logit_hours_shown(coverage: dict[str, int], minimum: int) -> bool:
+    """La lecture par heure de l'onglet Logits se trace-t-elle ? Non sans aucun enregistrement
+    daté, ni quand des enregistrements sans heure de début laissent moins de `minimum` datés ;
+    un stock tout daté, même petit, se trace (même règle que `activity.min_dated`).
+    `coverage` : `logit_hours_coverage`."""
+    if not coverage["dates"]:
+        return False
+    return coverage["dates"] >= coverage["en_base"] or coverage["dates"] >= minimum
+
+
+def logit_zone(frame: pd.DataFrame, context: pd.DataFrame, default: float) -> str:
+    """Fuseau des heures locales de l'onglet Logits, d'après les seuls enregistrements du stock
+    (colonne `utc_offset_h` de `context`, `core.heures.utc_offsets`) : « UTC-6 » s'ils sont
+    tous au même décalage, celui de leur jeu ; `default` (`recorder.filename_utc_offset_h`) si
+    aucun n'est en base ; sinon « heure locale du site de chaque jeu »."""
+    ids = set(frame["recording_id"].astype(str)) if "recording_id" in frame else set()
+    if "utc_offset_h" in context:
+        mine = context.loc[context["recording_id"].astype(str).isin(ids), "utc_offset_h"]
+        zones = sorted(set(mine.dropna().astype(float)))
+    else:
+        zones = []
+    if len(zones) > 1:
+        return "heure locale du site de chaque jeu"
+    return f"UTC{(zones[0] if zones else float(default)):+g}"
+
+
 def classifier_logits(con: sqlite3.Connection | None) -> pd.DataFrame:
     """Classifieurs d'origine gardés à l'encodage (`logit_classes` d'un encodeur, rangés dans
     `scores` sous `<stock>:logit:<classe>`) : une ligne par classe, fenêtres, min, moyenne,

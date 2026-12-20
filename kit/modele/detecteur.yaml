@@ -15,7 +15,9 @@
 #   recorder.dataset_utc_offset_h : {jeu : décalage du site} des jeux d'un autre fuseau ;
 #   audio.channel : piste lue (0, 1 ou mean) d'un enregistreur à plusieurs pistes ;
 #   qc.checks et qc.exclude : contrôles de qualité calculés, et ceux qui écartent ;
-#   peak_hours_local : heures de pic d'activité des cibles ;
+#   peak_hours_local : heures de pic d'activité des cibles ; avec activity.reference.high_months
+#     (mois forts), elles font aussi les strates de `select --method phenology`, à défaut de
+#     selection.phenology ;
 #   aggregate : règle de décision par enregistrement ;
 #   pipeline.encoders : encodeurs du clic 2.
 #

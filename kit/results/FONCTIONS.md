@@ -67,7 +67,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 #### `pattern_verdict(row)` — [activity.py:217](activity.py#L217)
 
 - Quand (lot 3-A2) : par `cli.activity` (une ligne par groupe).
-- Renvoie : « patrons retrouvés » ou « À EXAMINER » sur les patrons jugés, suivi de « (heures seules) » ou « (saison seule) » pour une référence partielle ; « non jugé (pas de référence) » sans référence. Une référence complète rend exactement les deux textes d'avant. Un `NaN` (CSV relu) compte comme non jugé.
+- Renvoie : « patrons retrouvés » ou « À EXAMINER » sur les patrons jugés, suivi de « (heures seules) » ou « (saison seule) » pour une référence partielle ; « non jugé (pas de référence) » sans référence ; « non jugé (aucune décision datée) » pour un groupe gardé sans décision datée (`recordings` à 0, Reprise après relecture du lot 4 (20/12/2026)), que `write_activity_report` écrit aussi dans ses colonnes pics et saison. Une référence complète rend exactement les deux textes d'avant. Un `NaN` (CSV relu) compte comme non jugé.
 
 #### `curve_correlation(ours, reference, key, value, by="site")` — [activity.py:230](activity.py#L230)
 

@@ -292,6 +292,20 @@ def filename_tz(recorder: dict[str, Any], dataset: str | None = None) -> float:
     return float(recorder["filename_utc_offset_h"])
 
 
+def metadata_offsets(recorder: dict[str, Any]) -> dict[str, Any]:
+    """Décalages de `qc.apply_metadata_flags` et `qc.metadata_flags`, tirés de `recorder` :
+    `utc_offset_h` (`filename_utc_offset_h`), `filename_tz_h` (vide : celui du site de chaque
+    jeu) et `dataset_utc_offset_h`. Le contrôle `clock_off` lit ainsi les noms au décalage même
+    de l'ingestion (`filename_tz`, jeu par jeu)."""
+    by_dataset = recorder.get("dataset_utc_offset_h") or {}
+    tz = recorder.get("filename_tz_h")
+    return {
+        "utc_offset_h": float(recorder["filename_utc_offset_h"]),
+        "filename_tz_h": None if tz is None else float(tz),
+        "dataset_utc_offset_h": {str(k): float(v) for k, v in by_dataset.items()},
+    }
+
+
 # Décalage horaire GUANO écrit par les Song Meter sans zéro : « -3:00 », « +0:00 ».
 _GUANO_OFFSET = re.compile(r"([+-])(\d):(\d{2})$")
 
@@ -406,13 +420,13 @@ def apply_clock_corrections(con: sqlite3.Connection, recorder: dict[str, Any]) -
     if not mics:
         return 0
     rows = con.execute(
-        "SELECT recording_id, path, mic_id, start_utc, qc_flags FROM recordings "
+        "SELECT recording_id, path, mic_id, start_utc, qc_flags, dataset FROM recordings "
         f"WHERE mic_id IN ({', '.join('?' * len(mics))})",
         mics,
     ).fetchall()
-    offset = filename_tz(recorder)
     concerned, updates = 0, []
-    for rid, path, mic, start, qc in rows:
+    for rid, path, mic, start, qc, dataset in rows:
+        offset = filename_tz(recorder, dataset)  # celui de l'ingestion, jeu par jeu
         stem = Path(path).stem
         if not clock_corrected(stem, mic, corrections):
             # Hors période (plage resserrée) : la remarque part, l'heure rangée reste.
@@ -676,9 +690,7 @@ def ingest(
     report.other_formats = other_audio_formats(directory, suffixes)
     apply_clock_corrections(con, cfg["recorder"])
     # Les drapeaux d'inventaire dépendent de toute la série d'un micro : recalculés ici.
-    report.flagged = apply_metadata_flags(
-        con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"], filename_tz(cfg["recorder"])
-    )
+    report.flagged = apply_metadata_flags(con, cfg["qc"], **metadata_offsets(cfg["recorder"]))
     if run_qc:  # `muffled_*` rangés ne sont que des candidats : carte CUSUM (n° 203)
         apply_audio_flags(con, cfg["qc"])
     # Un contrôle audio refait réécrit qc_flags : les drapeaux posés à l'écoute sont remis.

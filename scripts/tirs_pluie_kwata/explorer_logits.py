@@ -66,11 +66,11 @@ def lire_enregistrements(db: Path, ids: list[str]) -> pd.DataFrame:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--logits", type=Path, default=REPO / "data/logits/perch_v2-bacpipe1.3.5")
-    p.add_argument("--db", type=Path, default=Path("C:/Users/ll34272/base_blanci/blanci.sqlite"))
+    p.add_argument("--db", type=Path, help="défaut : la base du détecteur (paths.db)")
     p.add_argument(
         "--detecteur", default="blanci",
-        help="détecteur (nom ou chemin) dont la configuration donne le fuseau des sites et le "
-        "dossier des rapports ; défaut : blanci, dont la base est lue",
+        help="détecteur (nom ou chemin) dont la configuration donne la base, le fuseau des sites "
+        "et le dossier des rapports ; défaut : blanci",
     )  # fmt: skip
     p.add_argument("--sortie", type=Path, help="défaut : <rapports du détecteur>/logits-partiels")
     p.add_argument(
@@ -82,6 +82,7 @@ def main() -> None:
     from kit.core.config import config_path, load_config
 
     cfg = load_config(None, a.detecteur)
+    a.db = a.db or config_path(cfg, "db")  # base et fuseau du même détecteur
     a.sortie = a.sortie or config_path(cfg, "reports") / "logits-partiels"
     a.sortie.mkdir(parents=True, exist_ok=True)
 

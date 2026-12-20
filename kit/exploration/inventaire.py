@@ -34,13 +34,13 @@ import pandas as pd
 from scipy.stats import theilslopes
 
 from kit.core.config import config_path
-from kit.core.heures import utc_offsets
+from kit.core.heures import row_offsets, utc_offsets
 from kit.core.locate import locate, variants
 from kit.inputs.ingest import (
     AUDIO_SUFFIXES,
     SONGMETER_NAME,
-    filename_tz,
     iter_audio_files,
+    metadata_offsets,
     parse_guano_timestamp,
     read_guano,
 )
@@ -863,7 +863,11 @@ def name_start_offsets(rec: pd.DataFrame) -> pd.DataFrame:
     })
 
 
-def clock_offsets(headers: pd.DataFrame, utc_offset_h: float) -> pd.DataFrame:
+def clock_offsets(
+    headers: pd.DataFrame,
+    utc_offset_h: float,
+    dataset_utc_offset_h: dict[str, float] | None = None,
+) -> pd.DataFrame:
     """L'heure du nom contre l'heure de l'en-tête GUANO, fichier par fichier, lue sur le disque.
 
     Question : de combien l'en-tête d'un fichier s'écarte-t-il de son nom, et sous quel
@@ -872,15 +876,20 @@ def clock_offsets(headers: pd.DataFrame, utc_offset_h: float) -> pd.DataFrame:
     de la Guyane), `offset_min` (en-tête − nom), `tz`.
     Règle : le nom est en heure locale de l'enregistreur ; l'en-tête porte son fuseau.
     Limite : un en-tête sans fuseau est lu à `utc_offset_h` ; ne voit que les fichiers lus.
+    `dataset_utc_offset_h` (`recorder.dataset_utc_offset_h`) remplace `utc_offset_h` pour les
+    jeux qu'il nomme, comme pour `clock_off` (`ingest.metadata_offsets`).
     """
     df = headers[headers["found"]].copy() if "found" in headers else headers.copy()
     named = _name_stamp(df["path"])
-    tz = pd.Timedelta(hours=utc_offset_h)
+    if "dataset" in df:
+        hours = row_offsets(df["dataset"], float(utc_offset_h), dataset_utc_offset_h)
+    else:
+        hours = pd.Series(float(utc_offset_h), index=df.index)
     header = [
-        (pd.Timestamp(h).tz_convert("UTC").tz_localize(None) + tz) if h is not None
-        and pd.notna(h) and pd.Timestamp(h).tzinfo is not None
+        (pd.Timestamp(h).tz_convert("UTC").tz_localize(None) + pd.Timedelta(hours=tz))
+        if h is not None and pd.notna(h) and pd.Timestamp(h).tzinfo is not None
         else (pd.Timestamp(h) if h is not None and pd.notna(h) else pd.NaT)
-        for h in df["header_start"]
+        for h, tz in zip(df["header_start"], hours, strict=True)
     ]
     df["name_local"] = named.to_numpy()
     df["header_local"] = pd.to_datetime(header)
@@ -1741,8 +1750,7 @@ def stale_flags(rec: pd.DataFrame, cfg: dict[str, Any]) -> pd.DataFrame:
     (`muffled`…) ne se recalculent pas ici (ils demandent la carte CUSUM,
     `qc.apply_audio_flags`, qui écrit en base).
     """
-    flags = metadata_flags(rec, cfg["qc"], float(cfg["recorder"]["filename_utc_offset_h"]),
-                           filename_tz(cfg["recorder"]))
+    flags = metadata_flags(rec, cfg["qc"], **metadata_offsets(cfg["recorder"]))
     rows = []
     for k in ("duration_off", "off_campaign", "clock_off", "survey_edge"):
         stored = rec["fl"].map(lambda f, k=k: bool(f.get(k))).to_numpy()

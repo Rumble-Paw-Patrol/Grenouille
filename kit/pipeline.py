@@ -971,7 +971,7 @@ def step_inventaire(chain: Chain) -> StepResult:
         received_dir,
         received_tables,
     )
-    from kit.inputs.ingest import apply_clock_corrections, filename_tz, ingest_tree
+    from kit.inputs.ingest import apply_clock_corrections, ingest_tree, metadata_offsets
     from kit.inputs.qc import (
         AUDIO_FLAGS,
         apply_annotation_flags,
@@ -1070,9 +1070,7 @@ def step_inventaire(chain: Chain) -> StepResult:
                            "disque branché ?")  # fmt: skip
     corrected = apply_clock_corrections(con, cfg["recorder"])
     chain.say(result, f"horloges corrigées (recorder.clock_corrections) : {corrected}")
-    flagged = apply_metadata_flags(
-        con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"], filename_tz(cfg["recorder"])
-    )
+    flagged = apply_metadata_flags(con, cfg["qc"], **metadata_offsets(cfg["recorder"]))
     chain.say(result, flags_text(flagged, cfg))
     for line in survey_rule_lines(con, cfg):
         chain.say(result, line)

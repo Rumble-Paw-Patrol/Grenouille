@@ -235,7 +235,11 @@ def reference_checks(
 def pattern_verdict(row: dict[str, Any]) -> str:
     """Verdict d'une ligne de `reference_checks` : « patrons retrouvés » ou « À EXAMINER »
     sur les patrons jugés (« (heures seules) », « (saison seule) » si la référence est
-    partielle), « non jugé (pas de référence) » sans référence."""
+    partielle), « non jugé (pas de référence) » sans référence, « non jugé (aucune décision
+    datée) » pour un groupe que `service.activity_curves` garde sans décision datée
+    (`recordings` à 0 : seulement des clips sans heure de début)."""
+    if row.get("recordings") == 0:
+        return "non jugé (aucune décision datée)"
     judged = [bool(row[k]) for k in ("peaks_found", "season_found") if not pd.isna(row[k])]
     if not judged:
         return "non jugé (pas de référence)"
@@ -344,11 +348,14 @@ def write_activity_report(
         for r in checks.itertuples(index=False):
             row = r._asdict()
             peaks, season = row["peaks_found"], row["season_found"]
+            found = (_found(peaks), _found(season))
+            if row["recordings"] == 0:  # que des clips sans heure (`pattern_verdict`)
+                found = ("non jugé (aucune décision datée)",) * 2
             lines.append(
                 f"| {row[key]} | {row['recordings']} | {_cell(row['peak_ratio'], peaks)} | "
                 f"{_cell(row['season_ratio'], season)} | "
                 f"{_cell(row['prob_low_months'], season)} | "
-                f"{_found(peaks)} | {_found(season)} |"
+                f"{found[0]} | {found[1]} |"
             )
     if correlations is not None and not correlations.empty:
         path = directory / f"{stem}_correlations.csv"

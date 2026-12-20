@@ -68,7 +68,7 @@ from kit.inputs.dataset import (
     load_spans,
 )
 from kit.inputs.frozen import freeze as freeze_recordings
-from kit.inputs.ingest import apply_clock_corrections, filename_tz
+from kit.inputs.ingest import apply_clock_corrections, metadata_offsets
 from kit.inputs.ingest import ingest as run_ingest
 from kit.inputs.labels import (
     POSITIVE_LABELS,
@@ -637,9 +637,7 @@ def flag(ctx: typer.Context) -> None:
     corrected = apply_clock_corrections(con, cfg["recorder"])
     typer.echo(f"horloges corrigées (recorder.clock_corrections) : {corrected} enregistrements")
     _echo_flags(
-        apply_metadata_flags(
-            con, cfg["qc"], cfg["recorder"]["filename_utc_offset_h"], filename_tz(cfg["recorder"])
-        ),
+        apply_metadata_flags(con, cfg["qc"], **metadata_offsets(cfg["recorder"])),
         cfg,
     )
     _echo_survey_rule(con, cfg)

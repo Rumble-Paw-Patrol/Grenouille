@@ -32,7 +32,7 @@ import re
 import sqlite3
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import numpy as np
@@ -41,6 +41,7 @@ import soundfile as sf
 from scipy import fft
 from scipy.signal import get_window, welch
 
+from kit.core.heures import local_datetimes, row_offsets
 from kit.inputs.labels import FLAG_NAMES, POSITIVE_LABELS
 
 # Drapeaux qui écartent un enregistrement du corpus : jamais encodé, donc ni candidat à écouter,
@@ -445,6 +446,7 @@ def metadata_flags(
     thresholds: dict[str, Any],
     utc_offset_h: float,
     filename_tz_h: float | None = None,
+    dataset_utc_offset_h: Mapping[str, float] | None = None,
 ) -> pd.DataFrame:
     """`duration_off`, `off_campaign`, `clock_off` et `survey_edge` par enregistrement.
 
@@ -478,12 +480,18 @@ def metadata_flags(
     `campaign_gap_days` (vide), pas de règle de repli : seuls les relevés déclarés comptent.
 
     `recordings` : recording_id, dataset, site, mic_id, start_utc, duration_s ; path.
-    `utc_offset_h` : décalage de l'heure locale du site (`recorder.filename_utc_offset_h`).
+    `utc_offset_h` : décalage de l'heure locale du site (`recorder.filename_utc_offset_h`) ;
+    `dataset_utc_offset_h` ({jeu : décalage}, `recorder.dataset_utc_offset_h`) le remplace pour
+    les jeux qu'il nomme, aux jours locaux des relevés comme à l'heure des noms quand
+    `filename_tz_h` est vide : l'ingestion lit les noms d'un tel jeu à son décalage
+    (`ingest.filename_tz`), le contrôle les compare au même (sans lui, tout un jeu daté par ses
+    noms serait `clock_off`, de l'écart entre les deux décalages).
     """
     checks = _checks_of(thresholds)
     tolerance = float(thresholds["duration_tolerance_s"])
     gap_days = thresholds.get("campaign_gap_days")
-    names_h = utc_offset_h if filename_tz_h is None else filename_tz_h
+    site_h = row_offsets(recordings["dataset"], float(utc_offset_h), dataset_utc_offset_h)
+    names_h = site_h if filename_tz_h is None else float(filename_tz_h)
 
     df = recordings[["recording_id", "dataset", "site", "mic_id", "start_utc", "duration_s"]]
     out = pd.DataFrame({"recording_id": df["recording_id"]})
@@ -498,7 +506,7 @@ def metadata_flags(
     t = pd.to_datetime(df["start_utc"], utc=True, errors="coerce")
     first, last = survey_windows(recordings, thresholds)
     if "off_campaign" in checks:
-        local = (t + pd.Timedelta(hours=utc_offset_h)).dt.tz_localize(None)
+        local = local_datetimes(df["start_utc"], site_h)
         buffer_h = float(thresholds.get("survey_buffer_h", 0.0))
         where = position_in_survey(local, first, last, buffer_h)
         out["off_campaign"] = where.isin(("avant la pose", "après la relève")).to_numpy()
@@ -522,8 +530,7 @@ def metadata_flags(
             r"(?:^|[_/])(\d{8}_\d{6})\.\w+$"
         )[0]
         named = pd.to_datetime(stamp, format="%Y%m%d_%H%M%S", errors="coerce")
-        header = pd.to_datetime(recordings["start_utc"], utc=True, errors="coerce")
-        local = (header + pd.Timedelta(hours=names_h)).dt.tz_localize(None)
+        local = local_datetimes(recordings["start_utc"], names_h)
         minutes = (local - named).dt.total_seconds().abs() / 60
         tolerance_min = float(thresholds.get("clock_tolerance_min", 5.0))
         out["clock_off"] = (minutes > tolerance_min).fillna(False).to_numpy()
@@ -535,13 +542,15 @@ def apply_metadata_flags(
     thresholds: dict[str, Any],
     utc_offset_h: float,
     filename_tz_h: float | None = None,
+    dataset_utc_offset_h: Mapping[str, float] | None = None,
 ) -> dict[str, int]:
     """Recalcule les drapeaux d'inventaire et les fusionne dans `recordings.qc_flags`.
 
     Seules les clés de `METADATA_FLAGS` sont réécrites : les indices audio déjà
     calculés (pluie, saturation…) sont conservés. Le drapeau d'un contrôle non calculé
     (`qc.checks`, `effective_checks`) n'est pas rangé, et celui d'un calcul d'avant est retiré ;
-    aucune autre clé n'est supprimée. `utc_offset_h`, `filename_tz_h` : `metadata_flags`.
+    aucune autre clé n'est supprimée. `utc_offset_h`, `filename_tz_h`, `dataset_utc_offset_h` :
+    `metadata_flags` (`ingest.metadata_offsets` les tire de `recorder`).
     """
     recordings = pd.read_sql_query(
         "SELECT recording_id, path, dataset, site, mic_id, start_utc, duration_s, qc_flags "
@@ -550,7 +559,9 @@ def apply_metadata_flags(
     )
     if recordings.empty:
         return dict.fromkeys(METADATA_FLAGS, 0)
-    flags = metadata_flags(recordings, thresholds, utc_offset_h, filename_tz_h)
+    flags = metadata_flags(
+        recordings, thresholds, utc_offset_h, filename_tz_h, dataset_utc_offset_h
+    )
     flags = flags.set_index("recording_id")
     off = [k for k in _off_flags(_checks_of(thresholds)) if k in METADATA_FLAGS]
     written = [k for k in METADATA_FLAGS if k not in off]
@@ -887,8 +898,9 @@ def muffled_cusum(
 
     Enregistrements sans heure de début (`start_utc` vide : AudioMoth renommés, clips) : sans
     programme à lire, ils forment, micro par micro, une série à part, d'un seul tenant, dans
-    l'ordre naturel de leur identifiant (le chemin du fichier en mode `path`) ; sans elle, un
-    micro dans un sac aux noms sans heure n'était jamais retenu.
+    l'ordre naturel de leur chemin (colonne facultative `path` de `series` ; à défaut, de leur
+    identifiant, qui est un hachage : ordre arbitraire) ; sans elle, un micro dans un sac aux
+    noms sans heure n'était jamais retenu.
     """
     t = pd.to_datetime(series["start_utc"], utc=True, errors="coerce")
     dated = series.assign(t=t).dropna(subset=["t"]).sort_values("t", kind="stable")
@@ -906,7 +918,9 @@ def muffled_cusum(
         kept.update(mic["recording_id"].to_numpy()[measured][retained])
     undated = series[t.isna().to_numpy()]
     if len(undated):
-        order = sorted(range(len(undated)), key=lambda i: _natural(undated["recording_id"].iloc[i]))
+        names = undated["path"] if "path" in undated else undated["recording_id"]
+        names = names.where(names.notna(), undated["recording_id"]).astype(str)
+        order = sorted(range(len(undated)), key=lambda i: (_natural(names.iloc[i]), names.iloc[i]))
         undated = undated.iloc[order]
         keys = [undated[c].fillna("?") for c in ("dataset", "site", "mic_id")]
         for _, mic in undated.groupby(keys, sort=False):
@@ -945,10 +959,11 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
     off = tuple(k for k in _off_flags(checks) if k in audio_keys)
     tracked = tuple(k for k in audio_keys if k not in off)
     rows = con.execute(
-        "SELECT recording_id, dataset, site, mic_id, start_utc, channels, qc_flags FROM recordings"
+        "SELECT recording_id, dataset, site, mic_id, start_utc, channels, qc_flags, path "
+        "FROM recordings"
     ).fetchall()
     audio_by_id, items = {}, []
-    for rid, dataset, site, mic, start, channels, qc in rows:
+    for rid, dataset, site, mic, start, channels, qc, path in rows:
         flags = parse_flags(qc)
         if "indices" not in flags:
             continue
@@ -959,8 +974,9 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
             audio["muffled_1"] = audio["muffled_0"]
             hf_1 = hf_0
         audio_by_id[rid] = audio
-        items.append((rid, dataset, site, mic, start, hf_0, hf_1))
-    frame = pd.DataFrame(items, columns=[*SERIES_COLUMNS[:-1], "hf_0", "hf_1"])
+        items.append((rid, dataset, site, mic, start, hf_0, hf_1, path))
+    # `path` : ordre de la série des enregistrements sans heure (`muffled_cusum`).
+    frame = pd.DataFrame(items, columns=[*SERIES_COLUMNS[:-1], "hf_0", "hf_1", "path"])
     settings = cusum_settings(thresholds)
     kept: dict[int, set[str]] = {0: set(), 1: set()}
     if "muffled" in checks:

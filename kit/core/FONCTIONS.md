@@ -142,7 +142,7 @@ Une seule source pour les heures locales : plages qui passent minuit, heure inco
 
 - `utc_offsets` : décalage de l'heure locale du site de chaque ligne, `recorder.dataset_utc_offset_h[jeu]`, sinon `recorder.filename_utc_offset_h` (un détecteur à UTC−3 qui reçoit un jeu du Belize : `{belize: -6}`).
 - `local_datetimes` : heures locales naïves au décalage donné (un nombre, ou une série alignée) ; NaT sans `start_utc`. Lues par `inputs/dataset.local_minutes` et `local_days`, `results/activity.detections_table`, `results/aggregate.rank_points`, `exploration/inventaire.load_recordings`, l'onglet Logits du tableau, `scripts/tirs_pluie_kwata/explorer_logits.py`.
-- Limite : `qc.metadata_flags` (`off_campaign`, `clock_off`), `inventaire.clock_offsets`, `annotation/plan.py`, l'heure affichée par le poste et le paquet, `exploration/explore.py` lisent encore le seul `recorder.filename_utc_offset_h`.
+- Limite : `annotation/plan.py`, l'heure affichée par le poste et le paquet, `exploration/explore.py` lisent encore le seul `recorder.filename_utc_offset_h`. `qc.metadata_flags` (`off_campaign`, `clock_off`) et `inventaire.clock_offsets` lisent le décalage par jeu depuis la reprise après relecture du lot 4 (20/12/2026).
 
 ## `db.py` : la base SQLite
 
