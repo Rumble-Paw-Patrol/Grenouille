@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from kit.core.ahead import ahead as read_ahead
-from kit.core.audio import cut_windows, load_audio, resample
+from kit.core.audio import MissingTrack, cut_windows, load_audio, resample
 from kit.core.db import utc_now, window_id_for
 from kit.core.heures import in_hours, local_hours, row_offsets, whole_day  # noqa: F401
 from kit.core.locate import mounted_disks, variants
@@ -73,6 +73,10 @@ class EmbedReport:
     audio_s: float = 0.0
     encode_s: float = 0.0
     errors: int = 0
+    # S67 : piste réglée (règle, `audio.channel`, piste écoutée) que le fichier n'a pas : ni
+    # illisible ni encodé, compté à part ; `kit … embed` sort alors en erreur
+    missing_track: int = 0
+    missing_examples: list[str] = field(default_factory=list)
     qc_checked: int = 0  # contrôle audio fait pendant ce passage
     qc_excluded: int = 0  # écartés par ce contrôle (silencieux ; son étouffé : voir plus bas)
     gated: int = 0  # fenêtres arrêtées par les portes du seuillage en amont (non encodées)
@@ -144,6 +148,7 @@ class _Audio:
     wav: np.ndarray | None = None
     sr: int = 0
     failed: bool = False  # fichier illisible
+    missing: bool = False  # piste lue absente du fichier (S67)
     flags: dict[str, Any] | None = None  # drapeaux audio, si le contrôle restait à faire
     windows: list | None = None  # grille de l'enregistrement
     cut: np.ndarray | None = None  # ses fenêtres, prêtes pour l'encodeur...
@@ -239,6 +244,7 @@ def embed_recordings(
     resample: str = "recording",
     renamed: dict[str, str] | None = None,
     rules: list[dict[str, Any]] | None = None,
+    channel_thresholds: dict | None = None,
 ) -> EmbedReport:
     """Encode les enregistrements. Avec `qc_thresholds`, l'audio lu sert aussi au contrôle
     audio de chaque enregistrement qui ne l'a pas encore eu (`kit … qc` le fait d'avance) ;
@@ -272,7 +278,14 @@ def embed_recordings(
     `ahead` : enregistrements lus et contrôlés d'avance par le fil de lecture (0 : aucun).
     `resample` : voir `resample_mode` ; rangé avec le stock, qui refuse d'en changer.
     `renamed` (`audio.renamed`) : l'audio est cherché sous `raw_root` puis sur les disques branchés,
-    sous son chemin d'origine ou le nom que lui a donné la copie sur un disque du stage."""
+    sous son chemin d'origine ou le nom que lui a donné la copie sur un disque du stage.
+
+    `channel_thresholds` : seuils (`qc` du détecteur) qui choisissent la piste (repli du son
+    étouffé, piste écoutée cassée), donnés même quand le contrôle ne se fait pas pendant
+    l'encodage (F62, S66) ; à défaut `qc_thresholds`, puis `channels.DEFAULT_QC`. Une piste
+    réglée que le fichier n'a pas (parc mixte, S67) n'est ni lue ni comptée illisible :
+    `missing_track`. Contrôle au passage (S68) : seulement quand la piste lue est la 0 (les
+    indices rangés sont ceux de la piste 0) ; sinon `kit … qc` le fera."""
     eid = stock_id(encoder, overlap)
     if gates is not None and gates.gates:
         if not gates.signals:
@@ -286,8 +299,9 @@ def embed_recordings(
     check_stock_identity(con, eid, identity)
     store = EmbeddingStore(store_root, eid)
     # Piste écoutée des enregistrements annotés : elle passe avant la règle et le repli.
-    listened = annotation_channels(con)
-    check_stock_channels(con, store, channel, rules, thresholds=qc_thresholds, listened=listened)
+    track_th = channel_thresholds or qc_thresholds
+    listened = annotation_channels(con, track_th)
+    check_stock_channels(con, store, channel, rules, thresholds=track_th, listened=listened)
     protected = positive_recordings(con) if qc_thresholds is not None else set()
     keys = excluding_flags({"qc": qc_thresholds}) if qc_thresholds is not None else EXCLUDING_FLAGS
     window_s = round(encoder.window_s, 2)
@@ -323,19 +337,32 @@ def embed_recordings(
             channel,
             rec._asdict(),
             rules,
-            thresholds=qc_thresholds,
+            thresholds=track_th,
             listened=listened.get(rec.recording_id),
         )
         try:
+            width = int(getattr(rec, "channels", 0) or 0)
+        except (TypeError, ValueError):
+            width = 0
+        if isinstance(read, int) and width > 1 and read >= width:  # parc mixte (S67)
+            return _Audio(failed=True, missing=True, channel=read)
+        try:
             wav, sr = load_audio(find(rec.path), read)
+        except MissingTrack:
+            return _Audio(failed=True, missing=True, channel=read)
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return _Audio(failed=True)
         audio = _Audio(wav, sr, channel=read)
-        if qc_thresholds is not None and "indices" not in known:
+        # S68 : indices de la piste lue rangés sous `indices` (piste 0) seulement si c'est elle
+        if qc_thresholds is not None and "indices" not in known and (read == 0 or width == 1):
             # `muffled_0` n'est qu'un candidat ici, sur la seule piste encodée : le son étouffé
             # est jugé par `kit … qc` (deux pistes, règle des suites), pas pendant l'encodage.
             fresh = qc_flags(qc_indices(wav, sr, muffled_hf_hz(qc_thresholds)), qc_thresholds)
             audio.flags = {k: v for k, v in fresh.items() if k != "muffled_0"}
+            if width > 1 and audio.flags.get("silent"):
+                # S64 : une piste 0 muette n'écarte que si toutes le sont ; les autres ne sont
+                # pas lues ici, `kit … qc` les mesurera (il relit ces enregistrements)
+                audio.flags.pop("silent")
             if is_excluded(known | audio.flags, keys) and rec.recording_id not in protected:
                 return audio  # sera écarté : rien à découper
         audio.windows = window_grid(len(wav) / sr, window_s, hop_s)
@@ -351,6 +378,11 @@ def embed_recordings(
         report.skipped += len(group) - len(todo)
 
         for rec, audio in read_ahead(todo, prepare, ahead):
+            if audio.missing:
+                report.missing_track += 1
+                if len(report.missing_examples) < 5:
+                    report.missing_examples.append(f"{rec.path} (piste {audio.channel})")
+                continue
             if audio.failed:
                 if last_root and not last_root[0].exists():  # disque débranché en route
                     raise RuntimeError(f"{last_root[0]} n'est plus accessible ; relancer")

@@ -109,7 +109,8 @@ def main() -> None:
     recs = pd.read_sql_query("SELECT * FROM recordings", con)
     flags = {r: parse_flags(q) for r, q in zip(recs["recording_id"], recs["qc_flags"], strict=True)}
     selected = select_recordings(con)
-    listened = annotation_channels(con)  # extraits annotés : sur la piste écoutée
+    qc = cfg["qc"]  # S66 : la piste se choisit aux seuils du détecteur, comme `embed`
+    listened = annotation_channels(con, qc)  # extraits annotés : sur la piste écoutée
     print(f"base {db} : {len(recs)} enregistrements, {len(selected)} gardés par les drapeaux")
     params = {
         r["model_id"]: json.loads(r["params_json"] or "{}")
@@ -124,7 +125,7 @@ def main() -> None:
         if not Path(root).is_dir():  # disque débranché ; un stock pas commencé manque en entier
             print(f"{model} : stock absent ({store.directory}), sauté")
             continue
-        plan = channel_plan(con, store, channel, rules)
+        plan = channel_plan(con, store, channel, rules, thresholds=qc, listened=listened)
         stale = plan[plan["stale"].astype(bool)]
         ok = set(plan.loc[~plan["stale"], "recording_id"])
         todo = selected[~selected["recording_id"].isin(ok)].copy()
@@ -139,7 +140,7 @@ def main() -> None:
         todo["fenetres"] = [
             len(window_grid(d if d == d else 120.0, window_s, hop_s)) for d in todo["duration_s"]
         ]
-        expected = expected_channels(todo, channel, rules, listened=listened)
+        expected = expected_channels(todo, channel, rules, qc, listened)
         todo["piste"] = todo["recording_id"].map(expected)
         columns = [
             "recording_id",
@@ -191,8 +192,8 @@ def main() -> None:
         on="recording_id",
     )
     by_id = spans.drop_duplicates("recording_id")
-    before = expected_channels(by_id, channel, [])
-    after = expected_channels(by_id, channel, rules, listened=listened)
+    before = expected_channels(by_id, channel, [], qc)
+    after = expected_channels(by_id, channel, rules, qc, listened)
     spans["encodee_avant"] = spans["recording_id"].map(before)
     spans["encodee_apres"] = spans["recording_id"].map(after)
     sent = [(json.loads(c) if c else {}).get("channel_listened") for c in spans["conditions"]]
@@ -212,7 +213,7 @@ def main() -> None:
     moved = spans[spans["encodee_avant"] != spans["encodee_apres"]]
     spans.drop(columns=["conditions", "qc_flags"]).to_csv(out / "extraits_annotes.csv", index=False)
     # Les trois groupes : la piste de la règle n'est pas le canal par défaut.
-    other = expected_channels(recs, channel, rules) != pd.Series(
+    other = expected_channels(recs, channel, rules, qc) != pd.Series(
         [channel_key(channel, n) for n in recs["channels"]], index=recs["recording_id"]
     )
     touched = set(other[other].index)

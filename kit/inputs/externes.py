@@ -134,7 +134,8 @@ def read_external_annotations(path: Path) -> pd.DataFrame:
 
     Sortie : une ligne par sélection : `file` (chemin ou nom tel qu'écrit), `start_s`, `end_s`
     (secondes depuis le début du fichier), `label` (étiquette telle qu'écrite), `f_min_hz`,
-    `f_max_hz` (NaN si absentes), `channel` (0 ou 1, ou None : Raven numérote à partir de 1),
+    `f_max_hz` (NaN si absentes), `channel` (piste en base 0, ou None : une table Raven numérote
+    à partir de 1, un CSV générique à partir de 0, comme le poste ; S69),
     `line` (numéro de la ligne de données, à partir de 1). Une ligne aux bornes illisibles ou
     vides (fin avant le début) garde ses bornes NaN : `import_external` la compte écartée.
     `ValueError` si une colonne obligatoire manque (début, fin, étiquette ; fichier, sauf
@@ -188,10 +189,21 @@ def read_external_annotations(path: Path) -> pd.DataFrame:
         }
     )
     if found["channel"] is not None:
-        raven_channel = table[found["channel"]].map(_number)
+        written = table[found["channel"]].map(_number)
+        # S69 : seule une table Raven (colonnes Selection et View, ou nom `….Table.n.selections`)
+        # numérote ses pistes à partir de 1 ; un CSV générique (export du kit, partenaire) les
+        # écrit en base 0, comme le poste. S63 : toute piste gardée (contrôlée à l'import contre
+        # le nombre de pistes du fichier).
+        raven = raven_stem is not None or (
+            found["selection"] is not None and found["view"] is not None
+        )
+        first = 1 if raven else 0
         # Colonne objet : une liste [0, None] deviendrait du float avec NaN, refusé ensuite.
         out["channel"] = pd.Series(
-            [int(c) - 1 if c in (1.0, 2.0) else None for c in raven_channel],
+            [
+                int(c) - first if c == c and c is not None and c == int(c) and c >= first else None
+                for c in written
+            ],
             index=out.index,
             dtype=object,
         )
@@ -330,11 +342,17 @@ def _merged(ranges: list[tuple[float, float]]) -> list[tuple[float, float]]:
     return [(a, b) for a, b in out]
 
 
-def _channel(value: Any) -> int | None:
-    """Piste d'un intervalle reçu : 0, 1 ou None (vide, NaN)."""
+def _channel(value: Any, width: Any = None) -> int | None:
+    """Piste d'un intervalle reçu : 0, 1, 2… ou None (vide, NaN, ou piste que le fichier n'a
+    pas : `width`, nombre de pistes de l'enregistrement, inconnu = toute piste)."""
     if value is None or (isinstance(value, float) and value != value):
         return None
-    return int(value)
+    track = int(value)
+    try:
+        n = int(width)
+    except (TypeError, ValueError):
+        return track
+    return track if track < max(n, 1) or (n == 1 and track <= 1) else None
 
 
 def _ours(source: Any, annotator: Any, conditions: Any, wanted: str) -> bool:
@@ -500,7 +518,8 @@ def import_external(
     compris), `autres` (étiquettes reconnues hors cibles, par étiquette), `inconnus` (étiquette
     reçue → nombre, rangées en `custom_…`), `introuvables` et `ambigus` (fichier → nombre de
     lignes, non importées), `lignes_ecartees` (bornes illisibles ou vides, hors de
-    l'enregistrement), `doublons` (intervalles reçus deux fois), `deja_annotes`
+    l'enregistrement), `doublons` (intervalles reçus deux fois), `pistes_hors_fichier`
+    (intervalles sur une piste que leur fichier n'a pas, rangés sans piste), `deja_annotes`
     (enregistrements écoutés ailleurs, importés en extraits partiels), `chevauchements`
     (fichier → extraits non rangés), `erreurs` ([(tables, message)] : table illisible,
     extrait refusé). Jamais d'erreur muette.
@@ -527,6 +546,7 @@ def import_external(
         "ambigus": {},
         "lignes_ecartees": 0,
         "doublons": 0,
+        "pistes_hors_fichier": 0,
         "deja_annotes": 0,
         "chevauchements": {},
         "erreurs": [],
@@ -555,6 +575,7 @@ def import_external(
             entry["rows"] += [(name, row) for row in rows.itertuples(index=False)]
 
     # 2. Les extraits de chaque enregistrement, toutes tables réunies.
+    widths = dict(con.execute("SELECT recording_id, channels FROM recordings").fetchall())
     for rid, entry in by_recording.items():
         duration, file = entry["duration"], entry["file"]
         length = float(duration) if duration is not None and duration == duration else None
@@ -581,7 +602,9 @@ def import_external(
             # fenêtre en temps seulement, plutôt que perdre l'extrait entier.
             if any(f != f for f in band) or min(band) < 0 or abs(band[1] - band[0]) < 1:
                 band = (None, None)
-            channel = _channel(row.channel)
+            channel = _channel(row.channel, widths.get(rid))
+            if channel is None and _channel(row.channel) is not None:
+                report["pistes_hors_fichier"] += 1  # S69 : piste que le fichier n'a pas
             key = (round(start, 2), round(end, 2), label, channel, band[0], band[1])
             if key in seen:
                 report["doublons"] += 1
@@ -711,6 +734,12 @@ def format_import_report(report: dict[str, Any]) -> str:
         lines.append(
             f"{report['lignes_ecartees']} lignes écartées (bornes illisibles, vides ou "
             "hors de l'enregistrement)"
+        )
+    if report.get("pistes_hors_fichier"):
+        lines.append(
+            f"{report['pistes_hors_fichier']} intervalles sur une piste que leur fichier n'a pas "
+            "(colonne channel, piste ou canal : base 1 dans une table Raven, base 0 dans un CSV) : "
+            "rangés sans piste"
         )
     if report.get("doublons"):
         lines.append(f"{report['doublons']} intervalles reçus deux fois, comptés une fois")

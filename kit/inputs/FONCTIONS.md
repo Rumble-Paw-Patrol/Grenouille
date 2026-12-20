@@ -157,8 +157,8 @@ Les clés que ce code écrit dans `qc_flags` :
 #### `audio_qc(source, thresholds)` — [qc.py:331](qc.py#L331)
 
 - Quand : à l'inventaire (`ingest.describe_recording`) et dans `kit <détecteur> qc` (`prepare` de `check_recordings`).
-- Reçoit : un chemin ou un fichier en mémoire, et la section `qc` de la configuration. Renvoie : les drapeaux audio et les indices des deux pistes.
-- Fait : lit tout le fichier, les deux pistes en une fois, mesure chaque piste avec `qc_indices` à la coupure `qc.muffled_hf_hz` (`muffled_hf_hz`), puis `qc_flags`.
+- Reçoit : un chemin ou un fichier en mémoire, et la section `qc` de la configuration. Renvoie : les drapeaux audio et les indices de toutes les pistes (`indices`, `indices_1`, `indices_2`… : S64).
+- Fait : lit tout le fichier, toutes ses pistes en une fois, mesure chaque piste avec `qc_indices` à la coupure `qc.muffled_hf_hz` (`muffled_hf_hz`), puis `qc_flags`.
 
 #### `qc_indices(wav, sr, hf_hz=MUFFLED_HF_HZ)` — [qc.py:268](qc.py#L268)
 
@@ -166,10 +166,10 @@ Les clés que ce code écrit dans `qc_flags` :
 - Reçoit : une piste, sa fréquence, la coupure (`qc.muffled_hf_hz`, 2 000 Hz par défaut). Renvoie : cinq mesures : `rms_dbfs` (niveau moyen), `peak`, `clip_fraction` (part d'échantillons au maximum), `hf_ratio` (part de l'énergie au-dessus de la coupure, sur l'énergie au-dessus de 100 Hz), `flatness_1_10k` (platitude du spectre entre 1 et 10 kHz). Limite : changer la coupure ne recalcule pas les indices déjà rangés.
 - `_welch(x, sr, nperseg=2048)` ([qc.py:248](qc.py#L248)) : le spectre moyen, comme `scipy.signal.welch` mais calculé par paquets de 256 segments. Pourquoi (docstring) : trois à quatre fois plus vite sur un enregistrement de 2 min, pour un écart relatif de 1e-7.
 
-#### `qc_flags(indices, thresholds, indices_1=None)` — [qc.py:301](qc.py#L301)
+#### `qc_flags(indices, thresholds, indices_1=None, others=None)` — [qc.py:313](qc.py#L313)
 
 - Quand : dans `audio_qc`, dans `apply_audio_flags` (sur les indices déjà rangés), pendant l'encodage, dans `evaluation/qc_calibration.current_flags`.
-- Reçoit : les indices de la piste 0, les seuils, et les indices de la piste 1 d'un fichier stéréo. Renvoie : `silent`, `muffled_0`, `indices`, et `muffled_1`, `indices_1` s'il y a une seconde piste ; sans `silent` dans `qc.checks`, pas de clé `silent`, sans `muffled`, ni `muffled_0` ni `muffled_1` (les indices restent).
+- Reçoit : les indices de la piste 0, les seuils, les indices de la piste 1 d'un fichier stéréo et ceux des pistes 2 et au-delà (`others`, {2: …}). Renvoie : `silent` (**toutes** les pistes mesurées muettes : S64 de l'audit de portabilité, une piste 0 morte n'écarte plus un enregistrement dont une autre piste est saine, lue alors par le repli de `channels.recording_channel`), `muffled_0`, `indices`, et `muffled_1`, `indices_1` s'il y a une seconde piste, `indices_<k>` des autres ; `other_indices(flags)` relit ces dernières ; sans `silent` dans `qc.checks`, pas de clé `silent`, sans `muffled`, ni `muffled_0` ni `muffled_1` (les indices restent).
 - Détail : les indices sont gardés avec les drapeaux ; un seuil changé se réapplique sans relire l'audio. Tous les indices mesurés sont rangés, y compris ceux qu'aucun drapeau ne lit (saturation, platitude). `muffled_0` et `muffled_1` ne sont ici que des candidats.
 - `muffled_candidate(indices, thresholds)` ([qc.py:291](qc.py#L291)) : une piste est candidate si elle n'est pas silencieuse et si `hf_ratio` est sous `muffled_hf_ratio` (0,05 dans `default.yaml`).
 
@@ -177,7 +177,7 @@ Les clés que ce code écrit dans `qc_flags` :
 
 - Quand : c'est `kit <détecteur> qc` ([`cli.qc_command`](../cli.py#L430)), à lancer avant le premier encodage.
 - Reçoit : les enregistrements retenus, `paths.raw`, les seuils, le nombre de fils, `audio.renamed`. Renvoie : un bilan (contrôlés, écartés, déjà faits, illisibles). Écrit : `qc_flags`.
-- Fait : 1. saute ce qui est déjà mesuré ; 2. lit le reste dans `workers` fils (`_read_tracks`) ; 3. recommence avec les pistes 1 non lues qu'il faut lire (`_unread_neighbours` : piste 0 retenue par la carte CUSUM, voisins au programme d'un candidat piste 1), de proche en proche, jusqu'à ce qu'il n'y en ait plus.
+- Fait : 1. saute ce qui est déjà mesuré (un stéréo dont la piste 0 est muette et la piste 1 jamais lue est relu : S64) ; 2. lit le reste dans `workers` fils (`_read_tracks`) ; 3. recommence avec les pistes 1 non lues qu'il faut lire (`_unread_neighbours` : piste 0 retenue par la carte CUSUM, voisins au programme d'un candidat piste 1), de proche en proche, jusqu'à ce qu'il n'y en ait plus.
 - Contrôles au choix (02/12/2026) : sans `silent` ni `muffled` dans `qc.checks`, rien n'est lu (tout compte `skipped`) ; sans `muffled`, la piste 1 n'est jamais lue (`_unread_neighbours` rend une liste vide). « Écartés » se compte avec `excluding_flags`.
 - Détail : « déjà mesuré » veut dire que les indices de la piste 0 sont rangés, et que la piste 1 l'est aussi, ou que le fichier est mono, ou que la piste 0 n'est pas candidate. Le commentaire donne la raison : sans piste 0 candidate, l'enregistrement ne peut pas être `muffled`. Le fichier est cherché sous `paths.raw` seulement, sous son nom d'origine puis sous les noms renommés.
 - `_read_tracks(…)` ([qc.py:720](qc.py#L720)) : la boucle de lecture : range les drapeaux avec `merge_audio_flags`, valide tous les 100, affiche l'avancement tous les 1 000 ; si un fichier est illisible et que `paths.raw` n'existe plus, s'arrête avec « n'est plus accessible ; relancer » au lieu de compter tout le disque en erreur.
@@ -245,7 +245,7 @@ Range dans la base les annotations faites ailleurs (Raven Pro, tableur d'un part
 #### `read_external_annotations(path)` — [externes.py:132](externes.py#L132)
 
 - Quand : dans `import_external`, une table à la fois.
-- Reçoit : une table de sélection Raven ou un CSV. Renvoie : une ligne par sélection : `file`, `start_s`, `end_s`, `label`, `f_min_hz`, `f_max_hz`, `channel` (0, 1 ou None, colonne objet : Raven numérote à partir de 1, une autre piste devient None ; jamais NaN, que `append_span` refuserait en perdant tout l'extrait), `line`. `ValueError` si le début, la fin, l'étiquette ou le fichier manquent (le message nomme les colonnes attendues et lues).
+- Reçoit : une table de sélection Raven ou un CSV. Renvoie : une ligne par sélection : `file`, `start_s`, `end_s`, `label`, `f_min_hz`, `f_max_hz`, `channel` (0, 1, 2… ou None, colonne objet : une table Raven, colonnes `Selection` et `View` ou nom `….Table.n.selections`, numérote à partir de 1, un CSV générique à partir de 0, comme le poste (S69) ; toute piste gardée (S63), celle que le fichier n'a pas est rangée sans piste à l'import, `pistes_hors_fichier` ; jamais NaN, que `append_span` refuserait en perdant tout l'extrait), `line`. `ValueError` si le début, la fin, l'étiquette ou le fichier manquent (le message nomme les colonnes attendues et lues).
 - Fait : texte en UTF-8, sinon Windows-1252 ; séparateur le plus fréquent de l'en-tête (tabulation, « ; », « , ») ; virgule décimale acceptée ; colonnes reconnues sans casse, accents, unités ni tirets bas (`COLUMNS`, `_column_key`) ; une seule ligne par sélection Raven (vue `Spectrogram`, `Selection` unique) ; `File Offset (s)` remplace le début d'une sélection d'une suite de fichiers ; sans colonne de fichier, le nom de la table `<audio>.Table.1.selections.txt`.
 
 #### `label_resolver(cfg=None)` — [externes.py:210](externes.py#L210)

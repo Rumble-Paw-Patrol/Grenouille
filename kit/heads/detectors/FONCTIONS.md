@@ -42,8 +42,8 @@ Lit : la base (par `baselines.evaluation_windows` et `inputs/dataset.folds_for`)
 
 - Quand : dans `evaluate_detector`, quand `audio` n'est pas fourni ; et directement dans `tests/heads/test_baselines.py`.
 - Reçoit : la connexion et la configuration. Renvoie : `(tableau des fenêtres, forme d'onde de chacune, fréquence d'échantillonnage commune)`.
-- Fait : 1. `baselines.evaluation_windows` ([baselines.py:94](../baselines.py#L94)) donne les fenêtres des baselines : fenêtres annotées seulement (n° 231), sur la grille `w3`, jeu gelé exclu ; 2. choisit les canaux : `audio.channel` vaut `mean` → canaux 0 et 1, sinon le canal indiqué (0 dans `config/default.yaml`) ; 3. `baselines.read_windows` ([baselines.py:124](../baselines.py#L124)) lit, fichier par fichier, seulement les secondes utiles ; 4. chaque fenêtre est la moyenne des canaux lus, en `float32` ; 5. la fréquence cible est la plus fréquente parmi les fenêtres ; les autres sont rééchantillonnées (`core/audio.resample`).
-- Détails : avec `mean`, un fichier mono donne deux fois son unique canal (`read_windows`). Sans aucune fenêtre, la fréquence rendue vaut 0.
+- Fait : 1. `baselines.evaluation_windows` ([baselines.py:94](../baselines.py#L94)) donne les fenêtres des baselines : fenêtres annotées seulement (n° 231), sur la grille `w3`, jeu gelé exclu ; 2. lit chaque fenêtre sur la piste de son enregistrement (`baselines.with_tracks` et `TRACK` : celle de l'encodage, règles, piste écoutée et repli compris ; « mean » = moyenne de toutes les pistes, F60 de l'audit de portabilité) ; 3. `baselines.read_windows` ([baselines.py:124](../baselines.py#L124)) lit, fichier par fichier, seulement les secondes utiles ; 4. chaque fenêtre est rendue en `float32` ; 5. la fréquence cible est la plus fréquente parmi les fenêtres ; les autres sont rééchantillonnées (`core/audio.resample`).
+- Détails : un fichier mono donne son unique canal (`read_windows`). Sans aucune fenêtre, la fréquence rendue vaut 0.
 - Pourquoi (docstring) : toutes les fenêtres doivent avoir la même fréquence (Song Meter à 48 kHz).
 
 ## `__init__.py` : choisir un détecteur

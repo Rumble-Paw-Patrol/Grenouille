@@ -1116,7 +1116,9 @@ $("slope").onchange = () => {
 // Choisir un micro : son spectrogramme (même vue, même zoom) et son son ; la lecture continue,
 // le lecteur choisi est recalé sur l'autre s'ils ont dérivé.
 function setChannel(c) {
-  forcedTrack = null; S.channel = c; saveSettings();
+  forcedTrack = null; S.channel = c;
+  if (S.channelFor) S.channelBy = Object.assign({}, S.channelBy, {[S.channelFor]: c});
+  saveSettings();
   const prev = players[active];
   if (players.length && active !== shownTrack()) {
     active = shownTrack();
@@ -1217,10 +1219,10 @@ const hzRound = f => f == null ? null : Math.round(f);
 // d'origine (`workbench.with_peak_frequencies`).
 const ivList = () => intervals.map(i => [round(i.t0), round(i.t1), i.label, i.quality,
   i.channel, hzRound(i.f0), hzRound(i.f1), fmeOf(i), i.note || null]);
-function emit(extra) {
+function emit(extra, keepBackup) {
   const list = ivList();
   if (extra && extra.action && extra.action.type === "submit") backupClear();
-  else backupSave(list);
+  else if (!keepBackup) backupSave(list);
   send("streamlit:setComponentValue", {dataType: "json", value: Object.assign({
     key: D.extract, ivkey: D.ivkey, channel: shownTrack(),
     comment: $("comment").value, reset: D.reset,
@@ -1416,6 +1418,15 @@ function render(args) {
   S.bandBy = S.bandBy || {};
   if (S.bandFor !== detector) { S.band = S.bandBy[detector] || D.band; S.bandFor = detector; }
   S.bandBy[detector] = S.band;
+  // Micro retenu par détecteur et par piste réglée (`D.channel`, `audio.channel` : S57 de
+  // l'audit de portabilité) : un autre détecteur, ou une autre piste réglée, repart de celle-ci
+  // au lieu du micro choisi ailleurs.
+  const channelFor = `${detector}|${D.channel}`;
+  if (S.channelFor !== channelFor) {
+    S.channelBy = S.channelBy || {};
+    S.channel = S.channelBy[channelFor] ?? D.channel ?? 0;
+    S.channelFor = channelFor;
+  }
   if (fresh) forcedTrack = D.track ?? null;
   if (![12, 24, 48, 96, "fft"].includes(S.slope)) S.slope = "fft";
   D.audios.forEach((a, i) => mic(i));
@@ -1466,10 +1477,12 @@ function render(args) {
     // Travail non envoyé retrouvé dans le navigateur (cadre actualisé, page rechargée).
     const saved = backupRead()[backupKey()];
     const same = saved && JSON.stringify(saved.iv) === JSON.stringify(D.intervals || []);
-    if (saved && !same) {
-      intervals = saved.iv.map(ivOf);
-      setTimeout(() => emit(), 0);  // le poste reprend aussi ces intervalles
-    }
+    if (saved && !same) intervals = saved.iv.map(ivOf);
+    // Le poste (ou le paquet d'écoute) reçoit tout de suite le micro montré, et les intervalles
+    // retrouvés s'il y en a : un « rien » envoyé sans geste garde la piste écoutée, même quand
+    // le micro choisi d'habitude n'est pas celui que le poste croyait (S57).
+    const restored = saved && !same;
+    setTimeout(() => emit(undefined, !restored), 0);
     selected = -1; otherSel = null; vmax = []; specKey = ""; ownHidden = false;
     fmeCache.clear(); $("bubble")._sig = null;
     specView = null; settling = false; buffers = [];

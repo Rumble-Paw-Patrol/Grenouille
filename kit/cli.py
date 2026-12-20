@@ -38,6 +38,7 @@ from kit.core.config import (
 )
 from kit.core.db import connect
 from kit.core.heures import dataset_offsets
+from kit.embedding.channels import recording_tracks
 from kit.embedding.embed import embed_recordings, select_recordings
 from kit.embedding.encoders import get_encoder
 from kit.embedding.grid import (
@@ -88,6 +89,7 @@ from kit.inputs.qc import (
     check_recordings,
     effective_checks,
     excluding_flags,
+    muffled_hf_hz,
     parse_flags,
 )
 from kit.pipeline import (
@@ -549,7 +551,7 @@ def convert(
     if report.converted or report.skipped:
         name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
         typer.echo(f"WAV et {MANIFEST} dans {target}")
-        typer.echo(f"puis : kit {name} ingest --dataset <jeu> [--site <site>] \"{target}\"")
+        typer.echo(f'puis : kit {name} ingest --dataset <jeu> [--site <site>] "{target}"')
 
 
 def _echo_flags(flagged: dict[str, int], cfg: dict[str, Any] | None = None) -> None:
@@ -1013,6 +1015,7 @@ def embed(
         overlap=overlap,
         channel=cfg["audio"]["channel"],
         qc_thresholds=cfg["qc"] if check_qc else None,
+        channel_thresholds=cfg["qc"],  # F62 : piste choisie aux seuils du détecteur, toujours
         gates=chain,
         resample=cfg["encoders"].get("resample", "recording"),
         renamed=cfg["audio"].get("renamed"),
@@ -1030,6 +1033,17 @@ def embed(
         f"{report.errors} illisibles ; {report.windows} fenêtres, "
         f"{report.windows_per_s:.1f} fenêtres/s (×{report.realtime_factor:.0f} temps réel)"
     )
+    if report.missing_track:
+        # S67 : ni illisibles ni déjà signalés : la piste réglée manque à ces fichiers
+        typer.echo(
+            f"ÉCHEC : {report.missing_track} enregistrements n'ont pas la piste à lire "
+            f"(audio.channel, audio.channel_rules ou piste écoutée), non encodés : "
+            f"{', '.join(report.missing_examples)}"
+            + (" …" if report.missing_track > len(report.missing_examples) else "")
+            + " ; régler leur piste par une règle (audio.channel_rules, par micro)",
+            err=True,
+        )
+        raise typer.Exit(1)
 
 
 def _stock_dir(root: Path, name: str) -> Path:
@@ -1081,6 +1095,7 @@ def pistes(
         channel_plan,
         channel_rules,
         drop_recordings,
+        listening_warnings,
     )
     from kit.embedding.store import EmbeddingStore
 
@@ -1089,6 +1104,8 @@ def pistes(
     root = embeddings or config_path(cfg, "embeddings")
     rules = channel_rules(cfg["audio"].get("channel_rules"))
     out_dir = config_path(cfg, "reports") / "pistes"
+    for warning in listening_warnings(con, cfg["qc"]):  # S65, S70
+        typer.echo(f"attention : {warning}")
     for name in _split(encoder):
         directory = _stock_dir(root, name)
         store = EmbeddingStore(root, directory.name)
@@ -1182,9 +1199,7 @@ def heads_curve(
         str | None, typer.Option(help="Têtes (défaut : head.curve.methods).")
     ] = None,
     k: Annotated[str | None, typer.Option(help="Valeurs de k, ex. « 0,1,2,5,10 ».")] = None,
-    repeats: Annotated[
-        int | None, typer.Option(help="Tirages par point ou site jugé.")
-    ] = None,
+    repeats: Annotated[int | None, typer.Option(help="Tirages par point ou site jugé.")] = None,
     by: Annotated[
         str | None, typer.Option(help="Point ou site jugé : point (micro) ou site.")
     ] = None,
@@ -1354,7 +1369,7 @@ def baselines(
     ctx: typer.Context,
     channels: Annotated[
         str | None,
-        typer.Option(help="Canaux à comparer, ex. « 0,1 ». Défaut : audio.channel."),
+        typer.Option(help="Pistes à comparer, ex. « 0,1 ». Défaut : celle de l'encodage"),
     ] = None,
     cible: Annotated[
         str | None,
@@ -1369,9 +1384,10 @@ def baselines(
     con = connect(config_path(cfg, "db"))
     if channels:
         chosen = tuple(int(c) for c in _split(channels))
-    else:
-        default = cfg["audio"]["channel"]
-        chosen = (default if isinstance(default, int) else 0,)
+    else:  # F60, S60 : la piste de l'encodage de chaque enregistrement, lue comme l'encodeur
+        from kit.heads.baselines import TRACK
+
+        chosen = (TRACK,)
     cible = resolve_target(cible)
     table, scores = run_baselines(con, cfg, config_path(cfg, "raw"), chosen, target=cible)
     paths = write_baseline_report(
@@ -1521,8 +1537,11 @@ def score(
             typer.echo(
                 f"  {r.site}/{r.mic_id:<6} {r.status:<18} {r.n_positive} positifs "
                 f"sur {r.n_recordings} enregistrements, "
-                + ("jours inconnus (sans date)" if pd.isna(r.n_days_positive)
-                   else f"{r.n_days_positive} jours")
+                + (
+                    "jours inconnus (sans date)"
+                    if pd.isna(r.n_days_positive)
+                    else f"{r.n_days_positive} jours"
+                )
             )
 
 
@@ -1725,10 +1744,9 @@ def evaluate(
 
         _per_target(cible, one)  # sans --cible : chaque cible (F25)
         return
+
     def holdout_one(target: str) -> None:
-        metrics = evaluate_holdout(
-            con, encoder, cfg, _split(holdout), level=level, target=target
-        )
+        metrics = evaluate_holdout(con, encoder, cfg, _split(holdout), level=level, target=target)
         which = f" ({metrics['target']})" if len(TARGET_CODES) > 1 else ""
         typer.echo(
             f"{metrics['encoder_id']}{which} — {metrics['protocol']}, niveau {metrics['level']}"
@@ -1771,8 +1789,8 @@ def evaluate(
                 f"[{r['recall_lo']:.2f} ; {r['recall_hi']:.2f}]"
             )
 
-
     _per_target(cible, holdout_one)  # S43 : la cible lue, sans --cible chacune
+
 
 @app.command()
 def freeze(
@@ -1797,8 +1815,7 @@ def freeze(
     )
     if report["added_by_point"]:
         typer.echo(
-            f"  dont {report['added_by_point']} ajoutés pour geler les points entiers "
-            "(--par-point)"
+            f"  dont {report['added_by_point']} ajoutés pour geler les points entiers (--par-point)"
         )
     typer.echo(
         f"  {report['n_points']} points (site/micro), dont {report['shared_points']} partagés "
@@ -1873,6 +1890,7 @@ def onsets(
         signals_of(cfg) if cible is None else {resolve_target(cible): signal_of(cfg, cible)},
         cfg["audio"]["channel"],
         workers=workers,
+        tracks=recording_tracks(con, cfg, set(recordings["recording_id"])),  # S60
     )
     typer.echo(
         f"{report['computed']} enregistrements traités, {report['skipped']} déjà faits, "
@@ -2391,12 +2409,14 @@ def clips_export(
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
+    candidates = load_candidates(queue, con)
     manifest = export_clips(
         cfg,
-        load_candidates(queue, con),
+        candidates,
         name,
         context,
-        0 if cfg["audio"]["channel"] == "mean" else int(cfg["audio"]["channel"]),
+        cfg["audio"]["channel"],
+        tracks=recording_tracks(con, cfg, set(candidates["recording_id"])),  # S60
     )
     typer.echo(f"extraits et manifeste : {manifest}")
 
@@ -2420,7 +2440,13 @@ def qc_calibrate(ctx: typer.Context) -> None:
         f"enregistrements lus en entier : "
         + ", ".join(f"{g} {n}" for g, n in windows["group"].value_counts().items())
     )
-    indices = calibration_indices(windows, config_path(cfg, "raw"), cfg["audio"]["channel"])
+    indices = calibration_indices(
+        windows,
+        config_path(cfg, "raw"),
+        cfg["audio"]["channel"],
+        tracks=recording_tracks(con, cfg, set(windows["recording_id"])),  # S60
+        hf_hz=muffled_hf_hz(cfg["qc"]),  # F61 : la coupure du détecteur
+    )
     table = suggest_thresholds(indices, cfg["qc"])
     for r in table.to_dict("records"):
         typer.echo(
@@ -2675,6 +2701,8 @@ def anuraset_campaign(
             channel=cfg["audio"]["channel"],
             resample=cfg["encoders"].get("resample", "recording"),
             renamed=cfg["audio"].get("renamed"),
+            rules=cfg["audio"].get("channel_rules"),
+            channel_thresholds=cfg["qc"],
         )
         typer.echo(
             f"3. {done.encoder_id} : {done.recordings} encodés, {done.skipped} déjà faits "

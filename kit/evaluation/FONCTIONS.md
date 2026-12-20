@@ -393,9 +393,10 @@ Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_
 - Fait : ajoute les fenêtres de la grille de 3 s couvertes par un extrait écouté (annotation par intervalles), étiquetées par `inputs/dataset.interval_labels` ; une fenêtre que son label et un intervalle étiquettent en désaccord est écartée ; d'accord, le label de fenêtre prime. Attache au tableau (`attrs["series"]`) les indices déjà rangés par le contrôle audio pour tous les enregistrements.
 - `_group(label, tags)` ([qc_calibration.py:43](qc_calibration.py#L43)) : le groupe ci-dessus. `_span_grid(con, window_s=3.0, hop_s=1.5)` ([qc_calibration.py:100](qc_calibration.py#L100)) : la grille des enregistrements qui ont un extrait écouté, calculée sans la table `windows`, qu'un extrait ne remplit pas. `_stored_indices(con)` ([qc_calibration.py:123](qc_calibration.py#L123)) : `hf_ratio` et `rms_dbfs` rangés dans `recordings.qc_flags`.
 
-#### `calibration_indices(windows, raw_root, channel=0)` — [qc_calibration.py:146](qc_calibration.py#L146)
+#### `calibration_indices(windows, raw_root, channel=0, tracks=None, hf_hz=MUFFLED_HF_HZ)` — [qc_calibration.py:147](qc_calibration.py#L147)
 
-- Fait : lit chaque enregistrement une fois, en entier, sur le canal demandé ; calcule les indices du contrôle audio sur l'enregistrement (colonnes `r_…`) et sur chaque fenêtre étiquetée (colonnes `w_…`). Un fichier illisible est sauté sans message.
+- Fait : lit chaque enregistrement une fois, en entier ; calcule les indices du contrôle audio à la coupure `hf_hz` (`qc.muffled_hf_hz` du détecteur, passée par `kit … qc-calibrate` : F61 de l'audit de portabilité) sur chaque fenêtre étiquetée, sur la piste de son enregistrement (colonnes `w_…` ; `tracks`, `embedding/channels.recording_tracks`, sinon `channel`), et sur l'enregistrement, piste 0 et piste 1 (colonnes `r0_…`, `r1_…`), `r_…` gardant la plus forte (`rms_dbfs`) et la plus aiguë (`hf_ratio`). Un fichier illisible est sauté sans message.
+- `bagged_recordings` ([qc_calibration.py:216](qc_calibration.py#L216)) juge `muffled` comme `inputs/qc.apply_audio_flags` : un stéréo n'est retenu que si ses deux pistes le sont par la carte CUSUM (S62 : il comptait signalés des stéréo à une seule piste étouffée, que la base garde). Limite : la grille de calibration de `muffled` (référence, `h`, coupure) n'est pas proposée, seul le seuil `muffled_hf_ratio`.
 
 #### `suggest_thresholds(indices, thresholds)` — [qc_calibration.py:251](qc_calibration.py#L251)
 

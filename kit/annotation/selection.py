@@ -871,11 +871,20 @@ def map_selection(con: sqlite3.Connection, selected: pd.DataFrame) -> pd.DataFra
 
 
 def export_clips(
-    cfg: dict, candidates: pd.DataFrame, name: str, context_s: float = 2.0, channel: int = 0
+    cfg: dict,
+    candidates: pd.DataFrame,
+    name: str,
+    context_s: float = 2.0,
+    channel: int | str = 0,
+    tracks: Any = None,
 ) -> Path:
     """Extraits WAV des candidats (fenêtre ± `context_s`) dans `paths.exports/<nom>/`, avec
-    `manifest.csv` (extrait → enregistrement, décalage, durée) : de quoi les ouvrir dans Raven,
-    Audacity, YAPAT ou tout autre outil. L'audio d'origine n'est que lu."""
+    `manifest.csv` (extrait → enregistrement, décalage, durée, piste) : de quoi les ouvrir dans
+    Raven, Audacity, YAPAT ou tout autre outil. L'audio d'origine n'est que lu. Piste : celle de
+    chaque enregistrement (`tracks`, `channels.recording_tracks` : S60), à défaut `channel`."""
+    from kit.embedding.channels import track_value
+
+    tracks = tracks if tracks is not None else {}
     import soundfile as sf
 
     from kit.annotation.workbench import read_clip
@@ -884,8 +893,9 @@ def export_clips(
     directory.mkdir(parents=True, exist_ok=True)
     rows = []
     for i, c in enumerate(candidates.itertuples()):
+        track = track_value(tracks.get(c.recording_id, channel))
         wav, sr, start = read_clip(
-            config_path(cfg, "raw"), c.path, c.offset_s, c.dur_s, context_s, channel
+            config_path(cfg, "raw"), c.path, c.offset_s, c.dur_s, context_s, track
         )
         clip = f"{i:05d}_{Path(str(c.path)).stem}_{c.offset_s:.2f}.wav"
         sf.write(directory / clip, wav, sr, subtype="PCM_16")
@@ -896,6 +906,7 @@ def export_clips(
                 "offset_s": c.offset_s,
                 "dur_s": c.dur_s,
                 "clip_start_s": start,
+                "channel": track,
                 "site": c.site,
                 "mic_id": c.mic_id,
                 "reason": c.reason,

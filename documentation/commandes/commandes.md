@@ -14,11 +14,12 @@
 
 - `ingest` : inventaire des enregistrements d'un dossier
 - `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option)
-- `qc-calibrate` : mesure les seuils du contrôle qualité
+- `qc-calibrate` : mesure les seuils du contrôle qualité (à la coupure `qc.muffled_hf_hz` du détecteur, chaque fenêtre sur la piste de son enregistrement ; un stéréo n'est compté étouffé que si ses deux pistes le sont)
 - `flag` : recalcule les drapeaux d'enregistrement
 - `status` : résumé de la base (enregistrements, drapeaux, labels)
 - `check-grid` : vérifie que les grilles de fenêtres gardent les notes entières
-- `onsets` : débuts de notes par traitement du signal
+- `onsets` : débuts de notes par traitement du signal, sur la piste de chaque enregistrement (celle de l'encodage ; des débuts calculés sur une autre piste sont recalculés)
+- `pistes` : enregistrements d'un stock encodés sur une autre piste que celle à lire (`--apply` : les retire) ; dit aussi les cibles tracées sur plusieurs pistes d'un enregistrement et les commentaires qui contredisent les intervalles
 
 ## Annotation
 
@@ -33,12 +34,12 @@
 - `cluster` : clustering HDBSCAN des embeddings
 - `cluster-status` : avancement des groupes
 - `cluster-label` : étiquette un groupe en bloc
-- `clips-export` : extraits WAV d'une file, à écouter dans un autre logiciel
+- `clips-export` : extraits WAV d'une file, à écouter dans un autre logiciel, chacun sur la piste de son enregistrement (colonne `channel` du manifeste)
 
 ## Encodage
 
 - `throughput` : débit, mémoire et dimension de chaque encodeur
-- `embed` : extrait les embeddings (reprenable)
+- `embed` : extrait les embeddings (reprenable) ; piste de chaque enregistrement aux seuils `qc` du détecteur ; un enregistrement sans la piste à lire (parc mixte) est compté « piste absente » et la commande sort en erreur
 - `tokens` : jetons pour la sonde attentive
 - `pca` : variance perdue selon le nombre de dimensions gardées
 
@@ -53,7 +54,7 @@
 
 ## Benchmarks
 
-- `baselines` : références sans encodeur
+- `baselines` : références sans encodeur, sur la piste de chaque enregistrement (`--channels` : d'autres pistes, ex. « 0,1 »)
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
 - `heads-curve` : performance selon le nombre d'annotations du point ou site jugé

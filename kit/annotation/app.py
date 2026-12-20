@@ -120,6 +120,7 @@ from kit.annotation.workbench import (
     color_floor_hz,
     content_filter_names,
     default_label_of,
+    default_track,
     extract_comments,
     extract_history,
     extract_intervals,
@@ -1747,7 +1748,9 @@ def main() -> None:
     _apply_pending_queue()
     raw = config_path(cfg, "raw")
     extra = _recordings_root(cfg)
-    spectro_default = int(cfg["audio"]["channel"] == 1)
+    # Piste d'ouverture : `audio.channel` quand il désigne une piste (B28, S61 : la piste 2 d'un
+    # enregistreur à 4 pistes), la première pour « mean ».
+    spectro_default = default_track(cfg["audio"]["channel"])
 
     # Étiquettes et qualités du projet ; noms et couleurs de toutes les étiquettes connues.
     label_set = read_set()

@@ -263,11 +263,12 @@ La base garde le chemin de chaque enregistrement relatif à la racine du disque 
 
 Lit des fichiers audio avec `soundfile`. N'écrit rien et ne calcule jamais de spectrogramme : chaque encodeur calcule le sien (docstring). Utilisé par l'encodage, les débuts de notes, les jetons, les baselines et l'exploration. Tests : [`tests/core/test_audio.py`](../../tests/core/test_audio.py) et `tests/inputs/test_flags_and_channel.py`.
 
-#### `load_audio(source, channel="mean")` — [audio.py:17](audio.py#L17)
+#### `load_audio(source, channel="mean")` et `pick_channel(wav, channel)` — [audio.py:41](audio.py#L41), [audio.py:21](audio.py#L21)
 
 - Quand : pour lire un enregistrement entier avant un calcul : `prepare` dans [`embed.embed_recordings`](../embedding/embed.py#L234) (encodage), `prepare` dans [`signal_processing.compute_onsets`](../heads/signal_processing.py#L379) (débuts de notes), [`service.compute_tokens`](../service.py#L1861), `exploration/explore.read_recording`, `anuraset/encodage/jetons.py`.
 - Reçoit : un chemin ou un fichier déjà en mémoire, et le canal : `0`, `1`… ou `"mean"`. Renvoie : `(signal, fréquence d'échantillonnage)`, le signal en `float32` à une dimension, à la fréquence du fichier.
-- Fait : lit tout le fichier ; `"mean"` renvoie la moyenne des canaux ; un fichier mono est renvoyé tel quel, quel que soit `channel` ; sinon le canal demandé, ou `ValueError` s'il n'existe pas.
+- Fait : lit tout le fichier, puis `pick_channel` : `"mean"` renvoie la moyenne de **toutes** les pistes ; un fichier mono est renvoyé tel quel, quel que soit `channel` ; sinon la piste demandée (0, 1, 2…, aussi en texte « 2 »), ou `MissingTrack` (une `ValueError`) si le fichier ne l'a pas : `embed` la compte « piste absente », pas illisible (S67 de l'audit de portabilité).
+- `pick_channel` est la lecture partagée d'une piste (F60) : l'encodage, les baselines, les détecteurs sans encodeur et les portes (`heads/baselines.read_windows`), `qc-calibrate`, les extraits exportés (`annotation/workbench.read_clip`) la lisent tous ; avant, la moyenne était celle des pistes 0 et 1 hors de l'encodage, et les baselines sans `--channels` lisaient la piste 0.
 - Pourquoi (docstring, DECISIONS n° 50) : les Song Meter du projet enregistrent deux micros, à 6 et 18 dB de gain ; les moyenner « mélange deux points d'écoute » et hérite des saturations du micro le plus amplifié. La configuration lit donc le canal 0 (`audio.channel: 0`). Le n° 54 corrige le n° 50 sur un point : l'écart entre les deux micros est inconnu.
 - À savoir : la valeur par défaut de la fonction est `"mean"`, mais les commandes passent `cfg["audio"]["channel"]`, qui vaut `0`.
 

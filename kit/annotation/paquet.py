@@ -84,13 +84,13 @@ def _flac(wav, sr: int) -> str:
 
 
 def _tracks(path: Path, start: float, dur: float) -> list[str]:
-    """Les deux micros de l'extrait [start, start + dur] (le même deux fois pour un fichier
-    mono, comme le poste)."""
+    """Une piste par micro de l'extrait [start, start + dur] : toutes celles du fichier (B28 :
+    4 pistes d'une antenne d'hydrophones), une seule pour un mono, comme le poste."""
     with sf.SoundFile(path) as f:
         sr = f.samplerate
         f.seek(round(start * sr))
         wav = f.read(round(dur * sr), dtype="int16", always_2d=True)
-    return [_flac(wav[:, min(c, wav.shape[1] - 1)], sr) for c in (0, 1)]
+    return [_flac(wav[:, c], sr) for c in range(wav.shape[1])]
 
 
 def build_package(
@@ -111,11 +111,13 @@ def build_package(
         CHANNELS,
         INTERVAL_ANSWERS,
         color_floor_hz,
+        default_track,
         extract_comments,
         extract_intervals,
         label_bands,
         listening_band,
         local_time,
+        mic_name,
         mic_names,
         read_annotators,
         view_top_hz,
@@ -203,8 +205,12 @@ def build_package(
         "qualities": list(QUALITIES),
         # Cibles du détecteur : {étiquette : code de sa cible}, pour les colonnes n_<code>.
         "cibles": {label: target_of(label) for label in TARGET_INTERVAL_LABELS},
-        "channels": [CHANNELS[c] for c in sorted(CHANNELS)],
-        "channel": int(cfg["audio"]["channel"] == 1),
+        # noms par défaut des micros (B28 : autant que le fichier qui en a le plus)
+        "channels": [
+            mic_name(c) for c in range(max([len(CHANNELS), *(len(i["channels"]) for i in items)]))
+        ],
+        # piste d'ouverture : `audio.channel` (B28, S61 : la piste 2 d'un 4 pistes)
+        "channel": default_track(cfg["audio"]["channel"]),
         # Bandes des cibles du détecteur (`workbench.listening_band`, `label_bands`) : A. blanci,
         # 4,4–5,5 kHz et la vue 0–10 kHz d'avant le template ; une cible plus haute monte la vue,
         # une plus basse descend le calage des couleurs.

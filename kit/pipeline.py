@@ -273,6 +273,9 @@ class Chain:
     pause_s: float = RETRY_PAUSE_S
     clock: Callable[[], float] = time.monotonic
     current: StepResult | None = None
+    # Encodeurs dont l'encodage a échoué pendant ce passage (S59) : leurs têtes ne sont pas
+    # entraînées sur un stock incomplet ou à pistes mêlées.
+    failed_encoders: set[str] = field(default_factory=set)
 
     def start(self, step: str) -> StepResult:
         """`StepResult` neuf de l'étape `step`, retenu comme étape en cours (`current`)."""
@@ -469,6 +472,33 @@ def _subset(con: sqlite3.Connection, cfg: dict[str, Any]) -> pd.DataFrame:
         return pd.DataFrame(columns=["recording_id"])
 
 
+def stale_tracks(con: sqlite3.Connection, cfg: dict[str, Any], stock: str | None) -> int:
+    """Enregistrements du stock encodés sur une autre piste que celle qu'il faudrait lire
+    aujourd'hui (`channels.channel_plan` : nouvelle annotation sur l'autre piste, règle ou
+    drapeau changés ; S59 de l'audit de portabilité). 0 pour un stock absent ou vide."""
+    from kit.embedding.channels import channel_plan, channel_rules
+    from kit.embedding.store import EmbeddingStore
+
+    if stock is None:
+        return 0
+    store = EmbeddingStore(config_path(cfg, "embeddings"), stock)
+    if not store.directory.is_dir():
+        return 0
+    rules = channel_rules(cfg["audio"].get("channel_rules"))
+    plan = channel_plan(con, store, cfg["audio"]["channel"], rules, thresholds=cfg["qc"])
+    return int(plan.loc[plan["stale"], "recording_id"].nunique())
+
+
+def stale_text(name: str, stock: str, n: int) -> str:
+    """Message d'un stock à pistes périmées : ce qu'il faut lancer."""
+    return (
+        f"{name} : {n} enregistrements du stock {stock} sont encodés sur une autre piste que "
+        "celle à lire (annotés depuis sur l'autre piste, règle ou drapeau changés) : ni "
+        f"encodage ni têtes sur ce stock ; `kit <détecteur> pistes --encoder {stock}` les "
+        "montre, `--apply` les retire, puis relancer l'encodage, qui les réencode"
+    )
+
+
 def encoding_plan(
     con: sqlite3.Connection | None, cfg: dict[str, Any], name: str, subset: bool
 ) -> dict[str, Any]:
@@ -478,7 +508,8 @@ def encoding_plan(
     `windows` (fenêtres estimées : durée de fenêtre et pas du stock, sinon de la config ou de
     `poids.WINDOW_S`), `eta_h` (au débit cumulé du stock, `totals` de sa ligne `models` ; None
     s'il est neuf) et, sans débit mesuré, `expected_h` et `expected` (au débit relevé ailleurs,
-    `poids.expected_rate`, et sa source ; None s'il n'y en a pas).
+    `poids.expected_rate`, et sa source ; None s'il n'y en a pas), `stale` (enregistrements du
+    stock à la piste périmée, `stale_tracks` : l'encodage les refuserait, S59).
     Limite : `embed` contrôle au passage les enregistrements pas encore contrôlés et peut en
     écarter : `todo` est un maximum."""
     from kit.core.db import encoder_params
@@ -486,7 +517,7 @@ def encoding_plan(
 
     plan: dict[str, Any] = {"encoder": name, "stock": None, "selected": 0, "todo": 0,
                             "hours": 0.0, "windows": None, "eta_h": None, "expected_h": None,
-                            "expected": None}  # fmt: skip
+                            "expected": None, "stale": 0}  # fmt: skip
     if con is None:
         return plan
     recordings = select_recordings(
@@ -501,7 +532,8 @@ def encoding_plan(
     todo = recordings[~recordings["recording_id"].isin(done)]
     duration = pd.to_numeric(todo["duration_s"], errors="coerce").fillna(0.0)
     plan |= {"stock": stock, "selected": len(recordings), "todo": len(todo),
-             "hours": float(duration.sum()) / 3600}  # fmt: skip
+             "hours": float(duration.sum()) / 3600,
+             "stale": stale_tracks(con, cfg, stock)}  # fmt: skip
     params: dict[str, Any] = {}
     if stock is not None:
         with contextlib.suppress(ValueError):
@@ -531,8 +563,10 @@ def plan_text(plan: dict[str, Any], subset: bool) -> str:
         f"{plan['encoder']} ({stock}, {scope}) : {plan['todo']} enregistrements à encoder sur "
         f"{plan['selected']} retenus ({plan['hours']:.1f} h d'audio"
     )
+    if plan.get("stale"):  # S59 : pas « à jour » quand des pistes sont périmées
+        text += f", {plan['stale']} enregistrements encodés sur une autre piste que celle à lire"
     if not plan["todo"]:
-        return text + ", stock à jour)"
+        return text + (")" if plan.get("stale") else ", stock à jour)")
     if plan["windows"] is not None:
         text += f", ≈ {plan['windows']} fenêtres"
     if plan["eta_h"] is not None:
@@ -726,6 +760,16 @@ def explain(error: Exception) -> str:
             "micro (head.n_splits) ; annoter des positifs sur plus de micros"
         )
     return text
+
+
+def track_warnings(con: sqlite3.Connection, cfg: dict[str, Any]) -> list[str]:
+    """Problèmes de piste écoutée, dits par l'étape `encodage` comme par `kit … pistes`
+    (`embedding.channels.listening_warnings`, aux seuils `qc` du détecteur) : cible tracée sur
+    plusieurs pistes d'un enregistrement (S70), commentaire qui contredit les intervalles
+    (S65)."""
+    from kit.embedding.channels import listening_warnings
+
+    return listening_warnings(con, cfg["qc"])
 
 
 def listened_text(con: sqlite3.Connection) -> str:
@@ -1150,16 +1194,23 @@ def step_encodage(chain: Chain) -> StepResult:
         chain.fail(result, NOTHING_ANNOTATED)
         return result
     chain.say(result, listened_text(con))
+    for warning in track_warnings(con, cfg):  # S65, S70 : pistes écoutées
+        chain.say(result, f"attention : {warning}")
     plans = {name: encoding_plan(con, cfg, name, subset) for name in settings["encoders"]}
     con.close()
     for name, plan in plans.items():
         chain.say(result, plan_text(plan, subset))
+        if plan.get("stale"):  # S59 : « stock à jour » serait faux, `embed` refuserait
+            chain.fail(result, stale_text(name, plan["stock"], plan["stale"]))
+            chain.failed_encoders.add(name)
+            continue
         if plan["todo"]:
             chain.say(result, f"  {weights_text(cfg, name)}")
         if not plan["todo"]:
             chain.say(result, f"{name} : rien à encoder (stock à jour)")
             continue
-        encode_with_retries(chain, result, name, subset)
+        if not encode_with_retries(chain, result, name, subset):
+            chain.failed_encoders.add(name)
     return result
 
 
@@ -1298,9 +1349,14 @@ def _usable_stock(
     chain: Chain, result: StepResult, con: sqlite3.Connection, name: str
 ) -> str | None:
     """Stock de l'encodeur, ou None (absent ou vide : dit, sans échec : l'encodeur n'a peut-
-    être pas encore tourné)."""
+    être pas encore tourné). S59 : None aussi, en échec, si l'encodage de cet encodeur vient
+    d'échouer dans ce passage, ou si son stock contient des enregistrements encodés sur une
+    autre piste que celle à lire (`stale_tracks`)."""
     from kit.embedding.store import EmbeddingStore
 
+    if name in chain.failed_encoders:
+        chain.fail(result, f"{name} : encodage en échec dans ce passage : têtes non traitées")
+        return None
     stock = stock_of(con, chain.cfg, name)
     if stock is None:
         chain.say(result, f"{name} : aucun stock (encodage pas encore fait) : sauté")
@@ -1308,6 +1364,10 @@ def _usable_stock(
     store = EmbeddingStore(config_path(chain.cfg, "embeddings"), stock)
     if not store.directory.is_dir() or next(iter(store.fragments()), None) is None:
         chain.say(result, f"{name} : stock {stock} vide : sauté")
+        return None
+    stale = stale_tracks(con, chain.cfg, stock)
+    if stale:
+        chain.fail(result, stale_text(name, stock, stale))
         return None
     return stock
 

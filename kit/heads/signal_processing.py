@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -305,17 +306,23 @@ def store_onsets(
 
 
 def load_onsets(
-    con: sqlite3.Connection, recording_ids=None, target: str | None = None
+    con: sqlite3.Connection,
+    recording_ids=None,
+    target: str | None = None,
+    tracks: Mapping[str, Any] | None = None,
 ) -> dict[str, np.ndarray]:
     """{recording_id: débuts de notes (s)} d'une cible (`target`, facultative s'il n'y en a
     qu'une) pour les enregistrements déjà traités. Avec `recording_ids`, seules leurs lignes
-    sont lues (filtre SQL, par paquets) : `embed` le demande pour chaque enregistrement."""
+    sont lues (filtre SQL, par paquets) : `embed` le demande pour chaque enregistrement. Avec
+    `tracks` ({recording_id : piste}, `channels.recording_tracks`), seuls les débuts calculés
+    sur cette piste (S60 de l'audit de portabilité : la fusion et les portes ne mêlent plus
+    deux pistes ; les autres sont à recalculer, `kit … onsets`)."""
     from kit.inputs.labels import resolve_target
 
     code = resolve_target(target)
     if recording_ids is None:
         rows = con.execute(
-            "SELECT recording_id, onsets_json FROM onsets WHERE target = ?", (code,)
+            "SELECT recording_id, onsets_json, channel FROM onsets WHERE target = ?", (code,)
         ).fetchall()
     else:
         wanted = list(dict.fromkeys(recording_ids))
@@ -323,11 +330,15 @@ def load_onsets(
         for i in range(0, len(wanted), 500):  # sous la limite de paramètres de SQLite
             chunk = wanted[i : i + 500]
             rows += con.execute(
-                "SELECT recording_id, onsets_json FROM onsets "
+                "SELECT recording_id, onsets_json, channel FROM onsets "
                 f"WHERE recording_id IN ({', '.join('?' * len(chunk))}) AND target = ?",
                 [*chunk, code],
             ).fetchall()
-    return {rid: np.asarray(json.loads(text), dtype=float) for rid, text in rows}
+    return {
+        rid: np.asarray(json.loads(text), dtype=float)
+        for rid, text, channel in rows
+        if tracks is None or rid not in tracks or str(tracks[rid]) == str(channel)
+    }
 
 
 PERSISTENCE_COLUMNS = (
@@ -384,18 +395,28 @@ def compute_onsets(
     channel: int | str = 0,
     commit_every: int = 50,
     workers: int = 1,
+    tracks: Mapping[str, Any] | None = None,
 ) -> dict[str, int]:
     """Débuts de notes des enregistrements qui n'en ont pas encore, pour chaque cible de
     `signals` ({code : réglages du signal}, `labels.signals_of`) : l'audio est lu une fois
-    (lecture seule), dans `workers` fils, et seules les cibles qui manquent sont calculées."""
+    (lecture seule), dans `workers` fils, et seules les cibles qui manquent sont calculées.
+    Piste : `tracks` ({recording_id : piste}, `channels.recording_tracks`, S60), à défaut
+    `channel` ; des débuts rangés sur une autre piste sont recalculés."""
     from pathlib import Path
 
     from kit.core.ahead import ahead
     from kit.core.audio import load_audio
+    from kit.embedding.channels import track_value
+
+    tracks = {} if tracks is None else tracks
+
+    def track_of(rid: str) -> Any:
+        return tracks.get(rid, channel)
 
     done: dict[str, set[str]] = {}
-    for rid, target in con.execute("SELECT recording_id, target FROM onsets"):
-        done.setdefault(rid, set()).add(target)
+    for rid, target, stored in con.execute("SELECT recording_id, target, channel FROM onsets"):
+        if str(stored) == str(track_of(rid)):
+            done.setdefault(rid, set()).add(target)
     missing = {
         rec.recording_id: [t for t in signals if t not in done.get(rec.recording_id, set())]
         for rec in recordings.itertuples()
@@ -405,7 +426,7 @@ def compute_onsets(
 
     def prepare(rec) -> dict[str, np.ndarray] | None:
         try:
-            wav, sr = load_audio(Path(raw_root) / rec.path, channel)
+            wav, sr = load_audio(Path(raw_root) / rec.path, track_value(track_of(rec.recording_id)))
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return None
         return {t: recording_onsets(wav, sr, signals[t]) for t in missing[rec.recording_id]}
@@ -415,7 +436,7 @@ def compute_onsets(
             report["errors"] += 1
             continue
         for target, times in found.items():
-            store_onsets(con, rec.recording_id, times, channel, target)
+            store_onsets(con, rec.recording_id, times, track_of(rec.recording_id), target)
             report["onsets"] += len(times)
         report["computed"] += 1
         if report["computed"] % commit_every == 0:

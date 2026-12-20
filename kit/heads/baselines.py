@@ -32,6 +32,7 @@ import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -121,14 +122,36 @@ def evaluation_windows(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     return data.merge(recordings[["recording_id", "path"]], on="recording_id", how="left")
 
 
+# Canal demandé à `read_windows` : la piste de chaque enregistrement, colonne `track` des
+# fenêtres (`channels.recording_tracks` : celle de l'encodage, S60 et F60 de l'audit de
+# portabilité).
+TRACK = "track"
+
+
+def with_tracks(con: Any, cfg: dict, windows: pd.DataFrame) -> pd.DataFrame:
+    """Fenêtres avec la colonne `track` : piste de leur enregistrement
+    (`channels.recording_tracks`), à lire avec `read_windows(…, (TRACK,))`."""
+    from kit.embedding.channels import recording_tracks
+
+    tracks = recording_tracks(con, cfg, set(windows["recording_id"]))
+    return windows.assign(
+        track=windows["recording_id"].map(tracks).fillna(str(cfg["audio"]["channel"]))
+    )
+
+
 def read_windows(
-    windows: pd.DataFrame, raw_root: Path, channels: tuple[int, ...]
-) -> Iterator[tuple[int, dict[int, np.ndarray], int]]:
+    windows: pd.DataFrame, raw_root: Path, channels: tuple[int | str, ...]
+) -> Iterator[tuple[int, dict[int | str, np.ndarray], int]]:
     """(indice de ligne, {canal: forme d'onde}, f_e) pour chaque fenêtre, fichier par fichier.
 
-    Lecture partielle (seek) : seules les secondes utiles sont lues, jamais écrites. Un
-    fichier mono donne son unique canal pour chaque canal demandé.
+    Canaux : une piste (0, 1, 2…), « mean » (moyenne de toutes les pistes) ou `TRACK` (la piste
+    de l'enregistrement, colonne `track` des fenêtres) ; tous lus par `audio.pick_channel`, la
+    lecture de l'encodage. Lecture partielle (seek) : seules les secondes utiles sont lues,
+    jamais écrites. Un fichier mono donne son unique canal pour chaque canal demandé.
     """
+    from kit.core.audio import pick_channel
+    from kit.embedding.channels import track_value
+
     for path, group in windows.groupby("path", sort=True):
         with sf.SoundFile(Path(raw_root) / path) as f:
             for i, row in group.iterrows():
@@ -136,7 +159,10 @@ def read_windows(
                 wav = f.read(round(row["dur_s"] * f.samplerate), dtype="float32", always_2d=True)
                 yield (
                     i,
-                    {c: wav[:, min(c, wav.shape[1] - 1)] for c in channels},
+                    {
+                        c: pick_channel(wav, track_value(row[TRACK]) if c == TRACK else c)
+                        for c in channels
+                    },
                     f.samplerate,
                 )
 
@@ -321,7 +347,7 @@ def run_baselines(
     con: sqlite3.Connection,
     cfg: dict,
     raw_root: Path,
-    channels: tuple[int, ...] = (0,),
+    channels: tuple[int | str, ...] = (TRACK,),
     progress_every: int = 200,
     target: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -338,7 +364,9 @@ def run_baselines(
     if windows["y"].nunique() < 2:
         raise ValueError("il faut des positifs et des négatifs pour évaluer les baselines")
     windows = windows.reset_index(drop=True)
-    features: dict[int, list[WindowFeatures | None]] = {c: [None] * len(windows) for c in channels}
+    if TRACK in channels:  # piste de l'encodage de chaque enregistrement (S60, F60)
+        windows = with_tracks(con, cfg, windows)
+    features: dict[Any, list[WindowFeatures | None]] = {c: [None] * len(windows) for c in channels}
     for n, (i, waves, sr) in enumerate(read_windows(windows, raw_root, channels), start=1):
         for c, wav in waves.items():
             features[c][i] = window_features(wav, sr, signal)
@@ -355,8 +383,10 @@ def run_baselines(
     fingerprint = labels_fingerprint(con, cfg)
 
     rows, scored = [], []
-    for c in channels:
-        feats = features[c]
+    for read in channels:
+        feats = features[read]
+        # nom rangé : la piste réglée pour `TRACK` (« c0 » de Blanci, comme avant)
+        c = cfg["audio"]["channel"] if read == TRACK else read
         scores = {name: np.array([f.fixed[name] for f in feats]) for name in FIXED}
         scores |= oof_template_scores(
             [f.spec_db for f in feats],

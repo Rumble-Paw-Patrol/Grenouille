@@ -472,15 +472,22 @@ def load_candidates(path: Path, con: sqlite3.Connection) -> pd.DataFrame:
 
 
 def queue_track(candidate: Any) -> int | None:
-    """Piste sur laquelle la file fait écouter ce candidat (colonne facultative `channel` : 0 ou
-    1, ex. extraits écoutés sur une piste cassée, à réécouter sur l'autre) ; None : celle que
-    l'annotateur a choisie d'habitude."""
+    """Piste sur laquelle la file fait écouter ce candidat (colonne facultative `channel` : 0,
+    1, 2…, ex. extraits écoutés sur une piste cassée, à réécouter sur l'autre ; B28 : toute
+    piste, le poste écarte celle que le fichier n'a pas) ; None : celle que l'annotateur a
+    choisie d'habitude."""
     try:
         value = candidate.get("channel")
-        track = None if value is None or pd.isna(value) else int(float(value))
+        track = None if value is None or pd.isna(value) else float(value)
     except (TypeError, ValueError):
         return None
-    return track if track in (0, 1) else None
+    return int(track) if track is not None and track >= 0 and track.is_integer() else None
+
+
+def default_track(channel: Any) -> int:
+    """Piste sur laquelle le poste et le paquet d'écoute ouvrent un extrait : `audio.channel`
+    s'il désigne une piste (0, 1, 2… : B28, S61), la première pour « mean »."""
+    return int(channel) if isinstance(channel, int) and not isinstance(channel, bool) else 0
 
 
 # --- Annotateurs ---------------------------------------------------------------------------------
@@ -816,8 +823,11 @@ def read_clip(
     Lecture partielle, jamais d'écriture. `channel` : 0 = micro 1, 1 = micro 2 (gains réglés
     sur chaque enregistreur, le plus souvent 6 et 18 dB, parfois l'inverse : `mic_names`).
     """
+    from kit.core.audio import pick_channel
+
     wav, sr, start = read_channels(raw_root, path, offset_s, dur_s, context_s)
-    return wav[:, min(channel, wav.shape[1] - 1)], sr, start
+    track = channel if channel == "mean" else min(int(channel), wav.shape[1] - 1)
+    return pick_channel(wav, track), sr, start
 
 
 def read_channels(
@@ -1010,13 +1020,19 @@ def color_floor_hz(bands: list[tuple[float, float]], floor: float = COLOR_FLOOR_
 
 
 INTERVAL_ANSWERS = tuple((label, name) for label, name in ANSWERS if label in INTERVAL_LABELS)
-# Les deux micros d'un enregistreur, sous ces noms quand le fichier ne dit pas leur gain.
+# Les micros d'un enregistreur, sous ces noms quand le fichier ne dit pas leur gain : « micro
+# k + 1 » pour la piste k (B28 : autant que de pistes, antenne d'hydrophones, ambisonique).
 CHANNELS = {0: "micro 1", 1: "micro 2"}
+
+
+def mic_name(track: int) -> str:
+    """Nom de la piste `track` dans le poste : « micro 1 » pour la piste 0."""
+    return f"micro {int(track) + 1}"
 
 
 @functools.lru_cache(maxsize=256)
 def mic_names(path: str) -> tuple[str, ...]:
-    """Un nom par piste de l'enregistrement (deux au plus) : « micro 1 (gain 18 dB) », gain lu
+    """Un nom par piste de l'enregistrement (toutes : B28) : « micro 1 (gain 18 dB) », gain lu
     dans l'en-tête GUANO des Song Meter (`WA|Song Meter|Audio settings`), car il n'est pas le
     même d'un enregistreur à l'autre (piste 0 à 18 dB sur 21 points, DECISIONS n° 215) ;
     « micro 1 » sans gain connu (autre enregistreur, FLAC) ; « micro » pour un fichier mono.
@@ -1024,15 +1040,18 @@ def mic_names(path: str) -> tuple[str, ...]:
     from kit.inputs.ingest import read_guano
 
     try:
-        n = min(sf.info(path).channels, len(CHANNELS))
-        settings = json.loads(read_guano(Path(path)).get("WA|Song Meter|Audio settings", "[]"))
+        n = int(sf.info(path).channels)
     except (OSError, RuntimeError, ValueError):
         return tuple(CHANNELS.values())
+    try:
+        settings = json.loads(read_guano(Path(path)).get("WA|Song Meter|Audio settings", "[]"))
+    except (OSError, RuntimeError, ValueError):
+        settings = []
     gains = [s.get("gain") if isinstance(s, dict) else None for s in settings]
     if n == 1:
         return ("micro" + (f" (gain {gains[0]:g} dB)" if gains and _number(gains[0]) else ""),)
     return tuple(
-        CHANNELS[c] + (f" (gain {gains[c]:g} dB)" if c < len(gains) and _number(gains[c]) else "")
+        mic_name(c) + (f" (gain {gains[c]:g} dB)" if c < len(gains) and _number(gains[c]) else "")
         for c in range(n)
     )
 

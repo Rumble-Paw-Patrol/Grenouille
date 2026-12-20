@@ -34,6 +34,7 @@ from kit.core.db import (
     utc_now,
 )
 from kit.core.heures import dataset_offsets, utc_offsets
+from kit.embedding.channels import recording_tracks, track_value
 from kit.embedding.index import search
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import (
@@ -529,7 +530,9 @@ def write_operating_curve(
             "precision_benchmark": curve["precision"],
             "false_alarm_rate": curve["fpr"],
             "likelihood_ratio": np.divide(
-                curve["tpr"], curve["fpr"], out=np.full(len(curve["tpr"]), np.inf),
+                curve["tpr"],
+                curve["fpr"],
+                out=np.full(len(curve["tpr"]), np.inf),
                 where=curve["fpr"] > 0,
             ),
         }
@@ -694,8 +697,7 @@ def load_head(
         adopted = adopted_version(con, encoder_id, target)
         if adopted is None and version == "adopted":
             raise ValueError(
-                f"aucune tête adoptée pour {encoder_id}{which} (lancer `kit <détecteur> "
-                "retrain`)"
+                f"aucune tête adoptée pour {encoder_id}{which} (lancer `kit <détecteur> retrain`)"
             )
 
         if (
@@ -1093,7 +1095,8 @@ def append_span(
     label, puis, facultatifs : qualité, piste écoutée, fréquences basse et haute de la fenêtre,
     FME, commentaire) ; renvoie span_id. `other_label` : label des fenêtres de l'extrait qui ne
     touchent aucun intervalle. `quality` : qualité de l'extrait, celle des intervalles qui
-    n'ont pas la leur. Piste d'un intervalle : 0 ou 1, celle qu'on écoutait en le plaçant ;
+    n'ont pas la leur. Piste d'un intervalle : 0, 1, 2… (une piste du fichier,
+    `recordings.channels` ; B28, S63), celle qu'on écoutait en le plaçant ;
     None : celle de l'envoi (`conditions.channel_listened`). Bande (Hz) : None pour une fenêtre
     en temps seulement (toute la hauteur du spectrogramme). Ajout seul : une correction est un
     nouveau span (§13.7)."""
@@ -1114,8 +1117,10 @@ def append_span(
         if label not in INTERVAL_LABELS and not label.startswith(CUSTOM_PREFIX):
             raise ValueError(f"label d'intervalle inconnu : {label!r}")
         _check_quality(interval_quality)
-        if channel is not None and channel not in (0, 1):
-            raise ValueError(f"piste d'intervalle inconnue : {channel!r} (attendues : 0, 1)")
+        if channel is not None and (
+            isinstance(channel, bool) or not float(channel).is_integer() or channel < 0
+        ):
+            raise ValueError(f"piste d'intervalle inconnue : {channel!r} (attendue : entier ≥ 0)")
         i0, i1 = max(float(i0), start_s), min(float(i1), end_s)
         if i1 <= i0:
             raise ValueError(f"intervalle vide ou hors de l'extrait : {i0}–{i1} s")
@@ -1126,11 +1131,18 @@ def append_span(
         cleaned.append(
             (round(i0, 2), round(i1, 2), label, interval_quality, channel, f_min, f_max, fme, note)
         )
-    if (
-        con.execute("SELECT 1 FROM recordings WHERE recording_id = ?", (recording_id,)).fetchone()
-        is None
-    ):
+    found = con.execute(
+        "SELECT channels FROM recordings WHERE recording_id = ?", (recording_id,)
+    ).fetchone()
+    if found is None:
         raise ValueError(f"enregistrement inconnu : {recording_id}")
+    width = _channel(found[0])
+    for interval in cleaned:
+        if _channel(interval[4], width) is None and interval[4] is not None:
+            raise ValueError(
+                f"piste d'intervalle inconnue : {interval[4]} (le fichier a {width} pistes : "
+                f"0 à {max(width, 2) - 1})"
+            )
     cursor = con.execute(
         "INSERT INTO spans (recording_id, start_s, end_s, other_label, classes, quality, "
         "species, conditions, annotator, source, created_at) "
@@ -1210,14 +1222,22 @@ def _hz(value: Any) -> float | None:
     return hz if hz is not None and math.isfinite(hz) else None
 
 
-def _channel(value: Any) -> int | None:
-    """Piste écoutée lue dans un CSV (« 0 », « 1 », 1.0) ; None pour une case vide ou autre."""
+def _channel(value: Any, width: Any = None) -> int | None:
+    """Piste écoutée lue dans un CSV (« 0 », « 1 », 2.0…, base 0 comme le poste) ; None pour une
+    case vide ou autre, ou une piste que le fichier n'a pas (`width` : nombre de pistes, inconnu
+    = toute piste ≥ 0 ; un mono garde 0 et 1, les deux micros d'un paquet d'avant)."""
     text = _text(value)
     try:
         channel = int(float(text)) if text is not None else None
     except ValueError:
         return None
-    return channel if channel in (0, 1) else None
+    if channel is None or channel < 0:
+        return None
+    try:
+        n = int(float(_text(width) or "nan"))
+    except ValueError:
+        return channel
+    return channel if channel < max(n, 2 if n == 1 else n) else None
 
 
 EXPORT_FILES = ("extraits_annotes.csv", "intervalles_annotes.csv")
@@ -1392,7 +1412,8 @@ def _import_set(
     intervals_csv: Path | None,
 ) -> dict[str, Any]:
     """Un jeu de fichiers d'`import_annotations`."""
-    known = {r for (r,) in con.execute("SELECT recording_id FROM recordings")}
+    widths = dict(con.execute("SELECT recording_id, channels FROM recordings").fetchall())
+    known = set(widths)
     report: dict[str, Any] = {
         "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
     }  # fmt: skip
@@ -1425,7 +1446,7 @@ def _import_set(
                 conditions |= comment_fields(comment) | {"comment": comment}
             if str(row.multiclass).strip().lower() == "false":
                 conditions["multiclass"] = False
-            listened = _channel(getattr(row, "channel", None))
+            listened = _channel(getattr(row, "channel", None), widths.get(rid))
             if listened is not None:
                 conditions["channel_listened"] = listened
             classes = [c.strip() for c in (_text(row.classes) or "").split(",") if c.strip()]
@@ -1449,8 +1470,7 @@ def _import_set(
             )
             span = by_span.get(row.span_id, pd.DataFrame(columns=["start_s"]))
             con.executemany(
-                f"INSERT INTO intervals ({INTERVAL_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO intervals ({INTERVAL_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         cursor.lastrowid,
@@ -1458,7 +1478,7 @@ def _import_set(
                         float(i.end_s),
                         i.label,
                         _text(i.quality),
-                        _channel(getattr(i, "channel", None)),
+                        _channel(getattr(i, "channel", None), widths.get(rid)),
                         # fenêtres temps-fréquence, FME et commentaire : absents des exports
                         # d'avant (colonnes manquantes, lues vides)
                         *_band(
@@ -1923,9 +1943,7 @@ def evaluate_frozen(
     data = select_target(training_set(con, grid), target)[0]  # S37, S41
     if data.empty or len(np.unique(target_y(data, target))) < 2:
         which = f" pour la cible {target}" if len(TARGET_CODES) > 1 else ""
-        raise ValueError(
-            f"jeu gelé {frozen_version} : labels absents ou d'une seule classe{which}"
-        )
+        raise ValueError(f"jeu gelé {frozen_version} : labels absents ou d'une seule classe{which}")
     rows = data["row"].to_numpy()
     scores = apply_gate(
         head.decision(emb[keep][rows].astype(np.float32)), ~gated_mask(meta[keep])[rows]
@@ -2137,7 +2155,8 @@ def fused_scores(
 
     target = resolve_target(fusion_params.get("target"))
     persistence = recording_persistence(scored, fusion_params["persistence_threshold"])
-    onsets = load_onsets(con, set(scored["recording_id"]), target)
+    ids = set(scored["recording_id"])
+    onsets = load_onsets(con, ids, target, recording_tracks(con, cfg, ids))  # S60
     windows = scored.assign(dur_s=window_s)
     features = signal_features(windows, persistence, onsets, cfg, target)
     if "model" not in fusion_params:  # première version : FusionWeights
@@ -2206,8 +2225,10 @@ def compute_tokens(
     paths = recordings_table(con).set_index("recording_id")["path"]
     report = {"windows": 0, "recordings": 0, "skipped": len(data) - len(todo)}
     mode = model_params(con, eid).get("resample", "window")  # comme les embeddings du stock
+    # S60 : la piste que le stock a encodée pour chaque enregistrement
+    tracks = recording_tracks(con, cfg, set(todo["recording_id"]), eid)
     for rid, group in todo.groupby("recording_id"):
-        wav, sr = load_audio(config_path(cfg, "raw") / paths[rid], cfg["audio"]["channel"])
+        wav, sr = load_audio(config_path(cfg, "raw") / paths[rid], track_value(tracks[rid]))
         windows = [(o, encoder.window_s) for o in group["offset_s"]]
         tokens = encoder.embed_tokens(*encoder_windows(encoder, wav, sr, windows, mode))
         store.write(group["window_id"].tolist(), tokens)
@@ -2548,9 +2569,7 @@ def activity_curves(
     per_group = undated.groupby(by).size()
     alone = sorted(set(per_group.index) - set(checks[by]))  # groupes sans décision datée
     if alone:
-        checks = pd.concat(
-            [checks, pd.DataFrame({by: alone, "recordings": 0})], ignore_index=True
-        )
+        checks = pd.concat([checks, pd.DataFrame({by: alone, "recordings": 0})], ignore_index=True)
     checks = checks.assign(undated=checks[by].map(per_group).fillna(0).astype(int))
     notes = reference_notes(published)
     if len(undated):
@@ -2609,7 +2628,7 @@ def window_gate_values(
     plusieurs cibles) ; notes et rythme recomptés sur les débuts de notes rangés de
     l'enregistrement pour cette cible quand ils existent (les mêmes qu'à l'encodage et dans la
     fusion), sinon détectés dans la fenêtre."""
-    from kit.heads.baselines import read_windows
+    from kit.heads.baselines import TRACK, read_windows
     from kit.heads.signal_processing import GATES, ONSET_GATES, gate_values
 
     target = resolve_target(target)
@@ -2617,27 +2636,37 @@ def window_gate_values(
     cache_name = f"gate_values{_target_part(target, '_')}.parquet"
     cache_path = config_path(cfg, "reports") / "upstream" / cache_name
     cache = pd.read_parquet(cache_path) if cache_path.exists() else pd.DataFrame()
+    # S60, F60 : chaque fenêtre lue sur la piste de son enregistrement (`recording_tracks`,
+    # lue comme l'encodeur) ; une valeur du cache calculée sur une autre piste est refaite (le
+    # cache d'avant, sans piste, valait pour `audio.channel`).
+    tracks = recording_tracks(con, cfg, set(windows["recording_id"]))
+    if len(cache):
+        if TRACK not in cache:
+            cache = cache.assign(track=str(cfg["audio"]["channel"]))
+        rid_of = windows.drop_duplicates("window_id").set_index("window_id")["recording_id"]
+        wanted = cache["window_id"].map(rid_of).map(tracks)
+        cache = cache[wanted.isna() | (cache[TRACK].astype(str) == wanted.astype(str))]
     known = set(cache["window_id"]) if len(cache) else set()
     todo = windows[~windows["window_id"].isin(known)].drop_duplicates("window_id")
     if len(todo):
         todo = (
-            todo.drop(columns=[c for c in ("path",) if c in todo])
+            todo.drop(columns=[c for c in ("path", TRACK) if c in todo])
             .merge(recordings_table(con)[["recording_id", "path"]], on="recording_id", how="left")
             .reset_index(drop=True)
+            .assign(track=lambda t: t["recording_id"].map(tracks))
         )
-        channel = cfg["audio"]["channel"]
-        channels = (0, 1) if channel == "mean" else (int(channel),)
         values = np.full((len(todo), len(GATES)), np.nan)
-        for i, wavs, sr in read_windows(todo, config_path(cfg, "raw"), channels):
-            wav = np.mean([wavs[c] for c in channels], axis=0)
-            values[i] = gate_values(wav[None, :], sr, signal).iloc[0].to_numpy()
-        fresh = pd.DataFrame(values, columns=list(GATES)).assign(window_id=todo["window_id"])
+        for i, wavs, sr in read_windows(todo, config_path(cfg, "raw"), (TRACK,)):
+            values[i] = gate_values(wavs[TRACK][None, :], sr, signal).iloc[0].to_numpy()
+        fresh = pd.DataFrame(values, columns=list(GATES)).assign(
+            window_id=todo["window_id"], track=todo["track"]
+        )
         cache = pd.concat([cache, fresh], ignore_index=True) if len(cache) else fresh
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache.to_parquet(cache_path, index=False)
     table = cache.drop_duplicates("window_id", keep="last").set_index("window_id")
     values = table.reindex(windows["window_id"])[list(GATES)].set_axis(windows.index)
-    onsets = load_onsets(con, set(windows["recording_id"]), target)
+    onsets = load_onsets(con, set(windows["recording_id"]), target, tracks)
     if onsets:
         counts = onset_counts(windows, onsets, tuple(signal["ioi_range_s"]))
         known = counts["notes"].notna()

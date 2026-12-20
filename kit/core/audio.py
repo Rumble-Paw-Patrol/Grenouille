@@ -14,21 +14,40 @@ import soundfile as sf
 from scipy.signal import resample_poly
 
 
+class MissingTrack(ValueError):
+    """Piste demandée que le fichier n'a pas (parc mixte : `audio.channel: 2` sur un stéréo)."""
+
+
+def pick_channel(wav: np.ndarray, channel: int | str) -> np.ndarray:
+    """La lecture partagée d'une piste (F60 de l'audit de portabilité) : `wav` (échantillons ×
+    pistes) → une piste (0, 1, 2…) ou la moyenne de **toutes** les pistes (« mean »). Un
+    fichier mono donne son unique piste, quel que soit `channel`. `MissingTrack` pour une piste
+    que le fichier n'a pas. L'encodage (`load_audio`), les baselines, les détecteurs sans
+    encodeur et les portes (`baselines.read_windows`) lisent tous par elle."""
+    wav = np.asarray(wav)
+    if wav.ndim == 1:
+        return wav
+    if channel == "mean":
+        return wav.mean(axis=1)
+    if wav.shape[1] == 1:
+        return wav[:, 0]
+    if isinstance(channel, str) and channel.isdigit():
+        channel = int(channel)
+    if not isinstance(channel, (int, np.integer)) or not 0 <= channel < wav.shape[1]:
+        raise MissingTrack(f"canal {channel!r} absent : le fichier en a {wav.shape[1]}")
+    return wav[:, channel]
+
+
 def load_audio(source: Path | BinaryIO, channel: int | str = "mean") -> tuple[np.ndarray, int]:
-    """Lit un fichier audio entier, mono : un canal (0, 1…) ou la moyenne (« mean »).
+    """Lit un fichier audio entier, mono : un canal (0, 1…) ou la moyenne de toutes les pistes
+    (« mean »), par `pick_channel`.
 
     Les Song Meter du projet enregistrent deux micros distincts, à 6 et 18 dB de gain
     (DECISIONS n° 50) : les moyenner mélange deux points d'écoute et hérite des saturations du
     micro le plus amplifié. Un fichier mono est lu tel quel, quel que soit `channel`.
     """
     wav, sr = sf.read(source, dtype="float32", always_2d=True)
-    if channel == "mean":
-        return wav.mean(axis=1), sr
-    if wav.shape[1] == 1:
-        return wav[:, 0], sr
-    if not isinstance(channel, int) or not 0 <= channel < wav.shape[1]:
-        raise ValueError(f"canal {channel!r} absent : le fichier en a {wav.shape[1]}")
-    return wav[:, channel], sr
+    return pick_channel(wav, channel), sr
 
 
 def resample(wav: np.ndarray, sr: int, target_sr: int) -> np.ndarray:

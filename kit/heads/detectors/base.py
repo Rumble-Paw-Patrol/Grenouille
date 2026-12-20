@@ -40,21 +40,23 @@ class TrainableDetector(Detector, Protocol):
 def read_evaluation_audio(
     con: sqlite3.Connection, cfg: dict
 ) -> tuple[pd.DataFrame, list[np.ndarray], int]:
-    """(fenêtres des baselines, forme d'onde de chacune au canal de la config, f_e).
+    """(fenêtres des baselines, forme d'onde de chacune sur la piste de son enregistrement, f_e).
+
+    Piste : celle de l'encodage (`channels.recording_tracks`, règles et piste écoutée comprises),
+    lue comme l'encodeur la lit (`audio.pick_channel` : « mean » = moyenne de toutes les pistes ;
+    F60 et S60 de l'audit de portabilité).
 
     Toutes les fenêtres doivent avoir la même f_e (Song Meter à 48 kHz) : sinon on rééchantillonne
     vers la plus fréquente."""
     from kit.core.audio import resample
     from kit.core.config import config_path
-    from kit.heads.baselines import evaluation_windows, read_windows
+    from kit.heads.baselines import TRACK, evaluation_windows, read_windows, with_tracks
 
-    windows = evaluation_windows(con, cfg).reset_index(drop=True)
-    channel = cfg["audio"]["channel"]
-    channels = (0, 1) if channel == "mean" else (int(channel),)
+    windows = with_tracks(con, cfg, evaluation_windows(con, cfg).reset_index(drop=True))
     waves: list[np.ndarray | None] = [None] * len(windows)
     rates = np.zeros(len(windows), dtype=int)
-    for i, parts, sr in read_windows(windows, config_path(cfg, "raw"), channels):
-        waves[i] = np.mean([parts[c] for c in channels], axis=0).astype(np.float32)
+    for i, parts, sr in read_windows(windows, config_path(cfg, "raw"), (TRACK,)):
+        waves[i] = np.asarray(parts[TRACK], dtype=np.float32)
         rates[i] = sr
     target = int(pd.Series(rates).mode().iloc[0]) if len(rates) else 0
     waves = [

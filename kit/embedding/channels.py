@@ -44,6 +44,17 @@ DEFAULT_QC = {"silent_dbfs": -70.0, "muffled_hf_ratio": 0.05}
 RULE_KEYS = ("dataset", "site", "mic_id", "from", "to", "channel", "reason", "broken")
 
 
+def is_track(value: Any) -> bool:
+    """Une piste : entier ≥ 0 (0 : la première ; booléens refusés)."""
+    return isinstance(value, (int, np.integer)) and not isinstance(value, bool) and value >= 0
+
+
+def track_value(key: Any) -> int | str:
+    """Piste rangée (« 0 », « 2 », « mean ») sous la forme de `load_audio` (0, 2, « mean »)."""
+    text = str(key)
+    return int(text) if text.isdigit() else text
+
+
 def _utc(value: Any) -> str:
     """Instant UTC au format de `recordings.start_utc` (« 2024-05-23T11:00:00Z ») : les chaînes
     se comparent alors dans l'ordre du temps. Une heure sans fuseau est lue en UTC."""
@@ -63,8 +74,12 @@ def channel_rules(raw: Iterable[Mapping[str, Any]] | None) -> list[dict[str, Any
             raise ValueError(f"audio.channel_rules[{i}] : clés inconnues {sorted(unknown)}")
         if "mic_id" not in rule or "channel" not in rule:
             raise ValueError(f"audio.channel_rules[{i}] : mic_id et channel sont obligatoires")
-        if rule["channel"] not in (0, 1):
-            raise ValueError(f"audio.channel_rules[{i}] : channel vaut 0 ou 1")
+        if not is_track(rule["channel"]):
+            # B29 : toute piste (entier ≥ 0) ; celle qu'un fichier n'a pas est refusée à
+            # l'encodage (`embed`, « piste absente »), pas ici
+            raise ValueError(
+                f"audio.channel_rules[{i}] : channel est une piste, entier ≥ 0 (0 : la première)"
+            )
         mics = rule["mic_id"]
         out: dict[str, Any] = {
             "mic_id": sorted({str(m) for m in ([mics] if isinstance(mics, str) else mics)}),
@@ -110,6 +125,18 @@ def rule_channel(
     return default if i is None else rules[i]["channel"]
 
 
+def track_indices(flags: Mapping[str, Any], track: int) -> Mapping[str, Any] | None:
+    """Indices rangés d'une piste (`indices` pour la 0, `indices_<k>` pour les autres)."""
+    return flags.get("indices" if track == 0 else f"indices_{track}")
+
+
+def _quiet(indices: Mapping[str, Any] | None, thresholds: Mapping[str, float]) -> bool:
+    """Piste mesurée et muette (sous `silent_dbfs`)."""
+    return (
+        bool(indices) and "rms_dbfs" in indices and indices["rms_dbfs"] < thresholds["silent_dbfs"]
+    )
+
+
 def _sound(indices: Mapping[str, Any] | None, thresholds: Mapping[str, float]) -> bool:
     """Piste lue et saine : indices rangés, pas muette et au-dessus du seuil du son étouffé. Une
     piste sous le seuil sans épisode (candidat isolé) n'est pas saine : douteuse."""
@@ -130,37 +157,48 @@ def recording_channel(
     thresholds: Mapping[str, float] | None = None,
     listened: int | None = None,
 ) -> int | str:
-    """Canal lu pour un enregistrement. Règle `broken` qui s'applique (piste cassée passée à
-    travers les filtres, Kaw D SMA14079 du 23/05 au 31/07/2024) : la piste de la règle, même
-    pour un enregistrement annoté. Annoté (`listened`, 0 ou 1 : `annotation_channels`) :
-    la piste écoutée, cassée ou non (son label n'est vrai que pour elle). Sinon, celui
-    de la règle qui s'applique (`rule_channel`), sinon
-    `channel` ; puis, avec `fallback`, l'autre piste si celle-ci est étouffée et que l'autre est
-    **lue et saine** (n° 203, précisé le 20/11/2026) : ses indices sont rangés, elle n'est pas
-    retenue étouffée, pas muette et son `hf_ratio` n'est pas sous le seuil (`thresholds` :
-    `qc` de la configuration, `DEFAULT_QC` à défaut). Une piste que `kit … qc` n'a pas lue, ou
-    sous le seuil sans épisode (douteuse), ne sert pas de repli. Un fichier mono est lu tel quel
-    quel que soit le canal (`load_audio`)."""
+    """Canal lu pour un enregistrement : la seule fonction qui le décide (lot 5 de l'audit de
+    portabilité ; `recording_tracks` la lit pour toute relecture d'audio). Règle `broken` qui
+    s'applique (piste cassée passée à travers les filtres, Kaw D SMA14079 du 23/05 au
+    31/07/2024) : la piste de la règle, même pour un enregistrement annoté. Sinon la piste
+    réglée : celle de la règle qui s'applique (`rule_channel`), sinon `channel`.
+
+    - Réglée sur la moyenne (« mean ») : la moyenne de toutes les pistes, toujours ; ni la piste
+      écoutée ni le repli ne la changent (S61, S58 : l'identité du stock dit « mean »).
+    - Annoté (`listened`, une piste : `annotation_channels`) : la piste écoutée, cassée ou non
+      (son label n'est vrai que pour elle), quelle qu'elle soit (S63 : piste 2 d'un 4 pistes).
+    - Sinon, avec `fallback`, le repli entre les pistes 0 et 1 seulement (S58 : une piste 2 ou
+      3 réglée est lue telle quelle) : l'autre piste si celle-ci est étouffée (`muffled_<k>`)
+      ou muette (sous `silent_dbfs`, S64) et que l'autre est **lue et saine** (n° 203, précisé
+      le 20/11/2026) : ses indices sont rangés, elle n'est pas retenue étouffée, pas muette et
+      son `hf_ratio` n'est pas sous le seuil (`thresholds` : `qc` de la configuration,
+      `DEFAULT_QC` à défaut). Une piste que `kit … qc` n'a pas lue, ou sous le seuil sans
+      épisode (douteuse), ne sert pas de repli.
+
+    Un fichier mono est lu tel quel quel que soit le canal (`load_audio`)."""
     i = matching_rule(rec, rules) if rec is not None and rules else None
     if i is not None and rules[i].get("broken"):
         # piste cassée que les filtres ne voient pas (`broken`) : la règle l'emporte sur la piste
         # écoutée, tant que dure la casse mesurée
         return rules[i]["channel"]
-    if listened in (0, 1):
-        return int(listened)
     chosen = channel if i is None else rules[i]["channel"]
-    if not fallback:
+    if chosen == "mean":
+        return chosen
+    if is_track(listened):
+        return int(listened)
+    if not fallback or chosen not in (0, 1):
         return chosen
     th = thresholds or DEFAULT_QC
-    m0, m1 = bool(flags.get("muffled_0")), bool(flags.get("muffled_1"))
-    if chosen == 1:
-        return 0 if m1 and not m0 and _sound(flags.get("indices"), th) else 1
-    return MUFFLED_0_CHANNEL if m0 and not m1 and _sound(flags.get("indices_1"), th) else chosen
+    other = 1 - chosen
+    broken = flags.get(f"muffled_{chosen}") or _quiet(track_indices(flags, chosen), th)
+    if broken and not flags.get(f"muffled_{other}") and _sound(track_indices(flags, other), th):
+        return other
+    return chosen
 
 
 def channel_key(channel: int | str, channels: Any = 2) -> str:
-    """Piste telle que rangée dans `stock_channels` : « 0 », « 1 » ou « mean » ; « 0 » pour un
-    fichier mono, qui n'a qu'une piste quel que soit le canal demandé."""
+    """Piste telle que rangée dans `stock_channels` : « 0 », « 1 », « 2 »… ou « mean » ; « 0 »
+    pour un fichier mono, qui n'a qu'une piste quel que soit le canal demandé."""
     try:
         mono = int(channels) == 1
     except (TypeError, ValueError):
@@ -232,9 +270,12 @@ def legacy_channels(
 HEARD_LABELS = TARGET_INTERVAL_LABELS  # `cibles.yaml` du détecteur
 
 
-# Piste dite dans un commentaire (texte normalisé, `labels.normalize`) : « piste 1 », ou
-# « micro 2 » (micro n = piste n − 1) ; « piste 2 » ne peut être que la seconde, la piste 1.
-_TRACK = r"(piste|micro) ?([0-2])"
+# Piste dite dans un commentaire (texte normalisé, `labels.normalize`) : « micro n », en base 1
+# comme le poste (micro n = piste n − 1, tout n ≥ 1) ; ou « piste 0 », « piste 1 » à la façon
+# de Blanci (piste 1 = la seconde), « piste 2 » ne pouvant être que la seconde. « Piste 3 » et
+# au-delà : ignorée (base ambiguë, S65 de l'audit de portabilité) ; `kit … pistes` signale un
+# commentaire qui contredit les intervalles (`listened_channels`, colonne `contradicts`).
+_TRACK = r"(piste|micro) ?([0-9])"
 _BROKEN = r"(?:muffled|etouffee?|sourde?|cassee?)"
 _GOOD = (
     rf"(?:ecouter|annotee?|lire)\b[^,.;]{{0,25}}?(?:sur|via) (?:la |le )?{_TRACK}",
@@ -250,11 +291,13 @@ _RULE = r"bascule (?:deja )?faite"
 
 
 def comment_channel(comment: str | None) -> int | str | None:
-    """Piste que dit un commentaire d'écoute : 0 ou 1 quand il dit la piste valable (« piste 1
-    valable », « garder piste 1 », « écouter sur le micro 2 », « annoté sur la piste 1 ») ou
-    la piste cassée (« muffled 0 », « seul le micro 1 est étouffé » : l'autre) ; « rule »
-    pour « bascule déjà faite » (la règle et le repli décident, pas la piste écoutée) ; None
-    s'il ne dit rien, ou se contredit. Micro n = piste n − 1, « piste 2 » = piste 1."""
+    """Piste que dit un commentaire d'écoute quand il dit la piste valable (« piste 1
+    valable », « garder piste 1 », « écouter sur le micro 2 », « annoté sur la piste 1 ») ou,
+    sur deux pistes, la piste cassée (« muffled 0 », « seul le micro 1 est étouffé » : l'autre) ;
+    « rule » pour « bascule déjà faite » (la règle et le repli décident, pas la piste écoutée) ;
+    None s'il ne dit rien, ou se contredit. Micro n = piste n − 1 (tout n ≥ 1, comme le poste) ;
+    « piste 0 » et « piste 1 » à la façon de Blanci, « piste 2 » = piste 1 ; « piste 3 » et
+    au-delà ignorées (S65)."""
     from kit.inputs.labels import normalize
 
     if not comment:
@@ -267,15 +310,18 @@ def comment_channel(comment: str | None) -> int | str | None:
             for m in re.finditer(pattern, text):
                 groups = [g for g in m.groups() if g is not None]
                 kind, digit = (groups[0], groups[1]) if len(groups) == 2 else ("piste", groups[0])
-                n = int(digit) - (kind == "micro" or digit == "2")
-                if n in (0, 1):
+                if kind == "micro":
+                    n = int(digit) - 1  # base 1, comme les boutons du poste
+                else:
+                    n = {"0": 0, "1": 1, "2": 1}.get(digit, -1)  # convention de Blanci
+                if n >= 0:
                     found.add(n)
         return found
 
     good, bad = tracks(_GOOD), tracks(_BAD)
     if len(good) == 1 and not (good & bad):
         return good.pop()
-    if not good and len(bad) == 1:
+    if not good and len(bad) == 1 and bad <= {0, 1}:
         return 1 - bad.pop()
     if re.search(_RULE, text):
         return "rule"
@@ -290,31 +336,37 @@ def listened_channels(
     """Piste écoutée de chaque enregistrement annoté par extraits (poste, paquet d'écoute) : un
     extrait annoté s'encode sur la piste où on l'a écouté, son label n'est vrai que pour elle.
 
-    - A. blanci entendu : la piste de la majorité de ses intervalles encore valables
+    - Cible entendue : la piste de la majorité de ses intervalles encore valables
       (`dataset.current_intervals`), celle qu'on écoutait en plaçant chacun (`intervals.channel`,
-      migration 7 ; celle de l'envoi pour un intervalle d'avant) ; à égalité, la piste 0 ;
+      migration 7 ; celle de l'envoi pour un intervalle d'avant), toutes pistes confondues (0, 1,
+      2… : S63) ; à égalité, la plus basse ;
     - sinon (extraits « rien », faux amis seuls) : la piste du dernier envoi qui la dit
       (`spans.conditions.channel_listened`) : réécouter un extrait sur l'autre piste l'y fait
       passer ;
-    - une piste écoutée cassée cède la place à la piste valable : étouffée, l'autre lue et
-      saine (`muffled_<piste>`, repli du n° 203 ; `thresholds` : `qc`, `DEFAULT_QC` à défaut) ;
-      une casse que les filtres ne voient pas passe par une règle `broken` (`recording_channel`) ;
+    - une piste écoutée cassée (0 ou 1) cède la place à l'autre : étouffée, l'autre lue et
+      saine (`muffled_<piste>`, repli du n° 203 ; `thresholds` : `qc` du détecteur,
+      `DEFAULT_QC` à défaut, S66) ; une casse que les filtres ne voient pas passe par une règle
+      `broken` (`recording_channel`) ;
     - mais le commentaire passe avant tout (« toujours regarder le commentaire », 20/11/2026) :
       la piste que dit le dernier commentaire qui en dit une (`comment_channel` : « piste 1
-      valable », « muffled 0 »…) ; « bascule déjà faite » : pas de piste écoutée, la règle et
-      le repli décident.
+      valable », « micro 2 », « muffled 0 »…) ; « bascule déjà faite » : pas de piste écoutée,
+      la règle et le repli décident.
 
-    Colonnes `recording_id`, `n_0`, `n_1`, `n_unknown` (intervalles A. blanci par piste),
-    `last` (piste du dernier envoi), `comment` (« 0 », « 1 » ou « rule » : `comment_channel`),
-    `listened` (« 0 », « 1 », comme `stock_channels` ; vide sans piste connue ou pour « rule »),
-    `source` (« commentaire », « piste cassée », « intervalles » ou « envoi ») et `mixed`
-    (A. blanci tracé sur les deux pistes). Les labels par fenêtres (import de Biophonia) ne
-    disent pas de piste."""
+    Une piste que le fichier n'a pas (`recordings.channels`) est lue comme inconnue.
+
+    Colonnes `recording_id`, `n_0`, `n_1`, `n_other` (intervalles de la cible sur la piste 0,
+    1, ou une autre), `n_unknown` (sans piste), `last` (piste du dernier envoi), `comment`
+    (« 0 », « 1 »… ou « rule » : `comment_channel`), `listened` (« 0 », « 1 »…, comme
+    `stock_channels` ; vide sans piste connue ou pour « rule »), `source` (« commentaire »,
+    « piste cassée », « intervalles » ou « envoi »), `mixed` (cible tracée sur plusieurs pistes
+    du même enregistrement : ses fenêtres ne sont justes que sur la piste encodée, S70) et
+    `contradicts` (le commentaire dit une autre piste que la majorité des intervalles, S65).
+    Les labels par fenêtres (import de Biophonia) ne disent pas de piste."""
     from kit.inputs.dataset import current_intervals, load_spans
 
     columns = [
-        "recording_id", "n_0", "n_1", "n_unknown", "last", "comment", "listened", "source",
-        "mixed",
+        "recording_id", "n_0", "n_1", "n_other", "n_unknown", "last", "comment", "listened",
+        "source", "mixed", "contradicts",
     ]  # fmt: skip
     sent = pd.read_sql_query(
         "SELECT recording_id, json_extract(conditions, '$.channel_listened') AS channel, "
@@ -323,21 +375,32 @@ def listened_channels(
     )
     if sent.empty:
         return pd.DataFrame(columns=columns)
-    sent["channel"] = pd.to_numeric(sent["channel"], errors="coerce")
+    width = dict(con.execute("SELECT recording_id, channels FROM recordings").fetchall())
+
+    def valid(rids: pd.Series, channel: pd.Series) -> pd.Series:
+        """Piste gardée si le fichier l'a (nombre de pistes inconnu : toute piste ≥ 0)."""
+        n = pd.to_numeric(rids.map(width), errors="coerce")
+        ok = (channel >= 0) & (n.isna() | (n == 1) & (channel <= 1) | (channel < n))
+        return channel.where(ok)
+
+    sent["channel"] = valid(sent["recording_id"], pd.to_numeric(sent["channel"], errors="coerce"))
     known = sent.dropna(subset=["channel"])
     last = known.groupby("recording_id")["channel"].last().astype(int).astype(str)
     out = pd.DataFrame({"recording_id": sent["recording_id"].unique()})
     spans, intervals = load_spans(con)
     intervals = current_intervals(spans, intervals)
     heard = intervals[intervals["label"].isin(list(labels))] if len(intervals) else intervals
+    majority_of: dict[str, str] = {}
+    n_tracks: dict[str, int] = {}
     if len(heard):
-        channel = pd.to_numeric(heard["channel"], errors="coerce")
+        channel = valid(heard["recording_id"], pd.to_numeric(heard["channel"], errors="coerce"))
         counts = (
             pd.DataFrame(
                 {
                     "recording_id": heard["recording_id"].to_numpy(),
                     "n_0": (channel == 0).to_numpy(dtype=int),
                     "n_1": (channel == 1).to_numpy(dtype=int),
+                    "n_other": (channel >= 2).to_numpy(dtype=int),
                     "n_unknown": channel.isna().to_numpy(dtype=int),
                 }
             )
@@ -345,7 +408,19 @@ def listened_channels(
             .sum()
         )
         out = out.merge(counts, on="recording_id", how="left")
-    for col in ("n_0", "n_1", "n_unknown"):
+        per = (
+            pd.DataFrame({"recording_id": heard["recording_id"].to_numpy(), "track": channel})
+            .dropna()
+            .astype({"track": int})
+            .groupby(["recording_id", "track"])
+            .size()
+            .reset_index(name="n")
+            .sort_values(["recording_id", "n", "track"], ascending=[True, False, True])
+        )
+        majority_of = per.drop_duplicates("recording_id").set_index("recording_id")["track"]
+        majority_of = majority_of.astype(str).to_dict()
+        n_tracks = per.groupby("recording_id")["track"].nunique().to_dict()
+    for col in ("n_0", "n_1", "n_other", "n_unknown"):
         out[col] = out[col].fillna(0).astype(int) if col in out else 0
     # En objets : sans aucun envoi qui dise sa piste (annotations reçues), la colonne serait en
     # flottants vides et np.where plus bas en ferait la chaîne « nan » (Kwata, 08/12/2026).
@@ -356,8 +431,8 @@ def listened_channels(
     said = sent.assign(track=track).dropna(subset=["track"])
     told = said.groupby("recording_id")["track"].last()
     out["comment"] = out["recording_id"].map(told)
-    by_intervals = (out["n_0"] + out["n_1"]) > 0
-    majority = np.where(out["n_1"] > out["n_0"], "1", "0")
+    majority = out["recording_id"].map(majority_of)
+    by_intervals = majority.notna()
     listened = pd.Series(np.where(by_intervals, majority, out["last"]), index=out.index)
     by_send = np.where(out["last"].notna(), "envoi", None)
     source = pd.Series(np.where(by_intervals, "intervalles", by_send), index=out.index)
@@ -369,27 +444,99 @@ def listened_channels(
         if track not in ("0", "1"):
             continue
         flags, other = parse_flags(qc.get(rid)), 1 - int(track)
-        other_indices = flags.get("indices" if other == 0 else "indices_1")
         if (
             flags.get(f"muffled_{track}")
             and not flags.get(f"muffled_{other}")
-            and _sound(other_indices, th)
+            and _sound(track_indices(flags, other), th)
         ):
             listened.iloc[i], source.iloc[i] = str(other), "piste cassée"
     by_comment = out["comment"].notna()
-    listened = listened.where(~by_comment, out["comment"].where(out["comment"] != "rule"))
+    said_track = out["comment"].where(out["comment"] != "rule")
+    out["contradicts"] = said_track.notna() & by_intervals & (said_track != majority)
+    listened = listened.where(~by_comment, said_track)
     out["listened"] = listened.where(listened.notna(), None)
     out["source"] = source.where(~by_comment, "commentaire")
-    out["mixed"] = (out["n_0"] > 0) & (out["n_1"] > 0)
+    out["mixed"] = out["recording_id"].map(n_tracks).fillna(0) > 1
     return out[columns]
 
 
-def annotation_channels(con: sqlite3.Connection) -> dict[str, int]:
+def annotation_channels(
+    con: sqlite3.Connection, thresholds: Mapping[str, float] | None = None
+) -> dict[str, int]:
     """{recording_id : piste écoutée} des enregistrements annotés dont la piste est connue
-    (`listened_channels`), à passer à `recording_channel` : elle passe avant la règle et le
-    repli."""
-    heard = listened_channels(con).dropna(subset=["listened"])
+    (`listened_channels`, aux seuils `thresholds` : `qc` du détecteur, S66), à passer à
+    `recording_channel` : elle passe avant la règle et le repli (sauf « mean »)."""
+    heard = listened_channels(con, thresholds=thresholds).dropna(subset=["listened"])
     return {rid: int(ch) for rid, ch in zip(heard["recording_id"], heard["listened"], strict=True)}
+
+
+def listening_warnings(
+    con: sqlite3.Connection, thresholds: Mapping[str, float] | None = None, examples: int = 3
+) -> list[str]:
+    """Avertissements sur les pistes écoutées (`listened_channels`), dits par `kit … pistes` et
+    par l'étape d'encodage de la chaîne :
+
+    - S70 : une cible tracée sur plusieurs pistes du même enregistrement (`mixed`) : un seul
+      encodage par enregistrement, sur la piste de la majorité ; les fenêtres tracées sur une
+      autre piste y sont positives sans y avoir été entendues ;
+    - S65 : un commentaire qui dit une autre piste que la majorité des intervalles
+      (`contradicts`) : le commentaire l'emporte (« micro n » = piste n − 1 ; « piste 1 » = la
+      seconde, à la façon de Blanci)."""
+    heard = listened_channels(con, thresholds=thresholds)
+    out = []
+    for column, text in (
+        (
+            "mixed",
+            "enregistrements où une cible est tracée sur plusieurs pistes (encodés sur la piste "
+            "de la majorité ; les fenêtres tracées sur une autre y sont positives sans y avoir "
+            "été entendues : retracer sur une seule piste, ou l'écrire en commentaire)",
+        ),
+        (
+            "contradicts",
+            "enregistrements dont le commentaire dit une autre piste que les intervalles (le "
+            "commentaire l'emporte ; « micro n » = piste n − 1, « piste 1 » = la seconde)",
+        ),
+    ):
+        found = heard[heard[column].astype(bool)] if len(heard) else heard
+        if len(found):
+            names = ", ".join(found["recording_id"].astype(str).head(examples))
+            more = " …" if len(found) > examples else ""
+            out.append(f"{len(found)} {text} : {names}{more}")
+    return out
+
+
+def recording_tracks(
+    con: sqlite3.Connection,
+    cfg: Mapping[str, Any],
+    recording_ids: Iterable[str] | None = None,
+    encoder_id: str | None = None,
+) -> pd.Series:
+    """Piste de chaque enregistrement (index : `recording_id` ; « 0 », « 1 », « 2 »…, « mean »,
+    comme `stock_channels`) pour toute relecture de son audio (S60 de l'audit de portabilité :
+    débuts de notes, portes, baselines, jetons, contrôle des seuils, extraits exportés) : celle
+    rangée pour le stock `encoder_id` quand il l'a encodé (le son qu'a entendu l'encodeur),
+    sinon celle que lirait `embed` (`expected_channels` : règles de `audio.channel_rules`, piste
+    écoutée, repli, aux seuils `qc` du détecteur). `track_value` la rend lisible par
+    `load_audio`."""
+    recs = pd.read_sql_query(
+        "SELECT recording_id, dataset, site, mic_id, start_utc, channels, qc_flags FROM recordings",
+        con,
+    )
+    if recording_ids is not None:
+        recs = recs[recs["recording_id"].isin(set(recording_ids))]
+    audio = cfg["audio"]
+    thresholds = cfg.get("qc")
+    expected = expected_channels(
+        recs,
+        audio["channel"],
+        channel_rules(audio.get("channel_rules")),
+        thresholds,
+        annotation_channels(con, thresholds),
+    )
+    if encoder_id is not None:
+        recorded = recorded_channels(con, encoder_id)
+        expected = expected.where(~expected.index.isin(recorded.index), recorded)
+    return expected
 
 
 # --- Contenu d'un stock -----------------------------------------------------------------------

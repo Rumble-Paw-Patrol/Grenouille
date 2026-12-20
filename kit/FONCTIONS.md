@@ -94,9 +94,10 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 
 - Renvoie : les `recording_id` déjà dans le stock (colonne des fichiers Parquet, lecture seule) : ceux que la reprise d'`embed` sauterait.
 
-#### `encoding_plan(con, cfg, name, subset)`, `plan_text(plan, subset)` — [pipeline.py:472](pipeline.py#L472)
+#### `encoding_plan(con, cfg, name, subset)`, `plan_text(plan, subset)`, `stale_tracks(con, cfg, stock)` — [pipeline.py:502](pipeline.py#L502), [pipeline.py:475](pipeline.py#L475)
 
 - Renvoie : `stock`, `selected` (enregistrements gardés par les drapeaux qui écartent, et pour `subset` ceux du benchmark, `dataset.benchmark_subset`), `todo` (pas encore dans le stock), `hours` d'audio, `windows` estimées (fenêtre et pas du stock, sinon de la config) et `eta_h` (au débit cumulé du stock, `totals` de sa ligne `models` ; None pour un stock neuf). Stock neuf : fenêtre lue dans la config, sinon `embedding/poids.window_of` (Perch 2.0 et AudioProtoPNet 5 s, BirdNET 2.4 3 s ; avant, aucune fenêtre estimée sans `window_s` dans `encoders.models`), et `expected_h`, `expected` : durée au débit relevé ailleurs (`poids.expected_rate`, avec sa source), None s'il n'y en a pas (audit de portabilité, F1 : AudioProtoPNet par torch, 0,7 fenêtre/s, coûte des heures sans que le plan le dise).
+- `stale` (S59 de l'audit de portabilité) : enregistrements du stock encodés sur une autre piste que celle que lirait `embed` aujourd'hui (`stale_tracks`, `embedding/channels.channel_plan` aux seuils `qc` du détecteur) ; `plan_text` ne dit plus « stock à jour » quand il y en a.
 - Limite : `embed` contrôle au passage les enregistrements pas encore contrôlés et peut en écarter : `todo` est un maximum.
 - `plan_text` ([pipeline.py:526](pipeline.py#L526)) : la ligne affichée (« stock à jour » si rien à faire) ; sans débit mesuré, « ≈ X au débit relevé ailleurs (… fenêtres/s, source), jamais mesuré sur cette machine ».
 
@@ -157,7 +158,8 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 
 #### `step_encodage(chain)` — [pipeline.py:1080](pipeline.py#L1080)
 
-- Clic 2, première moitié. Les annotations écoutées (`listened_text`), puis, pour chaque encodeur de `pipeline.encoders` : plan (`encoding_plan`) et, s'il reste à encoder, l'état de ses poids (`embedding/poids.weights_text` : présents, ou téléchargés au premier encodage avec leur taille relevée) puis `encode_with_retries` (la machine est tenue éveillée par `run_pipeline`, pour toute la chaîne). `encode: annotated` : seules les fenêtres du benchmark (`--subset benchmark`), et rien d'annoté arrête l'étape sur `NOTHING_ANNOTATED`.
+- Clic 2, première moitié. Les annotations écoutées (`listened_text`), les problèmes de piste écoutée (`embedding/channels.listening_warnings` : cible tracée sur plusieurs pistes, commentaire contraire, S65 et S70), puis, pour chaque encodeur de `pipeline.encoders` : plan (`encoding_plan`) et, s'il reste à encoder, l'état de ses poids (`embedding/poids.weights_text` : présents, ou téléchargés au premier encodage avec leur taille relevée) puis `encode_with_retries` (la machine est tenue éveillée par `run_pipeline`, pour toute la chaîne). `encode: annotated` : seules les fenêtres du benchmark (`--subset benchmark`), et rien d'annoté arrête l'étape sur `NOTHING_ANNOTATED`.
+- Stock à pistes périmées (S59) : l'encodeur est mis en échec avec la commande à lancer (`stale_text` : `kit <détecteur> pistes --apply`, puis le clic 2), sans lancer `embed`, qui refuserait le stock. Un encodeur en échec dans ce passage (pistes périmées, ou `encode_with_retries` en erreur) entre dans `Chain.failed_encoders` : `_usable_stock` ([pipeline.py:1340](pipeline.py#L1340)) n'entraîne pas de têtes sur son stock, pas plus que sur un stock à pistes périmées.
 - La base est fermée pendant les sous-processus (ils y écrivent).
 
 #### `step_tetes(chain)`, `train_heads(chain, result, con, stock, methods)` — [pipeline.py:1168](pipeline.py#L1168)

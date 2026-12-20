@@ -33,8 +33,9 @@ paths:
 audio:
   # Formats inventoriés (lus par libsndfile). Les Song Meter écrivent en WAV ou en FLAC.
   suffixes: [".wav", ".flac"]
-  # Canal lu : 0 = première piste, 1 = seconde, mean = moyenne. Un enregistreur à une piste n'a
-  # que la 0 ; sur deux micros à gains différents, ne pas moyenner (DECISIONS n° 50, Blanci).
+  # Piste lue : 0 = première, 1 = seconde, 2, 3… (enregistreur à 4 pistes), mean = moyenne de
+  # toutes. Un enregistreur à une piste n'a que la 0 ; sur deux micros à gains différents, ne pas
+  # moyenner (DECISIONS n° 50, Blanci). Le repli du son étouffé ne joue qu'entre 0 et 1.
   channel: 0
   # Piste lue à la place de `channel`, par micro (et, s'ils sont dits, jeu, site, période) : la
   # première règle qui s'applique l'emporte (`embedding/channels.channel_rules`). Les règles

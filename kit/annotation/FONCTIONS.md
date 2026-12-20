@@ -150,6 +150,11 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - `color_floor_hz` : bas de la bande où se cale l'échelle des couleurs : 500 Hz (le vent grave hors calcul, réglage d'avant), ou la borne basse d'une cible plus basse (250 Hz pour un coup de feu), pour que son énergie compte.
 - Limite : les 10 % et les 500 Hz sont des choix d'affichage, pas mesurés sur des écoutes d'autres cibles.
 
+#### `queue_track(candidate)`, `default_track(channel)`, `mic_name(track)`, `mic_names(path)` — [workbench.py:474](workbench.py#L474), [workbench.py:487](workbench.py#L487), [workbench.py:1028](workbench.py#L1028), [workbench.py:1034](workbench.py#L1034)
+
+- Renvoient : la piste qu'une file demande pour un extrait (toute piste entière ≥ 0, sinon None) ; la piste où s'ouvre le poste (`audio.channel` s'il est une piste, sinon 0 : « mean » n'est pas un micro) ; le nom d'une piste (« micro k+1 ») ; les noms de toutes les pistes d'un fichier (en-tête GUANO lu à part).
+- Pourquoi : B28 de l'audit de portabilité (20/12/2026) : le poste, le paquet d'écoute (`paquet._tracks`, page `poste.html`) et l'import des réponses (`service._channel`, `append_span`) s'arrêtaient à deux pistes ; un enregistreur à 4 pistes montre maintenant ses 4 micros, et une piste que le fichier n'a pas est refusée (`append_span` : « piste d'intervalle inconnue »). `read_clip` lit par `core/audio.pick_channel` (« mean » accepté). Le visualiseur (`viewer.py`) dit le micro montré dès l'ouverture d'un extrait, même sans geste, et le retient par (détecteur, piste réglée de l'extrait) (S57).
+
 ## Files d'écoute (`selection.py`)
 
 #### `queue_dir(cfg)` — [selection.py:625](selection.py#L625)

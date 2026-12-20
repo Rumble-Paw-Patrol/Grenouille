@@ -300,10 +300,21 @@ def muffled_candidate(indices: dict[str, float], thresholds: dict[str, float]) -
     )
 
 
+def other_indices(flags: Mapping[str, Any]) -> dict[int, dict[str, float]]:
+    """Indices rangés des pistes au-delà de la seconde ({2: indices_2, 3: indices_3…})."""
+    found = {}
+    for key, value in flags.items():
+        m = re.fullmatch(r"indices_(\d+)", key)
+        if m and int(m.group(1)) >= 2 and isinstance(value, Mapping):
+            found[int(m.group(1))] = value
+    return dict(sorted(found.items()))
+
+
 def qc_flags(
     indices: dict[str, float],
     thresholds: dict[str, float],
     indices_1: dict[str, float] | None = None,
+    others: Mapping[int, dict[str, float]] | None = None,
 ) -> dict[str, Any]:
     """Drapeaux audio d'après les indices de la piste 0 (micro 1) et, pour un fichier stéréo,
     de la piste 1 (micro 2). Les indices sont gardés avec eux : un seuil changé se réapplique
@@ -314,12 +325,18 @@ def qc_flags(
     `apply_audio_flags` les remplace par la carte CUSUM de la série du micro (`muffled_cusum`),
     et ne lève `muffled` que si les deux pistes sont retenues (n° 203).
 
+    `silent` : **toutes** les pistes mesurées sont muettes (S64 de l'audit de portabilité : une
+    piste 0 morte n'écarte plus un enregistrement dont une autre piste est saine ; la piste lue
+    passe alors sur l'autre, `channels.recording_channel`). `others` : indices des pistes 2 et
+    au-delà ({2: …}), rangés sous `indices_<k>`.
+
     Contrôles au choix (`qc.checks`, lu dans `thresholds`) : sans `silent`, pas de clé
     `silent` ; sans `muffled`, ni `muffled_0` ni `muffled_1`. Les indices sont toujours rangés."""
     checks = _checks_of(thresholds)
     out: dict[str, Any] = {}
+    measured = [indices, *([indices_1] if indices_1 is not None else []), *(others or {}).values()]
     if "silent" in checks:
-        out["silent"] = bool(indices["rms_dbfs"] < thresholds["silent_dbfs"])
+        out["silent"] = all(bool(i["rms_dbfs"] < thresholds["silent_dbfs"]) for i in measured)
     if "muffled" in checks:
         out["muffled_0"] = muffled_candidate(indices, thresholds)
     out["indices"] = {k: round(v, 6) for k, v in indices.items()}
@@ -327,16 +344,20 @@ def qc_flags(
         if "muffled" in checks:
             out["muffled_1"] = muffled_candidate(indices_1, thresholds)
         out["indices_1"] = {k: round(v, 6) for k, v in indices_1.items()}
+    for track, values in (others or {}).items():
+        out[f"indices_{track}"] = {k: round(v, 6) for k, v in values.items()}
     return out
 
 
 def audio_qc(source: Any, thresholds: dict[str, float]) -> dict[str, Any]:
-    """`qc_flags` d'un fichier audio (chemin ou tampon), les deux pistes lues en une fois, à la
-    coupure `qc.muffled_hf_hz`."""
+    """`qc_flags` d'un fichier audio (chemin ou tampon), toutes ses pistes lues en une fois (les
+    pistes 2 et au-delà d'un enregistreur multipiste comprises, S64), à la coupure
+    `qc.muffled_hf_hz`."""
     wav, sr = sf.read(source, dtype="float32", always_2d=True)
     hf_hz = muffled_hf_hz(thresholds)
     second = qc_indices(wav[:, 1], sr, hf_hz) if wav.shape[1] > 1 else None
-    return qc_flags(qc_indices(wav[:, 0], sr, hf_hz), thresholds, second)
+    others = {k: qc_indices(wav[:, k], sr, hf_hz) for k in range(2, wav.shape[1])}
+    return qc_flags(qc_indices(wav[:, 0], sr, hf_hz), thresholds, second, others)
 
 
 # --- Drapeaux d'inventaire : calculés sur les métadonnées, sans lire l'audio -----------------
@@ -630,17 +651,17 @@ def check_recordings(
     protected = positive_recordings(con)
 
     def measured(rec: Any) -> bool:
-        """Indices rangés. La piste 1 n'est lue que si la piste 0 est candidate : sans elle,
-        l'enregistrement ne peut pas être `muffled` (les deux pistes le sont ou aucune)."""
+        """Indices rangés. La piste 1 n'est relue que si la piste 0 est candidate (sans elle,
+        l'enregistrement ne peut pas être `muffled` : les deux pistes le sont ou aucune) ou
+        muette (sans elle, `silent` ne peut pas dire si toutes les pistes le sont, S64)."""
         flags = parse_flags(rec.qc_flags)
         if "indices" not in flags:
             return False
-        return (
-            "indices_1" in flags
-            or "muffled" not in checks
-            or getattr(rec, "channels", 2) == 1
-            or not muffled_candidate(flags["indices"], thresholds)
-        )
+        if "indices_1" in flags or getattr(rec, "channels", 2) == 1:
+            return True
+        if "silent" in checks and flags["indices"]["rms_dbfs"] < thresholds["silent_dbfs"]:
+            return False
+        return "muffled" not in checks or not muffled_candidate(flags["indices"], thresholds)
 
     todo = [rec for rec in recordings.itertuples() if not measured(rec)]
     report["skipped"] = len(recordings) - len(todo)
@@ -967,7 +988,9 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
         flags = parse_flags(qc)
         if "indices" not in flags:
             continue
-        audio = qc_flags(flags["indices"], thresholds, flags.get("indices_1"))
+        audio = qc_flags(
+            flags["indices"], thresholds, flags.get("indices_1"), other_indices(flags)
+        )
         hf_0 = _track_hf(flags["indices"], thresholds)
         hf_1 = _track_hf(flags.get("indices_1"), thresholds)
         if channels == 1 and "muffled" in checks:  # une seule piste : la 1 est la 0
