@@ -1482,18 +1482,22 @@ def _import_set(
                 report["unknown"] += 1
                 continue
             start_s, end_s = round(float(row.start_s), 2), round(float(row.end_s), 2)
+            sent_end = end_s
             length = lengths.get(rid)
             if length is not None and end_s > length + 0.01:
                 end_s = round(min(end_s, length), 2)
-                report["beyond_file"] += 1
             annotator, created_at = _text(row.annotator), str(row.created_at)
+            # Déjà importé, coupé à la fin du fichier ou tel qu'envoyé (import d'avant S22) :
+            # sans la borne d'origine, un extrait rangé au-delà de la fin revenait en double.
             if con.execute(
                 "SELECT 1 FROM spans WHERE recording_id = ? AND ABS(start_s - ?) < 0.006 "
-                "AND ABS(end_s - ?) < 0.006 AND annotator IS ? AND created_at = ?",
-                (rid, start_s, end_s, annotator, created_at),
+                "AND (ABS(end_s - ?) < 0.006 OR ABS(end_s - ?) < 0.006) "
+                "AND annotator IS ? AND created_at = ?",
+                (rid, start_s, end_s, sent_end, annotator, created_at),
             ).fetchone():
                 report["already"] += 1
                 continue
+            report["beyond_file"] += int(end_s < sent_end)
             comment = _text(row.comment)
             conditions: dict[str, Any] = {}
             if comment:

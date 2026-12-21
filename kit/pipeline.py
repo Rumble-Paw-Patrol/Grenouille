@@ -1028,7 +1028,7 @@ def _labels_owner(cfg: dict[str, Any]) -> Path | None:
 
 
 def _import_received_answers(chain: Chain, result: StepResult, con, cfg, received: Path) -> None:
-    """Fichiers de réponses du poste (« <nom>_reponses.json », le format qui passe d'une
+    """Fichiers de réponses du poste (« …_reponses.json », le format qui passe d'une
     personne à l'autre) déposés dans `annotations_recues/` : importés comme par `blanci
     import-labels` (ajout seul, sans doublon), annotateurs et étiquettes ajoutées inscrits dans
     le projet d'annotation du détecteur. Sans eux, rien n'est dit."""

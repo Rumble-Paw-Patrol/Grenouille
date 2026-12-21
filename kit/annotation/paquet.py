@@ -58,7 +58,7 @@ README = """Paquet d'écoute « {name} »
    navigateur, vos annotations et commentaires ne sont pas sauvegardés automatiquement :
    cliquez sur « Télécharger mes réponses » à la fin.
 5. À la fin, la page dit que c'est terminé et où est votre fichier (votre nom, le nom du
-   paquet, puis « _reponses.json ») : l'envoyer par mail à {author}.
+   détecteur, le nom du paquet, puis « _reponses.json ») : l'envoyer par mail à {author}.
 """
 
 
@@ -72,9 +72,14 @@ def listened_extracts(
     qu'au poste : S19 de l'audit de portabilité), colonnes `start_s` et `end_s`, un extrait
     par ligne (deux candidats d'un même enregistrement entier n'en font qu'un). Durée lue
     dans la base (`recordings.duration_s`), à défaut dans l'en-tête du fichier de `files`
-    ({enregistrement : chemin}) ; une file sans colonne `source` est une file « plan » (le
-    candidat seul), comme le paquet l'a toujours lue."""
-    from kit.annotation.workbench import audio_duration, listened_extent, max_extract_s
+    ({enregistrement : chemin}) ; une file sans colonne `source` est lue comme au poste
+    (`workbench.DEFAULT_SOURCE`, « active » : l'enregistrement entier)."""
+    from kit.annotation.workbench import (
+        DEFAULT_SOURCE,
+        audio_duration,
+        listened_extent,
+        max_extract_s,
+    )
 
     if queue.empty:
         return queue.assign(start_s=pd.Series(dtype=float), end_s=pd.Series(dtype=float))
@@ -92,7 +97,7 @@ def listened_extracts(
     longest = max_extract_s(cfg)
     extents = [
         listened_extent(
-            getattr(row, "source", None) or "plan",
+            getattr(row, "source", None) or DEFAULT_SOURCE,
             row.offset_s,
             row.dur_s,
             durations.get(row.recording_id),
@@ -163,6 +168,7 @@ def build_package(
     from kit.annotation.viewer import _page
     from kit.annotation.workbench import (
         CHANNELS,
+        DEFAULT_SOURCE,
         INTERVAL_ANSWERS,
         color_floor_hz,
         default_track,
@@ -239,7 +245,7 @@ def build_package(
                 # le candidat, repéré sous le spectrogramme
                 "candidate": [float(row.offset_s), float(row.offset_s) + float(row.dur_s)],
                 "channels": list(mic_names(str(sources[rid]))),  # gain de chaque micro
-                "source": getattr(row, "source", None) or "plan",
+                "source": getattr(row, "source", None) or DEFAULT_SOURCE,
                 "reason": getattr(row, "reason", None) or "",
                 # intervalles de l'encadrant, repris à l'envoi si rien n'est tracé (accord) ;
                 # jamais affichés en plein : l'encadrant les voit en pointillés

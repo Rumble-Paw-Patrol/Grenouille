@@ -235,10 +235,14 @@ def _unheard_offsets(
     jamais écoutés n'y sont pas (toute leur grille est libre) : seuls ceux qui ont un label
     ou un extrait sont relus, le tirage reste rapide sur un grand corpus."""
     heard = {r for (r,) in con.execute("SELECT DISTINCT recording_id FROM spans")}
+    # Partir des labels (quelques centaines) et chercher leurs fenêtres par clé : la jointure
+    # `labels JOIN windows` parcourait toute la table windows (13 M de lignes pour Blanci, 6 s
+    # par tirage ; relecture du lot 6).
     heard |= {
         r
         for (r,) in con.execute(
-            "SELECT DISTINCT w.recording_id FROM labels l JOIN windows w USING (window_id)"
+            "SELECT DISTINCT recording_id FROM windows"
+            " WHERE window_id IN (SELECT window_id FROM labels)"
         )
     }
     rows = recordings[recordings["recording_id"].isin(heard)]
@@ -518,7 +522,7 @@ def load_candidates(path: Path, con: sqlite3.Connection) -> pd.DataFrame:
     if "reason" not in queue:
         queue["reason"] = ""
     if "source" not in queue:
-        queue["source"] = "active"
+        queue["source"] = DEFAULT_SOURCE
     return queue
 
 
@@ -1198,6 +1202,11 @@ def save_span(
 # `max_extract_s` secondes qui le contient, pas tout le fichier (44 min de Kwata, 1 h d'un
 # AudioMoth). 300 s : un enregistrement de Blanci (120 s) reste écouté en entier.
 MAX_EXTRACT_S = 300.0
+
+# Source d'une file qui n'en dit pas (colonne `source` absente) : « active », l'enregistrement
+# entier, au poste (`load_candidates`) comme dans le paquet d'écoute (relecture du lot 6 : le
+# paquet la lisait « plan », le candidat seul, et n'envoyait pas ce que le poste range).
+DEFAULT_SOURCE = "active"
 
 
 def max_extract_s(cfg: dict | None) -> float | None:

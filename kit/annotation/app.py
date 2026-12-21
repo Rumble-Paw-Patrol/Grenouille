@@ -164,6 +164,18 @@ from kit.inputs.labels import TARGETS
 from kit.service import annotation_tables, answers_json, write_answers
 
 NAMES = dict(ANSWERS) | {"edge": "bord d'une fenêtre (écarté)"}
+
+
+def name_labels(names: dict, known: dict, used) -> dict:
+    """Complète `names` ({code : nom affiché}) : les étiquettes inscrites (`known`, de
+    `known_labels`) sous leur nom, puis chaque étiquette rangée dans la base (`used`) qui n'en a
+    pas encore ; une reçue jamais inscrite sous « Sosie », pas « custom_sosie » (F55)."""
+    names.update({c: v["name"] for c, v in known.items()})
+    for code in used:
+        names.setdefault(code, name_of_code(code) if is_custom(code) else code)
+    return names
+
+
 EXISTING, MAP = "existing", "map"
 MODES = {
     EXISTING: "File d'écoute déjà prête",
@@ -1804,10 +1816,8 @@ def main() -> None:
     # Étiquettes et qualités du projet ; noms et couleurs de toutes les étiquettes connues.
     label_set = read_set()
     known = known_labels()
-    NAMES.update({c: v["name"] for c, v in known.items()})
     used = [r[0] for r in con.execute("SELECT DISTINCT label FROM intervals ORDER BY label")]
-    for code in used:  # étiquette reçue jamais inscrite : « Sosie », pas « custom_sosie » (F55)
-        NAMES.setdefault(code, name_of_code(code) if is_custom(code) else code)
+    name_labels(NAMES, known, used)  # étiquette reçue jamais inscrite : « Sosie » (F55)
     # Taxons de l'en-tête du projet (espèces, genres…, tous ceux qu'il montre) : le filtre de
     # contenu les nomme tous, et un extrait est positif dès que l'un d'eux y a été entendu.
     # Un en-tête tiré des cibles d'un détecteur les nomme toutes (`taxa`).

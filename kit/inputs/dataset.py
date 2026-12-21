@@ -480,6 +480,15 @@ def interval_labels(
         return pd.DataFrame(columns=columns)
     valid = current_intervals(spans, intervals)
     span_info = spans.set_index("span_id")
+    # Une ligne par extrait, lue une fois : `.loc` à chaque fenêtre coûtait 1,5 s sur la grille
+    # des 650 enregistrements écoutés de Blanci (tirage au hasard, relecture du lot 6).
+    info_cache: dict = {}
+
+    def span_row(span_id):
+        if span_id not in info_cache:
+            info_cache[span_id] = span_info.loc[span_id]
+        return info_cache[span_id]
+
     rows = []
     grid = grid[grid["recording_id"].isin(set(spans["recording_id"]))]
     spans_of = dict(tuple(spans.groupby("recording_id")))
@@ -527,7 +536,7 @@ def interval_labels(
             propre qualité, sinon celle de son extrait."""
             at = np.flatnonzero(mask)
             at = at[ids[at] == ids[at].max()]
-            info = span_info.loc[ids[at[0]]]
+            info = span_row(ids[at[0]])
             mine = [own[a] for a in at if own[a] is not None and own[a] == own[a]]
             return info, (mine[0] if mine else info["quality"])
 
@@ -559,7 +568,7 @@ def interval_labels(
                 else:  # à cheval : l'extrait qui en couvre le plus, le plus récent à égalité
                     top = overlap_span[j] >= overlap_span[j].max() - eps
                     chosen = span_ids[np.flatnonzero(top)].max()
-                info = span_info.loc[chosen]
+                info = span_row(chosen)
                 label, y, quality = info["other_label"], 0, info["quality"]
             else:
                 continue
