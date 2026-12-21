@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -428,6 +428,12 @@ def _latest_index(mask: np.ndarray, ids: np.ndarray) -> int:
     return int(at[ids[at] == ids[at].max()][0])
 
 
+def recording_durations(con: sqlite3.Connection) -> dict[str, float]:
+    """{recording_id : durée en s} de la base, pour `interval_labels(durations=…)` (S83)."""
+    rows = con.execute("SELECT recording_id, duration_s FROM recordings").fetchall()
+    return {rid: float(d) for rid, d in rows if d is not None}
+
+
 def interval_labels(
     spans: pd.DataFrame,
     intervals: pd.DataFrame,
@@ -436,8 +442,14 @@ def interval_labels(
     start_s: float | None = None,
     end_s: float | None = None,
     eps: float = 1e-6,
+    durations: Mapping[str, float] | None = None,
 ) -> pd.DataFrame:
     """Labels des fenêtres de grille déduits des intervalles (règle en tête du module).
+
+    `durations` ({recording_id : durée en s}, facultatif) : la fin d'une fenêtre est bornée à
+    la durée de son enregistrement avant de juger ce qu'elle voit (S83 de l'audit de
+    portabilité) : la fenêtre nominale de 5 s d'un clip de 2,5 s (complétée de zéros par
+    l'encodeur) est écoutée dès que le clip entier l'est, au lieu d'être sautée.
 
     grid : window_id, recording_id, offset_s, dur_s. Renvoie window_id, recording_id,
     offset_s, label, y, quality, comment ; les fenêtres incertaines et les bords y sont
@@ -475,6 +487,9 @@ def interval_labels(
     for rid, g in grid.groupby("recording_id"):
         w0 = g["offset_s"].to_numpy(dtype=float)
         w1 = w0 + g["dur_s"].to_numpy(dtype=float)
+        length = (durations or {}).get(rid)
+        if length is not None and length == length and length > 0:  # S83 : fin du fichier
+            w1 = np.maximum(np.minimum(w1, float(length)), w0)
         sp = spans_of[rid]
         iv = valid_of.get(rid, valid.iloc[:0])
         s0, s1 = sp["start_s"].to_numpy(dtype=float), sp["end_s"].to_numpy(dtype=float)
@@ -774,7 +789,7 @@ def training_set(
     if exclude_recordings:
         spans = spans[~spans["recording_id"].isin(exclude_recordings)]
         intervals = intervals[intervals["span_id"].isin(spans["span_id"])]
-    from_intervals = interval_labels(spans, intervals, grid)
+    from_intervals = interval_labels(spans, intervals, grid, durations=recording_durations(con))
     doubtful = from_intervals["label"].isin(EXCLUDED_LABELS)
     data = _merge_labelled(transfer_labels(annotations, grid), from_intervals[~doubtful])
     positive_parts = [

@@ -44,7 +44,7 @@ from kit.inputs.dataset import (
     transfer_labels,
 )
 from kit.inputs.frozen import frozen_recordings
-from kit.inputs.labels import POSITIVE_LABELS
+from kit.inputs.labels import POSITIVE_LABELS, signal_of
 from kit.inputs.qc import excluding_flags, is_excluded
 
 
@@ -221,6 +221,7 @@ def window_indices(
     windows: pd.DataFrame,
     cfg: dict,
     onsets: np.ndarray | None = None,
+    target: str | None = None,
 ) -> pd.DataFrame:
     """Valeurs des portes (énergie, contraste, notes, rythme) de chaque fenêtre, sur la forme
     d'onde de l'enregistrement déjà lue ; notes et rythme comptés sur `onsets` (débuts de notes
@@ -231,7 +232,7 @@ def window_indices(
     values = gate_values(
         segments,
         sr,
-        cfg["signal"],
+        signal_of(cfg, target),
         offsets_s=windows["offset_s"].to_numpy(dtype=float),
         onsets=onsets,
         dur_s=float(windows["dur_s"].iloc[0]),
@@ -276,11 +277,14 @@ def onset_sweep(
     cfg: dict,
     k_values: tuple[float, ...] = (1.0, 1.5, 2.0, 3.0, 4.0),
     smooth_values: tuple[float, ...] = (0.005, 0.01, 0.02),
+    target: str | None = None,
 ) -> pd.DataFrame:
-    """Notes et intervalles d'A. blanci détectés dans chaque segment (fenêtre seule) pour
-    chaque réglage (k × MAD, lissage de l'enveloppe) : de quoi régler `signal.onset_k_mad`.
+    """Notes et intervalles de la cible `target` (facultative s'il n'y en a qu'une ;
+    réglages `labels.signal_of`, S91 de l'audit de portabilité) détectés dans chaque segment
+    (fenêtre seule) pour chaque réglage (k × MAD, lissage de l'enveloppe) : de quoi régler
+    `onset_k_mad`.
     Une ligne par (segment, k, lissage) : segment, k_mad, smooth_s, notes, rhythm."""
-    signal = cfg["signal"]
+    signal = signal_of(cfg, target)
     band, note_dur = tuple(signal["band_hz"]), tuple(signal["note_dur_s"])
     lo, hi = signal["ioi_range_s"]
     rows = []

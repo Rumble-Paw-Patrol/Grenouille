@@ -104,6 +104,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 #### `embed_command(cfg, name, subset, config_file=None)` — [pipeline.py:550](pipeline.py#L550)
 
 - Renvoie : `[sys.executable, -m, kit, <dossier>, (--config <fichier>), embed, --encoder <nom>, (--subset benchmark)]`. Le détecteur est le premier argument, par son dossier (le lanceur le pose avant tout import, les cibles en dépendent).
+- Lot 7 de l'audit de portabilité (20/12/2026) : `kit … embed` dit aussi les enregistrements écartés par drapeau (`qc.excluded_counts`, S82), les cibles et positifs que l'encodeur entend mal (`pipeline.band_warnings(con, cfg, model.sample_rate)` : bande au-dessus de la moitié de la f_e de l'encodeur ; intervalles certains tracés sur des fichiers dont la moitié de la f_e, ou de celle de l'encodeur, est sous la borne haute de la bande ; S86), les fichiers écartés faute de passe-bande possible (B37), et le nombre de fenêtres pour la durée médiane des enregistrements à traiter (`_echo_grid(..., median=True)`, D18 ; avant : 120 s en dur).
 
 #### `run_subprocess(argv, log, echo)` — [pipeline.py:563](pipeline.py#L563)
 
@@ -160,6 +161,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - Dossier où ces noms sont inscrits (`own` de `register_imported`) : `annotations_dir` du détecteur de la configuration ; None (les fichiers du poste, `workbench.ANNOTATORS_FILE` et `etiquettes.LABELS_FILE`, déjà ceux de ce dossier) quand c'est le détecteur du processus. Avant le n° 228 : None pour Blanci (fichiers d'`annotations/` à la racine du dépôt), son dossier pour un autre.
 - Base absente : créée par l'inventaire, sauf si `paths.db` est hors du dossier du détecteur, dans un dossier absent (disque débranché : `_unplugged`, échec « disque de données branché ? »). Même règle pour tous depuis le n° 228 ; avant : créée pour un détecteur du template, jamais pour Blanci. Dossier audio absent ou base vide : échec avec la consigne.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S54) : `undated_text(con)` ([pipeline.py](pipeline.py)) : les enregistrements sans heure de début, jeu par jeu, dits au journal du clic 1 ; le rapport d'inventaire (`exploration/inventaire`) les compte aussi (`inventory_totals["undated"]`, colonne `undated` par jeu, « dont N sans heure de début ») et dit que `off_campaign` et `clock_off` ne les jugent pas et que `muffled` les suit dans l'ordre des chemins (`undated_checks_lines`, S49).
+- Lot 7 de l'audit de portabilité (20/12/2026) (S87) : `duration_warnings(con)` dit, au clic 1, les jeux où la durée des enregistrements écoutés sépare les classes (AP de la durée au-delà de la part de positifs + 0,2, `DURATION_AP_MARGIN` ; jeux d'au moins 10 écoutés, `DURATION_MIN_RECORDINGS`) : Gunshot, jeu vietnam (bruits de 3,00 s, tirs de 3,36 à 6,85 s). Rien n'est retiré. Le rapport d'inventaire a une section « Formats audio » qui croise f_e, pistes et enregistrements avec la cible (S86).
 
 #### `step_encodage(chain)` — [pipeline.py:1080](pipeline.py#L1080)
 
@@ -243,6 +245,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 - `_fill` ([nouveau.py:171](nouveau.py#L171)) : `cibles.yaml` écrit des cibles données (`_targets_yaml` : commentaire d'en-tête qui renvoie au format de `detecteurs/Blanci/cibles.yaml`), sinon copié du modèle ; `detecteur.yaml` copié du modèle s'il y en a un, sinon tiré de `modele/detecteur.yaml` (`string.Template` : nom, nom en minuscules, date). Une copie garde les fins de ligne de l'original et reçoit un en-tête « # Repris de detecteurs/<Modèle>/<fichier> le <date> … : relire chaque valeur pour <Nom> » (`_copied`). Les dix lanceurs et les deux LISEZMOI sont copiés tels quels (bit exécutable posé sur les `.command`) ; `README.md` est rempli d'après `modele/README.md` (`_readme` : titre, espèces, date, origine, une ligne de tableau par cible).
 - `_check` ([nouveau.py:117](nouveau.py#L117)) : lit le détecteur créé comme le lanceur, dans un sous-processus lancé depuis la racine du dépôt avec `KIT_DETECTEUR` posé sur le dossier : import de `kit.inputs.labels` (cibles, codes vérifiés par `check_target_code`), puis `load_config()` (garde des chemins comprise). Échec : ValueError « détecteur non créé : <dernière ligne d'erreur> » (ex. « code de cible 'rain' refusé »).
 - Pourquoi un sous-processus : les cibles se lisent à l'import de `inputs/labels.py`, une fois par processus ; le processus qui crée n'a pas, ou pas encore, ce détecteur.
+- Lot 7 de l'audit de portabilité (20/12/2026) (S84) : `cibles.yaml` d'un détecteur neuf écrit `tampons_s` pour chaque cible, {debut: 2.5, fin: 2.5} (`NEW_TARGET_EDGES_S`, la moitié d'une fenêtre de 5 s), avec trois lignes d'explication ; sans quoi la cible prenait les 0,07 et 0,2 s d'A. blanci (`labels._EDGES_DEFAULT`, inchangé pour Blanci).
 
 #### `model_warnings(folder)` — [nouveau.py:211](nouveau.py#L211)
 
@@ -285,6 +288,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 #### `qc_command(…, controles=None)` — [cli.py:448](cli.py#L448)
 
 - `--controles silent,clock_off` remplace `qc.checks` pour ce passage, contrôlé par `qc.effective_checks` (contrôle inconnu : code 2) ; les contrôles du passage sont affichés.
+- Lot 7 de l'audit de portabilité (20/12/2026) (S82) : dit les enregistrements étouffés écartés et les micros retenus étouffés à plus de 90 % (`qc.muffled_mics`), avec la coupure à revoir (`qc.muffled_hf_hz`).
 
 #### `heads(…)`, `_ap_line(row)` — [cli.py:1005](cli.py#L1005), [cli.py:1039](cli.py#L1039)
 
@@ -320,6 +324,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 - Sans `--cible` : chaque cible l'une après l'autre (`_per_target`, F25 du lot 3a), comme `evaluate --frozen`.
 - `--method` passé à `service.activity_curves` ; rapport nommé et titré par ce qu'il rend (`stem`, `description` : ceux d'avant le template pour la logistique), avec ses `notes` (patrons non jugés faute de référence) ; verdict de chaque site par `results/activity.pattern_verdict` (« non jugé » sans référence).
+- Lot 7 de l'audit de portabilité (20/12/2026) (S88) : les fichiers plus longs que `activity.split_s` (3 600 s) sont comptés par tranches datées (`activity.hourly_detections`), dit dans les notes du rapport.
 
 #### `onsets(…)`, `candidates(…)` — [cli.py:1568](cli.py#L1568), [cli.py:2471](cli.py#L2471)
 

@@ -18,6 +18,12 @@ Indices, par site ou par micro, à partir des décisions par enregistrement (`ki
 
 Un enregistrement « suspect » (détection isolée, §1) ne compte pas comme détecté, sauf
 demande contraire : l'indice se lit alors comme une borne haute.
+
+Unité : l'enregistrement, daté à son début. Un enregistrement plus long que `activity.split_s`
+(1 h ; hydrophone, AudioMoth en continu) est découpé en tranches de cette durée, chacune datée
+à son propre début et détectée si une de ses fenêtres dépasse le seuil (`hourly_detections`,
+S88 de l'audit de portabilité) : sans quoi un fichier de 24 h commencé à minuit mettait tout à
+0 h. Blanci (2 min) : inchangé.
 """
 
 from __future__ import annotations
@@ -101,6 +107,79 @@ def detections_table(
         month=local.dt.strftime("%Y-%m"),
     )
     return out if keep_undated else out[local.notna().to_numpy()]  # sans date, ni heure ni jour
+
+
+# Durée au-delà de laquelle un enregistrement est découpé en tranches (`activity.split_s`).
+SPLIT_S = 3600.0
+
+
+def hourly_detections(
+    con: sqlite3.Connection,
+    detections: pd.DataFrame,
+    model_id: str,
+    threshold: float,
+    utc_offset_h: float,
+    dataset_offsets: dict[str, float] | None = None,
+    split_s: float = SPLIT_S,
+) -> tuple[pd.DataFrame, int]:
+    """Décisions (`detections_table`) où chaque enregistrement daté plus long que `split_s`
+    est remplacé par ses tranches de `split_s` : une ligne par tranche, datée à son début
+    (`start_utc` + k × `split_s`, heure, jour et mois locaux), détectée si une fenêtre de la
+    tranche a un score (`scores` de `model_id`, la tête ou la fusion) au-dessus de `threshold`
+    (une fenêtre suffit : la règle de l'enregistrement, `aggregate`, ne s'applique pas à une
+    tranche). Un enregistrement sans score rangé reste entier. Rend aussi le nombre
+    d'enregistrements découpés (S88)."""
+    if not split_s or detections.empty:
+        return detections, 0
+    ids = list(detections["recording_id"])
+    durations = pd.read_sql_query(
+        f"SELECT recording_id, duration_s FROM recordings WHERE recording_id IN "
+        f"({','.join('?' * len(ids))})",
+        con,
+        params=ids,
+    ).set_index("recording_id")["duration_s"]
+    long = detections["recording_id"].map(durations).astype(float) > split_s
+    long &= detections["start_utc"].fillna("").astype(str).str.len().gt(0)
+    if not long.any():
+        return detections, 0
+    wanted = list(detections.loc[long, "recording_id"])
+    windows = pd.read_sql_query(
+        f"""SELECT w.recording_id, w.offset_s, s.score FROM windows w
+            JOIN scores s ON s.window_id = w.window_id AND s.model_id = ?
+            WHERE w.recording_id IN ({','.join('?' * len(wanted))})""",
+        con,
+        params=[model_id, *wanted],
+    )
+    if windows.empty:
+        return detections, 0
+    windows["part"] = (windows["offset_s"].astype(float) // split_s).astype(int)
+    hit = (windows["score"] >= threshold).groupby([windows["recording_id"], windows["part"]]).any()
+    scored = set(windows["recording_id"])
+    rows = []
+    for row in detections[long & detections["recording_id"].isin(scored)].itertuples(index=False):
+        parts = int(np.ceil(float(durations[row.recording_id]) / split_s))
+        start = pd.Timestamp(row.start_utc)
+        start = start.tz_localize("UTC") if start.tzinfo is None else start
+        for k in range(parts):
+            rows.append(
+                {
+                    **row._asdict(),
+                    "start_utc": (start + pd.Timedelta(seconds=k * split_s)).isoformat(),
+                    "detected": bool(hit.get((row.recording_id, k), False)),
+                }
+            )
+    if not rows:
+        return detections, 0
+    parts = pd.DataFrame(rows)
+    local = local_datetimes(
+        parts["start_utc"], row_offsets(parts["dataset"], utc_offset_h, dataset_offsets)
+    )
+    parts = parts.assign(
+        hour=local.dt.hour, day=local.dt.strftime("%Y-%m-%d"), month=local.dt.strftime("%Y-%m")
+    )
+    kept = detections[~(long & detections["recording_id"].isin(scored))]
+    out = pd.concat([kept, parts[detections.columns]], ignore_index=True)
+    return out, int(parts["recording_id"].nunique())
 
 
 def _with_wilson(frame: pd.DataFrame, k: str, n: str, value: str) -> pd.DataFrame:

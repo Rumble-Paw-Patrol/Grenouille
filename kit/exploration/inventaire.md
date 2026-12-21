@@ -361,6 +361,8 @@ Rejouer tous les chiffres de la présentation n° 4 : `uv run python scripts/ver
 - Limite : **exige le disque** ; un en-tête qui annonce la durée tronquée ne se voit pas.
 - Prez n° 4 : aucune. Résultat du 18/11 : un fichier par point de 2026 (156, sur F:) et un par micro et par jour de 2023 (2 234, sur E:). Aucun n'est vide ni hors tolérance ; partout, 1 142 à 1 146 octets de plus que la formule (le bloc GUANO). Ce qu'on peut dire : sur ces tirages, aucun fichier tronqué. Ce qu'on ne peut pas dire : la même chose pour les fichiers non tirés (le seul tronqué trouvé, SMA14157 le 21/11/2023, n'est pas en base, voir `series_ends`).
 
+Lot 7 de l'audit de portabilité (20/12/2026) : la durée attendue (`qc.expected_duration_s`) peut être une liste de durées admises ou un dictionnaire par jeu (F69 ; `qc.expected_durations`, `qc.duration_off_mask`), lus par `load_recordings`, `duration_classes` et le contrôle du dernier jour ; un jeu absent du dictionnaire n'est pas contrôlé. `audio_formats(rec, positives=None)` compte aussi les enregistrements avec la cible par format (colonne `with_target`), et le rapport d'inventaire a une section « Formats audio » (S86) : des positifs à 8 kHz face à des négatifs à 48 kHz se voient avant l'encodage.
+
 ## 9. Doublons et rapports d'inventaire
 
 #### `duplicate_report_summary(duplicates)` — [inventaire.py:1226](inventaire.py#L1226)

@@ -157,9 +157,16 @@ def dominant_frequencies(
     max_call_s: float = 1.0,
     fmin_hz: float = 500.0,
     seed: int = 0,
+    channel: int | str = 0,
 ) -> pd.Series:
-    """Fréquence dominante médiane (Hz) des chants brefs de chaque espèce, sur un échantillon
-    de `per_species` chants de qualité moyenne ou haute (lecture seule de l'audio)."""
+    """Fréquence dominante médiane (Hz) des chants brefs (≤ `max_call_s`) de chaque espèce,
+    cherchée au-dessus de `fmin_hz`, sur un échantillon de `per_species` chants de qualité
+    moyenne ou haute (lecture seule de l'audio), sur la piste `channel` (`audio.channel`, lue
+    comme l'encodage, `core.audio.pick_channel`). `kit … anuraset profile` passe
+    `anuraset.profile_fmin_hz` (100 Hz) et `anuraset.profile_max_call_s` (1 s) : à 500 Hz,
+    L. labyrinthicus (≈ 360 Hz) recevait 3 362 Hz (S89 de l'audit de portabilité)."""
+    from kit.core.audio import pick_channel
+
     rng = np.random.default_rng(seed)
     paths = recordings.assign(file_key=recordings["path"].map(file_key)).set_index("file_key")
     brief = calls[
@@ -175,7 +182,7 @@ def dominant_frequencies(
             with sf.SoundFile(Path(raw_root) / paths.at[call.file_key, "path"]) as f:
                 f.seek(int(call.start_s * f.samplerate))
                 n = max(int((call.end_s - call.start_s) * f.samplerate), 256)
-                x = f.read(n, dtype="float32", always_2d=True)[:, 0]
+                x = pick_channel(f.read(n, dtype="float32", always_2d=True), channel)
                 sr = f.samplerate
             spectrum = np.abs(np.fft.rfft(x * np.hanning(len(x))))
             freqs = np.fft.rfftfreq(len(x), 1 / sr)

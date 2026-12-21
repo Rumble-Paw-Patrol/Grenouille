@@ -100,12 +100,14 @@ from kit.inputs.labels import (
 from kit.inputs.qc import apply_annotation_flags, excluding_flags, is_excluded
 from kit.results.activity import (
     MIN_DATED,
+    SPLIT_S,
     ActivityUnavailable,
     activity_stem,
     curve_correlation,
     daily_probability,
     detections_table,
     diel_index,
+    hourly_detections,
     reference_checks,
     reference_notes,
 )
@@ -2608,9 +2610,12 @@ def activity_curves(
     version, target = params["version"], params["target"]
     cfg = config_for(cfg, target)  # activité de référence de la cible (S44)
     tid = params["threshold_id"]
+    score_model, threshold = head_id(encoder_id, version, target, method), params.get("threshold")
     if fusion:
         fid = fusion_id(encoder_id, version, target)
-        tid = model_params(con, fid, kind="fusion")["threshold_id"]
+        fusion_params = model_params(con, fid, kind="fusion")
+        tid = fusion_params["threshold_id"]
+        score_model, threshold = fid, fusion_params.get("threshold")
     detections = detections_table(
         con,
         encoder_id,
@@ -2621,6 +2626,18 @@ def activity_curves(
         include_suspect=include_suspect,
         dataset_offsets=dataset_offsets(cfg),
         keep_undated=True,
+    )
+    # S88 : un enregistrement plus long que activity.split_s (1 h) compte par tranches datées
+    split_s = float((cfg.get("activity") or {}).get("split_s", SPLIT_S) or 0)
+    split_s = split_s if threshold is not None else 0.0  # seuil inconnu : pas de tranches
+    detections, n_split = hourly_detections(
+        con,
+        detections,
+        score_model,
+        threshold,
+        cfg["recorder"]["filename_utc_offset_h"],
+        dataset_offsets(cfg),
+        split_s,
     )
     dated = detections["hour"].notna()
     undated = detections[~dated]
@@ -2642,6 +2659,13 @@ def activity_curves(
         checks = pd.concat([checks, pd.DataFrame({by: alone, "recordings": 0})], ignore_index=True)
     checks = checks.assign(undated=checks[by].map(per_group).fillna(0).astype(int))
     notes = reference_notes(published)
+    if n_split:
+        notes.append(
+            f"{n_split} enregistrements de plus de {split_s:g} s découpés en tranches de "
+            f"{split_s:g} s (activity.split_s), chacune datée à son début et détectée si une de "
+            "ses fenêtres dépasse le seuil : l'unité des courbes est alors la tranche, pas "
+            "l'enregistrement"
+        )
     if len(undated):
         notes.append(
             f"{len(undated)} décisions sur {len(dated)} sans heure de début (enregistrements non "

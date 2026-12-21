@@ -114,15 +114,27 @@ def _copied(source: Path, header: str) -> tuple[str, bool]:
     return header + raw.replace("\r\n", "\n"), "\r\n" in raw
 
 
+# Zones tampons écrites pour une cible neuve (S84 de l'audit de portabilité) : la moitié de la
+# plus longue fenêtre d'encodeur (Perch, 5 s). Une fenêtre qui coupe un cri doit en voir la
+# moitié, ou la moitié d'elle-même pour un cri plus long qu'elle (`dataset.interval_labels`) ;
+# les 0,07 et 0,2 s d'A. blanci (`labels._EDGES_DEFAULT`) feraient positive une fenêtre de 5 s
+# qui ne voit que 0,07 s d'un cri long de chouette ou de hurleur.
+NEW_TARGET_EDGES_S = {"debut": 2.5, "fin": 2.5}
+
+
 def _targets_yaml(name: str, targets: list[dict[str, str]], today: str) -> str:
     import yaml
 
-    body = yaml.safe_dump({"cibles": targets}, allow_unicode=True, sort_keys=False)
+    written = [{**t, "tampons_s": dict(t.get("tampons_s") or NEW_TARGET_EDGES_S)} for t in targets]
+    body = yaml.safe_dump({"cibles": written}, allow_unicode=True, sort_keys=False)
     return (
         f"# Cibles du détecteur {name} (`kit {name.lower()} nouveau`, {today}) : une ou plusieurs\n"
         "# espèces ou taxons. code : préfixe des étiquettes en base, choisi une fois pour toutes.\n"
         "# À compléter, avec leurs sources : nom_court, tampons_s, bloc `signal` (band_hz,\n"
         "# note_max_s, note_dur_s, ioi_range_s). Format commenté : detecteurs/Blanci/cibles.yaml.\n"
+        "# tampons_s : durée qu'une fenêtre doit voir d'un cri qu'elle coupe (au plus la moitié\n"
+        "# du cri ou de la fenêtre) ; 2,5 s ici, neutre (la moitié d'une fenêtre de 5 s) ; à\n"
+        "# régler selon le cri (A. blanci, note de 0,1 s : 0,07 au début, 0,2 à la fin).\n"
         f"{body}"
     )
 

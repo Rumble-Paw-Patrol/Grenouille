@@ -1889,9 +1889,15 @@ function paintCols(out, x, rate, start, top, v, cols, rows, n, c0, c1, m, flt) {
 const H = () => D ? D.height : 300;
 const W = () => canvas.clientWidth - M.l - M.r;
 const PH = () => H() - M.t - M.b;
-// Haut de la vue : la moitié du taux décodé, au plus 24 kHz (ou la moitié du taux du fichier,
-// décodé à son taux au-delà de celui de la sortie : B4).
-const topHz = (rate, native) => Math.min(rate / 2, Math.max(24000, (native || 0) / 2));
+// Haut de la vue : la moitié du taux du fichier (en-tête WAV ou FLAC, `nativeRate`), sans
+// dépasser celle du taux décodé : un fichier à 8 kHz décodé à 48 kHz s'arrête à 4 kHz (F66), un
+// fichier à 384 kHz décodé à son taux monte à 192 kHz (B4). Taux du fichier inconnu (MP3…) :
+// la moitié du taux décodé, au plus 24 kHz, comme avant.
+const topHz = (rate, native) => native ? Math.min(rate / 2, native / 2) : Math.min(rate / 2, 24000);
+// Hauteur minimale de la vue et d'une boîte, proportionnelle au haut de la vue (F67 : un chant
+// de rorqual à 15–25 Hz dans un hydrophone à 2 kHz) ; 200 Hz et 50 Hz dès 4 kHz, comme avant.
+const minSpanHz = () => Math.min(200, fmax() / 20);
+const minBoxHz = () => Math.min(50, fmax() / 80);
 const fmax = () => buffers.rate ? topHz(buffers.rate, buffers.native) : D.fview;
 const xOf = t => M.l + (t - view.t0) / (view.t1 - view.t0) * W();
 const yOf = f => M.t + (1 - (f - view.f0) / (view.f1 - view.f0)) * PH();
@@ -1909,7 +1915,7 @@ function clampView() {
   const span = Math.min(Math.max(view.t1 - view.t0, 0.1), D.t1 - D.t0);
   const t0 = Math.min(Math.max(view.t0, D.t0), D.t1 - span);
   view.t0 = t0; view.t1 = t0 + span;
-  const fspan = Math.min(Math.max(view.f1 - view.f0, 200), fmax());
+  const fspan = Math.min(Math.max(view.f1 - view.f0, minSpanHz()), fmax());
   const f0 = Math.min(Math.max(view.f0, 0), fmax() - fspan);
   view.f0 = f0; view.f1 = f0 + fspan;
 }
@@ -2617,9 +2623,9 @@ window.addEventListener("mouseup", e => {
   } else if (d.mode === "edge") {
     const iv = intervals[d.i];
     [iv.t0, iv.t1] = [Math.min(iv.t0, iv.t1), Math.max(iv.t0, iv.t1)];
-    if (isBox(iv)) {  // 50 Hz de hauteur au moins
+    if (isBox(iv)) {  // 50 Hz de hauteur au moins (moins sous 4 kHz de haut : `minBoxHz`)
       [iv.f0, iv.f1] = [Math.min(iv.f0, iv.f1), Math.max(iv.f0, iv.f1)];
-      if (iv.f1 - iv.f0 < 50) iv.f1 = Math.min(fmax(), iv.f0 + 50);
+      if (iv.f1 - iv.f0 < minBoxHz()) iv.f1 = Math.min(fmax(), iv.f0 + minBoxHz());
     }
     if (iv.t1 - iv.t0 < 0.05) remove(d.i); else changed();
   }

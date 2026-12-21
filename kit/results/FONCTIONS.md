@@ -23,6 +23,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Reçoit : les scores des fenêtres d'un enregistrement, le seuil, au besoin leurs décalages, et la règle du détecteur. Renvoie : `(fraction de fenêtres ≥ seuil, statut)`.
 - Fait : aucune fenêtre positive → `negative` ; moins de `min_positive_windows` → `suspect` ; avec `offsets_s`, des positives étalées sur moins de `min_span_s` secondes → `suspect` ; sinon `positive`.
 - Défauts (lot 3-A2) : ceux de `config/default.yaml` (1 fenêtre, 0 s : un son bref comme un coup de feu tient dans une fenêtre et n'est pas « suspect ») ; avant, 3 et 10,0, la règle d'A. blanci, qui vit maintenant dans `detecteurs/Blanci/detecteur.yaml` (chant en épisodes, H20). Aucun résultat de Blanci ne change : l'appelant passait déjà la config.
+- Lot 7 de l'audit de portabilité (20/12/2026) (S85) : la règle est bornée par la grille de l'enregistrement : `min(min_positive_windows, nombre de fenêtres)` fenêtres positives et une étendue d'au moins `min(min_span_s, étendue de la grille)` (Rain, 5 fenêtres sur 10 s : un clip de 10 s à 3 fenêtres de Perch toutes positives est « positive » ; avant : toujours « suspect »). Un enregistrement de 120 s (Blanci) garde sa règle entière.
 
 #### `rank_points(decisions)` — [aggregate.py:49](aggregate.py#L49)
 
@@ -50,6 +51,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 - `diel_index` : par groupe et par heure, part des enregistrements détectés, avec l'intervalle de Wilson à 95 % (`_with_wilson`, [activity.py:90](activity.py#L90)).
 - `daily_probability` ([activity.py:105](activity.py#L105)) : par groupe et par mois, part des jours enregistrés où au moins un enregistrement est détecté, avec Wilson.
+- Lot 7 de l'audit de portabilité (20/12/2026) (S88) : `hourly_detections(con, detections, model_id, threshold, utc_offset_h, dataset_offsets=None, split_s=3600)` remplace chaque enregistrement daté plus long que `activity.split_s` (1 h) par ses tranches de `split_s`, chacune datée à son début et détectée si une de ses fenêtres (scores de la tête ou de la fusion) dépasse le seuil ; rend aussi le nombre d'enregistrements découpés. Un fichier de 24 h ne met plus tout à 0 h ; Blanci (2 min) : inchangé.
 
 #### `reference_parts(reference)` et `reference_notes(reference)` — [activity.py:133](activity.py#L133)
 
@@ -94,6 +96,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Fait : charge la tête de la méthode (`load_head(…, method=method)`), prend son `threshold_id` (ou celui de la fusion, logistique seulement : `fusion=True` avec une autre méthode lève `ValueError` « --fusion : la fusion est enregistrée pour la logistique seulement »), lit les décisions (`detections_table`), trace les courbes, les confronte à `activity.reference` (lue par `cfg.get`, section facultative) et aux courbes numérisées.
 - Renvoie : le dictionnaire d'avant (`encoder_id`, `target`, `head_version`, `threshold_id`, `detections`, `diel`, `seasonal`, `checks`, `correlations`), plus `method`, `notes` (`reference_notes`), `stem` (`activity_stem`) et `description` (« <enc> tête <v> » pour la logistique, « <enc> tête <méthode> <v> » sinon, « , jeu <jeu> » au besoin).
 - Lot 4 de l'audit de portabilité (20/12/2026) (S51) : les décisions sans heure de début sont comptées (`undated`, `dated`), dites dans `notes` (donc dans le rapport Markdown) et, par groupe, dans la colonne `undated` des contrôles (`controles.csv`), où un site sans décision datée garde sa ligne ; aucune décision datée, ou des décisions sans heure et moins de `activity.min_dated` datées (20 par défaut) : `ActivityUnavailable`, rien n'est écrit (un corpus tout daté, même petit, est tracé comme avant). `cli.activity` le dit (code 1), l'étape `scores` le dit sans échouer, et elle écrit le nombre de décisions sans heure dans le journal.
+- Lot 7 de l'audit de portabilité (20/12/2026) (S88) : passe les décisions par `hourly_detections` (modèle et seuil de la tête, ou de la fusion avec `fusion`) ; une note dit combien d'enregistrements ont été découpés et que l'unité est alors la tranche.
 
 #### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:1404](../service.py#L1404)
 

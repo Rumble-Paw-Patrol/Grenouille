@@ -668,6 +668,13 @@ def _khz(f: float) -> str:
     return f"{f:.1f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
+def too_narrow(lo_khz: float, hi_khz: float) -> bool:
+    """Bande d'écoute trop étroite pour être voulue (bornes égales, oubliées) : moins de
+    0,05 kHz de large, seuil relatif sous 0,5 kHz (un dixième de la borne haute ; F67 de l'audit
+    de portabilité : un chant de rorqual à 15–25 Hz était refusé). Inchangé au-dessus."""
+    return hi_khz - lo_khz < min(0.05, 0.1 * hi_khz) or hi_khz <= lo_khz
+
+
 def save_header(
     title: str,
     species: str,
@@ -688,7 +695,7 @@ def save_header(
     lo, hi = sorted(float(f) for f in band_khz)
     if not species.strip():
         raise ValueError("nom d'espèce vide")
-    if hi - lo < 0.05:
+    if too_narrow(lo, hi):
         raise ValueError("bande d'écoute trop étroite : donner ses deux bornes en kHz")
     folder.mkdir(parents=True, exist_ok=True)
     song = folder / "chant.wav"
@@ -812,7 +819,7 @@ def add_reference(
             raise ValueError("bande d'écoute du chant de référence : de … à … kHz")
         lo, hi = sorted(float(f) for f in band_khz)
         nyquist = sr / 2000
-        if hi - lo < 0.05:
+        if too_narrow(lo, hi):
             raise ValueError("bande trop étroite : donner ses deux bornes en kHz")
         if lo >= nyquist:
             raise ValueError(

@@ -70,6 +70,7 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 - `_local_disks()` ([embed.py:224](embed.py#L224)) : `core.locate.mounted_disks`, moins les lecteurs réseau sous Windows (`GetDriveTypeW` = 4).
 - `_flush(store, con, metas, embs, dataset, site, month)` ([embed.py:186](embed.py#L186)) : écrit le tampon dans un morceau de sa partition (`EmbeddingStore.append`), valide la base, vide le tampon ; sans effet si le tampon est vide.
 - `_store_logits(con, encoder, encoder_id, window_ids)` ([embed.py:204](embed.py#L204)) : si l'encodeur a une méthode `pop_logits` et garde des classes (`logit_classes` : `birdnet_v3` dans la configuration par défaut), range un score par (fenêtre, classe) sous le modèle `<stock>:logit:<classe>`, en `INSERT OR REPLACE` ; sans effet sinon, ou si le nombre de lignes ne correspond pas à celui des fenêtres.
+- Lot 7 de l'audit de portabilité (20/12/2026) (B37) : un fichier dont la f_e rend impossible le passe-bande en amont (`Upstream.beyond`) est écarté, compté dans `EmbedReport.beyond_band` avec des exemples (`beyond_examples`), et n'est pas rangé : chaque reprise le relit et le compte (avant : ValueError « bande impossible », l'encodage s'arrêtait et chaque reprise retombait sur le même fichier). `kit … embed` le dit.
 
 #### `EmbedReport` — [embed.py:67](embed.py#L67)
 

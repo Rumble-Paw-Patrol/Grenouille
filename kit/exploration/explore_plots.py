@@ -13,6 +13,7 @@ from IPython.display import Audio
 from kit.core.audio import resample
 from kit.exploration.explore import mean_spectrum_db, spectrogram_db
 from kit.heads.signal_processing import GATES, band_envelope_db, detect_onsets, gate_threshold
+from kit.inputs.labels import signal_of
 
 LISTEN_SR = 24_000  # A. blanci chante sous 6 kHz : 24 kHz suffisent et allègent le notebook
 FMAX_HZ = 12_000
@@ -93,11 +94,12 @@ def plot_recording(
     onsets: np.ndarray | None = None,
     chosen: float | None = None,
     title: str | None = None,
+    target: str | None = None,
 ):
     """Enregistrement entier : spectrogramme (débuts de notes en traits cyan, fenêtre choisie
     en cadre blanc) ; en dessous, une piste par sorte de fenêtre (annotées positives et
     négatives, faux négatifs suspects, fenêtre choisie)."""
-    band = tuple(cfg["signal"]["band_hz"])
+    band = tuple(signal_of(cfg, target)["band_hz"])
     dur = float(windows["dur_s"].iloc[0])
     fig, (top, middle) = plt.subplots(
         2, 1, figsize=(15, 6.5), sharex=True, gridspec_kw={"height_ratios": [3, 1.1]}
@@ -145,10 +147,12 @@ def plot_indices(windows: pd.DataFrame, values: pd.DataFrame, cfg: dict, upstrea
     return fig
 
 
-def plot_window(wav: np.ndarray, sr: int, cfg: dict, title: str | None = None):
+def plot_window(
+    wav: np.ndarray, sr: int, cfg: dict, title: str | None = None, target: str | None = None
+):
     """Une fenêtre : spectrogramme, puis enveloppe en bande avec le seuil de détection des
     notes (médiane + k × MAD) et les débuts de notes retenus (durée de note compatible)."""
-    signal = cfg["signal"]
+    signal = signal_of(cfg, target)
     band = tuple(signal["band_hz"])
     fig, (top, bottom) = plt.subplots(
         2, 1, figsize=(10, 5.5), sharex=True, gridspec_kw={"height_ratios": [2, 1]}
@@ -176,9 +180,11 @@ def plot_window(wav: np.ndarray, sr: int, cfg: dict, title: str | None = None):
     return fig
 
 
-def plot_stages(stages: list[tuple[str, np.ndarray]], sr: int, cfg: dict):
+def plot_stages(
+    stages: list[tuple[str, np.ndarray]], sr: int, cfg: dict, target: str | None = None
+):
     """Spectrogramme à chaque étape du module en amont, même échelle de couleurs."""
-    band = tuple(cfg["signal"]["band_hz"])
+    band = tuple(signal_of(cfg, target)["band_hz"])
     fig, axes = plt.subplots(
         1, len(stages), figsize=(5 * len(stages), 3.5), sharey=True, squeeze=False
     )
@@ -191,11 +197,18 @@ def plot_stages(stages: list[tuple[str, np.ndarray]], sr: int, cfg: dict):
     return fig
 
 
-def plot_pair(pos: np.ndarray, neg: np.ndarray, sr: int, cfg: dict, titles=("fenêtre", "négatif")):
+def plot_pair(
+    pos: np.ndarray,
+    neg: np.ndarray,
+    sr: int,
+    cfg: dict,
+    titles=("fenêtre", "négatif"),
+    target: str | None = None,
+):
     """Fenêtre et négatif annoté côte à côte (même échelle), leur différence en dB (ce que
     le prototype différentiel garde : rouge = plus fort dans la fenêtre), et leurs spectres
     moyens."""
-    band = tuple(cfg["signal"]["band_hz"])
+    band = tuple(signal_of(cfg, target)["band_hz"])
     fig, axes = plt.subplots(2, 2, figsize=(14, 8))
     _, _, p = spectrogram_db(pos, sr)
     _, _, n = spectrogram_db(neg, sr)
@@ -292,9 +305,15 @@ def plot_scores_along(
     return fig
 
 
-def spectrogram_grid(segments: list[tuple[str, np.ndarray]], sr: int, cfg: dict, columns=5):
+def spectrogram_grid(
+    segments: list[tuple[str, np.ndarray]],
+    sr: int,
+    cfg: dict,
+    columns=5,
+    target: str | None = None,
+):
     """Petits spectrogrammes en grille (écoute d'un lot de fenêtres), même échelle."""
-    band = tuple(cfg["signal"]["band_hz"])
+    band = tuple(signal_of(cfg, target)["band_hz"])
     rows = int(np.ceil(len(segments) / columns))
     fig, axes = plt.subplots(
         rows, columns, figsize=(3.2 * columns, 2.4 * rows), squeeze=False, sharey=True

@@ -168,10 +168,61 @@ def effective_checks(cfg: dict[str, Any] | None) -> frozenset[str]:
     return frozenset(checks)
 
 
+def expected_durations(datasets: pd.Series, durations: pd.Series, expected: Any) -> pd.Series:
+    """Durée attendue de chaque enregistrement (`qc.expected_duration_s`), alignée sur
+    `durations` ; NaN quand sa durée n'est pas contrôlée. `expected` (F69 de l'audit de
+    portabilité) : vide (aucun contrôle), un nombre (tous les jeux), une liste de durées
+    admises (la plus proche de chaque enregistrement), ou un dictionnaire {jeu : nombre ou
+    liste} : un jeu absent du dictionnaire n'est pas contrôlé (clips publics de durées
+    variées à côté d'un parc de terrain)."""
+    index = durations.index
+    if expected is None:
+        return pd.Series(np.nan, index=index, dtype=float)
+    if not isinstance(expected, Mapping | list | tuple):
+        return pd.Series(float(expected), index=index, dtype=float)
+
+    def admitted(dataset: Any) -> list[float]:
+        value = expected.get(dataset) if isinstance(expected, Mapping) else expected
+        if value is None:
+            return []
+        return [float(v) for v in (value if isinstance(value, list | tuple) else [value])]
+
+    out = []
+    for dataset, duration in zip(datasets, durations, strict=True):
+        options = admitted(dataset)
+        if not options:
+            out.append(np.nan)
+        elif duration is None or duration != duration:
+            out.append(options[0])
+        else:
+            out.append(min(options, key=lambda e: abs(float(duration) - e)))
+    return pd.Series(out, index=index, dtype=float)
+
+
+def duration_off_mask(
+    datasets: pd.Series, durations: pd.Series, thresholds: Mapping[str, Any]
+) -> pd.Series:
+    """Durée anormale : à plus de `qc.duration_tolerance_s` de la durée attendue
+    (`expected_durations`) ; jamais pour un enregistrement dont la durée n'est pas contrôlée."""
+    expected = expected_durations(datasets, durations, thresholds.get("expected_duration_s"))
+    gap = (pd.to_numeric(durations, errors="coerce") - expected).abs()
+    return (gap > float(thresholds["duration_tolerance_s"])).fillna(False).astype(bool)
+
+
 def muffled_hf_hz(thresholds: dict[str, Any] | None) -> float:
     """Coupure du rapport « étouffé » (`qc.muffled_hf_hz`, défaut `MUFFLED_HF_HZ`)."""
     value = (thresholds or {}).get("muffled_hf_hz")
     return MUFFLED_HF_HZ if value is None else float(value)
+
+
+def hf_measurable(indices: Mapping[str, Any] | None, thresholds: Mapping[str, Any] | None) -> bool:
+    """Le son étouffé se juge-t-il sur cette piste ? Non quand la moitié de la f_e (`sr` des
+    indices, rangé depuis le lot 7 de l'audit de portabilité, ou `recordings.sample_rate`
+    ajouté par `apply_audio_flags`) ne dépasse pas la coupure `qc.muffled_hf_hz` : `hf_ratio`
+    vaut alors ≈ 0 par construction (S82 : AudioMoth à 4 kHz, hydrophone à 2 kHz), ce n'est pas
+    un micro dans un sac. Sans f_e connue : jugé, comme avant."""
+    sr = (indices or {}).get("sr")
+    return not sr or float(sr) / 2 > muffled_hf_hz(dict(thresholds or {}))
 
 
 def _checks_of(thresholds: dict[str, Any] | None) -> frozenset[str]:
@@ -295,16 +346,19 @@ def qc_indices(wav: np.ndarray, sr: int, hf_hz: float = MUFFLED_HF_HZ) -> dict[s
         "clip_fraction": float(np.mean(np.abs(wav) >= 0.999)) if len(wav) else 0.0,
         "hf_ratio": float(hf / total) if total > 0 else 0.0,
         "flatness_1_10k": flatness,
+        "sr": float(sr),  # S82 : f_e de la piste mesurée (`hf_measurable`)
     }
 
 
 def muffled_candidate(indices: dict[str, float], thresholds: dict[str, float]) -> bool:
     """Une piste d'un enregistrement ressemble à un son étouffé : pas silencieuse, et peu
     d'énergie au-dessus de 2 kHz. Un candidat, pas un drapeau (carte CUSUM, `muffled_cusum`) ;
-    sert à décider de lire la piste 1."""
+    sert à décider de lire la piste 1. Jamais quand la f_e est trop basse pour en juger
+    (`hf_measurable`, S82)."""
     return (
         indices["rms_dbfs"] >= thresholds["silent_dbfs"]
         and indices["hf_ratio"] < thresholds["muffled_hf_ratio"]
+        and hf_measurable(indices, thresholds)
     )
 
 
@@ -524,9 +578,10 @@ def metadata_flags(
 
     df = recordings[["recording_id", "dataset", "site", "mic_id", "start_utc", "duration_s"]]
     out = pd.DataFrame({"recording_id": df["recording_id"]})
-    if "duration_off" in checks:
-        expected = float(thresholds["expected_duration_s"])
-        out["duration_off"] = (df["duration_s"] - expected).abs() > tolerance
+    if "duration_off" in checks:  # un nombre, une liste ou {jeu : durées} (F69)
+        out["duration_off"] = duration_off_mask(
+            df["dataset"], df["duration_s"], {**thresholds, "duration_tolerance_s": tolerance}
+        ).to_numpy()
     else:
         out["duration_off"] = False
     out["off_campaign"] = False
@@ -826,9 +881,12 @@ def cusum_settings(thresholds: dict[str, Any]) -> dict[str, float]:
 
 
 def _track_hf(indices: dict[str, float] | None, thresholds: dict[str, Any]) -> float:
-    """`hf_ratio` d'une piste pour la carte ; NaN si elle n'est pas lue ou si elle est muette
-    (une piste muette n'est pas étouffée : elle sort de la série)."""
+    """`hf_ratio` d'une piste pour la carte ; NaN si elle n'est pas lue, si elle est muette
+    (une piste muette n'est pas étouffée : elle sort de la série) ou si sa f_e est trop basse
+    pour en juger (`hf_measurable`, S82)."""
     if indices is None or indices["rms_dbfs"] < thresholds["silent_dbfs"]:
+        return np.nan
+    if not hf_measurable(indices, thresholds):
         return np.nan
     return float(indices["hf_ratio"])
 
@@ -988,19 +1046,21 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
     off = tuple(k for k in _off_flags(checks) if k in audio_keys)
     tracked = tuple(k for k in audio_keys if k not in off)
     rows = con.execute(
-        "SELECT recording_id, dataset, site, mic_id, start_utc, channels, qc_flags, path "
-        "FROM recordings"
+        "SELECT recording_id, dataset, site, mic_id, start_utc, channels, qc_flags, path, "
+        "sample_rate FROM recordings"
     ).fetchall()
     audio_by_id, items = {}, []
-    for rid, dataset, site, mic, start, channels, qc, path in rows:
+    for rid, dataset, site, mic, start, channels, qc, path, rate in rows:
         flags = parse_flags(qc)
         if "indices" not in flags:
             continue
-        audio = qc_flags(
-            flags["indices"], thresholds, flags.get("indices_1"), other_indices(flags)
-        )
-        hf_0 = _track_hf(flags["indices"], thresholds)
-        hf_1 = _track_hf(flags.get("indices_1"), thresholds)
+        # S82 : f_e de la base pour les indices rangés avant qu'ils ne la portent
+        known = {} if not rate else {"sr": float(rate)}
+        ind_0 = known | flags["indices"]
+        ind_1 = None if flags.get("indices_1") is None else known | flags["indices_1"]
+        audio = qc_flags(ind_0, thresholds, ind_1, other_indices(flags))
+        hf_0 = _track_hf(ind_0, thresholds)
+        hf_1 = _track_hf(ind_1, thresholds)
         if channels == 1 and "muffled" in checks:  # une seule piste : la 1 est la 0
             audio["muffled_1"] = audio["muffled_0"]
             hf_1 = hf_0
@@ -1046,6 +1106,51 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
             updates.append((json.dumps(merged), rid))
     _write_flags(con, updates)
     return {k: counts[k] for k in audio_keys}
+
+
+# Part d'un micro retenue étouffée au-delà de laquelle `kit … qc` avertit (S82) : un micro
+# presque tout entier « dans un sac » est plus souvent un réglage à revoir (coupure
+# `qc.muffled_hf_hz` au-dessus de la bande utile, cible grave) qu'un vrai sac.
+MUFFLED_MIC_WARNING = 0.9
+
+
+def muffled_mics(
+    con: sqlite3.Connection, share: float = MUFFLED_MIC_WARNING, min_recordings: int = 5
+) -> list[str]:
+    """Micros (jeu, site, micro) dont plus de `share` des enregistrements mesurés portent
+    `muffled`, sur au moins `min_recordings` : une ligne de texte par micro, pour l'avertir
+    (S82 de l'audit de portabilité)."""
+    counts: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])
+    for dataset, site, mic, qc in con.execute(
+        "SELECT dataset, site, mic_id, qc_flags FROM recordings"
+    ):
+        flags = parse_flags(qc)
+        if "indices" not in flags:
+            continue
+        c = counts[(dataset, site, mic)]
+        c[0] += 1
+        c[1] += bool(flags.get("muffled"))
+    return [
+        f"{d}/{s}/{m} : {k} sur {n}"
+        for (d, s, m), (n, k) in sorted(counts.items(), key=lambda x: tuple(map(str, x[0])))
+        if n >= min_recordings and k > share * n
+    ]
+
+
+def excluded_counts(con: sqlite3.Connection, keys: tuple[str, ...]) -> dict[str, int]:
+    """Enregistrements écartés par chaque drapeau de `keys` (`is_excluded`, sans les
+    enregistrements où une cible a été entendue, toujours gardés), drapeau par drapeau : ce que
+    `select_recordings` retire avant l'encodage, dit par `kit … embed` (S82)."""
+    protected = positive_recordings(con)
+    out: Counter = Counter()
+    for rid, qc in con.execute("SELECT recording_id, qc_flags FROM recordings"):
+        if rid in protected or not qc:
+            continue
+        flags = parse_flags(qc)
+        if flags.get(KEEP_FLAG):
+            continue
+        out.update(k for k in keys if flag_raised(flags, k))
+    return {k: out[k] for k in keys if out[k]}
 
 
 # --- Drapeaux posés à l'écoute --------------------------------------------------------------

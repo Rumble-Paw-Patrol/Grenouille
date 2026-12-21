@@ -49,6 +49,13 @@ def default_signal(target: str | None = None) -> dict[str, Any]:
     return signal_of(load_config(), target)
 
 
+def band_beyond(band: tuple[float, float] | list[float], sr: int) -> bool:
+    """Vrai si la bande ne tient pas sous Nyquist : sa borne basse atteint 0,99 × f_e / 2
+    (B37, B38 de l'audit de portabilité : cible à 5–9 kHz dans un fichier à 8 kHz). Le fichier
+    ne peut pas contenir la bande : rien à y filtrer, aucune note à y chercher."""
+    return float(band[0]) >= 0.99 * sr / 2
+
+
 def band_envelope_db(
     wav: np.ndarray, sr: int, band: tuple[int, int], smooth_s: float = 0.01
 ) -> np.ndarray:
@@ -78,13 +85,15 @@ def detect_onsets(
     Seuil adaptatif : médiane + k × MAD de l'enveloppe en dB (robuste au fond de chaque
     enregistrement), enveloppe lissée sur `smooth_s`. Sert au traitement du signal, jamais de
     filtre amont (bande saturée, §3). Bande, durées et k non donnés : ceux de la cible `target`
-    (`default_signal`).
+    (`default_signal`). Bande au-dessus de Nyquist (`band_beyond`, B38) : aucun début de note.
     """
     if band is None or note_dur_s is None or k_mad is None:
         signal = default_signal(target)
         band = tuple(signal["band_hz"]) if band is None else band
         note_dur_s = tuple(signal["note_dur_s"]) if note_dur_s is None else note_dur_s
         k_mad = signal["onset_k_mad"] if k_mad is None else k_mad
+    if band_beyond(band, sr):
+        return np.zeros(0)
     env = band_envelope_db(np.asarray(wav, dtype=np.float64), sr, band, smooth_s)
     median = np.median(env)
     mad = np.median(np.abs(env - median)) + 1e-6
@@ -401,7 +410,12 @@ def compute_onsets(
     `signals` ({code : réglages du signal}, `labels.signals_of`) : l'audio est lu une fois
     (lecture seule), dans `workers` fils, et seules les cibles qui manquent sont calculées.
     Piste : `tracks` ({recording_id : piste}, `channels.recording_tracks`, S60), à défaut
-    `channel` ; des débuts rangés sur une autre piste sont recalculés."""
+    `channel` ; des débuts rangés sur une autre piste sont recalculés.
+
+    Rapport : `computed`, `skipped`, `errors` (fichier illisible, ou calcul en erreur : compté,
+    les suivants continuent, B38), `onsets`, et `beyond_band` : enregistrements dont la f_e
+    est trop basse pour la bande d'une cible (`band_beyond`) ; ils reçoivent 0 début de note
+    pour elle, rangé (une relance ne les reprend pas)."""
     from pathlib import Path
 
     from kit.core.ahead import ahead
@@ -422,19 +436,29 @@ def compute_onsets(
         for rec in recordings.itertuples()
     }
     todo = [rec for rec in recordings.itertuples() if missing[rec.recording_id]]
-    report = {"computed": 0, "skipped": len(recordings) - len(todo), "errors": 0, "onsets": 0}
+    report = {
+        "computed": 0,
+        "skipped": len(recordings) - len(todo),
+        "errors": 0,
+        "onsets": 0,
+        "beyond_band": 0,
+    }
 
-    def prepare(rec) -> dict[str, np.ndarray] | None:
+    def prepare(rec) -> tuple[dict[str, np.ndarray], bool] | None:
         try:
             wav, sr = load_audio(Path(raw_root) / rec.path, track_value(track_of(rec.recording_id)))
-        except Exception:  # fichier illisible : déjà signalé à l'inventaire
+            targets = missing[rec.recording_id]
+            beyond = any(band_beyond(signals[t]["band_hz"], sr) for t in targets)
+            return {t: recording_onsets(wav, sr, signals[t]) for t in targets}, beyond
+        except Exception:  # fichier illisible (signalé à l'inventaire), calcul en erreur (B38)
             return None
-        return {t: recording_onsets(wav, sr, signals[t]) for t in missing[rec.recording_id]}
 
-    for rec, found in ahead(todo, prepare, 2 * workers, workers):
-        if found is None:
+    for rec, prepared in ahead(todo, prepare, 2 * workers, workers):
+        if prepared is None:
             report["errors"] += 1
             continue
+        found, beyond = prepared
+        report["beyond_band"] += int(beyond)
         for target, times in found.items():
             store_onsets(con, rec.recording_id, times, track_of(rec.recording_id), target)
             report["onsets"] += len(times)
@@ -524,9 +548,16 @@ class Upstream:
         """Réglages du signal des portes, dans l'identité d'un stock (`embed.stock_identity`) :
         ceux de la seule cible, tels qu'avant les cibles au pluriel (un stock déjà encodé
         reste valable), sinon {code : réglages}."""
+        from kit.heads.baselines import SR, work_rate
+
+        def one(signal: dict[str, Any]) -> dict[str, Any]:
+            # B39 : fréquence de travail dite seulement si elle n'est pas celle d'avant
+            rate = work_rate(signal) if signal.get("band_hz") else SR
+            return dict(signal) | ({"work_hz": rate} if rate != SR else {})
+
         if len(self.signals) == 1:
-            return dict(next(iter(self.signals.values())))
-        return {code: dict(signal) for code, signal in self.signals.items()}
+            return one(next(iter(self.signals.values())))
+        return {code: one(signal) for code, signal in self.signals.items()}
 
     def transform_tag(self) -> str:
         """Étiquette des transformations, ajoutée au nom de l'encodeur (« bp3-7k+dn1 »).
@@ -552,6 +583,13 @@ class Upstream:
             return ""
         body = "-".join(f"{name}{value:g}" for name, value in self.gates.items())
         return f"g-{body}-{self.combine}"
+
+    def beyond(self, sr: int) -> bool:
+        """Vrai si le passe-bande est impossible à cette f_e (`band_beyond` : borne basse
+        au-dessus de 0,99 × f_e / 2, B37) : le fichier ne contient pas la bande, l'encodage
+        l'écarte (`EmbedReport.beyond_band`) au lieu de s'arrêter sur lui."""
+        opts = self.transforms.get("bandpass")
+        return opts is not None and band_beyond(opts["band_hz"], sr)
 
     def transform(self, wav: np.ndarray, sr: int) -> np.ndarray:
         for name, opts in self.transforms.items():
@@ -629,7 +667,8 @@ def upstream_from_cfg(cfg: dict, only: str | list[str] | None = None) -> Upstrea
         if flat:
             raise ValueError(
                 f"porte band_contrast : pas de bande voisine pour {', '.join(flat)} (note trop "
-                "large ou trop près de 0 Hz et de 12 kHz) ; donner `flanks_hz` dans le bloc "
+                "large ou trop près de 0 Hz et de la moitié de la fréquence de travail, "
+                "`baselines.work_rate`) ; donner `flanks_hz` dans le bloc "
                 "`signal` de la cible, ou couper la porte"
             )
     return Upstream(transforms, gates, str(gate_section.get("combine", "all")), signals)

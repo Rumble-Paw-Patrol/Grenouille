@@ -13,12 +13,12 @@
 ## Données
 
 - `ingest` : inventaire des enregistrements d'un dossier
-- `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option)
+- `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option) ; dit les enregistrements étouffés écartés et les micros retenus étouffés à plus de 90 % ; un fichier dont la moitié de la f_e ne dépasse pas `qc.muffled_hf_hz` n'est jamais jugé étouffé
 - `qc-calibrate` : mesure les seuils du contrôle qualité (à la coupure `qc.muffled_hf_hz` du détecteur, chaque fenêtre sur la piste de son enregistrement ; un stéréo n'est compté étouffé que si ses deux pistes le sont)
 - `flag` : recalcule les drapeaux d'enregistrement
 - `status` : résumé de la base (enregistrements, drapeaux, labels)
 - `check-grid` : vérifie que les grilles de fenêtres gardent les notes entières
-- `onsets` : débuts de notes par traitement du signal, sur la piste de chaque enregistrement (celle de l'encodage ; des débuts calculés sur une autre piste sont recalculés)
+- `onsets` : débuts de notes par traitement du signal, sur la piste de chaque enregistrement (celle de l'encodage ; des débuts calculés sur une autre piste sont recalculés) ; un fichier dont la f_e est trop basse pour la bande de la cible reçoit 0 début de note et est compté à part
 - `pistes` : enregistrements d'un stock encodés sur une autre piste que celle à lire (`--apply` : les retire) ; dit aussi les cibles tracées sur plusieurs pistes d'un enregistrement et les commentaires qui contredisent les intervalles
 
 ## Annotation
@@ -38,8 +38,8 @@
 
 ## Encodage
 
-- `throughput` : débit, mémoire et dimension de chaque encodeur
-- `embed` : extrait les embeddings (reprenable) ; piste de chaque enregistrement aux seuils `qc` du détecteur ; un enregistrement sans la piste à lire (parc mixte) est compté « piste absente » et la commande sort en erreur
+- `throughput` : débit, mémoire et dimension de chaque encodeur, mesurés à la f_e la plus fréquente du corpus du détecteur et projetés sur ses heures d'audio et sa part aux heures de pic (sans base : ceux d'A. blanci)
+- `embed` : extrait les embeddings (reprenable) ; piste de chaque enregistrement aux seuils `qc` du détecteur ; un enregistrement sans la piste à lire (parc mixte) est compté « piste absente » et la commande sort en erreur ; dit aussi les enregistrements écartés par drapeau, les cibles au-dessus de la moitié de la f_e de l'encodeur et les positifs tracés sur des fichiers à f_e trop basse, les fichiers écartés faute de passe-bande possible en amont, et le nombre de fenêtres pour la durée médiane des enregistrements
 - `tokens` : jetons pour la sonde attentive
 - `pca` : variance perdue selon le nombre de dimensions gardées
 
@@ -66,7 +66,7 @@
 - `detector-bench` : détecteurs audio
 - `benchmark-all` : tout, sur les mêmes enregistrements
 - `evaluate` : évaluation par sites tenus à l'écart ou folds par micro
-- `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé
+- `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé ; un fichier plus long que `activity.split_s` (1 h) compte par tranches d'une heure datées
 
 ## AnuraSet (archivé)
 

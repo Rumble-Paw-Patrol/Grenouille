@@ -1359,10 +1359,11 @@ def _band_inputs(cols, band, key_lo: str, key_hi: str) -> tuple[float | None, fl
     """« Bande d'écoute de … à … kHz » : sans borne haute (chauves-souris, insectes,
     hydrophones : au-delà de 96 kHz), valeurs pré-remplies ramenées dans les bornes
     (`_band_khz`)."""
+    # F67 : trois décimales (au hertz près), pour une cible grave (rorqual à 0,015–0,025 kHz)
     lo = cols[0].number_input(
-        "Bande d'écoute de (kHz)", 0.0, None, _band_khz(band[0]), 0.1, key=key_lo
+        "Bande d'écoute de (kHz)", 0.0, None, _band_khz(band[0]), 0.1, "%.3f", key=key_lo
     )
-    hi = cols[1].number_input("à (kHz)", 0.0, None, _band_khz(band[1]), 0.1, key=key_hi)
+    hi = cols[1].number_input("à (kHz)", 0.0, None, _band_khz(band[1]), 0.1, "%.3f", key=key_hi)
     return lo, hi
 
 

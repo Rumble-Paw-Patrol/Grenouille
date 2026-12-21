@@ -35,16 +35,24 @@ def aggregate_recording(
     Moins de `min_positive_windows` fenêtres positives, ou des positives étalées sur moins de
     `min_span_s` secondes (avec `offsets_s`) : « suspect ». Défauts : ceux de
     `config/default.yaml` (une fenêtre suffit) ; les appelants passent `cfg["aggregate"]` du
-    détecteur (Blanci : 3 et 10,0)."""
+    détecteur (Blanci : 3 et 10,0).
+
+    La règle est plafonnée à ce que l'enregistrement permet (S85 de l'audit de portabilité) :
+    au plus son nombre de fenêtres, et une étendue d'au plus celle de sa grille (écart entre
+    la première et la dernière fenêtre, `offsets_s`). Sans quoi un clip de 10 s (3 fenêtres de
+    Perch) ne pouvait jamais être « positive » sous une règle de 5 fenêtres sur 10 s, même
+    toutes positives. Un enregistrement plus long que la règle (Blanci, 120 s) : inchangé."""
     positive = np.asarray(window_scores) >= threshold
     fraction = float(positive.mean()) if len(positive) else 0.0
     n = int(positive.sum())
     if n == 0:
         return fraction, "negative"
-    if n < min_positive_windows:
+    if n < min(min_positive_windows, len(positive)):
         return fraction, "suspect"
-    if offsets_s is not None and np.ptp(np.asarray(offsets_s)[positive]) < min_span_s:
-        return fraction, "suspect"
+    if offsets_s is not None:
+        offsets = np.asarray(offsets_s, dtype=float)
+        if np.ptp(offsets[positive]) < min(min_span_s, float(np.ptp(offsets))):
+            return fraction, "suspect"
     return fraction, "positive"
 
 

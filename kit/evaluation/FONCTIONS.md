@@ -343,6 +343,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 #### `dominant_frequencies(calls, raw_root, recordings, per_species=30, max_call_s=1.0, fmin_hz=500.0, seed=0)` — [anuraset.py:152](anuraset.py#L152)
 
 - Fait : pour chaque espèce, lit jusqu'à 30 chants brefs de qualité moyenne ou haute dans l'audio, prend le pic du spectre au-dessus de 500 Hz, et rend la médiane de ces fréquences.
+- Lot 7 de l'audit de portabilité (20/12/2026) (S89) : `channel` (0 par défaut) : la piste lue (`core/audio.pick_channel`), celle de `audio.channel` du détecteur ; `kit … anuraset profile` et `assign` passent `fmin_hz` (`profile_fmin_hz`, 100 Hz par défaut, avant 500 Hz en dur : une espèce grave comme L. labyrinthicus, ≈ 360 Hz, prenait son harmonique) et `max_call_s` (`profile_max_call_s`) d'`anuraset.yaml` (`cli._profile_args`).
 
 #### `suggest_species(profile, band_hz=(3000.0, 6000.0), max_duration_s=0.3, min_calls=300, min_sites=2)` et `choose_species(profile, n=3)` — [anuraset.py:681](anuraset.py#L681)
 
@@ -420,17 +421,20 @@ Mesure la vitesse d'un encodeur sur du bruit synthétique à 48 kHz : aucun enre
 - Fait : lance `python -m kit.evaluation.throughput <nom>` dans un processus neuf et relit la dernière ligne JSON de sa sortie ; en cas d'échec ou au-delà d'une heure, rend une ligne avec l'erreur.
 - Pourquoi (docstring du fichier) : le pic de mémoire est alors celui de cet encodeur seul, et un modèle qui échoue n'arrête pas les autres.
 - `main(argv=None)` ([throughput.py:207](throughput.py#L207)) : le point d'entrée du sous-processus ; charge la configuration (`--config`, sinon le fichier local du détecteur, `detecteurs/<Nom>/local.yaml`, par `default_user_config` ; `config/local.yaml` pour Blanci avant le n° 228) et imprime le résultat de `measure_by_name`. `measure_by_name(name, cfg, n_windows=64)` ([throughput.py:112](throughput.py#L112)) : charge l'encodeur par `get_encoder`, chronomètre le chargement, puis `measure_encoder` avec le pas de `encoders.overlap`.
+- Lot 7 de l'audit de portabilité (20/12/2026) (F68) : `profile` (dict de `corpus_profile`) est passé au sous-processus (`--profile`, JSON) puis à `measure_encoder`.
 
 #### `measure_encoder(encoder, n_windows=64, hop_ratio=0.5, seed=0, load_s=nan)` — [throughput.py:73](throughput.py#L73)
 
 - Fait : fabrique `n_windows` fenêtres de bruit à 48 kHz, fait un tour à vide sur deux fenêtres, puis chronomètre `encoder.embed` (rééchantillonnage compris).
 - Renvoie : le nom, la version, la fréquence, la fenêtre, la dimension, `has_tokens`, le temps de chargement, les fenêtres par seconde, le facteur temps réel (secondes d'audio couvertes par seconde de calcul), les minutes par heure d'audio, la durée projetée d'une campagne de 575 h (`CAMPAIGN_HOURS`, [throughput.py:27](throughput.py#L27)) et de ses seules heures de pic (÷ 3,6), le pic de mémoire, et si toutes les sorties sont finies.
 - `peak_memory_mb()` ([throughput.py:32](throughput.py#L32)) : le pic de mémoire résidente du processus, en Mo, par l'API de Windows ou par `resource` ailleurs.
+- Lot 7 de l'audit de portabilité (20/12/2026) (F68) : `sample_rate`, `campaign_hours` et `peak_share` (par défaut ceux d'A. blanci : 48 kHz, 575 h, ÷ 3,6) ; colonnes `input_rate` et `audio_h`. `corpus_profile(con, cfg)` les mesure sur la base du détecteur : f_e la plus fréquente, heures d'audio, part de l'audio daté dans `peak_hours_local` ; `kit … throughput` les passe (avant : bruit à 48 kHz et campagne d'A. blanci pour tout détecteur).
 
 #### `write_throughput_report(rows, reports_dir, machine)` — [throughput.py:165](throughput.py#L165)
 
 - Écrit : `debit.csv` et `debit.md`. Si `debit.csv` existe, la mesure d'un encodeur remplace sa ligne et les autres encodeurs restent.
 - `machine_description()` ([throughput.py:198](throughput.py#L198)) : processeur, nombre de fils, système, pour l'en-tête du rapport.
+- Lot 7 de l'audit de portabilité (20/12/2026) (F68) : `profile` : le rapport dit sur quelle base le débit est projeté (f_e, heures d'audio, part aux heures de pic).
 
 ## `__init__.py`
 

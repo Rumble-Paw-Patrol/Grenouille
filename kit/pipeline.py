@@ -772,6 +772,54 @@ def track_warnings(con: sqlite3.Connection, cfg: dict[str, Any]) -> list[str]:
     return listening_warnings(con, cfg["qc"])
 
 
+def band_warnings(
+    con: sqlite3.Connection, cfg: dict[str, Any], encoder_rate: float | None = None
+) -> list[str]:
+    """Cibles et positifs que l'encodeur ne peut pas entendre (S86 de l'audit de portabilité),
+    dits par `kit … embed` (donc à l'étape `encodage`, qui le lance) : bande d'une cible
+    (`signal.band_hz`) au-dessus de la moitié de la f_e de l'encodeur (`encoder_rate` :
+    le rééchantillonnage l'efface ou la coupe), et intervalles certains encore valables d'une
+    cible tracés sur des fichiers dont la moitié de la f_e (ou de celle de l'encodeur, si elle
+    est plus basse) est sous la borne haute de sa bande. Leurs labels restent positifs : une
+    tête y apprendrait autre chose que la cible (f_e du fichier, bruit). Rien n'est retiré."""
+    from kit.inputs.dataset import current_intervals, load_spans
+    from kit.inputs.labels import UNCERTAIN_LABELS, signals_of, target_of
+
+    signals = signals_of(cfg)
+    out = []
+    top = float(encoder_rate) / 2 if encoder_rate else None
+    for code, signal in signals.items():
+        lo, hi = (float(f) for f in signal["band_hz"])
+        if top is not None and hi > top:
+            what = "effacée" if lo >= top else "coupée"
+            out.append(
+                f"cible {code} : bande {lo:g}–{hi:g} Hz au-dessus de la moitié de la f_e de "
+                f"l'encodeur ({top:g} Hz), {what} au rééchantillonnage"
+            )
+    spans, intervals = load_spans(con)
+    if intervals.empty:
+        return out
+    valid = current_intervals(spans, intervals)
+    valid = valid[~valid["label"].isin(UNCERTAIN_LABELS)]
+    valid = valid.assign(target=valid["label"].map(target_of)).dropna(subset=["target"])
+    rates = dict(con.execute("SELECT recording_id, sample_rate FROM recordings").fetchall())
+    half = valid["recording_id"].map(rates).astype(float) / 2
+    if top is not None:
+        half = half.clip(upper=top)
+    for code, signal in signals.items():
+        hi = float(signal["band_hz"][1])
+        mine = valid["target"] == code
+        cut = mine & (half < hi)
+        if cut.any():
+            out.append(
+                f"cible {code} : {int(cut.sum())} intervalles sur {int(mine.sum())} tracés sur "
+                f"{valid.loc[cut, 'recording_id'].nunique()} enregistrements dont la moitié de "
+                f"la f_e (fichier ou encodeur) est sous la borne haute de sa bande ({hi:g} Hz) : "
+                "positifs que l'encodeur entend mal ou pas"
+            )
+    return out
+
+
 def listened_text(con: sqlite3.Connection) -> str:
     """Enregistrements écoutés, avec et sans cible (`workbench.annotated_recordings`) : depuis le
     n° 231, les négatifs ne viennent que de ce qui a été écouté. Sans aucun enregistrement
@@ -1141,6 +1189,8 @@ def step_inventaire(chain: Chain) -> StepResult:
     line = undated_text(con)
     if line:
         chain.say(result, line)
+    for warning in duration_warnings(con):  # S87 : la durée seule sépare les classes d'un jeu
+        chain.say(result, f"attention : {warning}")
     con.close()
     path = write_inventory_report(cfg)
     chain.say(result, f"rapport d'inventaire : {path}")
@@ -1166,6 +1216,46 @@ def undated_text(con) -> str:
         + " (ni en-tête daté, ni nom reconnu : recorder.filename_patterns lit d'autres noms ; "
         "heures de pic, activité, off_campaign et clock_off ne les jugent pas)"
     )
+
+
+# Écart au-delà duquel l'AP de la durée d'un jeu, comparée à sa part de positifs, est dite
+# (S87 de l'audit de portabilité) ; jeux de moins de `DURATION_MIN_RECORDINGS` écoutés : non jugés.
+DURATION_AP_MARGIN = 0.2
+DURATION_MIN_RECORDINGS = 10
+
+
+def duration_warnings(con: sqlite3.Connection) -> list[str]:
+    """Jeux où la durée des enregistrements écoutés suffit à dire s'ils ont une cible (S87 :
+    Gunshot, jeu vietnam, bruits tous de 3,00 s et tirs de 3,36 à 6,85 s, AP 1,000) : AP de la
+    durée (dans le sens qui la sert le mieux) au-delà de la part de positifs du jeu + 0,2. Une
+    tête pourrait apprendre la durée, que l'encodeur voit (fenêtre complétée de zéros, nombre de
+    fenêtres), au lieu de la cible. Enregistrements écoutés : `workbench.annotated_recordings` ;
+    jeux d'au moins 10 écoutés, avec des deux classes. Rien n'est retiré."""
+    from sklearn.metrics import average_precision_score
+
+    from kit.annotation.workbench import annotated_recordings
+
+    heard, positive = annotated_recordings(con)
+    if not heard or not positive:
+        return []
+    rec = pd.read_sql_query("SELECT recording_id, dataset, duration_s FROM recordings", con)
+    rec = rec[rec["recording_id"].isin(heard)].dropna(subset=["duration_s"])
+    out = []
+    for dataset, group in rec.groupby("dataset"):
+        y = group["recording_id"].isin(positive).to_numpy()
+        if len(group) < DURATION_MIN_RECORDINGS or y.all() or not y.any():
+            continue
+        d = group["duration_s"].to_numpy(dtype=float)
+        ap = max(average_precision_score(y, d), average_precision_score(y, -d))
+        share = float(y.mean())
+        if ap > share + DURATION_AP_MARGIN:
+            out.append(
+                f"jeu {dataset} : la durée des enregistrements écoutés sépare les classes (AP "
+                f"de la durée {ap:.3f} pour {share:.3f} de positifs, {len(group)} écoutés) ; "
+                "une tête peut apprendre la durée au lieu de la cible : clips à durée fixe, ou "
+                "comparer par jeu"
+            )
+    return out
 
 
 def write_inventory_report(cfg: dict[str, Any]) -> Path:

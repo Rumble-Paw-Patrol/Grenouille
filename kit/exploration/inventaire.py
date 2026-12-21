@@ -50,9 +50,11 @@ from kit.inputs.qc import (
     CONFIRMED_FLAGS,
     EXCLUDING_FLAGS,
     METADATA_FLAGS,
+    duration_off_mask,
     effective_checks,
     enabled_checks,
     excluding_flags,
+    expected_durations,
     flag_raised,
     is_excluded,
     metadata_flags,
@@ -196,9 +198,8 @@ def load_recordings(
     qc = cfg["qc"]
     if qc.get("expected_duration_s") is None:  # pas de programme connu : toute durée va
         rec["normal"] = True
-    else:
-        rec["normal"] = (rec["duration_s"] - float(qc["expected_duration_s"])).abs() <= float(
-            qc["duration_tolerance_s"])
+    else:  # un nombre, une liste de durées admises ou {jeu : durées} (F69)
+        rec["normal"] = ~duration_off_mask(rec["dataset"], rec["duration_s"], qc)
     rec["survey"] = rec["path"].str.split("/").str[:2].str.join("/")
     rec["family"] = rec["mic_id"].str[:3]
     return rec
@@ -277,20 +278,29 @@ def counts_by(rec: pd.DataFrame, keys: str | Sequence[str]) -> pd.DataFrame:
     ).reset_index()
 
 
-def audio_formats(rec: pd.DataFrame) -> pd.DataFrame:
+def audio_formats(rec: pd.DataFrame, positives: set[str] | None = None) -> pd.DataFrame:
     """Fréquences d'échantillonnage et nombres de pistes.
 
-    Question : tout est-il en 48 kHz stéréo ? Entrée : `load_recordings`. Sortie : une ligne
-    par (jeu, fréquence, pistes) : `recordings`, `recorders`, `median_duration_s`,
-    `normal_duration` (combien ont la durée du programme). Règle : lu dans la base (en-tête
-    libsndfile à l'inventaire). Limite : ne dit rien du codage (16 ou 24 bits).
+    Question : tout est-il en 48 kHz stéréo, et la f_e suit-elle la classe ? Entrée :
+    `load_recordings` ; `positives` (facultatif, `qc.positive_recordings`) : enregistrements
+    où une cible a été entendue. Sortie : une ligne par (jeu, fréquence, pistes) :
+    `recordings`, `recorders`, `median_duration_s`, `normal_duration` (combien ont la durée du
+    programme), et avec `positives`, `with_target` (combien ont une cible entendue). Règle :
+    lu dans la base (en-tête libsndfile à l'inventaire). Limite : ne dit rien du codage (16 ou
+    24 bits). Une f_e propre aux positifs (Rain : 69 % de positifs à 44,1 kHz, 30 % à 48 kHz,
+    S86 de l'audit de portabilité) se lit dans l'embedding : la tête peut l'apprendre.
     """
-    return rec.groupby(["dataset", "sample_rate", "channels"], dropna=False).agg(
+    rec = rec.assign(
+        with_target=rec["recording_id"].isin(positives or set()) if positives is not None else 0
+    )
+    out = rec.groupby(["dataset", "sample_rate", "channels"], dropna=False).agg(
         recordings=("recording_id", "size"),
         recorders=("mic_id", "nunique"),
         median_duration_s=("duration_s", "median"),
         normal_duration=("normal", "sum"),
+        with_target=("with_target", "sum"),
     ).reset_index()
+    return out if positives is not None else out.drop(columns="with_target")
 
 
 def survey_folders(rec: pd.DataFrame) -> pd.DataFrame:
@@ -1126,8 +1136,12 @@ def series_ends(rec: pd.DataFrame, days: pd.DataFrame, cfg_qc: dict[str, Any]) -
     """
     camp = rec[rec["campaign"]].sort_values("local")
     last = camp.groupby(POINT).tail(1).set_index(POINT)
-    expected = cfg_qc.get("expected_duration_s")
-    short = -np.inf if expected is None else float(expected) - float(cfg_qc["duration_tolerance_s"])
+    expected = expected_durations(  # par jeu, la plus proche des durées admises (F69)
+        last.index.get_level_values("dataset").to_series(index=last.index),
+        last["duration_s"],
+        cfg_qc.get("expected_duration_s"),
+    )
+    short = (expected - float(cfg_qc["duration_tolerance_s"])).fillna(-np.inf)
     by_day = days.set_index([*POINT, "day"])["completeness"]
     out = pd.DataFrame({
         "last_local": last["local"],
@@ -1168,10 +1182,14 @@ def duration_classes(
     """
     if cfg_qc.get("expected_duration_s") is None:
         return rec.iloc[:0].assign(duration_class=pd.Series(dtype=object), on_slot=False)
-    expected, tol = float(cfg_qc["expected_duration_s"]), float(cfg_qc["duration_tolerance_s"])
-    off = rec[(rec["duration_s"] - expected).abs() > tol].copy()
+    # un nombre, une liste de durées admises ou {jeu : durées} (F69)
+    expected = expected_durations(rec["dataset"], rec["duration_s"], cfg_qc["expected_duration_s"])
+    off = rec[duration_off_mask(rec["dataset"], rec["duration_s"], cfg_qc)].copy()
     off["duration_class"] = np.select(
-        [off["duration_s"] < test_max_s, off["duration_s"] < expected], ["test", "coupé"], "long")
+        [off["duration_s"] < test_max_s, off["duration_s"] < expected[off.index]],
+        ["test", "coupé"],
+        "long",
+    )
     minute = (off["local"].dt.minute % 30) + off["local"].dt.second / 60
     off["on_slot"] = (minute < 1) | (minute > 29)
     return off
@@ -2642,6 +2660,7 @@ def inventory_summary(con: sqlite3.Connection, cfg: dict[str, Any]) -> dict[str,
         "exclude": excluding_flags(cfg),
         "checks": checks_status(cfg),
         "annotated": annotated_by_target(con, rec["recording_id"]),
+        "formats": audio_formats(rec, positives),
     }
 
 
@@ -2728,6 +2747,14 @@ def format_inventory_report(summary: dict[str, Any]) -> str:
     lines += [""] + _md_table(summary["flags"])
     lines += ["", "## Annotations par cible", ""]
     lines += _md_table(summary["annotated"].reset_index())
+    formats = summary.get("formats")
+    if formats is not None and len(formats):
+        lines += ["", "## Formats audio", ""]
+        lines.append(
+            "Fréquence d'échantillonnage et pistes, jeu par jeu ; with_target : enregistrements où "
+            "une cible a été entendue (`inventaire.audio_formats`). Une f_e propre aux positifs se "
+            "lit dans l'embedding : une tête peut l'apprendre au lieu de la cible.")
+        lines += [""] + _md_table(formats)
     lines.append("")
     return "\n".join(lines)
 

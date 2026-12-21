@@ -25,3 +25,9 @@
 # recorder:
 #   filename_utc_offset_h: -3        # sites en Guyane (UTC-3)
 #   filename_tz_h: 0                 # AudioMoth réglés en UTC (noms AAAAMMJJ_HHMMSS en UTC)
+# qc:
+#   muffled_hf_hz: 500               # cible grave (sous 2 kHz) ou f_e basse : coupure du son
+#                                    # étouffé sous la bande utile ; un fichier dont la moitié
+#                                    # de la f_e ne dépasse pas cette coupure n'est jamais jugé
+#                                    # étouffé (S82)
+#   expected_duration_s: {jeu_a: 60, jeu_b: [5, 10, 15]}   # durée du programme par jeu (F69)

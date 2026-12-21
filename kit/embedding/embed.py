@@ -77,6 +77,10 @@ class EmbedReport:
     # illisible ni encodé, compté à part ; `kit … embed` sort alors en erreur
     missing_track: int = 0
     missing_examples: list[str] = field(default_factory=list)
+    # B37 : passe-bande en amont impossible à la f_e du fichier (borne basse au-dessus de
+    # f_e / 2) : le fichier ne contient pas la bande ; écarté et compté, pas une erreur
+    beyond_band: int = 0
+    beyond_examples: list[str] = field(default_factory=list)
     qc_checked: int = 0  # contrôle audio fait pendant ce passage
     qc_excluded: int = 0  # écartés par ce contrôle (silencieux ; son étouffé : voir plus bas)
     gated: int = 0  # fenêtres arrêtées par les portes du seuillage en amont (non encodées)
@@ -149,6 +153,7 @@ class _Audio:
     sr: int = 0
     failed: bool = False  # fichier illisible
     missing: bool = False  # piste lue absente du fichier (S67)
+    beyond: int = 0  # f_e du fichier trop basse pour le passe-bande en amont (B37), sinon 0
     flags: dict[str, Any] | None = None  # drapeaux audio, si le contrôle restait à faire
     windows: list | None = None  # grille de l'enregistrement
     cut: np.ndarray | None = None  # ses fenêtres, prêtes pour l'encodeur...
@@ -354,6 +359,9 @@ def embed_recordings(
             return _Audio(failed=True, missing=True, channel=read)
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return _Audio(failed=True)
+        upstream = getattr(encoder, "upstream", None)
+        if upstream is not None and upstream.beyond(sr):  # B37 : la bande n'y tient pas
+            return _Audio(failed=True, beyond=sr, channel=read)
         audio = _Audio(wav, sr, channel=read)
         # S68 : indices de la piste lue rangés sous `indices` (piste 0) seulement si c'est elle
         if qc_thresholds is not None and "indices" not in known and (read == 0 or width == 1):
@@ -384,6 +392,11 @@ def embed_recordings(
                 report.missing_track += 1
                 if len(report.missing_examples) < 5:
                     report.missing_examples.append(f"{rec.path} (piste {audio.channel})")
+                continue
+            if audio.beyond:
+                report.beyond_band += 1
+                if len(report.beyond_examples) < 5:
+                    report.beyond_examples.append(f"{rec.path} ({audio.beyond} Hz)")
                 continue
             if audio.failed:
                 if last_root and not last_root[0].exists():  # disque débranché en route

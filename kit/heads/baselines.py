@@ -63,9 +63,12 @@ LEARNED = ("template_mean", "template_max")
 BASELINES = FIXED + LEARNED
 
 # Rééchantillonnage commun : les templates doivent avoir les mêmes cases de fréquence quel que
-# soit l'enregistreur. 24 kHz couvre jusqu'à 12 kHz : une cible plus haute est refusée
-# (`contrast_bands`). A. blanci : note ≤ 5,5 kHz et ses voisines ≤ 7 kHz.
+# soit l'enregistreur. Fréquence de travail d'une cible (`work_rate`, B39 de l'audit de
+# portabilité) : 24 kHz (jusqu'à 12 kHz), relevée pour une cible plus haute à 2,2 × sa borne
+# haute, arrondie au kHz supérieur (orthoptère à 14–18 kHz : 40 kHz). A. blanci (note ≤ 5,5 kHz,
+# voisines ≤ 7 kHz) et toute cible sous 10,9 kHz : 24 kHz, comme avant.
 SR = 24_000
+WORK_FACTOR = 2.2  # marge au-dessus de Nyquist pour la borne haute de la note
 NPERSEG = 512  # 21 ms, cases de 47 Hz
 HOP = 256  # 10,7 ms
 # Bandes voisines du contraste et spectrogramme conservé pour les templates, tirés de la bande de
@@ -174,6 +177,15 @@ def _band_rows(freqs: np.ndarray, band: tuple[float, float]) -> np.ndarray:
 Band = tuple[float, float]
 
 
+def work_rate(signal_cfg: dict) -> int:
+    """Fréquence de travail (Hz) des baselines et des portes en bande pour une cible : `SR`
+    (24 kHz), ou 2,2 × la borne haute de sa note arrondie au kHz supérieur si c'est plus
+    (B39). Commune à tous les enregistrements (mêmes cases de fréquence pour les templates),
+    quelle que soit leur f_e ; tirée de `band_hz`, déjà dans l'identité d'un stock à portes."""
+    hi = float(signal_cfg["band_hz"][1])
+    return max(SR, int(np.ceil(WORK_FACTOR * hi / SPAN_ROUND_HZ)) * int(SPAN_ROUND_HZ))
+
+
 def contrast_bands(signal_cfg: dict) -> tuple[Band, tuple[Band, ...]]:
     """(bande du spectrogramme conservé, bandes voisines du contraste) d'une cible, en Hz.
 
@@ -181,14 +193,16 @@ def contrast_bands(signal_cfg: dict) -> tuple[Band, tuple[Band, ...]]:
     de `band_hz` (règle et limites : en-tête de `FLANK_GAP_HZ`). A. blanci (4 400–5 500 Hz) :
     (3 000, 7 000) et ((3 000, 4 200), (5 700, 7 000)), les valeurs d'avant. Aucune bande
     voisine (note trop large pour en garder une) : le contraste n'est pas calculé (NaN).
-    ValueError si la note sort de 0–12 kHz (spectrogramme à 24 kHz) ou du spectrogramme donné.
+    Bandes coupées à la moitié de la fréquence de travail (`work_rate`). ValueError si la note
+    est vide ou négative, ou sort du spectrogramme donné.
     """
     lo, hi = (float(f) for f in signal_cfg["band_hz"])
-    nyquist = SR / 2
+    rate = work_rate(signal_cfg)
+    nyquist = rate / 2
     if not 0.0 <= lo < hi <= nyquist:
         raise ValueError(
             f"bande de la note {lo:g}–{hi:g} Hz hors de 0–{nyquist:g} Hz : les baselines et les "
-            f"portes en bande travaillent sur un spectrogramme à {SR} Hz"
+            f"portes en bande travaillent sur un spectrogramme à {rate} Hz"
         )
     width = hi - lo
     if signal_cfg.get("flanks_hz") is not None:
@@ -213,17 +227,19 @@ def contrast_bands(signal_cfg: dict) -> tuple[Band, tuple[Band, ...]]:
 def window_features(wav: np.ndarray, sr: int, signal_cfg: dict) -> WindowFeatures:
     """Scores fixes et spectrogramme en bande d'une fenêtre (forme d'onde mono), selon les
     réglages du signal d'une cible : bande de la note, bandes voisines et spectrogramme conservé
-    (`contrast_bands`). Sans bande voisine, `band_contrast` vaut NaN."""
-    x = resample(wav, sr, SR).astype(np.float64)
+    (`contrast_bands`), à la fréquence de travail de la cible (`work_rate`). Sans bande
+    voisine, `band_contrast` vaut NaN."""
+    rate = work_rate(signal_cfg)
+    x = resample(wav, sr, rate).astype(np.float64)
     band = tuple(signal_cfg["band_hz"])
     spec_band, flank_bands = contrast_bands(signal_cfg)
     if len(x) < NPERSEG:
         x = np.pad(x, (0, NPERSEG - len(x)))
-    freqs, _, power = spectrogram(x, fs=SR, nperseg=NPERSEG, noverlap=NPERSEG - HOP)
+    freqs, _, power = spectrogram(x, fs=rate, nperseg=NPERSEG, noverlap=NPERSEG - HOP)
     power = power + 1e-12
     in_band = power[_band_rows(freqs, band)].mean(axis=0)
 
-    frames = max(1, round(signal_cfg["note_max_s"] * SR / HOP))  # une note ≈ 10 trames
+    frames = max(1, round(signal_cfg["note_max_s"] * rate / HOP))  # une note ≈ 10 trames
     energy = uniform_filter1d(10 * np.log10(in_band), frames)
     if flank_bands:
         flanks = np.mean([power[_band_rows(freqs, f)].mean(axis=0) for f in flank_bands], axis=0)
@@ -234,7 +250,7 @@ def window_features(wav: np.ndarray, sr: int, signal_cfg: dict) -> WindowFeature
 
     onsets = detect_onsets(
         x,
-        SR,
+        rate,
         band=band,
         note_dur_s=tuple(signal_cfg["note_dur_s"]),
         k_mad=signal_cfg["onset_k_mad"],
@@ -373,7 +389,7 @@ def run_baselines(
         if progress_every and n % progress_every == 0:
             print(f"  {n}/{len(windows)} fenêtres lues", flush=True)
 
-    width = max(3, round(2 * signal["note_max_s"] * SR / HOP))  # deux durées de note
+    width = max(3, round(2 * signal["note_max_s"] * work_rate(signal) / HOP))  # deux notes
     y = windows["y"].to_numpy()
     groups = windows["point"].to_numpy()
     recordings = windows["recording_id"].to_numpy()
@@ -451,7 +467,9 @@ def run_baselines(
                     }
                 )
     table = pd.DataFrame(rows).sort_values(["level", "ap"], ascending=[True, False], kind="stable")
-    return table.reset_index(drop=True), pd.concat(scored, ignore_index=True)
+    table = table.reset_index(drop=True)
+    table.attrs["work_hz"] = work_rate(signal)  # dit dans le rapport (B39)
+    return table, pd.concat(scored, ignore_index=True)
 
 
 REPORT_COLUMNS = [
@@ -495,6 +513,12 @@ def write_baseline_report(
         "les templates sont appris dans chaque fold sans le micro testé.",
         "",
     ]
+    if table.attrs.get("work_hz"):  # B39
+        text += [
+            f"Spectrogramme commun à {table.attrs['work_hz']} Hz (fréquence de travail de la "
+            "cible, `baselines.work_rate`).",
+            "",
+        ]
     for level in ("window", "recording"):
         part = table[table["level"] == level]
         if not part.empty:

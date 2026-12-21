@@ -28,7 +28,7 @@ from kit.core.audio import MissingTrack, pick_channel
 from kit.core.db import window_id_for
 from kit.embedding.channels import track_value
 from kit.embedding.grid import window_grid
-from kit.inputs.dataset import EXCLUDED_LABELS, interval_labels, load_spans
+from kit.inputs.dataset import EXCLUDED_LABELS, interval_labels, load_spans, recording_durations
 from kit.inputs.labels import POSITIVE_LABELS
 from kit.inputs.qc import MUFFLED_HF_HZ, cusum_settings, muffled_cusum, qc_flags, qc_indices
 
@@ -84,7 +84,7 @@ def labelled_windows(con: sqlite3.Connection) -> pd.DataFrame:
     spans, intervals = load_spans(con)
     if not spans.empty:
         grid = _span_grid(con)
-        found = interval_labels(spans, intervals, grid)
+        found = interval_labels(spans, intervals, grid, durations=recording_durations(con))
         # Même règle que `_merge_labelled` : une fenêtre que son label et un intervalle étiquettent
         # en désaccord (positive / négative) est écartée ; d'accord, le label de fenêtre prime.
         own_y = df.set_index("window_id")["label"].isin(POSITIVE_LABELS)

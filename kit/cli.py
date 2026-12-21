@@ -89,14 +89,17 @@ from kit.inputs.qc import (
     apply_metadata_flags,
     check_recordings,
     effective_checks,
+    excluded_counts,
     excluding_flags,
     muffled_hf_hz,
+    muffled_mics,
     parse_flags,
 )
 from kit.pipeline import (
     STEPS,
     annotated_text,
     ap_line,
+    band_warnings,
     flags_text,
     head_benchmark_report,
     points_filename,
@@ -636,6 +639,19 @@ def qc_command(
     )
     audio = apply_audio_flags(con, cfg["qc"])
     typer.echo("drapeaux audio : " + ", ".join(f"{k} {audio[k]}" for k in AUDIO_FLAGS))
+    keys = excluding_flags(cfg)
+    if audio.get("muffled") and "muffled" in keys:  # S82 : écartés après la carte, dits
+        typer.echo(
+            f"son étouffé sur toutes les pistes : {audio['muffled']} enregistrements écartés "
+            "(qc.exclude), jamais encodés"
+        )
+    mics = muffled_mics(con)
+    if mics:
+        typer.echo(
+            "Attention : micros presque tout entiers retenus étouffés (plus de 90 %) ; vérifier "
+            f"la coupure qc.muffled_hf_hz ({muffled_hf_hz(cfg['qc']):g} Hz) pour une cible "
+            "grave, ou retirer muffled de qc.exclude : " + " ; ".join(mics)
+        )
 
 
 @app.command()
@@ -1026,9 +1042,21 @@ def embed(
         typer.echo("aucun enregistrement retenu par ces filtres")
         raise typer.Exit(1)
     typer.echo(f"{len(recordings)} enregistrements à traiter avec {encoder}")
+    dropped = excluded_counts(con, excluding_flags(cfg))
+    if dropped:  # S82 : retirés avant l'encodage par les drapeaux du détecteur, dits
+        typer.echo(
+            "écartés par les drapeaux (qc.exclude), jamais encodés : "
+            + ", ".join(f"{k} {n}" for k, n in dropped.items())
+        )
     chain = upstream_chain(cfg, upstream)
     model = get_encoder(encoder, cfg, chain)
-    _echo_grid(model.window_s, overlap)
+    durations = pd.to_numeric(recordings["duration_s"], errors="coerce").dropna()
+    if len(durations):  # D18 : durée médiane des enregistrements à traiter
+        _echo_grid(model.window_s, overlap, round(float(durations.median()), 2), median=True)
+    else:
+        _echo_grid(model.window_s, overlap)
+    for warning in band_warnings(con, cfg, getattr(model, "sample_rate", None)):  # S86
+        typer.echo(f"attention : {warning}")
     if chain.active:
         gates = [f"{g} ≥ {v:g}" for g, v in chain.gates.items()]
         typer.echo("traitement du signal en amont : " + ", ".join([*chain.transforms, *gates]))
@@ -1055,6 +1083,13 @@ def embed(
         )
     if report.gated:
         typer.echo(f"portes : {report.gated} fenêtres arrêtées (non encodées, score minimal)")
+    if report.beyond_band:  # B37
+        typer.echo(
+            f"passe-bande en amont : {report.beyond_band} enregistrements écartés, f_e trop "
+            f"basse pour la bande (borne basse au-dessus de f_e / 2) : "
+            f"{', '.join(report.beyond_examples)}"
+            + (" …" if report.beyond_band > len(report.beyond_examples) else "")
+        )
     typer.echo(
         f"{report.encoder_id} : {report.recordings} encodés, {report.skipped} déjà faits, "
         f"{report.errors} illisibles ; {report.windows} fenêtres, "
@@ -1338,16 +1373,26 @@ def upstream_bench_command(
     typer.echo(f"rapport : {reports / (stem + '.md')}")
 
 
-def _echo_grid(window_s: float, overlap: float, duration_s: float = 120.0) -> None:
-    """Pas, chevauchement effectif et volume de la grille, comparés à la demi-fenêtre."""
+def _echo_grid(
+    window_s: float, overlap: float, duration_s: float = 120.0, median: bool = False
+) -> None:
+    """Pas, chevauchement effectif et volume de la grille, comparés à la demi-fenêtre, pour un
+    enregistrement de `duration_s` ; `median` : c'est la durée médiane des enregistrements à
+    traiter (D18 de l'audit de portabilité : des clips de 4 s n'ont pas les 79 fenêtres d'un
+    enregistrement de 120 s)."""
     window_s = round(window_s, 2)
     hop_s = hop_for_overlap(window_s, overlap)
     n = len(window_grid(duration_s, window_s, hop_s))
     n_ref = len(window_grid(duration_s, window_s, hop_for_overlap(window_s, 0.5)))
+    which = (
+        f"pour la durée médiane ({duration_s:g} s)"
+        if median
+        else f"par enregistrement de {duration_s:g} s"
+    )
     typer.echo(
         f"grille : fenêtre {window_s:g} s, pas {hop_s:g} s, chevauchement "
-        f"{overlap_of(window_s, hop_s):.0%} ; {n} fenêtres par enregistrement de "
-        f"{duration_s:g} s (×{n / n_ref:.1f} par rapport à 50 %)"
+        f"{overlap_of(window_s, hop_s):.0%} ; {n} fenêtres {which} "
+        f"(×{n / n_ref:.1f} par rapport à 50 %)"
     )
 
 
@@ -1921,8 +1966,13 @@ def onsets(
     )
     typer.echo(
         f"{report['computed']} enregistrements traités, {report['skipped']} déjà faits, "
-        f"{report['errors']} illisibles ; {report['onsets']} débuts de notes"
+        f"{report['errors']} illisibles ou en erreur ; {report['onsets']} débuts de notes"
     )
+    if report.get("beyond_band"):  # B38
+        typer.echo(
+            f"{report['beyond_band']} enregistrements à f_e trop basse pour la bande d'une "
+            "cible (borne basse au-dessus de f_e / 2) : 0 début de note pour elle"
+        )
 
 
 @app.command()
@@ -2627,6 +2677,18 @@ def anuraset_heads(
     typer.echo(f"rapport : {path}")
 
 
+def _profile_args(cfg: dict) -> dict:
+    """Réglages de `anuraset.dominant_frequencies` (S89) : chants lus par espèce, durée
+    maximale d'un chant bref, plancher de fréquence, piste lue (`audio.channel`)."""
+    acfg = cfg["anuraset"]
+    return {
+        "per_species": acfg["profile_per_species"],
+        "max_call_s": float(acfg.get("profile_max_call_s", 1.0)),
+        "fmin_hz": float(acfg.get("profile_fmin_hz", 100.0)),
+        "channel": cfg["audio"]["channel"],
+    }
+
+
 @anuraset_app.command("profile")
 def anuraset_profile(
     ctx: typer.Context,
@@ -2649,9 +2711,8 @@ def anuraset_profile(
     if audio:
         con = connect(config_path(cfg, "db"))
         recordings = pd.read_sql_query("SELECT path FROM recordings", con)
-        freqs = dominant_frequencies(
-            calls, config_path(cfg, "raw"), recordings, acfg["profile_per_species"]
-        )
+        raw = config_path(cfg, "raw")
+        freqs = dominant_frequencies(calls, raw, recordings, **_profile_args(cfg))
         profile = profile.merge(freqs, left_on="species", right_index=True, how="left")
         chosen = suggest_species(profile)  # note brève, 3–6 kHz, ≥ 300 chants, ≥ 2 sites
         typer.echo("Espèces proches d'A. blanci (note brève, 3–6 kHz, ≥ 2 sites) :")
@@ -2700,9 +2761,7 @@ def anuraset_campaign(
     calls = read_strong_labels(project_path(acfg["labels"]))
     profile = species_profile(calls, acfg["max_call_s"])
     recordings = pd.read_sql_query("SELECT path FROM recordings", con)
-    freqs = dominant_frequencies(
-        calls, config_path(cfg, "raw"), recordings, acfg["profile_per_species"]
-    )
+    freqs = dominant_frequencies(calls, config_path(cfg, "raw"), recordings, **_profile_args(cfg))
     profile = profile.merge(freqs, left_on="species", right_index=True, how="left")
     _write_csv(profile, config_path(cfg, "reports") / "anuraset_especes.csv", "profil")
     fixed = _split(species) or list(acfg.get("species") or [])
@@ -2915,10 +2974,28 @@ def throughput(
     """
     cfg = _cfg(ctx)
     config = ctx.parent.params.get("config") if ctx.parent else None
+    profile: dict[str, float] = {}
+    if config_path(cfg, "db").exists():  # F68 : f_e, volume et heures de pic du corpus
+        from kit.evaluation.throughput import corpus_profile
+        from kit.pipeline import read_only_database
+
+        con = read_only_database(cfg)
+        if con is not None:
+            try:
+                profile = corpus_profile(con, cfg)
+            finally:
+                con.close()
+    if profile:
+        typer.echo(
+            f"corpus : {profile['hours']:.1f} h d'audio, f_e la plus fréquente "
+            f"{profile.get('sample_rate', 48000):g} Hz"
+        )
     rows = []
     for name in _split(encoders):
         typer.echo(f"{name} : chargement et mesure…")
-        row = measure_in_subprocess(name, Path(config).resolve() if config else None, n_windows)
+        row = measure_in_subprocess(
+            name, Path(config).resolve() if config else None, n_windows, profile=profile
+        )
         rows.append(row)
         if "error" in row:
             typer.echo(f"  échec : {row['error']}")
@@ -2928,7 +3005,9 @@ def throughput(
                 f"réel, campagne {row['campaign_h']:.0f} h, {row['peak_memory_mb']:.0f} Mo, "
                 f"dim {row['dim']}{' (jetons)' if row['has_tokens'] else ''}"
             )
-    paths = write_throughput_report(rows, config_path(cfg, "reports"), machine_description())
+    paths = write_throughput_report(
+        rows, config_path(cfg, "reports"), machine_description(), profile
+    )
     typer.echo(f"rapport : {paths['markdown']}")
 
 

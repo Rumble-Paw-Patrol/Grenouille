@@ -385,6 +385,7 @@ def annotation_status(
         current_labels,
         interval_labels,
         load_spans,
+        recording_durations,
     )
     from kit.inputs.labels import POSITIVE_LABELS
 
@@ -400,7 +401,7 @@ def annotation_status(
             "dur_s": frame["dur_s"].to_numpy(dtype=float),
         }
     ).drop_duplicates("window_id")
-    derived = interval_labels(*load_spans(con), grid)
+    derived = interval_labels(*load_spans(con), grid, durations=recording_durations(con))
     spans = dict(zip(derived["window_id"], derived["label"], strict=True))
     y = dict(zip(derived["window_id"], derived["y"], strict=True))
     label = [spans.get(i, own.get(i)) for i in ids]
@@ -710,7 +711,7 @@ def progress(
     (A. blanci s'il touche une fenêtre tracée, `interval_labels`), sinon None. Avec `annotator`
     (un nom ou une liste, `visible_annotators`), seuls leurs envois comptent : on écoute la même
     file sans voir ce que les annotateurs masqués ont répondu (§5)."""
-    from kit.inputs.dataset import interval_labels, load_spans
+    from kit.inputs.dataset import interval_labels, load_spans, recording_durations
 
     ids = _window_ids(queue)
     grid = pd.DataFrame(
@@ -721,7 +722,9 @@ def progress(
             "dur_s": queue["dur_s"].to_numpy(dtype=float),
         }
     ).drop_duplicates("window_id")
-    derived = interval_labels(*load_spans(con, annotator), grid)
+    derived = interval_labels(
+        *load_spans(con, annotator), grid, durations=recording_durations(con)
+    )
     latest = dict(zip(derived["window_id"], derived["label"], strict=True))
     return pd.Series([latest.get(i) for i in ids], index=queue.index, dtype=object)
 
@@ -1465,7 +1468,13 @@ def agreement(
     certaine (`dataset.target_y`), sans les fenêtres douteuses ou au bord pour elle chez l'un ou
     l'autre (`dataset.target_mask`).
     """
-    from kit.inputs.dataset import interval_labels, load_spans, target_mask, target_y
+    from kit.inputs.dataset import (
+        interval_labels,
+        load_spans,
+        recording_durations,
+        target_mask,
+        target_y,
+    )
     from kit.inputs.labels import POSITIVE_LABELS
 
     heard = [load_spans(con, [name]) for name in (first, second)]
@@ -1477,7 +1486,8 @@ def agreement(
                 rows.append((window_id_for(rid, offset, dur), rid, offset, dur))
     grid = pd.DataFrame(rows, columns=["window_id", "recording_id", "offset_s", "dur_s"])
 
-    derived = [interval_labels(*h, grid).set_index("window_id") for h in heard]
+    lengths = recording_durations(con)  # S83 : fenêtres bornées à la fin du fichier
+    derived = [interval_labels(*h, grid, durations=lengths).set_index("window_id") for h in heard]
     a, b = (d["label"] for d in derived)
     shared = a.index.intersection(b.index)
     a, b = a.loc[shared].astype(object), b.loc[shared].astype(object)

@@ -64,3 +64,7 @@ anuraset:
   heads: []
   max_call_s: 5.0                      # au-delà : chœur continu, compté à part
   profile_per_species: 30              # chants lus pour la fréquence dominante
+  profile_max_call_s: 1.0              # chants plus longs : pas mesurés (chœurs)
+  # Plancher de la fréquence dominante (S89 de l'audit de portabilité) : à 500 Hz,
+  # L. labyrinthicus (LEPLAB, ≈ 360 Hz) recevait 3 362 Hz ; le choix des espèces ne change pas.
+  profile_fmin_hz: 100

@@ -129,7 +129,9 @@ qc:
   # totale (`qc.qc_indices` ; 2 kHz en dur avant le template). Seuils calibrés sur les Song Meter
   # de l'ONF (A. blanci) : à revoir pour un autre enregistreur. Changer la coupure ne recalcule
   # pas les indices déjà rangés. Une cible basse (coups de feu, pluie, Kwata) se juge mieux en
-  # retirant `muffled` de `checks` et de `exclude`.
+  # retirant `muffled` de `checks` et de `exclude`. Un fichier dont la moitié de la f_e ne
+  # dépasse pas la coupure (AudioMoth à 4 kHz, hydrophone à 2 kHz) n'est jamais jugé étouffé, et
+  # `kit … qc` avertit d'un micro retenu étouffé à plus de 90 % (S82 de l'audit de portabilité).
   muffled_hf_hz: 2000
   # Contrôles calculés par `kit <détecteur> qc`, `kit <détecteur> flag`, l'inventaire et `embed` : un contrôle
   # absent ne pose pas son drapeau et retire celui d'un calcul d'avant (silent ; muffled, avec
@@ -146,7 +148,10 @@ qc:
   # inventaire ou par `kit <détecteur> flag`. Un enregistrement dont un drapeau figure dans `exclude`
   # n'est pas encodé ; les autres (clock_off, survey_edge) sont des remarques.
   # Durée attendue d'un enregistrement (programme de l'enregistreur) ; vide = pas de contrôle de
-  # durée, faute de programme connu (Blanci : 120 s, Song Meter 2 min toutes les 30 min).
+  # durée, faute de programme connu (Blanci : 120 s, Song Meter 2 min toutes les 30 min). Un
+  # nombre, une liste de durées admises ([5, 10, 15, 60] : la plus proche compte) ou {jeu :
+  # nombre ou liste} : un jeu absent du dictionnaire n'est pas contrôlé (F69 de l'audit de
+  # portabilité : clips publics de durées variées à côté d'un parc de terrain).
   expected_duration_s: null
   duration_tolerance_s: 1.0        # au-delà : duration_off (test, déclenchement manuel)
   # Hors relevé (`off_campaign`) : un enregistrement daté hors des dates de son relevé. Un relevé
@@ -450,6 +455,10 @@ activity:
   # quand d'autres n'ont pas d'heure (clips sans heure de début : ni heure ni jour) ; les non
   # datés sont comptés à part. Un corpus tout daté est tracé quelle que soit sa taille.
   min_dated: 20
+  # Enregistrements plus longs (hydrophone, AudioMoth en continu) : découpés en tranches de
+  # cette durée, chacune datée à son début et détectée si une de ses fenêtres dépasse le seuil
+  # (S88 de l'audit de portabilité) ; 0 = jamais découpés. Blanci (2 min) : sans effet.
+  split_s: 3600
 
 aggregate:
   # Règle enregistrement (§1) : en dessous, l'enregistrement est « suspect » (détection isolée).
