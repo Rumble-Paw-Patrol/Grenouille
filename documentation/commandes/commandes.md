@@ -33,7 +33,7 @@
 - `paquet` : paquet d'écoute pour un encadrant sans GitHub ni disques ; chaque candidat part avec l'extrait écouté au poste (l'enregistrement entier jusqu'à `selection.max_extract_s`, sa tranche au-delà, le candidat pour une file « plan ») ; `--projet` : files, étiquettes ajoutées et qualités d'un projet du poste
 - `agreement` : accord entre deux annotateurs
 - `select` : sélection de candidats (actif, positive mining, clusters, trous, négatifs difficiles ; `--method negative_mining --mode false_friends` part de tout négatif étiqueté hors du fond, `custom_…` compris, et avec `--cible` des positifs des autres cibles)
-- `cluster` : clustering HDBSCAN des embeddings ; verdict C1 réussi, échoué, ou indécidable quand les positifs dépassent 1/`c1_min_enrichment` de l'échantillon (5 % : enrichissement hors d'atteinte, la précision du meilleur groupe est donnée)
+- `cluster` : clustering HDBSCAN des embeddings ; verdict C1 réussi, échoué, ou indécidable quand les positifs dépassent 1/`c1_min_enrichment` de l'échantillon (5 % : enrichissement hors d'atteinte, la précision du meilleur groupe est donnée) et que le meilleur groupe a une majorité de positifs (sinon échoué)
 - `cluster-status` : avancement des groupes
 - `cluster-label` : étiquette un groupe en bloc
 - `clips-export` : extraits WAV d'une file, à écouter dans un autre logiciel, chacun sur la piste de son enregistrement (colonne `channel` du manifeste)

@@ -9,8 +9,8 @@
   ≥ 50 % des positifs, avec un enrichissement ≥ 20 (part de positifs du groupe / part globale),
   et si l'AMI groupe/micro reste faible. Seuils du §5 bis (jugement), dans `cluster` de la
   config. L'enrichissement ne peut pas dépasser 1 / part de positifs de l'échantillon : au-delà
-  de 5 % de positifs, le seuil de 20 est hors d'atteinte et le verdict dit « indécidable »
-  (X2 du troisième tour de l'audit de portabilité), avec la précision du groupe.
+  de 5 % de positifs, le seuil de 20 est hors d'atteinte : « indécidable » (X2 du troisième
+  tour de l'audit de portabilité) si le groupe a une majorité de positifs, sinon « échoué ».
 
 Un signal bref (chez A. blanci, la note occupe 2–3 % d'une fenêtre) laisse les groupes
 ressembler d'abord à des paysages sonores. C'est ce que C1 mesure ; un échec n'empêche pas les
@@ -194,14 +194,18 @@ def c1_verdict(
     min_recall: float = 0.5,
     min_enrichment: float = 20.0,
     max_ami_mic: float = 0.3,
+    min_precision: float = 0.5,
 ) -> dict[str, Any]:
     """Critères de C1 (§5 bis) sur le meilleur groupe (hors bruit), choisi par rappel.
 
     `verdict` : « réussi », « échoué », ou « indécidable » (X2 du troisième tour de l'audit de
-    portabilité) quand le rappel et l'AMI passent mais que `min_enrichment` dépasse
+    portabilité) quand le rappel et l'AMI passent, que `min_enrichment` dépasse
     l'enrichissement maximal possible, `max_enrichment` = 1 / part de positifs de l'échantillon
-    (atteint par un groupe sans négatif) ; `best_precision` dit alors ce que vaut le groupe.
-    `passed` reste vrai seulement pour « réussi »."""
+    (atteint par un groupe sans négatif), et que le groupe est enrichi malgré tout : sa
+    précision (= enrichissement / maximum) atteint `min_precision`, une majorité de positifs.
+    Un groupe qui mêle les positifs à presque tous les négatifs (HDBSCAN qui ne voit qu'un
+    paysage sonore) ne sépare rien : « échoué » (relecture du lot N-tetes). `passed` reste vrai
+    seulement pour « réussi »."""
     table = cluster_table(labels, mics, y)
     real = table[table["cluster"] != NOISE]
     summary = c0_summary(labels, mics)
@@ -215,7 +219,9 @@ def c1_verdict(
     rate = float(np.mean(np.asarray(y).astype(int))) if len(y) else float("nan")
     max_enrichment = 1 / rate if rate > 0 else float("nan")
     out_of_reach = bool(max_enrichment < min_enrichment)
-    verdict = "réussi" if passed else ("indécidable" if others and out_of_reach else "échoué")
+    enriched = best["precision"] >= min_precision  # sinon un échec réel, pas un seuil trop haut
+    undecidable = others and out_of_reach and enriched
+    verdict = "réussi" if passed else ("indécidable" if undecidable else "échoué")
     return summary | {
         "best_cluster": best["cluster"],
         "best_recall": float(best["recall"]),

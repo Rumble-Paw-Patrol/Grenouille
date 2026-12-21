@@ -309,7 +309,7 @@ head:
   # Courbe selon le nombre d'annotations du site cible (`kit <détecteur> heads-curve`) : hypothèse du
   # prototype différentiel meilleur sur les sites peu annotés.
   curve:
-    by: point                      # point (micro) ; site si les positifs couvrent des sites
+    by: point                      # point (point d'écoute) ; site si positifs sur plusieurs sites
     k: [0, 1, 2, 5, 10, 20]        # enregistrements positifs du site cible à l'entraînement
     repeats: 5                     # tirages de la moitié de test par cible
     # logistic_to_prototype (R30) et lda_shrunk (R31) : entre prototype et logistique, candidats
@@ -609,7 +609,8 @@ cluster:
   c1_negatives: 5000               # au plus n négatifs annotés, tirés au hasard
   c1_min_recall: 0.5               # le meilleur groupe rassemble la moitié des positifs...
   c1_min_enrichment: 20            # ...avec 20 fois plus de positifs que la moyenne...
-                                   # (au plus 1 / part de positifs : au-delà, C1 « indécidable »)
+                                   # (au plus 1 / part de positifs : au-delà, C1 « indécidable »
+                                   # si le groupe a une majorité de positifs, sinon « échoué »)
   c1_max_ami_mic: 0.3              # ...et des groupes qui ne sont pas des micros
 
 active:
