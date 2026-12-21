@@ -58,8 +58,22 @@ def available_poolings(tokens: np.ndarray | None) -> list[str]:
     )
 
 
+POOL_BLOCK = 4096  # fenêtres converties en float32 à la fois (B6)
+
+
 def pool(tokens: np.ndarray, how: str, k: int = 2) -> np.ndarray:
-    """Un vecteur par fenêtre, selon `how` (voir le module)."""
+    """Un vecteur par fenêtre, selon `how` (voir le module). Par blocs de `POOL_BLOCK`
+    fenêtres : des jetons float16 (stock, B6 de l'audit de portabilité) ne sont jamais
+    convertis en float32 d'un seul tenant."""
+    tokens = np.asarray(tokens)
+    if len(tokens) <= POOL_BLOCK:
+        return _pool(tokens, how, k)
+    return np.concatenate(
+        [_pool(tokens[i : i + POOL_BLOCK], how, k) for i in range(0, len(tokens), POOL_BLOCK)]
+    )
+
+
+def _pool(tokens: np.ndarray, how: str, k: int = 2) -> np.ndarray:
     x = np.asarray(tokens, dtype=np.float32)
     if x.ndim == 4:
         if how == "mean_f_max_t":

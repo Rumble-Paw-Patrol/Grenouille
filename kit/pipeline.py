@@ -678,25 +678,57 @@ def tokens_command(cfg: dict[str, Any], name: str, config_file: Path | None = No
     return argv + ["tokens", "--encoder", name]
 
 
-def ensure_tokens(chain: Chain, result: StepResult, name: str, methods: list[str] | None) -> None:
+def has_token_model(cfg: dict[str, Any], name: str) -> bool:
+    """Faux si l'entrée `name` ne peut pas rendre de jetons : backend birdnet3, ou bacpipe sur
+    un modèle hors de `service.token_encoders()` (BirdNET 2.4…). Vrai sinon (avex, paquet
+    ONNX : `kit … tokens` le dit). Relecture du lot 11a de l'audit de portabilité (F5)."""
+    from kit.service import token_encoders
+
+    spec = ((cfg.get("encoders") or {}).get("models") or {}).get(name) or {}
+    backend = spec.get("backend")
+    if backend == "birdnet3":
+        return False
+    if backend == "bacpipe":
+        return spec.get("model", name) in token_encoders()
+    return True
+
+
+def ensure_tokens(
+    chain: Chain, result: StepResult, name: str, methods: list[str] | None
+) -> list[str] | None:
     """F5 de l'audit de portabilité : `pipeline.heads` nomme une tête à jetons (attentive,
     proto_probe, cascade, logistic:<pooling>) : les jetons qui manquent sont calculés avant le
     benchmark (`kit … tokens`, sous-processus, une seule fois ; ce qui est fait est sauté).
     Sans tête à jetons nommée (liste par défaut comprise), rien : leur calcul est un encodage.
-    Un échec est dit ; le benchmark suit, et dit les têtes qu'il ne peut pas évaluer."""
+    Un échec est dit ; le benchmark suit, et dit les têtes qu'il ne peut pas évaluer.
+
+    Rend les têtes à comparer pour cet encodeur : `methods`, ou, pour un encodeur sans jetons
+    (`has_token_model`), `methods` sans les têtes à jetons, retirées et dites, sans lancer
+    `kit … tokens` (relecture du lot 11a : avant, l'étape échouait deux fois, au calcul des
+    jetons puis au benchmark, sans dire que BirdNET n'en a pas)."""
     from kit.evaluation.head_benchmark import is_token_method
 
     if not methods or not any(is_token_method(m) for m in methods):
-        return
+        return methods
+    wanted = ", ".join(m for m in methods if is_token_method(m))
+    if not has_token_model(chain.cfg, name):
+        from kit.service import token_encoders
+
+        chain.say(
+            result,
+            f"{name} : têtes à jetons sans objet ({wanted} retirées pour cet encodeur : il "
+            f"n'expose pas de jetons ; modèles qui en ont : {', '.join(token_encoders())})",
+        )
+        return [m for m in methods if not is_token_method(m)]
     log = config_path(chain.cfg, "reports") / "pipeline" / f"jetons_{name}.log"
     runner = chain.runner or run_subprocess
-    wanted = ", ".join(m for m in methods if is_token_method(m))
     chain.echo(f"--- {name} : jetons des têtes {wanted} ({log})")
     code = runner(tokens_command(chain.cfg, name, chain.config_file), log, chain.echo)
     if code == 0:
         chain.say(result, f"{name} : jetons à jour ; journal {log}")
     else:
         chain.fail(result, f"{name} : jetons en échec (code {code}) ; journal {log}")
+    return methods
 
 
 def run_subprocess(argv: list[str], log: Path, echo: Echo) -> int:
@@ -1571,14 +1603,16 @@ def step_tetes(chain: Chain) -> StepResult:
         stock = _usable_stock(chain, result, con, name)
         if stock is None:
             continue
-        count = f"{len(methods)} têtes" if methods else "liste par défaut de kit <détecteur> heads"
-        ensure_tokens(chain, result, name, methods)  # F5
+        here = ensure_tokens(chain, result, name, methods)  # F5
+        if methods and not here:  # que des têtes à jetons, sans objet ici (dit)
+            continue
+        count = f"{len(here)} têtes" if here else "liste par défaut de kit <détecteur> heads"
         for target in targets:
             which = f", cible {target}" if target else ""
             chain.say(result, f"benchmark des têtes de {stock} ({count}{which}) :")
             try:  # une seule cible : l'appel d'avant
                 options = {"target": target} if target else {}
-                out, report, lines = head_benchmark_report(con, cfg, stock, methods, **options)
+                out, report, lines = head_benchmark_report(con, cfg, stock, here, **options)
             except ValueError as error:
                 chain.fail(result, f"{stock}{which} : benchmark impossible : {explain(error)}")
                 continue

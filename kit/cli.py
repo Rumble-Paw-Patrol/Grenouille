@@ -443,7 +443,7 @@ def weights_command(
     AudioProtoPNet et Bird-MAE viennent de Hugging Face : rangés dans son cache, sauf si
     `<paths.weights>/huggingface` existe (F2 de l'audit de portabilité) ; la commande le dit."""
     from kit.core.config import weights_dir
-    from kit.embedding.poids import hf_home, weights_status
+    from kit.embedding.poids import hf_home, own_weights_dir, weights_status
     from kit.pipeline import _names
 
     cfg = _cfg(ctx)
@@ -452,12 +452,14 @@ def weights_command(
     except ValueError as error:
         raise typer.BadParameter(str(error), param_hint="pipeline.encoders") from error
     typer.echo(f"dossier des poids : {weights_dir(cfg)}")
-    if not (cfg.get("paths") or {}).get("weights"):  # F3 : poids propres à ce détecteur
+    if own_weights_dir(cfg):  # F3 : poids propres à ce détecteur
         typer.echo(
             "  paths.weights vide : poids rangés avec les têtes de ce détecteur ; pour les "
             "partager entre détecteurs, régler paths.weights dans config/machine.yaml "
             "(modèle config/machine.example.yaml)"
         )
+    elif not (cfg.get("paths") or {}).get("weights"):
+        typer.echo("  paths.weights vide : paths.models sert de dossier des poids")
     failed, from_hub = [], []
     for name in names:
         try:

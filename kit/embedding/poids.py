@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from kit.core.config import weights_dir
+from kit.core.config import DEFAULT_CONFIG, _read_layer, weights_dir
 
 # Taille des poids téléchargés (Mo), par modèle (`model` de bacpipe, sinon nom de l'encodeur).
 SIZES_MB: dict[str, tuple[int, str]] = {
@@ -122,13 +122,27 @@ def weights_status(cfg: dict[str, Any], name: str) -> dict[str, Any]:
     }
 
 
+def own_weights_dir(cfg: dict[str, Any]) -> bool:
+    """Vrai si les poids vont dans le dossier propre au détecteur : ni `paths.weights`, ni
+    `paths.models` réglé ailleurs que dans config/default.yaml (F3 de l'audit de portabilité ;
+    relecture : Blanci n'a pas de `paths.weights` mais son `paths.models` est le dossier
+    partagé models_pc, qui n'est pas le sien)."""
+    paths = cfg.get("paths") or {}
+    if paths.get("weights"):
+        return False
+    default = (_read_layer(DEFAULT_CONFIG).get("paths") or {}).get("models")
+    return str(paths.get("models") or "") == str(default)
+
+
 def weights_dir_text(cfg: dict[str, Any]) -> str:
-    """F3 de l'audit de portabilité : une ligne du plan qui dit le dossier des poids, et, sans
-    `paths.weights`, qu'il est propre au détecteur (ses poids y sont retéléchargés même s'ils
-    sont déjà sur la machine pour un autre détecteur)."""
+    """F3 de l'audit de portabilité : une ligne du plan qui dit le dossier des poids, et, s'il
+    est propre au détecteur (`own_weights_dir`), que ses poids y sont retéléchargés même s'ils
+    sont déjà sur la machine pour un autre détecteur."""
     text = f"dossier des poids : {weights_dir(cfg)}"
     if (cfg.get("paths") or {}).get("weights"):
         return text
+    if not own_weights_dir(cfg):
+        return text + " (paths.weights vide : paths.models sert de dossier des poids)"
     return (
         text + " (paths.weights vide : propre à ce détecteur ; des poids déjà téléchargés pour "
         "un autre détecteur y seraient téléchargés à nouveau : régler paths.weights dans "

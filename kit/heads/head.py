@@ -894,7 +894,9 @@ def oof_scores(
     `calibration` = "platt" : scores de chaque fold recalibrés avant d'être mis bout à bout
     (`calibrated_fold_scores`, DECISIONS n° 135) ; `raw` garde les scores d'avant.
     """
-    X, y, groups = np.asarray(X, dtype=np.float32), np.asarray(y).astype(int), np.asarray(groups)
+    X, y, groups = np.asarray(X), np.asarray(y).astype(int), np.asarray(groups)
+    if not (X.ndim >= 3 and X.dtype == np.float16):  # B6 : jetons en float16 jusqu'au fold
+        X = X.astype(np.float32, copy=False)
     gated = np.zeros(len(y), dtype=bool) if gated is None else np.asarray(gated, dtype=bool)
     folds = grouped_folds(y, groups, n_splits, seed, assignment)
     out = np.full(len(y), np.nan, dtype=np.float64)

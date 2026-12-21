@@ -16,9 +16,9 @@ from typing import Any
 
 import numpy as np
 
+from kit.heads.attentive import standardised_tokens
 from kit.heads.regularization.torch_training import (
     balanced_bce,
-    feature_scaling,
     import_torch,
     optimise,
 )
@@ -58,12 +58,13 @@ def fit_proto_probe(
 ) -> ProtoProbeHead:
     """Entraîne la sonde (lot entier, Adam, entropie croisée à classes équilibrées)."""
     torch = import_torch("la sonde à prototypes")
-    tokens = np.asarray(tokens, dtype=np.float32)
+    tokens = np.asarray(tokens)
     if tokens.ndim != 3:
         raise ValueError(f"jetons attendus en (fenêtres, jetons, dim), reçu {tokens.shape}")
     y = np.asarray(y).astype(np.float32)
-    mean, scale = feature_scaling(tokens.reshape(-1, tokens.shape[-1]))
-    x = torch.from_numpy(_normalise((tokens - mean) / scale))
+    standardised, mean, scale = standardised_tokens(tokens)  # B6 : une copie float32
+    standardised /= np.maximum(np.linalg.norm(standardised, axis=-1, keepdims=True), 1e-8)
+    x = torch.from_numpy(standardised)
     target = torch.from_numpy(y)
 
     rng = np.random.default_rng(seed)

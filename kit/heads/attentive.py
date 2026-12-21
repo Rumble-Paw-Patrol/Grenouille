@@ -41,7 +41,6 @@ from kit.heads.regularization import (
     attention_entropy,
     balanced_bce,
     dropout,
-    feature_scaling,
     import_torch,
     keep_mask,
     l2_sp_penalty,
@@ -49,6 +48,38 @@ from kit.heads.regularization import (
     optimise,
     validation_criterion,
 )
+
+TOKEN_BLOCK = 4096  # fenêtres converties ou réduites à la fois (B6)
+
+
+def standardised_tokens(tokens: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(jetons standardisés en float32, moyenne, écart type de chaque dimension, en float32).
+
+    B6 de l'audit de portabilité : une seule copie float32 des jetons reçus (float16 du stock,
+    gardés tels quels jusqu'au fold), remplie, réduite et standardisée par blocs de
+    `TOKEN_BLOCK` fenêtres ; moyenne et écart type en float64. Avant : copie float32 de tout
+    le stock, écart type sur une copie de plus, puis `(jetons − moyenne) / écart` en deux
+    tableaux de la taille des jetons. Écart nul → 1, comme `feature_scaling`."""
+    tokens = np.asarray(tokens)
+    x = np.empty(tokens.shape, dtype=np.float32)
+    d = x.shape[-1]
+    total = np.zeros(d, dtype=np.float64)
+    for start in range(0, len(x), TOKEN_BLOCK):
+        block = x[start : start + TOKEN_BLOCK]
+        block[...] = tokens[start : start + TOKEN_BLOCK]
+        total += block.reshape(-1, d).sum(axis=0, dtype=np.float64)
+    count = max(x.size // d, 1)
+    mean = total / count
+    squares = np.zeros(d, dtype=np.float64)
+    for start in range(0, len(x), TOKEN_BLOCK):
+        block = x[start : start + TOKEN_BLOCK].reshape(-1, d)
+        squares += ((block - mean) ** 2).sum(axis=0)
+    std = np.sqrt(squares / count)
+    mean32 = mean.astype(np.float32)
+    scale = np.where(std > 0, std, 1.0).astype(np.float32)
+    x -= mean32
+    x /= scale
+    return x, mean32, scale
 
 
 def _softmax(x: np.ndarray, axis: int) -> np.ndarray:
@@ -134,12 +165,12 @@ def fit_attentive(
     R59 ; `average`, `ema_decay`, `swa_start` : R64. Toute la mécanique de ces régularisations
     est dans `kit/heads/regularization/`."""
     torch = import_torch("l'attentive probing")
-    tokens = np.asarray(tokens, dtype=np.float32)
+    tokens = np.asarray(tokens)
     if tokens.ndim != 3:
         raise ValueError(f"jetons attendus en (fenêtres, jetons, dim), reçu {tokens.shape}")
     y = np.asarray(y).astype(np.float32)
-    mean, scale = feature_scaling(tokens.reshape(-1, tokens.shape[-1]))
-    x = torch.from_numpy((tokens - mean) / scale)
+    standardised, mean, scale = standardised_tokens(tokens)
+    x = torch.from_numpy(standardised)
     target = torch.from_numpy(y)
     n, t, d = x.shape
 
@@ -302,9 +333,11 @@ class TokenStore:
         return ids, tokens if tokens is not None else np.zeros((0,), np.float32)
 
     def load(self, window_ids: list[str]) -> np.ndarray | None:
-        """Jetons alignés sur `window_ids`, ou None s'il en manque (stock absent ou partiel).
-        Rempli lot par lot dans le tableau float32 rendu (B6 : avant, le stock entier en
-        float16, sa sélection puis sa conversion, environ 4 fois le fichier en mémoire)."""
+        """Jetons alignés sur `window_ids`, en float16 comme sur disque, ou None s'il en manque
+        (stock absent ou partiel). Rempli lot par lot (B6 de l'audit de portabilité : avant,
+        le stock entier en float16, sa sélection puis sa conversion en float32, environ 4 fois
+        le fichier en mémoire). Les têtes ne convertissent en float32 que les fenêtres d'un
+        fold (`standardised_tokens`, `pooling.pool` par blocs) : voir `tokens_memory_gb`."""
         parts, index = self._index()
         if not parts or any(w not in index for w in window_ids):
             return None
@@ -316,11 +349,19 @@ class TokenStore:
             with np.load(part) as data:
                 tokens = data["tokens"]
             if out is None:
-                out = np.empty((len(window_ids), *tokens.shape[1:]), dtype=np.float32)
+                out = np.empty((len(window_ids), *tokens.shape[1:]), dtype=np.float16)
             out[[k for k, _ in rows]] = tokens[[r for _, r in rows]]
         if out is None:  # aucune fenêtre demandée
-            return np.zeros((0,), np.float32)
+            return np.zeros((0,), np.float16)
         return out
+
+
+def tokens_memory_gb(n_windows: int, values: int) -> float:
+    """Mémoire tenue par une tête à jetons sur `n_windows` fenêtres de `values` valeurs (B6) :
+    le stock chargé en float16 (2 octets), plus, pour le fold d'apprentissage (≈ 80 % des
+    fenêtres à 5 folds), sa sélection en float16 et sa copie float32 standardisée (6 octets) ;
+    soit ≈ 3,4 fois la taille des jetons sur disque. Sans le réservoir de torch ni Python."""
+    return n_windows * values * (2 + 0.8 * 6) / 1e9
 
 
 # B7 : le stock filtré (traitement en amont) a ses propres jetons

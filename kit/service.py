@@ -2499,6 +2499,15 @@ def fused_scores(
 TOKEN_PART_WINDOWS = 2000  # fenêtres par fichier de jetons (`TokenStore.write`, B6)
 
 
+def machine_memory_gb() -> float | None:
+    """Mémoire vive du poste en Go (psutil), None s'il manque."""
+    try:
+        import psutil
+    except ImportError:
+        return None
+    return psutil.virtual_memory().total / 1e9
+
+
 def token_encoders() -> list[str]:
     """Modèles dont `kit … tokens` sait lire les jetons : perch_v2 (jetons spatiaux) et ceux de
     `bacpipe_encoder.TOKEN_FREQ_BANDS` (D16 de l'audit de portabilité), plus les paquets ONNX
@@ -2525,12 +2534,13 @@ def compute_tokens(
     transformations en amont comprises (B7 de l'audit de portabilité), et `gates` (portes
     actives du traitement en amont) y ajoute leur suffixe. Les jetons sont écrits par lots de
     `TOKEN_PART_WINDOWS` fenêtres (B6) ; `echo` (une ligne) annonce avant le calcul les
-    fenêtres à faire, la taille sur disque (float16) et la mémoire que tiendra leur chargement
-    par `heads` et `benchmark` (float32)."""
+    fenêtres à faire, la taille sur disque (float16) et la mémoire que tiendra une tête à
+    jetons de `heads` et `benchmark` (`attentive.tokens_memory_gb`), et la dit au-delà de la
+    mémoire du poste."""
     from kit.core.audio import load_audio
     from kit.embedding.embed import encoder_windows
     from kit.embedding.encoders import stock_id
-    from kit.heads.attentive import TokenStore
+    from kit.heads.attentive import TokenStore, tokens_memory_gb
 
     if not encoder.has_tokens:
         raise ValueError(
@@ -2569,13 +2579,21 @@ def compute_tokens(
     )
     values = int(np.prod(probe.shape[1:])) if probe is not None else 0
     report["disk_gb"] = len(data) * values * 2 / 1e9
-    report["memory_gb"] = len(data) * values * 4 / 1e9
+    report["memory_gb"] = tokens_memory_gb(len(data), values)
     if echo is not None:
+        ram = machine_memory_gb()
+        beyond = (
+            f", plus que la mémoire de ce poste ({ram:.1f} Go) : les têtes à jetons ne "
+            "tiendront pas"
+            if ram is not None and report["memory_gb"] > ram
+            else ""
+        )
         echo(
             f"jetons de {eid} : {len(todo)} fenêtres à calculer ({len(data)} au total, "
             f"{' × '.join(map(str, probe.shape[1:]))} valeurs chacune) : ≈ "
-            f"{report['disk_gb']:.2f} Go sur disque (float16) ; heads et benchmark en "
-            f"chargeront ≈ {report['memory_gb']:.2f} Go en mémoire (float32)"
+            f"{report['disk_gb']:.2f} Go sur disque (float16) ; une tête à jetons de heads "
+            f"ou benchmark tiendra ≈ {report['memory_gb']:.2f} Go en mémoire (stock en "
+            f"float16, fold d'apprentissage en float32){beyond}"
         )
     mode = model_params(con, eid).get("resample", "window")  # comme les embeddings du stock
     # S60 : la piste que le stock a encodée pour chaque enregistrement
