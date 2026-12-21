@@ -26,7 +26,7 @@ choisit les boutons affichés ; tout se garde dans le dossier d'annotations du d
   par Y » se cumulent, comme « déjà par X » et « déjà par Y ». Quitter un extrait
   sans valider ce qu'on y a tracé ou écrit, ou valider des intervalles différents de ceux d'un
   collègue (ou remplacer son propre envoi masqué), demande d'abord « Êtes-vous sûr ? » (oui,
-  non, ou oui et ne plus afficher, retenu dans ~/.blanci/poste.json).
+  non, ou oui et ne plus afficher, retenu dans ~/.kit/poste.json).
 - **Annotateurs** : on se choisit dans le menu « Annotateur » (liste du détecteur,
   `annotateurs.txt` de son dossier d'annotations, où « Ajouter quelqu'un… » inscrit un nouveau
   venu). En
@@ -103,7 +103,9 @@ from kit.annotation.etiquettes import (
     add_label,
     add_quality,
     add_species,
+    is_custom,
     known_labels,
+    name_of_code,
     read_set,
     remove_quality,
     rename_label,
@@ -117,6 +119,7 @@ from kit.annotation.viewer import HELP, asset, asset_src, viewer, viewer_args
 from kit.annotation.workbench import (
     ANSWERS,
     add_annotator,
+    audio_duration,
     color_floor_hz,
     content_filter_names,
     default_label_of,
@@ -125,10 +128,12 @@ from kit.annotation.workbench import (
     extract_history,
     extract_intervals,
     label_bands,
+    listened_extent,
     listening_band,
     load_candidates,
     local_time,
     local_times,
+    max_extract_s,
     mic_names,
     next_position,
     progress,
@@ -410,6 +415,9 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
             return mode, None, encoder
         # Tirage aléatoire aux heures de pic : les enregistrements sans heure qu'il écarte (B12).
         note = undated_note(con, cfg, options.get("sites")) if mode == "random" else ""
+        if skipped := queue.attrs.get("heard_skipped"):  # F52 : écoutés retirés avant le tirage
+            what = "enregistrements tout écoutés" if mode == "random" else "fenêtres déjà écoutées"
+            note = "; ".join(filter(None, [note, f"{skipped} {what} écartés du tirage"]))
         if queue.empty:
             st.warning("Aucun extrait." + (f" {note}." if note else ""))
             return mode, None, encoder
@@ -813,6 +821,22 @@ def _media(full: str, offset_s: float = 0.0, dur_s: float = math.inf) -> dict:
         except Exception:  # lecture d'avance ratée : on relit, l'erreur éventuelle remontera
             pass
     return _build_media(full, offset_s, dur_s)
+
+
+def _extent_args(candidate, full: str, longest: float | None) -> tuple[float, float]:
+    """(début, durée) à lire pour l'extrait écouté du candidat (`listened_extent`) ;
+    (0, inf) : l'enregistrement entier, comme avant (même cache de `_media`)."""
+    total = audio_duration(full)
+    t0, t1 = listened_extent(
+        candidate.get("source"),
+        float(candidate["offset_s"]),
+        float(candidate["dur_s"]),
+        total,
+        longest,
+    )
+    if total is not None and t0 <= 0.005 and t1 >= total - 0.01:
+        return 0.0, math.inf
+    return t0, t1 - t0
 
 
 # Streamlit < 1.37 : sans fragment, toute la page se réaffiche.
@@ -1321,6 +1345,27 @@ def _forget_project_form(kind: str) -> None:
     st.session_state.pop(_proj_key(kind, "blocks"), None)
 
 
+def _band_khz(value) -> float | None:
+    """Borne de bande pré-remplie (kHz) ramenée dans ce que le champ accepte : None ou un nombre
+    ≥ 0 (B3 de l'audit de portabilité : une cible à 120 kHz faisait planter la fenêtre)."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return max(0.0, value) if math.isfinite(value) else None
+
+
+def _band_inputs(cols, band, key_lo: str, key_hi: str) -> tuple[float | None, float | None]:
+    """« Bande d'écoute de … à … kHz » : sans borne haute (chauves-souris, insectes,
+    hydrophones : au-delà de 96 kHz), valeurs pré-remplies ramenées dans les bornes
+    (`_band_khz`)."""
+    lo = cols[0].number_input(
+        "Bande d'écoute de (kHz)", 0.0, None, _band_khz(band[0]), 0.1, key=key_lo
+    )
+    hi = cols[1].number_input("à (kHz)", 0.0, None, _band_khz(band[1]), 0.1, key=key_hi)
+    return lo, hi
+
+
 def _species_fields(kind: str, block: int, n: int) -> dict:
     """Champs d'une espèce ajoutée d'un « + » (n° `n` dans la fenêtre) : nom, légende, chant,
     spectrogramme de référence facultatif, bande d'écoute ; « ✕ » la retire de la fenêtre."""
@@ -1358,8 +1403,7 @@ def _species_fields(kind: str, block: int, n: int) -> dict:
             "d'un article, capture d'un autre logiciel…).",
         )
         cols = st.columns(2)
-        lo = cols[0].number_input("Bande d'écoute de (kHz)", 0.0, 96.0, None, 0.1, key=k("lo"))
-        hi = cols[1].number_input("à (kHz)", 0.0, 96.0, None, 0.1, key=k("hi"))
+        lo, hi = _band_inputs(cols, [None, None], k("lo"), k("hi"))
     return {
         "n": n,
         "species": species.strip(),
@@ -1447,10 +1491,7 @@ def _project_fields(kind: str, active: str) -> None:
             key=_proj_key(kind, "song"),
         )
         cols = st.columns(2)
-        lo = cols[0].number_input(
-            "Bande d'écoute de (kHz)", 0.0, 96.0, band[0], 0.1, key=_proj_key(kind, "lo")
-        )
-        hi = cols[1].number_input("à (kHz)", 0.0, 96.0, band[1], 0.1, key=_proj_key(kind, "hi"))
+        lo, hi = _band_inputs(cols, band, _proj_key(kind, "lo"), _proj_key(kind, "hi"))
         st.caption("La bande d'écoute est tracée en pointillés sur le spectrogramme de l'en-tête.")
     refs = [] if new else read_references(folder)
     for n, ref in enumerate(refs, 2):
@@ -1676,7 +1717,7 @@ def _answer_buttons(yes_label: str, no_label: str) -> tuple[bool, bool, bool]:
     never = st.button(
         "Oui, et ne plus afficher cette fenêtre",
         type="tertiary",
-        help="Se rétablit en effaçant « sans_confirmation » de ~/.blanci/poste.json.",
+        help="Se rétablit en effaçant « sans_confirmation » de ~/.kit/poste.json.",
     )
     return said_yes or never, said_no, never
 
@@ -1764,8 +1805,8 @@ def main() -> None:
     known = known_labels()
     NAMES.update({c: v["name"] for c, v in known.items()})
     used = [r[0] for r in con.execute("SELECT DISTINCT label FROM intervals ORDER BY label")]
-    for code in used:
-        NAMES.setdefault(code, code)
+    for code in used:  # étiquette reçue jamais inscrite : « Sosie », pas « custom_sosie » (F55)
+        NAMES.setdefault(code, name_of_code(code) if is_custom(code) else code)
     # Taxons de l'en-tête du projet (espèces, genres…, tous ceux qu'il montre) : le filtre de
     # contenu les nomme tous, et un extrait est positif dès que l'un d'eux y a été entendu.
     # Un en-tête tiré des cibles d'un détecteur les nomme toutes (`taxa`).
@@ -1932,13 +1973,16 @@ def main() -> None:
     if isinstance(candidate.get("cause"), str) and candidate["cause"]:
         st.caption(candidate["cause"])
 
+    # Position du candidat dans l'enregistrement (repérée sous le spectrogramme).
+    cand_offset, cand_dur = float(candidate["offset_s"]), float(candidate["dur_s"])
+    longest = max_extract_s(cfg)
     media = None
     full = locate(str(candidate["path"]), raw, extra, cfg["audio"].get("renamed"))
     if full is None:  # disque débranché, fichier déplacé
         _missing_recording(cfg, str(candidate["path"]))
     else:
         try:
-            media = _media(str(full))
+            media = _media(str(full), *_extent_args(candidate, str(full), longest))
         except Exception as exc:  # fichier ouvert ailleurs, abîmé
             st.error(f"Lecture impossible : {full} ({exc}). Fichier ouvert ailleurs ou abîmé ?")
 
@@ -1960,21 +2004,18 @@ def main() -> None:
             next_full = locate(str(upcoming["path"]), raw, extra, cfg["audio"].get("renamed"))
             if next_full is None:
                 break
-            planned_next = upcoming.get("source") == "plan"
-            span = (float(upcoming["offset_s"]), float(upcoming["dur_s"]))
-            # Même enregistrement : seul l'extrait (jeu de test en extraits de 30 s) est à lire.
+            args = _extent_args(upcoming, str(next_full), longest)
+            span = None if args == (0.0, math.inf) else args
+            # Même enregistrement, entier : déjà lu (seul un extrait, file « plan » ou tranche
+            # d'un long fichier, est à lire).
             same = str(next_full) == previous
             previous = str(next_full)
-            if same and not planned_next:
+            if same and span is None:
                 continue
-            targets.append((str(next_full), span if planned_next else None, not same))
-            next_audios.append(
-                _next_audios(str(next_full), *(span if planned_next else (0.0, math.inf)))
-            )
+            targets.append((str(next_full), span, span is None))
+            next_audios.append(_next_audios(str(next_full), *args))
         _prefetch(targets)
 
-    # Position du candidat dans l'enregistrement (repérée sous le spectrogramme).
-    cand_offset, cand_dur = float(candidate["offset_s"]), float(candidate["dur_s"])
     # Piste imposée par la file (colonne `channel` : extrait à réécouter sur sa piste valable) ;
     # sinon le micro choisi d'habitude dans le visualiseur.
     track = queue_track(candidate)
@@ -1985,19 +2026,12 @@ def main() -> None:
     comment = None
     channel = spectro_default
     form_key = f"span::{chosen}::{pos}"
-    # Extrait écouté : l'enregistrement entier (n° 182), sauf pour une file tirée par plan,
-    # dont l'extrait est la position du candidat (30 s du lot 1, n° 196). L'extrait enregistré
-    # est ce qu'on a écouté : tout ce qui y est sans intervalle devient négatif.
+    # Extrait écouté (`workbench.listened_extent`, le même que le paquet d'écoute) :
+    # l'enregistrement entier (n° 182) jusqu'à `selection.max_extract_s`, sa tranche au-delà
+    # (S18), la position du candidat pour une file tirée par plan (30 s du lot 1, n° 196).
+    # L'extrait enregistré est ce qu'on a écouté : tout ce qui y est sans intervalle devient
+    # négatif.
     t0, t1 = (media["t0"], media["t1"]) if media is not None else (0.0, 0.0)
-    planned = candidate.get("source") == "plan"
-    if media is not None and planned and cand_dur < t1 - t0 - 0.05:
-        try:
-            media = _media(str(full), cand_offset, cand_dur)  # le lecteur ne joue que l'extrait
-        except Exception as exc:
-            st.error(f"Lecture impossible : {full} ({exc}). Fichier ouvert ailleurs ou abîmé ?")
-            media = None
-        else:
-            t0, t1 = media["t0"], media["t1"]
     extract = f"{candidate['path']}:{t0:.2f}:{t1:.2f}"
     submit_now = media is not None and st.session_state.pop("submit_request", None) == extract
     masked = "all" if everyone else ",".join(sorted(h.casefold() for h in hidden))

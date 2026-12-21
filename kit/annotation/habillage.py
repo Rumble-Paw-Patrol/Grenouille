@@ -228,14 +228,24 @@ def declarations(values: dict[str, str], indent: str = "  ") -> str:
 
 
 def prefs_path() -> Path:
-    """Fichier des préférences ; `KIT_POSTE_PREFS` le déplace (tests)."""
+    """Fichier des préférences, `~/.kit/poste.json` (à côté de `~/.kit/application.json`) ;
+    `KIT_POSTE_PREFS` le déplace (tests)."""
     env = os.environ.get("KIT_POSTE_PREFS")
-    return Path(env) if env else Path.home() / ".blanci" / "poste.json"
+    return Path(env) if env else Path.home() / ".kit" / "poste.json"
+
+
+def legacy_prefs_path() -> Path:
+    """Fichier d'avant le template, `~/.blanci/poste.json` (D22 de l'audit de portabilité) :
+    relu tant que `prefs_path` n'existe pas, la première écriture le reprend. Jamais effacé."""
+    return Path.home() / ".blanci" / "poste.json"
 
 
 def _read_raw() -> dict:
+    path = prefs_path()
+    if not path.exists() and not os.environ.get("KIT_POSTE_PREFS"):
+        path = legacy_prefs_path()
     try:
-        raw = json.loads(prefs_path().read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return raw if isinstance(raw, dict) else {}

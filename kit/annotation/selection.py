@@ -228,7 +228,9 @@ def positive_mining_candidates(
     con, cfg, encoder_id, n=300, site=None, dataset=None, negatives=True, target=None, **_
 ) -> pd.DataFrame:
     """Fenêtres proches des positifs annotés de la cible `target` (`service.similarity_search`,
-    F26), facultative s'il n'y en a qu'une."""
+    F26), facultative s'il n'y en a qu'une. Les `n` plus proches jamais écoutées : la recherche
+    va jusqu'à n + les fenêtres annotées, puis retire les écoutées (F52 : un corpus écouté en
+    partie rendait une file vide) ; `attrs["heard_skipped"]` les compte."""
     from kit.service import similarity_search
 
     filters = {key: value for key, value in (("site", site), ("dataset", dataset)) if value}
@@ -240,9 +242,14 @@ def positive_mining_candidates(
         filters=filters or None,
         use_negatives=negatives,
         target=target,
+        pad_known=True,
     )
     found["dur_s"] = encoder_params(con, encoder_id)["window_s"]
-    return _finish(con, found, "positive_mining", "positive_mining")
+    out = _finish(con, found, "positive_mining", "positive_mining")
+    skipped = len(found) - len(out)
+    out = out.head(n).reset_index(drop=True)
+    out.attrs["heard_skipped"] = skipped
+    return out
 
 
 def coverage_candidates(

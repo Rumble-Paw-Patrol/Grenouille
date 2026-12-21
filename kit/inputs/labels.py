@@ -88,6 +88,7 @@ FLAG_NAMES = (
     "clock_corrected",
     "survey_edge",
     "rain",
+    "discard",  # enregistrement dit inutilisable à l'écoute (« poubelle », « micro dans le sac »)
     "lossy_source",  # WAV converti depuis un format avec perte (`kit … convertir`)
     "keep",
     "annotated",
@@ -500,8 +501,9 @@ CONDITION_TAGS = {
     "noise": re.compile(r"bruits? parasites?|bruite"),
     "uncertain_mention": re.compile(r"\?"),
     # Enregistrement inutilisable dit à l'écoute (« poubelle », « micro dans sac », « muffled
-    # sur les deux pistes », « en train d'être posé par l'équipe »…) : écarté du corpus
-    # (`qc.CONDITION_FLAGS`), relu à chaque fois dans le commentaire.
+    # sur les deux pistes », « en train d'être posé par l'équipe »…) : drapeau `discard`, qui
+    # écarte du corpus pour tout détecteur (`qc.CONDITION_FLAGS`, `qc.excluding_flags`), relu
+    # à chaque fois dans le commentaire.
     "discard": re.compile(
         r"poubelle|\bdans (?:le |un |la |une )?(?:sac|voiture)\b|"
         r"(?:muffled|etouffee?s?|cassee?s?) (?:sur )?(?:les )?(?:deux|2) (?:pistes|micros)|"

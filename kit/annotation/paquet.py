@@ -23,6 +23,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import secrets
 import shutil
 import sqlite3
 from pathlib import Path
@@ -56,22 +57,71 @@ README = """Paquet d'écoute « {name} »
    par exemple ce dossier-ci. Elles y sont réécrites après chaque extrait. Avec un autre
    navigateur, vos annotations et commentaires ne sont pas sauvegardés automatiquement :
    cliquez sur « Télécharger mes réponses » à la fin.
-5. À la fin, la page dit que c'est terminé et où est votre fichier (votre nom suivi de
-   « _reponses.json ») : l'envoyer par mail à {author}.
+5. À la fin, la page dit que c'est terminé et où est votre fichier (votre nom, le nom du
+   paquet, puis « _reponses.json ») : l'envoyer par mail à {author}.
 """
 
 
+def listened_extracts(
+    con: sqlite3.Connection,
+    cfg: dict | None,
+    queue: pd.DataFrame,
+    files: dict[str, Path] | None = None,
+) -> pd.DataFrame:
+    """`queue` avec l'extrait écouté de chaque candidat (`workbench.listened_extent`, le même
+    qu'au poste : S19 de l'audit de portabilité), colonnes `start_s` et `end_s`, un extrait
+    par ligne (deux candidats d'un même enregistrement entier n'en font qu'un). Durée lue
+    dans la base (`recordings.duration_s`), à défaut dans l'en-tête du fichier de `files`
+    ({enregistrement : chemin}) ; une file sans colonne `source` est une file « plan » (le
+    candidat seul), comme le paquet l'a toujours lue."""
+    from kit.annotation.workbench import audio_duration, listened_extent, max_extract_s
+
+    if queue.empty:
+        return queue.assign(start_s=pd.Series(dtype=float), end_s=pd.Series(dtype=float))
+    ids = list(dict.fromkeys(queue["recording_id"]))
+    durations = dict(
+        con.execute(
+            "SELECT recording_id, duration_s FROM recordings "
+            f"WHERE recording_id IN ({', '.join('?' * len(ids))})",
+            ids,
+        ).fetchall()
+    )
+    for rid, path in (files or {}).items():
+        if durations.get(rid) is None and path is not None:
+            durations[rid] = audio_duration(path)
+    longest = max_extract_s(cfg)
+    extents = [
+        listened_extent(
+            getattr(row, "source", None) or "plan",
+            row.offset_s,
+            row.dur_s,
+            durations.get(row.recording_id),
+            longest,
+        )
+        for row in queue.itertuples(index=False)
+    ]
+    out = queue.assign(start_s=[a for a, _ in extents], end_s=[b for _, b in extents])
+    out = out[out["end_s"] > out["start_s"]]
+    return out.drop_duplicates(["recording_id", "start_s", "end_s"]).reset_index(drop=True)
+
+
 def extracts_with_label(
-    con: sqlite3.Connection, queue: pd.DataFrame, label: str, annotator: list[str] | None = None
+    con: sqlite3.Connection,
+    queue: pd.DataFrame,
+    label: str,
+    annotator: list[str] | None = None,
+    cfg: dict | None = None,
 ) -> pd.DataFrame:
     """Candidats de `queue` dont le dernier envoi (de `annotator`, ou de n'importe qui) sur
-    l'extrait [offset_s, offset_s + dur_s] a au moins un intervalle `label`."""
+    l'extrait écouté (`listened_extracts` : l'enregistrement entier hors file « plan », S19) a
+    au moins un intervalle `label`."""
     from kit.annotation.workbench import extract_intervals
 
+    if "start_s" not in queue or "end_s" not in queue:
+        queue = listened_extracts(con, cfg, queue)
     keep = []
     for row in queue.itertuples(index=False):
-        start, end = float(row.offset_s), float(row.offset_s) + float(row.dur_s)
-        saved = extract_intervals(con, row.recording_id, start, end, annotator)
+        saved = extract_intervals(con, row.recording_id, row.start_s, row.end_s, annotator)
         keep.append(any(i[2] == label for ivs in saved.values() for i in ivs))
     return queue[keep].reset_index(drop=True)
 
@@ -101,11 +151,15 @@ def build_package(
     author: str,
     out_root: Path,
     message: str = "",
+    labels_file: Path | None = None,
 ) -> Path:
     """Écrit le paquet `out_root/<name>/` (voir le module) et `out_root/<name>.zip` ; renvoie
-    le chemin du .zip. `queue` : recording_id, offset_s, dur_s (et source, reason). Refuse un
-    paquet qui existe déjà et un enregistrement introuvable sur les disques branchés."""
-    from kit.annotation.etiquettes import read_custom
+    le chemin du .zip. `queue` : recording_id, offset_s, dur_s (et source, reason ; start_s et
+    end_s de `listened_extracts`, calculés s'ils manquent). `labels_file` : étiquettes et
+    qualités du projet d'où vient la file (`projets.labels_file`, F53), celles du projet de
+    départ par défaut. Refuse un paquet qui existe déjà et un enregistrement introuvable sur
+    les disques branchés."""
+    from kit.annotation.etiquettes import read_custom, read_set
     from kit.annotation.viewer import _page
     from kit.annotation.workbench import (
         CHANNELS,
@@ -124,7 +178,7 @@ def build_package(
     )
     from kit.core import detecteurs
     from kit.core.config import config_path
-    from kit.inputs.labels import QUALITIES, TARGET_CODES, TARGET_INTERVAL_LABELS, target_of
+    from kit.inputs.labels import TARGET_CODES, TARGET_INTERVAL_LABELS, target_of
 
     folder = out_root / name
     if folder.exists():
@@ -153,8 +207,13 @@ def build_package(
     authors = ["Léonard", "L"] if author in ("Léonard", "L") else [author]
     band, bands = listening_band(cfg), label_bands(cfg)
     items = []
+    if "start_s" not in queue or "end_s" not in queue:
+        queue = listened_extracts(con, cfg, queue, sources)
     for i, row in enumerate(queue.itertuples(index=False), start=1):
-        rid, start, dur = row.recording_id, float(row.offset_s), float(row.dur_s)
+        # L'extrait écouté (`listened_extracts`), pas les seules secondes du candidat (S19) ;
+        # borné à la durée du fichier (S22).
+        rid, start, end = row.recording_id, float(row.start_s), float(row.end_s)
+        dur = end - start
         rec = recordings.loc[rid]
         key = f"{rid}:{start:.2f}:{start + dur:.2f}"
         script = f"{i:03d}.js"
@@ -177,6 +236,8 @@ def build_package(
                 "local_time": local_time(rec["start_utc"], offset_h),
                 "offset_s": start,
                 "dur_s": dur,
+                # le candidat, repéré sous le spectrogramme
+                "candidate": [float(row.offset_s), float(row.offset_s) + float(row.dur_s)],
                 "channels": list(mic_names(str(sources[rid]))),  # gain de chaque micro
                 "source": getattr(row, "source", None) or "plan",
                 "reason": getattr(row, "reason", None) or "",
@@ -195,6 +256,9 @@ def build_package(
         )
     package = {
         "nom": name,
+        # Identité du paquet dans le navigateur de l'encadrant (S20, F54) : réponses, dossier
+        # et intervalles en cours d'un autre paquet, ou d'un paquet refait sous ce nom, à part.
+        "id": secrets.token_hex(6),
         "de": author,
         "message": message,
         "annotateurs": read_annotators(),
@@ -202,7 +266,7 @@ def build_package(
         # Plusieurs cibles : aucune étiquette implicite, tracer sans en avoir affiché une est
         # refusé (S33 ; sinon la fenêtre irait à la première cible de cibles.yaml).
         "choose_label": len(TARGET_CODES) > 1,
-        "qualities": list(QUALITIES),
+        "qualities": read_set(labels_file)["qualities"],
         # Cibles du détecteur : {étiquette : code de sa cible}, pour les colonnes n_<code>.
         "cibles": {label: target_of(label) for label in TARGET_INTERVAL_LABELS},
         # noms par défaut des micros (B28 : autant que le fichier qui en a le plus)
@@ -220,7 +284,7 @@ def build_package(
         "fcolor": color_floor_hz([band, *bands.values()]),
         # Le visualiseur retient le passe-bande réglé sous ce nom (`viewer_args`, `detector`).
         "detector": detecteurs.detector_name(),
-        "custom": read_custom(),
+        "custom": read_custom(labels_file),
         "items": items,
     }
     (folder / "donnees" / "paquet.js").write_text(

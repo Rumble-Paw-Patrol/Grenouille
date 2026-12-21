@@ -1143,6 +1143,10 @@ def append_span(
                 f"piste d'intervalle inconnue : {interval[4]} (le fichier a {width} pistes : "
                 f"0 à {max(width, 2) - 1})"
             )
+    # mono : la piste 1 (« micro 2 » fantôme d'un paquet d'avant) est rangée en 0 (F51)
+    cleaned = [
+        (*iv[:4], None if iv[4] is None else _channel(iv[4], width), *iv[5:]) for iv in cleaned
+    ]
     cursor = con.execute(
         "INSERT INTO spans (recording_id, start_s, end_s, other_label, classes, quality, "
         "species, conditions, annotator, source, created_at) "
@@ -1212,6 +1216,15 @@ def _text(value: Any) -> str | None:
     return str(value).strip() or None
 
 
+def _finite_s(value: Any) -> float | None:
+    """Durée (s) lue dans la base ; None pour une valeur vide, nulle ou illisible."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
 def _hz(value: Any) -> float | None:
     """Fréquence (Hz) lue dans un CSV ; None pour une case vide ou illisible."""
     text = _text(value)
@@ -1225,7 +1238,8 @@ def _hz(value: Any) -> float | None:
 def _channel(value: Any, width: Any = None) -> int | None:
     """Piste écoutée lue dans un CSV (« 0 », « 1 », 2.0…, base 0 comme le poste) ; None pour une
     case vide ou autre, ou une piste que le fichier n'a pas (`width` : nombre de pistes, inconnu
-    = toute piste ≥ 0 ; un mono garde 0 et 1, les deux micros d'un paquet d'avant)."""
+    = toute piste ≥ 0). Un mono rend 0 pour 0 et 1 : la piste 1 d'un mono est le « micro 2 »
+    fantôme d'un paquet d'avant, la même piste (F51 de l'audit de portabilité)."""
     text = _text(value)
     try:
         channel = int(float(text)) if text is not None else None
@@ -1237,7 +1251,9 @@ def _channel(value: Any, width: Any = None) -> int | None:
         n = int(float(_text(width) or "nan"))
     except ValueError:
         return channel
-    return channel if channel < max(n, 2 if n == 1 else n) else None
+    if n == 1:
+        return 0 if channel <= 1 else None
+    return channel if channel < n else None
 
 
 EXPORT_FILES = ("extraits_annotes.csv", "intervalles_annotes.csv")
@@ -1263,8 +1279,10 @@ def annotation_tables(
 
 
 # Un seul fichier par annotateur : les deux CSV relus par `import_annotations`, comme le
-# « <nom>_reponses.json » du poste empaqueté (`annotation/web/poste.html`).
-ANSWERS_FORMAT = "blanci-reponses-1"
+# « <nom>_reponses.json » du poste empaqueté (`annotation/web/poste.html`). Format écrit :
+# `ANSWERS_FORMAT` ; relus aussi, ceux d'avant le template (D22 de l'audit de portabilité).
+ANSWERS_FORMAT = "kit-reponses-1"
+ANSWERS_FORMATS = (ANSWERS_FORMAT, "blanci-reponses-1")
 ANSWERS_FILE = "reponses.json"
 
 
@@ -1349,7 +1367,7 @@ def _unpack_answers(folder: Path, into: Path) -> None:
     de poste (« <nom>_extraits_annotes.csv »…), que `_export_sets` sait relire."""
     for path in sorted(folder.glob("*reponses.json")):
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-        if data.get("format") != ANSWERS_FORMAT:
+        if data.get("format") not in ANSWERS_FORMATS:
             raise ValueError(f"{path.name} : pas un fichier de réponses du poste")
         prefix = path.name[: -len("reponses.json")]
         for name in ("extraits_annotes", "intervalles_annotes"):
@@ -1382,16 +1400,44 @@ def import_answers(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
 
 def _import_sources(con: sqlite3.Connection, sources: tuple[Path, ...]) -> dict[str, Any]:
     """Chaque jeu de fichiers d'export de chaque dossier de `sources` (`_export_sets`)."""
-    report: dict[str, Any] = {
-        "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
-    }  # fmt: skip
+    report = _import_report()
     for source in sources:
         for extracts_csv, intervals_csv in _export_sets(source):
             part = _import_set(con, extracts_csv, intervals_csv)
             for key, value in part.items():
                 report[key] += value
     report["annotators"] = list(dict.fromkeys(report["annotators"]))
+    report["foreign_labels"] = sorted(set(report["foreign_labels"]))
     return report
+
+
+def import_warnings(report: dict[str, Any]) -> list[str]:
+    """Ce qu'un import d'annotations du poste (`import_annotations`, `import_answers`) a dû
+    corriger ou n'a pas reconnu, en lignes à afficher (vide : rien à dire)."""
+    lines = []
+    if report.get("beyond_file"):
+        lines.append(
+            f"{report['beyond_file']} extraits ou fenêtres au-delà de la fin du fichier : "
+            "coupés à sa durée (fenêtres tout au-delà retirées)"
+        )
+    if report.get("foreign_labels"):
+        lines.append(
+            "étiquettes hors du schéma de ce détecteur (ni cible, ni étiquette du poste, ni "
+            "custom_…), importées telles quelles : " + ", ".join(report["foreign_labels"])
+            + " ; réponses d'un paquet d'un autre détecteur ?"
+        )
+    return lines
+
+
+def _import_report() -> dict[str, Any]:
+    """Rapport vide d'un import : extraits et fenêtres importés, déjà en base, sur un
+    enregistrement absent ; `beyond_file` : extraits et fenêtres coupés ou retirés à la fin du
+    fichier (S22) ; `foreign_labels` : étiquettes qui ne sont ni du schéma du détecteur, ni
+    ajoutées (`custom_…`), importées telles quelles mais dites (S20)."""
+    return {
+        "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
+        "beyond_file": 0, "foreign_labels": [],
+    }  # fmt: skip
 
 
 def imported_label_codes(folder: Path) -> set[str]:
@@ -1400,7 +1446,7 @@ def imported_label_codes(folder: Path) -> set[str]:
     frames = [pd.read_csv(p, usecols=["label"]) for p in folder.glob("*intervalles_annotes.csv")]
     for path in sorted(folder.glob("*reponses.json")):
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-        if data.get("format") == ANSWERS_FORMAT:
+        if data.get("format") in ANSWERS_FORMATS:
             table = io.StringIO(data["intervalles_annotes"])
             frames.append(pd.read_csv(table, usecols=["label"]))
     return {str(code) for frame in frames for code in frame["label"].dropna()}
@@ -1411,12 +1457,14 @@ def _import_set(
     extracts_csv: Path | None,
     intervals_csv: Path | None,
 ) -> dict[str, Any]:
-    """Un jeu de fichiers d'`import_annotations`."""
-    widths = dict(con.execute("SELECT recording_id, channels FROM recordings").fetchall())
+    """Un jeu de fichiers d'`import_annotations`. Extrait et fenêtres bornés à la durée du
+    fichier (`recordings.duration_s`, S22 : l'extrait 0–3 s d'un clip de 2 s) ; une fenêtre
+    tout au-delà est retirée ; les deux comptés dans `beyond_file`."""
+    rows = con.execute("SELECT recording_id, channels, duration_s FROM recordings").fetchall()
+    widths = {rid: width for rid, width, _ in rows}
+    lengths = {rid: _finite_s(duration) for rid, _, duration in rows}
     known = set(widths)
-    report: dict[str, Any] = {
-        "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
-    }  # fmt: skip
+    report = _import_report()
     touched: set[str] = set()
 
     if extracts_csv is not None:
@@ -1432,6 +1480,10 @@ def _import_set(
                 report["unknown"] += 1
                 continue
             start_s, end_s = round(float(row.start_s), 2), round(float(row.end_s), 2)
+            length = lengths.get(rid)
+            if length is not None and end_s > length + 0.01:
+                end_s = round(min(end_s, length), 2)
+                report["beyond_file"] += 1
             annotator, created_at = _text(row.annotator), str(row.created_at)
             if con.execute(
                 "SELECT 1 FROM spans WHERE recording_id = ? AND ABS(start_s - ?) < 0.006 "
@@ -1468,7 +1520,17 @@ def _import_set(
                     created_at,
                 ),
             )
-            span = by_span.get(row.span_id, pd.DataFrame(columns=["start_s"]))
+            span = by_span.get(row.span_id, pd.DataFrame(columns=["start_s", "end_s", "label"]))
+            if len(span) and length is not None:
+                clipped = span.assign(end_s=span["end_s"].astype(float).clip(upper=length))
+                inside = clipped["end_s"] - clipped["start_s"].astype(float) >= 0.01
+                report["beyond_file"] += int((clipped["end_s"] < span["end_s"]).sum())
+                span = clipped[inside]
+            report["foreign_labels"] += [
+                str(c)
+                for c in span["label"]
+                if str(c) not in INTERVAL_LABELS and not str(c).startswith(CUSTOM_PREFIX)
+            ]
             con.executemany(
                 f"INSERT INTO intervals ({INTERVAL_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
@@ -1511,6 +1573,7 @@ def similarity_search(
     filters: dict | None = None,
     use_negatives: bool = True,
     target: str | None = None,
+    pad_known: bool = False,
 ) -> pd.DataFrame:
     """Fenêtres les plus proches des positifs annotés d'une cible (`target`, facultative s'il
     n'y en a qu'une : `resolve_target`) (§5, récolte hors Mataroni). Plusieurs cibles : les
@@ -1520,6 +1583,10 @@ def similarity_search(
     Avec `use_negatives`, la similarité aux négatifs annotés (fenêtres écoutées, n° 231) est
     retranchée : c'est le prototype différentiel appliqué à la recherche, il retire le fond
     sonore partagé (§3).
+
+    `pad_known` : k + le nombre de fenêtres annotées du stock (F52 de l'audit de portabilité) :
+    les positifs eux-mêmes et leurs voisins écoutés sont les plus proches ; une file qui les
+    retire ensuite (`selection._finish`) garde ainsi de quoi en proposer k nouvelles.
     """
     target = resolve_target(target)
     params = encoder_params(con, encoder_id)
@@ -1532,6 +1599,7 @@ def similarity_search(
         gap_radius_s=gap_radius_of(cfg),
     )
     open_rows = ~data["gated"].to_numpy()  # une fenêtre arrêtée n'a pas d'embedding
+    known = int(open_rows.sum())
     data, X = select_target(data[open_rows].reset_index(drop=True), target, X[open_rows])
     y = data["y"].to_numpy()
     if not (y == 1).any():
@@ -1540,6 +1608,7 @@ def similarity_search(
             f"aucun positif annoté{which} : la recherche par similarité a besoin de requêtes"
         )
     negatives = X[y == 0] if use_negatives and (y == 0).any() else None
+    k = k + known if pad_known else k
     found = search(X[y == 1], store, k=k, filters=filters, negatives=negatives)
     recordings = recordings_table(con)
     return found.merge(

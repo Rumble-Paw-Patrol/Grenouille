@@ -139,7 +139,8 @@ qc:
   # Drapeaux qui écartent un enregistrement de l'encodage, de l'entraînement et des scores ; un
   # drapeau listé écarte aussi sa version confirmée à l'écoute (`confirmed_<drapeau>`). Retirer
   # `muffled` garde les micros étouffés (cibles basses fréquences). Un drapeau posé à l'écoute
-  # ne compte que s'il est listé ici (`qc.excluding_flags`).
+  # ne compte que s'il est listé ici (`qc.excluding_flags`), sauf `discard` (« poubelle »,
+  # « micro dans le sac » dans un commentaire du poste), qui écarte toujours.
   exclude: [muffled, silent, duration_off, off_campaign]
   # Drapeaux calculés sur l'inventaire seul (sans lire l'audio), recalculés après chaque
   # inventaire ou par `kit <détecteur> flag`. Un enregistrement dont un drapeau figure dans `exclude`
@@ -589,6 +590,12 @@ selection:
   # autres. Sans heures de pic ni saison connues : tout en priorité, soit un tirage à parts
   # égales entre micros. site_hours : {site : plages}, heures propres à un site.
   phenology: {}
+  # Extrait écouté d'un candidat, au poste comme dans le paquet d'écoute : l'enregistrement
+  # entier jusqu'à max_extract_s secondes ; au-delà (44 min de Kwata, 1 h d'un AudioMoth), la
+  # tranche de max_extract_s qui contient le candidat ; le candidat seul pour une file « plan ».
+  # Tout ce qui est écouté sans intervalle devient négatif. null : toujours l'enregistrement
+  # entier. 300 : un enregistrement de Blanci (120 s) reste écouté en entier.
+  max_extract_s: 300
 
 # Bases annotées reçues (`annotations_recues/` du détecteur ; `kit <détecteur> import-annotations`, clic 1)
 # : étiquette reçue → code de cible, étiquette du poste ou `custom_…`, lue par

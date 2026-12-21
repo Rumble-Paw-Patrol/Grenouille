@@ -27,8 +27,8 @@
 - `annotate` : poste d'annotation dans le navigateur
 - `label` : ajoute un label à une fenêtre
 - `export-labels` : exporte ses annotations en CSV (dont `reannotations.csv`, les extraits réécoutés)
-- `import-labels` : recharge des annotations exportées ailleurs
-- `paquet` : paquet d'écoute pour un encadrant sans GitHub ni disques
+- `import-labels` : recharge des annotations exportées ailleurs (réponses `kit-reponses-1`, et `blanci-reponses-1` d'avant le template) ; dit les extraits coupés à la fin du fichier et les étiquettes hors du schéma du détecteur
+- `paquet` : paquet d'écoute pour un encadrant sans GitHub ni disques ; chaque candidat part avec l'extrait écouté au poste (l'enregistrement entier jusqu'à `selection.max_extract_s`, sa tranche au-delà, le candidat pour une file « plan ») ; `--projet` : files, étiquettes ajoutées et qualités d'un projet du poste
 - `agreement` : accord entre deux annotateurs
 - `select` : sélection de candidats (actif, positive mining, clusters, trous, négatifs difficiles)
 - `cluster` : clustering HDBSCAN des embeddings

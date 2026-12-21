@@ -24,6 +24,7 @@ from kit.annotation.workbench import (
     random_candidates,
     read_annotators,
     recording_candidates,
+    register_base_labels,
     register_imported,
     undated_note,
 )
@@ -109,6 +110,7 @@ from kit.service import (
     evaluate_holdout,
     export_annotations,
     import_annotations,
+    import_warnings,
     imported_label_codes,
     ranked_points,
     run_clustering,
@@ -400,6 +402,10 @@ def import_annotations_command(
     except FileNotFoundError as error:
         raise typer.BadParameter(str(error), param_hint="--dossier") from error
     typer.echo(format_import_report(report))
+    # Étiquettes reçues inconnues, rangées en custom_… : inscrites dans celles du détecteur
+    # (etiquettes.json de son dossier d'annotations), pour que le poste les nomme (F55).
+    for line in register_base_labels(con, detecteurs.annotations_dir()):
+        typer.echo(line)
     apply_annotation_flags(con)
     if report["erreurs"]:
         raise typer.Exit(1)
@@ -796,6 +802,8 @@ def _echo_import(report: dict) -> None:
             f"  {report['unknown']} lignes sautées : enregistrement absent de cette base "
             "(kit <détecteur> ingest d'abord)"
         )
+    for line in import_warnings(report):
+        typer.echo(f"  {line}")
 
 
 @app.command("paquet")
@@ -824,29 +832,48 @@ def package(
     dossier: Annotated[
         Path | None, typer.Option(help="Dossier de sortie (défaut : paths.exports/paquets).")
     ] = None,
+    projet: Annotated[
+        str | None,
+        typer.Option(
+            help="Projet du poste d'où viennent les files (dossier de annotations/projets/) : "
+            "files cherchées dans ses files d'écoute, ses étiquettes ajoutées et ses qualités "
+            "dans le paquet. Défaut : le projet de départ."
+        ),
+    ] = None,
 ) -> None:
     """Paquet d'écoute à envoyer à un encadrant sans GitHub ni disques : le poste, une file
     d'écoute, l'audio de ses extraits et nos intervalles, ouvert d'un double-clic
     (`annotation/paquet.py`). Ses réponses reviennent par mail (`kit <détecteur> import-labels`)."""
-    from kit.annotation.paquet import build_package, extracts_with_label
+    from kit.annotation import projets
+    from kit.annotation.paquet import build_package, extracts_with_label, listened_extracts
     from kit.annotation.selection import queue_dir
 
     cfg = _cfg(ctx)
+    labels_file, queues = None, queue_dir(cfg)
+    if projet is not None and projet != projets.DEFAULT_PROJECT:
+        if projet not in projets.list_projects():
+            known = ", ".join(projets.list_projects()[1:]) or "aucun"
+            raise typer.BadParameter(f"projet inconnu : {projet} (projets : {known})")
+        labels_file = projets.labels_file(projet)
+        queues = projets.project_dir(projet) / projets.QUEUES_NAME
     con = connect(_annotation_db(cfg))
     if de is None:
         authors = _default_annotators("--de", con)
         de = authors[0]
     else:
         authors = list(MY_NAMES) if de in MY_NAMES else [de]
-    paths = [Path(f) if f.endswith(".csv") else queue_dir(cfg) / f / "candidats.csv" for f in file]
+    paths = [Path(f) if f.endswith(".csv") else queues / f / "candidats.csv" for f in file]
     queue = pd.concat([pd.read_csv(p) for p in paths], ignore_index=True)
     queue = queue.drop_duplicates(["recording_id", "offset_s", "dur_s"]).reset_index(drop=True)
+    # L'extrait écouté de chaque candidat, le même qu'au poste (S19) : l'enregistrement entier
+    # (jusqu'à selection.max_extract_s) hors file « plan ».
+    queue = listened_extracts(con, cfg, queue)
     if intervalle:
-        queue = extracts_with_label(con, queue, intervalle, authors)
+        queue = extracts_with_label(con, queue, intervalle, authors, cfg)
     if queue.empty:
         raise typer.BadParameter("aucun extrait à envoyer")
     out = dossier or config_path(cfg, "exports") / "paquets"
-    archive = build_package(con, cfg, queue, nom, de, out, message)
+    archive = build_package(con, cfg, queue, nom, de, out, message, labels_file)
     size = archive.stat().st_size / 1e6
     typer.echo(f"{len(queue)} extraits ; paquet : {archive} ({size:.0f} Mo)")
 
@@ -2338,6 +2365,9 @@ def select(
     if whole:
         options["whole"] = True
     queue = select_candidates(con, cfg, method, encoder, **options)
+    if skipped := queue.attrs.get("heard_skipped"):
+        what = "enregistrements tout écoutés" if method == "random" else "fenêtres déjà écoutées"
+        typer.echo(f"  {skipped} {what} écartés du tirage (F52)")
     if queue.empty:
         typer.echo("aucun candidat")
         raise typer.Exit(1)

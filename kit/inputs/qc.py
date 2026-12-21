@@ -51,7 +51,13 @@ from kit.inputs.labels import FLAG_NAMES, POSITIVE_LABELS
 CONFIRMED_FLAGS = ("confirmed_muffled", "confirmed_duration_off", "confirmed_off_campaign")
 # Écouté et gardé malgré un drapeau (calculé ou posé à l'écoute) : l'emporte sur tous les autres.
 KEEP_FLAG = "keep"
-EXCLUDING_FLAGS = ("muffled", "silent", "duration_off", "off_campaign", *CONFIRMED_FLAGS)
+# Enregistrement dit inutilisable à l'écoute (« poubelle », « micro dans le sac » : étiquette de
+# condition « discard ») : écarté pour tout détecteur, même sans `muffled` dans `qc.exclude`
+# (S21 de l'audit de portabilité, DECISIONS n° 238). Distinct du son étouffé calculé.
+DISCARD_FLAG = "discard"
+EXCLUDING_FLAGS = (
+    "muffled", "silent", "duration_off", "off_campaign", *CONFIRMED_FLAGS, DISCARD_FLAG
+)  # fmt: skip
 AUDIO_FLAGS = ("silent", "muffled")
 # Ancien nom du drapeau (« micro dans sac », piste 0 seule, avant le n° 203) : lu comme `muffled`
 # tant que `kit … qc` n'a pas recalculé la base, donc l'enregistrement reste écarté.
@@ -107,7 +113,9 @@ def excluding_flags(cfg: dict[str, Any] | None) -> tuple[str, ...]:
     `annotated`) : une faute de frappe (« mufled ») n'écarterait plus rien sans le dire, comme
     dans `effective_checks`. `ValueError` aussi pour une ligne `exclude:` laissée vide (YAML
     null, `_vide`) : elle remplacerait la liste générique par le défaut d'A. blanci, `muffled`
-    compris, alors qu'on la vide d'ordinaire pour n'écarter rien (cible basse)."""
+    compris, alors qu'on la vide d'ordinaire pour n'écarter rien (cible basse).
+    `discard` (inutilisable, dit à l'écoute) écarte toujours, qu'il soit dans la liste ou non
+    (S21)."""
     qc = (cfg or {}).get("qc") or {}
     _vide(qc, "exclude", "pour n'écarter rien")
     chosen = qc.get("exclude")
@@ -119,7 +127,7 @@ def excluding_flags(cfg: dict[str, Any] | None) -> tuple[str, ...]:
     if unknown:
         raise ValueError(f"qc.exclude : drapeau(x) inconnu(s) {unknown} (attendus : {allowed})")
     keys += [c for c in CONFIRMED_FLAGS if c.removeprefix("confirmed_") in keys]
-    return tuple(dict.fromkeys(keys))
+    return tuple(dict.fromkeys([*keys, DISCARD_FLAG]))
 
 
 def enabled_checks(cfg: dict[str, Any] | None) -> frozenset[str]:
@@ -1045,9 +1053,10 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
 # Dernier label d'une fenêtre écoutée → drapeau de son enregistrement. Une mention de pluie
 # dans le commentaire (étiquette de condition « rain ») le pose aussi, même sur un positif ; un
 # enregistrement dit inutilisable (« poubelle », « dans sac », « deux pistes muffled », « en
-# train d'être posé »… : étiquette « discard ») est écarté comme un son étouffé.
+# train d'être posé »… : étiquette « discard ») porte `discard`, qui écarte pour tout détecteur
+# (S21 : traduit en `muffled`, il restait dans le corpus d'un détecteur qui garde l'étouffé).
 ANNOTATION_FLAGS = {"artefact_muffled": "muffled", "artefact_in_bag": "muffled", "rain": "rain"}
-CONDITION_FLAGS = {"rain": "rain", "discard": "muffled"}
+CONDITION_FLAGS = {"rain": "rain", "discard": DISCARD_FLAG}
 
 
 def _condition_tags(conditions: str | None) -> list[str]:
@@ -1141,4 +1150,4 @@ def apply_annotation_flags(
             updates.append((json.dumps(new), rid))
     _write_flags(con, updates)
     counts = Counter(flag for flags in found.values() for flag in flags)
-    return {"annotated": len(found), **{k: counts[k] for k in ("muffled", "rain")}}
+    return {"annotated": len(found), **{k: counts[k] for k in ("muffled", DISCARD_FLAG, "rain")}}

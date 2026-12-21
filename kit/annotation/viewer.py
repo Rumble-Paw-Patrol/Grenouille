@@ -458,6 +458,10 @@ Cerclée : celle de la fenêtre sélectionnée (un clic la change).">
         <span class="hint">La marge d'incertitude du tracé, de part et d'autre de la borne.</span>
       </div></span>
   </span>
+  <button id="slow" class="toggle" aria-pressed="false" hidden
+          title="Expansion de temps : la lecture 10 fois plus lente, sans garder la hauteur.
+ Un cri à 45 kHz s'entend à 4,5 kHz (fichier échantillonné au-delà de ce que le navigateur
+ restitue)">Ralenti ×10</button>
   <span id="status"></span>
 </div>
 <div class="mics" id="mics"></div>
@@ -522,11 +526,16 @@ let settling = false, settle = null;
 
 // --- Réglages d'écoute, gardés d'une séance à l'autre --------------------------------------
 const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+// Clés neutres (D22) ; celles d'avant le template (« blanci-… ») sont relues tant que les
+// nouvelles n'existent pas.
+const SETTINGS = "kit-viewer-settings";
 let S = (() => {
-  try { return JSON.parse(store.getItem("blanci-viewer-settings")) || {}; } catch (e) { return {}; }
+  try {
+    return JSON.parse(store.getItem(SETTINGS) ?? store.getItem("blanci-viewer-settings")) || {};
+  } catch (e) { return {}; }
 })();
 function saveSettings() {
-  try { store.setItem("blanci-viewer-settings", JSON.stringify(S)); } catch (e) {}
+  try { store.setItem(SETTINGS, JSON.stringify(S)); } catch (e) {}
 }
 // --- Boîte à outils : les boutons affichés, au choix, retenus d'une séance à l'autre ----------
 // C'est un préréglage du projet (`projets.toolbox_for`) : reçue du poste à l'ouverture et à
@@ -942,9 +951,10 @@ function wire(g) {
 function applyAudio() {
   graphs.forEach((g, i) => {
     if (g.hp.length !== stages()) wire(g);
+    // Ralenti (`slow`) : une fréquence f s'entend à f / slow, la bande aussi.
     const nyq = actx.sampleRate / 2, on = S.bandOnly && S.slope !== "fft";
-    const lo = on ? Math.max(S.band[0], 10) : 10;
-    const hi = on ? Math.min(S.band[1], nyq * 0.99) : nyq * 0.99;
+    const lo = on ? Math.max(S.band[0] / slow, 10) : 10;
+    const hi = on ? Math.min(S.band[1] / slow, nyq * 0.99) : nyq * 0.99;
     g.hp.forEach(f => f.frequency.value = lo);
     g.lp.forEach(f => f.frequency.value = hi);
     g.gain.gain.value = i === active ? Math.pow(10, mic(i).gain / 20) : 0;
@@ -1013,11 +1023,59 @@ function swapSource(el, url, key) {
     if (el._fft) URL.revokeObjectURL(el._fft.url);
     el._fft = {key, url};
   }
-  el._key = key; el.src = url;
+  el._key = key; el.src = url; setRate(el);
   el.addEventListener("loadedmetadata", () => {
     el.currentTime = t; if (playing) el.play();
   }, {once: true});
 }
+// --- Ultrasons (B4 de l'audit de portabilité) ---------------------------------------------
+// `decodeAudioData` rééchantillonne au taux de sortie (48 kHz d'ordinaire) : un fichier à 96,
+// 256 ou 384 kHz y perdait tout au-delà de 24 kHz, à la vue comme à l'écoute. Une piste plus
+// rapide que la sortie est décodée à son taux (`OfflineAudioContext`), la vue monte jusqu'à sa
+// moitié (`fmax`), et « Ralenti ×10 » (expansion de temps) rend les ultrasons audibles.
+let slow = 1;
+// Taux d'échantillonnage écrit dans l'en-tête d'un WAV (bloc « fmt ») ou d'un FLAC
+// (STREAMINFO) ; null pour un autre format.
+function nativeRate(data) {
+  const b = new DataView(data), tag = o => String.fromCharCode(
+    b.getUint8(o), b.getUint8(o + 1), b.getUint8(o + 2), b.getUint8(o + 3));
+  try {
+    if (tag(0) === "RIFF" && tag(8) === "WAVE") {
+      for (let o = 12; o + 8 <= b.byteLength; ) {
+        if (tag(o) === "fmt ") return b.getUint32(o + 12, true) || null;
+        const size = b.getUint32(o + 4, true);
+        o += 8 + size + (size & 1);  // blocs alignés sur 2 octets
+      }
+    }
+    if (tag(0) === "fLaC") {
+      return ((b.getUint8(18) << 12) | (b.getUint8(19) << 4) | (b.getUint8(20) >> 4)) || null;
+    }
+  } catch (e) {}
+  return null;
+}
+function setRate(el) {
+  el.preservesPitch = el.mozPreservesPitch = el.webkitPreservesPitch = slow === 1;
+  el.defaultPlaybackRate = el.playbackRate = 1 / slow;
+}
+function ultrasound() {  // une piste décodée au-delà du taux de sortie ?
+  return !!(buffers.native && actx && buffers.native > actx.sampleRate);
+}
+function showSlow() {
+  const on = ultrasound();
+  if (!on && slow !== 1) { slow = 1; players.forEach(setRate); applyAudio(); }
+  $("slow").hidden = !on;
+  $("slow").classList.toggle("on", slow !== 1);
+  $("slow").setAttribute("aria-pressed", String(slow !== 1));
+  if (on && !$("status").textContent) {
+    $("status").textContent = `fichier à ${buffers.native / 1000} kHz` +
+      (slow === 1 ? ` : au-delà de ${actx.sampleRate / 2000} kHz, inaudible sans ralenti` : "");
+  }
+}
+$("slow").onclick = () => {
+  slow = slow === 1 ? 10 : 1;
+  players.forEach(setRate); applyAudio();
+  $("status").textContent = ""; showSlow();
+};
 // Bande filtrée d'avance (mode FFT), case « n'écouter qu'elle » cochée ou non : la cocher
 // bascule aussitôt sur un son déjà calculé. `fftKey` : le son à faire jouer.
 // Le son filtré se calcule toujours en arrière-plan, filtre FFT choisi ou non : d'abord pour la
@@ -1190,10 +1248,12 @@ const round = t => Math.round(t * 100) / 100;
 // Copie de sauvegarde des intervalles dans le navigateur (par extrait et annotateur) : un
 // « Actualiser le cadre », un F5 ou un plantage ne perd plus le travail en cours. Effacée à
 // l'envoi ; les 30 plus récentes seulement.
-const BACKUP = "blanci-viewer-work";
+const BACKUP = "kit-viewer-work";
 const backupKey = () => `${D.extract}|${D.ivkey}`;
 function backupRead() {
-  try { return JSON.parse(store.getItem(BACKUP)) || {}; } catch (e) { return {}; }
+  try {
+    return JSON.parse(store.getItem(BACKUP) ?? store.getItem("blanci-viewer-work")) || {};
+  } catch (e) { return {}; }
 }
 function backupWrite(all) {
   try {
@@ -1204,8 +1264,8 @@ function backupWrite(all) {
 function backupSave(list) {
   const all = backupRead(); all[backupKey()] = {t: Date.now(), iv: list}; backupWrite(all);
 }
-function backupClear() {
-  const all = backupRead(); delete all[backupKey()]; backupWrite(all);
+function backupClear(key) {
+  const all = backupRead(); delete all[key || backupKey()]; backupWrite(all);
 }
 // Une fenêtre reçue ([début, fin, label, qualité, piste, f basse, f haute, FME, commentaire]) :
 // la piste est celle qu'on écoutait en la traçant (`shownTrack`), gardée quand on déplace ses
@@ -1532,7 +1592,7 @@ async function load() {
     el.controls = true; el.preload = "auto";
     // `a.type` : FLAC dans le paquet d'écoute en page web (`annotation/web/poste.html`).
     el.src = el._orig = URL.createObjectURL(new Blob([data[i]], {type: a.type || "audio/wav"}));
-    el._key = ""; el._fft = given[a.src]?.fft;
+    el._key = ""; el._fft = given[a.src]?.fft; setRate(el);
     const source = actx.createMediaElementSource(el);
     const g = {source, hp: [], lp: [], gain: new GainNode(actx)};
     g.gain.connect(actx.destination); wire(g); graphs.push(g);
@@ -1560,6 +1620,7 @@ async function load() {
   await decode(shownTrack());
   if (token !== loading) return;
   $("status").textContent = "";
+  showSlow();  // fichier à ultrasons : le dire, et offrir le ralenti
   applyFFT();
   prepareNext();
 }
@@ -1574,7 +1635,8 @@ function decode(i) {
     const token = loading, p = given[D.audios[i].src];
     decoding[i] = (p?.x ? Promise.resolve(p) : decodeTrack(raw[i])).then(r => {
       if (token !== loading) return;
-      buffers[i] = r.x; buffers.rate = r.rate; vmax[i] = r.vmax;
+      buffers[i] = r.x; buffers.rate = r.rate; buffers.native = r.native; vmax[i] = r.vmax;
+      showSlow();
       // Vue d'ouverture (`D.fview`) plus haute que la moitié de la fréquence d'échantillonnage
       // (cible haute, enregistrement à 32 kHz) : ramenée sous elle, comme le double-clic.
       if (view && view.f1 > fmax()) clampView();
@@ -1588,9 +1650,15 @@ function decode(i) {
   return decoding[i];
 }
 async function decodeTrack(data) {
-  const buf = await actx.decodeAudioData(data.slice(0));
+  const native = nativeRate(data);
+  let buf = null;
+  if (native && native > actx.sampleRate) {  // ultrasons : décodés à leur taux (B4)
+    try { buf = await new OfflineAudioContext(1, 1, native).decodeAudioData(data.slice(0)); }
+    catch (e) { buf = null; }  // taux refusé par ce navigateur : celui de la sortie, comme avant
+  }
+  if (!buf) buf = await actx.decodeAudioData(data.slice(0));
   const x = buf.getChannelData(0), rate = buf.sampleRate;
-  return {x, rate, vmax: reference(x, rate)};
+  return {x, rate, native, vmax: reference(x, rate)};
 }
 
 // --- Extraits suivants, préparés pendant qu'on annote celui-ci ------------------------------
@@ -1636,7 +1704,7 @@ async function prepareOne(next, token) {
   if (!p.x) { await idle(); Object.assign(p, await decodeTrack(p.raw)); }
   await idle();
   if (token !== prepToken) return false;
-  const top = Math.min(D.fview, Math.min(p.rate / 2, 24000));  // comme `fmax` après décodage
+  const top = Math.min(D.fview, topHz(p.rate, p.native));  // comme `fmax` après décodage
   const v = {t0: a.start, t1: a.start + p.x.length / p.rate, f0: 0, f1: top};
   const cols = Math.max(1, Math.round(W())), rows = Math.max(1, Math.round(PH()));
   const n = fftSize(v, p.rate), m = mic(ch), flt = specFilter();
@@ -1821,7 +1889,10 @@ function paintCols(out, x, rate, start, top, v, cols, rows, n, c0, c1, m, flt) {
 const H = () => D ? D.height : 300;
 const W = () => canvas.clientWidth - M.l - M.r;
 const PH = () => H() - M.t - M.b;
-const fmax = () => buffers.rate ? Math.min(buffers.rate / 2, 24000) : D.fview;
+// Haut de la vue : la moitié du taux décodé, au plus 24 kHz (ou la moitié du taux du fichier,
+// décodé à son taux au-delà de celui de la sortie : B4).
+const topHz = (rate, native) => Math.min(rate / 2, Math.max(24000, (native || 0) / 2));
+const fmax = () => buffers.rate ? topHz(buffers.rate, buffers.native) : D.fview;
 const xOf = t => M.l + (t - view.t0) / (view.t1 - view.t0) * W();
 const yOf = f => M.t + (1 - (f - view.f0) / (view.f1 - view.f0)) * PH();
 const tOf = x => view.t0 + (x - M.l) / W() * (view.t1 - view.t0);
@@ -2632,6 +2703,8 @@ window.addEventListener("message", e => {
   if (e.data && e.data.type === "streamlit:render") {
     theme(e.data.theme); look(e.data.args && e.data.args.look); render(e.data.args);
   }
+  // Paquet d'écoute : extrait envoyé, sa copie de sauvegarde est effacée (S20).
+  if (e.data && e.data.type === "kit:forget" && e.data.key) backupClear(e.data.key);
 });
 window.addEventListener("resize", () => { if (D) resize(); });
 // Polices chargées après le premier dessin : graduations et hauteur de la barre à refaire.

@@ -159,8 +159,12 @@ if (!P) {  // page lancée depuis le zip, sans le dossier donnees/ : le dire plu
 const ADD = "__ajouter__";
 
 // --- Mémoire du navigateur, propre au paquet ---------------------------------------------
+// Identité du paquet : son identifiant tiré à la création (`paquet.build_package`), à défaut
+// détecteur et nom. Deux paquets « lot1 » de deux détecteurs, ou un paquet refait sous le même
+// nom, ne partagent ni annotateur, ni réponses, ni dossier, ni intervalles en cours (S20, F54).
+const ID = P.id || `${P.detector || ""}:${P.nom}`;
 const LS = (() => { try { return window.localStorage; } catch (e) { return null; } })();
-const K = k => `blanci-paquet:${P.nom}:${k}`;
+const K = k => `kit-paquet:${ID}:${k}`;
 function get(k, fallback) {
   try { const v = LS && LS.getItem(K(k)); return v ? JSON.parse(v) : fallback; }
   catch (e) { return fallback; }
@@ -331,7 +335,9 @@ function audio(i) {
 }
 const tracks = (it, srcs) => srcs.map((src, c) =>
   ({name: (it.channels || [])[c] || P.channels[c] || `micro ${c + 1}`, src, start: it.offset_s, type: "audio/flac"}));
-const ivkey = () => `${me}|${pos}|${version}`;
+// Clé des intervalles en cours, que le visualiseur garde aussi en copie de sauvegarde : propre
+// au paquet (S20 : deux paquets tirés de la même file ont les mêmes extraits).
+const ivkey = () => `${ID}|${me}|${pos}|${version}`;
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
 async function render() {
@@ -350,7 +356,7 @@ async function render() {
   const args = {
     t0: it.offset_s, t1: it.offset_s + it.dur_s, fview: P.fview,
     audios: tracks(it, srcs),
-    candidate: [it.offset_s, it.offset_s + it.dur_s],
+    candidate: it.candidate || [it.offset_s, it.offset_s + it.dur_s],
     band: P.band, bands: P.bands || {}, fcolor: P.fcolor ?? 500,
     detector: P.detector || "Blanci", extract: it.key,
     labels: [...P.labels, ...Object.entries(custom).map(([c, v]) => [c, v.name])],
@@ -414,6 +420,8 @@ $("send").addEventListener("click", async () => {
     created_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
   };
   put(`reponses:${me}`, answers);
+  // Envoyé : la copie de sauvegarde du visualiseur ne doit plus rouvrir ce tracé (S20).
+  $("viewer").contentWindow.postMessage({type: "kit:forget", key: `${it.key}|${ivkey()}`}, "*");
   unsaved = true;
   await write();
   if (P.items.every(heard)) { finished(); return; }
@@ -421,8 +429,12 @@ $("send").addEventListener("click", async () => {
   open();
 });
 
-const prefix = () => me.replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "") + "_";
-const file = () => `${prefix()}reponses.json`;
+const clean = t => String(t || "").replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "");
+const prefix = () => clean(me) + "_";
+// « <annotateur>_<détecteur>_<paquet>_reponses.json » : les réponses de deux paquets écrites dans
+// un même dossier ne s'écrasent pas (F54).
+const file = () =>
+  `${prefix()}${[P.detector, P.nom].map(clean).filter(Boolean).join("_")}_reponses.json`;
 const cell = v => {
   const s = v === null || v === undefined ? "" : String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -458,7 +470,8 @@ function csvs() {  // comme `service.export_annotations`
 }
 function bundle() {  // un seul fichier : les deux CSV, relus par `kit … import-labels`
   const [extraits, intervalles] = csvs();
-  return JSON.stringify({format: "blanci-reponses-1", paquet: P.nom, annotateur: me,
+  return JSON.stringify({format: "kit-reponses-1", paquet: P.nom, detecteur: P.detector || null,
+    id: P.id || null, annotateur: me,
     extraits_annotes: extraits, intervalles_annotes: intervalles}, null, 1);
 }
 
@@ -466,7 +479,7 @@ function bundle() {  // un seul fichier : les deux CSV, relus par `kit … impor
 // permission d'y écrire à la première écriture de chaque séance.
 function idb(mode, fn) {
   return new Promise((ok, ko) => {
-    const req = indexedDB.open("blanci-paquet", 1);
+    const req = indexedDB.open("kit-paquet", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("h");
     req.onerror = () => ko(req.error);
     req.onsuccess = () => {
@@ -477,8 +490,8 @@ function idb(mode, fn) {
 }
 async function pickDir() {
   try {
-    dir = await window.showDirectoryPicker({id: "blanci-paquet", mode: "readwrite"});
-    await idb("readwrite", s => s.put(dir, P.nom)).catch(() => null);
+    dir = await window.showDirectoryPicker({id: "kit-paquet", mode: "readwrite"});
+    await idb("readwrite", s => s.put(dir, ID)).catch(() => null);
     put("sans-dossier", false);
   } catch (e) {  // annulé : on n'insiste pas, il reste le téléchargement
     put("sans-dossier", true);
@@ -537,7 +550,7 @@ function esc(s) {
 // --- Ouverture -----------------------------------------------------------------------------
 (async () => {
   if (window.indexedDB && "showDirectoryPicker" in window) {
-    dir = await idb("readonly", s => s.get(P.nom)).catch(() => null) || null;
+    dir = await idb("readonly", s => s.get(ID)).catch(() => null) || null;
   }
   $("intro").innerHTML = P.message
     ? `<div class="note">${esc(P.message)}</div>` : "";

@@ -1579,6 +1579,7 @@ def exclusion_cause(flags: dict[str, Any]) -> str:
 
     Question : pourquoi cet enregistrement est-il écarté ? Entrée : un dict `qc_flags` lu.
     Sortie : « étouffé (calcul) », « étouffé (confirmé) », « étouffé (noté à l'écoute) »,
+    « inutilisable (noté à l'écoute) » (`discard`, S21),
     « durée et hors relevé », « durée », « hors relevé », « silencieux », ou « autre ».
     Règle : ordre du notebook 06 (§ 1) : l'étouffé l'emporte ; la durée et le hors relevé
     comptent aussi leurs confirmations (`confirmed_…`). Limite : un enregistrement à plusieurs
@@ -1591,6 +1592,8 @@ def exclusion_cause(flags: dict[str, Any]) -> str:
         return "étouffé (confirmé)"
     if "muffled" in flags.get("annotated", ()):
         return "étouffé (noté à l'écoute)"
+    if "discard" in flags.get("annotated", ()):
+        return "inutilisable (noté à l'écoute)"
     dur = bool(flags.get("duration_off") or flags.get("confirmed_duration_off"))
     off = bool(flags.get("off_campaign") or flags.get("confirmed_off_campaign"))
     if dur and off:

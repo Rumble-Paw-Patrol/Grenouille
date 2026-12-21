@@ -812,11 +812,14 @@ def flags_text(flagged: dict[str, int], cfg: dict[str, Any] | None = None) -> st
 
 
 def annotated_text(counts: dict[str, int], cfg: dict[str, Any] | None = None) -> str:
-    """Drapeaux posés à l'écoute ; « jamais encodés » seulement si `muffled` écarte."""
+    """Drapeaux posés à l'écoute ; « jamais encodés » seulement si `muffled` écarte ;
+    inutilisables (`discard`, S21) comptés à part, toujours écartés."""
     muffled = "jamais encodés" if "muffled" in excluding_flags(cfg) else "remarque"
     return (
         f"posés à l'écoute, sur {counts['annotated']} enregistrements annotés : "
-        f"{counts['muffled']} son étouffé ({muffled}), {counts['rain']} pluie (remarque)"
+        f"{counts['muffled']} son étouffé ({muffled}), "
+        f"{counts.get('discard', 0)} inutilisables (jamais encodés), "
+        f"{counts['rain']} pluie (remarque)"
     )
 
 
@@ -968,13 +971,21 @@ def points_filename(
 # --- Étapes ------------------------------------------------------------------------------------
 
 
+def _labels_owner(cfg: dict[str, Any]) -> Path | None:
+    """Dossier d'annotations du détecteur de `cfg` pour ses annotateurs et ses étiquettes ;
+    None pour le détecteur du processus (fichiers du poste, `etiquettes.LABELS_FILE`)."""
+    owner = (cfg.get("detecteur") or {}).get("dossier")
+    own = detecteurs.annotations_dir(owner)
+    return None if own == detecteurs.annotations_dir() else own
+
+
 def _import_received_answers(chain: Chain, result: StepResult, con, cfg, received: Path) -> None:
     """Fichiers de réponses du poste (« <nom>_reponses.json », le format qui passe d'une
     personne à l'autre) déposés dans `annotations_recues/` : importés comme par `blanci
     import-labels` (ajout seul, sans doublon), annotateurs et étiquettes ajoutées inscrits dans
     le projet d'annotation du détecteur. Sans eux, rien n'est dit."""
     from kit.annotation.workbench import register_imported
-    from kit.service import import_answers, imported_label_codes
+    from kit.service import import_answers, import_warnings, imported_label_codes
 
     answers = sorted(received.glob("*reponses.json")) if received.is_dir() else []
     if not answers:
@@ -991,10 +1002,9 @@ def _import_received_answers(chain: Chain, result: StepResult, con, cfg, receive
         f"{report['unknown']} sur des enregistrements absents de la base ; annotateurs : "
         + (", ".join(report["annotators"]) or "aucun"),
     )
-    owner = (cfg.get("detecteur") or {}).get("dossier")
-    own = detecteurs.annotations_dir(owner)
-    if own == detecteurs.annotations_dir():  # détecteur du processus : fichiers du poste
-        own = None
+    for line in import_warnings(report):
+        chain.say(result, f"  {line}")
+    own = _labels_owner(cfg)
     for line in register_imported(report["annotators"], imported_label_codes(received), own):
         chain.say(result, f"  {line}")
 
@@ -1013,6 +1023,7 @@ def step_inventaire(chain: Chain) -> StepResult:
     Base absente : créée, sauf si `paths.db` est hors du dossier du détecteur dans un dossier
     absent (disque débranché : `_unplugged`)."""
 
+    from kit.annotation.workbench import register_base_labels
     from kit.inputs.externes import (
         format_import_report,
         import_external,
@@ -1095,6 +1106,8 @@ def step_inventaire(chain: Chain) -> StepResult:
         else:
             chain.say(result, f"annotations reçues ({len(tables)} tables) :")
             for line in format_import_report(report).splitlines():
+                chain.say(result, f"  {line}")
+            for line in register_base_labels(con, _labels_owner(cfg)):  # F55
                 chain.say(result, f"  {line}")
             if report["erreurs"]:
                 chain.fail(result, f"{len(report['erreurs'])} tables reçues en erreur")

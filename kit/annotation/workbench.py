@@ -192,21 +192,71 @@ def random_candidates(
         recordings = recordings[recordings["site"].str.lower().isin(wanted)]
     if recordings.empty:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
+    w3 = cfg["grids"]["w3"]
+    # Fenêtres déjà écoutées retirées AVANT les quotas (F52 de l'audit de portabilité) : tirer
+    # puis retirer rendait « Aucun extrait » sur un corpus écouté en partie (table de partenaire
+    # importée) et biaisait la strate. Un enregistrement tout écouté sort du tirage.
+    unheard = _unheard_offsets(con, recordings, w3["window_s"], w3["hop_s"])
+    skipped = int(sum(1 for v in unheard.values() if not v))
+    recordings = recordings[recordings["recording_id"].map(lambda r: unheard.get(r) != [])]
+    if recordings.empty:
+        return _finish(pd.DataFrame(columns=CANDIDATE_COLUMNS), seed).pipe(
+            _skipped, skipped
+        )
     picked = []
     for quota, (_, part) in zip(
         _split_quota(n, recordings["site"].nunique()), recordings.groupby("site"), strict=True
     ):
         picked.append(_round_robin(part, "mic_id", quota, rng))
     chosen = pd.concat(picked)
-    w3 = cfg["grids"]["w3"]
     offsets = []
     for r in chosen.itertuples():
-        grid = window_grid(r.duration_s or w3["window_s"], w3["window_s"], w3["hop_s"])
-        offsets.append(grid[int(rng.integers(len(grid)))][0])
+        grid = unheard.get(r.recording_id) or [
+            a for a, _ in window_grid(r.duration_s or w3["window_s"], w3["window_s"], w3["hop_s"])
+        ]
+        offsets.append(grid[int(rng.integers(len(grid)))])
     out = chosen.assign(
         offset_s=offsets, dur_s=w3["window_s"], score=np.nan, reason="random", source="random"
     )
-    return _finish(_drop_labelled(con, out), seed)
+    return _finish(_drop_labelled(con, out), seed).pipe(_skipped, skipped)
+
+
+def _skipped(queue: pd.DataFrame, n: int) -> pd.DataFrame:
+    """`attrs["heard_skipped"]` : enregistrements tout écoutés écartés du tirage (F52)."""
+    queue.attrs["heard_skipped"] = n
+    return queue
+
+
+def _unheard_offsets(
+    con: sqlite3.Connection, recordings: pd.DataFrame, window_s: float, hop_s: float
+) -> dict[str, list[float]]:
+    """{enregistrement déjà écouté en partie ou en entier : débuts des fenêtres de sa grille
+    jamais écoutées (`annotation_status`)} ; liste vide : tout écouté. Les enregistrements
+    jamais écoutés n'y sont pas (toute leur grille est libre) : seuls ceux qui ont un label
+    ou un extrait sont relus, le tirage reste rapide sur un grand corpus."""
+    heard = {r for (r,) in con.execute("SELECT DISTINCT recording_id FROM spans")}
+    heard |= {
+        r
+        for (r,) in con.execute(
+            "SELECT DISTINCT w.recording_id FROM labels l JOIN windows w USING (window_id)"
+        )
+    }
+    rows = recordings[recordings["recording_id"].isin(heard)]
+    if rows.empty:
+        return {}
+    grid = pd.DataFrame(
+        [
+            (r.recording_id, a, window_s)
+            for r in rows.itertuples()
+            for a, _ in window_grid(r.duration_s or window_s, window_s, hop_s)
+        ],
+        columns=["recording_id", "offset_s", "dur_s"],
+    )
+    free = grid[~annotation_status(con, grid)["heard"].to_numpy()]
+    out: dict[str, list[float]] = {r: [] for r in rows["recording_id"]}
+    for rid, offset in zip(free["recording_id"], free["offset_s"], strict=True):
+        out[rid].append(float(offset))
+    return out
 
 
 def undated_note(con: sqlite3.Connection, cfg: dict, sites: list[str] | None = None) -> str:
@@ -609,6 +659,22 @@ def register_imported(
         code = add_custom(name, DEFAULT_COLOR, labels_file)
         lines.append(f"Nouvelle étiquette ajoutée à la liste : {name} ({code})")
     return lines
+
+
+def register_base_labels(con: sqlite3.Connection, own: Path | None) -> list[str]:
+    """Étiquettes ajoutées (`custom_…`) des fenêtres de la base qui manquent aux étiquettes du
+    détecteur (`etiquettes.json` de `own`, comme `register_imported`) : inscrites sous le nom
+    tiré du code (« custom_sosie » → « Sosie »). Après `externes.import_external` (F55 de
+    l'audit de portabilité) : une étiquette reçue inconnue, rangée en `custom_<nom>`, n'était
+    jamais inscrite, et le poste l'affichait sous son code. Une étiquette retirée du projet
+    n'est pas remise. Renvoie les messages à afficher."""
+    codes = {
+        str(c)
+        for (c,) in con.execute(
+            "SELECT DISTINCT label FROM intervals WHERE label LIKE 'custom\\_%' ESCAPE '\\'"
+        )
+    }
+    return register_imported([], codes, own)
 
 
 def visible_annotators(
@@ -1120,6 +1186,79 @@ def save_span(
         conditions=conditions,
         annotator=annotator,
     )
+
+
+# --- Extrait écouté d'un candidat --------------------------------------------------------------
+
+# Extrait le plus long écouté d'un coup, au poste comme dans le paquet d'écoute (S18 et S19 de
+# l'audit de portabilité, DECISIONS n° 238) : au-delà, un candidat ouvre la tranche de
+# `max_extract_s` secondes qui le contient, pas tout le fichier (44 min de Kwata, 1 h d'un
+# AudioMoth). 300 s : un enregistrement de Blanci (120 s) reste écouté en entier.
+MAX_EXTRACT_S = 300.0
+
+
+def max_extract_s(cfg: dict | None) -> float | None:
+    """`selection.max_extract_s` du détecteur (défaut `MAX_EXTRACT_S`) ; None : pas de limite,
+    l'enregistrement entier quelle que soit sa durée (le poste d'avant)."""
+    value = ((cfg or {}).get("selection") or {}).get("max_extract_s", MAX_EXTRACT_S)
+    if value is None:
+        return None
+    value = float(value)
+    if not value > 0:
+        raise ValueError(f"selection.max_extract_s : {value} (attendu : un nombre > 0 ou null)")
+    return value
+
+
+def audio_duration(path: str | Path) -> float | None:
+    """Durée du fichier audio (s), lue dans son en-tête ; None s'il est illisible."""
+    try:
+        return float(sf.info(str(path)).duration)
+    except Exception:  # fichier absent, abîmé, format inconnu
+        return None
+
+
+def _finite(value: Any) -> float | None:
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def listened_extent(
+    source: Any,
+    offset_s: float,
+    dur_s: float,
+    duration_s: float | None,
+    max_extract: float | None = MAX_EXTRACT_S,
+) -> tuple[float, float]:
+    """(début, fin) de l'extrait écouté pour un candidat [offset_s, offset_s + dur_s], le même
+    au poste, dans le paquet d'écoute (`paquet.build_package`) et pour `paquet
+    --intervalle` (`paquet.extracts_with_label`) : S19 de l'audit de portabilité.
+
+    - file « plan » (`source` == "plan") : le candidat lui-même (30 s du lot 1, n° 196) ;
+    - autre file : l'enregistrement entier (n° 182), jusqu'à `max_extract` secondes ; au-delà
+      (S18), la tranche [k·max, (k+1)·max] qui contient le milieu du candidat, élargie pour le
+      contenir en entier. Deux candidats proches d'un long fichier ouvrent la même tranche ;
+    - toujours bornée à la durée du fichier (S22 : un clip de 2 s n'a pas d'extrait 0–3 s).
+
+    `duration_s` inconnue (None, NaN) : le candidat seul. L'extrait enregistré est ce qu'on a
+    écouté : tout ce qui y est sans intervalle devient négatif."""
+    offset_s, dur_s = max(0.0, float(offset_s)), float(dur_s)
+    total = _finite(duration_s)
+    end = offset_s + dur_s
+    if source == "plan" or total is None:
+        t0, t1 = offset_s, end
+    elif max_extract is None or total <= max_extract + 0.005:
+        t0, t1 = 0.0, total
+    else:
+        k = math.floor(min(offset_s + dur_s / 2, total) / max_extract)
+        t0, t1 = k * max_extract, (k + 1) * max_extract
+        t0, t1 = min(t0, offset_s), max(t1, end)
+    if total is not None:
+        t1 = min(t1, total)
+        t0 = min(t0, t1)
+    return round(t0, 2), round(t1, 2)
 
 
 def extract_intervals(
