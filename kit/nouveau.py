@@ -69,20 +69,27 @@ def code_from(species: str) -> str:
 # français (« Pluie forte ») ; « ae » latin admis.
 _GENUS = re.compile(r"[A-Z][a-z]+")
 _EPITHET = re.compile(r"[a-z]+(-[a-z]+)?")
+# Terminaisons latines d'une épithète en -e (génitif féminin, neutres de la 3e déclinaison) ;
+# toute autre fin en -e (« forte ») est prise pour un adjectif français et le nom reste entier.
+_LATIN_E = ("ae", "ense", "ale", "ile", "are")
 
 
 def short_name(name: str) -> str:
     """Nom court d'une cible (`nom_court` par défaut, `labels._short`) : « Anomaloglossus
     blanci » → « A. blanci ». Seul un binôme latin est abrégé ; tout autre nom reste entier :
     un genre seul, « Hyla sp. », « Coup de feu », « Pluie forte », « Rainette à ventre jaune »
-    (F43 de l'audit de portabilité ; avant : « C. de feu », « P. forte »). Limite : un trinôme
-    (« Hyla boans boans ») reste entier."""
+    (F43 de l'audit de portabilité ; avant : « C. de feu », « P. forte »). Une épithète en -e
+    n'est abrégée qu'avec une terminaison latine (`_LATIN_E`, relecture du lot 12a : -ae,
+    -ense, -ale, -ile, -are : « Hyalinobatrachium iaspidiense » → « H. iaspidiense ») ; les
+    autres (« forte ») passent pour un adjectif français. Limites : un trinôme (« Hyla boans
+    boans ») reste entier ; un nom français en -ile ou -ale (« Grenouille agile ») est abrégé
+    (`nom_court` se corrige à la main dans cibles.yaml)."""
     words = str(name).split()
     if (
         len(words) == 2
         and _GENUS.fullmatch(words[0])
         and _EPITHET.fullmatch(words[1])
-        and (not words[1].endswith("e") or words[1].endswith("ae"))
+        and (not words[1].endswith("e") or words[1].endswith(_LATIN_E))
     ):
         return f"{words[0][0]}. {words[1]}"
     return " ".join(words)
@@ -172,7 +179,8 @@ def _targets_yaml(name: str, targets: list[dict[str, str]], today: str) -> str:
         f"# Cibles du détecteur {name} (`kit {name.lower()} nouveau`, {today}) : une ou plusieurs\n"
         "# espèces ou taxons. code : préfixe des étiquettes en base, choisi une fois pour toutes.\n"
         "# nom_court : celui des boutons du poste et des rapports (seul un binôme latin est\n"
-        "# abrégé : « A. blanci » ; « Coup de feu » reste entier).\n"
+        "# abrégé : « A. blanci » ; « Coup de feu » reste entier ; à corriger à la main au\n"
+        "# besoin : trinôme gardé entier, nom français en -ile ou -ale abrégé).\n"
         "# À compléter, avec leurs sources : nom_court, tampons_s, bloc `signal` (band_hz,\n"
         "# note_max_s, note_dur_s, ioi_range_s). Format commenté : detecteurs/Blanci/cibles.yaml.\n"
         "# Classe d'un modèle de fondation (bloc `modeles_fondation`, logits sans entraînement,\n"

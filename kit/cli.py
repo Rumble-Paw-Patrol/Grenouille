@@ -861,13 +861,26 @@ def _db(cfg: dict[str, Any], create: bool = False) -> sqlite3.Connection:
     `workbench.require_database` (disque de la base débranché, ou inventaire pas encore fait),
     code 1, au lieu de créer une base vide et de répondre « 0 » ; `create` (ingest, anuraset
     prepare et campaign, demandés explicitement) la crée avec ses dossiers, comme avant, sauf
-    sur un lecteur absent (lettre de disque débranché). Un chemin illisible : message, code 1,
-    pas de trace."""
+    sur un lecteur absent (lettre de disque débranché) et, hors du banc AnuraSet, sur un disque
+    non branché au sens de `pipeline.open_database` (base déclarée hors du dossier du
+    détecteur, dans un dossier absent : `pipeline._unplugged`, la règle de `pipeline
+    inventaire` ; relecture du lot 12a). Le banc garde sa base au data/ du dépôt, absent d'un
+    clone neuf : il le crée. Un chemin illisible : message, code 1, pas de trace."""
+    from kit.pipeline import _unplugged
+
     path = config_path(cfg, "db")
     if create and not path.exists() and path.anchor and not Path(path.anchor).exists():
         typer.echo(
             f"Erreur : base {path} (paths.db) sur le lecteur {path.anchor}, absent : disque de "
             "données branché ?",
+            err=True,
+        )
+        raise typer.Exit(1)
+    if create and not path.exists() and "anuraset" not in cfg and _unplugged(cfg):
+        typer.echo(
+            f"Erreur : base {path} (paths.db) déclarée hors du dossier du détecteur, dans un "
+            f"dossier absent ({path.parent}) : disque de données branché ? Rien n'est créé ; "
+            "pour une base neuve à cet endroit, créer d'abord le dossier.",
             err=True,
         )
         raise typer.Exit(1)
@@ -3303,7 +3316,12 @@ def candidates(
         ),
     ] = None,
     sites: Annotated[str | None, typer.Option(help="Sites, ex. « CDR,PatawaOuest ».")] = None,
-    name: Annotated[str, typer.Option(help="Nom de la file : files/<nom>/candidats.csv.")] = "lot1",
+    name: Annotated[
+        str | None,
+        typer.Option(
+            help="Nom de la file : files/<nom>/candidats.csv (défaut : candidats_<AAAAMMJJ>)."
+        ),
+    ] = None,
     seed: Annotated[int, typer.Option(help="Graine du tirage.")] = 0,
     plan: Annotated[
         bool,
@@ -3318,7 +3336,8 @@ def candidates(
         typer.Option(
             "--force",
             help="Avec --plan : réécrire files/lot1 et files/test_v1 même si le tirage diffère "
-            "de la file déjà écrite ; sans --plan : remplacer la file files/<nom>/ déjà écrite.",
+            "de la file déjà écrite ; sans --plan : remplacer la file files/<nom>/ déjà écrite "
+            "par candidates (jamais une file du plan, d'un tirage ou du poste).",
         ),
     ] = False,
 ) -> None:
@@ -3366,18 +3385,31 @@ def candidates(
         raise typer.Exit(1)
     for (site, reason), n in queue.groupby(["site", "reason"]).size().items():
         typer.echo(f"  {site:<14} {reason:<20} {n}")
+    from datetime import datetime
+
     from kit.annotation.selection import write_queue
 
     # F35 : <files>/<nom>/candidats.csv et LISEZMOI.md, comme select, pour que le poste la
-    # liste (avant : <files>/candidats_<nom>.csv, invisible au poste)
-    if (_queue_dir(cfg) / name / "candidats.csv").exists() and not force:
-        typer.echo(
-            f"Erreur : la file {name} existe déjà ({_queue_dir(cfg) / name}) : rien n'est "
-            "réécrit ; choisir un autre --name, ou --force pour la remplacer (on l'écoute "
-            "peut-être déjà)",
-            err=True,
-        )
-        raise typer.Exit(1)
+    # liste (avant : <files>/candidats_<nom>.csv, invisible au poste). Nom par défaut daté
+    # (avant : lot1, le dossier de la file du plan) ; --force ne remplace qu'une file écrite
+    # par candidates (relecture du lot 12a : lot1 de Blanci, en cours d'écoute, était à un
+    # --force près d'être remplacé par un tirage aléatoire).
+    name = name or f"candidats_{datetime.now():%Y%m%d}"
+    folder = _queue_dir(cfg) / name
+    if (folder / "candidats.csv").exists():
+        if not force or not _written_by_candidates(folder):
+            typer.echo(
+                f"Erreur : la file {name} existe déjà ({folder}) : rien n'est réécrit ; "
+                + (
+                    "choisir un autre --name, ou --force pour la remplacer (on l'écoute "
+                    "peut-être déjà)"
+                    if _written_by_candidates(folder)
+                    else "elle n'a pas été écrite par candidates (file du plan, d'un tirage ou "
+                    "du poste), --force ne la remplace pas : choisir un autre --name"
+                ),
+                err=True,
+            )
+            raise typer.Exit(1)
     about = {
         "méthode": "candidates : " + ", ".join(sorted(set(queue["reason"].astype(str)))),
         "graine": seed,
@@ -3385,6 +3417,18 @@ def candidates(
     }
     path = write_queue(cfg, queue.reset_index(drop=True), name, about)
     typer.echo(f"{len(queue)} candidats : {path}")
+
+
+def _written_by_candidates(folder: Path) -> bool:
+    """La file `folder` a-t-elle été écrite par `candidates` sans `--plan` ? Son LISEZMOI.md le
+    dit (« méthode : candidates : … », `write_queue`) ; seules celles-là se remplacent par
+    `candidates --force` (F35, relecture du lot 12a)."""
+    readme = folder / "LISEZMOI.md"
+    try:
+        text = readme.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return "\n- méthode : candidates : " in text
 
 
 def _plan_queues(con, cfg: dict[str, Any], force: bool = False) -> None:
