@@ -15,7 +15,7 @@ from kit.exploration.explore import mean_spectrum_db, spectrogram_db
 from kit.heads.signal_processing import GATES, band_envelope_db, detect_onsets, gate_threshold
 from kit.inputs.labels import signal_of
 
-LISTEN_SR = 24_000  # A. blanci chante sous 6 kHz : 24 kHz suffisent et allègent le notebook
+LISTEN_SR = 24_000  # A. blanci chante sous 6 kHz ; une cible aiguë relève ces planchers (X26)
 FMAX_HZ = 12_000
 COLORS = {
     "positive": "#2ca02c",
@@ -25,12 +25,12 @@ COLORS = {
 }
 
 
-def listen(wav: np.ndarray, sr: int, normalize: bool = True) -> Audio:
-    """Lecteur audio, rééchantillonné à 24 kHz au plus. `normalize=False` garde le niveau
-    réel (pour comparer deux fenêtres à l'oreille)."""
+def listen(wav: np.ndarray, sr: int, normalize: bool = True, band_hz=None) -> Audio:
+    """Lecteur audio, à 24 kHz au plus, plus haut pour une cible aiguë (`band_hz` : `listen_rate`).
+    `normalize=False` garde le niveau réel (pour comparer deux fenêtres à l'oreille)."""
     wav = np.asarray(wav, dtype=np.float32)
-    if sr > LISTEN_SR:
-        wav, sr = resample(wav, sr, LISTEN_SR), LISTEN_SR
+    if sr > (rate := listen_rate(sr, band_hz)):
+        wav, sr = resample(wav, sr, rate), rate
     if not normalize:
         wav = np.clip(wav, -1.0, 1.0)
     return Audio(wav, rate=sr, normalize=normalize)
@@ -42,15 +42,16 @@ def show_spectrogram(
     sr: int,
     band_hz: tuple[float, float] | None = None,
     title: str | None = None,
-    fmax: float = FMAX_HZ,
+    fmax: float | None = None,
     offset_s: float = 0.0,
     vmin: float | None = None,
     vmax: float | None = None,
     nperseg: int = 512,
 ):
-    """Spectrogramme (kHz, s) sur `ax`, bande d'A. blanci en pointillés."""
+    """Spectrogramme (kHz, s) sur `ax`, bande de la cible en pointillés. `fmax` vide : 12 kHz,
+    relevé au-dessus de la bande d'une cible aiguë (`display_fmax`)."""
     freqs, times, power = spectrogram_db(wav, sr, nperseg)
-    keep = freqs <= fmax
+    keep = freqs <= (display_fmax(band_hz, sr) if fmax is None else fmax)
     if vmax is None:
         vmax = float(np.percentile(power[keep], 99.5))
     if vmin is None:
@@ -109,9 +110,8 @@ def plot_recording(
         top.plot(onsets, np.full(len(onsets), band[1] / 1000 + 0.6), "|", color="cyan", ms=8)
     if chosen is not None:
         top.add_patch(
-            plt.Rectangle(
-                (chosen, 0.05), dur, FMAX_HZ / 1000 - 0.1, fill=False, ec=COLORS["chosen"], lw=1.5
-            )
+            plt.Rectangle((chosen, 0.05), dur, display_fmax(band, sr) / 1000 - 0.1, fill=False,
+                          ec=COLORS["chosen"], lw=1.5)
         )
     y = windows["y"] if "y" in windows else pd.Series(np.nan, index=windows.index)
     tracks = {
@@ -216,7 +216,8 @@ def plot_pair(
     show_spectrogram(axes[0, 0], pos, sr, band, titles[0], vmin=vmax - 60, vmax=vmax)
     show_spectrogram(axes[0, 1], neg, sr, band, titles[1], vmin=vmax - 60, vmax=vmax)
     freqs, times, _ = spectrogram_db(pos, sr)
-    keep = freqs <= FMAX_HZ
+    fmax = display_fmax(band, sr)
+    keep = freqs <= fmax
     width = min(p.shape[1], n.shape[1])
     difference = (p[:, :width] - n[:, :width])[keep]
     image = axes[1, 0].pcolormesh(
@@ -238,7 +239,7 @@ def plot_pair(
         f, level = mean_spectrum_db(wav, sr)
         axes[1, 1].plot(f / 1000, level, label=label, lw=0.9)
     axes[1, 1].axvspan(band[0] / 1000, band[1] / 1000, color=COLORS["positive"], alpha=0.15)
-    axes[1, 1].set_xlim(0, FMAX_HZ / 1000)
+    axes[1, 1].set_xlim(0, fmax / 1000)
     axes[1, 1].set_xlabel("kHz")
     axes[1, 1].set_ylabel("dB")
     axes[1, 1].set_title("spectres moyens", fontsize=10)
@@ -321,7 +322,26 @@ def spectrogram_grid(
     for ax in axes.ravel()[len(segments) :]:
         ax.axis("off")
     for ax, (name, wav) in zip(axes.ravel(), segments, strict=False):
-        show_spectrogram(ax, wav, sr, band, name, fmax=8000)
+        show_spectrogram(ax, wav, sr, band, name, fmax=display_fmax(band, sr, floor=8000))
         ax.tick_params(labelsize=7)
     fig.tight_layout()
     return fig
+
+
+# Une cible plus aiguë qu'A. blanci relève les planchers d'écoute (24 kHz) et d'affichage (12 kHz)
+# (X26 du troisième tour de l'audit de portabilité).
+HEADROOM = 1.2  # marge au-dessus de la borne haute de la bande de la cible
+
+
+def display_fmax(band_hz=None, sr: float | None = None, floor: float = FMAX_HZ) -> float:
+    """Fréquence la plus haute affichée : `floor` (12 kHz), relevée à 1,2 × la borne haute de
+    la bande de la cible si elle dépasse, bornée par sr/2 (X26)."""
+    top = max(float(floor), HEADROOM * float(band_hz[1])) if band_hz is not None else float(floor)
+    return min(top, sr / 2) if sr else top
+
+
+def listen_rate(sr: int, band_hz=None) -> int:
+    """Taux d'écoute : 24 kHz au plus, relevé pour garder 1,2 × la borne haute de la bande de
+    la cible sous la fréquence de Nyquist ; jamais au-dessus du taux du fichier (X26)."""
+    rate = max(LISTEN_SR, int(np.ceil(2 * display_fmax(band_hz, floor=LISTEN_SR / 2))))
+    return min(int(sr), rate)

@@ -130,7 +130,7 @@ def main() -> None:
     pos = inv.mic_positions(headers)
     lines += ["Positions :", "", table(pos), ""]
     lines += [table(inv.position_outliers(pos, 1.0)), ""]
-    lines += ["Lieux :", "", table(inv.gps_places(headers)), ""]
+    lines += ["Lieux :", "", table(inv.gps_places(headers, west=True)), ""]
 
     flagged = rec[rec["fl"].map(lambda f: any(
         k in f for k in ("clock_off", "survey_edge", "off_campaign", "duration_off")))]

@@ -40,7 +40,7 @@ def main() -> None:
     reports = config_path(cfg, "reports")
     ech = pd.read_csv(reports / "pistes" / "echantillon_pistes.csv",
                       dtype={"dataset": str, "mic_id": str})
-    places = inv.gps_places(ech)
+    places = inv.gps_places(ech, west=True)  # Guyane : longitude ouest (X25)
     con = inv.open_database(cfg)
     rec = inv.load_recordings(con, cfg)
     noms = noms_de_terrain(rec)

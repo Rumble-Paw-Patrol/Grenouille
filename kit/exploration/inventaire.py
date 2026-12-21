@@ -39,10 +39,12 @@ from kit.core.locate import locate, variants
 from kit.inputs.ingest import (
     AUDIO_SUFFIXES,
     SONGMETER_NAME,
+    audiomoth_timestamp,
     iter_audio_files,
     metadata_offsets,
     parse_guano_timestamp,
     read_guano,
+    read_wav_comment,
 )
 from kit.inputs.qc import (
     AUDIO_FLAGS,
@@ -62,6 +64,7 @@ from kit.inputs.qc import (
     muffled_hf_hz,
     parse_flags,
     position_in_survey,
+    survey_of,
     survey_windows,
 )
 
@@ -201,7 +204,7 @@ def load_recordings(
         rec["normal"] = True
     else:  # un nombre, une liste de durées admises ou {jeu : durées} (F69)
         rec["normal"] = ~duration_off_mask(rec["dataset"], rec["duration_s"], qc)
-    rec["survey"] = rec["path"].str.split("/").str[:2].str.join("/")
+    rec["survey"] = _survey(rec["path"])  # la règle de la chaîne (`qc.survey_of`, X24)
     rec["family"] = rec["mic_id"].str[:3]
     return rec
 
@@ -757,6 +760,8 @@ def read_headers(
     for rec in sample.to_dict("records"):
         path = locate(rec["path"], raw, list(extra_roots), renamed)
         fields = parse_guano_fields(read_guano(path)) if path is not None else {}
+        if path is not None and fields.get("header_start") is None:
+            fields.update(_comment_start(path))
         rows.append({**rec, "found": path is not None, **fields})
     out = pd.DataFrame(rows)
     if len(out) and not out["found"].any():
@@ -764,6 +769,21 @@ def read_headers(
             f"aucun des {len(out)} fichiers de l'échantillon n'est sur un disque branché "
             f"(racine {raw})")
     return out
+
+
+def _comment_start(path: Path) -> dict[str, Any]:
+    """Sans heure GUANO : l'heure et le fuseau du commentaire WAV d'un AudioMoth (`ICMT`, lu
+    comme à l'inventaire par `ingest.audiomoth_timestamp`) ; dict vide sinon (X23)."""
+    try:
+        start = audiomoth_timestamp(read_wav_comment(path))
+    except OSError:
+        return {}
+    if start is None:
+        return {}
+    hours = start.utcoffset().total_seconds() / 3600
+    sign, minutes = "-" if hours < 0 else "+", round(abs(hours) * 60)
+    return {"header_start": start, "tz": f"{sign}{minutes // 60}:{minutes % 60:02d}",
+            "tz_hours": hours}
 
 
 def header_field_summary(
@@ -807,11 +827,19 @@ def header_outliers(
     """
     df = headers[headers["found"]] if "found" in headers else headers
     df = df.dropna(subset=[field])
-    by = [b for b in by if b in df]
-    mode = df.groupby(by)[field].agg(lambda s: s.astype(str).value_counts().index[0])
-    df = df.assign(value=df[field].astype(str), group_mode=[
-        mode.loc[tuple(k) if len(by) > 1 else k[0]]
-        for k in df[by].itertuples(index=False, name=None)])
+    # Une colonne du groupe vide partout (pas de `model` sans GUANO : AudioMoth, FLAC) est
+    # retirée du groupe ; une valeur manquante forme son propre groupe, « ? » (X22).
+    by = [b for b in by if b in df and df[b].notna().any()]
+    keys = pd.DataFrame({b: df[b].astype(object).where(df[b].notna(), "?").astype(str)
+                         for b in by}, index=df.index)
+    value = df[field].astype(str)
+    if by:
+        mode = value.groupby([keys[b] for b in by]).agg(lambda s: s.value_counts().index[0])
+        group_mode = [mode.loc[tuple(k) if len(by) > 1 else k[0]]
+                      for k in keys.itertuples(index=False, name=None)]
+    else:
+        group_mode = value.value_counts().index[0] if len(value) else None
+    df = df.assign(value=value, group_mode=group_mode)
     odd = df[df["value"] != df["group_mode"]]
     return odd.groupby([*POINT, "value", "group_mode"]).size().rename("files").reset_index()
 
@@ -848,7 +876,10 @@ def gain_settings(headers: pd.DataFrame) -> pd.DataFrame:
 
 
 def _name_stamp(paths: pd.Series) -> pd.Series:
-    stamp = paths.astype(str).str.extract(r"_(\d{8}_\d{6})(?:_[^/]*)?\.\w+$")[0]
+    # `<préfixe>_AAAAMMJJ_HHMMSS` (Song Meter) ou `AAAAMMJJ_HHMMSS` seul (AudioMoth), comme
+    # `clock_off` (`qc.metadata_flags`) ; avant : préfixe exigé, l'AudioMoth n'était pas lu (X23).
+    stamp = paths.astype(str).str.replace("\\", "/").str.extract(
+        r"(?:^|[_/])(\d{8}_\d{6})(?:_[^/]*)?\.\w+$")[0]
     return pd.to_datetime(stamp, format="%Y%m%d_%H%M%S", errors="coerce")
 
 
@@ -1063,7 +1094,7 @@ def position_outliers(positions: pd.DataFrame, max_km: float) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=[*POINT, "site_lat", "site_lon", "distance_km", "outlier"])
 
 
-def gps_places(headers: pd.DataFrame, decimals: int = 3) -> pd.DataFrame:
+def gps_places(headers: pd.DataFrame, decimals: int = 3, west: bool = False) -> pd.DataFrame:
     """Les lieux où les enregistreurs ont pris leur position : terrain ou lieu de réglage ?
 
     Question : la position de l'en-tête est-elle celle de la pose ? Entrée : `read_headers`, ou
@@ -1071,18 +1102,29 @@ def gps_places(headers: pd.DataFrame, decimals: int = 3) -> pd.DataFrame:
     `place_lat`, `place_lon` (lieu arrondi), `lat`, `lon` (médianes des fichiers du lieu),
     `files`, `first`, `last` (`start_utc`), `sites` (nombre de sites qui ont un point à ce
     lieu), `setup` (lieu de réglage).
-    Règle : longitude forcée négative (les 2MA l'écrivent sans signe) ; positions arrondies à
+    Règle : une longitude dont le signe contredit celui de la majorité des fichiers de son site
+    est retournée (les 2MA l'écrivent sans signe) ; `west=True` la force négative partout
+    (l'hémisphère est connu : scripts d'A. blanci, comportement d'avant le 21/12, X25) ; sinon
+    la longitude lue est gardée (un détecteur à l'est de Greenwich) ; positions arrondies à
     `decimals` décimales (3 ≈ 110 m) ; un lieu où des points de deux sites ou plus ont pris leur
     position ne peut pas être une pose (les sites sont à des dizaines de km) : c'est un lieu de
     réglage (bureau, maison de réserve), où l'enregistreur a gardé la dernière position lue.
     Limite : un lieu propre à un seul site n'est pas pour autant une pose prouvée ; deux poses à
     moins de 110 m l'une de l'autre et à des sites différents sont impossibles ici, mais un lieu
-    de réglage utilisé par un seul site passe pour du terrain.
+    de réglage utilisé par un seul site passe pour du terrain. Sans `west`, un site dont tous
+    les enregistreurs écrivent la longitude sans signe garde le signe lu (positif), et un site à
+    parts égales n'est pas corrigé.
     """
     df = headers[headers["found"]] if "found" in headers else headers
     df = df[df["lat"].notna() & df["lon"].notna() & ~((df["lat"] == 0) & (df["lon"] == 0))]
-    df = df.assign(lon=-df["lon"].abs(), place_lat=df["lat"].round(decimals),
-                   place_lon=(-df["lon"].abs()).round(decimals))
+    if west:
+        lon = -df["lon"].abs()
+    else:  # signe du site : la majorité de ses fichiers (X25)
+        sign = np.sign(df["lon"]).groupby(df["site"]).transform("sum")
+        lon = df["lon"].where((sign == 0) | (np.sign(df["lon"]) == np.sign(sign)),
+                              -df["lon"])
+    df = df.assign(lon=lon, place_lat=df["lat"].round(decimals),
+                   place_lon=lon.round(decimals))
     cols = [*POINT, "place_lat", "place_lon", "lat", "lon", "files", "first", "last", "sites",
             "setup"]
     if df.empty:
@@ -1133,9 +1175,14 @@ def series_ends(rec: pd.DataFrame, days: pd.DataFrame, cfg_qc: dict[str, Any]) -
     batterie ne se lit qu'indirectement : fin anticipée, dernier jour partiel, dernier fichier
     coupé. Limite : un indice, pas une preuve ; une carte pleine ou un retrait anticipé donnent
     la même signature ; la relève d'un site peut s'étaler sur deux jours. Sans durée attendue
-    (`expected_duration_s` vide), `cut_at_end` est toujours faux.
+    (`expected_duration_s` vide), `cut_at_end` est toujours faux. Les enregistrements sans
+    heure (nom renommé, clip) ne peuvent pas être le dernier : ils sont comptés à part
+    (`undated`, enregistrements de la campagne sans heure du point) ; un point sans aucun
+    enregistrement daté n'a pas de ligne.
     """
-    camp = rec[rec["campaign"]].sort_values("local")
+    camp = rec[rec["campaign"]]
+    undated = camp[camp["local"].isna()].groupby(POINT).size()
+    camp = camp.dropna(subset=["local"]).sort_values("local")  # sans heure : à part (X21)
     last = camp.groupby(POINT).tail(1).set_index(POINT)
     expected = expected_durations(  # par jeu, la plus proche des durées admises (F69)
         last.index.get_level_values("dataset").to_series(index=last.index),
@@ -1148,6 +1195,7 @@ def series_ends(rec: pd.DataFrame, days: pd.DataFrame, cfg_qc: dict[str, Any]) -
         "last_local": last["local"],
         "last_duration_s": last["duration_s"],
         "cut_at_end": last["duration_s"] < short,
+        "undated": undated.reindex(last.index, fill_value=0).astype(int),
     }).reset_index()
     out["last_day_completeness"] = [
         by_day.get((d, s, m, ll.normalize()), np.nan)
@@ -1250,7 +1298,10 @@ def file_size_check(
 
 
 def _survey(paths: pd.Series) -> pd.Series:
-    return paths.astype(str).str.replace("\\", "/").str.split("/").str[:2].str.join("/")
+    """Le relevé de chaque chemin, par `qc.survey_of` (deux premiers dossiers, jamais le nom du
+    fichier : un jeu à plat `<jeu>/fichier` est un seul relevé, `<jeu>`) ; vide pour un fichier
+    à la racine. Les chemins d'A. blanci ont au moins trois parties : relevés inchangés."""
+    return paths.astype(str).map(survey_of).fillna("")
 
 
 def duplicate_report_summary(duplicates: pd.DataFrame) -> pd.DataFrame:
