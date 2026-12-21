@@ -4,7 +4,9 @@
 #
 # Sans ce fichier, les chemins partent du dossier du détecteur (audio/, data/). Des données
 # rangées ailleurs (disque externe, autre dossier de la machine) se déclarent ici, chemin par
-# chemin, en absolu. Jamais ceux d'un autre détecteur : refusé au chargement (base, stocks,
+# chemin, en absolu, ou toutes d'un coup par une racine absolue : avec `root: "F:/data/<Nom>"`,
+# audio/, la base, les stocks, les rapports, les têtes et les logits passent sous F:/data/<Nom>/
+# (un chemin écrit en absolu ci-dessous garde sa place). Jamais ceux d'un autre détecteur : refusé au chargement (base, stocks,
 # rapports, têtes) ; l'audio seul peut être partagé. Une base déclarée hors du dossier et
 # introuvable (disque débranché) arrête les commandes sans être recréée.
 #

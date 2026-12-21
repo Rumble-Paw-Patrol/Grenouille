@@ -4,6 +4,8 @@
 
 28/09/2026 · commit `32d4832` + stock complété (n° 141) · statut : **indicateur** (d'autres anoures qu'A. blanci ; 2 à 3 sites par espèce).
 
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+
 ## En bref
 
 - **La logistique reste la tête à battre** d'un site à l'autre. Le kNN s'effondre sur 4 espèces sur 5, le prototype sur 2 (il gagne sur LEPLAT) : amorcer un site avec des exemples venus d'ailleurs ne suffit pas.

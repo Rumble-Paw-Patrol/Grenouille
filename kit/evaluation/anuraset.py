@@ -526,8 +526,8 @@ def write_anuraset_heads_report(
         f"# Têtes sur AnuraSet, un fold par site (R78) : {encoder_id}",
         "",
         "Chaque tête est apprise sur les autres sites et jugée sur le site tenu à l'écart ; ses "
-        "réglages sont choisis de même. Indicateur de généralisation entre sites, sur d'autres "
-        "espèces que A. blanci.",
+        "réglages sont choisis de même. Indicateur de généralisation entre sites, sur les "
+        "anoures d'AnuraSet (Brésil, 4 sites), pas une mesure sur les cibles du détecteur.",
         "",
     ]
     for level in ("window", "recording"):
@@ -634,7 +634,7 @@ def write_anuraset_report(
         "# Pré-benchmark AnuraSet (§2)",
         "",
         "Folds groupés par site. Indicateur du classement des encodeurs sur des anoures "
-        "néotropicaux, pas une mesure sur A. blanci.",
+        "néotropicaux (AnuraSet : Brésil, 4 sites), pas une mesure sur les cibles du détecteur.",
         "",
     ]
     for level in ("window", "recording"):
@@ -847,7 +847,8 @@ def write_campaign_report(
         "",
         "Chaque modèle est appris sur les autres sites et jugé sur un site qu'il n'a jamais vu "
         "(un fold par site) : c'est la généralisation d'un site à l'autre qu'on mesure. "
-        "Indicateur sur d'autres anoures que A. blanci, pas un verdict (DECISIONS n° 136).",
+        "Indicateur sur les anoures d'AnuraSet (Brésil, 4 sites), pas une mesure sur les cibles "
+        "du détecteur ni un verdict.",
         "",
         "## Espèces",
         "",

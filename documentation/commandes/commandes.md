@@ -4,15 +4,18 @@
 
 ## Template de détecteurs
 
+- `nouveau` : crée le dossier d'un détecteur (`kit <Nom> nouveau --espece "<espèce>" [--code <code>]`, ou `--modele <détecteur>`) ; passe avant la recherche du détecteur, qui n'existe pas encore (`kit/lanceur.py`, `kit/nouveau.py`)
 - `detecteurs` : les détecteurs de `detecteurs/`, leurs cibles, et celui de la commande
 - `pipeline` : la chaîne en un clic (`inventaire`, `encodage`, `tetes`, `scores`, `visualisation` ; aucune étape : toutes), appelée par les lanceurs du dossier du détecteur ; `--dry-run` : le plan, sans rien écrire ni lancer ; journal : `<reports>/pipeline.md`
 - `inventaire` : rapport d'inventaire du détecteur (`<reports>/inventaire.md`)
+- `tableau` : tableau de bord du détecteur dans le navigateur (encodeurs comparés, têtes, coût et stocks, licences, logits ; lecture seule), comme le lanceur `5_visualiser`
 - `import-annotations` : importe les tables Raven ou CSV déposées dans `annotations_recues/` (`--partiel`, `--annotateur`, `--dossier`) ; lit aussi les étiquettes d'Audacity et les CSV en UTF-16 ; une table `fichier,label` sans bornes vaut le fichier entier ; un chemin relatif doit désigner le même dossier qu'en base ; des homonymes se départagent par des colonnes `jeu`, `site`, `micro` ou par le dossier de la table (`annotations_recues/<jeu>/<site>/<micro>/`) ; une table de métadonnées (sans colonne de temps ni d'étiquette) est ignorée et dite ; les exports du poste (`extraits_annotes.csv`, `intervalles_annotes.csv`) posés à la racine sont laissés au clic 1 et à `import-labels` ; étiquettes : une cible notée douteuse (« ? », « douteux », « cf. ») devient `<code>_uncertain`, une étiquette inconnue `inconnu_<nom>`, toutes deux écartées de l'apprentissage ; `annotations.correspondances` peut viser un code de cible, `custom_<nom>` ou une étiquette hors cibles (`background`…) ; une correspondance fausse sort en une ligne, code 2
 - `poids` : télécharge les poids des encodeurs de `pipeline.encoders` (`--encoder`), avant un encodage sans réseau ; dit quand le dossier des poids est propre au détecteur (ni `paths.weights` dans `config/machine.yaml`, ni `paths.models` réglé ailleurs ; sinon « paths.models sert de dossier des poids ») et les modèles rangés par Hugging Face hors de ce dossier, avec où les copier (`<paths.weights>/huggingface/hub`, pris comme cache s'il existe)
 
 ## Données
 
 - `ingest` : inventaire des enregistrements d'un dossier (`<jeu>/<site>/<micro>/…` ; une carte vidée à plat prend le jeu pour site et pour micro, pas un dossier pris hors de `<racine>/<jeu>` ; dossiers système d'un disque ignorés ; le micro est le dossier <micro>, ou la série GUANO avec `recorder.mic_from: serie`) ; dit les fichiers d'un format à convertir (`convertir`), les fichiers vides, les dossiers <micro> aux séries mêlées et les enregistrements sans site ou sans micro (sans micro : hors du classement des points ; sans site : jamais encodés)
+- `convertir` : convertit en WAV les MP3, OGG, AIFF… que l'inventaire ne lit pas (décodage entier, origine gardée dans l'en-tête, drapeau `lossy_source`) ; l'original n'est jamais touché
 - `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option) ; dit les enregistrements étouffés écartés et les micros retenus étouffés à plus de 90 % ; un fichier dont la moitié de la f_e ne dépasse pas `qc.muffled_hf_hz` n'est jamais jugé étouffé
 - `qc-calibrate` : mesure les seuils du contrôle qualité (à la coupure `qc.muffled_hf_hz` du détecteur, chaque fenêtre sur la piste de son enregistrement ; un stéréo n'est compté étouffé que si ses deux pistes le sont) ; sans aucune fenêtre étiquetée, dit d'annoter d'abord, code 1
 - `flag` : recalcule les drapeaux d'enregistrement
@@ -23,9 +26,8 @@
 
 ## Annotation
 
-- `candidates` : file d'écoute (plan, hasard, enregistrements entiers, drapeau), écrite comme celle de `select` dans `<files>/<nom>/candidats.csv` avec son `LISEZMOI.md`, que le poste liste ; une file déjà écrite n'est remplacée qu'avec `--force` ; `--plan` lit les deux jeux du plan dans `plan.jeux` (`points`, `stations`)
+- `candidates` : file d'écoute (plan, hasard, enregistrements entiers, drapeau), écrite comme celle de `select` dans `<files>/<nom>/candidats.csv` avec son `LISEZMOI.md`, que le poste liste (`<files>` : `annotations/files_ecoute/` du détecteur, ou `paths.queues` ; sans `--name`, `<nom>` vaut `candidats_<AAAAMMJJ>`) ; `--force` ne remplace qu'une file écrite par `candidates`, jamais une file du plan, d'un tirage ou du poste ; `--plan` lit les deux jeux du plan dans `plan.jeux` (`points`, `stations`)
 - `annotate` : poste d'annotation dans le navigateur
-- `label` : ajoute un label à une fenêtre
 - `export-labels` : exporte ses annotations en CSV (dont `reannotations.csv`, les extraits réécoutés)
 - `import-labels` : recharge des annotations exportées ailleurs (réponses `kit-reponses-1`, et `blanci-reponses-1` d'avant le template) ; dit les extraits coupés à la fin du fichier et les étiquettes hors du schéma du détecteur
 - `paquet` : paquet d'écoute pour un encadrant sans GitHub ni disques ; chaque candidat part avec l'extrait écouté au poste (l'enregistrement entier jusqu'à `selection.max_extract_s`, sa tranche au-delà, le candidat pour une file « plan ») ; `--projet` : files, étiquettes ajoutées et qualités d'un projet du poste

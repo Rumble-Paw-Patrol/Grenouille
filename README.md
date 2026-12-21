@@ -1,6 +1,8 @@
-# Grenouille — Outil de détection automatique d'*Anomaloglossus blanci* dans un paysage sonore Guyanais
+# Grenouille — template de détecteur bioacoustique, et son cas d'étude : *Anomaloglossus blanci* dans un paysage sonore guyanais
 
-Stage à l'Office National des Forêts de Guyane (15/09/2026 → 14/03/2027). *Anomaloglossus blanci* est une minuscule grenouille micro-endémique du quart Nord-Est de la Guyane et en danger d'extinction. Elle chante une note de 0,09 s environ, en moyenne toutes les 1,4 secondes dans une bande de fréquences saturée par d'autres espèces (4.4 - 5.5 kHz). L'ONF et ses partenaires ont posé des enregistreurs en forêt (96 292 enregistrements de 2 min, 3 204 h, multi-sites) ; le projet cherche un **détecteur qui fonctionne sur de nouveaux points d'écoute** encore jamais écoutés, qu'un naturaliste utilise **sans écrire de code** et que l'ONF peut réentraîner seul.
+Grenouille est un template de détecteur bioacoustique : un seul code (le paquet `kit`) et un dossier par détecteur sous `detecteurs/`, qui reconnaît une ou plusieurs cibles (espèces, taxons, ou sons comme les coups de feu et la pluie) dans des enregistrements de terrain, de l'inventaire de l'audio jusqu'au score par point d'écoute, avec un poste d'annotation dans le navigateur. Tout ce qui est propre à une cible (bande, durée des notes, rythme, heures de pic, contrôles retenus) se règle dans le dossier de son détecteur ; les valeurs données plus bas entre parenthèses sont celles d'*A. blanci*.
+
+Le cas d'étude, et l'origine du projet : un stage à l'Office National des Forêts de Guyane (15/09/2026 → 14/03/2027). *Anomaloglossus blanci* est une minuscule grenouille micro-endémique du quart Nord-Est de la Guyane et en danger d'extinction. Elle chante une note de 0,09 s environ, en moyenne toutes les 1,4 secondes dans une bande de fréquences saturée par d'autres espèces (4.4 - 5.5 kHz). L'ONF et ses partenaires ont posé des enregistreurs en forêt (96 292 enregistrements de 2 min, 3 204 h, multi-sites) ; le projet cherche un **détecteur qui fonctionne sur de nouveaux points d'écoute** encore jamais écoutés, qu'un naturaliste utilise **sans écrire de code** et que l'ONF peut réentraîner seul.
 
 Le paquet Python s'appelle `kit`, la commande aussi : `kit <détecteur> <commande>`, le détecteur d'abord (`uv run kit blanci qc`, `uv run kit kwata annotate`) ; `uv run kit --help` liste les détecteurs et les commandes.
 
@@ -49,12 +51,12 @@ Réentraînement <─ Poste d'annotation <─ File de vérification
 | Étape | Ce qu'elle fait | Code | Commandes |
 |---|---|---|---|
 | Inventaire | range chaque enregistrement en base avec sa campagne, son site, son micro et son heure | `inputs/ingest.py` | `ingest`, `flag`, `status` |
-| Contrôle qualité | une passe sur tout le corpus avant l'encodage : écarte les fichiers cassés, silencieux, hors relevé, au son étouffé sur les deux pistes | `inputs/qc.py` | `qc` |
-| Traitement du signal* | filtre la bande 4,4–5,5 kHz, repère les fenêtres candidates et mesure le rythme du chant (une note de 0,09 s toutes les 1,2 à 1,9 s), sans apprentissage | `heads/signal_processing.py` | `onsets` |
+| Contrôle qualité | une passe sur tout le corpus avant l'encodage : écarte les fichiers cassés, silencieux, hors relevé, au son étouffé (les contrôles qui écartent se choisissent par détecteur ; un fichier stéréo n'est étouffé que si ses deux pistes le sont) | `inputs/qc.py` | `qc` |
+| Traitement du signal* | filtre la bande de chaque cible (A. blanci : 4,4–5,5 kHz), repère les fenêtres candidates et mesure le rythme du chant (A. blanci : une note de 0,09 s toutes les 1,2 à 1,9 s), sans apprentissage (Gunshot et Rain, cibles sans rythme, le coupent) | `heads/signal_processing.py` | `onsets` |
 | Encodage | un encodeur pré-entraîné et gelé (Perch, BirdNET…) résume chaque fenêtre en un vecteur (embedding), et en jetons pour les têtes qui les lisent | `embedding/` | `embed`, `tokens` |
 | Têtes | une petite couche posée sur les embeddings donne un score par fenêtre : prototypes, régression logistique, sondes sur les jetons | `heads/` | `train`, `heads`, `heads-curve` |
 | Fusion* | combine plusieurs têtes, ou une tête et le traitement du signal | `combination/` | `fusion`, `fusion-bench`, `ensemble` |
-| Score et agrégation | passe de la fenêtre à l'enregistrement puis au point d'écoute, avec un seuil par site ; courbes d'activité | `results/` | `score`, `activity` |
+| Score et agrégation | passe de la fenêtre à l'enregistrement puis au point d'écoute, avec un seuil par tête (et son stock d'embeddings) et par cible, le même pour tous les sites ; courbes d'activité | `results/` | `score`, `activity` |
 | Évaluation | AP et rappel par enregistrement, sur des points d'écoute tenus à l'écart et sur le jeu de test gelé | `evaluation/` | `evaluate`, `freeze`, `benchmark` |
 | File de vérification | choisit quoi faire écouter : plan de tirage pour le premier lot, puis apprentissage actif (incertains, meilleurs scores, hasard…) | `annotation/selection.py` | `select`, `candidates` |
 | Poste d'annotation | écoute dans le navigateur, spectrogramme zoomable, chant délimité à la souris | `annotation/app.py` | `annotate`, `clips-export` |
@@ -70,9 +72,9 @@ Le dépôt est un template de détecteur bioacoustique, dont *A. blanci* est le 
 
 ## Données
 
-Inventaire : 2023 = phénologie sur trois sites (Kaw, Molokoï, Trésor), un an, 66 779 enregistrements ; 2026 = cinq sites (CDR, Mataroni, Patawa Est et Ouest, RNRT), un relevé d'une semaine chacun, 29 513 enregistrements.
+Celles du cas d'étude, *A. blanci* (les autres détecteurs ont les leurs, voir `detecteurs/README.md`). Inventaire : 2023 = phénologie sur trois sites (Kaw, Molokoï, Trésor), un an, 66 779 enregistrements ; 2026 = cinq sites (CDR, Mataroni, Patawa Est et Ouest, RNRT), un relevé d'une semaine chacun, 29 513 enregistrements.
 
-**Le dépôt ne contient aucun enregistrement de l'ONF.** L'audio, la base de données, les embeddings et les modèles restent en local, sous `data/`. Seuls quelques extraits courts sont versionnés, pour les présentations et le tableau de bord.
+**Le dépôt ne contient aucun enregistrement de l'ONF.** L'audio, la base de données, les embeddings et les modèles restent en local, sous le `data/` de chaque détecteur ou là où son `local.yaml` les déclare. Seuls quelques extraits courts sont versionnés, pour les présentations et le tableau de bord.
 
 Seules données publiques versionnées : celles d'**AnuraSet** (Cañas et al. 2023, CC BY), qui servent aux benchmarks. Elles sont rangées dans les tags `donnees-anuraset-*` (un par encodeur, hors de `main`) ; `anuraset/encodage/importer_stock.py <encodeur>` les recharge.
 
@@ -87,10 +89,10 @@ uv run kit --help
 
 Sous Windows, lancer une fois `setx UV_NO_SYNC 1` : sinon chaque `uv run` peut réinstaller torch au milieu d'un encodage.
 
-Toutes les commandes sont listées dans **[documentation/commandes/commandes.md](documentation/commandes/commandes.md)**.
+Toutes les commandes sont listées dans **[documentation/commandes/commandes.md](documentation/commandes/commandes.md)** ; `kit <détecteur> --help` les liste aussi, `kit <détecteur> <commande> --help` les détaille. Le banc AnuraSet (archivé) se lance avec le détecteur d'abord et sa configuration : `uv run kit <détecteur> --config anuraset/anuraset.yaml anuraset <commande>` ; ses données (le data/ du dépôt) se refont par `anuraset prepare` et `anuraset/encodage/importer_stock.py`.
 
 ## Garanties méthodologiques
 
-- **Pas de fuite entre entraînement et test** : l'évaluation se fait par validation croisée *par micro*. Couper au hasard entre fenêtres serait optimiste, car les fenêtres d'un même micro partagent le même fond sonore.
+- **Pas de fuite entre entraînement et test** : l'évaluation se fait par validation croisée *par point d'écoute* (site/micro ; un détecteur qui n'a qu'un point est jugé par enregistrement, et le dit). Couper au hasard entre fenêtres serait optimiste, car les fenêtres d'un même micro partagent le même fond sonore.
 - **Fusion honnête** : les scores qu'on combine sont toujours calculés sur des données que la tête n'a pas vues.
 - **Annotations jamais écrasées** : une correction ajoute un nouveau label, l'historique reste intact.

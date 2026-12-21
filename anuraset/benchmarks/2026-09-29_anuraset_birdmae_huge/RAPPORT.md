@@ -4,6 +4,8 @@
 
 29/09/2026 · commit `a09c792` · stock `birdmae_huge-bacpipe1.3.5@o0` (tag `donnees-anuraset-birdmae_huge`) · statut : **indicateur** (d'autres anoures qu'A. blanci ; 2 à 3 sites par espèce ; un seul mode de lecture des embeddings, la moyenne des jetons).
 
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+
 ## En bref
 
 - **birdmae_huge, lu comme bacpipe le rend (moyenne des jetons), est loin de perch_v2** avec le même protocole. Avec la logistique, l'AP poolée perd 0,29 à 0,42 sur les 4 espèces non saturées : DENMIN 0,63 contre 0,91, PHYCUV 0,47 contre 0,89. L'AP par site perd autant. BOAFAB, saturée, ne perd que 0,03.

@@ -4,6 +4,8 @@
 
 29/09/2026 · commit `1176c87` · statut : **indicateur** (d'autres anoures qu'A. blanci ; 2 à 4 sites par espèce ; un seul tirage des négatifs d'apprentissage).
 
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+
 ## En bref
 
 - **perch_v2 et perch_bird à égalité, devant tous les autres.** AP moyenne par site, niveau minute : 0,79 et 0,78 ; aucun écart significatif après Holm. Viennent ensuite birdnet (0,68), birdmae_base (0,60), birdmae_huge (0,56) et protoclr (0,43).

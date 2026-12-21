@@ -919,7 +919,7 @@ def explain(error: Exception) -> str:
             f"{text} ; annoter des positifs sur au moins un autre point (micro) avant "
             "d'entraîner ou de comparer des têtes"
         )
-    if "une seule classe" in text or "sans label" in text or "positives sont nécessaires" in text:
+    if "une seule classe" in text or "sans label" in text:
         return (
             f"{text} : une cible sans positif (ou sans négatif) annoté ; annoter d'abord "
             "(4_annoter) ou déposer des bases annotées dans annotations_recues/ puis relancer "

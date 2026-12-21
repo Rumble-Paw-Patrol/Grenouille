@@ -10,7 +10,9 @@
 paths:
   # Racine des chemins relatifs ci-dessous, relative au dossier du détecteur ; vide = ce dossier
   # (detecteurs/<Nom>/), pour tous (n° 228). Des données rangées ailleurs se déclarent en absolu
-  # dans le local.yaml du détecteur ; la racine du dépôt est refusée.
+  # dans le local.yaml du détecteur, chemin par chemin, ou par une racine absolue (root:
+  # "F:/data/detecteurs/<Nom>") sous laquelle passent tous les chemins relatifs ci-dessous,
+  # audio compris ; la racine du dépôt est refusée.
   root:
   # Enregistrements déposés : audio/<jeu>/<site>/<micro>/*.wav, dans le dossier du détecteur.
   # Lecture seule : rien n'y est jamais écrit.
@@ -604,7 +606,7 @@ cluster:
   seed: 0
   c0_sample: 20000                 # fenêtres tirées dans tout le stock
   c1_site:                         # C1 : site des positifs annotés (propre au détecteur)
-  c1_negatives: 5000               # fenêtres des mêmes micros aux mêmes heures
+  c1_negatives: 5000               # au plus n négatifs annotés, tirés au hasard
   c1_min_recall: 0.5               # le meilleur groupe rassemble la moitié des positifs...
   c1_min_enrichment: 20            # ...avec 20 fois plus de positifs que la moyenne...
   c1_max_ami_mic: 0.3              # ...et des groupes qui ne sont pas des micros

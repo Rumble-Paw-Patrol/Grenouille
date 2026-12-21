@@ -27,7 +27,7 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R12 | Labels souples selon la confiance (« second plan », « lointain ») | Pas encore | |
 | R13 | Chaque micro pèse autant dans sa classe | Oui | `regularization/windows.py`, suffixe `+R13` |
 | R14 | Plafond de k fenêtres positives par enregistrement | Pas encore | |
-| R15 | Négatifs annotés (faux amis, espèces) surpondérés face aux présumés | Oui | `regularization/windows.py`, suffixe `+R15` |
+| R15 | Négatifs nommés (faux amis, espèces, `custom_…`) surpondérés face au fond écouté | Oui | `regularization/windows.py`, suffixe `+R15` |
 | R16 | Ratio de négatifs (1:20 à 1:50) | Pas encore | |
 | R36 | Poids des classes réglable (équilibré par défaut, 0 = aucun) | Oui | `regularization/windows.py`, suffixe `+R36` |
 

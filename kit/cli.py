@@ -7,6 +7,8 @@ la future GUI appellera les mêmes fonctions (§4). `export-onnx` attend M5.
 from __future__ import annotations
 
 import csv
+import inspect
+import re
 import sqlite3
 import sys
 from collections import Counter
@@ -134,7 +136,8 @@ for _stream in (sys.stdout, sys.stderr):
 app = typer.Typer(
     help="Commandes d'un détecteur du template (dossier detecteurs/<Nom>/) : kit <détecteur> "
     "<commande>, le détecteur d'abord (kit blanci qc, kit kwata annotate). Blanci "
-    "(Anomaloglossus blanci) est le cas d'étude d'origine.",
+    "(Anomaloglossus blanci) est le cas d'étude d'origine. Toutes les commandes : "
+    "documentation/commandes/commandes.md.",
     no_args_is_help=True,
 )
 # Pré-benchmark AnuraSet (§2), terminé : rangé à part pour ne pas encombrer l'aide (`anuraset/`).
@@ -493,7 +496,7 @@ def weights_command(
 @app.command()
 def ingest(
     ctx: typer.Context,
-    dataset: Annotated[str, typer.Option(help="Jeu (2023, 2026…) : une étiquette.")],
+    dataset: Annotated[str, typer.Option(help="Jeu (ex. « campagne_2024 ») : une étiquette.")],
     folder: Annotated[
         Path | None,
         typer.Argument(help="Dossier à inventorier, sous paths.raw (défaut : paths.raw/<jeu>)."),
@@ -645,7 +648,9 @@ def _echo_annotated(counts: dict[str, int], cfg: dict[str, Any] | None = None) -
 @app.command("qc")
 def qc_command(
     ctx: typer.Context,
-    dataset: Annotated[str | None, typer.Option(help="Restreindre à un jeu (2023, 2026).")] = None,
+    dataset: Annotated[
+        str | None, typer.Option(help="Restreindre à un jeu (dossier de premier niveau d'audio).")
+    ] = None,
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
     workers: Annotated[int, typer.Option(help="Fils de lecture et de calcul.")] = 4,
     controles: Annotated[
@@ -659,10 +664,11 @@ def qc_command(
 ) -> None:
     """Contrôle audio de tous les enregistrements, avant tout encodage. Lit l'audio, n'encode rien.
 
-    Sort du corpus les fichiers cassés ou sans rapport avec le projet : silencieux, son étouffé
-    sur les deux pistes, selon les contrôles (`qc.checks` ou `--controles`) et les drapeaux qui
-    écartent (`qc.exclude`) du détecteur. Lit les deux pistes de chaque enregistrement. Fait
-    une fois pour toutes : `kit <détecteur> embed` ne contrôle que ce qui ne
+    Sort du corpus les fichiers cassés ou sans rapport avec le projet : silencieux, son
+    étouffé, selon les contrôles (`qc.checks` ou `--controles`) et les drapeaux qui écartent
+    (`qc.exclude`) du détecteur. Lit chaque enregistrement, toutes ses pistes : un fichier à
+    plusieurs pistes n'est silencieux que si toutes le sont, étouffé que si ses deux premières
+    le sont. Fait une fois pour toutes : `kit <détecteur> embed` ne contrôle que ce qui ne
     l'a pas été. Reprenable : ce qui est fait est sauté.
     """
     cfg = _cfg(ctx)
@@ -721,8 +727,8 @@ def flag(ctx: typer.Context) -> None:
     (`recorder.clock_corrections`), inventaire (durée anormale, hors relevé), audio depuis les
     indices déjà calculés (seuils actuels de `qc`), écoute.
 
-    Écartent du corpus les drapeaux de `qc.exclude` du détecteur (Blanci : silencieux, son
-    étouffé sur les deux pistes, durée anormale, hors relevé) ; les autres sont des remarques.
+    Écartent du corpus les drapeaux de `qc.exclude` du détecteur (par défaut : silencieux, son
+    étouffé, durée anormale, hors relevé) ; les autres sont des remarques.
     Un enregistrement signalé reste dans la base et sur le
     disque ; s'il est écarté, il n'est jamais encodé, donc jamais tiré comme négatif ni
     proposé à la vérification. Un enregistrement où une cible du détecteur a été entendue
@@ -931,7 +937,7 @@ def package(
         str | None,
         typer.Option(
             help="Seulement les extraits dont notre dernier envoi a un intervalle de "
-            "ce label (blanci_uncertain pour « A. blanci ? »)."
+            "ce label (ex. <code>_uncertain pour une cible douteuse)."
         ),
     ] = None,
     de: Annotated[
@@ -1048,10 +1054,12 @@ def check_grid(ctx: typer.Context) -> None:
 def embed(
     ctx: typer.Context,
     encoder: Annotated[str, typer.Option(help="Nom dans encoders.models ou paquet ONNX.")],
-    dataset: Annotated[str | None, typer.Option(help="Restreindre à un jeu (2023, 2026).")] = None,
+    dataset: Annotated[
+        str | None, typer.Option(help="Restreindre à un jeu (dossier de premier niveau d'audio).")
+    ] = None,
     site: Annotated[str | None, typer.Option(help="Restreindre à un site.")] = None,
     peak_hours: Annotated[
-        bool, typer.Option(help="Ne traiter que les heures de pic locales (§5).")
+        bool, typer.Option(help="Ne traiter que les heures de pic locales (peak_hours_local).")
     ] = False,
     batch: Annotated[
         int | None,
@@ -1284,7 +1292,7 @@ def pistes(
     """Enregistrements d'un stock encodés sur une autre piste que celle de la règle.
 
     La piste de la règle : pour un enregistrement annoté, la piste écoutée (intervalles
-    A. blanci, sinon dernier envoi) ; pour le reste, `audio.channel`, `audio.channel_rules`
+    des cibles, sinon dernier envoi) ; pour le reste, `audio.channel`, `audio.channel_rules`
     (micro sourd, gain inversé), puis le repli du son étouffé (n° 203). Sans `--apply`, montre
     par partition ce qui serait retiré et écrit la liste sous paths.reports/pistes/. Avec
     `--apply`, retire ces fenêtres du
@@ -1637,8 +1645,8 @@ def train(
     min_precision: Annotated[
         float | None,
         typer.Option(
-            help="Précision plancher du seuil, relevée si elle ne trie rien à la prévalence "
-            "(n° 229). Défaut : decision.min_precision."
+            help="Précision plancher du seuil, relevée si elle ne trie rien à la prévalence."
+            " Défaut : decision.min_precision."
         ),
     ] = None,
     site: Annotated[str | None, typer.Option(help="N'entraîner que sur un site.")] = None,
@@ -1845,7 +1853,7 @@ def activity(
     encoder: Annotated[str, typer.Option(help="Identifiant d'encodeur.")],
     head: Annotated[str, typer.Option(help="Version de tête (défaut : adoptée).")] = "default",
     fusion: Annotated[bool, typer.Option(help="Décisions de la fusion.")] = False,
-    dataset: Annotated[str | None, typer.Option(help="Jeu, par exemple 2023.")] = None,
+    dataset: Annotated[str | None, typer.Option(help="Jeu, par exemple campagne_2024.")] = None,
     by: Annotated[str, typer.Option(help="site | mic_id.")] = "site",
     reference_hours: Annotated[
         Path | None,
@@ -1883,7 +1891,7 @@ def activity(
 ) -> None:
     """Courbes d'activité journalières et saisonnières d'une cible du détecteur, confrontées
     aux patrons de référence du détecteur (`activity.reference`, facultative ; Blanci :
-    Courtois et al. 2025, §6 niveau 3, M4). Demande les décisions de `kit <détecteur> score`.
+    Courtois et al. 2025). Demande les décisions de `kit <détecteur> score`.
     Avec `--fusion`, sorties `activite_<stock>_fusion_<version>…`."""
     if by not in ("site", "mic_id"):
         raise typer.BadParameter("--by attend site ou mic_id")
@@ -1941,7 +1949,8 @@ def evaluate(
     holdout: Annotated[
         str | None,
         typer.Option(
-            help="Sites tenus à l'écart, par exemple tresor,kaw, ou jeu/site (2026/kaw) (§6)."
+            help="Sites tenus à l'écart, par exemple site_a,site_b, ou jeu/site "
+            "(jeu_1/site_a)."
         ),
     ] = None,
     frozen: Annotated[
@@ -2564,7 +2573,7 @@ def select(
     ] = None,
     negatives: Annotated[
         bool,
-        typer.Option(help="positive_mining : retrancher la similarité aux négatifs annotés (§3)."),
+        typer.Option(help="positive_mining : retrancher la similarité aux négatifs annotés."),
     ] = True,
     cible: Annotated[
         str | None,
@@ -3207,7 +3216,9 @@ def pca(
 @app.command()
 def agreement(
     ctx: typer.Context,
-    annotators: Annotated[str, typer.Option(help="Deux annotateurs, ex. « léonard,tuteur ».")],
+    annotators: Annotated[
+        str, typer.Option(help="Deux annotateurs, ex. « annotateur_a,annotateur_b ».")
+    ],
 ) -> None:
     """Accord de deux annotateurs sur ce qu'ils ont tous deux écouté dans le poste (§5,
     calibration) : leurs fenêtres tracées, projetées sur la grille w3, comparées fenêtre par
@@ -3315,7 +3326,7 @@ def candidates(
             help="Enregistrements écartés par ce drapeau (ex. clock_off), à écouter en entier.",
         ),
     ] = None,
-    sites: Annotated[str | None, typer.Option(help="Sites, ex. « CDR,PatawaOuest ».")] = None,
+    sites: Annotated[str | None, typer.Option(help="Sites, ex. « site_a,site_b ».")] = None,
     name: Annotated[
         str | None,
         typer.Option(
@@ -3327,7 +3338,7 @@ def candidates(
         bool,
         typer.Option(
             "--plan",
-            help="Tirage par plan (§5.2–5.5) : partition des points, lot 1 et jeu de test, "
+            help="Tirage par plan : partition des points, lot 1 et jeu de test, "
             "réglés par la section `plan` de la configuration (les autres options sont ignorées).",
         ),
     ] = False,
@@ -3593,3 +3604,34 @@ def status(ctx: typer.Context) -> None:
     typer.echo(f"Labels de fenêtre (table labels, d'avant le poste) :{'' if labels else ' aucun'}")
     for r in labels:
         typer.echo(f"  {r['source']} / {r['label']} : {r['n']}")
+
+
+# --- Aides publiques (D4 de l'audit de portabilité) ---------------------------------------------
+
+# Renvois à des documents internes au stage (DECISIONS.md, feuille de route, rapport d'audit) :
+# gardés dans les docstrings pour qui lit le code, retirés de l'aide `--help`.
+_INTERNAL_REF = re.compile(
+    r"\s*[,;]?\s*(?:"
+    r"DECISIONS\s+(?:§\s*[\d.]+(?:\s*[–-]\s*[\d.]+)?,?\s*)?(?:n°\s*\d+(?:\s*(?:[–,-]|et)\s*\d+)*)?"
+    r"|n°\s*\d+(?:\s*(?:[–,-]|et)\s*\d+)*"
+    r"|§\s*\d+(?:\.\d+)*(?:\s*[–-]\s*\d+(?:\.\d+)*)?(?:\s+bis)?"
+    r"|(?:[BSFDT]\d+(?:,\s*|\s+et\s+))*[BSFDT]\d+\s+de\s+l'audit\s+de\s+portabilité"
+    r")"
+)
+
+
+def public_help(text: str | None) -> str | None:
+    """Aide d'une commande sans renvoi interne (« DECISIONS n° 92 », « §5 », « S36 de l'audit de
+    portabilité ») : parenthèses vidées retirées, ponctuation recollée."""
+    if not text:
+        return text
+    text = _INTERNAL_REF.sub("", text)
+    text = re.sub(r"\(\s*[,;:]\s*", "(", text)
+    text = re.sub(r"\s*\(\s*\)", "", text)
+    text = re.sub(r"[ \t]+([,)])", r"\1", text)
+    return re.sub(r"[ \t]{2,}", " ", text)
+
+
+for _group in (app, anuraset_app):
+    for _info in _group.registered_commands:
+        _info.help = public_help(_info.help or inspect.getdoc(_info.callback))

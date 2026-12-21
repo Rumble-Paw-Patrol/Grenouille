@@ -1,6 +1,6 @@
 # Modèle de rapport de benchmark
 
-Un dossier par benchmark : `anuraset/benchmarks/AAAA-MM-JJ_<jeu>_<objet>/`, avec `RAPPORT.md`, `figures/`, `donnees/` (les CSV dont tout est tiré) et `generer.py` (figures et tableaux recalculés depuis `donnees/`, sans rien relancer d'autre). Exemple : `2026-09-28_anuraset_perch_v2/`. Modèle du `generer.py` : `anuraset/benchmarks/generer_modele.py` (remplacer `__DOSSIER__`, `__ENCODEUR__`, `__FENETRE__`). Les tableaux en PNG sont rendus par `anuraset/benchmarks/tableaux.py`, importé par son chemin (`sys.path.insert(0, str(ICI.parent))`, puis `import tableaux`) : il est dans le dépôt public, un clone sans `documentation/tableaux/` régénère les figures.
+Un dossier par benchmark, rangé avec le détecteur dont il juge les cibles : `anuraset/benchmarks/AAAA-MM-JJ_<jeu>_<objet>/` pour le banc AnuraSet et A. blanci (les rapports existants), `detecteurs/<Nom>/benchmarks/AAAA-MM-JJ_<jeu>_<objet>/` pour un autre détecteur (Gunshot, Rain, Kwata…), avec `RAPPORT.md`, `figures/`, `donnees/` (les CSV dont tout est tiré) et `generer.py` (figures et tableaux recalculés depuis `donnees/`, sans rien relancer d'autre). Exemple : `2026-09-28_anuraset_perch_v2/`. Modèle du `generer.py` : `anuraset/benchmarks/generer_modele.py` (remplacer `__DOSSIER__`, `__ENCODEUR__`, `__FENETRE__`). Les tableaux en PNG sont rendus par `anuraset/benchmarks/tableaux.py`, importé par son chemin (`sys.path.insert(0, str(ICI.parent))`, puis `import tableaux`) : il est dans le dépôt public, un clone sans `documentation/tableaux/` régénère les figures.
 
 ## Règles
 
@@ -9,7 +9,7 @@ Un dossier par benchmark : `anuraset/benchmarks/AAAA-MM-JJ_<jeu>_<objet>/`, avec
 - Toujours deux lectures de l'AP : poolée (tous les groupes ensemble) et par groupe tenu à l'écart ; écarts appariés avec correction de Holm, et dire si le bootstrap est optimiste.
 - Séparer ce qu'on mesure (Résultats) de ce qu'on suppose (Hypothèses), et chaque hypothèse s'appuie sur un chiffre ou propose un test.
 - Statut en tête : indicateur ou décision.
-- Un encodeur ne s'écarte qu'avec la tête qui correspond à sa sortie (jetons et sondage attentif ou par prototypes pour les transformers auto-supervisés) et après le témoin BOAFAB ; sinon il est « en retrait en sondage linéaire », pas « écarté » (`encodeurs-bacpipe.md`, « Règle », n° 151).
+- Un encodeur ne s'écarte qu'avec la tête qui correspond à sa sortie (jetons et sondage attentif ou par prototypes pour les transformers auto-supervisés) et après le témoin du détecteur, s'il en a un (une cible que la tête adaptée reconnaît déjà, nommée dans le rapport : BOAFAB sur AnuraSet ; facultatif ailleurs) ; sinon il est « en retrait en sondage linéaire », pas « écarté » (`encodeurs-bacpipe.md`, « Règle », n° 151).
 
 ## Plan
 
@@ -23,7 +23,7 @@ date · commit · statut
 ## 3. Pipeline et choix   tableau Étape | Choix | Pourquoi (la raison en une phrase)
 ## 4. Résultats       tableau principal (PNG), 2 à 3 figures, légendes d'une ligne
 ## 5. Hypothèses      numérotées, chacune étayée ou avec son test
-## 6. Ce qu'on en retient pour A. blanci
+## 6. Ce qu'on en retient pour <détecteur, cibles>
 ## 7. Limites
 ## 8. Suites          3 au plus, par ordre d'intérêt
 ## Annexes            corrections, variantes écartées, reproduire (commandes, durées)

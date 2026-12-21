@@ -30,9 +30,9 @@ Lit : la base (par `baselines.evaluation_windows` et `inputs/dataset.folds_for`)
 - Quand : `evaluate_detector` teste `isinstance(detector, TrainableDetector)` pour savoir s'il doit entraîner fold par fold ; un détecteur est donc « entraînable » dès qu'il a une méthode `fit`.
 - Pourquoi (docstring du fichier) : c'est la forme du modèle de distillation et du modèle fait maison, un petit réseau qui tourne seul, sans encodeur de fondation.
 
-#### `evaluate_detector(con, cfg, detector, audio=None, target=None)` — [base.py:66](base.py#L66)
+#### `evaluate_detector(con, cfg, detector, audio=None, target=None)` — [base.py:68](base.py#L68)
 
-- Quand : appelée par [`cli.detector_bench`](../../cli.py#L1689) (`kit <détecteur> detector-bench --detector <nom>`), seul appelant hors tests.
+- Quand : appelée par [`cli.detector_bench`](../../cli.py#L2408) (`kit <détecteur> detector-bench --detector <nom>`), seul appelant hors tests.
 - Reçoit : la connexion, la configuration, un détecteur, et au besoin l'audio déjà lu (`audio`, pour les tests ou pour juger plusieurs détecteurs sans relire). Renvoie : un dictionnaire `source` (`detector/<nom>`), `table` (une ligne de métriques par niveau, fenêtre puis enregistrement), `scores`.
 - Fait : 1. lit l'audio avec `read_evaluation_audio`, sauf s'il est fourni, et y met le `y` de la cible (`target`, facultative s'il n'y en a qu'une : un contre les autres, `dataset.target_y`) ; 2. prend les folds communs à tous les modèles (`inputs/dataset.folds_for`) ; 3. si le détecteur a une méthode `fit` : pour chaque fold (`evaluation/evaluate.grouped_folds`, groupes = `point`), l'entraîne sur les fenêtres d'entraînement et note les fenêtres de test ; sinon note toutes les fenêtres d'un coup ; 4. range les scores sous la source `detector/<nom>` (suivie de `:<cible>` s'il y a plusieurs cibles), de sorte `detector` (`oof_frame`, `save_oof`, avec l'empreinte des labels `labels_fingerprint`) ; 5. calcule les métriques aux deux niveaux avec `evaluation/evaluate.evaluate` (`benchmark.precisions`, `benchmark.n_boot`, `head.seed`).
 - Détails : le fichier écrit est `paths.reports/oof/detector_<nom>-<6 caractères>.parquet` (`evaluation/oof.source_path` remplace le `/` et ajoute une empreinte du nom) ; une source déjà présente est remplacée. `evaluate` est appelée sans `folds` ni `clusters` : ni AP moyenne par fold, ni rappel à seuil choisi sur les autres folds, et le bootstrap tire des enregistrements, pas des micros (écart n° 5). La commande n'affiche que l'AP et son intervalle par niveau, puis le nom de la source.
@@ -42,7 +42,7 @@ Lit : la base (par `baselines.evaluation_windows` et `inputs/dataset.folds_for`)
 
 - Quand : dans `evaluate_detector`, quand `audio` n'est pas fourni ; et directement dans `tests/heads/test_baselines.py`.
 - Reçoit : la connexion et la configuration. Renvoie : `(tableau des fenêtres, forme d'onde de chacune, fréquence d'échantillonnage commune)`.
-- Fait : 1. `baselines.evaluation_windows` ([baselines.py:94](../baselines.py#L94)) donne les fenêtres des baselines : fenêtres annotées seulement (n° 231), sur la grille `w3`, jeu gelé exclu ; 2. lit chaque fenêtre sur la piste de son enregistrement (`baselines.with_tracks` et `TRACK` : celle de l'encodage, règles, piste écoutée et repli compris ; « mean » = moyenne de toutes les pistes, F60 de l'audit de portabilité) ; 3. `baselines.read_windows` ([baselines.py:124](../baselines.py#L124)) lit, fichier par fichier, seulement les secondes utiles ; 4. chaque fenêtre est rendue en `float32` ; 5. la fréquence cible est la plus fréquente parmi les fenêtres ; les autres sont rééchantillonnées (`core/audio.resample`).
+- Fait : 1. `baselines.evaluation_windows` ([baselines.py:109](../baselines.py#L109)) donne les fenêtres des baselines : fenêtres annotées seulement (n° 231), sur la grille `w3`, jeu gelé exclu ; 2. lit chaque fenêtre sur la piste de son enregistrement (`baselines.with_tracks` et `TRACK` : celle de l'encodage, règles, piste écoutée et repli compris ; « mean » = moyenne de toutes les pistes, F60 de l'audit de portabilité) ; 3. `baselines.read_windows` ([baselines.py:156](../baselines.py#L156)) lit, fichier par fichier, seulement les secondes utiles ; 4. chaque fenêtre est rendue en `float32` ; 5. la fréquence cible est la plus fréquente parmi les fenêtres ; les autres sont rééchantillonnées (`core/audio.resample`).
 - Détails : un fichier mono donne son unique canal (`read_windows`). Sans aucune fenêtre, la fréquence rendue vaut 0.
 - Pourquoi (docstring) : toutes les fenêtres doivent avoir la même fréquence (Song Meter à 48 kHz).
 
@@ -52,7 +52,7 @@ Réexporte `Detector`, `TrainableDetector`, `evaluate_detector` de `base.py` et 
 
 #### `get_detector(name, cfg, target=None)` — [\_\_init\_\_.py:52](__init__.py#L52)
 
-- Quand : appelée par [`cli.detector_bench`](../../cli.py#L1689), juste avant `evaluate_detector` ; et dans les tests.
+- Quand : appelée par [`cli.detector_bench`](../../cli.py#L2408), juste avant `evaluate_detector` ; et dans les tests.
 - Reçoit : `distilled`, `homemade` ou `band_contrast`, la configuration et la cible (`band_contrast` seulement). Renvoie : le détecteur correspondant.
 - Fait : importe `distilled.py` ou `homemade.py` seulement si on les demande ; un autre nom lève `ValueError` « détecteur inconnu : … (distilled, homemade, band_contrast) ».
 
@@ -60,7 +60,7 @@ Réexporte `Detector`, `TrainableDetector`, `evaluate_detector` de `base.py` et 
 
 - Quand : construit par `get_detector("band_contrast", cfg)`, seul endroit.
 - Le détecteur de référence, sans apprentissage : `name = "band_contrast"`, `version = "1"`. À la construction, garde les réglages du signal de la cible (`labels.signal_of`, cible facultative s'il n'y en a qu'une). Cible sans bande voisine (note qui couvre la bande générique 500–10 000 Hz de `default.yaml`, cible sans `signal.band_hz` : `baselines.contrast_bands` ne lui laisse aucun flanc) : `ValueError` « band_contrast : pas de bande voisine pour la bande de note … ; donner `signal.band_hz` (ou `signal.flanks_hz`) à la cible dans cibles.yaml », comme la porte `band_contrast` (`signal_processing.upstream_from_cfg`). Avant le correctif du lot 4, le contraste valait NaN partout et `evaluate_detector` plantait dans `average_precision` (« Input contains NaN »).
-- `score(windows, sr)` ([\_\_init\_\_.py:44](__init__.py#L44)) : pour chaque fenêtre, appelle `baselines.window_features` ([baselines.py:187](../baselines.py#L187)) et rend son score fixe `band_contrast` : le contraste en dB entre la bande de la note et les bandes voisines, lissé, maximum moins médiane sur la fenêtre.
+- `score(windows, sr)` ([\_\_init\_\_.py:44](__init__.py#L44)) : pour chaque fenêtre, appelle `baselines.window_features` ([baselines.py:238](../baselines.py#L238)) et rend son score fixe `band_contrast` : le contraste en dB entre la bande de la note et les bandes voisines, lissé, maximum moins médiane sur la fenêtre.
 - Détail : il n'a pas de méthode `fit` ; `evaluate_detector` le note donc en une fois, sans folds.
 - Pourquoi (docstring du fichier) : il montre que le banc d'essai, le stock hors-fold et le benchmark complet sont prêts avant que les vrais détecteurs soient écrits.
 

@@ -298,7 +298,7 @@ pipeline:
   # final en cours depuis le 02/12/2026) : deux encodages d'un même stock écriraient les mêmes
   # partitions. Ne pas lancer le clic 2 pendant qu'un script encode BirdNET 2.4.
   encoders: [birdnet]
-  # Seuls les enregistrements du benchmark (annotés et candidats aux négatifs appariés) : la
+  # Seuls les enregistrements du benchmark (les enregistrements annotés, n° 231) : la
   # reprise n'encode que ceux qui manquent au stock, quelques-uns après une session d'annotation.
   encode: annotated
   # Vide : la liste par défaut de `kit blanci heads` (toutes les têtes que le stock permet), donc le

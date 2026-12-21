@@ -38,25 +38,25 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 Passe les enregistrements dans un encodeur et range le résultat. Lit : la table `recordings`, les fichiers audio (sous `paths.raw`, puis sur les disques branchés), la table `onsets` si des portes sont actives, la table `models`. Écrit : le stock Parquet sous `paths.embeddings/<stock>/` ; les tables `windows` (une ligne par fenêtre, `INSERT OR IGNORE`), `models` (une ligne par stock, sorte `encoder`), `scores` (seulement les logits de classes d'un encodeur qui en garde) ; `recordings.qc_flags` quand le contrôle audio se fait au passage. N'écrit jamais sur les disques des enregistrements. Utilisé par `kit <détecteur> embed`, `kit <détecteur> anuraset campaign` et `anuraset/encodage/encoder.py`. Tests : [`tests/embedding/test_embed.py`](../../tests/embedding/test_embed.py), [`tests/embedding/test_embed_identity.py`](../../tests/embedding/test_embed_identity.py), [`tests/embedding/test_upstream.py`](../../tests/embedding/test_upstream.py).
 - Lot 11a de l'audit de portabilité (21/12/2026) : `ahead_for(recordings, ahead)` borne la lecture d'avance à `AHEAD_BUDGET` (3 Gio, 16 octets par échantillon du plus long enregistrement ; B9 : 0 pour des fichiers d'1 h à 96 kHz, 2 pour Blanci, 1 pour Kwata) ; une `MemoryError` à la lecture ou à la découpe est comptée (`EmbedReport.memory`, exemples) et fait sortir `kit … embed` en code 1, au lieu d'« illisible ». `missing_logits(con, encoder, stock)` (S112) compte les enregistrements du stock sans le logit d'une classe de `logit_classes` ajoutée depuis leur encodage (`EmbedReport.logits_missing`, dit par `embed`) ; `logit_classes` est rangé dans `params_json`. `stock_identity` range `weights_revision` (S111, révision des poids de Hugging Face, lue aussi sous un passe-bas ou une transformation en amont) ; le refus de `check_stock_identity` conseille un autre nom d'entrée, que l'encodeur porte depuis B8.
 
-#### `select_recordings(con, dataset=None, site=None, peak_hours=None, utc_offset_h=None, exclude_flags=EXCLUDING_FLAGS)` — [embed.py:89](embed.py#L89)
+#### `select_recordings(con, dataset=None, site=None, peak_hours=None, utc_offset_h=None, exclude_flags=EXCLUDING_FLAGS)` — [embed.py:117](embed.py#L117)
 
-- Quand : pour dresser la liste des enregistrements d'une commande qui lit l'audio ou tire des candidats : [`cli.embed`](../cli.py#L789), [`cli.qc_command`](../cli.py#L430), [`cli.onsets`](../cli.py#L1574), [`cli.anuraset_campaign`](../cli.py#L2223), `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates` et `recording_candidates`, `anuraset/encodage/encoder.py`, `documentation/tableau-de-bord/construire.encodage` ; et dans 23 fonctions de tests.
+- Quand : pour dresser la liste des enregistrements d'une commande qui lit l'audio ou tire des candidats : [`cli.embed`](../cli.py#L1054), [`cli.qc_command`](../cli.py#L649), [`cli.onsets`](../cli.py#L2135), [`cli.anuraset_campaign`](../cli.py#L3013), `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates` et `recording_candidates`, `anuraset/encodage/encoder.py`, `documentation/tableau-de-bord/construire.encodage` ; et dans 23 fonctions de tests.
 - Reçoit : la connexion et des filtres facultatifs. Renvoie : un tableau pandas, une ligne par enregistrement retenu, toutes les colonnes de `recordings`, trié par chemin.
 - Fait : 1. lit toute la table `recordings` ; 2. garde le jeu demandé (égalité stricte) et le site demandé (sans tenir compte de la casse) ; 3. avec `peak_hours` qui ne couvrent pas toute la journée (`whole_day`), garde les enregistrements dont l'heure locale (`start_utc` + `utc_offset_h`) tombe dans une des plages `[début, fin[` ; avec `[[0, 24]]` (défaut de `config/default.yaml`), aucun filtre : les enregistrements sans heure (clips d'un jeu public) sont gardés (audit de portabilité, B12 ; avant, ils ne passaient jamais) ; 4. retire ceux qu'un des drapeaux `exclude_flags` écarte (`is_excluded`, qui laisse passer un enregistrement marqué `keep`), sauf ceux où A. blanci a été entendu (`positive_recordings`).
 - Détails : `cli.embed` passe `recorder.filename_utc_offset_h` (−3, la Guyane) et, avec `--peak-hours`, `peak_hours_local` (7–9 h et 15–17 h pour Blanci, dans `detecteurs/Blanci/detecteur.yaml` ; toute la journée dans `config/default.yaml`). Depuis le 02/12/2026, `utc_offset_h` n'a plus de défaut (−3) : `ValueError` avec `peak_hours` sans lui ; `cli.embed` et `cli.qc_command` passent `exclude_flags=inputs/qc.excluding_flags(cfg)` (les drapeaux de `qc.exclude` du détecteur, les mêmes qu'avant pour Blanci). `cli.qc_command` en retire `muffled`, pour relire les enregistrements déjà jugés étouffés. `exclude_flags=()` ne retire rien (AnuraSet). Les autres appelants (`onsets`, poste, scripts) gardent le défaut `EXCLUDING_FLAGS` : à câbler (lot 3).
 - Pourquoi (docstring) : un enregistrement signalé n'est jamais encodé, il ne peut donc devenir ni candidat d'une file de vérification, ni score ; le fichier, lui, n'est pas touché.
 - Lot 4 de l'audit de portabilité (20/12/2026) : plages lues par `core.heures.in_hours` (une plage `[19, 5]` passe minuit, bornes décimales) ; `dataset_offsets` (`recorder.dataset_utc_offset_h`, passé par `workbench.random_candidates`, `recording_candidates` et `cli.embed`) donne le décalage du site des jeux d'un autre fuseau.
 
-#### `whole_day(peak_hours)`, `undated_count(con, sites=None)` — [embed.py:125](embed.py#L125), [embed.py:136](embed.py#L136)
+#### `whole_day(peak_hours)`, `undated_count(con, sites=None)` — [embed.py:160](embed.py#L160), [embed.py:160](embed.py#L160)
 
 - `whole_day` : vrai si les plages, triées, couvrent 0–24 h sans trou (`[[0, 24]]`, `[[0, 12], [12, 24]]`) ; alors `select_recordings` ne filtre pas sur l'heure.
 - `undated_count` : nombre d'enregistrements sans `start_utc` (des sites donnés). `kit <détecteur> candidates --random` le dit quand de vraies heures de pic les écartent du tirage.
 - Pourquoi (audit de portabilité, B12) : les jeux publics de Gunshot, Rain et Kwata sont des clips sans heure ; le filtre `[[0, 24]]` les écartait tous (comparaison d'une heure absente), sans le dire.
 - Lot 4 de l'audit de portabilité (20/12/2026) : `whole_day` vient de `core.heures` (ré-exportée ici) et accepte une plage qui passe minuit.
 
-#### `embed_recordings(con, encoder, recordings, raw_root, store_root, overlap=0.5, flush_every=50, progress_every=100, channel="mean", qc_thresholds=None, gates=None, ahead=2, resample="recording", renamed=None, rules=None, channel_thresholds=None)` — [embed.py:231](embed.py#L231)
+#### `embed_recordings(con, encoder, recordings, raw_root, store_root, overlap=0.5, flush_every=50, progress_every=100, channel="mean", qc_thresholds=None, gates=None, ahead=2, resample="recording", renamed=None, rules=None, channel_thresholds=None)` — [embed.py:373](embed.py#L373)
 
-- Quand : c'est le cœur de `kit <détecteur> embed` ([`cli.embed`](../cli.py#L789)) ; aussi [`cli.anuraset_campaign`](../cli.py#L2223) et `anuraset/encodage/encoder.py` ; 32 fonctions de tests.
+- Quand : c'est le cœur de `kit <détecteur> embed` ([`cli.embed`](../cli.py#L1054)) ; aussi [`cli.anuraset_campaign`](../cli.py#L3013) et `anuraset/encodage/encoder.py` ; 32 fonctions de tests.
 - Reçoit : la connexion, l'encodeur (rendu par `get_encoder`), le tableau de `select_recordings`, `paths.raw`, `paths.embeddings`, le chevauchement, le canal (`audio.channel`), les seuils du contrôle audio (`cfg["qc"]`, ou `None` pour ne pas contrôler), les portes du traitement du signal en amont, le mode de rééchantillonnage (`encoders.resample`), la table des dossiers renommés (`audio.renamed`), les règles de piste (`audio.channel_rules`), les seuils qui choisissent la piste (`channel_thresholds` : `cfg["qc"]`, donnés par `cli.embed` même sans contrôle pendant l'encodage, F62 et S66 ; à défaut `qc_thresholds`, puis `channels.DEFAULT_QC`). Renvoie : un `EmbedReport`.
 - Fait, avant la boucle : 1. calcule le nom du stock : `stock_id(encoder, overlap)`, suivi de `+<étiquette des portes>` si des portes sont actives (sinon `gates` est mis à `None`) ; 2. refuse de continuer si ce stock existe déjà avec d'autres réglages (`check_stock_identity`), ou s'il contient des enregistrements encodés sur une autre piste que celle de la règle (`channels.check_stock_channels`, qui range au passage la piste des enregistrements encodés avant la table `stock_channels`) ; 3. range l'identité du stock dans `models` tout de suite (`_register_identity`) ; 4. dresse une fois la liste des racines où chercher l'audio : `raw_root`, puis les disques de `_local_disks`.
 - Fait, pour chaque groupe (jeu, site, mois) : 5. fond dans le fichier de la partition les morceaux laissés par un passage interrompu (`consolidate`) et lit les `recording_id` déjà présents ; ceux-là sont sautés (`skipped`) ; 6. lit les autres en avance dans un fil à part (`core.ahead`, `prepare` ci-dessous) ; 7. un fichier illisible compte dans `errors` et n'arrête pas le passage, sauf si le dernier disque qui a donné un fichier n'existe plus : `RuntimeError` « n'est plus accessible ; relancer » ; 8. si le contrôle audio a été fait au passage, range ses drapeaux (`merge_audio_flags`) et saute l'enregistrement s'il est écarté et sans positif (`qc_excluded`) ; 9. avec des portes, calcule leurs valeurs par fenêtre pour chaque cible du détecteur, selon ses réglages du signal (`Upstream.signals` ; débuts de notes de la cible relus de la table `onsets` s'ils ont été calculés sur la piste lue, S60, reprise du lot 5 ; sinon recalculés sans être rangés), et marque les fenêtres arrêtées : le stock est commun aux cibles, une fenêtre passe dès qu'elle passe pour l'une d'elles ; 10. appelle `encoder.embed` sur les seules fenêtres qui passent ; une fenêtre arrêtée garde un embedding nul ; 11. écrit les fenêtres dans `windows`, les logits éventuels dans `scores` (`_store_logits`), la piste lue dans `stock_channels`, et valide tout de suite ; 12. garde les lignes en mémoire et les écrit dans un morceau du stock tous les `flush_every` enregistrements (`_flush`) ; 13. en fin de groupe, écrit le reste et fond les morceaux (`consolidate`).
@@ -65,57 +65,57 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 - Contrôles au choix (02/12/2026) : le contrôle au passage lit dans `qc_thresholds` (section `qc`) les contrôles calculés (`qc.checks` : sans `silent`, pas de drapeau `silent`), les drapeaux qui écartent (`qc.exclude`, `inputs/qc.excluding_flags`) et la coupure du rapport « étouffé » (`qc.muffled_hf_hz`). Pour Blanci, les mêmes qu'avant.
 - À savoir : un enregistrement déjà contrôlé (ses drapeaux ont une clé `indices`) n'est pas rejugé ici ; s'il est écarté, c'est `select_recordings` qui l'a retiré avant. Pendant l'encodage, seul `silent` peut écarter un enregistrement fraîchement contrôlé : le candidat `muffled_0` est retiré des drapeaux rangés, le son étouffé se juge sur deux pistes et par suites dans `kit <détecteur> qc` (docstring, DECISIONS n° 194 et 203).
 - Pourquoi : la validation après chaque enregistrement ne garde le verrou d'écriture que le temps des insertions, pour que le poste d'annotation puisse écrire pendant un encodage (commentaire) ; l'identité est rangée avant le premier lot pour qu'un premier passage interrompu ne laisse pas un stock sans identité, qu'une reprise avec d'autres réglages compléterait sans refus (commentaire, DECISIONS n° 143) ; les débuts de notes ne se calculent plus ici (DECISIONS n° 178).
-- `find(path)` ([embed.py:316](embed.py#L316)), fonction interne : essaie chaque nom de `core.locate.variants` sous chaque racine ; la racine qui donne un fichier passe en tête de liste et devient `last_root`. Si rien n'est trouvé, rend `raw_root/<chemin d'origine>`, dont la lecture échouera. Pourquoi une recherche à part (commentaire) : `core.locate.locate` reparcourt les disques à chaque fichier absent, ce qui arrête l'encodage quand un disque n'est pas branché.
-- `prepare(rec)` ([embed.py:332](embed.py#L332)), fonction interne, tourne dans le fil de lecture : lit le fichier sur le canal de `channels.recording_channel` (règle du micro, piste écoutée, puis repli), gardé dans `_Audio.channel` ; une piste que le fichier n'a pas (`recordings.channels`, ou `core/audio.MissingTrack` à la lecture : parc mixte, S67) rend un `_Audio` marqué `missing`, compté `missing_track` et non illisible ; une erreur de lecture rend un `_Audio` marqué `failed` ; le contrôle au passage ne se fait que si la piste lue est la 0 (ou le fichier mono : S68, les indices rangés sont ceux de la piste 0) ; une piste 0 muette y laisse `silent` (reprise du lot 5) : l'enregistrement est écarté, pas encodé sur sa piste morte, jusqu'à ce que `kit … qc` ait mesuré ses autres pistes, après quoi le repli le lit sur la piste 1 (avant la reprise : `silent` retiré, piste 0 muette encodée) ; si le contrôle reste à faire, calcule `qc_flags(qc_indices(...))` sur la piste lue ; si l'enregistrement sera écarté, s'arrête là ; sinon calcule la grille (`window_grid`) et les fenêtres prêtes pour l'encodeur (`encoder_windows`). Elle ne touche ni à la base ni à l'encodeur.
-- `_Audio` ([embed.py:149](embed.py#L149)) : ce que `prepare` rend : signal, fréquence, `failed`, drapeaux audio, grille, fenêtres découpées et leur fréquence, piste lue.
-- `_local_disks()` ([embed.py:224](embed.py#L224)) : `core.locate.mounted_disks`, moins les lecteurs réseau sous Windows (`GetDriveTypeW` = 4).
-- `_flush(store, con, metas, embs, dataset, site, month)` ([embed.py:186](embed.py#L186)) : écrit le tampon dans un morceau de sa partition (`EmbeddingStore.append`), valide la base, vide le tampon ; sans effet si le tampon est vide.
-- `_store_logits(con, encoder, encoder_id, window_ids)` ([embed.py:204](embed.py#L204)) : si l'encodeur a une méthode `pop_logits` et garde des classes (`logit_classes` : `birdnet_v3` dans la configuration par défaut), range un score par (fenêtre, classe) sous le modèle `<stock>:logit:<classe>`, en `INSERT OR REPLACE` ; sans effet sinon, ou si le nombre de lignes ne correspond pas à celui des fenêtres.
+- `find(path)` ([embed.py:506](embed.py#L506)), fonction interne : essaie chaque nom de `core.locate.variants` sous chaque racine ; la racine qui donne un fichier passe en tête de liste et devient `last_root`. Si rien n'est trouvé, rend `raw_root/<chemin d'origine>`, dont la lecture échouera. Pourquoi une recherche à part (commentaire) : `core.locate.locate` reparcourt les disques à chaque fichier absent, ce qui arrête l'encodage quand un disque n'est pas branché.
+- `prepare(rec)` ([embed.py:526](embed.py#L526)), fonction interne, tourne dans le fil de lecture : lit le fichier sur le canal de `channels.recording_channel` (règle du micro, piste écoutée, puis repli), gardé dans `_Audio.channel` ; une piste que le fichier n'a pas (`recordings.channels`, ou `core/audio.MissingTrack` à la lecture : parc mixte, S67) rend un `_Audio` marqué `missing`, compté `missing_track` et non illisible ; une erreur de lecture rend un `_Audio` marqué `failed` ; le contrôle au passage ne se fait que si la piste lue est la 0 (ou le fichier mono : S68, les indices rangés sont ceux de la piste 0) ; une piste 0 muette y laisse `silent` (reprise du lot 5) : l'enregistrement est écarté, pas encodé sur sa piste morte, jusqu'à ce que `kit … qc` ait mesuré ses autres pistes, après quoi le repli le lit sur la piste 1 (avant la reprise : `silent` retiré, piste 0 muette encodée) ; si le contrôle reste à faire, calcule `qc_flags(qc_indices(...))` sur la piste lue ; si l'enregistrement sera écarté, s'arrête là ; sinon calcule la grille (`window_grid`) et les fenêtres prêtes pour l'encodeur (`encoder_windows`). Elle ne touche ni à la base ni à l'encodeur.
+- `_Audio` ([embed.py:173](embed.py#L173)) : ce que `prepare` rend : signal, fréquence, `failed`, drapeaux audio, grille, fenêtres découpées et leur fréquence, piste lue.
+- `_local_disks()` ([embed.py:304](embed.py#L304)) : `core.locate.mounted_disks`, moins les lecteurs réseau sous Windows (`GetDriveTypeW` = 4).
+- `_flush(store, con, metas, embs, dataset, site, month)` ([embed.py:234](embed.py#L234)) : écrit le tampon dans un morceau de sa partition (`EmbeddingStore.append`), valide la base, vide le tampon ; sans effet si le tampon est vide.
+- `_store_logits(con, encoder, encoder_id, window_ids)` ([embed.py:252](embed.py#L252)) : si l'encodeur a une méthode `pop_logits` et garde des classes (`logit_classes` : `birdnet_v3` dans la configuration par défaut), range un score par (fenêtre, classe) sous le modèle `<stock>:logit:<classe>`, en `INSERT OR REPLACE` ; sans effet sinon, ou si le nombre de lignes ne correspond pas à celui des fenêtres.
 - Lot 7 de l'audit de portabilité (20/12/2026) (B37) : un fichier dont la f_e rend impossible le passe-bande en amont (`Upstream.beyond`) est écarté, compté dans `EmbedReport.beyond_band` avec des exemples (`beyond_examples`), et n'est pas rangé : chaque reprise le relit et le compte (avant : ValueError « bande impossible », l'encodage s'arrêtait et chaque reprise retombait sur le même fichier). `kit … embed` le dit.
 - Lot 8 de l'audit de portabilité (21/12/2026) (S71) : compte les enregistrements sans jeu ou sans site (`EmbedReport.no_site`, cinq exemples dans `no_site_examples`), que le groupement par (jeu, site, mois) écarte ; `kit … embed` les dit avec la commande pour les réinventorier. Les positifs qui protègent d'un drapeau écartant sont ceux écoutés ici (`qc.positive_recordings(heard_only=True)`, S78).
 - Lot 12b de l'audit de portabilité (21/12/2026) : avant tout encodage, `check_partitions` refuse un jeu ou un site qui ne peut pas nommer un dossier (`ingest.folder_name_problem`, B32) et, sous Windows sans `LongPathsEnabled` (`long_paths_enabled`), un morceau de partition de plus de 259 caractères (B33) : `PartitionPathError`. Le corps (`_embed`) tourne sous le verrou du stock (`store.stock_lock`, S96 : `StockBusy` si un processus vivant le tient, repris s'il est mort). `store.placed_recordings` : un enregistrement déjà rangé dans une autre partition (mois ou site changé par un réinventaire) n'est pas réencodé, compté `elsewhere` (S92). `find` essaie toujours `paths.raw` d'abord ; une copie ailleurs n'est prise que si sa f_e et sa durée sont celles de l'inventaire (`_same_audio`), comptée `outside_raw` (S95). `select_recordings` compare jeu et site en Unicode NFC (S106).
 
-#### `EmbedReport` — [embed.py:67](embed.py#L67)
+#### `EmbedReport` — [embed.py:69](embed.py#L69)
 
 - Le compte rendu d'un passage : nom du stock (`encoder_id`), enregistrements encodés, sautés (déjà faits), fenêtres, secondes d'audio, secondes dans l'encodeur, fichiers illisibles, enregistrements sans la piste à lire (`missing_track` et jusqu'à cinq `missing_examples`, S67 : `cli.embed` sort alors en code 1), contrôles audio faits et écartés, fenêtres arrêtées par les portes, durée réelle.
 - Deux valeurs calculées : `windows_per_s` (fenêtres ÷ temps dans l'encodeur) et `realtime_factor` (secondes d'audio ÷ temps dans l'encodeur), toutes deux `nan` si rien n'a été encodé. `cli.embed` les affiche ; `register_encoder` les range dans `models`.
 
-#### `encoder_windows(encoder, wav, sr, windows, mode)` — [embed.py:176](embed.py#L176)
+#### `encoder_windows(encoder, wav, sr, windows, mode)` — [embed.py:224](embed.py#L224)
 
-- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L1861), qui relit le mode rangé avec le stock.
+- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L2569), qui relit le mode rangé avec le stock.
 - Reçoit : l'encodeur, le signal, sa fréquence, la grille, le mode. Renvoie : `(tableau de fenêtres, fréquence de ces fenêtres)`.
 - Fait : en mode `recording`, si la fréquence du fichier n'est pas celle de l'encodeur, rééchantillonne l'enregistrement entier puis découpe ; sinon découpe à la fréquence d'origine (l'encodeur rééchantillonnera chaque fenêtre, voir `BaseEncoder._prepare`).
 
-#### `resample_mode(encoder, mode="recording")` — [embed.py:165](embed.py#L165)
+#### `resample_mode(encoder, mode="recording")` — [embed.py:213](embed.py#L213)
 
 - Quand : une fois au début de `embed_recordings`, seul appelant.
 - Reçoit : l'encodeur et la valeur de `encoders.resample`. Renvoie : `"recording"` ou `"window"` ; une autre valeur lève `ValueError`.
 - Fait : un encodeur enveloppé (il a un attribut `inner` : passe-bas, transformations en amont) reste toujours à `"window"`, quel que soit le réglage.
-- Pourquoi (docstring, DECISIONS n° 176) : en mode `recording`, chaque seconde n'est convertie qu'une fois et le filtre voit le vrai son de part et d'autre de chaque fenêtre ; un encodeur enveloppé transforme le son à sa fréquence d'origine, il faut donc lui donner des fenêtres non rééchantillonnées. `RESAMPLE_MODES` ([embed.py:162](embed.py#L162)) liste les deux valeurs admises.
+- Pourquoi (docstring, DECISIONS n° 176) : en mode `recording`, chaque seconde n'est convertie qu'une fois et le filtre voit le vrai son de part et d'autre de chaque fenêtre ; un encodeur enveloppé transforme le son à sa fréquence d'origine, il faut donc lui donner des fenêtres non rééchantillonnées. `RESAMPLE_MODES` ([embed.py:189](embed.py#L189)) liste les deux valeurs admises.
 
-#### `stock_identity(encoder, channel, resample="window", gates=None, rules=None)` — [embed.py:460](embed.py#L460)
+#### `stock_identity(encoder, channel, resample="window", gates=None, rules=None)` — [embed.py:720](embed.py#L720)
 
 - Quand : au début de `embed_recordings` (pour le contrôle) et dans `register_encoder` (pour le rangement).
 - Renvoie : un dictionnaire des réglages qui ne sont pas dans le nom du stock mais qui changent les embeddings : `channel`, `muffled_0_channel` (toujours 1), `channel_rules` (les règles de piste, sous la forme de `channels.channel_rules`), `resample`, `window_s` ; et, s'ils existent : `checkpoint` (de l'encodeur ou de celui qu'il enveloppe), `openvino_precision` (si l'encodeur garde des réglages `openvino`), `transforms` (transformations en amont, avec tous leurs réglages), `gate_signal` (la section `signal` de la configuration, si des portes sont actives).
 - Détail : le dictionnaire passe par un aller-retour JSON pour ressembler à ce qui sera relu de la base (listes au lieu de tuples) ; sans cela la comparaison de `check_stock_identity` échouerait à tort.
 
-#### `check_stock_identity(con, eid, identity)` — [embed.py:498](embed.py#L498)
+#### `check_stock_identity(con, eid, identity)` — [embed.py:773](embed.py#L773)
 
 - Quand : au début de `embed_recordings`, avant toute lecture d'audio.
 - Fait : relit `params_json` du stock dans `models`. Stock inconnu : rien. Sinon, pour chaque clé de l'identité du passage en cours, compare à la valeur rangée ; une différence lève `ValueError` (« les embeddings ne se comparent pas ; reprendre avec le même réglage, ou encoder sous un autre nom »).
-- Détails : une clé absente de la base prend la valeur de `LEGACY_IDENTITY` ([embed.py:454](embed.py#L454)) : `resample` = `window`, `openvino_precision` = `f32` (les stocks rangés avant que ces réglages n'existent) ; une clé absente de la base et de `LEGACY_IDENTITY` n'est pas comparée. Seules les clés du passage en cours sont parcourues : une clé rangée que le nouveau passage n'a pas n'est pas comparée non plus. Les réglages de piste (`PER_RECORDING_KEYS` ([embed.py:457](embed.py#L457)) : `muffled_0_channel`, `channel_rules`) ne sont pas comparés ici : une règle changée ne compte que pour les enregistrements qu'elle touche, et c'est `channels.check_stock_channels` qui les juge un par un.
+- Détails : une clé absente de la base prend la valeur de `LEGACY_IDENTITY` ([embed.py:714](embed.py#L714)) : `resample` = `window`, `openvino_precision` = `f32` (les stocks rangés avant que ces réglages n'existent) ; une clé absente de la base et de `LEGACY_IDENTITY` n'est pas comparée. Seules les clés du passage en cours sont parcourues : une clé rangée que le nouveau passage n'a pas n'est pas comparée non plus. Les réglages de piste (`PER_RECORDING_KEYS` ([embed.py:717](embed.py#L717)) : `muffled_0_channel`, `channel_rules`) ne sont pas comparés ici : une règle changée ne compte que pour les enregistrements qu'elle touche, et c'est `channels.check_stock_channels` qui les juge un par un.
 - Pourquoi (DECISIONS n° 143) : reprendre `embed` avec un autre canal, un autre checkpoint ou d'autres transformations ajoutait au même stock des embeddings qui ne se comparent pas.
 
-#### `register_encoder(con, encoder, hop_s, report, channel="mean", gates=None, resample="window", rules=None)` — [embed.py:577](embed.py#L577)
+#### `register_encoder(con, encoder, hop_s, report, channel="mean", gates=None, resample="window", rules=None)` — [embed.py:855](embed.py#L855)
 
 - Quand : à la fin de `embed_recordings`, seul appelant.
 - Écrit : la ligne du stock dans `models` (sorte `encoder`), puis valide. `params_json` contient les paramètres fixes (`_static_params`), `last_run` (le compte rendu du passage, avec `windows_per_s` et `realtime_factor`) et `totals`.
 - Détail : si la ligne existe (c'est toujours le cas, `_register_identity` l'a créée), seul `params_json` est remplacé ; le nom, la version et la date de création restent ceux du premier passage. Cette fonction écrit dans `models` avec sa propre requête, sans passer par `core/db.register_model`.
-- `_static_params(encoder, hop_s, identity, gates)` ([embed.py:521](embed.py#L521)) : `sample_rate`, `window_s`, `hop_s`, `overlap` (4 décimales), l'identité, `dim`, `has_tokens`, et `gates` (`thresholds` et `combine`, ou `None`). Ce sont ces valeurs que `core/db.encoder_params` rend aux autres étapes.
-- `_register_identity(con, encoder, hop_s, identity, gates, eid)` ([embed.py:537](embed.py#L537)) : crée la ligne du stock avec les paramètres fixes si elle n'existe pas (`ON CONFLICT DO NOTHING`).
-- `_add_totals(con, report)` ([embed.py:561](embed.py#L561)) : ajoute ce passage au cumul déjà rangé : durée réelle, enregistrements, fenêtres, nombre de passages. Pourquoi (docstring) : `last_run` ne garde que le dernier passage, et un encodage du corpus se fait en plusieurs ; le cumul donne le temps d'encodage affiché par le tableau de bord.
+- `_static_params(encoder, hop_s, identity, gates)` ([embed.py:797](embed.py#L797)) : `sample_rate`, `window_s`, `hop_s`, `overlap` (4 décimales), l'identité, `dim`, `has_tokens`, et `gates` (`thresholds` et `combine`, ou `None`). Ce sont ces valeurs que `core/db.encoder_params` rend aux autres étapes.
+- `_register_identity(con, encoder, hop_s, identity, gates, eid)` ([embed.py:815](embed.py#L815)) : crée la ligne du stock avec les paramètres fixes si elle n'existe pas (`ON CONFLICT DO NOTHING`).
+- `_add_totals(con, report)` ([embed.py:839](embed.py#L839)) : ajoute ce passage au cumul déjà rangé : durée réelle, enregistrements, fenêtres, nombre de passages. Pourquoi (docstring) : `last_run` ne garde que le dernier passage, et un encodage du corpus se fait en plusieurs ; le cumul donne le temps d'encodage affiché par le tableau de bord.
 
-#### `month_of(start_utc)` — [embed.py:144](embed.py#L144)
+#### `month_of(start_utc)` — [embed.py:168](embed.py#L168)
 
 - Quand : pour ranger un enregistrement dans sa partition : `embed_recordings`, et `exploration/explore.recording_embeddings`, qui retrouve ainsi le fichier d'un enregistrement.
 - Reçoit : l'heure UTC en texte. Renvoie : `AAAAMM` (les 7 premiers caractères sans le tiret), ou `unknown` si l'heure manque.
@@ -124,86 +124,86 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 
 La piste par défaut est `audio.channel` (0 : le micro réglé à 6 dB). Une règle de `audio.channel_rules` la change pour un micro (et, s'ils sont dits, un jeu, un site, une période) ; puis le repli du son étouffé prend l'autre piste si celle-ci est étouffée et pas l'autre (DECISIONS n° 203). Chaque stock range la piste lue de chaque enregistrement (table `stock_channels`, migration 6 de `core/db.py`) ; `embed` refuse un stock qui contient des enregistrements encodés sur une autre piste que celle de la règle, et `kit <détecteur> pistes` les retire.
 
-#### `channel_rules(raw)` — [channels.py:55](channels.py#L55)
+#### `channel_rules(raw)` — [channels.py:67](channels.py#L67)
 
 - Quand : au début de `embed_recordings`, dans `stock_identity`, dans `cli.pistes` et `file_pistes.py`.
-- Reçoit : la liste `audio.channel_rules` (ou `None`). Renvoie : les règles sous une forme fixe : `mic_id` en liste triée, `dataset` et `site` en texte, `from` et `to` en UTC au format de `start_utc` (`_utc` ([channels.py:47](channels.py#L47)) : une heure sans fuseau est lue en UTC), `reason` retirée. Une clé inconnue, une piste qui n'est pas un entier ≥ 0 (`is_track` ; toute piste passe depuis le lot 5 de l'audit de portabilité, B29 : la piste 3 d'un enregistreur à 4 pistes ; celle qu'un fichier n'a pas est refusée à l'encodage, « piste absente »), un `from` qui ne précède pas `to` lèvent `ValueError`.
+- Reçoit : la liste `audio.channel_rules` (ou `None`). Renvoie : les règles sous une forme fixe : `mic_id` en liste triée, `dataset` et `site` en texte, `from` et `to` en UTC au format de `start_utc` (`_utc` ([channels.py:59](channels.py#L59)) : une heure sans fuseau est lue en UTC), `reason` retirée. Une clé inconnue, une piste qui n'est pas un entier ≥ 0 (`is_track` ; toute piste passe depuis le lot 5 de l'audit de portabilité, B29 : la piste 3 d'un enregistreur à 4 pistes ; celle qu'un fichier n'a pas est refusée à l'encodage, « piste absente »), un `from` qui ne précède pas `to` lèvent `ValueError`.
 - Pourquoi : c'est cette forme qui entre dans l'identité du stock ; la fonction est idempotente (une règle relue de la base garde sa forme), et un commentaire changé (`reason`) ne change pas l'identité.
 
-#### `matching_rule(rec, rules)` — [channels.py:87](channels.py#L87)
+#### `matching_rule(rec, rules)` — [channels.py:108](channels.py#L108)
 
 - Renvoie : le rang de la première règle qui s'applique à l'enregistrement, `None` sinon. Une règle s'applique si `mic_id` est dans sa liste, si `dataset` et `site` (quand la règle les dit) sont ceux de l'enregistrement, et si le début est dans [`from`, `to`[ ; un enregistrement sans date n'est pas touché par une règle datée.
-- `rule_channel(rec, rules, default)` ([channels.py:105](channels.py#L105)) : la piste de cette règle, ou `default`.
+- `rule_channel(rec, rules, default)` ([channels.py:128](channels.py#L128)) : la piste de cette règle, ou `default`.
 - Lot 12b de l'audit de portabilité (21/12/2026) (S106) : micro, jeu et site comparés en Unicode NFC (dossier créé sous macOS en NFD) ; la règle rangée dans l'identité du stock ne change pas.
 
-#### `recording_channel(flags, channel, rec=None, rules=None, fallback=True, thresholds=None, listened=None)` — [channels.py:151](channels.py#L151)
+#### `recording_channel(flags, channel, rec=None, rules=None, fallback=True, thresholds=None, listened=None)` — [channels.py:159](channels.py#L159)
 
 - Quand : dans `prepare` (`embed_recordings`), pour chaque enregistrement ; via `expected_channels` et `legacy_channels`, donc `recording_tracks` pour toute relecture d'audio. C'est la seule fonction qui décide de la piste d'un enregistrement (lot 5 de l'audit de portabilité).
-- Renvoie : si la règle qui s'applique porte `broken: true` (piste cassée que les filtres ne voient pas : Kaw D SMA14079, 23/05 → 31/07/2024, écoutée le 20/11/2026), la piste de la règle, même pour un enregistrement annoté. Sinon la piste réglée (celle de la règle, sinon `channel`) : réglée sur « mean », la moyenne de toutes les pistes, toujours (ni la piste écoutée ni le repli ne la changent : S61, S58). Pour un enregistrement annoté (`listened`, `annotation_channels`), la piste écoutée, quelle qu'elle soit (0, 1, 2… : S63), même cassée : le label n'est vrai que pour ce qu'on a entendu (règle du 20/11/2026). Sinon la piste réglée, puis, avec `fallback` et seulement entre les pistes 0 et 1 (S58 : une piste 2 ou 3 réglée est lue telle quelle), l'autre piste si celle-ci est étouffée (`muffled_<k>`) et que l'autre est **lue et saine** (indices rangés, non retenue étouffée, pas muette, `hf_ratio` au-dessus du seuil `muffled_hf_ratio` : une piste sous le seuil sans épisode est douteuse ; `thresholds` = `qc` de la configuration, `DEFAULT_QC` à défaut) : piste 0 étouffée, piste 1 lue (`indices_1`) et saine → `MUFFLED_0_CHANNEL` ([channels.py:41](channels.py#L41)), c'est-à-dire 1 ; piste 1 choisie, étouffée, piste 0 lue et saine → 0. Une piste réglée muette (sous `silent_dbfs`, S64) passe à l'autre dès que celle-ci est mesurée et pas muette, même étouffée ou douteuse (reprise du lot 5 : une piste morte n'a rien à entendre ; avant, une piste 1 douteuse laissait encoder la piste 0 muette) ; l'autre pas mesurée, l'enregistrement reste `silent` et écarté.
+- Renvoie : si la règle qui s'applique porte `broken: true` (piste cassée que les filtres ne voient pas : Kaw D SMA14079, 23/05 → 31/07/2024, écoutée le 20/11/2026), la piste de la règle, même pour un enregistrement annoté. Sinon la piste réglée (celle de la règle, sinon `channel`) : réglée sur « mean », la moyenne de toutes les pistes, toujours (ni la piste écoutée ni le repli ne la changent : S61, S58). Pour un enregistrement annoté (`listened`, `annotation_channels`), la piste écoutée, quelle qu'elle soit (0, 1, 2… : S63), même cassée : le label n'est vrai que pour ce qu'on a entendu (règle du 20/11/2026). Sinon la piste réglée, puis, avec `fallback` et seulement entre les pistes 0 et 1 (S58 : une piste 2 ou 3 réglée est lue telle quelle), l'autre piste si celle-ci est étouffée (`muffled_<k>`) et que l'autre est **lue et saine** (indices rangés, non retenue étouffée, pas muette, `hf_ratio` au-dessus du seuil `muffled_hf_ratio` : une piste sous le seuil sans épisode est douteuse ; `thresholds` = `qc` de la configuration, `DEFAULT_QC` à défaut) : piste 0 étouffée, piste 1 lue (`indices_1`) et saine → `MUFFLED_0_CHANNEL` ([channels.py:42](channels.py#L42)), c'est-à-dire 1 ; piste 1 choisie, étouffée, piste 0 lue et saine → 0. Une piste réglée muette (sous `silent_dbfs`, S64) passe à l'autre dès que celle-ci est mesurée et pas muette, même étouffée ou douteuse (reprise du lot 5 : une piste morte n'a rien à entendre ; avant, une piste 1 douteuse laissait encoder la piste 0 muette) ; l'autre pas mesurée, l'enregistrement reste `silent` et écarté.
 - Pourquoi : un enregistrement dont seule la piste lue est étouffée reste dans le corpus et s'encode sur l'autre (n° 203) ; la piste 1 n'est lue que si la piste 0 est candidate, et la carte CUSUM retient aussi des pistes 0 au-dessus du seuil : sans `indices_1`, on ne bascule pas (20/11/2026, 25 enregistrements de CDR étaient comptés « à encoder sur la piste 1 » sans que celle-ci ait été mesurée) ; un micro sourd (Kaw D SMA14079, 2024) ou réglé à 18 dB sur la piste 0 (21 points de Patawa Est et RNRT) se lit sur la piste 1.
-- Autour : `is_track` ([channels.py:47](channels.py#L47)) dit ce qu'est une piste (entier ≥ 0) ; `track_value` ([channels.py:52](channels.py#L52)) rend une piste rangée (« 2 », « mean ») lisible par `core/audio.load_audio` ; `track_indices` ([channels.py:128](channels.py#L128)) lit les indices rangés d'une piste (`indices`, `indices_<k>`).
+- Autour : `is_track` ([channels.py:48](channels.py#L48)) dit ce qu'est une piste (entier ≥ 0) ; `track_value` ([channels.py:53](channels.py#L53)) rend une piste rangée (« 2 », « mean ») lisible par `core/audio.load_audio` ; `track_indices` ([channels.py:136](channels.py#L136)) lit les indices rangés d'une piste (`indices`, `indices_<k>`).
 
-#### `channel_key(channel, channels=2)` — [channels.py:161](channels.py#L161)
+#### `channel_key(channel, channels=2)` — [channels.py:214](channels.py#L214)
 
 - Renvoie : la piste telle que rangée dans `stock_channels` : « 0 », « 1 » ou « mean » ; « 0 » pour un fichier mono (`recordings.channels` = 1), qui n'a qu'une piste quel que soit le canal demandé.
 
-#### `expected_channels(recordings, channel, rules)` et `legacy_channels(recordings, stored, channel)` — [channels.py:198](channels.py#L198), [channels.py:210](channels.py#L210)
+#### `expected_channels(recordings, channel, rules)` et `legacy_channels(recordings, stored, channel)` — [channels.py:251](channels.py#L251), [channels.py:263](channels.py#L263)
 
 - Renvoient : une piste par enregistrement (index : `recording_id`), passée par `channel_key`. `expected_channels` : la piste de la règle d'aujourd'hui, repli compris. `legacy_channels` : la piste qu'a lue un enregistrement encodé avant la table `stock_channels`, d'après les réglages rangés avec son stock : son canal, ses règles (aucune avant leur création), le repli du son étouffé seulement si `muffled_0_channel` est rangé (depuis le n° 203).
 - Limite : les drapeaux sont ceux d'aujourd'hui ; un `muffled_0` posé après l'encodage d'un enregistrement ancien n'est pas vu. Une fois sa piste rangée (`check_stock_channels`), un drapeau changé se juge contre elle.
-- `_channels_of(recordings, channel, rules, fallback)` ([channels.py:171](channels.py#L171)) : le calcul commun.
+- `_channels_of(recordings, channel, rules, fallback)` ([channels.py:224](channels.py#L224)) : le calcul commun.
 
-#### `comment_channel(comment)` — [channels.py:293](channels.py#L293)
+#### `comment_channel(comment)` — [channels.py:308](channels.py#L308)
 
 - Renvoie : la piste que dit un commentaire d'écoute : 0 ou 1 quand il dit la piste valable (« piste 1 valable », « garder piste 1 », « écouter sur le micro 2 », « annoté via la piste 2 ») ou la piste cassée (« muffled 0 », « seul le micro 1 est étouffé » : l'autre) ; « rule » pour « bascule déjà faite » ; None s'il ne dit rien ou se contredit. Micro n = piste n − 1, tout n ≥ 1, comme les boutons du poste (« micro 3 » : piste 2) ; « piste 0 » et « piste 1 » à la façon de Blanci (piste 1 = la seconde), « piste 2 » ne pouvant être que la seconde ; « piste 3 » et au-delà ignorées (base ambiguë). La piste cassée n'est lue que sur deux pistes.
 - Pourquoi : « toujours regarder le commentaire » (Léonard, 20/11/2026) : la piste dite en commentaire passe avant la piste écoutée. S65 de l'audit de portabilité : un annotateur neuf qui écrit « piste 1 » pour le premier micro (comme Raven) serait lu à l'envers ; « piste n » garde la convention de Blanci (17 commentaires de sa base le 20/12), « micro n » est la forme sûre, et `kit … pistes` signale un commentaire qui contredit les intervalles (`listening_warnings`). Vérifié sur les 277 commentaires de la base le 20/11 : 26 enregistrements la disent, aucun faux positif (« micro sain », « deux mâles », « muffled deux pistes » ne disent pas de piste).
 
-#### `listened_channels(con, labels=HEARD_LABELS, thresholds=None)` et `annotation_channels(con, thresholds=None)` — [channels.py:331](channels.py#L331), [channels.py:463](channels.py#L463)
+#### `listened_channels(con, labels=HEARD_LABELS, thresholds=None)` et `annotation_channels(con, thresholds=None)` — [channels.py:346](channels.py#L346), [channels.py:485](channels.py#L485)
 
 - Renvoie : `listened_channels`, pour chaque enregistrement annoté par extraits (poste, paquet d'écoute), sa piste : d'abord celle que dit le dernier commentaire qui en dit une (`comment_channel` ; « bascule déjà faite » : aucune, la règle et le repli décident) ; sinon la piste écoutée, majorité de ses intervalles de la cible encore valables, toutes pistes confondues (`dataset.current_intervals` ; 0, 1, 2… : S63 ; à égalité, la plus basse), sinon piste du dernier envoi qui la dit ; une piste écoutée cassée (étouffée, l'autre lue et saine, comme le repli du n° 203) cède la place à la piste valable. Une piste que le fichier n'a pas (`recordings.channels`) est lue comme inconnue, celle d'un commentaire comprise (« micro 3 valable » sur un stéréo : ignoré, reprise du lot 5 ; avant, piste écoutée 2 et encodage en échec « piste absente »). Colonnes `n_0`, `n_1`, `n_other`, `n_unknown` (intervalles de la cible sur la piste 0, 1, une autre, sans piste), `last`, `comment`, `listened` (« 0 », « 1 », « 2 »… ; vide sans piste connue), `source` (« commentaire », « piste cassée », « intervalles » ou « envoi »), `mixed` (cible tracée sur plusieurs pistes, S70), `contradicts` (commentaire contraire à la majorité des intervalles, S65), `comment_beyond` (un commentaire dit une piste que le fichier n'a pas). `annotation_channels` : {recording_id : piste} des pistes connues, aux seuils `thresholds` (`qc` du détecteur, S66), passé à `recording_channel` par `embed_recordings`, `channel_plan` (et donc `kit <détecteur> pistes`), `recording_tracks` et `scripts/encodage/file_pistes.py`. Une règle `broken` (Kaw D) passe encore avant (`recording_channel`).
 - Piste d'un intervalle : celle qu'on écoutait en le plaçant (`intervals.channel`, migration 7 du 20/11/2026, rangée par le poste et le paquet d'écoute) ; avant, celle de l'envoi (`spans.conditions.channel_listened`, la piste affichée au clic sur « Valider »). `HEARD_LABELS` : A. blanci, plusieurs, incertain ; faux amis et étiquettes ajoutées ne comptent pas. Les labels par fenêtres (import de Biophonia) ne disent pas de piste.
 - Pourquoi : la règle de piste depuis le 20/11/2026 : un enregistrement annoté s'encode sur la piste écoutée ; le reste du corpus sur le micro à 6 dB (piste 0, piste 1 aux points à gain inversé), sur l'autre piste si celle-ci est cassée (sourde, étouffée). Le dernier envoi l'emporte pour les extraits « rien » : réécouter sur l'autre piste y fait passer l'enregistrement. Au 20/11 (tri des files) : 26 enregistrements suivent leur commentaire, 20 passent sur la piste valable parce que la piste écoutée était étouffée, 128 suivent leurs intervalles, 685 leur dernier envoi.
 - Limite : une piste par enregistrement, alors qu'on annote des extraits : un enregistrement écouté sur les deux pistes (`mixed`) suit la majorité, et ses fenêtres tracées sur l'autre piste restent positives sur la piste encodée (S70 : dit par `listening_warnings`, pas écarté). La piste « écoutée » est la piste affichée ; rien ne dit qu'on a comparé les deux. Une annotation sur l'autre piste d'un enregistrement déjà encodé le rend à retirer (`kit <détecteur> pistes --apply`), et `embed` refuse le stock d'ici là.
 
-#### `listening_warnings(con, thresholds=None, examples=3)` — [channels.py:473](channels.py#L473)
+#### `listening_warnings(con, thresholds=None, examples=3)` — [channels.py:495](channels.py#L495)
 
 - Quand : `kit <détecteur> pistes` et l'étape `encodage` de la chaîne (`pipeline.step_encodage`), avant tout plan.
 - Renvoie : une ligne par problème de piste écoutée, avec le nombre d'enregistrements et quelques identifiants : cible tracée sur plusieurs pistes du même enregistrement (`mixed`, S70) ; commentaire qui dit une autre piste que la majorité des intervalles (`contradicts`, S65) ; commentaire qui dit une piste que le fichier n'a pas, ignoré (`comment_beyond`, reprise du lot 5).
 - Pourquoi : un seul encodage par enregistrement ; ces cas étaient silencieux (`mixed` n'était lu nulle part).
 
-#### `recording_tracks(con, cfg, recording_ids=None, encoder_id=None)` — [channels.py:508](channels.py#L508)
+#### `recording_tracks(con, cfg, recording_ids=None, encoder_id=None)` — [channels.py:537](channels.py#L537)
 
 - Quand : toute relecture d'audio hors de l'encodage (S60 de l'audit de portabilité) : `kit … onsets` (`compute_onsets`), la fusion et les portes (`load_onsets`, `service.window_gate_values`), les jetons (`service`, piste rangée du stock), les baselines et les détecteurs sans encodeur (`heads/baselines.with_tracks`), `kit … qc-calibrate`, `kit … clips-export`.
 - Renvoie : la piste de chaque enregistrement (index : `recording_id` ; « 0 », « 1 », « 2 »…, « mean ») : celle rangée pour le stock `encoder_id` quand il l'a encodé, sinon celle que lirait `embed` (`expected_channels` : règles, piste écoutée, repli, aux seuils `qc` du détecteur).
 - Pourquoi : jetons, débuts de notes, portes, baselines, calibration et extraits relisaient la piste globale `audio.channel` : sur Blanci, 18 % des enregistrements sont encodés sur une autre piste (règle, repli, piste écoutée), et fusion et portes mêlaient deux pistes.
 
-#### `stock_contents(store)` — [channels.py:396](channels.py#L396)
+#### `stock_contents(store)` — [channels.py:574](channels.py#L574)
 
 - Renvoie : les enregistrements du stock et leurs fenêtres, partition par partition (morceaux d'un passage interrompu compris) : `recording_id`, `dataset`, `site`, `month`, `windows`. Ne lit que la colonne `recording_id`.
 
-#### `recorded_channels(con, encoder_id)` et `record_channels(con, encoder_id, channels, replace=True)` — [channels.py:412](channels.py#L412), [channels.py:424](channels.py#L424)
+#### `recorded_channels(con, encoder_id)` et `record_channels(con, encoder_id, channels, replace=True)` — [channels.py:590](channels.py#L590), [channels.py:602](channels.py#L602)
 
 - Lisent et écrivent la table `stock_channels`. `recorded_channels` rend une série vide si la table n'existe pas (base ouverte en lecture seule d'avant la migration 6, comme dans `file_pistes.py`). `replace=False` garde une piste déjà rangée.
 
-#### `channel_plan(con, store, channel, rules, contents=None, thresholds=None, listened=None)` — [channels.py:443](channels.py#L443)
+#### `channel_plan(con, store, channel, rules, contents=None, thresholds=None, listened=None)` — [channels.py:621](channels.py#L621)
 
 - Quand : dans `check_stock_channels`, `cli.pistes` et `file_pistes.py`.
 - Renvoie : une ligne par (enregistrement, partition) du stock : `encoded` (la piste rangée, sinon `legacy_channels`), `expected` (`expected_channels`, avec la piste écoutée lue aux seuils `thresholds` quand `listened` n'est pas donné, comme `embed` : S66, reprise du lot 5 ; avant, aux seuils par défaut, `kit … pistes` et `pipeline.stale_tracks` contredisaient `embed` sur un seuil d'étouffement recalibré et la chaîne échouait en boucle), `recorded`, `stale` (les deux diffèrent), avec le micro, la date et les fenêtres. Un enregistrement du stock absent de `recordings` est laissé de côté.
-- `_stored_identity(con, encoder_id)` ([channels.py:436](channels.py#L436)) : `params_json` du stock, `{}` s'il n'est pas rangé.
+- `_stored_identity(con, encoder_id)` ([channels.py:614](channels.py#L614)) : `params_json` du stock, `{}` s'il n'est pas rangé.
 
-#### `check_stock_channels(con, store, channel, rules, command="kit <détecteur> pistes")` — [channels.py:485](channels.py#L485)
+#### `check_stock_channels(con, store, channel, rules, command="kit <détecteur> pistes")` — [channels.py:664](channels.py#L664)
 
 - Quand : au début de `embed_recordings`, après `check_stock_identity`.
 - Fait : `ValueError` si le plan a des lignes `stale` (le message dit combien, de quelle piste à quelle piste, combien de fenêtres, et la commande à lancer) ; sinon range la piste des enregistrements encodés avant la table (`record_channels`, sans remplacer). Rend le plan.
 - Pourquoi : la reprise saute un enregistrement déjà présent dans le stock ; sans ce refus, un stock garderait des embeddings d'une piste et en recevrait de l'autre.
 
-#### `drop_recordings(con, store, plan, keep=None)` — [channels.py:598](channels.py#L598)
+#### `drop_recordings(con, store, plan, keep=None)` — [channels.py:777](channels.py#L777)
 
 - Quand : `kit <détecteur> pistes --apply`, sur les lignes `stale` du plan, avec `keep = archive_store(...)`.
 - Fait : avec `keep`, ajoute le plan à `retrait.csv` dans le stock mis de côté (piste encodée et piste de la règle de chaque enregistrement ; un enregistrement retiré deux fois n'y est qu'une fois) ; pour chaque partition, `drop_from_partition` ; puis efface la piste rangée de ces enregistrements dans `stock_channels`. Rend, par partition, les enregistrements et fenêtres retirés.
 - Ce qui n'est pas touché : la table `windows`. Ses lignes ne dépendent pas de la piste, servent aux autres stocks de même grille et portent les labels ; la reprise de `embed` les réinsère à l'identique (`INSERT OR IGNORE`). Les scores déjà calculés sur ces fenêtres (table `scores`) ne sont pas touchés non plus.
-- `drop_from_partition(store, dataset, site, month, recording_ids, keep=None)` ([channels.py:529](channels.py#L529)) : fond d'abord les morceaux (`consolidate`), recopie la partition groupe de lignes par groupe de lignes sans les fenêtres retirées dans un fichier temporaire ; avec `keep`, les fenêtres retirées sont écrites en même temps dans un morceau de la même partition du stock mis de côté, fondu (`consolidate`) avant que la partition d'origine ne soit remplacée d'un coup. Interrompu, le retrait laisse la partition entière ; refait, il ne double rien (la dernière écriture d'une fenêtre l'emporte). Une partition vidée est supprimée. Rend le nombre de fenêtres retirées.
-- `archive_store(store, day)` ([channels.py:521](channels.py#L521)) : le stock mis de côté, `<racine des stocks>/_mis_de_cote/<stock>_pistes_<jour>`. Pourquoi : garder les anciens embeddings pour comparer les scores avant et après le changement de piste (Léonard, 19/11/2026) ; hors des dossiers que lisent `embed`, les têtes et `kit <détecteur> pistes`, il se lit comme un stock (`EmbeddingStore(<racine>/_mis_de_cote, <nom>).load()`).
+- `drop_from_partition(store, dataset, site, month, recording_ids, keep=None)` ([channels.py:708](channels.py#L708)) : fond d'abord les morceaux (`consolidate`), recopie la partition groupe de lignes par groupe de lignes sans les fenêtres retirées dans un fichier temporaire ; avec `keep`, les fenêtres retirées sont écrites en même temps dans un morceau de la même partition du stock mis de côté, fondu (`consolidate`) avant que la partition d'origine ne soit remplacée d'un coup. Interrompu, le retrait laisse la partition entière ; refait, il ne double rien (la dernière écriture d'une fenêtre l'emporte). Une partition vidée est supprimée. Rend le nombre de fenêtres retirées.
+- `archive_store(store, day)` ([channels.py:700](channels.py#L700)) : le stock mis de côté, `<racine des stocks>/_mis_de_cote/<stock>_pistes_<jour>`. Pourquoi : garder les anciens embeddings pour comparer les scores avant et après le changement de piste (Léonard, 19/11/2026) ; hors des dossiers que lisent `embed`, les têtes et `kit <détecteur> pistes`, il se lit comme un stock (`EmbeddingStore(<racine>/_mis_de_cote, <nom>).load()`).
 
 ## `grid.py` : la grille de fenêtres
 
@@ -211,7 +211,7 @@ Des calculs seulement : ne lit et n'écrit rien. Une fenêtre est un couple `(d�
 
 #### `window_grid(duration_s, window_s, hop_s, tol_s=0.05)` — [grid.py:50](grid.py#L50)
 
-- Quand : chaque fois qu'il faut les fenêtres d'un enregistrement : à l'encodage (`prepare`, `embed_recordings`), et dans 8 fonctions hors de ce dossier : [`cli.check_grid`](../cli.py#L739), [`cli._echo_grid`](../cli.py#L1165), `service.estimate_prevalence`, `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates`, `evaluation/qc_calibration._span_grid`, `exploration/explore.recording_windows`, `heads/baselines.evaluation_windows` (`explore.paired_for_recording`, qui l'appelait aussi, est retirée au n° 231).
+- Quand : chaque fois qu'il faut les fenêtres d'un enregistrement : à l'encodage (`prepare`, `embed_recordings`), et dans 8 fonctions hors de ce dossier : [`cli.check_grid`](../cli.py#L1001), [`cli._echo_grid`](../cli.py#L1532), `service.estimate_prevalence`, `annotation/selection.phenology_candidates`, `annotation/workbench.random_candidates`, `evaluation/qc_calibration._span_grid`, `exploration/explore.recording_windows`, `heads/baselines.evaluation_windows` (`explore.paired_for_recording`, qui l'appelait aussi, est retirée au n° 231).
 - Reçoit : la durée de l'enregistrement, la durée de fenêtre, le pas. Renvoie : la liste des fenêtres.
 - Fait : 1. refuse une durée ou un pas nuls ou négatifs, un pas plus grand que la fenêtre (« la grille aurait des trous »), un pas qui n'est pas un multiple de 0,01 s ; 2. un enregistrement plus court qu'une fenêtre (à `tol_s` près) donne une seule fenêtre à 0 s ; 3. sinon une fenêtre tous les `hop_s`, tant qu'elle ne dépasse pas la fin de plus de `tol_s` (5 centièmes : l'encodeur complétera par des zéros) ; 4. si la fin n'est pas couverte, une dernière fenêtre est collée à la fin (décalage arrondi au centième inférieur).
 - Exemple vérifié sur la formule : 120 s, fenêtre de 5 s, pas de 2,5 s → 47 fenêtres.
@@ -219,93 +219,93 @@ Des calculs seulement : ne lit et n'écrit rien. Une fenêtre est un couple `(d�
 
 #### `hop_for_overlap(window_s, overlap)` — [grid.py:17](grid.py#L17)
 
-- Quand : pour passer du chevauchement demandé au pas : `embed_recordings`, [`cli._echo_grid`](../cli.py#L1165), `exploration/explore.recording_windows`.
+- Quand : pour passer du chevauchement demandé au pas : `embed_recordings`, [`cli._echo_grid`](../cli.py#L1532), `exploration/explore.recording_windows`.
 - Renvoie : `fenêtre × (1 − chevauchement)`, arrondi au centième, jamais moins de 0,01 s. Un chevauchement négatif ou au-dessus de `MAX_OVERLAP` (0,99, [grid.py:14](grid.py#L14)) lève `ValueError`.
 - Détail (docstring) : à cause de l'arrondi, le chevauchement réel peut différer un peu du demandé ; à 0 % une note à cheval sur deux fenêtres est coupée, à 99 % il y a 50 fois plus de fenêtres qu'à 50 %.
 
 #### `overlap_of(window_s, hop_s)` — [grid.py:31](grid.py#L31)
 
-- Quand : pour afficher ou ranger le chevauchement réel : [`cli._echo_grid`](../cli.py#L1165) et `embed._static_params`.
+- Quand : pour afficher ou ranger le chevauchement réel : [`cli._echo_grid`](../cli.py#L1532) et `embed._static_params`.
 - Renvoie : `1 − pas ÷ fenêtre`.
 
 #### `overlap_from_cfg(cfg)` — [grid.py:36](grid.py#L36)
 
-- Quand : quand la commande n'a pas reçu `--overlap` : [`cli.embed`](../cli.py#L789), [`cli.tokens`](../cli.py#L2095), [`cli.anuraset_campaign`](../cli.py#L2223), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`.
+- Quand : quand la commande n'a pas reçu `--overlap` : [`cli.embed`](../cli.py#L1054), [`cli.tokens`](../cli.py#L2763), [`cli.anuraset_campaign`](../cli.py#L3013), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`.
 - Renvoie : `1 − encoders.grid_hop_ratio` si cet ancien réglage est fixé ; sinon `encoders.overlap` ; sinon `DEFAULT_OVERLAP` (0,5, [grid.py:13](grid.py#L13)).
 - Pourquoi (docstring) : `encoders.overlap` est toujours défini dans `config/default.yaml` ; sans cette priorité, un `grid_hop_ratio` mis dans une configuration locale ne serait jamais lu.
 
 #### `containing_windows(start_s, end_s, windows, eps=1e-6)` — [grid.py:75](grid.py#L75)
 
-- Quand : dans [`cli.check_grid`](../cli.py#L739) seulement.
+- Quand : dans [`cli.check_grid`](../cli.py#L1001) seulement.
 - Renvoie : les indices des fenêtres qui contiennent en entier l'intervalle `[start_s, end_s]`.
 
 #### `max_hop_without_cut(window_s, note_s)` — [grid.py:86](grid.py#L86)
 
-- Quand : dans [`cli.check_grid`](../cli.py#L739) seulement.
+- Quand : dans [`cli.check_grid`](../cli.py#L1001) seulement.
 - Renvoie : `fenêtre − durée de la note` : le plus grand pas pour lequel une note de cette durée tient toujours entière dans au moins une fenêtre.
 
 ## `store.py` : le stock d'embeddings
 
 Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet` : un fichier Parquet par partition. Colonnes : `window_id`, `recording_id`, `offset_s`, `emb` (liste de taille fixe, en `float16`), et `gated` (booléen) dans un stock encodé avec des portes. Lit et écrit seulement ces fichiers ; ne touche pas à la base. Écrit par `embed.py` ; lu par presque toutes les étapes suivantes. Tests : dans [`tests/embedding/test_embed.py`](../../tests/embedding/test_embed.py) et [`tests/embedding/test_index.py`](../../tests/embedding/test_index.py) ; il n'y a pas de fichier `test_store.py`.
 
-#### `EmbeddingStore(root, encoder_id)` — [store.py:73](store.py#L73)
+#### `EmbeddingStore(root, encoder_id)` — [store.py:138](store.py#L138)
 
-- Quand : construit par `embed.embed_recordings`, par [`service.store_for`](../service.py#L148) (dont se servent les fonctions de `service.py`), `annotation/selection._store`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.py`, `exploration/explore.py`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py` ; et dans 26 fonctions de tests.
+- Quand : construit par `embed.embed_recordings`, par [`service.store_for`](../service.py#L166) (dont se servent les fonctions de `service.py`), `annotation/selection._store`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.py`, `exploration/explore.py`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py` ; et dans 26 fonctions de tests.
 - Reçoit : `paths.embeddings` et le nom du stock. Ne lit rien à la construction : c'est une simple paire de valeurs.
-- `directory` ([store.py:78](store.py#L78)) : le dossier du stock. `partition_path(dataset, site, month)` ([store.py:81](store.py#L81)) : le fichier d'une partition ; hors tests, appelée seulement depuis ce fichier.
+- `directory` ([store.py:143](store.py#L143)) : le dossier du stock. `partition_path(dataset, site, month)` ([store.py:146](store.py#L146)) : le fichier d'une partition ; hors tests, appelée seulement depuis ce fichier.
 
-#### `EmbeddingStore.append(meta, emb, dataset, site, month)` — [store.py:104](store.py#L104)
+#### `EmbeddingStore.append(meta, emb, dataset, site, month)` — [store.py:169](store.py#L169)
 
 - Quand : pendant l'encodage, par `embed._flush`, tous les 50 enregistrements.
 - Reçoit : le tableau des fenêtres et leurs embeddings, alignés ligne à ligne (sinon `ValueError`). Écrit : un nouveau morceau `<AAAAMM>.part-<n>.parquet` à côté du fichier de la partition, `n` sur 6 chiffres, un de plus que le dernier morceau présent. Renvoie son chemin.
 - Pourquoi (docstring) : `write` relit et réécrit toute la partition : 42 s et 8 Go de mémoire pour ajouter 50 enregistrements à une partition de 0,9 Go (Mataroni, janvier 2026, à mi-encodage), contre 0,2 s ici.
-- `part_paths(dataset, site, month)` ([store.py:99](store.py#L99)) : les morceaux d'une partition, triés par nom, donc dans l'ordre d'écriture.
-- `_table(meta, emb)` ([store.py:45](store.py#L45)) : assemble le tableau Arrow, les embeddings en liste de taille fixe `float16`.
-- `_write_atomic(table, path)` ([store.py:52](store.py#L52)) : écrit dans `<nom>.parquet.tmp` puis renomme, pour ne jamais laisser un fichier à moitié écrit ; crée le dossier au besoin. `WRITE_OPTIONS` ([store.py:29](store.py#L29)) : encodage par dictionnaire pour les deux colonnes d'identifiants seulement ; sur les embeddings il ralentit l'écriture d'un tiers et la lecture d'un facteur 4 sans rien gagner en taille (commentaire).
+- `part_paths(dataset, site, month)` ([store.py:164](store.py#L164)) : les morceaux d'une partition, triés par nom, donc dans l'ordre d'écriture.
+- `_table(meta, emb)` ([store.py:110](store.py#L110)) : assemble le tableau Arrow, les embeddings en liste de taille fixe `float16`.
+- `_write_atomic(table, path)` ([store.py:117](store.py#L117)) : écrit dans `<nom>.parquet.tmp` puis renomme, pour ne jamais laisser un fichier à moitié écrit ; crée le dossier au besoin. `WRITE_OPTIONS` ([store.py:32](store.py#L32)) : encodage par dictionnaire pour les deux colonnes d'identifiants seulement ; sur les embeddings il ralentit l'écriture d'un tiers et la lecture d'un facteur 4 sans rien gagner en taille (commentaire).
 
-#### `EmbeddingStore.consolidate(dataset, site, month)` — [store.py:127](store.py#L127)
+#### `EmbeddingStore.consolidate(dataset, site, month)` — [store.py:198](store.py#L198)
 
 - Quand : dans `embed_recordings`, au début de chaque partition (morceaux d'un passage interrompu) et à sa fin.
 - Fait : sans morceau, rend le chemin de la partition sans rien faire. Sinon lit les `window_id` du fichier et des morceaux : s'ils sont tous distincts et que les fichiers ont le même schéma, recopie les groupes de lignes l'un après l'autre dans un fichier temporaire, sans charger la partition en mémoire ; sinon charge tout et fusionne avec `_merged` (la dernière écriture d'une fenêtre l'emporte). Le fichier est remplacé d'un coup, puis les morceaux sont supprimés.
 - Pourquoi (docstring) : interrompue, la fonte se refait à l'identique, puisque les morceaux ne sont supprimés qu'après le remplacement.
-- `_merged(old, new)` ([store.py:60](store.py#L60)) : `old` suivi de `new`, sans les fenêtres de `old` reprises dans `new` ; remet la colonne `gated` en booléen (une fenêtre sans valeur vaut `False`).
+- `_merged(old, new)` ([store.py:125](store.py#L125)) : `old` suivi de `new`, sans les fenêtres de `old` reprises dans `new` ; remet la colonne `gated` en booléen (une fenêtre sans valeur vaut `False`).
 - Lot 12b de l'audit de portabilité (21/12/2026) (S96) : morceaux effacés avec `missing_ok` ; `append` prend son numéro de morceau par création exclusive. Verrou d'encodage : `stock_lock(directory)` (fichier `<stock>/.encodage.verrou`, PID et heure).
 
-#### `EmbeddingStore.read_meta(path)` — [store.py:161](store.py#L161)
+#### `EmbeddingStore.read_meta(path)` — [store.py:232](store.py#L232)
 
 - Quand : dans `embed_recordings`, pour savoir quels enregistrements d'une partition sont déjà faits.
-- Renvoie : les trois colonnes de `META_COLUMNS` ([store.py:23](store.py#L23)), sans charger les embeddings (ni la colonne `gated`).
+- Renvoie : les trois colonnes de `META_COLUMNS` ([store.py:26](store.py#L26)), sans charger les embeddings (ni la colonne `gated`).
 
-#### `EmbeddingStore.read(path)` — [store.py:165](store.py#L165)
+#### `EmbeddingStore.read(path)` — [store.py:236](store.py#L236)
 
-- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L620), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
+- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L917), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
 - Renvoie : `(tableau des colonnes sauf emb, tableau numpy des embeddings)`, en `float16`, une ligne par fenêtre.
 
-#### `EmbeddingStore.fragments(filters=None)` — [store.py:172](store.py#L172)
+#### `EmbeddingStore.fragments(filters=None)` — [store.py:258](store.py#L258)
 
 - Quand : pour parcourir le stock fichier par fichier sans tout charger : `load`, `sample`, `index.search`, `service.score_and_decide`, `combination/stacking.store_rows`, `exploration/explore.recording_embeddings`, `heads/regularization/`.
 - Reçoit : des filtres `{dataset, site, month}`, chacun une valeur ou une liste ; une autre clé lève `ValueError`. Rend, un à un et triés, les fichiers `*.parquet` des partitions retenues.
 - Détail : un morceau `.part-<n>` est rendu comme sa partition (`PART_MARK`, [store.py:26](store.py#L26)). Un stock en cours d'encodage se lit donc entier, morceaux compris.
-- `_as_set(value)` ([store.py:39](store.py#L39)) : une valeur ou une liste → un ensemble ; `None` reste `None` (pas de filtre).
+- `_as_set(value)` ([store.py:104](store.py#L104)) : une valeur ou une liste → un ensemble ; `None` reste `None` (pas de filtre).
 
-#### `EmbeddingStore.load(filters=None)` — [store.py:216](store.py#L216)
+#### `EmbeddingStore.load(filters=None)` — [store.py:302](store.py#L302)
 
-- Quand : pour charger tout un stock, ou une partie, en mémoire : [`inputs/dataset.embedded_training_set`](../inputs/dataset.py#L851), `service.evaluate_frozen`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py`.
+- Quand : pour charger tout un stock, ou une partie, en mémoire : [`inputs/dataset.embedded_training_set`](../inputs/dataset.py#L929), `service.evaluate_frozen`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py`.
 - Renvoie : `(tableau, embeddings)` de tous les fichiers retenus, mis bout à bout ; un tableau vide et une matrice `(0, 0)` si rien n'est retenu.
 
-#### `EmbeddingStore.sample(n, filters=None, seed=0)` — [store.py:225](store.py#L225)
+#### `EmbeddingStore.sample(n, filters=None, seed=0)` — [store.py:311](store.py#L311)
 
 - Quand : pour le clustering, l'ACP et les candidats tirés d'un grand stock : `service.run_clustering`, `service.run_pca_curve`, `annotation/selection.coverage_candidates`, `cluster_candidates`, `embedding_map`.
 - Renvoie : `n` fenêtres tirées au hasard (ou tout le stock s'il en a moins), avec leurs embeddings.
 - Fait : lit le nombre de lignes de chaque fichier dans son en-tête Parquet ; répartit `n` au prorata des tailles (partie entière, puis le reste distribué au hasard, les gros fichiers ayant plus de chances) ; lit un fichier à la fois et y tire sa part sans remise.
 - Pourquoi (docstring) : une partition à la fois en mémoire, pour que l'échantillon d'un stock de plusieurs millions de fenêtres tienne dans la mémoire du portable.
 
-#### `EmbeddingStore.write(meta, emb, dataset, site, month)` — [store.py:84](store.py#L84)
+#### `EmbeddingStore.write(meta, emb, dataset, site, month)` — [store.py:149](store.py#L149)
 
 - Quand : dans les tests seulement (ils fabriquent ainsi leurs stocks) ; `embed.py` passe par `append` et `consolidate`.
 - Fait : ajoute des fenêtres au fichier de la partition ; s'il existe, le relit en entier, remplace les fenêtres déjà présentes (`_merged`) et réécrit le tout.
 
-#### `gated_mask(meta)` — [store.py:32](store.py#L32)
+#### `gated_mask(meta)` — [store.py:97](store.py#L97)
 
 - Quand : chaque fois qu'on lit un stock et qu'il faut écarter les fenêtres sans embedding : 14 fonctions, dans `service.py` (5 : `score_and_decide`, `run_clustering`, `run_pca_curve`, `evaluate_frozen`, `fused_scores`), `annotation/selection.py` (3), `combination/stacking.py` (2), `index.search`, `heads/regularization/` (2), `inputs/dataset.embedded_training_set`.
 - Reçoit : le tableau d'un stock. Renvoie : un tableau de booléens, vrai pour une fenêtre arrêtée par une porte ; tout à faux si le stock n'a pas de colonne `gated` (`GATED`, [store.py:24](store.py#L24)).
@@ -317,7 +317,7 @@ Cherche dans un stock les fenêtres les plus proches d'exemples donnés, en parc
 
 #### `search(queries, store, k, filters=None, negatives=None, chunk_rows=200_000)` — [index.py:28](index.py#L28)
 
-- Quand : [`service.similarity_search`](../service.py#L1363) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
+- Quand : [`service.similarity_search`](../service.py#L1778) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
 - Reçoit : les embeddings des exemples cherchés, le stock, le nombre de résultats, des filtres de partition, et au besoin des exemples négatifs. Renvoie : un tableau des `k` meilleures fenêtres, colonnes `rank`, `window_id`, `recording_id`, `offset_s`, `score`, `sim_pos`, `sim_neg`, `query`.
 - Fait : 1. normalise requêtes et négatifs ; 2. pour chaque fichier du stock, par tranches de 200 000 lignes : similarité cosinus de chaque fenêtre à chaque requête ; `sim_pos` = la plus grande, `query` = le numéro de la requête qui la donne ; `sim_neg` = la plus grande similarité aux négatifs (0 sans négatifs) ; `score` = `sim_pos − sim_neg` ; 3. une fenêtre arrêtée par une porte reçoit `−inf` ; 4. garde les `k` meilleures de la tranche ; 5. à la fin, trie tout, garde `k` lignes, numérote le rang à partir de 1.
 - Détail : si la partie du stock retenue a moins de `k` fenêtres ouvertes, des fenêtres arrêtées peuvent sortir, avec un score de `−inf`. Un stock vide rend un tableau vide avec les mêmes colonnes.
@@ -338,12 +338,12 @@ Pour le plan de la chaîne (`kit <détecteur> pipeline --dry-run`) et le clic 2 
 - `SIZES_MB` : Perch 2.0 ≈ 413 Mo (DECISIONS n° 180), BirdNET 3.0.1 ≈ 345 Mo (`config/default.yaml`), AudioProtoPNet ≈ 525 Mo (audit). `RATES` (fenêtres/s, sans et avec OpenVINO) : Perch 2.0 21,0 sur le processeur (n° 172), BirdNET 3.0.1 34,6 avec OpenVINO (n° 222), AudioProtoPNet 0,7 par torch (audit). `WINDOW_S` : 5 s pour Perch 2.0 et AudioProtoPNet, 3 s pour BirdNET 2.4. `HF_REPOS` : les modèles que bacpipe charge de Hugging Face (AudioProtoPNet).
 - Limite : ces chiffres viennent d'autres machines ou d'autres jours ; un débit déjà mesuré sur cette machine (ligne `models` du stock) l'emporte toujours (`pipeline.encoding_plan`).
 
-#### `weights_status(cfg, name)`, `weights_text(cfg, name)` — [poids.py:57](poids.py#L57), [poids.py:87](poids.py#L87)
+#### `weights_status(cfg, name)`, `weights_text(cfg, name)` — [poids.py:93](poids.py#L93), [poids.py:153](poids.py#L153)
 
 - `weights_status` : {present, where, size}. Bacpipe : le cache Hugging Face (`huggingface_hub.constants.HF_HUB_CACHE`, `models--<dépôt>/snapshots`) pour un modèle de `HF_REPOS` ou un `checkpoint`, sinon `weights_dir/bacpipe/<model>` ; BirdNET 3.0.1 : `weights_dir/<nom>/<file>` ; encodeur interne : `weights_dir/encoder/<nom>/manifest.json` ; avex : non vérifiable (`present` None, sa bibliothèque range ses poids).
 - `weights_text` : la ligne du plan, « poids présents (…) », « poids absents (…) : téléchargés au premier encodage, ≈ X Mo (source) » (ou « taille non relevée »), ou « poids non vérifiés ».
 
-#### `expected_rate(cfg, name)`, `rate_of(cfg, name)`, `window_of(cfg, name)`, `model_of(cfg, name)` — [poids.py:102](poids.py#L102), [poids.py:112](poids.py#L112), [poids.py:118](poids.py#L118), [poids.py:41](poids.py#L41)
+#### `expected_rate(cfg, name)`, `rate_of(cfg, name)`, `window_of(cfg, name)`, `model_of(cfg, name)` — [poids.py:164](poids.py#L164), [poids.py:174](poids.py#L174), [poids.py:180](poids.py#L180), [poids.py:45](poids.py#L45)
 
 - `expected_rate` : (fenêtres/s, source) relevé pour l'encodeur dans son mode (`openvino` de son entrée), ou None. `rate_of` : f_e du modèle, `sample_rate` de l'entrée, sinon `SAMPLE_RATE` (Perch 2.0, AudioProtoPNet et BirdNET 3 : 32 kHz ; BirdNET 2.4 : 48 kHz ; relevés dans les modules de bacpipe et `birdnet3.py`), None ailleurs : le plan de l'encodage juge la bande des cibles contre sa moitié avant tout encodage (`pipeline.band_warnings`, S86). `window_of` : `window_s` de l'entrée, sinon `WINDOW_S`. `model_of` : `model` de l'entrée bacpipe, sinon le nom.
 

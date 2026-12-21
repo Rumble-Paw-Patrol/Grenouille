@@ -4,6 +4,8 @@
 
 30/09/2026 · commit `93d8f03` · statut : **indicateur**, pré-benchmark avant les données ONF (anoures du Brésil, pas A. blanci ; 2 à 4 sites par espèce ; vague 2 incomplète).
 
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+
 ## En bref
 
 - **En tête, sans écart significatif entre eux** (AP moyenne par site, minute, cinq espèces) :

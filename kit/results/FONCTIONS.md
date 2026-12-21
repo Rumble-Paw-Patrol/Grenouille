@@ -17,17 +17,17 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 ## `aggregate.py` : fenêtre → enregistrement → point
 
-#### `aggregate_recording(window_scores, threshold, offsets_s=None, min_positive_windows=1, min_span_s=0.0)` — [aggregate.py:24](aggregate.py#L24)
+#### `aggregate_recording(window_scores, threshold, offsets_s=None, min_positive_windows=1, min_span_s=0.0)` — [aggregate.py:26](aggregate.py#L26)
 
-- Quand : un seul appelant de production, [`service._decide`](../service.py#L673), qui passe `cfg["aggregate"]` du détecteur (vérifié par recherche dans `kit/`, `scripts/`, `anuraset/` : aucun autre appel ; seuls des tests appellent la fonction sans réglage).
+- Quand : un seul appelant de production, [`service._decide`](../service.py#L995), qui passe `cfg["aggregate"]` du détecteur (vérifié par recherche dans `kit/`, `scripts/`, `anuraset/` : aucun autre appel ; seuls des tests appellent la fonction sans réglage).
 - Reçoit : les scores des fenêtres d'un enregistrement, le seuil, au besoin leurs décalages, et la règle du détecteur. Renvoie : `(fraction de fenêtres ≥ seuil, statut)`.
 - Fait : aucune fenêtre positive → `negative` ; moins de `min_positive_windows` → `suspect` ; avec `offsets_s`, des positives étalées sur moins de `min_span_s` secondes → `suspect` ; sinon `positive`.
 - Défauts (lot 3-A2) : ceux de `config/default.yaml` (1 fenêtre, 0 s : un son bref comme un coup de feu tient dans une fenêtre et n'est pas « suspect ») ; avant, 3 et 10,0, la règle d'A. blanci, qui vit maintenant dans `detecteurs/Blanci/detecteur.yaml` (chant en épisodes, H20). Aucun résultat de Blanci ne change : l'appelant passait déjà la config.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S85) : la règle est bornée par la grille de l'enregistrement : `min(min_positive_windows, nombre de fenêtres)` fenêtres positives et une étendue d'au moins `min(min_span_s, étendue de la grille)` (Rain, 5 fenêtres sur 10 s : un clip de 10 s à 3 fenêtres de Perch toutes positives est « positive » ; avant : toujours « suspect »). Un enregistrement de 120 s (Blanci) garde sa règle entière.
 
-#### `rank_points(decisions)` — [aggregate.py:49](aggregate.py#L49)
+#### `rank_points(decisions)` — [aggregate.py:59](aggregate.py#L59)
 
-- Quand : par [`service.ranked_points`](../service.py#L737) (CSV de points de `kit <détecteur> score` et de la chaîne).
+- Quand : par [`service.ranked_points`](../service.py#L1080) (CSV de points de `kit <détecteur> score` et de la chaîne).
 - Reçoit : une ligne par enregistrement décidé (dataset, site, mic_id, recording_id, start_utc, fraction, status). Renvoie : une ligne par point, classée.
 - Fait : compte par point les enregistrements, positifs, suspects, vérifiés, jours positifs, fraction maximale ; statut « présence confirmée » seulement avec une validation humaine, « à vérifier » s'il y a un positif ou un suspect, sinon « non détecté » (jamais « absent ») ; tri par statut puis force.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S55) : `rank_points(decisions, utc_offset_h=0.0)` compte des jours locaux (décalage du site, un nombre ou une série ; 0 = jours UTC, comme avant) ; `n_days_positive` (entier nullable) ne compte que les positifs datés et reste vide pour un point dont tous les positifs sont sans date. `service.ranked_points(…, cfg)` passe le décalage de chaque jeu ; `cli.score` écrit « jours inconnus (sans date) ».
@@ -35,54 +35,54 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 ## `activity.py` : courbes d'activité et patrons publiés
 
-#### `activity_stem(encoder_id, head_version, target=None, dataset=None, method="logistic", several_targets=False, fusion=False)` — [activity.py:38](activity.py#L38)
+#### `activity_stem(encoder_id, head_version, target=None, dataset=None, method="logistic", several_targets=False, fusion=False)` — [activity.py:52](activity.py#L52)
 
 - Quand (lot 3-A2) : par `service.activity_curves` (clé `stem` du résultat), que `cli.activity` et l'étape `scores` de `pipeline` (`score_one`) passent tels quels à `write_activity_report`.
 - Renvoie : `activite_<enc>_<v>[_<cible>][_<jeu>]` pour la logistique (nom d'avant le registre des têtes, inchangé pour Blanci), `activite_<enc>_<méthode>_<v>…` pour une autre tête, comme `points_<enc>_<méthode>_<v>` : deux têtes d'une version ne s'écrasent pas. La cible n'entre que si le détecteur en a plusieurs.
 - Lot 10 de l'audit de portabilité (21/12/2026) (S109) : `fusion=True` donne `activite_<enc>_fusion_<v>…` (avant : le nom de la tête, écrasé, et « tête » dans le titre).
 - Détail : seule règle des noms d'activité ; l'ancien doublon `pipeline.activity_stem` (lot 3-A1) a été retiré, la CLI et la chaîne prennent `out["stem"]`.
 
-#### `detections_table(con, encoder_id, head_version, threshold_id, utc_offset_h, dataset=None, include_suspect=False)` — [activity.py:55](activity.py#L55)
+#### `detections_table(con, encoder_id, head_version, threshold_id, utc_offset_h, dataset=None, include_suspect=False)` — [activity.py:71](activity.py#L71)
 
 - Quand : par `service.activity_curves`.
 - Lit : la table `decisions` pour le triplet (encodeur, version, seuil), jointe aux enregistrements. Renvoie : une ligne par enregistrement décidé, avec l'heure, le jour et le mois locaux (décalage `recorder.filename_utc_offset_h`) et `detected` (`positive`, `verified_positive`, et `suspect` si demandé). Aucune décision : `ValueError` « … lancer `kit <détecteur> score` ».
 - Le seuil (`threshold_id`) porte la méthode de la tête (`…:head-<méthode>:…`) : les décisions de deux têtes d'une version ne se mêlent pas.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S51, S53) : `dataset_offsets` (décalage du site par jeu) et `keep_undated` (garder les décisions sans heure, heure et jour vides, pour les compter). `ActivityUnavailable` (sous-classe de `ValueError`) et `MIN_DATED` (20) : trop peu de décisions datées pour des courbes.
 
-#### `diel_index(detections, by="site")` et `daily_probability(detections, by="site")` — [activity.py:99](activity.py#L99)
+#### `diel_index(detections, by="site")` et `daily_probability(detections, by="site")` — [activity.py:196](activity.py#L196)
 
 - `diel_index` : par groupe et par heure, part des enregistrements détectés, avec l'intervalle de Wilson à 95 % (`_with_wilson`, [activity.py:90](activity.py#L90)).
-- `daily_probability` ([activity.py:105](activity.py#L105)) : par groupe et par mois, part des jours enregistrés où au moins un enregistrement est détecté, avec Wilson.
+- `daily_probability` ([activity.py:202](activity.py#L202)) : par groupe et par mois, part des jours enregistrés où au moins un enregistrement est détecté, avec Wilson.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S88) : `hourly_detections(con, detections, model_id, threshold, utc_offset_h, dataset_offsets=None, split_s=3600)` remplace chaque enregistrement daté plus long que `activity.split_s` (1 h) par ses tranches de `split_s`, chacune datée à son début et détectée si une de ses fenêtres (scores de la tête ou de la fusion) dépasse le seuil ; rend aussi le nombre d'enregistrements découpés. Un fichier de 24 h ne met plus tout à 0 h ; Blanci (2 min) : inchangé.
 
-#### `reference_parts(reference)` et `reference_notes(reference)` — [activity.py:133](activity.py#L133)
+#### `reference_parts(reference)` et `reference_notes(reference)` — [activity.py:232](activity.py#L232)
 
-- Quand (lot 3-A2) : `reference_parts` par `reference_checks` et `reference_notes` ; `reference_notes` ([activity.py:143](activity.py#L143)) par `service.activity_curves` (clé `notes`).
+- Quand (lot 3-A2) : `reference_parts` par `reference_checks` et `reference_notes` ; `reference_notes` ([activity.py:242](activity.py#L242)) par `service.activity_curves` (clé `notes`).
 - `reference_parts` rend `(pics jugés, saison jugée)` : les pics demandent `peak_hours` non vide ; la saison, `high_months` et `low_months` non vides tous les deux, parce que le contraste publié est mois forts contre mois creux, jamais contre « le reste ».
 - `reference_notes` rend une phrase par patron non jugé (« heures de pic non jugées : pas de `activity.reference.peak_hours` », « saison non jugée : … (absent : low_months) ») ; vide pour une référence complète (Blanci).
 
-#### `reference_checks(diel, seasonal, reference, by="site")` — [activity.py:160](activity.py#L160)
+#### `reference_checks(diel, seasonal, reference, by="site")` — [activity.py:259](activity.py#L259)
 
 - Quand : par `service.activity_curves`, avec `activity.reference` de la config du détecteur (facultative, partielle, ou absente).
 - Renvoie : une ligne par groupe : `recordings`, `index_peak_hours`, `index_other_hours`, `peak_ratio`, `peaks_found`, `prob_high_months`, `prob_low_months`, `season_ratio`, `season_found` (mêmes colonnes, même ordre, mêmes valeurs qu'avant pour une référence complète).
 - Fait : pour un patron jugé, proportions regroupées (`_pooled`) et intervalles de Wilson ; le patron est retrouvé si les deux intervalles sont disjoints dans le bon sens (un rapport > 1 se lèverait au hasard sur une activité plate). Un patron non jugé a ses colonnes à `NaN` et son verdict à `None`.
 - Avant le lot 3-A2 : `reference["peak_hours"]`, `["high_months"]`, `["low_months"]` lus sans défaut, `KeyError` avec la référence générique `{}`.
 
-#### `pattern_verdict(row)` — [activity.py:217](activity.py#L217)
+#### `pattern_verdict(row)` — [activity.py:316](activity.py#L316)
 
 - Quand (lot 3-A2) : par `cli.activity` (une ligne par groupe).
 - Renvoie : « patrons retrouvés » ou « À EXAMINER » sur les patrons jugés, suivi de « (heures seules) » ou « (saison seule) » pour une référence partielle ; « non jugé (pas de référence) » sans référence ; « non jugé (aucune décision datée) » pour un groupe gardé sans décision datée (`recordings` à 0, Reprise après relecture du lot 4 (20/12/2026)), que `write_activity_report` écrit aussi dans ses colonnes pics et saison. Une référence complète rend exactement les deux textes d'avant. Un `NaN` (CSV relu) compte comme non jugé.
 
-#### `curve_correlation(ours, reference, key, value, by="site")` — [activity.py:230](activity.py#L230)
+#### `curve_correlation(ours, reference, key, value, by="site")` — [activity.py:333](activity.py#L333)
 
 - Quand : par `service.activity_curves`, si des courbes de référence numérisées sont données (`--reference-hours`, `--reference-months`).
 - Renvoie : par groupe, la corrélation de Pearson entre notre courbe et la référence (au moins 3 points communs, sinon `NaN`).
 
-#### `plot_activity(diel, seasonal, path, by="site")` — [activity.py:257](activity.py#L257)
+#### `plot_activity(diel, seasonal, path, by="site")` — [activity.py:360](activity.py#L360)
 
 - Deux panneaux (indice horaire, probabilité journalière par mois) avec les bandes de Wilson ; demande matplotlib (groupe `app`).
 
-#### `write_activity_report(directory, stem, diel, seasonal, checks, correlations, min_correlation, description, notes=None)` — [activity.py:318](activity.py#L318)
+#### `write_activity_report(directory, stem, diel, seasonal, checks, correlations, min_correlation, description, notes=None)` — [activity.py:399](activity.py#L399)
 
 - Quand : par `cli.activity` et l'étape `scores` de `pipeline.py` (`score_one`), qui passent `stem`, `description` et `notes` tels que `service.activity_curves` les rend : le rapport d'un détecteur sans référence dit ce qui n'est pas jugé.
 - Écrit : `<stem>_horaire.csv`, `<stem>_mensuel.csv`, `<stem>_controles.csv`, `<stem>.png` (si matplotlib), `<stem>_correlations.csv` (si corrélations), `<stem>.md`.
@@ -92,7 +92,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 ## Fonctions de `service.py` changées au lot 3-A2
 
-#### `activity_curves(con, encoder_id, cfg, version="default", fusion=False, dataset=None, by="site", reference=None, include_suspect=False, target=None, method="logistic")` — [service.py:2038](../service.py#L2038)
+#### `activity_curves(con, encoder_id, cfg, version="default", fusion=False, dataset=None, by="site", reference=None, include_suspect=False, target=None, method="logistic")` — [service.py:2986](../service.py#L2986)
 
 - Quand : `kit <détecteur> activity` et l'étape `scores` de `kit <détecteur> pipeline` (lot 3-A1).
 - Fait : charge la tête de la méthode (`load_head(…, method=method)`), prend son `threshold_id` (ou celui de la fusion, logistique seulement : `fusion=True` avec une autre méthode lève `ValueError` « --fusion : la fusion est enregistrée pour la logistique seulement »), lit les décisions (`detections_table`), trace les courbes, les confronte à `activity.reference` (lue par `cfg.get`, section facultative) et aux courbes numérisées.
@@ -101,12 +101,12 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Lot 7 de l'audit de portabilité (20/12/2026) (S88) : passe les décisions par `hourly_detections` (modèle et seuil de la tête, ou de la fusion avec `fusion`) ; une note dit combien d'enregistrements ont été découpés et que l'unité est alors la tranche.
 - Lot 10 de l'audit de portabilité (21/12/2026) : `activity_curves(…, exclude_learned=False)` compte les enregistrements appris par la tête (`learned`, et une note) et, avec `exclude_learned` (`kit … activity --sans-annotes`), les écarte des courbes (S108) ; avec `fusion`, le nom (`activity_stem(…, fusion=True)`) et la description disent « fusion » (S109).
 
-#### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:1404](../service.py#L1404)
+#### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:1988](../service.py#L1988)
 
 - Quand : par `run_clustering`, pour la colonne « signalée » du tableau des groupes.
 - Renvoie : `CLUSTER_FLAGS` = `saturation`, `rain`, `muffled` ([service.py:1397](../service.py#L1397)), sans `muffled` si le détecteur garde les micros étouffés (`qc.excluding_flags` sans lui : Kwata, Gunshot, Rain) et sans un drapeau que `annotations.correspondances` lit comme une de ses cibles (Rain : `rain` → `pluie`, qui serait la cible elle-même). Blanci : les trois, comme avant.
 
-#### `run_clustering(con, encoder_id, cfg, mode="c0", n=None, target=None)` — [service.py:1706](../service.py#L1706)
+#### `run_clustering(con, encoder_id, cfg, mode="c0", n=None, target=None)` — [service.py:2009](../service.py#L2009)
 
 - Lot 3-A2 : en mode `c1`, `cluster.c1_site` vide (générique) ne passe plus `filters={"site": None}` mais aucun filtre : les positifs de tous les sites (avant, `None` ne filtrait déjà rien, mais un `c1_site: ""` aurait cherché un site vide et levé « aucun embedding ») ; la colonne « signalée » suit `cluster_flags(cfg)`.
 - C1 à plusieurs cibles (S36, lot 3b) : les positifs d'une cible (`target`, obligatoire en C1), le résumé la nomme ; `cluster --cible`, fichiers `cluster_c1_<stock>_<cible>`. C0 ne lit pas de cible (`--cible` refusée).

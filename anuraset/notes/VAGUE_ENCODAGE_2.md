@@ -69,7 +69,7 @@ import numpy as np
 from kit.core.audio import load_audio
 from kit.core.config import load_config
 from kit.embedding.encoders import get_encoder
-cfg = load_config(Path("anuraset/anuraset.yaml"))
+cfg = load_config(Path("anuraset/anuraset.yaml"), "Essai")  # banc sous tout détecteur (racine ../data)
 wav, sr = load_audio(next(Path("data/external/anuraset/anuraset/INCT17").rglob("*.wav")), 0)
 for name in ["<encodeur>"]:
     enc = get_encoder(name, cfg)

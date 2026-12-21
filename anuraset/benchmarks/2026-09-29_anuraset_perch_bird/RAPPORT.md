@@ -4,6 +4,8 @@
 
 29/09/2026 · commit `5980e92` · statut : **indicateur** (d'autres anoures qu'A. blanci ; 2 à 3 sites par espèce ; un seul tirage).
 
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+
 ## En bref
 
 - **perch_bird fait jeu égal avec perch_v2** : logistique, AP poolée 0,93 / 0,76 / 0,84 / 0,75 / 0,98 (perch_v2 : 0,91 / 0,74 / 0,89 / 0,79 / 0,97) ; AP par site un peu plus haute sur DENMIN (0,77 contre 0,69) et PITAZU (0,55 contre 0,50). Écarts entre deux runs séparés, sans test apparié.
