@@ -80,7 +80,7 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 
 #### `oof_scores(X, y, groups, n_splits=5, method="logistic", C_grid=None, seed=0, gated=None, assignment=None, tokens=None, cascade_fraction=0.2, regularizer=None, calibration=None, calibration_splits=3)` — [head.py:866](head.py#L866)
 
-- Quand : chaque fois qu'il faut noter une tête sur des fenêtres qu'elle n'a pas apprises. 7 fonctions de `kit/` : [`service.train_and_register`](../service.py#L287) (les scores qui fixent le seuil), [`service.evaluate_holdout`](../service.py#L1834) (sans site tenu à l'écart), [`service.upstream_bench`](../service.py#L3215) (deux appels : sans porte, puis avec les portes), [`head_benchmark.run_head_benchmark`](../evaluation/head_benchmark.py#L280), [`benchmark.probe_table`](../evaluation/benchmark.py#L80), [`anuraset.run_anuraset_heads`](../evaluation/anuraset.py#L349), [`ensemble.concat_benchmark`](../combination/ensemble.py#L197). Hors du paquet : `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py` et `anuraset/calcul/bench.py`. Dans les tests : 24 fonctions de 8 fichiers.
+- Quand : chaque fois qu'il faut noter une tête sur des fenêtres qu'elle n'a pas apprises. 7 fonctions de `kit/` : [`service.train_and_register`](../service.py#L287) (les scores qui fixent le seuil), [`service.evaluate_holdout`](../service.py#L1837) (sans site tenu à l'écart), [`service.upstream_bench`](../service.py#L3218) (deux appels : sans porte, puis avec les portes), [`head_benchmark.run_head_benchmark`](../evaluation/head_benchmark.py#L280), [`benchmark.probe_table`](../evaluation/benchmark.py#L80), [`anuraset.run_anuraset_heads`](../evaluation/anuraset.py#L349), [`ensemble.concat_benchmark`](../combination/ensemble.py#L197). Hors du paquet : `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py` et `anuraset/calcul/bench.py`. Dans les tests : 24 fonctions de 8 fichiers.
 - Reçoit : les embeddings (ou les jetons pour `attentive` et `proto_probe`), les labels, le micro de chaque fenêtre, le nombre de folds, le nom de la tête, la grille de C, les fenêtres arrêtées par une porte (`gated`), l'affectation commune des micros aux folds (`assignment`), les jetons (pour `cascade`), un régularisateur, le mode de recalibration. Renvoie : un `OOFScores`.
 - Fait : 1. met `X` en `float32` (des jetons en `float16`, tels que `TokenStore.load` les rend, restent en `float16` : chaque tête ne convertit que les fenêtres de son fold, B6 de l'audit de portabilité), `y` en entiers ; sans `gated`, aucune fenêtre n'est arrêtée ; 2. découpe en folds par micro avec [`evaluate.grouped_folds`](../evaluation/evaluate.py#L31) : avec `assignment`, les folds sont ceux de l'affectation ; sans, un tirage stratifié qui ne coupe jamais un micro en deux ; 3. pour chaque fold, retire de l'entraînement les fenêtres arrêtées, puis appelle `fit_and_score` (ou `calibrated_fold_scores` si `calibration` est donné) et range les scores des fenêtres de test ; 4. à la fin, toute fenêtre arrêtée reçoit `GATED_SCORE` (−1 000 000, défini dans `signal_processing.py`), dans les scores et dans `raw`.
 - Détails qui ne se voient pas : une fenêtre arrêtée du fold de test est quand même notée par la tête, puis son score est écrasé à l'étape 4. `n_splits` sert deux fois : pour les folds et pour la validation interne qui choisit C. Il peut valoir `"lomo"` (un fold par micro positif, géré par `grouped_folds`), bien que la signature annonce un entier. Sans `C_grid`, les têtes à C prennent C = 1. Moins de deux micros : `grouped_folds` lève « au moins deux groupes sont nécessaires pour une validation groupée » ; un micro absent de `assignment` : « groupes sans fold dans l'affectation ».
@@ -164,7 +164,7 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 #### `Head` — [head.py:177](head.py#L177)
 
 - La tête logistique telle qu'elle sert après l'entraînement : `mean`, `scale` (la standardisation), `coef` (un poids par dimension), `intercept` (le biais), `meta` (un dictionnaire libre). Construite par `fit_logistic`, `fit_logistic_to_prototype`, `losses.fit_loss` et `Head.load`.
-- `decision(X)` ([head.py:186](head.py#L186)) : le score, `((X − mean) / scale) · coef + intercept`, en numpy. Appelée sur une tête relue du disque par [`service.score_and_decide`](../service.py#L917), [`service.evaluate_frozen`](../service.py#L2191) et [`service.fused_scores`](../service.py#L2456) ; sur une tête juste apprise par `service.evaluate_holdout`, `stacking.build_level1`, `stacking._secondary_head_oof`, et dans ce fichier.
+- `decision(X)` ([head.py:186](head.py#L186)) : le score, `((X − mean) / scale) · coef + intercept`, en numpy. Appelée sur une tête relue du disque par [`service.score_and_decide`](../service.py#L920), [`service.evaluate_frozen`](../service.py#L2194) et [`service.fused_scores`](../service.py#L2459) ; sur une tête juste apprise par `service.evaluate_holdout`, `stacking.build_level1`, `stacking._secondary_head_oof`, et dans ce fichier.
 - `predict_proba(X)` ([head.py:191](head.py#L191)) : le score ramené entre 0 et 1 par la fonction logistique (`scipy.special.expit`, qui ne déborde pas sur −1 000 000 d'après le commentaire). Aucun appelant hors de `tests/heads/test_head.py`.
 - Pourquoi (docstring du fichier) : la tête retenue est rangée sans pickle (JSON et npz) et calculée en numpy : elle se recharge sur n'importe quelle machine, quelle que soit la version de scikit-learn.
 
@@ -181,7 +181,7 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 
 #### `train_head(X, y, groups, C_grid, seed=0, gated=None)` — [head.py:498](head.py#L498)
 
-- Quand : pour la tête qui sera gardée : [`service.train_and_register`](../service.py#L287) (commandes `train` et `retrain`) et [`service.evaluate_holdout`](../service.py#L1834) (tête apprise hors des sites tenus à l'écart).
+- Quand : pour la tête qui sera gardée : [`service.train_and_register`](../service.py#L287) (commandes `train` et `retrain`) et [`service.evaluate_holdout`](../service.py#L1837) (tête apprise hors des sites tenus à l'écart).
 - Reçoit : toutes les fenêtres étiquetées, leur micro, la grille de C, les fenêtres arrêtées. Renvoie : un `Head`.
 - Fait : 1. écarte les fenêtres arrêtées par une porte (embedding nul) ; 2. `select_C` avec `with_se=True` et 5 folds internes (valeur par défaut de `select_C`, voir l'écart n° 4) ; 3. `fit_logistic` sur toutes les fenêtres au C retenu ; 4. ajoute à `meta` : `cv_ap` et `cv_se` (AP moyenne et erreur type pour chaque C, clés en texte), `n_pos`, `n_neg`, `seed`.
 - Détail : `cv_ap`, `cv_se` et `C` sont relus par [`service.write_regularization_path`](../service.py#L687), qui en fait le CSV et la figure `chemin_C_<encodeur>_<version>`.
@@ -394,9 +394,9 @@ Adaptateur scikit-learn générique et fabriques de toutes les têtes déployabl
 - Fait : comme avant pour la logistique (paramètres rendus identiques) ; « latest » prend la plus récente tête de la méthode (`_latest_head_version`, [service.py:570](../service.py#L570), filtre sur le préfixe `<enc>:head:` ou `<enc>:head-<méthode>:`) ; « default » prend l'adoptée si cette version a une tête de la méthode (`_has_head`, [service.py:563](../service.py#L563)), sinon la plus récente ; la tête vient de `registre.load_saved_head` ; hors logistique, les paramètres rendus portent `method`.
 - Plusieurs cibles (lot 3a de l'audit de portabilité, F27, B13) : « adopted » et « default » lisent l'adoption de la cible (`adopted_version(con, enc, cible)` : la dernière ligne d'adoption qui la nomme, ou une ligne sans cible, d'avant F27 ou d'un détecteur à une cible, dont la version a une tête de la cible) ; « latest » est la version la plus récente qui a une tête de la cible (`_latest_head_version(…, target)`). Une version sans tête pour la cible : `ValueError` « pas de tête … ; annoter la cible puis train ou retrain », au lieu de « head inconnu dans la table models ».
 - Lot 10 de l'audit de portabilité (21/12/2026) : une tête apprise pour une autre cible que `target` (cible remplacée dans `cibles.yaml` depuis l'entraînement) est refusée, en nommant les deux (S10 ; avant : décisions rangées pour la nouvelle cible). Hors logistique, « adopted » et « default » lisent d'abord l'adoption propre à la méthode (`adopted_version(…, method)`, F21) ; sans elle, la règle d'avant, et `never_judged` vrai dans les paramètres rendus : `score` dit que la tête n'a jamais été jugée.
-- Lot 12b de l'audit de portabilité (21/12/2026) (B30) : paramètre `cfg` ; le dossier de la tête est cherché sous `paths.models` du détecteur chargé (`service.head_path`), puis au chemin absolu rangé s'il existe encore. Passé par `score_and_decide`, `make_queue`, `evaluate_frozen`, `train_fusion`, `fused_scores`, `adopt_head`, `activity_curves` et les files de `annotation/selection.py`.
+- Lot 12b de l'audit de portabilité (21/12/2026) (B30) : paramètre `cfg` ; le dossier de la tête est cherché sous `paths.models` du détecteur chargé (`service.head_path`), puis au chemin absolu rangé s'il existe encore ; le nom du dossier est lu par `PureWindowsPath`, quel que soit le système qui l'a rangé (relecture du 21/12 : une base remplie sous Windows sert sur un Mac). Passé par `score_and_decide`, `make_queue`, `evaluate_frozen`, `train_fusion`, `fused_scores`, `adopt_head`, `activity_curves` et les files de `annotation/selection.py`.
 
-#### `score_and_decide(con, encoder_id, cfg, version="default", filters=None, fusion=False, target=None, method="logistic")` — [service.py:917](../service.py#L917)
+#### `score_and_decide(con, encoder_id, cfg, version="default", filters=None, fusion=False, target=None, method="logistic")` — [service.py:920](../service.py#L920)
 
 - Fait : scores et décisions de la tête `method` (scores sous `head_id(…, method)`, décisions sous son seuil) ; `fusion=True` refusé hors logistique (la fusion est enregistrée pour la logistique).
 - Sans `target` (lot 3a, B13 et F25) : une cible sans tête dans la version voulue, ou, avec `fusion`, sans fusion enregistrée, est sautée (`ScoreResult.skipped`, dite par `summary` : « cible <code> : non scorée, … ») ; tout est vérifié avant le premier score écrit ; si aucune cible ne reste, ou pour la cible demandée, l'erreur est levée.
@@ -406,7 +406,7 @@ Adaptateur scikit-learn générique et fabriques de toutes les têtes déployabl
 - Lot 3a (B15, B16) : chaque cible est vérifiée avant tout enregistrement : deux classes (`single_class_error`), et, dans chaque fold commun (`folds_for`), des positifs et des négatifs de la cible à apprendre hors du fold. Sans `target`, une cible qui ne passe pas est sautée (`TrainResult.skipped`, « cible <code> : non entraînée, … ») ; si aucune ne passe, ou pour la cible demandée, l'erreur est levée et rien n'est enregistré. Une seule cible : l'erreur d'avant, sans tête enregistrée.
 - Choix fait en autonomie (lot 3a) : le suffixe de cible des identifiants reste absent à une cible (`_target_part`) ; avec `train --cible` et les cibles sautées, retirer une cible de `cibles.yaml` n'est plus nécessaire pour entraîner les autres.
 
-#### `adopted_version(con, encoder_id, target=None, method="logistic")`, `adopt_head(…, target=None, method="logistic")`, `frozen_judgeable(con, encoder_id, cfg, frozen_version)`, `retrain(…)` — [service.py:2677](../service.py#L2677)
+#### `adopted_version(con, encoder_id, target=None, method="logistic")`, `adopt_head(…, target=None, method="logistic")`, `frozen_judgeable(con, encoder_id, cfg, frozen_version)`, `retrain(…)` — [service.py:2680](../service.py#L2680)
 
 - Adoption par (encodeur, cible) (lot 3a, F27) : `adopt_head(…, target=<code>)` range la cible dans la ligne d'adoption ; sans `target`, une ligne pour toutes les cibles, comme avant (détecteur à une cible). `adopted_version` sans cible rend la dernière ligne, comme avant.
 - `frozen_judgeable` (B14) : {cible : None, ou pourquoi le jeu gelé ne la juge pas} : fenêtres encodées du gel, positifs et négatifs de la cible (labels, sans tête ni embeddings).
@@ -489,13 +489,13 @@ Deux choses : une tête qui apprend à quels jetons d'une fenêtre (morceaux de 
 
 #### `TokenStore` — [attentive.py:268](attentive.py#L268)
 
-- Quand : fabriqué par [`service.compute_tokens`](../service.py#L2569) (`kit <détecteur> tokens`), [`benchmark.benchmark_encoder`](../evaluation/benchmark.py#L145) (`kit <détecteur> benchmark`) et [`head_benchmark.load_tokens`](../evaluation/head_benchmark.py#L230) (appelée par `benchmark_data`, donc `kit <détecteur> heads`, `heads-curve`).
+- Quand : fabriqué par [`service.compute_tokens`](../service.py#L2572) (`kit <détecteur> tokens`), [`benchmark.benchmark_encoder`](../evaluation/benchmark.py#L145) (`kit <détecteur> benchmark`) et [`head_benchmark.load_tokens`](../evaluation/head_benchmark.py#L230) (appelée par `benchmark_data`, donc `kit <détecteur> heads`, `heads-curve`).
 - Contient : `root` (le dossier `paths.tokens`) et `encoder_id` (le nom du stock). `path` ([attentive.py:281](attentive.py#L281)) = `<root>/<encoder_id>.npz` : un seul fichier par stock.
 - Pourquoi (docstring) : on ne garde que les jetons des fenêtres du benchmark (étiquetées, n° 231), un stock complet serait trop lourd (perch_v2 : 16 × 1 536 valeurs par fenêtre).
 
 #### `TokenStore.write(window_ids, tokens)` — [attentive.py:299](attentive.py#L299)
 
-- Quand : appelée par [`service.compute_tokens`](../service.py#L2569), tous les `TOKEN_PART_WINDOWS` (2 000) fenêtres et à la fin.
+- Quand : appelée par [`service.compute_tokens`](../service.py#L2572), tous les `TOKEN_PART_WINDOWS` (2 000) fenêtres et à la fin.
 - Reçoit : des identifiants de fenêtres et leurs jetons. Renvoie : le chemin du fichier.
 - Fait : 1. convertit les jetons en `float16` ; 2. les écrit dans un fichier à eux, `<tokens>/<stock>/part_<n>.npz` (n suivant le plus grand déjà écrit), sans relire ni réécrire les lots précédents (B6 de l'audit de portabilité) ; une fenêtre déjà présente est lue dans le lot le plus récent ; 3. écrit dans `tmp_part_<n>.npz` puis renomme : le fichier n'est jamais à moitié écrit.
 - `read()` ([attentive.py:330](attentive.py#L330)) : rend `(liste des identifiants, tableau des jetons)` tels que rangés ; `window_ids()` donne les seules fenêtres (sans lire les jetons), ce dont `compute_tokens` se sert pour savoir lesquelles sont déjà faites.
@@ -642,7 +642,7 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `load_onsets(con, recording_ids=None, target=None, tracks=None)` — [signal_processing.py:317](signal_processing.py#L317)
 
-- Quand : appelée par [`embed.embed_recordings`](../embedding/embed.py#L373) (un enregistrement à la fois, si des portes sont actives), [`service.fused_scores`](../service.py#L2456), [`service.window_gate_values`](../service.py#L3152) et [`stacking.build_level1`](../combination/stacking.py#L199).
+- Quand : appelée par [`embed.embed_recordings`](../embedding/embed.py#L373) (un enregistrement à la fois, si des portes sont actives), [`service.fused_scores`](../service.py#L2459), [`service.window_gate_values`](../service.py#L3155) et [`stacking.build_level1`](../combination/stacking.py#L199).
 - Reçoit : la connexion, au besoin des identifiants d'enregistrements, et la cible (facultative s'il n'y en a qu'une ; plusieurs cibles sans cible dite : `ValueError`). Renvoie : un dictionnaire `{recording_id: tableau des débuts de notes (s)}` de cette cible ; un enregistrement jamais traité pour elle n'y figure pas.
 - Fait : sans identifiants, lit toute la table ; avec, retire les doublons et interroge par paquets de 500 (commentaire : « sous la limite de paramètres de SQLite »). Avec `tracks` (`embedding/channels.recording_tracks`, passé par la fusion et les portes), un enregistrement dont les débuts ont été calculés sur une autre piste que la sienne est laissé de côté, comme un enregistrement jamais traité (S60 : sur Blanci, ≈ 18 % des enregistrements, à relancer avec `kit blanci onsets`) ; sans `tracks`, la colonne `channel` n'est pas lue.
 
@@ -668,14 +668,14 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `recording_persistence(scores, threshold=0.0, gap_radius_s=GAP_RADIUS_S)` — [signal_processing.py:388](signal_processing.py#L388)
 
-- Quand : appelée par [`stacking.build_level1`](../combination/stacking.py#L199) (dans chaque fold, sur toutes les fenêtres des enregistrements testés, seuil `PERSISTENCE_THRESHOLD` = 0,0) et par [`service.fused_scores`](../service.py#L2456) (seuil relu de la fusion enregistrée, `persistence_threshold`).
+- Quand : appelée par [`stacking.build_level1`](../combination/stacking.py#L199) (dans chaque fold, sur toutes les fenêtres des enregistrements testés, seuil `PERSISTENCE_THRESHOLD` = 0,0) et par [`service.fused_scores`](../service.py#L2459) (seuil relu de la fusion enregistrée, `persistence_threshold`).
 - Reçoit : un tableau (`recording_id`, `offset_s`, `score`) de toutes les fenêtres des enregistrements. Renvoie : un tableau indexé par enregistrement, colonnes `PERSISTENCE_COLUMNS`.
 - Fait : trie par décalage, groupe par enregistrement, appelle `persistence_features` avec les décalages.
 - Lot 10 de l'audit de portabilité (21/12/2026) (S7) : `gap_radius_s` passé à `persistence_features` (avant : 6 s fixes, quel que soit `signal_processing.gap_radius_s`) ; `build_level1` passe celui du détecteur, `fused_scores` celui rangé avec la fusion (6 s pour une fusion d'avant).
 
 #### `surrounded_by_positives(centers, positive_centers, radius=GAP_RADIUS_S)` et `GAP_RADIUS_S` — [signal_processing.py:165](signal_processing.py#L165)
 
-- Quand : `surrounded_by_positives` est appelée par `persistence_features`, par [`dataset.suspect_false_negatives`](../inputs/dataset.py#L748), [`selection.gap_candidates`](../annotation/selection.py#L571) (`kit <détecteur> select --method gaps`) et [`explore.recording_windows`](../exploration/explore.py#L226).
+- Quand : `surrounded_by_positives` est appelée par `persistence_features`, par [`dataset.suspect_false_negatives`](../inputs/dataset.py#L754), [`selection.gap_candidates`](../annotation/selection.py#L571) (`kit <détecteur> select --method gaps`) et [`explore.recording_windows`](../exploration/explore.py#L226).
 - Reçoit : les centres (s) des fenêtres à juger, les centres des positifs, un rayon. Renvoie : un tableau de booléens, vrai pour chaque centre qui a un positif strictement avant lui et un strictement après lui, chacun à `radius` secondes au plus.
 - Fait : trie les positifs, cherche par dichotomie le dernier positif avant et le premier après chaque centre ; sans positif ou sans centre, tout est faux.
 - Pourquoi (docstring, DECISIONS n° 102) : une fenêtre négative ainsi encadrée est un faux négatif suspect, « le miroir » du positif isolé.
@@ -710,8 +710,8 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 - `TRANSFORMS` = `bandpass`, `denoise` : elles changent le son donné à l'encodeur. `GATES` = `band_energy`, `band_contrast`, `notes`, `rhythm` : elles arrêtent une fenêtre. `ONSET_GATES` = `notes`, `rhythm` : les deux portes comptées sur les débuts de notes. `FEATURES` = les six noms, ceux qu'accepte `--upstream`.
 - `GATE_THRESHOLD_KEY` ([signal_processing.py:492](signal_processing.py#L492)) dit sous quelle clé de la configuration se lit le seuil (`min_db` pour l'énergie et le contraste, `min_count` pour les notes et le rythme) ; `GATE_DEFAULTS` ([signal_processing.py:498](signal_processing.py#L498)) donne les seuils de repli : 6,0 dB, 3,0 dB, 1 note, 1 intervalle.
-- `GATED_SCORE` ([signal_processing.py:499](signal_processing.py#L499)) = −1 000 000, le score d'une fenêtre arrêtée ; commentaire : il est fini parce que « les métriques refusent −inf ». Lu par `apply_gate`, [`head.oof_scores`](head.py#L866) (les fenêtres arrêtées ne sont jamais apprises et reçoivent ce score), [`stacking.design_matrix`](../combination/stacking.py#L337) et [`service.fused_scores`](../service.py#L2456) (un score ≤ `GATED_SCORE` redevient « pas de score de tête »).
-- `GATES` est aussi lu par [`service.window_gate_values`](../service.py#L3152), [`explore.gate_report`](../exploration/explore.py#L343), [`explore_plots.plot_indices`](../exploration/explore_plots.py#L134) et le notebook `03_traitement_du_signal.ipynb`.
+- `GATED_SCORE` ([signal_processing.py:499](signal_processing.py#L499)) = −1 000 000, le score d'une fenêtre arrêtée ; commentaire : il est fini parce que « les métriques refusent −inf ». Lu par `apply_gate`, [`head.oof_scores`](head.py#L866) (les fenêtres arrêtées ne sont jamais apprises et reçoivent ce score), [`stacking.design_matrix`](../combination/stacking.py#L337) et [`service.fused_scores`](../service.py#L2459) (un score ≤ `GATED_SCORE` redevient « pas de score de tête »).
+- `GATES` est aussi lu par [`service.window_gate_values`](../service.py#L3155), [`explore.gate_report`](../exploration/explore.py#L343), [`explore_plots.plot_indices`](../exploration/explore_plots.py#L134) et le notebook `03_traitement_du_signal.ipynb`.
 - Pourquoi (commentaire en tête de section, DECISIONS n° 90 et 103) : le traitement du signal et le seuillage spectral « ne font qu'un » ; une transformation change le son, donc l'encodeur et son stock (`<nom>+<étiquette>`) ; une fenêtre arrêtée n'est pas encodée, n'est jamais apprise, et un positif arrêté compte comme manqué.
 
 #### `upstream_from_cfg(cfg, only=None)` — [signal_processing.py:633](signal_processing.py#L633)
@@ -736,7 +736,7 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `Upstream` — [signal_processing.py:533](signal_processing.py#L533)
 
-- Quand : c'est l'objet qui transporte les fonctionnalités actives en amont. Fabriqué par `upstream_from_cfg`, par [`cli.upstream_chain`](../cli.py#L1472) (un `Upstream()` vide quand `signal_processing.position` ne contient pas `upstream` et que `--upstream` n'est pas donné), par [`encoders._with_transforms`](../embedding/encoders/__init__.py#L50) et par [`explore.upstream_stages`](../exploration/explore.py#L333). Reçu par [`embed.embed_recordings`](../embedding/embed.py#L373) (paramètre `gates`), [`UpstreamEncoder`](../embedding/encoders/upstream.py#L17), [`service.upstream_bench`](../service.py#L3215), `embed.stock_identity` et `embed.register_encoder`.
+- Quand : c'est l'objet qui transporte les fonctionnalités actives en amont. Fabriqué par `upstream_from_cfg`, par [`cli.upstream_chain`](../cli.py#L1472) (un `Upstream()` vide quand `signal_processing.position` ne contient pas `upstream` et que `--upstream` n'est pas donné), par [`encoders._with_transforms`](../embedding/encoders/__init__.py#L50) et par [`explore.upstream_stages`](../exploration/explore.py#L333). Reçu par [`embed.embed_recordings`](../embedding/embed.py#L373) (paramètre `gates`), [`UpstreamEncoder`](../embedding/encoders/upstream.py#L17), [`service.upstream_bench`](../service.py#L3218), `embed.stock_identity` et `embed.register_encoder`.
 - Contient : `transforms` (`{nom: réglages}`, dans l'ordre d'application), `gates` (`{nom: seuil}`), `combine` (`"all"` par défaut), `signals` (`{code de cible : réglages du signal}`, dont les portes ont besoin). Le stock d'embeddings est commun aux cibles : `embed_recordings` juge les portes pour chaque cible, sur sa bande et ses débuts de notes, et garde une fenêtre dès qu'elle passe pour l'une d'elles.
 - `gate_signal()` : les réglages du signal rangés dans l'identité d'un stock à portes (`embed.stock_identity`) : ceux de la seule cible, tels qu'avant les réglages par cible (un stock déjà encodé reste valable), sinon `{code : réglages}`.
 - `active` ([signal_processing.py:548](signal_processing.py#L548)) : vrai s'il y a au moins une transformation ou une porte ; `cli.embed` s'en sert pour afficher la ligne « traitement du signal en amont ».
@@ -761,27 +761,27 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `gate_values(windows, sr, signal_cfg, offsets_s=None, onsets=None, dur_s=None)` — [signal_processing.py:730](signal_processing.py#L730)
 
-- Quand : appelée par [`embed.embed_recordings`](../embedding/embed.py#L373) (toutes les fenêtres d'un enregistrement, à la fréquence d'origine, avec ses débuts de notes), [`service.window_gate_values`](../service.py#L3152) (une fenêtre à la fois, sans débuts de notes) et [`explore.window_indices`](../exploration/explore.py#L305).
+- Quand : appelée par [`embed.embed_recordings`](../embedding/embed.py#L373) (toutes les fenêtres d'un enregistrement, à la fréquence d'origine, avec ses débuts de notes), [`service.window_gate_values`](../service.py#L3155) (une fenêtre à la fois, sans débuts de notes) et [`explore.window_indices`](../exploration/explore.py#L305).
 - Reçoit : un lot de fenêtres `(n, échantillons)`, la fréquence, les réglages du signal d'une cible, et au besoin les décalages et la durée des fenêtres avec les débuts de notes de l'enregistrement. Renvoie : un tableau à quatre colonnes (`GATES`), une ligne par fenêtre.
 - Fait : 1. pour chaque fenêtre, calcule les scores fixes de [`baselines.window_features`](baselines.py#L238) et en tire `band_energy`, `band_contrast` (contre les bandes voisines de la cible, `baselines.contrast_bands` ; NaN sans elles), `notes` et `rhythm` (la partie entière du score `rhythm` des baselines, qui porte un départage en centièmes) ; 2. si `onsets` et `offsets_s` sont donnés, remplace `notes` et `rhythm` par les comptes de `onset_counts` sur les débuts de notes de l'enregistrement.
 - Pourquoi (docstring) : notes et rythme sont « les mêmes que le module en parallèle » ; à défaut de débuts de notes de l'enregistrement, ils sont détectés dans la fenêtre seule. `baselines` est importé dans la fonction, pas en tête de fichier (`baselines.py` importe lui-même `detect_onsets` d'ici).
 
 #### `onset_counts(windows, onsets, ioi_range_s)` — [signal_processing.py:708](signal_processing.py#L708)
 
-- Quand : appelée par `gate_values`, [`service.fused_scores`](../service.py#L2456) (porte de rythme d'une fusion placée en amont), [`service.window_gate_values`](../service.py#L3152) et [`stacking.build_level1`](../combination/stacking.py#L199).
+- Quand : appelée par `gate_values`, [`service.fused_scores`](../service.py#L2459) (porte de rythme d'une fusion placée en amont), [`service.window_gate_values`](../service.py#L3155) et [`stacking.build_level1`](../combination/stacking.py#L199).
 - Reçoit : des fenêtres (`recording_id`, `offset_s`, `dur_s`), le dictionnaire des débuts de notes, la plage d'intervalles d'une cible. Renvoie : un tableau à deux colonnes, `notes` (débuts de notes dans la fenêtre) et `rhythm` (intervalles consécutifs dans la plage de la cible).
 - Détail : un enregistrement absent du dictionnaire donne `nan` (une porte laisse alors passer) ; un enregistrement présent mais sans aucune note donne 0, ce qu'une porte `notes ≥ 1` arrête.
 
 #### `gate_mask(values, gates, combine="all")` — [signal_processing.py:613](signal_processing.py#L613)
 
-- Quand : appelée par `Upstream.passes`, `gate_sweep`, [`service.fused_scores`](../service.py#L2456), [`service.upstream_bench`](../service.py#L3215), [`stacking.upstream_pass`](../combination/stacking.py#L126) et le notebook `03_traitement_du_signal.ipynb`.
+- Quand : appelée par `Upstream.passes`, `gate_sweep`, [`service.fused_scores`](../service.py#L2459), [`service.upstream_bench`](../service.py#L3218), [`stacking.upstream_pass`](../combination/stacking.py#L126) et le notebook `03_traitement_du_signal.ipynb`.
 - Reçoit : le tableau des valeurs, les seuils `{porte: seuil}`, la combinaison. Renvoie : un tableau de booléens, vrai si la fenêtre passe.
 - Fait : une porte est passée si la valeur est ≥ au seuil ou si elle manque (`nan`) ; `all` exige toutes les portes, `any` une seule ; sans porte, tout passe ; une autre combinaison lève `ValueError` « combinaison inconnue ».
 - Pourquoi (docstring) : une valeur manquante laisse passer, « dans le doute, on encode ».
 
 #### `onset_gates(cfg)` — [signal_processing.py:699](signal_processing.py#L699)
 
-- Quand : appelée par [`service.train_fusion`](../service.py#L2311) (le résultat est rangé avec la fusion, sous la clé `gate`) et par [`stacking.upstream_pass`](../combination/stacking.py#L126) (appelée par `stacking._fused` quand l'emplacement contient `upstream`).
+- Quand : appelée par [`service.train_fusion`](../service.py#L2314) (le résultat est rangé avec la fusion, sous la clé `gate`) et par [`stacking.upstream_pass`](../combination/stacking.py#L126) (appelée par `stacking._fused` quand l'emplacement contient `upstream`).
 - Renvoie : `(portes, combinaison)` pour la chaîne de décision : parmi les portes activées dans la configuration, celles de `ONSET_GATES` ; s'il n'y en a aucune, la porte `notes` à son seuil.
 - Pourquoi (docstring) : un module placé en amont sans porte de rythme activée garde au moins celle-là.
 
@@ -792,7 +792,7 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `gate_sweep(values, y, recordings, grids=None)` et `GATE_GRIDS` — [signal_processing.py:772](signal_processing.py#L772)
 
-- Quand : appelée par [`service.upstream_bench`](../service.py#L3215) (`kit <détecteur> upstream-bench`) et par le notebook `03_traitement_du_signal.ipynb`.
+- Quand : appelée par [`service.upstream_bench`](../service.py#L3218) (`kit <détecteur> upstream-bench`) et par le notebook `03_traitement_du_signal.ipynb`.
 - Reçoit : les valeurs des portes, les labels 0/1, l'enregistrement de chaque fenêtre, et au besoin d'autres grilles de seuils. Renvoie : un tableau, une ligne par (porte, seuil).
 - Fait : pour chaque porte et chaque seuil de la grille, prise seule : part des négatifs arrêtés (`neg_stopped`, le calcul économisé), fenêtres positives perdues, enregistrements positifs gardés, et `recall_ceiling` = enregistrements positifs gardés ÷ enregistrements positifs ; puis l'intervalle de Wilson de ce rappel plafond (`evaluation.evaluate.wilson_interval`).
 - Pourquoi (docstring) : un enregistrement positif n'est perdu que si toutes ses fenêtres positives sont arrêtées ; il ne peut alors plus être détecté, quel que soit l'encodeur.
@@ -814,14 +814,14 @@ Calcule, pour une cible du détecteur (ses positifs, un contre les autres, et se
 
 #### `evaluation_windows(con, cfg)` — [baselines.py:109](baselines.py#L109)
 
-- Quand : appelée par `run_baselines`, par [`service.upstream_bench`](../service.py#L3215) quand aucun encodeur n'est donné, par [`detectors/base.read_evaluation_audio`](detectors/base.py#L40) (`kit <détecteur> detector-bench`), et par le notebook 03.
+- Quand : appelée par `run_baselines`, par [`service.upstream_bench`](../service.py#L3218) quand aucun encodeur n'est donné, par [`detectors/base.read_evaluation_audio`](detectors/base.py#L40) (`kit <détecteur> detector-bench`), et par le notebook 03.
 - Reçoit : la connexion et la configuration. Renvoie : un tableau de fenêtres : `window_id`, `recording_id`, `path`, `offset_s`, `dur_s`, `label`, `y`, `point`, `site` (docstring) ; plus de colonne `presumed` depuis le n° 231.
 - Fait : 1. lit les enregistrements du jeu gelé (`frozen.frozen_recordings`) ; 2. prend les enregistrements du benchmark (`dataset.benchmark_recordings` : les annotés seuls) et retire les gelés ; 3. pose sur chacun la grille `grids.w3` (fenêtre de 3,0 s, pas de 1,5 s dans `config/default.yaml`), avec les identifiants de `core.db.window_id_for` ; 4. appelle `dataset.training_set` sur cette grille, jeu gelé exclu, avec le rayon des faux négatifs suspects (`dataset.gap_radius_of`) : aucune fenêtre non écoutée n'est ajoutée ; 5. ajoute la durée et le chemin du fichier.
 - Pourquoi (docstring, DECISIONS n° 182 pour les intervalles) : ce sont les fenêtres des têtes, étiquetées par les labels de fenêtres et par les intervalles, jeu gelé exclu.
 
 #### `read_windows(windows, raw_root, channels)` et `with_tracks(con, cfg, windows)` — [baselines.py:156](baselines.py#L156), [baselines.py:145](baselines.py#L145)
 
-- Quand : appelée par `run_baselines`, [`service.window_gate_values`](../service.py#L3152) et [`detectors/base.read_evaluation_audio`](detectors/base.py#L40).
+- Quand : appelée par `run_baselines`, [`service.window_gate_values`](../service.py#L3155) et [`detectors/base.read_evaluation_audio`](detectors/base.py#L40).
 - Reçoit : un tableau de fenêtres avec `path`, `offset_s`, `dur_s` (et `track` pour lire `TRACK`), la racine de l'audio, les canaux voulus : 0, 1, 2…, « mean » (moyenne de toutes les pistes, `core/audio.pick_channel`, F60) ou `TRACK` (la piste de chaque fenêtre, colonne `track` que `with_tracks` ajoute d'après `embedding/channels.recording_tracks`). Renvoie : un itérateur de `(indice de ligne, {canal: forme d'onde}, fréquence d'échantillonnage)`.
 - Fait : groupe les fenêtres par fichier, ouvre chaque fichier une seule fois (`soundfile.SoundFile`), se place au début de chaque fenêtre et ne lit que sa durée.
 - Détails : un fichier mono donne son unique canal pour chaque canal demandé (docstring) ; une piste que le fichier n'a pas lève `core/audio.MissingTrack`. L'« indice de ligne » est l'étiquette d'index du tableau : les trois appelants remettent l'index à 0, 1, 2… avant l'appel et s'en servent comme d'une position. Une fenêtre qui dépasse la fin du fichier rend un signal plus court, sans silence ajouté. Le fichier est cherché à `raw_root/<chemin de la base>`, sans `core.locate`.
@@ -882,37 +882,37 @@ Colonnes : `REPORT_COLUMNS`, dont les rappels et planchers de `benchmark.precisi
 
 ## `cluster.py` : la voie non supervisée
 
-Regroupe des fenêtres par ressemblance de leurs embeddings, sans label, et dit ce que valent ces groupes. Ne lit et n'écrit rien lui-même : il reçoit des tableaux et rend des tableaux ; c'est `service.py` qui lit le stock et `cli.py` qui écrit les CSV. Utilisé par `kit <détecteur> cluster` ([`service.run_clustering`](../service.py#L2009)), `kit <détecteur> pca` ([`service.run_pca_curve`](../service.py#L2105)), `kit <détecteur> select --method cluster` et le poste d'annotation ([`selection.cluster_candidates`](../annotation/selection.py#L292)), `kit <détecteur> cluster-label` (`NOISE`). Tests : [`tests/heads/test_cluster.py`](../../tests/heads/test_cluster.py) ; les commandes `cluster` et `pca` sont lancées dans `tests/interfaces/test_cli_pipeline.py`.
+Regroupe des fenêtres par ressemblance de leurs embeddings, sans label, et dit ce que valent ces groupes. Ne lit et n'écrit rien lui-même : il reçoit des tableaux et rend des tableaux ; c'est `service.py` qui lit le stock et `cli.py` qui écrit les CSV. Utilisé par `kit <détecteur> cluster` ([`service.run_clustering`](../service.py#L2012)), `kit <détecteur> pca` ([`service.run_pca_curve`](../service.py#L2108)), `kit <détecteur> select --method cluster` et le poste d'annotation ([`selection.cluster_candidates`](../annotation/selection.py#L292)), `kit <détecteur> cluster-label` (`NOISE`). Tests : [`tests/heads/test_cluster.py`](../../tests/heads/test_cluster.py) ; les commandes `cluster` et `pca` sont lancées dans `tests/interfaces/test_cli_pipeline.py`.
 
 #### `cluster_embeddings(X, n_components=50, min_cluster_size=15, min_samples=5, seed=0)` et `NOISE` — [cluster.py:30](cluster.py#L30)
 
-- Quand : appelée par [`service.run_clustering`](../service.py#L2009) (modes `c0` et `c1`) et [`selection.cluster_candidates`](../annotation/selection.py#L292), tous deux avec les réglages de la section `cluster` (`pca_components` 50, `min_cluster_size` 15, `min_samples` 5, `seed` 0 dans `config/default.yaml`).
+- Quand : appelée par [`service.run_clustering`](../service.py#L2012) (modes `c0` et `c1`) et [`selection.cluster_candidates`](../annotation/selection.py#L292), tous deux avec les réglages de la section `cluster` (`pca_components` 50, `min_cluster_size` 15, `min_samples` 5, `seed` 0 dans `config/default.yaml`).
 - Reçoit : les embeddings des fenêtres. Renvoie : le numéro de groupe de chaque fenêtre, −1 pour celles que HDBSCAN laisse hors de tout groupe.
 - Fait : 1. ramène chaque embedding à la norme 1 (`embedding.index.l2_normalize`) ; 2. réduit par ACP à `n_components` dimensions (au plus la dimension de l'embedding et le nombre de fenêtres moins une) ; 3. lance HDBSCAN de scikit-learn sur le résultat.
 - `NOISE` ([cluster.py:27](cluster.py#L27)) = −1, le « bruit » de HDBSCAN ; lu aussi par `selection.cluster_candidates` (aucun candidat tiré dans le bruit) et `selection.label_cluster` (refus d'étiqueter le bruit en bloc).
 
 #### `cluster_table(labels, mics, y=None, flagged=None)` — [cluster.py:54](cluster.py#L54)
 
-- Quand : appelée par [`service.run_clustering`](../service.py#L2009) (le tableau écrit dans `cluster_<mode>_<encodeur>.csv`) et par `c1_verdict`.
+- Quand : appelée par [`service.run_clustering`](../service.py#L2012) (le tableau écrit dans `cluster_<mode>_<encodeur>.csv`) et par `c1_verdict`.
 - Reçoit : le groupe et le micro de chaque fenêtre, et au besoin les labels 0/1 et un drapeau « enregistrement signalé ». Renvoie : un tableau, une ligne par groupe (le bruit −1 compris).
 - Fait : pour chaque groupe : taille `n`, micro dominant et sa part, nombre de micros ; avec `y` : `n_pos`, `recall` (part des positifs de l'échantillon qui sont dans le groupe), `precision` (part de positifs dans le groupe), `enrichment` (`precision` ÷ part de positifs dans tout l'échantillon) ; avec `flagged` : `flagged_share`. Trié par `n_pos` décroissant s'il y a des labels, par taille sinon.
 
 #### `c0_summary(labels, mics, sites=None)` — [cluster.py:96](cluster.py#L96)
 
-- Quand : appelée par [`service.run_clustering`](../service.py#L2009) en mode `c0` (avec les sites) et par `c1_verdict` (sans).
+- Quand : appelée par [`service.run_clustering`](../service.py#L2012) en mode `c0` (avec les sites) et par `c1_verdict` (sans).
 - Renvoie : `n_windows`, `n_clusters` (hors bruit), `noise_share`, `ami_mic`, et `ami_site` s'il y a plus d'un site. Pas de docstring.
 - `ami(labels, groups)` ([cluster.py:45](cluster.py#L45)) : information mutuelle ajustée (scikit-learn) entre les groupes trouvés et une partition connue (micros ou sites), bruit exclu ; `nan` s'il reste moins de deux fenêtres ou moins de deux groupes. Pourquoi (docstring du fichier) : une AMI élevée dit que l'embedding encode surtout le paysage sonore du point.
 
 #### `c1_verdict(labels, y, mics, min_recall=0.5, min_enrichment=20.0, max_ami_mic=0.3)` — [cluster.py:185](cluster.py#L185)
 
-- Quand : appelée par [`service.run_clustering`](../service.py#L2009) en mode `c1`, avec `cluster.c1_min_recall`, `c1_min_enrichment` et `c1_max_ami_mic` (0,5 ; 20 ; 0,3 dans `config/default.yaml`).
+- Quand : appelée par [`service.run_clustering`](../service.py#L2012) en mode `c1`, avec `cluster.c1_min_recall`, `c1_min_enrichment` et `c1_max_ami_mic` (0,5 ; 20 ; 0,3 dans `config/default.yaml`).
 - Reçoit : les groupes, les labels, les micros, les trois seuils. Renvoie : le résumé de `c0_summary` plus `best_cluster`, `best_recall`, `best_enrichment`, `passed`.
 - Fait : 1. dresse `cluster_table` et retire le bruit ; 2. choisit le groupe au meilleur rappel (puis au meilleur enrichissement) ; sans groupe ou sans positif dans un groupe, le rappel vaut 0 ; 3. C1 est réussi si le rappel et l'enrichissement atteignent leurs seuils et si l'AMI groupe/micro ne dépasse pas le sien (une AMI indéfinie ne fait pas échouer).
 - Pourquoi (docstring du fichier) : la note occupe 2–3 % d'une fenêtre, les groupes ressemblent d'abord à des paysages sonores ; les seuils sont ceux du §5 bis de la feuille de route, « (jugement) ».
 
 #### `variance_partition(X, sites, mics)` — [cluster.py:111](cluster.py#L111)
 
-- Quand : appelée par [`service.run_clustering`](../service.py#L2009) en mode `c0` seulement ; `cli.cluster` affiche alors la ligne « variance des embeddings ».
+- Quand : appelée par [`service.run_clustering`](../service.py#L2012) en mode `c0` seulement ; `cli.cluster` affiche alors la ligne « variance des embeddings ».
 - Reçoit : les embeddings, le site et le point (site/micro) de chaque fenêtre. Renvoie : `share_site`, `share_mic`, `share_within` (les trois font 1), `n_sites`, `n_mics`.
 - Fait : ramène les embeddings à la norme 1, puis décompose la somme des carrés des écarts à la moyenne générale : écart des moyennes de site à la moyenne générale (site), écart des moyennes de micro à celle de leur site (micro dans son site), le reste (dans un micro : heure, météo, chant, bruit).
 - Détail : si la variance totale est nulle, les trois parts valent `nan` et les deux comptes ne sont pas rendus.
@@ -920,7 +920,7 @@ Regroupe des fenêtres par ressemblance de leurs embeddings, sans label, et dit 
 
 #### `pca_information_curve(X, mics=None)` — [cluster.py:142](cluster.py#L142)
 
-- Quand : appelée par [`service.run_pca_curve`](../service.py#L2105) (`kit <détecteur> pca`).
+- Quand : appelée par [`service.run_pca_curve`](../service.py#L2108) (`kit <détecteur> pca`).
 - Reçoit : les embeddings et, au besoin, le micro de chaque fenêtre. Renvoie : un tableau, une ligne par nombre de composantes k de 1 à la dimension : `components`, `lost_raw` (% de variance perdue en ne gardant que les k premières composantes) et, avec `mics`, `lost_centred` (la même chose après avoir retiré à chaque fenêtre la moyenne de son micro) ; `attrs["mic_share"]` donne la part de la variance brute que ce centrage retire.
 - Fait : pour chaque version (brute, centrée par micro), centre les colonnes, calcule les valeurs propres de la matrice des produits croisés, et cumule. Chaque courbe est en % de sa propre variance totale.
 - Détail : ici les embeddings ne sont pas ramenés à la norme 1, à la différence de `cluster_embeddings` et de `variance_partition`.
@@ -929,7 +929,7 @@ Regroupe des fenêtres par ressemblance de leurs embeddings, sans label, et dit 
 
 #### `components_for(curve, column, kept)` — [cluster.py:179](cluster.py#L179)
 
-- Quand : appelée par [`service.run_pca_curve`](../service.py#L2105), pour chaque part de variance de `PCA_KEPT` (80, 90, 95, 99 %).
+- Quand : appelée par [`service.run_pca_curve`](../service.py#L2108), pour chaque part de variance de `PCA_KEPT` (80, 90, 95, 99 %).
 - Renvoie : le plus petit nombre de composantes qui garde au moins `kept` % de la variance ; le nombre total si aucune ligne n'y suffit.
 
 ## `finetune.py` : emplacement réservé

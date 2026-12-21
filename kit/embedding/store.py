@@ -184,15 +184,27 @@ class EmbeddingStore:
         number = int(parts[-1].stem.split(PART_MARK)[1]) + 1 if parts else 1
         base = self.partition_path(dataset, site, month)
         base.parent.mkdir(parents=True, exist_ok=True)
-        while True:  # S96 : numéro pris par création exclusive, jamais deux fois le même
+        # S96 : numéro pris par création exclusive, jamais deux fois le même. La réservation
+        # porte un nom que ni `fragments` ni `part_paths` ne lisent (`.reserve`, pas `.parquet`) :
+        # un lecteur ou une reprise après coupure ne voit jamais de morceau vide ou à moitié
+        # écrit. Une réservation laissée par une coupure (0 octet) fait seulement sauter son numéro.
+        while True:
             path = base.with_name(f"{month}{PART_MARK}{number:06d}.parquet")
+            reserve = path.with_suffix(".reserve")
             try:
-                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-                break
+                os.close(os.open(reserve, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
             except FileExistsError:
                 number += 1
+                continue
+            if not path.exists():  # un autre passage a publié ce numéro, puis libéré sa réserve
+                break
+            reserve.unlink(missing_ok=True)
+            number += 1
         table = _table(meta[columns].reset_index(drop=True), np.asarray(emb, dtype=np.float16))
-        _write_atomic(table, path)
+        try:
+            _write_atomic(table, path)
+        finally:
+            reserve.unlink(missing_ok=True)
         return path
 
     def consolidate(self, dataset: str, site: str, month: str) -> Path:

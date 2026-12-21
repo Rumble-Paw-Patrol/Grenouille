@@ -312,15 +312,17 @@ def add_versions(extracts: pd.DataFrame) -> pd.DataFrame:
     quelles que soient leurs bornes. Ajoute `version` (1 pour le premier envoi), `n_versions` et
     `remplace_par` (`span_id` de la dernière version, vide pour elle-même et pour un extrait
     jamais réécouté). `extracts` : `span_id`, `recording_id`, `start_s`, `end_s`, `annotator`,
-    comme `annotated_spans`."""
+    comme `annotated_spans`. Versions ordonnées par date d'écoute puis `span_id`
+    (`version_rank`, comme `current_intervals` : S93 de l'audit de portabilité)."""
     out = extracts.copy()
     out["version"], out["n_versions"] = 1, 1
     out["remplace_par"] = pd.array([pd.NA] * len(out), dtype="Int64")
+    rank = version_rank(out)
     names = out["annotator"].fillna("").str.casefold()
     for _, group in out.groupby([out["recording_id"], names], sort=False):
         if len(group) < 2:
             continue
-        group = group.sort_values("span_id")
+        group = group.iloc[np.argsort(group["span_id"].map(rank).to_numpy(), kind="stable")]
         ids = group["span_id"].to_numpy()
         a, b = group["start_s"].to_numpy(float), group["end_s"].to_numpy(float)
         overlap = np.minimum(b[:, None], b[None, :]) - np.maximum(a[:, None], a[None, :])
@@ -352,7 +354,11 @@ def reannotations(extracts: pd.DataFrame) -> pd.DataFrame:
         "intervalles_avant", "intervalles_apres",
         "commentaire_avant", "commentaire_apres", "recording_id",
     ]  # fmt: skip
-    again = extracts[extracts["n_versions"] > 1].sort_values("span_id")
+    again = extracts[extracts["n_versions"] > 1]
+    if not again.empty:  # S93 : première et dernière version par date d'écoute (`version_rank`)
+        again = again.iloc[
+            np.argsort(again["span_id"].map(version_rank(again)).to_numpy(), kind="stable")
+        ]
     if again.empty:
         return pd.DataFrame(columns=columns)
     rows = []

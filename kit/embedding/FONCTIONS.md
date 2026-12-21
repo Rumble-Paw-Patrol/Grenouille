@@ -82,7 +82,7 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 
 #### `encoder_windows(encoder, wav, sr, windows, mode)` — [embed.py:224](embed.py#L224)
 
-- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L2569), qui relit le mode rangé avec le stock.
+- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L2572), qui relit le mode rangé avec le stock.
 - Reçoit : l'encodeur, le signal, sa fréquence, la grille, le mode. Renvoie : `(tableau de fenêtres, fréquence de ces fenêtres)`.
 - Fait : en mode `recording`, si la fréquence du fichier n'est pas celle de l'encodeur, rééchantillonne l'enregistrement entier puis découpe ; sinon découpe à la fréquence d'origine (l'encodeur rééchantillonnera chaque fenêtre, voir `BaseEncoder._prepare`).
 
@@ -263,37 +263,37 @@ Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet`
 - `_table(meta, emb)` ([store.py:110](store.py#L110)) : assemble le tableau Arrow, les embeddings en liste de taille fixe `float16`.
 - `_write_atomic(table, path)` ([store.py:117](store.py#L117)) : écrit dans `<nom>.parquet.tmp` puis renomme, pour ne jamais laisser un fichier à moitié écrit ; crée le dossier au besoin. `WRITE_OPTIONS` ([store.py:32](store.py#L32)) : encodage par dictionnaire pour les deux colonnes d'identifiants seulement ; sur les embeddings il ralentit l'écriture d'un tiers et la lecture d'un facteur 4 sans rien gagner en taille (commentaire).
 
-#### `EmbeddingStore.consolidate(dataset, site, month)` — [store.py:198](store.py#L198)
+#### `EmbeddingStore.consolidate(dataset, site, month)` — [store.py:210](store.py#L210)
 
 - Quand : dans `embed_recordings`, au début de chaque partition (morceaux d'un passage interrompu) et à sa fin.
 - Fait : sans morceau, rend le chemin de la partition sans rien faire. Sinon lit les `window_id` du fichier et des morceaux : s'ils sont tous distincts et que les fichiers ont le même schéma, recopie les groupes de lignes l'un après l'autre dans un fichier temporaire, sans charger la partition en mémoire ; sinon charge tout et fusionne avec `_merged` (la dernière écriture d'une fenêtre l'emporte). Le fichier est remplacé d'un coup, puis les morceaux sont supprimés.
 - Pourquoi (docstring) : interrompue, la fonte se refait à l'identique, puisque les morceaux ne sont supprimés qu'après le remplacement.
 - `_merged(old, new)` ([store.py:125](store.py#L125)) : `old` suivi de `new`, sans les fenêtres de `old` reprises dans `new` ; remet la colonne `gated` en booléen (une fenêtre sans valeur vaut `False`).
-- Lot 12b de l'audit de portabilité (21/12/2026) (S96) : morceaux effacés avec `missing_ok` ; `append` prend son numéro de morceau par création exclusive. Verrou d'encodage : `stock_lock(directory)` (fichier `<stock>/.encodage.verrou`, PID et heure).
+- Lot 12b de l'audit de portabilité (21/12/2026) (S96) : morceaux effacés avec `missing_ok` ; `append` prend son numéro de morceau par création exclusive d'une réserve `<AAAAMM>.part-<n>.reserve`, un nom que `fragments` et `part_paths` ne lisent pas, puis publie le morceau complet par `_write_atomic` et retire la réserve (relecture : avant, la réserve était un `.parquet` vide, lu par un lecteur concurrent ou laissé par une coupure, et `load_meta` comme `consolidate` échouaient). Verrou d'encodage : `stock_lock(directory)` (fichier `<stock>/.encodage.verrou`, PID et heure).
 
-#### `EmbeddingStore.read_meta(path)` — [store.py:232](store.py#L232)
+#### `EmbeddingStore.read_meta(path)` — [store.py:244](store.py#L244)
 
 - Quand : dans `embed_recordings`, pour savoir quels enregistrements d'une partition sont déjà faits.
 - Renvoie : les trois colonnes de `META_COLUMNS` ([store.py:26](store.py#L26)), sans charger les embeddings (ni la colonne `gated`).
 
-#### `EmbeddingStore.read(path)` — [store.py:236](store.py#L236)
+#### `EmbeddingStore.read(path)` — [store.py:248](store.py#L248)
 
-- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L917), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
+- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L920), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
 - Renvoie : `(tableau des colonnes sauf emb, tableau numpy des embeddings)`, en `float16`, une ligne par fenêtre.
 
-#### `EmbeddingStore.fragments(filters=None)` — [store.py:258](store.py#L258)
+#### `EmbeddingStore.fragments(filters=None)` — [store.py:270](store.py#L270)
 
 - Quand : pour parcourir le stock fichier par fichier sans tout charger : `load`, `sample`, `index.search`, `service.score_and_decide`, `combination/stacking.store_rows`, `exploration/explore.recording_embeddings`, `heads/regularization/`.
 - Reçoit : des filtres `{dataset, site, month}`, chacun une valeur ou une liste ; une autre clé lève `ValueError`. Rend, un à un et triés, les fichiers `*.parquet` des partitions retenues.
 - Détail : un morceau `.part-<n>` est rendu comme sa partition (`PART_MARK`, [store.py:26](store.py#L26)). Un stock en cours d'encodage se lit donc entier, morceaux compris.
 - `_as_set(value)` ([store.py:104](store.py#L104)) : une valeur ou une liste → un ensemble ; `None` reste `None` (pas de filtre).
 
-#### `EmbeddingStore.load(filters=None)` — [store.py:302](store.py#L302)
+#### `EmbeddingStore.load(filters=None)` — [store.py:314](store.py#L314)
 
-- Quand : pour charger tout un stock, ou une partie, en mémoire : [`inputs/dataset.embedded_training_set`](../inputs/dataset.py#L929), `service.evaluate_frozen`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py`.
+- Quand : pour charger tout un stock, ou une partie, en mémoire : [`inputs/dataset.embedded_training_set`](../inputs/dataset.py#L935), `service.evaluate_frozen`, `combination/ensemble.concat_training_set`, `evaluation/anuraset._encoder_windows`, `anuraset/encodage/jetons.py`, `anuraset/calcul/rassembler_global.py`.
 - Renvoie : `(tableau, embeddings)` de tous les fichiers retenus, mis bout à bout ; un tableau vide et une matrice `(0, 0)` si rien n'est retenu.
 
-#### `EmbeddingStore.sample(n, filters=None, seed=0)` — [store.py:311](store.py#L311)
+#### `EmbeddingStore.sample(n, filters=None, seed=0)` — [store.py:323](store.py#L323)
 
 - Quand : pour le clustering, l'ACP et les candidats tirés d'un grand stock : `service.run_clustering`, `service.run_pca_curve`, `annotation/selection.coverage_candidates`, `cluster_candidates`, `embedding_map`.
 - Renvoie : `n` fenêtres tirées au hasard (ou tout le stock s'il en a moins), avec leurs embeddings.
@@ -317,7 +317,7 @@ Cherche dans un stock les fenêtres les plus proches d'exemples donnés, en parc
 
 #### `search(queries, store, k, filters=None, negatives=None, chunk_rows=200_000)` — [index.py:28](index.py#L28)
 
-- Quand : [`service.similarity_search`](../service.py#L1778) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
+- Quand : [`service.similarity_search`](../service.py#L1781) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
 - Reçoit : les embeddings des exemples cherchés, le stock, le nombre de résultats, des filtres de partition, et au besoin des exemples négatifs. Renvoie : un tableau des `k` meilleures fenêtres, colonnes `rank`, `window_id`, `recording_id`, `offset_s`, `score`, `sim_pos`, `sim_neg`, `query`.
 - Fait : 1. normalise requêtes et négatifs ; 2. pour chaque fichier du stock, par tranches de 200 000 lignes : similarité cosinus de chaque fenêtre à chaque requête ; `sim_pos` = la plus grande, `query` = le numéro de la requête qui la donne ; `sim_neg` = la plus grande similarité aux négatifs (0 sans négatifs) ; `score` = `sim_pos − sim_neg` ; 3. une fenêtre arrêtée par une porte reçoit `−inf` ; 4. garde les `k` meilleures de la tranche ; 5. à la fin, trie tout, garde `k` lignes, numérote le rang à partir de 1.
 - Détail : si la partie du stock retenue a moins de `k` fenêtres ouvertes, des fenêtres arrêtées peuvent sortir, avec un score de `−inf`. Un stock vide rend un tableau vide avec les mêmes colonnes.

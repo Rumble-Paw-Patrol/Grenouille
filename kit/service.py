@@ -18,7 +18,7 @@ import re
 import sqlite3
 import tempfile
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import numpy as np
@@ -813,11 +813,14 @@ def head_path(params: dict, cfg: dict | None = None) -> Path:
     portabilité) : le dossier est cherché d'abord sous `paths.models` du détecteur
     (`config_path(cfg, "models") / "head" / <nom>`), puis au chemin rangé s'il existe encore
     (repli). `cfg` absent : le chemin rangé seul, comme avant. Aucun des deux :
-    FileNotFoundError qui nomme les chemins essayés."""
+    FileNotFoundError qui nomme les chemins essayés. Le nom du dossier est lu quel que soit le
+    système qui a rangé le chemin (`PureWindowsPath` coupe aux antislashs comme aux « / ») : une
+    tête entraînée sous Windows se retrouve sur un Mac ou sous Linux."""
     stored = Path(str(params["path"]))
+    name = PureWindowsPath(str(params["path"])).name
     tried: list[Path] = []
     if cfg is not None and (cfg.get("paths") or {}).get("models"):
-        own = config_path(cfg, "models") / "head" / stored.name
+        own = config_path(cfg, "models") / "head" / name
         if own.is_dir():
             return own
         tried.append(own)
@@ -825,7 +828,7 @@ def head_path(params: dict, cfg: dict | None = None) -> Path:
         return stored
     tried.append(stored)
     raise FileNotFoundError(
-        f"tête {stored.name} introuvable ({' ; '.join(str(p) for p in tried)}) : dossier des "
+        f"tête {name} introuvable ({' ; '.join(str(p) for p in tried)}) : dossier des "
         "têtes (paths.models) déplacé ou effacé ? le remettre, ou relancer "
         "`kit <détecteur> train`"
     )
