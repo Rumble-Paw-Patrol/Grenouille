@@ -24,21 +24,31 @@ def get_encoder(name: str, cfg: dict[str, Any], upstream: Any = None) -> Encoder
     return _with_transforms(_get_encoder(name, cfg), name, cfg, upstream)
 
 
-def _with_transforms(encoder: Encoder, name: str, cfg: dict[str, Any], upstream: Any) -> Encoder:
-    from kit.heads.signal_processing import Upstream
-
+def encoder_upstream(name: str, cfg: dict[str, Any], upstream: Any = None) -> Any:
+    """Transformations en amont de l'encodeur `name` (`transforms` de son entrée, plus celles
+    actives d'`upstream`), réglages manquants pris dans la config ; None s'il n'y en a pas.
+    Sans rien charger : le plan de l'encodage s'en sert (B37, fichiers que le passe-bande
+    écartera)."""
     spec = cfg["encoders"]["models"].get(name) or {}
     transforms = dict(spec.get("transforms") or {})
     if upstream is not None:
         transforms |= upstream.transforms
     if not transforms:
-        return encoder
-    from kit.embedding.encoders.upstream import UpstreamEncoder
-    from kit.heads.signal_processing import upstream_from_cfg
+        return None
+    from kit.heads.signal_processing import Upstream, upstream_from_cfg
 
     defaults = upstream_from_cfg(cfg, only=list(transforms))  # réglages manquants
     merged = {k: defaults.transforms.get(k, {}) | (v or {}) for k, v in transforms.items()}
-    return UpstreamEncoder(encoder, Upstream(merged, signals=defaults.signals))
+    return Upstream(merged, signals=defaults.signals)
+
+
+def _with_transforms(encoder: Encoder, name: str, cfg: dict[str, Any], upstream: Any) -> Encoder:
+    chain = encoder_upstream(name, cfg, upstream)
+    if chain is None:
+        return encoder
+    from kit.embedding.encoders.upstream import UpstreamEncoder
+
+    return UpstreamEncoder(encoder, chain)
 
 
 def _get_encoder(name: str, cfg: dict[str, Any]) -> Encoder:

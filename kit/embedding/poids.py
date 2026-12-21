@@ -34,6 +34,10 @@ RATES: dict[str, tuple[tuple[float, str] | None, tuple[float, str] | None]] = {
 # pas dans encoders.models) : Perch 2.0 et AudioProtoPNet 5 s (160 000 échantillons à 32 kHz),
 # BirdNET 2.4 3 s.
 WINDOW_S = {"perch_v2": 5.0, "audioprotopnet": 5.0, "birdnet": 3.0}
+# f_e du modèle (Hz), pour juger avant tout encodage la bande des cibles contre sa moitié
+# (`pipeline.band_warnings`, S86) : SAMPLE_RATE des modules de bacpipe et de birdnet3.py.
+SAMPLE_RATE = {"perch_v2": 32000, "audioprotopnet": 32000, "birdnet": 48000,
+               "birdnet_v3": 32000, "birdnet_v3_0": 32000}  # fmt: skip
 # Modèles que bacpipe charge de Hugging Face (dépôt), et non de son dossier de poids.
 HF_REPOS = {"audioprotopnet": "DBD-research-group/AudioProtoPNet-5-BirdSet-XCL"}
 
@@ -103,6 +107,12 @@ def expected_rate(cfg: dict[str, Any], name: str) -> tuple[float, str] | None:
     if rates is None:
         return None
     return rates[1] if spec.get("openvino") else rates[0]
+
+
+def rate_of(cfg: dict[str, Any], name: str) -> int | None:
+    """f_e de l'encodeur (Hz) : `sample_rate` de son entrée, sinon celle de `SAMPLE_RATE`."""
+    spec = (cfg.get("encoders") or {}).get("models", {}).get(name) or {}
+    return spec.get("sample_rate") or SAMPLE_RATE.get(model_of(cfg, name))
 
 
 def window_of(cfg: dict[str, Any], name: str) -> float | None:

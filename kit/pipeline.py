@@ -55,7 +55,7 @@ import pandas as pd
 
 from kit.core import detecteurs
 from kit.core.config import PROJECT_ROOT, config_path
-from kit.embedding.poids import expected_rate, weights_text, window_of
+from kit.embedding.poids import expected_rate, rate_of, weights_text, window_of
 from kit.inputs.qc import effective_checks, excluding_flags
 
 STEPS = ("inventaire", "encodage", "tetes", "scores", "visualisation")
@@ -509,7 +509,10 @@ def encoding_plan(
     `poids.WINDOW_S`), `eta_h` (au débit cumulé du stock, `totals` de sa ligne `models` ; None
     s'il est neuf) et, sans débit mesuré, `expected_h` et `expected` (au débit relevé ailleurs,
     `poids.expected_rate`, et sa source ; None s'il n'y en a pas), `stale` (enregistrements du
-    stock à la piste périmée, `stale_tracks` : l'encodage les refuserait, S59).
+    stock à la piste périmée, `stale_tracks` : l'encodage les refuserait, S59), `rate` (f_e de
+    l'encodeur : celle rangée avec le stock, sinon `poids.rate_of` ; None si inconnue) et
+    `beyond` (enregistrements à encoder que le passe-bande en amont de l'encodeur écartera,
+    f_e trop basse pour sa bande, B37).
     Limite : `embed` contrôle au passage les enregistrements pas encore contrôlés et peut en
     écarter : `todo` est un maximum."""
     from kit.core.db import encoder_params
@@ -517,7 +520,8 @@ def encoding_plan(
 
     plan: dict[str, Any] = {"encoder": name, "stock": None, "selected": 0, "todo": 0,
                             "hours": 0.0, "windows": None, "eta_h": None, "expected_h": None,
-                            "expected": None, "stale": 0}  # fmt: skip
+                            "expected": None, "stale": 0, "rate": rate_of(cfg, name),
+                            "beyond": 0}  # fmt: skip
     if con is None:
         return plan
     recordings = select_recordings(
@@ -538,6 +542,8 @@ def encoding_plan(
     if stock is not None:
         with contextlib.suppress(ValueError):
             params = encoder_params(con, stock)
+    plan["rate"] = params.get("sample_rate") or plan["rate"]
+    plan["beyond"] = _beyond_band(cfg, name, todo)
     window_s = params.get("window_s") or window_of(cfg, name)
     if window_s:
         from kit.embedding.grid import hop_for_overlap, overlap_from_cfg
@@ -555,6 +561,21 @@ def encoding_plan(
     return plan
 
 
+def _beyond_band(cfg: dict[str, Any], name: str, todo: pd.DataFrame) -> int:
+    """Enregistrements de `todo` que le passe-bande en amont de l'encodeur `name` écartera
+    (`Upstream.beyond`, B37) ; 0 sans passe-bande ou sans f_e connue."""
+    from kit.embedding.encoders import encoder_upstream
+
+    try:
+        chain = encoder_upstream(name, cfg)
+    except (ValueError, KeyError, TypeError):  # réglage invalide : `embed` le dira
+        return 0
+    if chain is None or "bandpass" not in chain.transforms or todo.empty:
+        return 0
+    rates = pd.to_numeric(todo["sample_rate"], errors="coerce").dropna()
+    return int(sum(chain.beyond(int(sr)) for sr in rates))
+
+
 def plan_text(plan: dict[str, Any], subset: bool) -> str:
     """Une ligne : encodeur, stock, enregistrements à encoder, heures d'audio, durée estimée."""
     scope = "fenêtres du benchmark" if subset else "tout le corpus"
@@ -565,6 +586,11 @@ def plan_text(plan: dict[str, Any], subset: bool) -> str:
     )
     if plan.get("stale"):  # S59 : pas « à jour » quand des pistes sont périmées
         text += f", {plan['stale']} enregistrements encodés sur une autre piste que celle à lire"
+    if plan.get("beyond"):  # B37 : écartés par le passe-bande en amont, dits avant l'encodage
+        text += (
+            f", dont {plan['beyond']} que le passe-bande en amont écartera (f_e trop basse pour "
+            "sa bande)"
+        )
     if not plan["todo"]:
         return text + (")" if plan.get("stale") else ", stock à jour)")
     if plan["windows"] is not None:
@@ -1316,6 +1342,11 @@ def step_encodage(chain: Chain) -> StepResult:
     for warning in track_warnings(con, cfg):  # S65, S70 : pistes écoutées
         chain.say(result, f"attention : {warning}")
     plans = {name: encoding_plan(con, cfg, name, subset) for name in settings["encoders"]}
+    # S86 : bandes des cibles contre la f_e de chaque encodeur, dans le bilan de l'étape (pas
+    # seulement dans la sortie de `embed`), même quand le stock est à jour ; une fois chacune.
+    warnings = [w for plan in plans.values() for w in band_warnings(con, cfg, plan.get("rate"))]
+    for warning in dict.fromkeys(warnings):
+        chain.say(result, f"attention : {warning}")
     con.close()
     for name, plan in plans.items():
         chain.say(result, plan_text(plan, subset))

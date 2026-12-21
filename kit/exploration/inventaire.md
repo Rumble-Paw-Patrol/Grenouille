@@ -415,7 +415,7 @@ Lot 7 de l'audit de portabilité (20/12/2026) : la durée attendue (`qc.expected
 
 - Question : que deviennent les pistes sous le seuil du son étouffé ?
 - Entrée : `load_recordings`, `qc`. Sortie : une ligne par (catégorie, écarté).
-- Règle : « retenue » = `muffled_0` / `muffled_1` rangés ; « candidat » = `qc.muffled_candidate` aux seuils actuels (`silent_dbfs` = −70 dBFS, `muffled_hf_ratio` = 0,05).
+- Règle : « retenue » = `muffled_0` / `muffled_1` rangés ; « candidat » = `qc.muffled_candidate` aux seuils actuels (`silent_dbfs` = −70 dBFS, `muffled_hf_ratio` = 0,05, coupure `qc.muffled_hf_hz`). Un fichier dont f_e / 2 ≤ la coupure n'est jamais candidat (`qc.hf_measurable`, S82 de l'audit de portabilité ; f_e de ses indices, sinon `sample_rate` de la base pour les indices rangés avant le lot 7). Blanci : f_e ≥ 22 050 Hz partout, inchangé.
 - Limite : « écarté » mêle le calcul et les confirmations à l'écoute.
 - Prez n° 4 : diapo 17. Résultat :
   - deux pistes retenues : 399, tous écartés ;

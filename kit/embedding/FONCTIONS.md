@@ -338,9 +338,9 @@ Pour le plan de la chaîne (`kit <détecteur> pipeline --dry-run`) et le clic 2 
 - `weights_status` : {present, where, size}. Bacpipe : le cache Hugging Face (`huggingface_hub.constants.HF_HUB_CACHE`, `models--<dépôt>/snapshots`) pour un modèle de `HF_REPOS` ou un `checkpoint`, sinon `weights_dir/bacpipe/<model>` ; BirdNET 3.0.1 : `weights_dir/<nom>/<file>` ; encodeur interne : `weights_dir/encoder/<nom>/manifest.json` ; avex : non vérifiable (`present` None, sa bibliothèque range ses poids).
 - `weights_text` : la ligne du plan, « poids présents (…) », « poids absents (…) : téléchargés au premier encodage, ≈ X Mo (source) » (ou « taille non relevée »), ou « poids non vérifiés ».
 
-#### `expected_rate(cfg, name)`, `window_of(cfg, name)`, `model_of(cfg, name)` — [poids.py:98](poids.py#L98), [poids.py:108](poids.py#L108), [poids.py:41](poids.py#L41)
+#### `expected_rate(cfg, name)`, `rate_of(cfg, name)`, `window_of(cfg, name)`, `model_of(cfg, name)` — [poids.py:102](poids.py#L102), [poids.py:112](poids.py#L112), [poids.py:118](poids.py#L118), [poids.py:41](poids.py#L41)
 
-- `expected_rate` : (fenêtres/s, source) relevé pour l'encodeur dans son mode (`openvino` de son entrée), ou None. `window_of` : `window_s` de l'entrée, sinon `WINDOW_S`. `model_of` : `model` de l'entrée bacpipe, sinon le nom.
+- `expected_rate` : (fenêtres/s, source) relevé pour l'encodeur dans son mode (`openvino` de son entrée), ou None. `rate_of` : f_e du modèle, `sample_rate` de l'entrée, sinon `SAMPLE_RATE` (Perch 2.0, AudioProtoPNet et BirdNET 3 : 32 kHz ; BirdNET 2.4 : 48 kHz ; relevés dans les modules de bacpipe et `birdnet3.py`), None ailleurs : le plan de l'encodage juge la bande des cibles contre sa moitié avant tout encodage (`pipeline.band_warnings`, S86). `window_of` : `window_s` de l'entrée, sinon `WINDOW_S`. `model_of` : `model` de l'entrée bacpipe, sinon le nom.
 
 ## `__init__.py`
 

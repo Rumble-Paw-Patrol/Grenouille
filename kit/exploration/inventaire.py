@@ -59,6 +59,7 @@ from kit.inputs.qc import (
     is_excluded,
     metadata_flags,
     muffled_candidate,
+    muffled_hf_hz,
     parse_flags,
     position_in_survey,
     survey_windows,
@@ -1381,13 +1382,16 @@ def track_flags_summary(rec: pd.DataFrame, cfg_qc: dict[str, Any]) -> pd.DataFra
     deux pistes retenues ; piste 0 retenue seule ; piste 1 retenue seule ; candidat isolé sur
     la piste 0 (aucune piste retenue) ; candidat isolé sur la piste 1 seule ; aucun candidat ;
     sans indices (contrôle audio jamais fait).
+    Un fichier dont la f_e est trop basse pour juger le son étouffé (`qc.hf_measurable`, S82 :
+    f_e de ses indices, sinon `sample_rate` de la base) n'est jamais candidat.
     Limite : la piste 1 d'un fichier mono est sa piste 0 ; « écarté » mêle le calcul et les
     confirmations à l'écoute.
     """
     th = {"silent_dbfs": float(cfg_qc["silent_dbfs"]),
-          "muffled_hf_ratio": float(cfg_qc["muffled_hf_ratio"])}
+          "muffled_hf_ratio": float(cfg_qc["muffled_hf_ratio"]),
+          "muffled_hf_hz": muffled_hf_hz(cfg_qc)}  # fmt: skip
 
-    def category(f: dict[str, Any]) -> str:
+    def category(f: dict[str, Any], rate: Any) -> str:
         if "indices" not in f:
             return "sans indices"
         m0, m1 = bool(f.get("muffled_0")), bool(f.get("muffled_1"))
@@ -1397,13 +1401,15 @@ def track_flags_summary(rec: pd.DataFrame, cfg_qc: dict[str, Any]) -> pd.DataFra
             return "piste 0 retenue seule"
         if m1:
             return "piste 1 retenue seule"
-        if muffled_candidate(f["indices"], th):
+        known = {"sr": float(rate)} if pd.notna(rate) and rate else {}  # indices d'avant S82
+        if muffled_candidate(known | f["indices"], th):
             return "candidat isolé, piste 0"
-        if "indices_1" in f and muffled_candidate(f["indices_1"], th):
+        if "indices_1" in f and muffled_candidate(known | f["indices_1"], th):
             return "candidat isolé, piste 1 seule"
         return "aucun candidat"
 
-    cat = [category(f) for f in rec["fl"]]
+    rates = rec["sample_rate"] if "sample_rate" in rec else pd.Series(np.nan, index=rec.index)
+    cat = [category(f, r) for f, r in zip(rec["fl"], rates, strict=True)]
     return rec.assign(category=cat).groupby(["category", "excluded"]).size() \
         .rename("recordings").reset_index()
 

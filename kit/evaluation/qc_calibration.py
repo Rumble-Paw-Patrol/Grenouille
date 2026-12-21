@@ -30,12 +30,21 @@ from kit.embedding.channels import track_value
 from kit.embedding.grid import window_grid
 from kit.inputs.dataset import EXCLUDED_LABELS, interval_labels, load_spans, recording_durations
 from kit.inputs.labels import POSITIVE_LABELS
-from kit.inputs.qc import MUFFLED_HF_HZ, cusum_settings, muffled_cusum, qc_flags, qc_indices
+from kit.inputs.qc import (
+    MUFFLED_HF_HZ,
+    cusum_settings,
+    muffled_cusum,
+    muffled_hf_hz,
+    qc_flags,
+    qc_indices,
+)
 
 # Colonnes du contexte d'un enregistrement (série de son micro) et des indices de ses pistes 0
 # et 1 (S62 : la règle du son étouffé juge les deux).
 CONTEXT = ("dataset", "site", "mic_id", "start_utc")
 TRACK_COLUMNS = ("r0_hf_ratio", "r0_rms_dbfs", "r1_hf_ratio", "r1_rms_dbfs")
+# f_e de l'enregistrement : sous 2 × `qc.muffled_hf_hz`, le son étouffé ne se juge pas (S82).
+RATE_COLUMN = "r_sr"
 
 # Groupe des fenêtres où chante l'espèce cible (enregistrements « à protéger »).
 SPECIES_GROUP = "cible"
@@ -129,19 +138,29 @@ def _span_grid(con: sqlite3.Connection, window_s: float = 3.0, hop_s: float = 1.
 
 
 def _stored_indices(con: sqlite3.Connection) -> pd.DataFrame:
-    """Indices du contrôle audio rangés avec chaque enregistrement (`recordings.qc_flags`)."""
+    """Indices du contrôle audio rangés avec chaque enregistrement (`recordings.qc_flags`), et
+    sa f_e (`r_sr` : celle des indices, sinon `recordings.sample_rate`, S82)."""
     rows = []
-    for rid, dataset, site, mic, start, qc in con.execute(
-        "SELECT recording_id, dataset, site, mic_id, start_utc, qc_flags FROM recordings"
+    for rid, dataset, site, mic, start, qc, rate in con.execute(
+        "SELECT recording_id, dataset, site, mic_id, start_utc, qc_flags, sample_rate "
+        "FROM recordings"
     ):
         flags = json.loads(qc) if qc else {}
         idx, idx_1 = flags.get("indices"), flags.get("indices_1") or {}
         if idx:
             rows.append(
                 (rid, dataset, site, mic, start, idx.get("hf_ratio"), idx.get("rms_dbfs"),
-                 idx_1.get("hf_ratio", np.nan), idx_1.get("rms_dbfs", np.nan))
+                 idx_1.get("hf_ratio", np.nan), idx_1.get("rms_dbfs", np.nan),
+                 idx.get("sr") or rate or np.nan)
             )  # fmt: skip
-    return pd.DataFrame(rows, columns=["recording_id", *CONTEXT, *TRACK_COLUMNS])
+    return pd.DataFrame(rows, columns=["recording_id", *CONTEXT, *TRACK_COLUMNS, RATE_COLUMN])
+
+
+def hf_measurable_mask(rates: pd.Series, thresholds: Mapping[str, Any]) -> pd.Series:
+    """Par enregistrement, le son étouffé se juge-t-il ? Règle de `qc.hf_measurable` (S82) :
+    non quand la moitié de la f_e ne dépasse pas `qc.muffled_hf_hz` ; f_e inconnue : oui."""
+    rate = pd.to_numeric(rates, errors="coerce")
+    return rate.isna() | (rate <= 0) | (rate / 2 > muffled_hf_hz(dict(thresholds)))
 
 
 def calibration_indices(
@@ -156,8 +175,8 @@ def calibration_indices(
     piste comme le contrôle audio (S62 de l'audit de portabilité) : `r0_*` (piste 0), `r1_*`
     (piste 1, vide pour un mono), et `r_*`, ce que la règle du drapeau juge : `r_rms_dbfs` la
     piste la plus forte (`silent` : toutes les pistes muettes), `r_hf_ratio` la plus aiguë des
-    pistes 0 et 1 (`muffled` : les deux étouffées). Coupure du son étouffé : `hf_hz`
-    (`qc.muffled_hf_hz`, F61).
+    pistes 0 et 1 (`muffled` : les deux étouffées), `r_sr` sa f_e (S82). Coupure du son
+    étouffé : `hf_hz` (`qc.muffled_hf_hz`, F61).
 
     Chaque enregistrement est lu une fois, en entier (lecture seule).
     """
@@ -179,6 +198,7 @@ def calibration_indices(
         whole |= {f"r1_{k}": second.get(k, np.nan) for k in each[0]}
         whole["r_rms_dbfs"] = max(i["rms_dbfs"] for i in each)
         whole["r_hf_ratio"] = max(i["hf_ratio"] for i in each[:2])
+        whole[RATE_COLUMN] = float(sr)
         for _, row in group.iterrows():
             start = round(row["offset_s"] * sr)
             cut = x[start : start + round(row["dur_s"] * sr)]
@@ -219,30 +239,34 @@ def bagged_recordings(indices: pd.DataFrame, thresholds: dict[str, Any]) -> set[
     série de son micro (`muffled_cusum`, hors pistes muettes) ; un mono n'a que la piste 0, qui
     vaut pour les deux. Les voisins viennent de `indices.attrs["series"]` quand il existe (piste
     par piste) ; sans lui, la carte se réduit aux enregistrements présents, et à un seuil par
-    enregistrement et par piste s'ils n'ont ni micro ni date."""
+    enregistrement et par piste s'ils n'ont ni micro ni date. Un enregistrement dont la f_e
+    est trop basse pour juger le son étouffé (`r_sr`, `hf_measurable_mask`, S82) n'est jamais
+    retenu et sort de la série, comme pour `apply_audio_flags`."""
     one = indices.groupby("recording_id").first()
     if "r0_hf_ratio" not in one:  # indices d'une seule piste (tableau d'avant) : la piste 0
         one["r0_hf_ratio"], one["r0_rms_dbfs"] = one["r_hf_ratio"], one["r_rms_dbfs"]
-    for column in TRACK_COLUMNS:
+    for column in (*TRACK_COLUMNS, RATE_COLUMN):
         if column not in one:
             one[column] = np.nan
     mono = one["r1_hf_ratio"].isna() & one["r1_rms_dbfs"].isna()
     context = [c for c in CONTEXT if c in one]
     if len(context) < 4:  # pas de micro ni d'heure : pas de suite à juger
         kept = []
+        measurable = hf_measurable_mask(one[RATE_COLUMN], thresholds)
         for track in ("r0", "r1"):
             hf, rms = one[f"{track}_hf_ratio"], one[f"{track}_rms_dbfs"]
             kept.append((rms >= thresholds["silent_dbfs"]) & (hf < thresholds["muffled_hf_ratio"]))
-        return set(one.index[kept[0] & (kept[1] | mono)])
-    series = one.reset_index()[["recording_id", *context, *TRACK_COLUMNS]]
+        return set(one.index[kept[0] & (kept[1] | mono) & measurable])
+    series = one.reset_index()[["recording_id", *context, *TRACK_COLUMNS, RATE_COLUMN]]
     stored = indices.attrs.get("series")
     if stored is not None and len(stored):
-        stored = stored.reindex(columns=["recording_id", *CONTEXT, *TRACK_COLUMNS])
+        stored = stored.reindex(columns=["recording_id", *CONTEXT, *TRACK_COLUMNS, RATE_COLUMN])
         series = pd.concat([series, stored[~stored["recording_id"].isin(series["recording_id"])]])
+    measurable = hf_measurable_mask(series[RATE_COLUMN], thresholds)
     mono_ids = set(one.index[mono])
     retained = []
     for track in ("r0", "r1"):
-        loud = series[f"{track}_rms_dbfs"] >= thresholds["silent_dbfs"]
+        loud = (series[f"{track}_rms_dbfs"] >= thresholds["silent_dbfs"]) & measurable
         retained.append(
             muffled_cusum(
                 series.assign(hf_ratio=series[f"{track}_hf_ratio"].where(loud)),
@@ -283,20 +307,26 @@ def _flagged_suggested(
 def suggest_thresholds(indices: pd.DataFrame, thresholds: dict[str, Any]) -> pd.DataFrame:
     """Par drapeau : effet du seuil actuel et seuil proposé, au niveau de l'enregistrement
     (celui où le drapeau décide de l'encodage). Un enregistrement est « à protéger » s'il
-    contient au moins une fenêtre A. blanci ; « cible » s'il contient une fenêtre du drapeau."""
+    contient au moins une fenêtre A. blanci ; « cible » s'il contient une fenêtre du drapeau.
+    Pour `muffled`, seuls comptent les enregistrements dont la f_e permet d'en juger
+    (`hf_measurable_mask`, S82) : un `hf_ratio` ≈ 0 par construction ne doit pas tirer le seuil
+    proposé."""
     recordings = indices.groupby("recording_id").agg(
         groups=("group", lambda g: set(g)), **{c: (c, "first") for c in indices if c[:2] == "r_"}
     )
     rows = []
     bagged = bagged_recordings(indices, thresholds)
     has_blanci = recordings["groups"].map(lambda g: SPECIES_GROUP in g)
+    rates = recordings.get(RATE_COLUMN, pd.Series(np.nan, index=recordings.index))
+    measurable = hf_measurable_mask(rates, thresholds)
     for flag, (index, direction, key) in FLAGS.items():
         column = f"r_{index}"
-        protected = recordings.loc[has_blanci, column]
+        judged = measurable if flag == "muffled" else pd.Series(True, index=recordings.index)
+        protected = recordings.loc[has_blanci & judged, column]
         if flag == "muffled":
             is_target = recordings["groups"].map(lambda g, f=flag: f in g)
             # Une cible qui contient aussi du chant reste à protéger.
-            targets = recordings.loc[is_target & ~has_blanci, column]
+            targets = recordings.loc[is_target & ~has_blanci & judged, column]
         else:
             targets = pd.Series(dtype=float)
         current = float(thresholds[key])
