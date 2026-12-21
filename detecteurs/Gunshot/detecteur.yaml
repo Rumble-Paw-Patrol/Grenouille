@@ -69,10 +69,13 @@ signal_processing:
 # Seuil de décision (n° 229 ; règle et clés : config/default.yaml, section `decision`). Plancher
 # 0,1 : la file de vérification du §6 (10 s par candidat). Toutes les études de terrain vérifient
 # chaque tir à l'oreille (état de l'art, conclusion ; au Dja, 1 746 détections « de haute
-# confiance » ont donné 3 tirs confirmés après 2,5 h d'écoute), et un tir est rare. À 50 négatifs
-# par positif, la part de positifs du jeu annoté vaut ≈ 0,02 : 0,1 y exige un rapport de
-# vraisemblance de 5,6. Prévalence du stock inconnue : la file du plan `coup_de_feu_perch_v1`
-# l'estimera (protocole tirs-pluie-kwata, repondérée par strate), par fenêtre de 5 s de Perch 2.0,
+# confiance » ont donné 3 tirs confirmés après 2,5 h d'écoute), et un tir est rare. Prévalence
+# du stock inconnue : à la part de positifs du jeu annoté (≈ 0,095 par fichier : 1 088 fichiers
+# positifs sur 11 452 dans la comparaison du 11/12, documentation/tirs-pluie-kwata/comparaison/
+# Gunshot.md ; plus de négatifs présumés depuis le n° 231, seulement des sons de fond écoutés),
+# 0,1 exige un rapport de vraisemblance d'environ 1,1 : sur ce jeu, le plancher ne trie presque
+# rien, c'est l'écoute de la file qui trie. La file du plan `coup_de_feu_perch_v1` estimera la
+# prévalence (protocole tirs-pluie-kwata, repondérée par strate), par fenêtre de 5 s de Perch 2.0,
 # à écrire alors `prevalence: {perch_v2: …}`.
 decision:
   min_precision: 0.1

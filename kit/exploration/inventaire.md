@@ -435,7 +435,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 - Question : dans quelles bandes ranger un spectre ? Sortie : 24 bandes, noms nominaux 100 → 20 000 Hz.
 - Règle : IEC 61260-1:2014, base 2 (centres 1000 · 2^(k/3), bornes à ±1/6 d'octave). Limite : sous 200 Hz, une à trois raies de Welch par bande.
 
-#### `band_levels(freqs, psd, bands)` — [inventaire.py:1442](inventaire.py#L1442) et `track_band_levels(wav, sr, bands)` — [inventaire.py:1425](inventaire.py#L1425)
+#### `band_levels(freqs, psd, bands)` — [inventaire.py:1442](inventaire.py#L1442) et `track_band_levels(wav, sr, bands)` — [inventaire.py:1460](inventaire.py#L1460)
 
 - Question : combien d'énergie dans chaque tiers d'octave, piste par piste ?
 - Règle : comme `qc.qc_indices` (moyenne retirée, Welch de `qc._welch`, 2 048 points, 2 min entières), puis somme des raies de chaque bande, en dB. Testé sur un sinus : a²/2 dans sa bande, à 0,1 dB près.

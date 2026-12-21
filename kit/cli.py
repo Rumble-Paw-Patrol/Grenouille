@@ -3616,6 +3616,9 @@ _INTERNAL_REF = re.compile(
     r"|n°\s*\d+(?:\s*(?:[–,-]|et)\s*\d+)*"
     r"|§\s*\d+(?:\.\d+)*(?:\s*[–-]\s*\d+(?:\.\d+)*)?(?:\s+bis)?"
     r"|(?:[BSFDT]\d+(?:,\s*|\s+et\s+))*[BSFDT]\d+\s+de\s+l'audit\s+de\s+portabilité"
+    # code de constat ou jalon de la feuille de route seul en fin de parenthèse ou d'énumération
+    # (« sources (S39) », « cible, F20) », « (§4, M5) ») ; jamais « F1 » (le score)
+    r"|(?!F1\b)\b(?:[BSFDT]\d{1,3}|M\d{1,2})\b(?=\s*[),;])"
     r")"
 )
 

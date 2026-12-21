@@ -187,7 +187,7 @@ Altair, rendu par `st.altair_chart(theme=None)` : les couleurs sont celles du po
 
 - Les six onglets, le titre, la feuille propre à la page (tuiles, jauges, classes `gt-…`), aux variables de l'habillage du poste (`--surface`, `--line`, `--muted`, `--accent`).
 
-#### Petits morceaux — [page.py:68](page.py#L68)
+#### Petits morceaux — [page.py:69](page.py#L69)
 
 - `_theme` : clair ou sombre, d'après Streamlit (`st.context.theme.type`), pour les couleurs des graphiques. `_chart` : un graphique Altair sur toute la largeur, sans le thème de Streamlit. `_kpis` : une rangée de tuiles (libellé, valeur, note). `_meters` : une liste de jauges (nom, part, chiffre), la part arrêtée à 100 %. `_num`, `_int` : nombres à la française (virgule décimale, espace des milliers), « — » pour une valeur manquante. `_verdicts` : les colonnes de significativité en toutes lettres. `_oof_stamp` : la date du plus récent fichier de scores hors fold.
 

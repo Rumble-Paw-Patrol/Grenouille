@@ -285,7 +285,7 @@ Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet`
 
 - Quand : pour parcourir le stock fichier par fichier sans tout charger : `load`, `sample`, `index.search`, `service.score_and_decide`, `combination/stacking.store_rows`, `exploration/explore.recording_embeddings`, `heads/regularization/`.
 - Reçoit : des filtres `{dataset, site, month}`, chacun une valeur ou une liste ; une autre clé lève `ValueError`. Rend, un à un et triés, les fichiers `*.parquet` des partitions retenues.
-- Détail : un morceau `.part-<n>` est rendu comme sa partition (`PART_MARK`, [store.py:26](store.py#L26)). Un stock en cours d'encodage se lit donc entier, morceaux compris.
+- Détail : un morceau `.part-<n>` est rendu comme sa partition (`PART_MARK`, [store.py:29](store.py#L29)). Un stock en cours d'encodage se lit donc entier, morceaux compris.
 - `_as_set(value)` ([store.py:104](store.py#L104)) : une valeur ou une liste → un ensemble ; `None` reste `None` (pas de filtre).
 
 #### `EmbeddingStore.load(filters=None)` — [store.py:314](store.py#L314)
@@ -308,7 +308,7 @@ Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet`
 #### `gated_mask(meta)` — [store.py:97](store.py#L97)
 
 - Quand : chaque fois qu'on lit un stock et qu'il faut écarter les fenêtres sans embedding : 14 fonctions, dans `service.py` (5 : `score_and_decide`, `run_clustering`, `run_pca_curve`, `evaluate_frozen`, `fused_scores`), `annotation/selection.py` (3), `combination/stacking.py` (2), `index.search`, `heads/regularization/` (2), `inputs/dataset.embedded_training_set`.
-- Reçoit : le tableau d'un stock. Renvoie : un tableau de booléens, vrai pour une fenêtre arrêtée par une porte ; tout à faux si le stock n'a pas de colonne `gated` (`GATED`, [store.py:24](store.py#L24)).
+- Reçoit : le tableau d'un stock. Renvoie : un tableau de booléens, vrai pour une fenêtre arrêtée par une porte ; tout à faux si le stock n'a pas de colonne `gated` (`GATED`, [store.py:27](store.py#L27)).
 - Pourquoi (docstring du fichier) : une fenêtre arrêtée a un embedding nul, n'est jamais apprise et reçoit le score le plus bas.
 
 ## `index.py` : la recherche par similarité

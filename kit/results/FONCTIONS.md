@@ -51,7 +51,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 #### `diel_index(detections, by="site")` et `daily_probability(detections, by="site")` — [activity.py:196](activity.py#L196)
 
-- `diel_index` : par groupe et par heure, part des enregistrements détectés, avec l'intervalle de Wilson à 95 % (`_with_wilson`, [activity.py:90](activity.py#L90)).
+- `diel_index` : par groupe et par heure, part des enregistrements détectés, avec l'intervalle de Wilson à 95 % (`_with_wilson`, [activity.py:187](activity.py#L187)).
 - `daily_probability` ([activity.py:202](activity.py#L202)) : par groupe et par mois, part des jours enregistrés où au moins un enregistrement est détecté, avec Wilson.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S88) : `hourly_detections(con, detections, model_id, threshold, utc_offset_h, dataset_offsets=None, split_s=3600)` remplace chaque enregistrement daté plus long que `activity.split_s` (1 h) par ses tranches de `split_s`, chacune datée à son début et détectée si une de ses fenêtres (scores de la tête ou de la fusion) dépasse le seuil ; rend aussi le nombre d'enregistrements découpés. Un fichier de 24 h ne met plus tout à 0 h ; Blanci (2 min) : inchangé.
 
@@ -86,7 +86,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 - Quand : par `cli.activity` et l'étape `scores` de `pipeline.py` (`score_one`), qui passent `stem`, `description` et `notes` tels que `service.activity_curves` les rend : le rapport d'un détecteur sans référence dit ce qui n'est pas jugé.
 - Écrit : `<stem>_horaire.csv`, `<stem>_mensuel.csv`, `<stem>_controles.csv`, `<stem>.png` (si matplotlib), `<stem>_correlations.csv` (si corrélations), `<stem>.md`.
-- Lot 3-A2 : `notes` (ce qui n'est pas jugé, `reference_notes`) s'écrit en puces sous le titre ; un patron non jugé s'écrit « — » et « non jugé » dans le tableau (`_cell`, `_found`, [activity.py:292](activity.py#L292)). Sans `notes` et avec une référence complète, le Markdown est octet pour octet celui d'avant (vérifié sur données synthétiques).
+- Lot 3-A2 : `notes` (ce qui n'est pas jugé, `reference_notes`) s'écrit en puces sous le titre ; un patron non jugé s'écrit « — » et « non jugé » dans le tableau (`_cell`, `_found`, [activity.py:395](activity.py#L395)). Sans `notes` et avec une référence complète, le Markdown est octet pour octet celui d'avant (vérifié sur données synthétiques).
 - F29 (lot 3b) : à plusieurs cibles, `activity_curves` ajoute une colonne `target` en dernier aux courbes et aux contrôles (donc aux trois CSV) et nomme la cible dans `description` ; les points classés reçoivent `target` en première colonne (CLI `score`, étape `scores`). Une seule cible : colonnes d'avant.
 - S44 (reprise du lot 3b) : `min_correlation` vient de `activity_curves` (`out["min_correlation"]`, celui de la cible : bloc `ecologie.activity` de `cibles.yaml`, sinon `activity.min_correlation`) ; `cli.activity` et l'étape `scores` le passent tel quel (avant : la configuration globale, la cible ignorée).
 
@@ -104,7 +104,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 #### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:1991](../service.py#L1991)
 
 - Quand : par `run_clustering`, pour la colonne « signalée » du tableau des groupes.
-- Renvoie : `CLUSTER_FLAGS` = `saturation`, `rain`, `muffled` ([service.py:1397](../service.py#L1397)), sans `muffled` si le détecteur garde les micros étouffés (`qc.excluding_flags` sans lui : Kwata, Gunshot, Rain) et sans un drapeau que `annotations.correspondances` lit comme une de ses cibles (Rain : `rain` → `pluie`, qui serait la cible elle-même). Blanci : les trois, comme avant.
+- Renvoie : `CLUSTER_FLAGS` = `saturation`, `rain`, `muffled` ([service.py:1991](../service.py#L1991)), sans `muffled` si le détecteur garde les micros étouffés (`qc.excluding_flags` sans lui : Kwata, Gunshot, Rain) et sans un drapeau que `annotations.correspondances` lit comme une de ses cibles (Rain : `rain` → `pluie`, qui serait la cible elle-même). Blanci : les trois, comme avant.
 
 #### `run_clustering(con, encoder_id, cfg, mode="c0", n=None, target=None)` — [service.py:2012](../service.py#L2012)
 
