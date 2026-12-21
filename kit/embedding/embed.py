@@ -285,7 +285,9 @@ def embed_recordings(
     l'encodage (F62, S66) ; à défaut `qc_thresholds`, puis `channels.DEFAULT_QC`. Une piste
     réglée que le fichier n'a pas (parc mixte, S67) n'est ni lue ni comptée illisible :
     `missing_track`. Contrôle au passage (S68) : seulement quand la piste lue est la 0 (les
-    indices rangés sont ceux de la piste 0) ; sinon `kit … qc` le fera."""
+    indices rangés sont ceux de la piste 0) ; sinon `kit … qc` le fera. Une piste 0 muette y
+    écarte l'enregistrement (`silent`) jusqu'à ce que `kit … qc` ait mesuré ses autres pistes :
+    une piste morte n'est jamais encodée sans avoir regardé l'autre."""
     eid = stock_id(encoder, overlap)
     if gates is not None and gates.gates:
         if not gates.signals:
@@ -358,11 +360,11 @@ def embed_recordings(
             # `muffled_0` n'est qu'un candidat ici, sur la seule piste encodée : le son étouffé
             # est jugé par `kit … qc` (deux pistes, règle des suites), pas pendant l'encodage.
             fresh = qc_flags(qc_indices(wav, sr, muffled_hf_hz(qc_thresholds)), qc_thresholds)
+            # Piste 0 muette d'un fichier à plusieurs pistes : `silent` gardé (S64, S68, reprise
+            # du lot 5), ses autres pistes ne sont pas lues ici ; `kit … qc` les mesure (il
+            # relit ces enregistrements) et ne le garde que si toutes sont muettes, puis le
+            # repli lit l'autre piste à l'encodage suivant.
             audio.flags = {k: v for k, v in fresh.items() if k != "muffled_0"}
-            if width > 1 and audio.flags.get("silent"):
-                # S64 : une piste 0 muette n'écarte que si toutes le sont ; les autres ne sont
-                # pas lues ici, `kit … qc` les mesurera (il relit ces enregistrements)
-                audio.flags.pop("silent")
             if is_excluded(known | audio.flags, keys) and rec.recording_id not in protected:
                 return audio  # sera écarté : rien à découper
         audio.windows = window_grid(len(wav) / sr, window_s, hop_s)
@@ -403,8 +405,12 @@ def embed_recordings(
             if gates is not None:  # notes et rythme : débuts de notes rangés (`kit … onsets`)
                 native = cut if rate == sr else cut_windows(wav, sr, windows)  # f_e d'origine
                 passed = np.zeros(len(windows), dtype=bool)
+                # débuts de notes rangés sur la piste lue seulement (S60, reprise du lot 5)
+                track = channel_key(audio.channel, getattr(rec, "channels", 2))
+                on_track = {rec.recording_id: track}
                 for target, signal in gates.signals.items():  # stock commun : une cible suffit
-                    found = load_onsets(con, {rec.recording_id}, target).get(rec.recording_id)
+                    found = load_onsets(con, set(on_track), target, on_track)
+                    found = found.get(rec.recording_id)
                     if found is None:  # sinon calculés pour la porte, sans être rangés
                         found = recording_onsets(wav, sr, signal)
                     values = gate_values(

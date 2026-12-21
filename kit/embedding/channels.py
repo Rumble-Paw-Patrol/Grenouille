@@ -169,11 +169,13 @@ def recording_channel(
       (son label n'est vrai que pour elle), quelle qu'elle soit (S63 : piste 2 d'un 4 pistes).
     - Sinon, avec `fallback`, le repli entre les pistes 0 et 1 seulement (S58 : une piste 2 ou
       3 réglée est lue telle quelle) : l'autre piste si celle-ci est étouffée (`muffled_<k>`)
-      ou muette (sous `silent_dbfs`, S64) et que l'autre est **lue et saine** (n° 203, précisé
-      le 20/11/2026) : ses indices sont rangés, elle n'est pas retenue étouffée, pas muette et
-      son `hf_ratio` n'est pas sous le seuil (`thresholds` : `qc` de la configuration,
-      `DEFAULT_QC` à défaut). Une piste que `kit … qc` n'a pas lue, ou sous le seuil sans
-      épisode (douteuse), ne sert pas de repli.
+      et que l'autre est **lue et saine** (n° 203, précisé le 20/11/2026) : ses indices sont
+      rangés, elle n'est pas retenue étouffée, pas muette et son `hf_ratio` n'est pas sous le
+      seuil (`thresholds` : `qc` de la configuration, `DEFAULT_QC` à défaut). Une piste que
+      `kit … qc` n'a pas lue, ou sous le seuil sans épisode (douteuse), ne sert pas de repli à
+      une piste étouffée. Une piste réglée muette (sous `silent_dbfs`, S64) passe à l'autre dès
+      que celle-ci est mesurée et pas muette, même étouffée ou douteuse : une piste morte n'a
+      rien à entendre ; l'autre pas mesurée, l'enregistrement reste `silent` (`qc_flags`).
 
     Un fichier mono est lu tel quel quel que soit le canal (`load_audio`)."""
     i = matching_rule(rec, rules) if rec is not None and rules else None
@@ -190,8 +192,13 @@ def recording_channel(
         return chosen
     th = thresholds or DEFAULT_QC
     other = 1 - chosen
-    broken = flags.get(f"muffled_{chosen}") or _quiet(track_indices(flags, chosen), th)
-    if broken and not flags.get(f"muffled_{other}") and _sound(track_indices(flags, other), th):
+    theirs = track_indices(flags, other)
+    if _quiet(track_indices(flags, chosen), th):
+        # piste morte (S64, reprise du lot 5) : l'autre dès qu'elle est mesurée et pas muette,
+        # même étouffée ou douteuse ; sinon l'enregistrement est `silent` et écarté
+        measured = bool(theirs) and "rms_dbfs" in theirs
+        return other if measured and not _quiet(theirs, th) else chosen
+    if flags.get(f"muffled_{chosen}") and not flags.get(f"muffled_{other}") and _sound(theirs, th):
         return other
     return chosen
 
@@ -352,21 +359,23 @@ def listened_channels(
       valable », « micro 2 », « muffled 0 »…) ; « bascule déjà faite » : pas de piste écoutée,
       la règle et le repli décident.
 
-    Une piste que le fichier n'a pas (`recordings.channels`) est lue comme inconnue.
+    Une piste que le fichier n'a pas (`recordings.channels`) est lue comme inconnue, celle d'un
+    commentaire comprise (« micro 3 valable » sur un stéréo : ignoré, et dit).
 
     Colonnes `recording_id`, `n_0`, `n_1`, `n_other` (intervalles de la cible sur la piste 0,
     1, ou une autre), `n_unknown` (sans piste), `last` (piste du dernier envoi), `comment`
     (« 0 », « 1 »… ou « rule » : `comment_channel`), `listened` (« 0 », « 1 »…, comme
     `stock_channels` ; vide sans piste connue ou pour « rule »), `source` (« commentaire »,
     « piste cassée », « intervalles » ou « envoi »), `mixed` (cible tracée sur plusieurs pistes
-    du même enregistrement : ses fenêtres ne sont justes que sur la piste encodée, S70) et
-    `contradicts` (le commentaire dit une autre piste que la majorité des intervalles, S65).
+    du même enregistrement : ses fenêtres ne sont justes que sur la piste encodée, S70),
+    `contradicts` (le commentaire dit une autre piste que la majorité des intervalles, S65) et
+    `comment_beyond` (un commentaire dit une piste que le fichier n'a pas : ignoré).
     Les labels par fenêtres (import de Biophonia) ne disent pas de piste."""
     from kit.inputs.dataset import current_intervals, load_spans
 
     columns = [
         "recording_id", "n_0", "n_1", "n_other", "n_unknown", "last", "comment", "listened",
-        "source", "mixed", "contradicts",
+        "source", "mixed", "contradicts", "comment_beyond",
     ]  # fmt: skip
     sent = pd.read_sql_query(
         "SELECT recording_id, json_extract(conditions, '$.channel_listened') AS channel, "
@@ -428,7 +437,11 @@ def listened_channels(
     # Piste en texte dès la lecture : sans « rule » dans la base, la colonne des pistes serait
     # numérique avec des trous (float) et « 1 » deviendrait « 1.0 » (essai du 07/12/2026).
     track = sent["comment"].map(lambda c: None if (t := comment_channel(c)) is None else str(t))
-    said = sent.assign(track=track).dropna(subset=["track"])
+    # Piste d'un commentaire que le fichier n'a pas (« micro 3 » sur un stéréo) : inconnue,
+    # comme celle d'un envoi ou d'un intervalle, et dite (`comment_beyond`, reprise du lot 5).
+    said_n = pd.to_numeric(track, errors="coerce")
+    beyond = said_n.notna() & valid(sent["recording_id"], said_n).isna()
+    said = sent.assign(track=track)[track.notna() & ~beyond]
     told = said.groupby("recording_id")["track"].last()
     out["comment"] = out["recording_id"].map(told)
     majority = out["recording_id"].map(majority_of)
@@ -457,6 +470,7 @@ def listened_channels(
     out["listened"] = listened.where(listened.notna(), None)
     out["source"] = source.where(~by_comment, "commentaire")
     out["mixed"] = out["recording_id"].map(n_tracks).fillna(0) > 1
+    out["comment_beyond"] = out["recording_id"].isin(set(sent.loc[beyond, "recording_id"]))
     return out[columns]
 
 
@@ -481,7 +495,9 @@ def listening_warnings(
       autre piste y sont positives sans y avoir été entendues ;
     - S65 : un commentaire qui dit une autre piste que la majorité des intervalles
       (`contradicts`) : le commentaire l'emporte (« micro n » = piste n − 1 ; « piste 1 » = la
-      seconde, à la façon de Blanci)."""
+      seconde, à la façon de Blanci) ;
+    - S65 (reprise du lot 5) : un commentaire qui dit une piste que le fichier n'a pas
+      (`comment_beyond`) : ignoré."""
     heard = listened_channels(con, thresholds=thresholds)
     out = []
     for column, text in (
@@ -495,6 +511,11 @@ def listening_warnings(
             "contradicts",
             "enregistrements dont le commentaire dit une autre piste que les intervalles (le "
             "commentaire l'emporte ; « micro n » = piste n − 1, « piste 1 » = la seconde)",
+        ),
+        (
+            "comment_beyond",
+            "enregistrements dont un commentaire dit une piste que le fichier n'a pas (ignoré : "
+            "« micro n » = piste n − 1)",
         ),
     ):
         found = heard[heard[column].astype(bool)] if len(heard) else heard
@@ -600,7 +621,8 @@ def channel_plan(
 ) -> pd.DataFrame:
     """Pour chaque enregistrement du stock : la piste encodée (`encoded` : rangée, sinon
     `legacy_channels`), celle de la règle (`expected`, la piste écoutée pour un enregistrement
-    annoté : `listened`, lue dans la base par `annotation_channels` s'il n'est pas donné),
+    annoté : `listened`, lue dans la base par `annotation_channels` aux seuils `thresholds`
+    s'il n'est pas donné),
     `recorded` (piste rangée en base), `stale` (les deux diffèrent), avec sa partition, ses
     fenêtres, son micro et sa date. Un enregistrement du stock absent de la table `recordings`
     est laissé de côté."""
@@ -620,8 +642,8 @@ def channel_plan(
         channel,
         thresholds,
     )
-    if listened is None:
-        listened = annotation_channels(con)
+    if listened is None:  # aux mêmes seuils que le repli, comme `embed` (S66, reprise du lot 5)
+        listened = annotation_channels(con, thresholds)
     expected = expected_channels(recs, channel, rules, thresholds, listened)
     out = contents.merge(recs[["recording_id", "mic_id", "start_utc"]], on="recording_id")
     out["recorded"] = out["recording_id"].isin(recorded.index)

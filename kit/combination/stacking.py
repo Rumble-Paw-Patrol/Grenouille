@@ -46,6 +46,7 @@ from kit.combination.fusion import (
 )
 from kit.core.config import config_path
 from kit.core.db import encoder_params
+from kit.embedding.channels import recording_tracks
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import (
     evaluate,
@@ -217,7 +218,10 @@ def build_level1(
     data, X = select_target(data.assign(dur_s=enc["window_s"]), cible, X)  # S37, S41
     y, groups = target_y(data, cible), data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
-    onsets = load_onsets(con, set(recordings), cible)
+    # Débuts de notes de la piste encodée (S60, reprise du lot 5) : ceux d'une autre piste sont
+    # écartés à l'entraînement comme au score (`service.fused_scores`).
+    ids = set(recordings)
+    onsets = load_onsets(con, ids, cible, recording_tracks(con, cfg, ids, encoder_id))
     if require_onsets and not onsets:
         raise ValueError(
             f"aucun début de note de la cible {cible} calculé pour ces enregistrements : "
