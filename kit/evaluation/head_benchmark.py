@@ -738,8 +738,8 @@ def _curve_summary(runs: pd.DataFrame) -> pd.DataFrame:
 
 
 def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> pd.DataFrame:
-    """Écart moyen AP(tête) − AP(référence) par k, apparié par (unité jugée, tirage) ;
-    intervalle bootstrap en rééchantillonnant les unités (indépendantes)."""
+    """Écart moyen AP(tête) − AP(référence) par k, apparié par (unité jugée, tirage) ; IC par
+    tirage avec remise des unités ; une seule unité, jamais significatif (T10, portabilité)."""
     if reference not in set(runs["head"]):
         return pd.DataFrame()
     wide = runs.pivot_table(index=["unit", "repeat", "k"], columns="head", values="ap")
@@ -765,7 +765,7 @@ def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> p
                     "lo": float(lo),
                     "hi": float(hi),
                     "n_units": len(per_unit),
-                    "significant": bool(lo > 0 or hi < 0),
+                    "significant": bool(len(per_unit) > 1 and (lo > 0 or hi < 0)),
                 }
             )
     return pd.DataFrame(rows)

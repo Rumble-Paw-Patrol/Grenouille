@@ -301,7 +301,7 @@ def main(argv: list[str] | None = None) -> Path:
     from kit.evaluation.head_benchmark import benchmark_data
     from kit.evaluation.oof import load_oof
     from kit.heads.head import oof_scores
-    from kit.inputs.labels import TARGET_CODES, foundation_classes
+    from kit.inputs.labels import TARGET_CODES, foundation_classes, target_part
 
     cfg = load_config(a.config, dossier)
     nom = cfg["detecteur"]["nom"]
@@ -320,6 +320,7 @@ def main(argv: list[str] | None = None) -> Path:
     jeux_txt = "jeux publics" if publie else "jeux"
     appel = detecteurs.cli_name(dossier)  # « gunshot », ou le chemin entre guillemets
     code = TARGET_CODES[0]
+    tp = target_part(code)  # « :<cible> » s'il y a plusieurs cibles : têtes de cette cible (T4)
     db = config_path(cfg, "db")
     from kit.core.db import sqlite_uri
 
@@ -350,7 +351,7 @@ def main(argv: list[str] | None = None) -> Path:
         oof = pd.DataFrame()
     for enc in encodeurs:
         try:
-            data, X, _ = benchmark_data(con, cfg, enc)
+            data, X, _ = benchmark_data(con, cfg, enc, target=code)  # y de la cible seule
         except ValueError as e:
             print(f"{enc} : sauté ({e})")
             continue
@@ -360,21 +361,22 @@ def main(argv: list[str] | None = None) -> Path:
         stock = f" ; stock `{enc}`"
         # 2. têtes du benchmark (validation croisée par point)
         if not oof.empty:
-            src = oof[(oof["kind"] == "encoder_head") & oof["source"].str.startswith(f"{enc}/")]
+            src = oof[(oof["kind"] == "encoder_head") & oof["source"].str.startswith(f"{enc}/")
+                      & oof["source"].str.endswith(tp)]  # fmt: skip
             if not src.empty:
-                rapport = config_path(cfg, "reports") / f"tetes_{enc}_comparaisons.csv".replace(
-                    ":", "_"
+                rapport = config_path(cfg, "reports") / (
+                    f"tetes_{enc}{target_part(code, '_')}_comparaisons.csv".replace(":", "_")
                 )
                 designees = [
-                    t for t in tetes_designees(rapport) if f"{enc}/{t}" in set(src["source"])
+                    t for t in tetes_designees(rapport) if f"{enc}/{t}{tp}" in set(src["source"])
                 ]
-                garder = {f"{enc}/logistic"} & set(src["source"])
-                garder |= {f"{enc}/{t}" for t in designees[:1]}
+                garder = {f"{enc}/logistic{tp}"} & set(src["source"])
+                garder |= {f"{enc}/{t}{tp}" for t in designees[:1]}
                 autres = sorted(set(src["source"]) - garder)
                 if autres:
                     non_montrees.append(f"{en} : {len(autres)}")
                 for s in sorted(garder):
-                    tete = s.split("/", 1)[1]
+                    tete = s.split("/", 1)[1].removesuffix(tp)
                     c = f"{en} + {tete} (CV par point)"
                     g = src[src["source"] == s]
                     plis = int(g.loc[g["fold"] >= 0, "fold"].nunique())

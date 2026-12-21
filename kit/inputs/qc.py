@@ -947,21 +947,21 @@ def _track_hf(indices: dict[str, float] | None, thresholds: dict[str, Any]) -> f
 
 def _programme_ranks(t: pd.Series) -> np.ndarray:
     """Rang de chaque enregistrement d'un micro dans son programme : deux créneaux qui se
-    suivent au programme ont des rangs consécutifs, **nuit comprise** (le dernier créneau du
-    soir et le premier du lendemain se suivent). `t` : heures de début d'un seul micro.
-
-    Le programme est lu dans les données : les minutes du jour (UTC) présentes au moins un jour
-    sur deux, complétées en grille régulière au pas médian entre elles (un créneau manqué reste
-    un créneau). Le jour du programme commence après le plus grand écart entre deux créneaux,
-    la nuit, ce qui tient aussi pour un programme qui passe minuit UTC. Un enregistrement hors
-    grille (essai, fichier coupé) prend le rang du créneau le plus proche. Sans programme
-    lisible (moins de deux créneaux), un rang par pas de 30 min.
+    suivent au programme ont des rangs consécutifs, **nuit comprise**. `t` : heures de début
+    d'un seul micro. Le programme est lu dans les données : les minutes du jour (UTC) présentes
+    au moins un jour sur deux, en grille régulière au pas médian (un créneau manqué reste un
+    créneau) ; le jour du programme commence après le plus grand écart, la nuit (vrai aussi
+    au-delà de minuit UTC). Hors grille : le créneau le plus proche. Un seul créneau (un
+    fichier par jour) : un rang par jour (T7 de l'audit de portabilité ; avant, deux jours de
+    suite faisaient 48 créneaux manqués). Sans programme lisible : un rang par pas de 30 min.
     """
     t = pd.to_datetime(pd.Series(t), utc=True)
     minutes = ((t - pd.Timestamp("2000-01-01", tz="UTC")).dt.total_seconds() / 60).to_numpy()
     seen = pd.DataFrame({"m": np.floor(minutes % 1440), "d": minutes // 1440}).drop_duplicates()
     share = seen.groupby("m").size() / seen["d"].nunique()
     slots = np.sort(share.index[share >= 0.5].to_numpy())
+    if len(slots) == 1 and seen["d"].nunique() > 1:
+        return np.round((minutes - slots[0]) / 1440).astype(np.int64)
     if len(slots) < 2:
         return np.round(minutes / 30).astype(np.int64)
     night = int(np.argmax(np.diff(np.append(slots, slots[0] + 1440))))
