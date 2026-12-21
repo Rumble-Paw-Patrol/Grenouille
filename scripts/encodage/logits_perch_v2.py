@@ -406,7 +406,9 @@ def main() -> None:
     db = config_path(cfg, "db")
     encodeur = stock_perch(db)
     if a.sortie is None:
-        a.sortie = (REPO / "data" if blanci else db.parents[1]) / "logits" / encodeur
+        # Base à la racine d'un disque (E:/detecteur.sqlite) : pas de dossier au-dessus du sien.
+        au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
+        a.sortie = (REPO / "data" if blanci else au_dessus) / "logits" / encodeur
     if a.journal is None:
         journaux = REPO / "rapports" if blanci else config_path(cfg, "reports")
         a.journal = journaux / "logits_perch_v2.log"

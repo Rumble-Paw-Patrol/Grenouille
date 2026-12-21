@@ -56,13 +56,15 @@ def activity_stem(
     dataset: str | None = None,
     method: str = DEFAULT_HEAD,
     several_targets: bool = False,
+    fusion: bool = False,
 ) -> str:
     """Nom des sorties d'activité : `activite_<enc>_<v>[_<cible>][_<jeu>]` pour la logistique
     (noms d'avant le registre des têtes, inchangés), `activite_<enc>_<méthode>_<v>…` pour une
     autre tête, comme `points_<enc>_<méthode>_<v>` : deux têtes d'une version ne s'écrasent
-    pas. La cible n'entre dans le nom que si le détecteur en a plusieurs."""
+    pas ; `activite_<enc>_fusion_<v>…` pour les décisions de la fusion (S109 de l'audit de
+    portabilité). La cible n'entre dans le nom que si le détecteur en a plusieurs."""
     which = f"_{target}" if several_targets else ""
-    head = "" if method == DEFAULT_HEAD else f"_{method}"
+    head = "_fusion" if fusion else "" if method == DEFAULT_HEAD else f"_{method}"
     return f"activite_{encoder_id}{head}_{head_version}{which}" + (f"_{dataset}" if dataset else "")
 
 

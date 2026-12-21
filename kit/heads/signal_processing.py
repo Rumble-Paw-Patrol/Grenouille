@@ -385,13 +385,17 @@ def window_rhythm(
     return pd.DataFrame(rows, index=windows.index, columns=list(columns))
 
 
-def recording_persistence(scores: pd.DataFrame, threshold: float = 0.0) -> pd.DataFrame:
+def recording_persistence(
+    scores: pd.DataFrame, threshold: float = 0.0, gap_radius_s: float = GAP_RADIUS_S
+) -> pd.DataFrame:
     """Persistance par enregistrement à partir des scores de **toutes** ses fenêtres
-    (recording_id, offset_s, score) : fraction positive, plus longue série, isolées, étendue."""
+    (recording_id, offset_s, score) : fraction positive, plus longue série, isolées, étendue,
+    trous à moins de `gap_radius_s` (celui du détecteur, `dataset.gap_radius_of`, que la fusion
+    passe à l'entraînement comme au score : S7 de l'audit de portabilité)."""
     rows = {}
     for rid, group in scores.sort_values("offset_s").groupby("recording_id"):
         rows[rid] = persistence_features(
-            group["score"].to_numpy(), threshold, group["offset_s"].to_numpy()
+            group["score"].to_numpy(), threshold, group["offset_s"].to_numpy(), gap_radius_s
         )
     return pd.DataFrame.from_dict(rows, orient="index", columns=list(PERSISTENCE_COLUMNS))
 

@@ -943,6 +943,20 @@ def benchmark_recordings(con: sqlite3.Connection) -> pd.DataFrame:
     return out.sort_values("path").reset_index(drop=True)
 
 
+def heard_recordings(con: sqlite3.Connection, target: str) -> set[str]:
+    """Enregistrements où une écoute a entendu la cible `target`, sûre (ni douteuse ni de
+    bord) : label courant d'une fenêtre, hors verdicts d'un autre détecteur
+    (`DETECTOR_VERDICT_SOURCES`), ou intervalle encore valable de la dernière version d'un
+    extrait. Statut « verified_positive » des points (S107 de l'audit de portabilité)."""
+    labels = current_labels(con)
+    labels = labels[~labels["source"].isin(DETECTOR_VERDICT_SOURCES)]
+    sure = labels["label"].isin(POSITIVE_LABELS) & (labels["label"].map(target_of) == target)
+    spans, intervals = load_spans(con)
+    valid = current_intervals(spans, intervals[intervals["span_id"].isin(spans["span_id"])])
+    heard = valid["label"].isin(POSITIVE_LABELS) & (valid["label"].map(target_of) == target)
+    return set(labels.loc[sure, "recording_id"]) | set(valid.loc[heard, "recording_id"])
+
+
 def benchmark_subset(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     """Enregistrements à encoder pour le benchmark : les annotés (`benchmark_recordings`).
     `cfg` est gardé pour la forme des appels (`kit … embed --subset benchmark`)."""

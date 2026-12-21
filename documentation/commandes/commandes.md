@@ -46,29 +46,29 @@
 ## Têtes, détection
 
 - `train` : entraîne la tête logistique et calibre son seuil (`--methods` : d'autres têtes déployables, même version ; `--cible` : une seule cible, sinon celles qui peuvent l'être, les autres sautées et dites)
-- `score` : score toutes les fenêtres, décide par enregistrement (`--method` : une autre tête entraînée)
-- `retrain` : réentraîne la tête, l'adopte si elle n'est pas moins bonne sur le jeu gelé (plusieurs cibles : jugée et adoptée cible par cible)
-- `fusion` : fusion tête + rythme + persistance
-- `prevalence` : part de positifs dans le stock (plusieurs cibles : une part par cible, à reporter dans `decision.prevalence: {<code>: …}` ; `--cible`)
+- `score` : score toutes les fenêtres, décide par enregistrement (`--method` : une autre tête entraînée) ; dit combien des enregistrements décidés ont été appris par la tête ; points d'écoute dans `points_<stock>[_<méthode>|_fusion]_<v>.csv` (colonne `n_annotated`, « présence confirmée » là où la cible a été entendue) ; une tête apprise pour une autre cible que celle de `cibles.yaml` est refusée
+- `retrain` : réentraîne la tête, l'adopte si elle n'est pas moins bonne sur le jeu gelé (plusieurs cibles : jugée et adoptée cible par cible) ; chaque tête de `pipeline.score_heads` (ou de `--methods`) est réentraînée, jugée et adoptée pour elle-même
+- `fusion` : fusion tête + rythme + persistance ; range le rayon des trous (`signal_processing.gap_radius_s`) et la tête de chaque autre encodeur : `score --fusion` refuse si elle a changé, et dit les enregistrements sans débuts de notes
+- `prevalence` : part de positifs dans le stock (plusieurs cibles : une part par cible, à reporter dans `decision.prevalence: {<code>: …}` ; `--cible`) ; `--sources random,audit,external` pour une campagne tirée au hasard mais annotée ailleurs (prévient : le kit ne sait pas comment elle a été tirée)
 - `freeze` : gèle des enregistrements en jeu de test (bilan par cible, `n_<code>`)
 
 ## Benchmarks
 
-- `baselines` : références sans encodeur, sur la piste de chaque enregistrement (`--channels` : d'autres pistes, ex. « 0,1 »)
+- `baselines` : références sans encodeur, sur la piste de chaque enregistrement (`--channels` : d'autres pistes, ex. « 0,1 ») ; le rapport rappelle que les baselines d'énergie supposent une note brève, et la largeur des templates tient dans la fenêtre
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
 - Un seul point (hydrophone unique, AudioMoth seul, clips vidés à plat) : `train`, `heads`, `benchmark`, `baselines` et l'étape `tetes` jugent par enregistrement et disent « évaluation intra-point, pas hors site »
 - `heads-curve` : performance selon le nombre d'annotations du point ou site jugé
 - Plusieurs cibles : `benchmark`, `heads`, `heads-curve`, `evaluate`, `benchmark-all` et `ensemble --concat` jugent une cible à la fois (`--cible`, sinon chaque cible l'une après l'autre, rapports suffixés par la cible) ; `ensemble --sources` refuse des sources de cibles différentes ; `cluster --mode c1` prend `--cible`
-- `fusion-bench` : compare les fusions
-- `ensemble` : combine plusieurs modèles
+- `fusion-bench` : compare les fusions ; sans débuts de notes (`onsets` jamais lancé), saute upstream et parallel et le dit
+- `ensemble` : combine plusieurs modèles ; rapport `ensemble[_<cible>]_<empreinte des sources>` (deux ensembles ne s'écrasent plus)
 - `sources` : contenu du stock de scores hors-fold
 - `upstream-bench` : portes du traitement du signal en amont
 - `detector-bench` : détecteurs audio
 - `benchmark-all` : tout, sur les mêmes enregistrements
-- `evaluate` : évaluation par sites tenus à l'écart (`--holdout kaw`, ou `2026/kaw` pour le site d'un seul jeu) ou folds par point (site/micro, préfixé du jeu quand le même couple revient dans plusieurs jeux)
-- `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé ; un fichier plus long que `activity.split_s` (1 h) compte par tranches d'une heure datées
+- `evaluate` : évaluation par sites tenus à l'écart (`--holdout kaw`, ou `2026/kaw` pour le site d'un seul jeu) ou folds par point (site/micro, préfixé du jeu quand le même couple revient dans plusieurs jeux) ; `--frozen last --method <tête>` juge une autre tête que la logistique sur le jeu gelé
+- `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé ; un fichier plus long que `activity.split_s` (1 h) compte par tranches d'une heure datées ; `--sans-annotes` écarte les enregistrements appris par la tête ; `--fusion` écrit `activite_<stock>_fusion_<v>`
 
 ## AnuraSet (archivé)
 
-- `anuraset prepare`, `anuraset profile`, `anuraset benchmark`, `anuraset heads`, `anuraset campaign`
+- `anuraset prepare`, `anuraset profile`, `anuraset benchmark`, `anuraset heads`, `anuraset campaign` (espèces cherchées près de la bande et de la durée de note de la première cible du détecteur)

@@ -81,7 +81,9 @@ def places(cfg: dict[str, Any]) -> Places:
     la base (Blanci : data/ est la jonction vers le disque où sont aussi ses stocks)."""
     db = config_path(cfg, "db")
     embeddings = config_path(cfg, "embeddings")
-    candidates = [embeddings.parent / "logits", db.parents[1] / "logits"]
+    # Base à la racine d'un disque (E:/detecteur.sqlite) : pas de dossier au-dessus du sien.
+    above = db.parents[1] if len(db.parents) > 1 else db.parent
+    candidates = [embeddings.parent / "logits", above / "logits"]
     logits = tuple(dict.fromkeys(candidates))  # sans doublon, ordre gardé
     return Places(config_path(cfg, "reports"), config_path(cfg, "embeddings"), db, logits)
 
@@ -388,13 +390,29 @@ def stock_files(root: Path, stock: str) -> tuple[int, int, float]:
     return files, rows, size / 1e9
 
 
+def encode_mode(cfg: dict[str, Any]) -> str:
+    """Ce qu'encode le clic 2 (`pipeline.encode`) : « annotated » ou « all »."""
+    return str((cfg.get("pipeline") or {}).get("encode", "all"))
+
+
 def encodable_durations(con: sqlite3.Connection, cfg: dict[str, Any]) -> pd.Series:
     """Durées (s) des enregistrements encodables du détecteur : l'inventaire moins ceux que ses
-    drapeaux écartent (`embed.select_recordings`, `qc.excluding_flags`), comme `kit … embed`."""
+    drapeaux écartent (`embed.select_recordings`, `qc.excluding_flags`), comme `kit … embed`.
+    `pipeline.encode: annotated` (le défaut) : les seuls annotés (`dataset.benchmark_subset`),
+    ceux qu'encode le clic 2 (F70 de l'audit de portabilité : Blanci, rapporté à tout le corpus,
+    affichait un stock complet pour le benchmark à 0,8 %)."""
     from kit.embedding.embed import select_recordings
+    from kit.inputs.dataset import benchmark_subset
     from kit.inputs.qc import excluding_flags
 
-    return select_recordings(con, exclude_flags=excluding_flags(cfg))["duration_s"]
+    recordings = select_recordings(con, exclude_flags=excluding_flags(cfg))
+    if encode_mode(cfg) == "annotated":
+        try:
+            annotated = set(benchmark_subset(con, cfg)["recording_id"])
+        except ValueError:  # rien d'annoté
+            annotated = set()
+        recordings = recordings[recordings["recording_id"].isin(annotated)]
+    return recordings["duration_s"]
 
 
 def expected_windows(durations: pd.Series, window_s: float, hop_s: float) -> int:
@@ -505,6 +523,19 @@ def logit_classes(stock: Path) -> list[str]:
         return []
     names = pq.ParquetFile(lots[0]).schema_arrow.names
     return [n for n in names if n not in LOGIT_KEYS]
+
+
+def default_logit_classes(stock: Path | str, classes: list[str]) -> list[str]:
+    """Classes cochées à l'ouverture de l'onglet Logits : celle de chaque cible que déclare
+    `cibles.yaml` pour ce modèle (`labels.foundation_classes`, bloc `modeles_fondation`), si le
+    stock l'a, trois au plus ; sinon la première colonne. F71 de l'audit de portabilité : Rain
+    et Kwata s'ouvraient sur Gunshot_and_gunfire, première des 60 colonnes de leur stock."""
+    from kit.inputs.labels import TARGET_CODES, foundation_classes
+
+    name = Path(stock).name
+    wanted = [(foundation_classes(name, code) or {}).get("classe") for code in TARGET_CODES]
+    found = [c for c in dict.fromkeys(wanted) if c in classes]
+    return found[:3] or classes[:1]
 
 
 def read_logits(stock: Path, classes: list[str]) -> pd.DataFrame:

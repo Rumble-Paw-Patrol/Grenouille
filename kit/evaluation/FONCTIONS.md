@@ -346,10 +346,11 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 - Fait : pour chaque espèce, lit jusqu'à 30 chants brefs de qualité moyenne ou haute dans l'audio, prend le pic du spectre au-dessus de 500 Hz, et rend la médiane de ces fréquences.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S89) : `channel` (0 par défaut) : la piste lue (`core/audio.pick_channel`), celle de `audio.channel` du détecteur ; `kit … anuraset profile` et `assign` passent `fmin_hz` (`profile_fmin_hz`, 100 Hz par défaut, avant 500 Hz en dur : une espèce grave comme L. labyrinthicus, ≈ 360 Hz, prenait son harmonique) et `max_call_s` (`profile_max_call_s`) d'`anuraset.yaml` (`cli._profile_args`).
 
-#### `suggest_species(profile, band_hz=(3000.0, 6000.0), max_duration_s=0.3, min_calls=300, min_sites=2)` et `choose_species(profile, n=3)` — [anuraset.py:681](anuraset.py#L681)
+#### `suggest_species(profile, band_hz=(3000.0, 6000.0), max_duration_s=0.3, min_calls=300, min_sites=2)`, `choose_species(profile, n=3, levels=None)` et `species_levels(signal, name)` — [anuraset.py:681](anuraset.py#L681)
 
 - `suggest_species` (pour `kit <détecteur> anuraset profile --audio`) : les espèces proches d'A. blanci : note brève, dominante entre 3 et 6 kHz, au moins 300 chants, sur au moins deux sites.
 - `choose_species` ([anuraset.py:681](anuraset.py#L681), pour `campaign`) : jusqu'à `n` espèces, par niveaux du plus strict au plus large (`SPECIES_LEVELS`, [anuraset.py:674](anuraset.py#L674)) : proche d'A. blanci, puis note ≤ 0,5 s en 2–7 kHz et ≥ 150 chants, puis note ≤ 1 s et ≥ 100 chants sans condition de fréquence ; toujours au moins deux sites. La colonne `criterion` dit quel niveau a retenu l'espèce.
+- Lot 10 de l'audit de portabilité (21/12/2026) (F20) : `species_levels(signal, name)` met les niveaux d'A. blanci à l'échelle de la première cible du détecteur (bandes multipliées par le rapport des fréquences centrales, durées par celui des `note_max_s`, référence 4 950 Hz et 0,103 s) ; A. blanci garde exactement `SPECIES_LEVELS`. `kit … anuraset profile` et `campaign` les passent (`cli._species_levels`) et disent quand le premier niveau est vide.
 
 #### `window_labels(windows, calls, species, eps=1e-6, unsure_files=frozenset())` — [anuraset.py:208](anuraset.py#L208)
 

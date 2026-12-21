@@ -40,6 +40,7 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 #### `Places`, `places(cfg)` — [donnees.py:66](donnees.py#L66)
 
 - Renvoie : les chemins où lit le tableau : rapports, stocks d'embeddings, base, et les dossiers de logits possibles, dans l'ordre (`<embeddings>/../logits`, puis le dossier au-dessus de celui de la base ; sans doublon). Pour Blanci, les deux donnent `data/logits/` sur le disque externe.
+- Lot 10 de l'audit de portabilité (21/12/2026) (B11) : une base à la racine d'un disque (`E:/detecteur.sqlite`) prend le dossier de la base (avant : `IndexError`, tout le tableau tombait) ; même garde dans `scripts/encodage/logits_perch_v2.py`. `default_logit_classes(stock, classes)` (F71) : la classe que `cibles.yaml` déclare pour chaque cible (`foundation`), présente dans le stock, est cochée dans l'onglet Logits (avant : la première colonne).
 
 #### `open_database(cfg)`, `modified(path)` — [donnees.py:89](donnees.py#L89)
 
@@ -105,6 +106,7 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 
 - `encodable_durations` : les durées des enregistrements encodables, comme `kit … embed` les choisit : l'inventaire moins ceux que les drapeaux du détecteur écartent (`embed.select_recordings`, `qc.excluding_flags`).
 - `expected_windows` : les fenêtres que la grille d'un stock (`grid.window_grid`, fenêtre et pas) donne pour ces durées, calculées une fois par durée distincte (arrondie au centième). C'est le dénominateur de la jauge des stocks.
+- Lot 10 de l'audit de portabilité (21/12/2026) (F70) : avec `pipeline.encode: annotated` (`encode_mode`), `encodable_durations` ne garde que les enregistrements annotés (`benchmark_subset`), et la légende de la jauge dit le mode : un stock complet en mode annoté n'est plus à 0,8 % (Blanci).
 
 #### `stocks(con, cfg, *, disk=True, durations=None)` — [donnees.py:400](donnees.py#L400)
 

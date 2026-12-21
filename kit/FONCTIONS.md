@@ -152,9 +152,10 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - `best_head` ([pipeline.py:876](pipeline.py#L876)) : la tête à la meilleure AP par enregistrement. Le journal la donne avec son intervalle et dit comment la déployer ; limite : l'écart entre têtes est souvent dans l'intervalle, la « meilleure » n'est pas une preuve (la sélection honnête R74 est affichée à côté).
 - `target` (S43, lot 3b) : passé à `run_head_benchmark` ; rapports `tetes_<stock>_<cible>` à plusieurs cibles, titre « (cible …) ». L'étape `tetes` lance un benchmark par cible et par stock.
 
-#### `points_filename(encoder, version, target="", method="logistic", several=False)` — [pipeline.py:886](pipeline.py#L886)
+#### `points_filename(encoder, version, target="", method="logistic", several=False, fusion=False)` — [pipeline.py:886](pipeline.py#L886)
 
 - Nom des CSV de points : inchangé pour la logistique (`points_<stock>_<v>[_<cible>].csv`) ; une autre tête ajoute `_<méthode>` après le stock (`points_<stock>_lda_v1.csv`). La cible n'apparaît que pour un détecteur à plusieurs cibles.
+- Lot 10 de l'audit de portabilité (21/12/2026) (S109) : `fusion=True` (`score --fusion`) écrit `points_<stock>_fusion_<v>[_<cible>].csv` : la fusion n'écrase plus les points de la tête. Les points ont une colonne `n_annotated` (S108) et un point où la cible a été entendue est « présence confirmée » (S107 ; `service.ranked_points(…, cfg, target)`).
 - Les rapports d'activité prennent le nom rendu par `service.activity_curves` (`stem`, fait par `results/activity.activity_stem`, même règle : `activite_<stock>[_<méthode>]_<v>[_<cible>][_<jeu>]`) : `pipeline.py` n'en fabrique aucun.
 
 #### `step_inventaire(chain)`, `_import_received_answers(…)`, `write_inventory_report(cfg)` — [pipeline.py:931](pipeline.py#L931), [pipeline.py:900](pipeline.py#L900)

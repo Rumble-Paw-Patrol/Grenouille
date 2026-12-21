@@ -51,6 +51,7 @@ from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import (
     evaluate,
     grouped_folds,
+    likelihood_ratio_of,
     listened_of,
     paired_bootstrap,
     to_recordings,
@@ -251,7 +252,9 @@ def build_level1(
         scored = meta_all[mask].assign(
             score=apply_gate(fold_head.decision(emb_all[mask]), ~gated_mask(meta_all[mask]))
         )
-        persistence_parts.append(recording_persistence(scored, PERSISTENCE_THRESHOLD))
+        persistence_parts.append(  # rayon des trous du détecteur (S7)
+            recording_persistence(scored, PERSISTENCE_THRESHOLD, gap_radius_of(cfg))
+        )
     persistence = pd.concat(persistence_parts) if persistence_parts else pd.DataFrame()
     features = signal_features(data, persistence, onsets, cfg, cible)
     counts = onset_counts(data, onsets, tuple(signal_of(cfg, cible)["ioi_range_s"]))
@@ -432,15 +435,32 @@ def fusion_benchmark(
     """Chaque emplacement du traitement du signal × chaque méthode de fusion, contre la tête
     seule : AP (fenêtres, enregistrements), écart apparié, part de chaque entrée. Pour une
     cible du détecteur (`target`, facultative s'il n'y en a qu'une) : son rythme, ses labels ;
-    ses scores hors-fold portent son code s'il y a plusieurs cibles."""
+    ses scores hors-fold portent son code s'il y a plusieurs cibles.
+
+    Emplacements par défaut (`fusion.benchmark_positions`) sans aucun début de note de la
+    cible (détecteur sans rythme : Gunshot, Rain, Kwata) : ceux qui lisent le rythme (upstream,
+    parallel) sont sautés et dits dans `notes` (F18 de l'audit de portabilité ; avant : arrêt
+    sur « aucun début de note »). Demandés par `positions`, ils l'exigent toujours."""
     fcfg = cfg["fusion"]
     methods = methods or list(fcfg.get("benchmark_methods") or FUSION_METHODS)
+    asked = positions is not None
     if positions is None:
         positions = [positions_from(p) for p in fcfg.get("benchmark_positions", DEFAULT_POSITIONS)]
     sources = list(fcfg.get("sources") or []) if sources is None else sources
-    needs_onsets = any(set(p) & {"upstream", "parallel"} for p in positions)
+    rhythmic = {"upstream", "parallel"}
+    needs_onsets = any(set(p) & rhythmic for p in positions)
     cible = resolve_target(target)
-    level1 = build_level1(con, cfg, encoder_id, sources, require_onsets=needs_onsets, target=cible)
+    level1 = build_level1(
+        con, cfg, encoder_id, sources, require_onsets=needs_onsets and asked, target=cible
+    )
+    notes = []
+    if needs_onsets and not asked and not level1.n_with_onsets:  # F18
+        skipped = [position_tag(p) for p in positions if set(p) & rhythmic]
+        positions = [p for p in positions if not set(p) & rhythmic]
+        notes.append(
+            f"aucun début de note de la cible {cible} : emplacements {', '.join(skipped)} "
+            "sautés (ils lisent le rythme ; `kit <détecteur> onsets` les calcule)"
+        )
     bench, seed = cfg["benchmark"], cfg["head"]["seed"]
     fingerprint = labels_fingerprint(con, cfg)
     reference = level1.head.values
@@ -475,6 +495,7 @@ def fusion_benchmark(
                     level1.recordings,
                     level=level,
                     precisions=tuple(bench["precisions"]),
+                    min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
                     n_boot=bench["n_boot"],
                     seed=seed,
                     folds=fids,
@@ -525,6 +546,7 @@ def fusion_benchmark(
         "weights": pd.DataFrame(weights),
         "n_windows": len(level1.y),
         "n_with_onsets": level1.n_with_onsets,
+        "notes": notes,
     }
 
 

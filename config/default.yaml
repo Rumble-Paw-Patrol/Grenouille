@@ -435,9 +435,10 @@ benchmark:
   # Précisions où les benchmarks lisent le rappel (rapports, comparaisons de têtes et
   # d'encodeurs), à la part de positifs du jeu annoté. Les rapports en tirent leurs colonnes
   # (recall@p…). Chaque plancher est relevé, s'il ne trie rien à cette part de positifs π, à
-  # la précision d'un rapport de vraisemblance de 2, 2π/(π + 1) (le défaut de
-  # decision.min_likelihood_ratio, fixe ici), écrite en floor@p… : avec 66 % de fenêtres
-  # positives (Rain), 0,1 et 0,5 deviennent 0,79 (n° 229 appliqué aux benchmarks). Le plancher
+  # la précision du rapport de vraisemblance decision.min_likelihood_ratio (2 par défaut :
+  # 2π/(π + 1) ; lu par tous les rapports depuis le lot 10 de l'audit de portabilité, S2),
+  # écrite en floor@p… : avec 66 % de fenêtres positives (Rain), 0,1 et 0,5 deviennent 0,79
+  # (n° 229 appliqué aux benchmarks). Le plancher
   # du seuil déployé est decision.min_precision (n° 229).
   precisions: [0.1, 0.5]
   # Mise bout à bout des folds (n° 133, 135). Chaque fold choisit ses réglages (C…) : un C petit
@@ -511,6 +512,9 @@ fusion:
   R55: {segments: 8, smoothness: 1.0}
   R56: {cap: 2.0}                  # pas de veto : les descripteurs déplacent le logit d'au plus 2
   # Emplacements comparés par `fusion-bench` ([] = module de traitement du signal absent, tête seule).
+  # Sans débuts de notes de la cible (`kit <détecteur> onsets` jamais lancé : son continu, coup
+  # de feu), upstream et parallel sont sautés et le rapport le dit ; demandés par --positions,
+  # ils les exigent (F18 de l'audit de portabilité).
   benchmark_positions:
     - []
     - [upstream]
@@ -540,7 +544,9 @@ signal_processing:
   # suspects). Par défaut, la persistance seule.
   columns: [frac_windows, longest_run]
   # Une fenêtre négative encadrée de positives à moins de ce rayon (s) est un faux négatif
-  # suspect (DECISIONS n° 102) : signalée si annotée.
+  # suspect (DECISIONS n° 102) : signalée si annotée. Aussi le rayon des trous (`n_gaps`) des
+  # descripteurs de persistance de la fusion, rangé avec elle (S7 de l'audit de portabilité ;
+  # une fusion d'avant garde 6 s). Un détecteur aux cris espacés (tirs) l'élargit.
   gap_radius_s: 6.0
   # En amont (DECISIONS n° 90, 103). Tout est coupé : `enabled` choisit les fonctionnalités,
   # `position: [upstream, …]` les met en service. Seuils provisoires, à régler avec
@@ -669,6 +675,8 @@ pipeline:
   # Têtes ENTRAÎNÉES au clic 2 et qui scorent au clic 3 (les déployables : `kit <détecteur> train
   # --methods`) ; pour déployer la meilleure du benchmark, l'ajouter ici et relancer les clics 2
   # et 3. Une tête chère (mlp, gradient_boosting) s'apprend en heures : annoncé avant.
+  # `kit <détecteur> retrain` les réentraîne, les juge sur le jeu gelé et les adopte chacune
+  # (F21 de l'audit de portabilité) ; une tête jamais adoptée pour elle-même est dite au score.
   score_heads: [logistic]
   # Encodeurs dont les têtes sont entraînées et scorent le corpus ; vide = ceux de `encoders`.
   # À réduire à l'encodeur retenu après le benchmark : le clic 3 encode tout le corpus pour

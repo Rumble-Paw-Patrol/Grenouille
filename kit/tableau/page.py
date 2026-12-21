@@ -556,10 +556,21 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     with st.spinner("Lecture des partitions des stocks (métadonnées seulement)…"):
         full = _stocks(_key(cfg), d.modified(where.db), True, cfg)
     encodables = full["encodables"].iloc[0]
+    # F70 : `pipeline.encode: annotated`, le clic 2 n'encode que les annotés : la jauge s'y
+    # rapporte, et le dit.
+    annotated = d.encode_mode(cfg) == "annotated"
+    which = "encodables annotés" if annotated else "encodables"
     st.caption(
         f"Jauge : fenêtres sur disque (métadonnées des partitions, sous {where.embeddings}) sur "
-        f"les fenêtres attendues pour les {_int(encodables)} enregistrements encodables "
-        "(inventaire moins les drapeaux qui écartent, comme `kit … embed`), à la grille du "
+        f"les fenêtres attendues pour les {_int(encodables)} enregistrements {which} "
+        "(inventaire moins les drapeaux qui écartent, comme `kit … embed`"
+        + (
+            " ; `pipeline.encode: annotated` : les seuls annotés, ceux qu'encode le clic 2, le "
+            "clic 3 encodant le reste pour les encodeurs qui scorent"
+            if annotated
+            else " ; `pipeline.encode: all` : tout le corpus"
+        )
+        + "), à la grille du "
         "stock. Un stock peut garder des fenêtres d'enregistrements écartés depuis : la part "
         "peut dépasser 100 % (jauge arrêtée à 100 %). Le cumul des passages (table `models`) "
         "ne compte que les encodages faits par `kit … embed`, pas ceux des scripts."
@@ -590,7 +601,7 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
             with st.spinner("Lecture de la colonne recording_id de toutes les partitions…"):
                 n = _stock_count(_key(cfg), stock, d.modified(where.embeddings / stock), cfg)
             st.write(f"{stock} : {_int(n)} enregistrements distincts sur {_int(encodables)} "
-                     "encodables.")  # fmt: skip
+                     f"{which}.")  # fmt: skip
 
 
 def _licences(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
@@ -652,7 +663,8 @@ def _logit_stock(
     )
     classes = d.logit_classes(stock)
     chosen = right.multiselect(
-        "Classes", classes, default=classes[:1], max_selections=3, key="tenc-lg_classes",
+        "Classes", classes, default=d.default_logit_classes(stock, classes), max_selections=3,
+        key="tenc-lg_classes",  # F71 : la classe de la cible (cibles.yaml), sinon la première
         help="Trois au plus : chaque classe lue ajoute de l'ordre d'une minute sur un disque "
         "externe (colonnes seules).",
     )  # fmt: skip

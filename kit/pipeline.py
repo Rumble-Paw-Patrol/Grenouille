@@ -1060,13 +1060,20 @@ def best_head(table: pd.DataFrame) -> dict[str, Any] | None:
 
 
 def points_filename(
-    encoder: str, version: str, target: str = "", method: str = "logistic", several: bool = False
+    encoder: str,
+    version: str,
+    target: str = "",
+    method: str = "logistic",
+    several: bool = False,
+    fusion: bool = False,
 ) -> str:
-    """`points_<enc>_<v>[_<cible>].csv` (logistique : nom d'avant le template) ou
-    `points_<enc>_<méthode>_<v>[_<cible>].csv` : deux têtes d'une même version ne
-    s'écrasent pas. La cible n'est dans le nom que si le détecteur en a plusieurs."""
+    """`points_<enc>_<v>[_<cible>].csv` (logistique : nom d'avant le template),
+    `points_<enc>_<méthode>_<v>[_<cible>].csv` ou, décidés par la fusion,
+    `points_<enc>_fusion_<v>[_<cible>].csv` : deux têtes d'une même version, ou une tête et sa
+    fusion (S109 de l'audit de portabilité), ne s'écrasent pas. La cible n'est dans le nom que
+    si le détecteur en a plusieurs."""
     which = f"_{target}" if several and target else ""
-    kind = "" if method == "logistic" else f"_{method}"
+    kind = "_fusion" if fusion else "" if method == "logistic" else f"_{method}"
     return f"points_{encoder}{kind}_{version}{which}.csv"
 
 
@@ -1646,7 +1653,7 @@ def score_one(
         unwritable(error)
         return
     for res in [scored, *scored.others]:
-        points = ranked_points(con, stock, res.version, res.threshold_id, cfg)
+        points = ranked_points(con, stock, res.version, res.threshold_id, cfg, res.target)
         if several:  # F29 : la cible des points, en première colonne
             points.insert(0, "target", res.target)
         path = reports / points_filename(stock, res.version, res.target, method, several)

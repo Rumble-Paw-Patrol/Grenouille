@@ -35,6 +35,7 @@ from kit.evaluation.evaluate import average_precision, recall_at_precision
 from kit.evaluation.head_benchmark import _inputs
 from kit.heads.head import calibration_options, oof_scores
 from kit.heads.regularization import (
+    ANY_TARGET,
     Context,
     domain_statistics,
     needs_domain,
@@ -84,7 +85,7 @@ def une_espece(nom: str, sp: str) -> list[dict]:
         groups,
         domain=domain,
         domain_rows=None if domain is None else domain.rows(groups),
-        classes=np.where(y == 1, "blanci", "fond").astype(object),
+        classes=np.where(y == 1, ANY_TARGET, "fond").astype(object),  # F22 : toute cible
     )
     assert not needs_pool(TETES)
     out = []

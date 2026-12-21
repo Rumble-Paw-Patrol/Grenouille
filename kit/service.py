@@ -10,6 +10,7 @@ dire de quel modèle vient un « à vérifier » remonté six mois plus tôt (§
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import io
 import json
 import math
@@ -43,6 +44,7 @@ from kit.evaluation.evaluate import (
     effective_floor,
     evaluate,
     false_alarms_per_hour,
+    likelihood_ratio_of,
     listened_of,
     paired_bootstrap,
     recall_at_precision,
@@ -425,6 +427,7 @@ def _train_target(
         recordings,
         level="recording",
         precisions=tuple(bench["precisions"]),
+        min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
         n_boot=bench["n_boot"],
         seed=head_cfg["seed"],
         listened=listened_of(data),
@@ -596,9 +599,15 @@ def write_operating_curve(
     return csv
 
 
+# Sources tirées au hasard par le kit (strate aléatoire de la file, audit) : celles de la
+# prévalence par défaut. `kit … prevalence --sources` en ajoute (F19 de l'audit de portabilité :
+# campagne tirée au hasard et annotée ailleurs, `external`), avec un avertissement.
+RANDOM_SOURCES = ("random", "audit")
+
+
 def estimate_prevalence(
     con: sqlite3.Connection,
-    sources=("random", "audit"),
+    sources=RANDOM_SOURCES,
     window_s: float = 3.0,
     hop_s: float = 1.5,
     target: str | None = None,
@@ -721,11 +730,21 @@ def load_head(
     Adoptée et plus récente s'entendent pour la cible (F27 de l'audit de portabilité) : une
     cible ajoutée depuis la dernière adoption, ou sautée par un entraînement, a sa propre
     version. Une version sans tête pour la cible : ValueError qui dit quoi faire (B13).
+    Une autre méthode que la logistique a sa propre adoption (`retrain --methods`, F21) ; sans
+    elle, la règle d'avant, et `never_judged` vrai dans les paramètres rendus. Une tête apprise
+    pour une autre cible que `target` (cible remplacée dans `cibles.yaml`) : ValueError (S10).
     La tête rendue a une méthode `decision(X)` (`registre.load_saved_head`)."""
     from kit.heads.registre import load_saved_head
 
     target = resolve_target(target)
     which = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
+    unjudged = False  # F21 : tête d'une autre méthode jamais adoptée pour elle-même
+    if version in ("adopted", "default") and method != DEFAULT_HEAD:
+        own = adopted_version(con, encoder_id, target, method)
+        if own is not None:
+            version = own
+        else:
+            unjudged = version == "default"
     if version in ("adopted", "default"):
         adopted = adopted_version(con, encoder_id, target)
         if adopted is None and version == "adopted":
@@ -751,10 +770,17 @@ def load_head(
             "`kit <détecteur> train` ou `retrain`"
         )
     params = model_params(con, model_id, kind="head")
+    stored = params.get("target")
+    if stored is not None and stored != target:  # S10 : cible remplacée depuis l'entraînement
+        raise ValueError(
+            f"la tête {model_id} a été apprise pour la cible {stored}, pas pour {target} "
+            "(cible remplacée dans cibles.yaml depuis l'entraînement) : relancer "
+            "`kit <détecteur> train`"
+        )
     head = load_saved_head(Path(params["path"]))
     if method == DEFAULT_HEAD:
         return head, {"target": target, **params}
-    return head, {"target": target, "method": method, **params}
+    return head, {"target": target, "method": method, **params, "never_judged": unjudged}
 
 
 def _has_head(con: sqlite3.Connection, model_id: str) -> bool:
@@ -813,6 +839,10 @@ class ScoreResult:
     others: list[ScoreResult] = field(default_factory=list)
     # Cibles non scorées (B13, F25 de l'audit de portabilité) : {cible : raison}.
     skipped: dict[str, str] = field(default_factory=dict)
+    # Audit de portabilité : enregistrements décidés qui sont annotés, donc appris par la tête
+    # hors jeu gelé (S108), et avertissements du score (S9 : fusion sans débuts de notes).
+    n_learned: int = 0
+    notes: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
         lines = [r._one() for r in [self, *self.others]]
@@ -823,10 +853,17 @@ class ScoreResult:
         counts = self.decisions["status"].value_counts().to_dict()
         detail = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
         which = f"cible {self.target} : " if len(TARGET_CODES) > 1 else ""
-        return (
+        lines = [
             f"{which}{self.windows} fenêtres scorées, {len(self.decisions)} enregistrements : "
             f"{detail}"
-        )
+        ]
+        if self.n_learned:
+            lines.append(
+                f"  dont {self.n_learned} sur {len(self.decisions)} annotés, appris par la tête : "
+                "leurs décisions redisent l'annotation (colonne n_annotated des points, "
+                "`activity --sans-annotes`)"
+            )
+        return "\n".join([*lines, *(f"  attention : {n}" for n in self.notes)])
 
 
 def score_and_decide(
@@ -922,11 +959,17 @@ def _decide(
     version = params["version"]
     threshold, tid = params["threshold"], params["threshold_id"]
     agg = cfg["aggregate"]
+    notes: list[str] = []
+    if params.get("never_judged"):  # F21
+        notes.append(
+            f"tête {params['method']} {version} jamais adoptée pour elle-même (jamais jugée sur "
+            f"un jeu gelé) : `kit <détecteur> retrain --methods {params['method']}`"
+        )
     if fusion:
         fid = fusion_id(encoder_id, version, target)
         fusion_params = model_params(con, fid, kind="fusion")
         window_s = encoder_params(con, encoder_id)["window_s"]
-        scored["score"] = fused_scores(con, cfg, fusion_params, scored, window_s)
+        scored["score"] = fused_scores(con, cfg, fusion_params, scored, window_s, notes)
         threshold, tid = fusion_params["threshold"], fusion_params["threshold_id"]
         con.executemany(
             "INSERT INTO scores (window_id, model_id, score) VALUES (?, ?, ?) "
@@ -968,7 +1011,22 @@ def _decide(
         ],
     )
     con.commit()
-    return ScoreResult(encoder_id, version, threshold, total, decisions, tid, target)
+    learned = int(decisions["recording_id"].isin(learned_recordings(con, cfg)).sum())  # S108
+    return ScoreResult(
+        encoder_id, version, threshold, total, decisions, tid, target,
+        n_learned=learned, notes=notes,
+    )  # fmt: skip
+
+
+def learned_recordings(con: sqlite3.Connection, cfg: dict) -> set[str]:
+    """Enregistrements annotés hors jeu gelé (`dataset.benchmark_recordings`) : ceux qui
+    entraînent les têtes. Leurs décisions, leurs points et leur activité redisent l'annotation
+    (S108 de l'audit de portabilité) : le score les compte, les points les comptent
+    (`n_annotated`), `activity --sans-annotes` les écarte."""
+    from kit.inputs.dataset import benchmark_recordings
+
+    annotated = set(benchmark_recordings(con)["recording_id"])
+    return annotated - set(frozen_recordings(cfg))
 
 
 def ranked_points(
@@ -977,12 +1035,21 @@ def ranked_points(
     version: str = "latest",
     threshold_id: str | None = None,
     cfg: dict | None = None,
+    target: str | None = None,
 ) -> pd.DataFrame:
     """Classement des points à partir des décisions enregistrées (§1).
 
     `threshold_id` sépare les décisions de la tête seule de celles de la fusion. `cfg` : jours
     locaux au décalage du site de chaque jeu (`core.heures.utc_offsets`) ; sans lui, jours UTC.
+
+    Audit de portabilité : un enregistrement où l'écoute a entendu la cible (`target`,
+    facultative s'il n'y en a qu'une ; `dataset.heard_recordings`) passe « verified_positive »,
+    et son point « présence confirmée » (S107 ; un enregistrement écouté sans elle garde sa
+    décision : une écoute partielle ne prouve pas l'absence). Avec `cfg`, `n_annotated` compte
+    les enregistrements annotés hors jeu gelé, appris par la tête (`learned_recordings`, S108).
     """
+    from kit.inputs.dataset import heard_recordings
+
     if version == "latest":
         row = con.execute(
             "SELECT head_version FROM decisions WHERE encoder_id = ? "
@@ -1001,6 +1068,11 @@ def ranked_points(
     )
     if decisions.empty:
         raise ValueError(f"aucune décision pour {encoder_id} {version}")
+    if target is not None or len(TARGET_CODES) == 1:  # S107 (plusieurs cibles : `target` dite)
+        heard = decisions["recording_id"].isin(heard_recordings(con, resolve_target(target)))
+        decisions.loc[heard, "status"] = "verified_positive"
+    if cfg is not None:  # S108
+        decisions["annotated"] = decisions["recording_id"].isin(learned_recordings(con, cfg))
     return rank_points(decisions, utc_offsets(cfg, decisions["dataset"]) if cfg else 0.0)
 
 
@@ -1793,6 +1865,7 @@ def evaluate_holdout(
         recordings[mask],
         level=level,
         precisions=tuple(bench["precisions"]),
+        min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
         n_boot=bench["n_boot"],
         seed=head_cfg["seed"],
         folds=None if folds is None else folds[mask],
@@ -1804,7 +1877,9 @@ def evaluate_holdout(
     # plancher (§6) : un rappel global cache souvent des chants lointains tous manqués. Le
     # plancher est relevé par la part de positifs des fenêtres jugées (S2), le seuil choisi
     # comme celui du rappel ci-dessus (S3).
-    floor = effective_floor(min(bench["precisions"]), float(np.mean(y[mask])))
+    floor = effective_floor(
+        min(bench["precisions"]), float(np.mean(y[mask])), likelihood_ratio_of(cfg)
+    )
     if folds is not None:
         crossed = cross_fitted_recall(y, scores, folds, floor)["thresholds"]
         threshold = np.array([crossed.get(int(f), np.nan) for f in folds])[mask]
@@ -2051,9 +2126,10 @@ def evaluate_frozen(
     version: str = "latest",
     frozen_version: str | None = None,
     target: str | None = None,
+    method: str = DEFAULT_HEAD,
 ) -> dict[str, Any]:
     """Juge la tête d'une cible (`target`, facultative s'il n'y en a qu'une) sur un jeu gelé
-    qu'elle n'a jamais vu.
+    qu'elle n'a jamais vu ; `method` : la tête du registre (logistique par défaut ; F21).
 
     Refuse une tête entraînée avant le gel (le jeu gelé aurait servi à l'entraîner). Le seuil
     est celui de la tête : on mesure l'outil tel qu'il serait livré. Les enregistrements gelés
@@ -2061,7 +2137,7 @@ def evaluate_frozen(
     avec remise des points (S5) ; les rappels à précision plancher d'`evaluate` y sont des
     oracles (`recall_source`), le rappel au seuil de la tête ne l'est pas.
     """
-    head, params = load_head(con, encoder_id, version, target)
+    head, params = load_head(con, encoder_id, version, target, method)
     target = params["target"]
     frozen = frozen_versions(cfg)
     if not frozen:
@@ -2110,6 +2186,7 @@ def evaluate_frozen(
             recordings,
             level=level,
             precisions=tuple(bench["precisions"]),
+            min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
             n_boot=bench["n_boot"],
             seed=cfg["head"]["seed"],
             clusters=data["point"].to_numpy(),
@@ -2140,6 +2217,26 @@ PERSISTENCE_THRESHOLD = 0.0
 
 def fusion_id(encoder_id: str, head_version: str, target: str | None = None) -> str:
     return f"{encoder_id}:fusion:{head_version}{_target_part(target)}"
+
+
+def _source_heads(
+    con: sqlite3.Connection, sources: list[str], target: str | None
+) -> dict[str, str | None]:
+    """{encodeur : tête en service} de chaque autre source de la fusion (`fusion.sources`),
+    celle que `fused_scores` chargera au score (« default ») ; None si la source n'en a pas
+    encore. Rangé avec la fusion, vérifié au score (S11 de l'audit de portabilité)."""
+    from kit.combination.stacking import _source_kind
+
+    out: dict[str, str | None] = {}
+    for source in sources:
+        eid = _source_kind(source)[1]
+        try:
+            params = load_head(con, eid, "default", target)[1]
+        except ValueError:
+            out[eid] = None
+            continue
+        out[eid] = head_id(eid, params["version"], target)
+    return out
 
 
 def train_fusion(
@@ -2213,6 +2310,7 @@ def train_fusion(
                 recordings,
                 level=level,
                 precisions=tuple(bench["precisions"]),
+                min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
                 n_boot=bench["n_boot"],
                 seed=head_cfg["seed"],
                 listened=listened,
@@ -2241,6 +2339,10 @@ def train_fusion(
             "model": final.to_dict(),
             "position": position,
             "sources": sources,
+            # Tête en service de chaque autre source (S11) : vérifiée au score.
+            "source_heads": _source_heads(con, sources, target),
+            # Rayon des trous de la persistance (S7) : le même au score.
+            "gap_radius_s": float(gap_radius_of(cfg)),
             "gate": dict(zip(("gates", "combine"), onset_gates(cfg), strict=True)),
             "threshold": threshold,
             "threshold_id": f"{model_id}:p{floor}",
@@ -2287,21 +2389,46 @@ def fused_scores(
     fusion_params: dict,
     scored: pd.DataFrame,
     window_s: float,
+    notes: list[str] | None = None,
 ) -> np.ndarray:
     """Scores de fusion de fenêtres déjà scorées par la tête (recording_id, offset_s, score),
     sur les débuts de notes et le rythme de la cible de la fusion (`target` de ses paramètres ;
     une fusion d'avant les cibles au pluriel n'en a pas : la seule cible).
 
     Une fusion enregistrée avant la fusion à N entrées (clé `weights`) est relue telle quelle.
-    """
+    Audit de portabilité : la persistance compte les trous au rayon rangé par la fusion (S7 ;
+    6 s pour une fusion d'avant) ; une fusion d'une cible qui n'est plus celle du détecteur est
+    refusée (S10), comme une autre source dont la tête en service a changé depuis (S11) ; une
+    fusion qui lit le rythme (parallel, upstream) dit dans `notes` combien d'enregistrements
+    scorés n'ont pas de débuts de notes (S9 : leurs descripteurs sont remplacés par la moyenne
+    d'entraînement, et la porte amont les laisse passer)."""
     from kit.combination.fusion import FusionModel, project_scores
     from kit.combination.stacking import signal_features, store_rows
-    from kit.heads.signal_processing import gate_mask
+    from kit.heads.signal_processing import GAP_RADIUS_S, gate_mask
 
-    target = resolve_target(fusion_params.get("target"))
-    persistence = recording_persistence(scored, fusion_params["persistence_threshold"])
+    stored = fusion_params.get("target")
+    if stored is not None and stored not in TARGET_CODES:  # S10
+        raise ValueError(
+            f"fusion apprise pour la cible {stored}, qui n'est plus une cible du détecteur "
+            f"({', '.join(TARGET_CODES)}) : relancer `kit <détecteur> train` puis `fusion`"
+        )
+    target = resolve_target(stored)
+    persistence = recording_persistence(
+        scored,
+        fusion_params["persistence_threshold"],
+        float(fusion_params.get("gap_radius_s", GAP_RADIUS_S)),  # S7
+    )
     ids = set(scored["recording_id"])
     onsets = load_onsets(con, ids, target, recording_tracks(con, cfg, ids))  # S60
+    if notes is not None and set(fusion_params.get("position", [])) & {"upstream", "parallel"}:
+        missing = len(ids - set(onsets))  # S9
+        if missing:
+            notes.append(
+                f"{missing} enregistrements scorés sur {len(ids)} sans débuts de notes de la "
+                f"cible {target} : la fusion y remplace le rythme par sa moyenne "
+                "d'entraînement (porte amont ouverte) ; lancer `kit <détecteur> onsets` puis "
+                "relancer `score --fusion`"
+            )
     windows = scored.assign(dur_s=window_s)
     features = signal_features(windows, persistence, onsets, cfg, target)
     if "model" not in fusion_params:  # première version : FusionWeights
@@ -2320,7 +2447,15 @@ def fused_scores(
             parts.append(features[column].to_numpy(dtype=float))
         elif column.startswith("head:"):
             other = column.split(":", 1)[1]
-            other_head, _ = load_head(con, other, "default", target)
+            other_head, other_params = load_head(con, other, "default", target)
+            recorded = (fusion_params.get("source_heads") or {}).get(other)
+            current = head_id(other, other_params["version"], target)
+            if "source_heads" in fusion_params and recorded != current:  # S11
+                raise ValueError(
+                    f"la fusion {fusion_params.get('head_model_id', '')} a appris la source "
+                    f"{other} avec {recorded or 'aucune tête'}, la tête en service est "
+                    f"maintenant {current} : relancer `kit <détecteur> fusion`"
+                )
             meta, emb = store_rows(store_for(cfg, other), set(scored["recording_id"]))
             source = meta.assign(
                 score=apply_gate(other_head.decision(emb), ~gated_mask(meta)),
@@ -2393,23 +2528,32 @@ def compute_tokens(
 
 
 def adopted_version(
-    con: sqlite3.Connection, encoder_id: str, target: str | None = None
+    con: sqlite3.Connection,
+    encoder_id: str,
+    target: str | None = None,
+    method: str = DEFAULT_HEAD,
 ) -> str | None:
     """Version de la tête adoptée en dernier pour cet encodeur, ou None. Avec `target` : pour
     cette cible, la dernière ligne d'adoption qui la nomme, ou qui ne nomme aucune cible et
     dont la version a une tête de la cible (une cible ajoutée depuis n'hérite pas de
-    l'adoption des autres : B13, S35)."""
-    rows = con.execute(
-        "SELECT version, params_json FROM models WHERE kind = 'adoption' AND name = ? "
-        "ORDER BY rowid DESC",
-        (encoder_id,),
-    ).fetchall()
+    l'adoption des autres : B13, S35). `method` : la tête du registre (F21 de l'audit de
+    portabilité) ; une ligne d'adoption sans méthode est celle de la logistique."""
+    rows = [
+        (version, json.loads(params or "{}"))
+        for version, params in con.execute(
+            "SELECT version, params_json FROM models WHERE kind = 'adoption' AND name = ? "
+            "ORDER BY rowid DESC",
+            (encoder_id,),
+        )
+    ]
+    rows = [(v, p) for v, p in rows if p.get("method", DEFAULT_HEAD) == method]
     if target is None:
         return rows[0][0] if rows else None
     target = resolve_target(target)
     for version, params in rows:
-        own = json.loads(params or "{}").get("target")
-        if own == target or (own is None and _has_head(con, head_id(encoder_id, version, target))):
+        own = params.get("target")
+        mine = head_id(encoder_id, version, target, method)
+        if own == target or (own is None and _has_head(con, mine)):
             return version
     return None
 
@@ -2421,16 +2565,18 @@ def adopt_head(
     reason: str,
     evidence: dict,
     target: str | None = None,
+    method: str = DEFAULT_HEAD,
 ) -> str:
     """Inscrit l'adoption d'une version de tête (historique gardé : une ligne par adoption) :
     pour la cible `target` seule (F27), ou, sans `target`, toutes cibles ensemble (la tête de
-    chacune doit alors exister)."""
+    chacune doit alors exister). `method` : la tête du registre adoptée (F21), rangée dans la
+    ligne hors logistique."""
     if target is None:
         for code in TARGET_CODES:
-            load_head(con, encoder_id, version, code)
+            load_head(con, encoder_id, version, code, method)
     else:
         target = resolve_target(target)
-        load_head(con, encoder_id, version, target)
+        load_head(con, encoder_id, version, target, method)
     n = con.execute(
         "SELECT COUNT(*) FROM models WHERE kind = 'adoption' AND name = ?", (encoder_id,)
     ).fetchone()[0]
@@ -2446,6 +2592,7 @@ def adopt_head(
             "reason": reason,
             "adopted_at": utc_now(),
             **({} if target is None else {"target": target}),
+            **({} if method == DEFAULT_HEAD else {"method": method}),
             **evidence,
         },
     )
@@ -2506,9 +2653,16 @@ def retrain(
     frozen_version: str | None = None,
     tolerance: float | None = None,
     force: bool = False,
+    methods: list[str] | None = None,
 ) -> dict[str, Any]:
     """Réentraîne les têtes et ne les adopte que si elles ne sont pas moins bonnes (ONF, §4) :
-    une version de tête, une tête et une adoption par cible.
+    une version de tête, une tête et une adoption par cible et par méthode.
+
+    `methods` : têtes du registre réentraînées, jugées et adoptées chacune pour elle-même
+    (défaut : les déployables de `pipeline.score_heads` ; la logistique toujours, en premier ;
+    F21 de l'audit de portabilité : une forêt ajoutée à `score_heads` n'était ni réentraînée
+    ni jugée, et « default » prenait sa version la plus récente). Les autres que la logistique
+    sont rendues dans `methods` = {méthode : {targets, new, previous, adopted}}.
 
     1. drapeaux posés à l'écoute recalculés (labels ajoutés depuis le dernier passage) ;
     2. jeu gelé vérifié cible par cible (`frozen_judgeable`) : s'il n'en juge aucune, refus
@@ -2543,8 +2697,14 @@ def retrain(
                 "aucune cible jugeable sur le jeu gelé, rien n'est entraîné : "
                 + " ; ".join(dict.fromkeys(str(r) for r in judgeable.values()))
             )
+    if methods is None:  # F21 : les têtes qui scorent (pipeline.score_heads), logistique en tête
+        from kit.pipeline import deployable_heads
+
+        listed = list((cfg.get("pipeline") or {}).get("score_heads") or [DEFAULT_HEAD])
+        methods = deployable_heads(listed)[0]
+    methods = list(dict.fromkeys([DEFAULT_HEAD, *(methods or [])]))
     previous = {t: adopted_version(con, encoder_id, t) for t in TARGET_CODES}
-    trained = train_and_register(con, encoder_id, cfg)
+    trained = train_and_register(con, encoder_id, cfg, methods=methods)
     new_version = trained.version
     out: dict[str, Any] = {
         "encoder_id": encoder_id,
@@ -2554,74 +2714,101 @@ def retrain(
         "train_metrics": trained.metrics,
     }
 
-    def judge(version: str, target: str) -> dict:
-        return _frozen_summary(
-            evaluate_frozen(con, encoder_id, cfg, version, frozen_version, target)
-        )
+    def judged(method: str) -> tuple[dict, dict, dict, dict]:
+        """(verdicts, nouvelles, adoptées, non jugées) des cibles pour une méthode, adoptions
+        inscrites."""
+        before = {t: adopted_version(con, encoder_id, t, method) for t in TARGET_CODES}
 
-    news: dict[str, dict] = {}
-    olds: dict[str, dict] = {}
-    not_judged: dict[str, str] = {}
-    verdicts: dict[str, dict[str, Any]] = {}
-    for t in TARGET_CODES:
-        verdict: dict[str, Any] = {"previous_version": previous[t]}
-        verdicts[t] = verdict
-        if t in trained.skipped:
-            verdict |= {"adopted": False, "reason": f"non entraînée ({trained.skipped[t]})"}
-            continue
-        if not frozen:
-            verdict |= {
-                "adopted": force,
-                "reason": "aucun jeu gelé : la nouvelle tête n'a pas pu être jugée",
-                "how": "forcée, sans jeu gelé",
-            }
-            continue
-        if judgeable.get(t):
-            verdict |= {
-                "adopted": force,
-                "reason": f"non jugée : {judgeable[t]}" + (" ; adoption forcée" if force else ""),
-            }
-            continue
-        news[t] = judge(new_version, t)
-        if previous[t] is not None:
-            try:  # tête adoptée entraînée avant le gel : pas jugeable dessus
-                olds[t] = judge(previous[t], t)
-            except ValueError as exc:
-                not_judged[t] = str(exc)
-        if t not in olds:
-            reason = (
-                "nouvelle cible, non comparée : aucune tête adoptée pour elle"
-                if previous[t] is None and not single
-                else "aucune tête adoptée jugeable sur ce jeu gelé"
+        def judge(version: str, target: str) -> dict:
+            # La logistique : l'appel d'avant F21, sans `method`.
+            extra = {} if method == DEFAULT_HEAD else {"method": method}
+            return _frozen_summary(
+                evaluate_frozen(con, encoder_id, cfg, version, frozen_version, target, **extra)
             )
-            verdict |= {"adopted": True, "reason": reason}
-            continue
-        worse = [
-            key
-            for key in ("ap_recording", "recall_at_threshold")
-            if news[t][key] < olds[t][key] - tolerance
-        ]
-        verdict |= {
-            "adopted": not worse or force,
-            "reason": (
-                f"pas moins bonne que {previous[t]} (tolérance {tolerance})"
-                if not worse
-                else f"moins bonne que {previous[t]} sur {', '.join(worse)}"
-                + (" ; adoption forcée" if force else "")
-            ),
+
+        news: dict[str, dict] = {}
+        olds: dict[str, dict] = {}
+        not_judged: dict[str, str] = {}
+        verdicts: dict[str, dict[str, Any]] = {}
+        for t in TARGET_CODES:
+            verdict: dict[str, Any] = {"previous_version": before[t]}
+            verdicts[t] = verdict
+            if t in trained.skipped:
+                verdict |= {"adopted": False, "reason": f"non entraînée ({trained.skipped[t]})"}
+                continue
+            if not frozen:
+                verdict |= {
+                    "adopted": force,
+                    "reason": "aucun jeu gelé : la nouvelle tête n'a pas pu être jugée",
+                    "how": "forcée, sans jeu gelé",
+                }
+                continue
+            if judgeable.get(t):
+                verdict |= {
+                    "adopted": force,
+                    "reason": f"non jugée : {judgeable[t]}"
+                    + (" ; adoption forcée" if force else ""),
+                }
+                continue
+            news[t] = judge(new_version, t)
+            if before[t] is not None:
+                try:  # tête adoptée entraînée avant le gel : pas jugeable dessus
+                    olds[t] = judge(before[t], t)
+                except ValueError as exc:
+                    not_judged[t] = str(exc)
+            if t not in olds:
+                reason = (
+                    "nouvelle cible, non comparée : aucune tête adoptée pour elle"
+                    if before[t] is None and not single
+                    else "aucune tête adoptée jugeable sur ce jeu gelé"
+                )
+                verdict |= {"adopted": True, "reason": reason}
+                continue
+            worse = [
+                key
+                for key in ("ap_recording", "recall_at_threshold")
+                if news[t][key] < olds[t][key] - tolerance
+            ]
+            verdict |= {
+                "adopted": not worse or force,
+                "reason": (
+                    f"pas moins bonne que {before[t]} (tolérance {tolerance})"
+                    if not worse
+                    else f"moins bonne que {before[t]} sur {', '.join(worse)}"
+                    + (" ; adoption forcée" if force else "")
+                ),
+            }
+        for t, verdict in verdicts.items():
+            if verdict["adopted"]:
+                evidence = (
+                    {"frozen_new": news.get(t), "frozen_previous": olds.get(t)} if frozen else {}
+                )
+                verdict["adoption_id"] = adopt_head(
+                    con,
+                    encoder_id,
+                    new_version,
+                    verdict.pop("how", verdict["reason"]),
+                    evidence,
+                    target=None if single else t,
+                    method=method,
+                )
+            verdict.pop("how", None)
+        return verdicts, news, olds, not_judged
+
+    # Les autres têtes d'abord : l'adoption de la logistique décide de leur version par défaut
+    # tant qu'elles n'ont pas la leur (`load_head`).
+    others = {}
+    for method in methods[1:]:  # F21 : chaque tête de score_heads jugée et adoptée à part
+        verdicts, news, olds, _ = judged(method)
+        others[method] = {
+            "targets": verdicts,
+            "new": news,
+            "previous": olds or None,
+            "adopted": any(v["adopted"] for v in verdicts.values()),
         }
-    for t, verdict in verdicts.items():
-        if verdict["adopted"]:
-            evidence = {"frozen_new": news.get(t), "frozen_previous": olds.get(t)} if frozen else {}
-            verdict["adoption_id"] = adopt_head(
-                con,
-                encoder_id,
-                new_version,
-                verdict.pop("how", verdict["reason"]),
-                evidence,
-                target=None if single else t,
-            )
-        verdict.pop("how", None)
+    if others:
+        out["methods"] = others
+    verdicts, news, olds, not_judged = judged(DEFAULT_HEAD)
     if single:
         verdict = verdicts[TARGET_CODES[0]]
         out["new"] = news.get(TARGET_CODES[0])
@@ -2659,6 +2846,7 @@ def activity_curves(
     include_suspect: bool = False,
     target: str | None = None,
     method: str = DEFAULT_HEAD,
+    exclude_learned: bool = False,
 ) -> dict[str, Any]:
     """Courbes journalières et saisonnières des décisions de la tête d'une cible (`target`,
     facultative s'il n'y en a qu'une), ou de sa fusion, confrontées aux patrons publiés
@@ -2675,7 +2863,11 @@ def activity_curves(
     (un groupe sans aucune décision datée y garde sa ligne). Aucune décision datée, ou des
     décisions sans heure et moins de `activity.min_dated` datées (20 par défaut) :
     `ActivityUnavailable`, rien n'est tracé ; un corpus tout daté, même petit, l'est comme avant.
-    Heure locale : décalage du site de chaque jeu (`core.heures.utc_offsets`)."""
+    Heure locale : décalage du site de chaque jeu (`core.heures.utc_offsets`).
+
+    Audit de portabilité : les décisions sur des enregistrements annotés, appris par la tête
+    (`learned_recordings`), sont comptées dans `notes` et `learned`, et écartées avec
+    `exclude_learned` (S108) ; avec `fusion`, `stem` et `description` le disent (S109)."""
     if fusion and method != DEFAULT_HEAD:
         raise ValueError(
             f"--fusion : la fusion est enregistrée pour la logistique seulement, pas pour {method}"
@@ -2701,6 +2893,15 @@ def activity_curves(
         dataset_offsets=dataset_offsets(cfg),
         keep_undated=True,
     )
+    learned = detections["recording_id"].isin(learned_recordings(con, cfg))  # S108
+    n_learned, n_decided = int(learned.sum()), len(detections)
+    if exclude_learned:
+        detections = detections[~learned.to_numpy()]
+        if detections.empty:
+            raise ActivityUnavailable(
+                f"les {n_decided} décisions portent toutes sur des enregistrements annotés, "
+                "appris par la tête : rien à tracer sans eux"
+            )
     # S88 : un enregistrement plus long que activity.split_s (1 h) compte par tranches datées
     split_s = float((cfg.get("activity") or {}).get("split_s", SPLIT_S) or 0)
     split_s = split_s if threshold is not None else 0.0  # seuil inconnu : pas de tranches
@@ -2746,6 +2947,16 @@ def activity_curves(
             "datés) : écartées des courbes, comptées par groupe dans la colonne `undated` des "
             "contrôles"
         )
+    if n_learned:  # S108
+        notes.append(
+            f"{n_learned} décisions sur {n_decided} portent sur des enregistrements annotés, "
+            "appris par la tête : "
+            + (
+                "écartées des courbes (--sans-annotes)"
+                if exclude_learned
+                else "les courbes redisent en partie l'annotation (--sans-annotes pour les écarter)"
+            )
+        )
     correlations = None
     if reference:
         parts = [
@@ -2757,7 +2968,7 @@ def activity_curves(
             else None,
         ]
         correlations = pd.concat([p for p in parts if p is not None], ignore_index=True)
-    head = "tête" if method == DEFAULT_HEAD else f"tête {method}"
+    head = "fusion" if fusion else "tête" if method == DEFAULT_HEAD else f"tête {method}"  # S109
     if len(TARGET_CODES) > 1:  # F29 : colonne `target` en dernier dans les CSV d'activité
         diel, seasonal, checks = (f.assign(target=target) for f in (diel, seasonal, checks))
     return {
@@ -2775,9 +2986,11 @@ def activity_curves(
         "min_correlation": float((cfg.get("activity") or {}).get("min_correlation", 0.5)),
         "dated": int(len(detections)),
         "undated": int(len(undated)),
+        "learned": n_learned,
         "stem": activity_stem(
-            encoder_id, version, target, dataset, method, several_targets=len(TARGET_CODES) > 1
-        ),
+            encoder_id, version, target, dataset, method, several_targets=len(TARGET_CODES) > 1,
+            fusion=fusion,
+        ),  # fmt: skip
         "description": f"{encoder_id} {head} {version}"
         + (f", cible {target}" if len(TARGET_CODES) > 1 else "")  # F29
         + (f", jeu {dataset}" if dataset else ""),
@@ -2805,6 +3018,13 @@ def window_gate_values(
     cache_name = f"gate_values{_target_part(target, '_')}.parquet"
     cache_path = config_path(cfg, "reports") / "upstream" / cache_name
     cache = pd.read_parquet(cache_path) if cache_path.exists() else pd.DataFrame()
+    # S8 : empreinte des réglages du signal de la cible (bande, flancs, durée des notes…) ; une
+    # valeur calculée sous d'autres réglages, ou sans empreinte (cache d'avant), est refaite.
+    signature = hashlib.sha1(
+        json.dumps(signal, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()[:12]
+    if len(cache):
+        cache = cache[cache["signal"] == signature] if "signal" in cache else cache.iloc[0:0]
     # S60, F60 : chaque fenêtre lue sur la piste de son enregistrement (`recording_tracks`,
     # lue comme l'encodeur) ; une valeur du cache calculée sur une autre piste est refaite (le
     # cache d'avant, sans piste, valait pour `audio.channel`).
@@ -2828,7 +3048,7 @@ def window_gate_values(
         for i, wavs, sr in read_windows(todo, config_path(cfg, "raw"), (TRACK,)):
             values[i] = gate_values(wavs[TRACK][None, :], sr, signal).iloc[0].to_numpy()
         fresh = pd.DataFrame(values, columns=list(GATES)).assign(
-            window_id=todo["window_id"], track=todo["track"]
+            window_id=todo["window_id"], track=todo["track"], signal=signature
         )
         cache = pd.concat([cache, fresh], ignore_index=True) if len(cache) else fresh
         cache_path.parent.mkdir(parents=True, exist_ok=True)

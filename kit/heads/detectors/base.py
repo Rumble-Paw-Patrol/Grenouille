@@ -76,7 +76,7 @@ def evaluate_detector(
     ses positifs, un contre les autres), hors-fold s'il apprend ; scores rangés sous
     `detector/<nom>` (suivi de `:<cible>` s'il y a plusieurs cibles). `audio` : fenêtres déjà
     lues (tests, plusieurs détecteurs)."""
-    from kit.evaluation.evaluate import evaluate, grouped_folds, listened_of
+    from kit.evaluation.evaluate import evaluate, grouped_folds, likelihood_ratio_of, listened_of
     from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
     from kit.inputs.dataset import folds_for, target_mask, target_y
     from kit.inputs.labels import resolve_target, target_part
@@ -114,6 +114,7 @@ def evaluate_detector(
                 bench["n_boot"],
                 seed,
                 listened=listened_of(windows),
+                min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
             ),
         }
         for level in ("window", "recording")

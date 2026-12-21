@@ -44,7 +44,7 @@ from scipy.signal import spectrogram
 from kit.core.audio import resample
 from kit.core.db import window_id_for
 from kit.embedding.grid import window_grid
-from kit.evaluation.evaluate import evaluate, grouped_folds, listened_of
+from kit.evaluation.evaluate import evaluate, grouped_folds, likelihood_ratio_of, listened_of
 from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
 from kit.heads.signal_processing import default_signal, detect_onsets
 from kit.inputs.dataset import (
@@ -61,6 +61,17 @@ from kit.inputs.labels import resolve_target, signal_of, target_part
 FIXED = ("band_energy", "band_contrast", "notes", "rhythm")
 LEARNED = ("template_mean", "template_max")
 BASELINES = FIXED + LEARNED
+# Scores qui supposent une note brève (S6 de l'audit de portabilité) : un pic en bande mesuré
+# contre la médiane de sa propre fenêtre. Un son continu (pluie) ou une note qui remplit la
+# fenêtre monte aussi la médiane : le pic ne dit plus rien, l'AP tombe sous le hasard (Rain :
+# 0,38 et 0,36 pour une part de positifs de 0,50). Le rapport écrit l'hypothèse et marque une
+# AP sous la part de positifs (référence hors fenêtre écartée : il faudrait lire tout
+# l'enregistrement, et un enregistrement tout de pluie n'en aurait pas).
+BRIEF = ("band_energy", "band_contrast")
+BELOW_CHANCE = (
+    "AP sous la part de positifs (hasard) : l'hypothèse « note brève » ne tient pas (son continu, "
+    "ou note qui remplit la fenêtre)"
+)
 
 # Rééchantillonnage commun : les templates doivent avoir les mêmes cases de fréquence quel que
 # soit l'enregistreur. Fréquence de travail d'une cible (`work_rate`, B39 de l'audit de
@@ -389,7 +400,9 @@ def run_baselines(
         if progress_every and n % progress_every == 0:
             print(f"  {n}/{len(windows)} fenêtres lues", flush=True)
 
-    width = max(3, round(2 * signal["note_max_s"] * work_rate(signal) / HOP))  # deux notes
+    width, template_note = template_width(
+        signal, min(f.spec_db.shape[1] for feats in features.values() for f in feats)
+    )
     y = windows["y"].to_numpy()
     groups = windows["point"].to_numpy()
     recordings = windows["recording_id"].to_numpy()
@@ -454,22 +467,49 @@ def run_baselines(
                     recordings[finite],
                     level=level,
                     precisions=tuple(bench["precisions"]),
+                    min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
                     n_boot=bench["n_boot"],
                     seed=head["seed"],
                     listened=None if listened is None else listened[finite],
                 )
-                rows.append(
-                    {
-                        "baseline": name,
-                        "channel": c,
-                        **metrics,
-                        "n_mics": len(np.unique(groups[finite])),
-                    }
-                )
+                row = {
+                    "baseline": name,
+                    "channel": c,
+                    **metrics,
+                    "n_mics": len(np.unique(groups[finite])),
+                }
+                if name in LEARNED and template_note:  # F24
+                    row["note"] = template_note
+                share = metrics["n_pos"] / max(1, metrics["n_pos"] + metrics["n_neg"])
+                if name in BRIEF and metrics["ap"] < share:  # S6 : sous le hasard
+                    row["note"] = BELOW_CHANCE
+                rows.append(row)
     table = pd.DataFrame(rows).sort_values(["level", "ap"], ascending=[True, False], kind="stable")
     table = table.reset_index(drop=True)
     table.attrs["work_hz"] = work_rate(signal)  # dit dans le rapport (B39)
+    table.attrs["note_max_s"] = float(signal["note_max_s"])  # hypothèse « note brève » (S6)
+    table.attrs["window_s"] = float(windows["dur_s"].median())
     return table, pd.concat(scored, ignore_index=True)
+
+
+def template_width(signal_cfg: dict, frames: int) -> tuple[int, str | None]:
+    """(largeur des templates en trames, note du rapport ou None) : deux notes (`note_max_s`)
+    à la fréquence de travail ; une seule si deux ne tiennent pas dans la fenêtre (`frames`,
+    trames du spectrogramme le plus court), plafonnée à la fenêtre. F24 de l'audit de
+    portabilité : Gunshot (note de 1,5 s) et Kwata (3,5 s) demandaient 281 et 656 trames pour
+    280 dans une fenêtre de 3 s, et leurs templates valaient NaN partout. Blanci, Rain :
+    deux notes, comme avant."""
+    per_note = signal_cfg["note_max_s"] * work_rate(signal_cfg) / HOP
+    width = max(3, round(2 * per_note))
+    if width <= frames:
+        return width, None
+    note = max(3, round(per_note))
+    one = min(note, frames)
+    what = "une note" if note <= frames else "toute la fenêtre"
+    return one, (
+        f"note de {signal_cfg['note_max_s']:g} s plus longue que la demi-fenêtre : template "
+        f"de {what} ({one} trames) au lieu de deux notes ({width})"
+    )
 
 
 REPORT_COLUMNS = [
@@ -517,6 +557,22 @@ def write_baseline_report(
         text += [
             f"Spectrogramme commun à {table.attrs['work_hz']} Hz (fréquence de travail de la "
             "cible, `baselines.work_rate`).",
+            "",
+        ]
+    note_max, window = table.attrs.get("note_max_s"), table.attrs.get("window_s")
+    if note_max is not None:  # S6
+        text += [
+            "Hypothèse « note brève » : `band_energy` et `band_contrast` mesurent le pic en bande "
+            f"(lissé sur une note de {note_max:g} s) au-dessus de la médiane de sa propre "
+            "fenêtre. Un son continu (pluie, chœur dense) ou une note qui remplit la fenêtre "
+            "monte aussi la médiane : ces deux scores n'en disent alors rien, et leur AP peut "
+            "tomber sous le hasard (colonne `note`)."
+            + (
+                f" Ici la note ({note_max:g} s) dépasse la moitié de la fenêtre ({window:g} s) : "
+                "l'hypothèse ne tient pas."
+                if window and note_max >= window / 2
+                else ""
+            ),
             "",
         ]
     for level in ("window", "recording"):

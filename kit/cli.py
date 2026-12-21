@@ -1622,7 +1622,10 @@ def score(
 ) -> None:
     """Score toutes les fenêtres du stock, puis décide par enregistrement (§1) : un score et des
     décisions par cible du détecteur. Points classés : `points_<stock>_<version>[_<cible>].csv`
-    (logistique), `points_<stock>_<méthode>_<version>[_<cible>].csv` pour une autre tête."""
+    (logistique), `points_<stock>_<méthode>_<version>[_<cible>].csv` pour une autre tête,
+    `points_<stock>_fusion_<version>[_<cible>].csv` avec `--fusion` ; un point où l'écoute a
+    entendu la cible est « présence confirmée », `n_annotated` compte ses enregistrements
+    annotés, appris par la tête."""
     if cible is not None:
         _targets(cible)  # cible inconnue : erreur d'option, pas de trace (F25)
     cfg = _cfg(ctx)
@@ -1640,13 +1643,13 @@ def score(
     typer.echo(result.summary())
     several = len(TARGET_CODES) > 1
     for res in [result, *result.others]:
-        points = ranked_points(con, encoder, res.version, res.threshold_id, cfg)
+        points = ranked_points(con, encoder, res.version, res.threshold_id, cfg, res.target)
         if several:  # F29 : la cible des points, en première colonne
             points.insert(0, "target", res.target)
         _write_csv(
             points,
             config_path(cfg, "reports")
-            / points_filename(encoder, res.version, res.target, method, several),
+            / points_filename(encoder, res.version, res.target, method, several, fusion),
             "points classés" + (f" ({res.target})" if several else ""),
         )
         for r in points.head(10).itertuples():
@@ -1672,14 +1675,31 @@ def retrain(
         float | None, typer.Option(help="Perte tolérée d'AP et de rappel (défaut : config).")
     ] = None,
     force: Annotated[bool, typer.Option(help="Adopter même si moins bonne.")] = False,
+    methods: Annotated[
+        str | None,
+        typer.Option(
+            help="Têtes réentraînées, jugées et adoptées chacune (ex. "
+            "« logistic,random_forest ») ; défaut : pipeline.score_heads. La logistique l'est "
+            "toujours."
+        ),
+    ] = None,
 ) -> None:
     """Réentraîne la tête sur tous les labels et ne l'adopte que si elle n'est pas moins
     bonne sur le jeu gelé (§4, M5). La tête adoptée est celle de `kit <détecteur> score`.
     Plusieurs cibles : jugement et adoption cible par cible ; une cible que le jeu gelé ne
-    juge pas, ou qui ne peut pas encore être apprise, garde sa tête adoptée."""
+    juge pas, ou qui ne peut pas encore être apprise, garde sa tête adoptée. Chaque tête de
+    `pipeline.score_heads` (ou de --methods) est jugée et adoptée pour elle-même."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
-    out = _learning(retrain_head, con, encoder, cfg, frozen, tolerance, force)
+    chosen = _split(methods) or None
+    out = _learning(retrain_head, con, encoder, cfg, frozen, tolerance, force, chosen)
+    for method, part in (out.get("methods") or {}).items():  # F21 : autres têtes, à part
+        for target, v in part["targets"].items():
+            which = f" ({target})" if len(TARGET_CODES) > 1 else ""
+            found = (part["new"] or {}).get(target)
+            ap = f", AP {found['ap_recording']:.3f} sur le jeu gelé" if found else ""
+            verdict = "ADOPTÉE" if v["adopted"] else "NON ADOPTÉE"
+            typer.echo(f"tête {method}{which}{ap} : {verdict} : {v['reason']}")
     before = out["previous_version"]
     if isinstance(before, dict):  # plusieurs cibles : une adoptée par cible (F27)
         before = ", ".join(f"{t} {v or 'aucune'}" for t, v in before.items())
@@ -1744,10 +1764,19 @@ def activity(
             "(défaut) ou une autre tête déployable. --head reste la version.",
         ),
     ] = "logistic",
+    sans_annotes: Annotated[
+        bool,
+        typer.Option(
+            "--sans-annotes",
+            help="Écarter les enregistrements annotés (hors jeu gelé), appris par la tête : "
+            "leurs décisions redisent l'annotation.",
+        ),
+    ] = False,
 ) -> None:
     """Courbes d'activité journalières et saisonnières d'une cible du détecteur, confrontées
     aux patrons de référence du détecteur (`activity.reference`, facultative ; Blanci :
-    Courtois et al. 2025, §6 niveau 3, M4). Demande les décisions de `kit <détecteur> score`."""
+    Courtois et al. 2025, §6 niveau 3, M4). Demande les décisions de `kit <détecteur> score`.
+    Avec `--fusion`, sorties `activite_<stock>_fusion_<version>…`."""
     if by not in ("site", "mic_id"):
         raise typer.BadParameter("--by attend site ou mic_id")
     cfg = _cfg(ctx)
@@ -1762,7 +1791,7 @@ def activity(
         try:
             out = activity_curves(
                 con, encoder, cfg, head, fusion, dataset, by, reference or None,
-                suspects_detected, target=target, method=method,
+                suspects_detected, target=target, method=method, exclude_learned=sans_annotes,
             )  # fmt: skip
         except ActivityUnavailable as error:  # clips sans heure de début : rien à tracer
             typer.echo(f"Activité non tracée : {error}", err=True)
@@ -1817,10 +1846,19 @@ def evaluate(
             help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
         ),
     ] = None,
+    method: Annotated[
+        str,
+        typer.Option(
+            "--method",
+            help="Avec --frozen : la tête jugée (logistic par défaut, ou une autre tête "
+            "déployable entraînée par `train --methods`).",
+        ),
+    ] = "logistic",
 ) -> None:
     """Évalue sur des sites tenus à l'écart, ou en folds groupés par micro si aucun n'est donné.
 
-    Avec --frozen : la tête enregistrée, à son seuil, sur un jeu gelé jamais vu (§6).
+    Avec --frozen : la tête enregistrée (`--method`), à son seuil, sur un jeu gelé jamais vu
+    (§6).
     """
     from kit.evaluation.evaluate import interval_note
 
@@ -1834,7 +1872,7 @@ def evaluate(
         def one(target: str) -> None:
             result = evaluate_frozen(
                 con, encoder, cfg, frozen_version=None if frozen == "last" else frozen,
-                target=target,
+                target=target, method=method,
             )  # fmt: skip
             which = f" ({result['target']})" if len(TARGET_CODES) > 1 else ""
             typer.echo(
@@ -2140,6 +2178,9 @@ def fusion_bench(
         text += ["## Contre la tête seule (enregistrements)", "", comparisons, ""]
         text += ["## Part de chaque entrée", "", to_markdown(out["weights"]), ""]
         text += report_notes(table, out["comparisons"], cfg["benchmark"]["n_boot"])
+        text += [f"- {note}" for note in out.get("notes", [])]  # F18
+        for note in out.get("notes", []):
+            typer.echo(note)
         (reports / f"{stem}.md").write_text(chr(10).join(text), encoding="utf-8")
         for row in table[table["level"] == "recording"].to_dict("records"):
             typer.echo(f"  {row['position']:<28} {row['method']:<12} {_ap_line(row)}")
@@ -2177,7 +2218,7 @@ def ensemble(
     """Ensemble de modèles (DECISIONS n° 96) : combinaison par enregistrement de sources du
     stock hors-fold (`kit <détecteur> sources` les liste), ou concaténation d'embeddings. Une
     cible à la fois (S34, S36 de l'audit de portabilité)."""
-    from kit.combination.ensemble import concat_benchmark, run_ensemble
+    from kit.combination.ensemble import concat_benchmark, ensemble_stem, run_ensemble
     from kit.evaluation.benchmark import to_markdown
 
     cfg = _cfg(ctx)
@@ -2208,12 +2249,14 @@ def ensemble(
                 f"les sources jugent la cible {found}, pas {wanted}", param_hint="--cible"
             )
     out = _learning(run_ensemble, con, cfg, _split(sources), _split(methods) or None, allow_mixed)
-    stem = f"ensemble{target_part(out['target'], '_')}"
+    stem = ensemble_stem(out["target"], _split(sources))  # F23 : un rapport par ensemble
     out["table"].to_csv(reports / f"{stem}.csv", index=False)
     out["comparisons"].to_csv(reports / f"{stem}_comparaisons.csv", index=False)
     about = f", cible {out['target']}" if out["target"] else ""
     text = [
         f"# Ensemble de modèles ({out['n_recordings']} enregistrements communs{about})",
+        "",
+        "Sources : " + ", ".join(f"`{s}`" for s in _split(sources)),
         "",
         to_markdown(out["table"]),
         "",
@@ -2643,26 +2686,59 @@ def prevalence(
         str | None,
         typer.Option(help="Cible mesurée (défaut : chacune, une ligne par cible)."),
     ] = None,
+    sources: Annotated[
+        str,
+        typer.Option(
+            help="Sources d'annotation comptées, ex. « random,audit,external » : une campagne "
+            "tirée au hasard puis annotée en entier hors du kit (Raven…) est « external ».",
+        ),
+    ] = "random,audit",
 ) -> None:
     """R73 : part des fenêtres positives dans le stock, mesurée sur les seules fenêtres écoutées
-    sans que le détecteur les ait choisies (strate aléatoire, audit). À reporter dans
-    decision.prevalence de la config, par encodeur ({birdnet: …, perch_v2: …}), pour choisir le
-    seuil (kit <détecteur> train, n° 229). Plusieurs cibles : une valeur par cible
-    ({code: …}), chacune mesurée sur ses fenêtres ; la réunion n'est dite que pour mémoire."""
+    sans que le détecteur les ait choisies (strate aléatoire, audit ; `--sources` pour une
+    campagne tirée au hasard et annotée ailleurs). À reporter dans decision.prevalence de la
+    config, par encodeur ({birdnet: …, perch_v2: …}), pour choisir le seuil
+    (kit <détecteur> train, n° 229). Plusieurs cibles : une valeur par cible ({code: …}),
+    chacune mesurée sur ses fenêtres ; la réunion n'est dite que pour mémoire."""
     from kit.core.db import encoder_params
-    from kit.service import estimate_prevalence
+    from kit.inputs.labels import SOURCES
+    from kit.service import RANDOM_SOURCES, estimate_prevalence
 
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
+    chosen = tuple(_split(sources))
+    unknown = [s for s in chosen if s not in SOURCES]
+    if not chosen or unknown:
+        raise typer.BadParameter(
+            f"sources inconnues : {', '.join(unknown) or 'aucune'} "
+            f"(connues : {', '.join(SOURCES)})",
+            param_hint="--sources",
+        )
     grid = encoder_params(con, encoder) if encoder else cfg["grids"]["w3"]
     targets = _targets(cible)
     out = estimate_prevalence(
-        con, window_s=grid["window_s"], hop_s=grid["hop_s"], target=targets[0] if cible else None
+        con,
+        sources=chosen,
+        window_s=grid["window_s"],
+        hop_s=grid["hop_s"],
+        target=targets[0] if cible else None,
     )
     typer.echo(f"grille : fenêtres de {grid['window_s']:g} s au pas de {grid['hop_s']:g} s")
+    chosen_text = ", ".join(chosen)
     if not out["n_windows"]:
-        typer.echo("aucune fenêtre écoutée au hasard (sources random, audit) : rien à estimer")
+        typer.echo(
+            f"aucune fenêtre écoutée au hasard (sources {chosen_text}) : rien à estimer ; une "
+            "campagne tirée au hasard et annotée en entier ailleurs : --sources "
+            "random,audit,external"
+        )
         return
+    chosen_not_random = [s for s in chosen if s not in RANDOM_SOURCES]
+    if chosen_not_random:  # F19
+        typer.echo(
+            f"attention : {', '.join(chosen_not_random)} ne sont pas tirées au hasard par le kit ; "
+            "la prévalence ne vaut que si ces enregistrements l'ont été, et ont été écoutés en "
+            "entier"
+        )
     lines = (out.get("targets") or {}).items() or [(None, out)]
     if out.get("targets"):  # S40 : la réunion pour mémoire, une valeur par cible à reporter
         typer.echo(
@@ -2736,6 +2812,15 @@ def _profile_args(cfg: dict) -> dict:
     }
 
 
+def _species_levels(cfg: dict) -> list[tuple]:
+    """Niveaux du choix des espèces AnuraSet tirés de la première cible du détecteur (F20 :
+    bande et durée de note de `signal_of`, libellé « proche de <cible> »)."""
+    from kit.evaluation.anuraset import species_levels
+    from kit.inputs.labels import TARGET_CODES, TARGET_NAMES
+
+    return species_levels(signal_of(cfg, TARGET_CODES[0]), TARGET_NAMES[0])
+
+
 @anuraset_app.command("profile")
 def anuraset_profile(
     ctx: typer.Context,
@@ -2743,7 +2828,8 @@ def anuraset_profile(
         bool, typer.Option(help="Mesurer la fréquence dominante (lit quelques chants).")
     ] = True,
 ) -> None:
-    """Profil des espèces d'AnuraSet et suggestion d'espèces proches d'A. blanci (§2)."""
+    """Profil des espèces d'AnuraSet et suggestion d'espèces proches de la cible du détecteur
+    (§2 ; bande et durée de note de sa première cible, F20)."""
     from kit.evaluation.anuraset import (
         dominant_frequencies,
         read_strong_labels,
@@ -2761,8 +2847,14 @@ def anuraset_profile(
         raw = config_path(cfg, "raw")
         freqs = dominant_frequencies(calls, raw, recordings, **_profile_args(cfg))
         profile = profile.merge(freqs, left_on="species", right_index=True, how="left")
-        chosen = suggest_species(profile)  # note brève, 3–6 kHz, ≥ 300 chants, ≥ 2 sites
-        typer.echo("Espèces proches d'A. blanci (note brève, 3–6 kHz, ≥ 2 sites) :")
+        # F20 : premier niveau tiré de la cible du détecteur (A. blanci : 3–6 kHz, ≤ 0,3 s)
+        label, band, duration, calls_min, sites_min = _species_levels(cfg)[0]
+        chosen = suggest_species(profile, band, duration, calls_min, sites_min)
+        typer.echo(f"Espèces {label}, ≥ {sites_min} sites :")
+        if chosen.empty:
+            typer.echo(
+                "  aucune (premier niveau vide) : `anuraset campaign` élargira, ou --species"
+            )
         for r in chosen.to_dict("records"):
             typer.echo(
                 f"  {r['species']:<8} {r['n_calls']:>6} chants, {r['n_sites']} sites, "
@@ -2786,8 +2878,9 @@ def anuraset_campaign(
     ] = None,
 ) -> None:
     """Campagne AnuraSet d'un seul tenant (DECISIONS n° 136) : extraction et inventaire,
-    profil des espèces et choix (note brève en 3–6 kHz d'abord), embeddings, encodeurs puis
-    têtes et régularisations, un fold par site. Reprenable : ce qui est fait est sauté."""
+    profil des espèces et choix (note brève dans la bande de la cible d'abord), embeddings,
+    encodeurs puis têtes et régularisations, un fold par site. Reprenable : ce qui est fait est
+    sauté."""
     from kit.evaluation.anuraset import (
         choose_species,
         dominant_frequencies,
@@ -2815,7 +2908,11 @@ def anuraset_campaign(
     if fixed:
         chosen = profile[profile["species"].isin(fixed)].assign(criterion="fixée")
     else:
-        chosen = choose_species(profile, n_species)
+        levels = _species_levels(cfg)  # F20 : bande et notes de la cible
+        chosen = choose_species(profile, n_species, levels)
+        first = levels[0][0]
+        if not chosen["criterion"].eq(first).any():
+            typer.echo(f"   aucune espèce {first} : niveaux suivants")
     if chosen.empty:
         raise typer.BadParameter("aucune espèce sur deux sites avec assez de chants")
     typer.echo("2. espèces : " + ", ".join(chosen["species"]))

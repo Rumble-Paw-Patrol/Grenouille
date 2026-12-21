@@ -43,6 +43,7 @@ from kit.evaluation.evaluate import (
     cross_fitted_recall,
     effective_floor,
     fold_mean_ap,
+    likelihood_ratio_of,
     paired_bootstrap,
     recall_at_precision,
     wilson_interval,
@@ -148,7 +149,7 @@ def run_full_benchmark(
         prevalence = float(y.mean()) if len(y) else float("nan")
         for p in bench["precisions"]:
             # plancher relevé par la part de positifs, comme `evaluate` (S2)
-            p_floor = effective_floor(p, prevalence)
+            p_floor = effective_floor(p, prevalence, likelihood_ratio_of(cfg))
             row[f"floor@p{p}"] = p_floor
             recall, threshold = recall_at_precision(y, s, p_floor)
             row[f"recall@p{p}_oracle"] = recall

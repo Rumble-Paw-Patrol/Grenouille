@@ -30,6 +30,7 @@ from kit.evaluation.evaluate import (
     evaluate,
     holm_reach,
     interval_note,
+    likelihood_ratio_of,
     listened_of,
     paired_bootstrap,
     recall_columns,
@@ -92,6 +93,7 @@ def probe_table(
     calibration: dict | None = None,
     clusters: np.ndarray | None = None,
     listened: np.ndarray | None = None,
+    min_likelihood_ratio: float = 2.0,
 ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
     """Une ligne par (sonde, niveau) ; renvoie aussi les scores hors-fold de chaque sonde.
 
@@ -130,6 +132,7 @@ def probe_table(
                 folds=fold_ids(len(y), oof.folds),
                 clusters=clusters,
                 listened=listened,
+                min_likelihood_ratio=min_likelihood_ratio,  # S2
             )
             if oof.raw is not None:
                 metrics["ap_raw"] = evaluate(
@@ -192,6 +195,7 @@ def benchmark_encoder(
         calibration=calibration_options(cfg),
         clusters=groups,
         listened=listened,
+        min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
     )
     fingerprint = labels_fingerprint(con, cfg)
     for probe, values in scores.items():  # scores hors-fold : benchmark complet, ensembles

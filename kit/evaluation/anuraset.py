@@ -34,7 +34,7 @@ from kit.core.config import config_path, project_path
 from kit.core.db import encoder_params
 from kit.embedding.store import EmbeddingStore
 from kit.evaluation.benchmark import compare_encoders, probe_table
-from kit.evaluation.evaluate import with_holm
+from kit.evaluation.evaluate import likelihood_ratio_of, with_holm
 from kit.heads.head import calibration_options
 from kit.heads.regularization import ANY_TARGET
 from kit.inputs.ingest import ingest
@@ -585,6 +585,7 @@ def run_anuraset_benchmark(
                 n_boot=bench["n_boot"],
                 seed=head["seed"],
                 calibration=calibration_options(cfg),
+                min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
             )
             table.insert(0, "species", sp)
             table.insert(0, "encoder_id", encoder_id)
@@ -683,16 +684,57 @@ SPECIES_LEVELS = [
     ("élargi : note ≤ 0,5 s, 2–7 kHz, ≥ 150 chants", (2000.0, 7000.0), 0.5, 150, 2),
     ("multi-sites : note ≤ 1 s, ≥ 100 chants, fréquence libre", None, 1.0, 100, 2),
 ]
+# Niveaux pour une autre cible (F20 de l'audit de portabilité) : ceux d'A. blanci mis à
+# l'échelle de la cible, bandes par le rapport des fréquences centrales de leurs notes, durées
+# par le rapport de leurs `note_max_s` (même écart relatif qu'autour d'A. blanci). A. blanci
+# (4 400–5 500 Hz, note ≤ 0,103 s) : les niveaux de `SPECIES_LEVELS`, inchangés.
+REFERENCE_CENTER_HZ = (4400.0 + 5500.0) / 2
+REFERENCE_NOTE_S = 0.103
 
 
-def choose_species(profile: pd.DataFrame, n: int = 3) -> pd.DataFrame:
-    """Jusqu'à `n` espèces pour la campagne, par niveaux (`SPECIES_LEVELS`) : d'abord celles
-    qui ressemblent à A. blanci (note brève en 3–6 kHz), puis on élargit. Toujours au moins
-    deux sites : sans cela, un fold par site n'a pas de sens. Colonne `criterion` : le niveau
-    qui a retenu l'espèce."""
+def _near(name: str) -> str:
+    """« proche d'A. blanci », « proche de Pristimantis » : élision devant une voyelle."""
+    return f"proche d'{name}" if name[:1].lower() in "aeiouyéèàh" else f"proche de {name}"
+
+
+def species_levels(signal: dict | None = None, name: str = "A. blanci") -> list[tuple]:
+    """Niveaux du choix des espèces pour une cible : réglages du signal `signal`
+    (`labels.signal_of` : bande et `note_max_s`) et nom `name` (son `nom_court`). Sans
+    `signal` : `SPECIES_LEVELS`. Libellés « proche de <cible> »."""
+    if signal is None:
+        return list(SPECIES_LEVELS)
+    lo, hi = (float(f) for f in signal["band_hz"])
+    scale_hz = (lo + hi) / 2 / REFERENCE_CENTER_HZ
+    scale_s = float(signal["note_max_s"]) / REFERENCE_NOTE_S
+    out = []
+    for (_, band, duration, calls, sites), head in zip(
+        SPECIES_LEVELS, (_near(name), "élargi", "multi-sites"), strict=True
+    ):
+        band = None if band is None else (band[0] * scale_hz, band[1] * scale_hz)
+        duration = duration * scale_s
+        text = f"{head} : note ≤ {_fr(duration)} s"
+        if band is not None:
+            text += f", {_fr(band[0] / 1000)}–{_fr(band[1] / 1000)} kHz"
+        text += f", ≥ {calls} chants" + (", fréquence libre" if band is None else "")
+        out.append((text, band, duration, calls, sites))
+    return out
+
+
+def _fr(value: float) -> str:
+    return f"{value:.3g}".replace(".", ",")
+
+
+def choose_species(
+    profile: pd.DataFrame, n: int = 3, levels: list[tuple] | None = None
+) -> pd.DataFrame:
+    """Jusqu'à `n` espèces pour la campagne, par niveaux (`levels`, `species_levels` de la
+    cible ; défaut `SPECIES_LEVELS`, ceux d'A. blanci) : d'abord celles qui ressemblent à la
+    cible (note brève dans sa bande), puis on élargit. Toujours au moins deux sites : sans
+    cela, un fold par site n'a pas de sens. Colonne `criterion` : le niveau qui a retenu
+    l'espèce."""
     chosen: list[pd.DataFrame] = []
     taken: set[str] = set()
-    for label, band, max_duration, min_calls, min_sites in SPECIES_LEVELS:
+    for label, band, max_duration, min_calls, min_sites in levels or SPECIES_LEVELS:
         ok = (
             (profile["duration_median_s"] <= max_duration)
             & (profile["n_calls"] >= min_calls)

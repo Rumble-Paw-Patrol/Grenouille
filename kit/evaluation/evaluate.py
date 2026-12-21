@@ -494,6 +494,17 @@ def effective_floor(
     return float(floor_at_prevalence(p, pi, min_likelihood_ratio)["floor"])
 
 
+def likelihood_ratio_of(cfg: dict) -> float:
+    """Rapport de vraisemblance minimal du plancher relevé (`effective_floor`) : celui du seuil
+    déployé, `decision.min_likelihood_ratio` du détecteur (2 par défaut). Lu par tous les
+    rapports qui écrivent `floor@p…` (reste de S2, lot 10 de l'audit de portabilité : il y
+    était fixé à 2)."""
+    from kit.heads.regularization.decision import MIN_LIKELIHOOD_RATIO
+
+    ratio = (cfg.get("decision") or {}).get("min_likelihood_ratio")
+    return float(MIN_LIKELIHOOD_RATIO if ratio is None else ratio)
+
+
 def evaluate(
     scores: np.ndarray,
     labels: np.ndarray,

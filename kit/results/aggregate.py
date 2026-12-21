@@ -65,8 +65,11 @@ def rank_points(decisions: pd.DataFrame, utc_offset_h: float | pd.Series = 0.0) 
     une série alignée sur `decisions`, `core.heures.utc_offsets`) ; 0 = jours UTC.
     `n_days_positive` ne compte que les positifs datés : vide pour un point dont aucun positif
     n'a d'heure de début (clips), plutôt qu'un jour « None ».
+    Colonne facultative `annotated` (booléen : enregistrement annoté, appris par la tête) :
+    comptée dans `n_annotated` (S108 de l'audit de portabilité).
     """
     df = decisions.copy()
+    annotated = "annotated" in df
     df["day"] = local_datetimes(df["start_utc"], utc_offset_h).dt.strftime("%Y-%m-%d")
     df["is_pos"] = df["status"].isin(["positive", "verified_positive"])
     df["is_flag"] = df["status"].isin(["positive", "suspect"])
@@ -81,6 +84,7 @@ def rank_points(decisions: pd.DataFrame, utc_offset_h: float | pd.Series = 0.0) 
             n_to_check=("is_flag", "sum"),
             n_days_positive=("day", lambda d: _positive_days(d, df.loc[d.index, "is_pos"])),
             max_fraction=("fraction", "max"),
+            **({"n_annotated": ("annotated", "sum")} if annotated else {}),
         )
         .reset_index()
     )

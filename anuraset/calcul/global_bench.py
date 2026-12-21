@@ -42,7 +42,7 @@ from kit.evaluation.anuraset import (
 from kit.evaluation.evaluate import average_precision, to_recordings
 from kit.evaluation.head_benchmark import _inputs
 from kit.heads.head import choose_C, fit_and_score
-from kit.heads.regularization import Context, needs_domain, regularizer_for
+from kit.heads.regularization import ANY_TARGET, Context, needs_domain, regularizer_for
 from kit.heads.regularization.windows import _Accumulator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "encodage"))
@@ -109,7 +109,7 @@ context = Context(
     sites,
     domain=domain,
     domain_rows=None if domain is None else domain.rows(sites),
-    classes=np.where(y == 1, "blanci", "fond").astype(object),
+    classes=np.where(y == 1, ANY_TARGET, "fond").astype(object),  # F22 : toute cible
 )
 heads = {spec: regularizer_for(spec, cfg, context) for spec in methods}
 

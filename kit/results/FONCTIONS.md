@@ -31,13 +31,15 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Reçoit : une ligne par enregistrement décidé (dataset, site, mic_id, recording_id, start_utc, fraction, status). Renvoie : une ligne par point, classée.
 - Fait : compte par point les enregistrements, positifs, suspects, vérifiés, jours positifs, fraction maximale ; statut « présence confirmée » seulement avec une validation humaine, « à vérifier » s'il y a un positif ou un suspect, sinon « non détecté » (jamais « absent ») ; tri par statut puis force.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S55) : `rank_points(decisions, utc_offset_h=0.0)` compte des jours locaux (décalage du site, un nombre ou une série ; 0 = jours UTC, comme avant) ; `n_days_positive` (entier nullable) ne compte que les positifs datés et reste vide pour un point dont tous les positifs sont sans date. `service.ranked_points(…, cfg)` passe le décalage de chaque jeu ; `cli.score` écrit « jours inconnus (sans date) ».
+- Lot 10 de l'audit de portabilité (21/12/2026) : `service.ranked_points(…, cfg, target)` marque « vérifié positif » les enregistrements où la cible a été entendue (`dataset.heard_recordings` : labels et intervalles valables, verdicts du détecteur exclus), d'où « présence confirmée » (S107 ; avant, aucun code n'écrivait ce statut). Avec une colonne `annotated` (enregistrements appris par la tête, `service.learned_recordings`), `rank_points` compte `n_annotated` par point (S108).
 
 ## `activity.py` : courbes d'activité et patrons publiés
 
-#### `activity_stem(encoder_id, head_version, target=None, dataset=None, method="logistic", several_targets=False)` — [activity.py:38](activity.py#L38)
+#### `activity_stem(encoder_id, head_version, target=None, dataset=None, method="logistic", several_targets=False, fusion=False)` — [activity.py:38](activity.py#L38)
 
 - Quand (lot 3-A2) : par `service.activity_curves` (clé `stem` du résultat), que `cli.activity` et l'étape `scores` de `pipeline` (`score_one`) passent tels quels à `write_activity_report`.
 - Renvoie : `activite_<enc>_<v>[_<cible>][_<jeu>]` pour la logistique (nom d'avant le registre des têtes, inchangé pour Blanci), `activite_<enc>_<méthode>_<v>…` pour une autre tête, comme `points_<enc>_<méthode>_<v>` : deux têtes d'une version ne s'écrasent pas. La cible n'entre que si le détecteur en a plusieurs.
+- Lot 10 de l'audit de portabilité (21/12/2026) (S109) : `fusion=True` donne `activite_<enc>_fusion_<v>…` (avant : le nom de la tête, écrasé, et « tête » dans le titre).
 - Détail : seule règle des noms d'activité ; l'ancien doublon `pipeline.activity_stem` (lot 3-A1) a été retiré, la CLI et la chaîne prennent `out["stem"]`.
 
 #### `detections_table(con, encoder_id, head_version, threshold_id, utc_offset_h, dataset=None, include_suspect=False)` — [activity.py:55](activity.py#L55)
@@ -97,6 +99,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Renvoie : le dictionnaire d'avant (`encoder_id`, `target`, `head_version`, `threshold_id`, `detections`, `diel`, `seasonal`, `checks`, `correlations`), plus `method`, `notes` (`reference_notes`), `stem` (`activity_stem`) et `description` (« <enc> tête <v> » pour la logistique, « <enc> tête <méthode> <v> » sinon, « , jeu <jeu> » au besoin).
 - Lot 4 de l'audit de portabilité (20/12/2026) (S51) : les décisions sans heure de début sont comptées (`undated`, `dated`), dites dans `notes` (donc dans le rapport Markdown) et, par groupe, dans la colonne `undated` des contrôles (`controles.csv`), où un site sans décision datée garde sa ligne ; aucune décision datée, ou des décisions sans heure et moins de `activity.min_dated` datées (20 par défaut) : `ActivityUnavailable`, rien n'est écrit (un corpus tout daté, même petit, est tracé comme avant). `cli.activity` le dit (code 1), l'étape `scores` le dit sans échouer, et elle écrit le nombre de décisions sans heure dans le journal.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S88) : passe les décisions par `hourly_detections` (modèle et seuil de la tête, ou de la fusion avec `fusion`) ; une note dit combien d'enregistrements ont été découpés et que l'unité est alors la tranche.
+- Lot 10 de l'audit de portabilité (21/12/2026) : `activity_curves(…, exclude_learned=False)` compte les enregistrements appris par la tête (`learned`, et une note) et, avec `exclude_learned` (`kit … activity --sans-annotes`), les écarte des courbes (S108) ; avec `fusion`, le nom (`activity_stem(…, fusion=True)`) et la description disent « fusion » (S109).
 
 #### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:1404](../service.py#L1404)
 

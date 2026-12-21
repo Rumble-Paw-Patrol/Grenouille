@@ -72,6 +72,7 @@ from kit.evaluation.evaluate import (
     average_precision,
     cluster_units,
     evaluate,
+    likelihood_ratio_of,
     listened_of,
     paired_bootstrap,
     to_recordings,
@@ -399,6 +400,7 @@ def level_rows(
             recordings,
             level=level,
             precisions=tuple(bench["precisions"]),
+            min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
             n_boot=bench["n_boot"],
             seed=seed,
             folds=fids,

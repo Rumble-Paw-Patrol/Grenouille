@@ -34,7 +34,13 @@ from kit.core.config import config_path
 from kit.core.db import encoder_params
 from kit.embedding.index import l2_normalize
 from kit.embedding.store import EmbeddingStore
-from kit.evaluation.evaluate import evaluate, listened_of, paired_bootstrap, recall_columns
+from kit.evaluation.evaluate import (
+    evaluate,
+    likelihood_ratio_of,
+    listened_of,
+    paired_bootstrap,
+    recall_columns,
+)
 from kit.evaluation.oof import (
     labels_fingerprint,
     load_oof,
@@ -70,6 +76,19 @@ def recording_table(cfg: dict, sources: list[str], allow_mixed: bool = False) ->
     return out
 
 
+def ensemble_stem(target: str | None, sources: list[str]) -> str:
+    """Nom des sorties d'un ensemble (`kit … ensemble --sources`) :
+    `ensemble[_<cible>]_<empreinte>`,
+    l'empreinte (8 caractères) tirée des sources, sans ordre. F23 de l'audit de portabilité :
+    deux ensembles (un par cible, ou deux jeux de sources) écrivaient le même `ensemble.md`,
+    et le second effaçait le rapport du premier."""
+    import hashlib
+
+    key = "\n".join(sorted(sources)).encode("utf-8")
+    which = f"_{target}" if target else ""
+    return f"ensemble{which}_{hashlib.sha1(key).hexdigest()[:8]}"
+
+
 def run_ensemble(
     con: sqlite3.Connection,
     cfg: dict,
@@ -96,7 +115,8 @@ def run_ensemble(
 
     def metrics(values: np.ndarray) -> dict[str, float]:
         m = evaluate(
-            values, y, units, "recording", tuple(bench["precisions"]), bench["n_boot"], seed
+            values, y, units, "recording", tuple(bench["precisions"]), bench["n_boot"], seed,
+            min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
         )
         kept = ["n_pos", "n_neg", "ap", "ap_lo", "ap_hi", "n_units", "recall_source"]
         return {k: m[k] for k in kept + recall_columns(cfg)}  # précisions de la config (B31)
@@ -234,6 +254,7 @@ def concat_benchmark(
                         bench["n_boot"],
                         head_cfg["seed"],
                         listened=listened_of(data),
+                        min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
                     ),
                 }
             )
