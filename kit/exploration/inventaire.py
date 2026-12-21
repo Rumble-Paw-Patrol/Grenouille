@@ -1275,9 +1275,9 @@ def duplicate_verification_summary(verification: pd.DataFrame) -> pd.DataFrame:
     `scripts/controle_qualite/verifier_doublons.py` (`paths.reports/doublons/
     verification_doublons*.csv`, colonnes `verdict`, `raison`). Sortie : une ligne par verdict
     (« identiques », « conflit », « introuvable ») : `pairs`. Règle : la comparaison est
-    `ingest.same_recording` (longueur, fréquence, pistes, série et heure GUANO, première seconde
-    décodée), lancée par le script. Limite : une paire « introuvable » n'est pas vérifiée
-    (disque d'origine absent).
+    `ingest.same_recording` (longueur, fréquence, pistes, série et heure GUANO, trois secondes
+    décodées : début, milieu, fin), lancée par le script. Limite : une paire « introuvable »
+    n'est pas vérifiée (disque d'origine absent).
     """
     return verification["verdict"].value_counts().rename("pairs").rename_axis("verdict") \
         .reset_index()
@@ -2484,7 +2484,9 @@ def inventory_totals(rec: pd.DataFrame) -> dict[str, Any]:
     Question : combien de jeux, de sites, de micros, d'enregistrements, d'heures, sur quelles
     dates ? Entrée : `load_recordings`. Sortie : dict `datasets`, `sites` (couples jeu, site),
     `mics` (triplets jeu, site, micro : les points), `recordings`, `hours`, `first_day`,
-    `last_day` (jours locaux, `None` sans date), `undated` (enregistrements sans heure de début).
+    `last_day` (jours locaux, `None` sans date), `undated` (enregistrements sans heure de début),
+    `no_point` (sans site ou sans micro : hors du classement des points), `no_site` (sans site :
+    `embed` ne les encode pas non plus).
     Règle : un site de même nom dans deux jeux compte deux fois (rien ne dit que c'est le même
     lieu) ; les heures somment les durées réelles, écartés compris. Limite : un enregistrement
     sans date (`start_utc` vide) compte, mais ne borne pas les dates : `undated` le dit.
@@ -2499,9 +2501,11 @@ def inventory_totals(rec: pd.DataFrame) -> dict[str, Any]:
         "first_day": days.min().date().isoformat() if len(days) else None,
         "last_day": days.max().date().isoformat() if len(days) else None,
         "undated": int(rec["day"].isna().sum()),
-        # F12 : sans site ou sans micro, `embed` ne les encode pas (inventoriés à plat avant
-        # le lot 8 de l'audit de portabilité) ; à réinventorier.
+        # F12 : sans site ou sans micro, absents du classement des points ; sans site, `embed`
+        # ne les encode pas non plus (inventoriés à plat avant le lot 8 de l'audit de
+        # portabilité) ; à réinventorier.
         "no_point": int(rec[["site", "mic_id"]].isna().any(axis=1).sum()),
+        "no_site": int(rec["site"].isna().sum()),
     }
 
 
@@ -2741,9 +2745,11 @@ def format_inventory_report(summary: dict[str, Any]) -> str:
         + (f", dont {tot['undated']} sans heure de début ({tot['recordings'] - tot['undated']} "
            f"datés sur {tot['recordings']}, colonne undated)." if tot.get("undated") else "."))
     if tot.get("no_point"):  # F12
-        lines.append(f"Sans site ou sans micro : {tot['no_point']} enregistrements, qu'embed "
-                     "n'encode pas (colonne no_point) ; les réinventorier (kit <détecteur> "
-                     "ingest --force).")
+        no_site = tot.get("no_site") or 0
+        lines.append(f"Sans site ou sans micro : {tot['no_point']} enregistrements (colonne "
+                     "no_point), absents du classement des points"
+                     + (f", dont {no_site} sans site, qu'embed n'encode pas" if no_site else "")
+                     + " ; les réinventorier (kit <détecteur> ingest --force).")
     lines += [""] + _md_table(summary["by_dataset"])
     lines += ["", "## Contrôle qualité", ""]
     checks = summary["checks"]

@@ -700,7 +700,7 @@ Ajouté le 02/12/2026 pour le template de détecteurs : le lanceur `1_inventaire
 
 - Question : combien de jeux, sites, micros, enregistrements, heures, sur quelles dates ? Entrée : `load_recordings`. Sortie : dict `datasets`, `sites`, `mics`, `recordings`, `hours`, `first_day`, `last_day` ; par jeu, un tableau avec en plus `excluded`.
 - Règle : un site compte par (jeu, site), un micro par (jeu, site, micro) ; heures = durées réelles, écartés compris. Limite : un enregistrement sans date ne borne pas les dates.
-- Lot 8 de l'audit de portabilité (21/12/2026) (F12) : colonne `no_point` (enregistrements sans site ou sans micro, qu'`embed` n'encode pas) ; le rapport (`format_inventory_report`) écrit « n datés sur N » quand des enregistrements n'ont pas d'heure et une ligne « Sans site ou sans micro ». La protection des positifs du rapport (`flag_table`, `exclusion_summary`) ne compte que les positifs écoutés ici (S78).
+- Lot 8 de l'audit de portabilité (21/12/2026) (F12) : colonne `no_point` (enregistrements sans site ou sans micro, absents du classement des points) et clé `no_site` d'`inventory_totals` (sans site : `embed` ne les encode pas non plus ; reprise après relecture : un micro seul manquant n'empêche pas l'encodage) ; le rapport (`format_inventory_report`) écrit « n datés sur N » quand des enregistrements n'ont pas d'heure et une ligne « Sans site ou sans micro », qui dit à part ceux sans site. La protection des positifs du rapport (`flag_table`, `exclusion_summary`) ne compte que les positifs écoutés ici (S78).
 
 #### `flag_table(rec, cfg, positives=())` et `exclusion_summary(rec, positives=(), cfg=None)` — [inventaire.py:2511](inventaire.py#L2511)
 

@@ -623,7 +623,12 @@ def point_of(recordings: pd.DataFrame) -> pd.Series:
     « jeu/site/micro » pour un couple site/micro qui revient dans plusieurs jeux (S81 de l'audit
     de portabilité : deux partenaires qui nomment leurs dossiers S1/M1 faisaient un seul point,
     et folds, tirage avec remise, centrage par micro les confondaient). Blanci, dont aucun
-    couple ne revient d'un jeu à l'autre, garde ses points (et ses folds)."""
+    couple ne revient d'un jeu à l'autre, garde ses points (et ses folds).
+
+    Limite : le nom dépend de toute la table. Un jeu ajouté qui reprend un couple site/micro
+    d'un jeu déjà là renomme aussi les points de ce jeu-là : folds (`fold_assignment` sur les
+    noms), jeux gelés et empreintes hors-fold tirés avant sont à refaire (`kit … ingest` le
+    dit). Un même enregistreur reposé au même site dans deux jeux-campagnes fait deux points."""
     site = recordings["site"].fillna("?").astype(str)
     point = site + "/" + recordings["mic_id"].fillna("?").astype(str)
     dataset = recordings["dataset"].fillna("?").astype(str)

@@ -67,10 +67,10 @@ def current_annotations(con: sqlite3.Connection) -> pd.DataFrame:
     """Les annotations encore valables, des deux sortes, en une table (recording_id, offset_s,
     dur_s, label, source) : dernier label de chaque fenêtre annotée (`current_labels`, Blanci
     d'avant les intervalles) et intervalles valables de l'annotation par intervalles (poste,
-    `import-annotations` : `dataset.current_intervals`, `source` « intervalle »). S80 de
-    l'audit de portabilité : un détecteur annoté au poste n'a que des intervalles, et la
-    lecture des seuls labels de fenêtre lui donnait 0 positif. Limite : le fond d'un extrait
-    écouté sans intervalle (`other_label`) n'y est pas."""
+    `import-annotations` : `dataset.current_intervals`, `source` « intervalle »), et le reste
+    écouté de chaque extrait (`extract_background`, `source` « extrait »). S80 de l'audit de
+    portabilité : un détecteur annoté au poste n'a que des extraits et des intervalles, et la
+    lecture des seuls labels de fenêtre lui donnait 0 positif et aucun négatif."""
     columns = ["recording_id", "offset_s", "dur_s", "label", "source"]
     labels = current_labels(con)
     labels = labels.assign(source="fenetre")[columns]
@@ -79,6 +79,7 @@ def current_annotations(con: sqlite3.Connection) -> pd.DataFrame:
     if len(valid):
         valid = pd.DataFrame(
             {
+                "span_id": valid["span_id"],
                 "recording_id": valid["recording_id"],
                 "offset_s": valid["start_s"].astype(float),
                 "dur_s": (valid["end_s"] - valid["start_s"]).astype(float),
@@ -86,9 +87,57 @@ def current_annotations(con: sqlite3.Connection) -> pd.DataFrame:
                 "source": "intervalle",
             }
         )
-        parts = [p for p in (labels, valid[columns]) if len(p)]
+    parts = [p[columns] for p in (labels, valid, extract_background(spans, valid)) if len(p)]
+    if parts:
         labels = pd.concat(parts, ignore_index=True)
     return labels.reset_index(drop=True)
+
+
+def extract_background(spans: pd.DataFrame, valid: pd.DataFrame) -> pd.DataFrame:
+    """Le reste écouté des extraits : pour chaque extrait, ses plages que ne couvre ni un de
+    ses intervalles encore valables (`valid`, colonnes de `current_annotations`, avec
+    `span_id` s'il y en a) ni un extrait plus récent du même enregistrement, sous son
+    `other_label` (le fond, ou l'étiquette du reste choisie au poste). Un extrait écouté sans
+    intervalle est la forme ordinaire d'un négatif au poste (S80). Un `other_label` positif
+    n'est pas repris (le reste d'un extrait est toujours un négatif pour l'apprentissage,
+    `dataset.interval_labels`). Colonnes de `current_annotations`, `source` « extrait »."""
+    columns = ["recording_id", "offset_s", "dur_s", "label", "source"]
+    rows = []
+    if spans.empty:
+        return pd.DataFrame(columns=columns)
+    own = {}
+    if len(valid) and "span_id" in valid:
+        own = {sid: g for sid, g in valid.groupby("span_id")}
+    for rid, group in spans.groupby("recording_id", sort=False):
+        ids = group["span_id"].to_numpy()
+        a0 = group["start_s"].to_numpy(dtype=float)
+        a1 = group["end_s"].to_numpy(dtype=float)
+        for k, (sid, label) in enumerate(zip(ids, group["other_label"], strict=True)):
+            if not isinstance(label, str) or label in POSITIVE_LABELS:
+                continue
+            later = ids > sid
+            cut = list(zip(a0[later], a1[later], strict=True))
+            mine = own.get(sid)
+            if mine is not None:
+                start = mine["offset_s"].to_numpy(dtype=float)
+                cut += list(zip(start, start + mine["dur_s"].to_numpy(dtype=float), strict=True))
+            for b0, b1 in _uncovered(a0[k], a1[k], cut):
+                rows.append((rid, b0, b1 - b0, label, "extrait"))
+    return pd.DataFrame(rows, columns=columns)
+
+
+def _uncovered(start: float, end: float, cut: list[tuple[float, float]]) -> list:
+    """Plages de [start, end] hors de la réunion des plages `cut` (plus de 0,01 s)."""
+    out, at = [], start
+    for c0, c1 in sorted(cut):
+        if c1 <= at or c0 >= end:
+            continue
+        if c0 > at + 0.01:
+            out.append((at, c0))
+        at = max(at, c1)
+    if end > at + 0.01:
+        out.append((at, end))
+    return out
 
 
 def recordings_overview(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:

@@ -509,15 +509,30 @@ def ingest(
     )
     for line in ingest_notes(report, cfg):  # S75, S76
         typer.echo(line)
-    blank = con.execute(
-        "SELECT COUNT(*) FROM recordings WHERE dataset = ? AND (site IS NULL OR site = '' "
-        "OR mic_id IS NULL OR mic_id = '')",
+    blank, no_site = con.execute(
+        "SELECT COUNT(*), COALESCE(SUM(site IS NULL OR site = ''), 0) FROM recordings "
+        "WHERE dataset = ? AND (site IS NULL OR site = '' OR mic_id IS NULL OR mic_id = '')",
         (dataset,),
-    ).fetchone()[0]
-    if blank:  # S71 : inventoriés avant le correctif ; embed les saute
+    ).fetchone()
+    if blank:  # S71 : sans micro, hors du classement des points ; sans site, jamais encodés
         typer.echo(
-            f"{blank} enregistrements du jeu {dataset} sans site ou sans micro : embed et le "
-            "classement des points les sautent ; les réinventorier avec --force"
+            f"{blank} enregistrements du jeu {dataset} sans site ou sans micro : le classement "
+            f"des points les saute"
+            + (f" ; {no_site} sans site, qu'embed n'encode pas" if no_site else "")
+            + " ; les réinventorier avec --force (un dossier pris hors de <racine>/<jeu> garde "
+            "un micro vide)"
+        )
+    shared = con.execute(
+        "SELECT COUNT(*) FROM (SELECT DISTINCT site, mic_id FROM recordings WHERE dataset = ?) a "
+        "WHERE EXISTS (SELECT 1 FROM recordings r WHERE r.dataset != ? AND r.site IS a.site "
+        "AND r.mic_id IS a.mic_id)",
+        (dataset, dataset),
+    ).fetchone()[0]
+    if shared:  # S81 : `dataset.point_of` renomme ces points, d'avant comme de ce jeu
+        typer.echo(
+            f"{shared} couples site/micro du jeu {dataset} se retrouvent dans un autre jeu : "
+            "leurs points s'appellent jeu/site/micro, dans chaque jeu ; folds et jeux gelés "
+            "tirés avant sur ces points sont à refaire"
         )
     _echo_flags(report.flagged, cfg)
     _echo_survey_rule(con, cfg)

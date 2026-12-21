@@ -549,13 +549,16 @@ def describe_recording(
 
     `fill_missing` (`ingest_tree`) : jamais de site ni de micro vide, repli sur l'arborescence
     moins profonde : <jeu>/<site>/fichier → micro = site ; <jeu>/fichier → site = micro = jeu
-    (sans eux, `embed`, qui groupe par site, sauterait l'enregistrement sans le dire).
+    (sans eux, `embed`, qui groupe par site, sauterait l'enregistrement sans le dire). Un
+    fichier scanné hors de <racine>/<jeu> (`kit … ingest --site` sur un autre dossier, jeu
+    `reference` de Blanci) n'est pas rempli : son micro reste vide, comme avant le lot 8.
     """
     rel = path.relative_to(root).as_posix()
+    outside = False
     try:
         parts = path.relative_to(root / dataset).parts
     except ValueError:  # dossier scanné hors de <racine>/<jeu> : pas d'inférence par dossier
-        parts = ()
+        parts, outside = (), True
     # Contrôle qualité et empreinte demandent tout le fichier (23 Mo en 48 kHz stéréo) ;
     # sans eux, l'en-tête suffit et l'inventaire d'un disque entier prend des minutes.
     data = path.read_bytes() if run_qc or hash_file else None
@@ -576,7 +579,7 @@ def describe_recording(
         mic_id = parts[1]
     if site is None and len(parts) >= 2:
         site = parts[0]
-    if fill_missing:
+    if fill_missing and not outside:  # hors de <racine>/<jeu> : rien à déduire, rien rempli
         site = site or (parts[0] if len(parts) >= 2 else dataset)
         mic_id = mic_id or (parts[0] if len(parts) == 2 else dataset)
 
@@ -650,14 +653,14 @@ def ingest(
 
     Reprenable : un chemin déjà inventorié est sauté. Un **doublon** (même nom de fichier,
     à la casse près, déjà inventorié sous un autre chemin, **et même contenu** : nombre
-    d'échantillons, fréquence, pistes, GUANO, première seconde décodée, `same_recording`) est
-    écarté et signalé : les cartes SD rapportées d'un relevé contiennent encore les fichiers du
-    relevé précédent, copies exactes qui compteraient deux fois, sous deux sites. Même nom et
-    contenu différent : un **conflit** (`report.conflicts`), signalé, jamais confondu avec un
-    doublon ; le second fichier n'est pas inventorié (même identifiant), il faut trancher à la
-    main. Le premier inventorié l'emporte :
-    inventorier les relevés dans l'ordre chronologique, pour que chaque fichier reste
-    rattaché au relevé où il a été enregistré.
+    d'échantillons, fréquence, pistes, GUANO, trois secondes décodées (début, milieu, fin),
+    `same_recording`) est écarté et signalé : les cartes SD rapportées d'un relevé contiennent
+    encore les fichiers du relevé précédent, copies exactes qui compteraient deux fois, sous
+    deux sites. Même nom et contenu différent : un **conflit** (`report.conflicts`), signalé,
+    jamais confondu avec un doublon ; le second fichier n'est pas inventorié (même
+    identifiant), il faut trancher à la main. Le premier inventorié l'emporte : inventorier
+    les relevés dans l'ordre chronologique, pour que chaque fichier reste rattaché au relevé
+    où il a été enregistré.
 
     Si l'autre chemin n'existe plus sous la racine (fichiers copiés sur un autre disque,
     dossiers réorganisés) et que le site est le même, ce n'est pas un doublon mais un

@@ -494,24 +494,34 @@ def match_recording(
     Règle : même nom sans extension, à la casse près ; s'il y en a plusieurs (AudioMoth : le
     même nom sur chaque carte), les dossiers de `file`, du plus proche au plus lointain, doivent
     correspondre à ceux du chemin en base jusqu'à n'en laisser qu'un. Un chemin complet de la
-    machine de l'annotateur (Raven `Begin Path`) convient donc.
+    machine de l'annotateur (Raven `Begin Path`) convient donc. Les parties « . » (`./bois/…`)
+    sont ignorées.
 
     S74 : un chemin relatif (celui d'un CSV, relatif à `audio/`) doit correspondre en entier,
     dossier par dossier depuis le nom, au chemin en base : `lisiere/m1/enreg_008` ne désigne
     pas l'unique `bois/m1/enreg_008` (« dossier différent », compté, non importé : sa carte
     n'est peut-être pas encore inventoriée). Un chemin absolu, de la machine de l'annotateur,
-    ne départage que des homonymes.
+    peut avoir d'autres dossiers au-dessus (`C:/Users/…/Bureau/`) : il n'est écarté que s'il
+    cite un dossier du chemin en base, le plus haut trouvé servant d'ancre, puis, sous cette
+    ancre, un dossier que ce chemin n'a pas (`E:/jeu1/lisiere/m1/enreg_008` contre
+    `jeu1/bois/m1/enreg_008` : « dossier différent ») ; `_anchored_conflict`.
 
     F14 : encore ambigu, `where` (jeu, site, micro écrits dans la table, None pour une colonne
     absente) garde ceux dont la base dit les mêmes ; puis `folder` (dossier de la table sous
-    `annotations_recues/`), devant un nom écrit sans dossier, se lit comme ses dossiers."""
+    `annotations_recues/`), devant un nom écrit sans dossier ou un chemin absolu, se lit comme
+    ses dossiers."""
     query = str(file).replace("\\", "/").strip()
     parts = recording_key(query, "path").split("/") if query else [""]
+    parts = [p for p in parts[:-1] if p not in (".", "")] + parts[-1:]
+    absolute = bool(_ABSOLUTE.match(query))
     found = index.get(parts[-1], [])
     if not found:
         return None, "introuvable"
-    if len(parts) > 1 and not _ABSOLUTE.match(query):  # S74 : chemin relatif, en entier
-        kept = [f for f in found if _tail_matches(f[1], parts)]
+    if len(parts) > 1:  # S74 : chemin relatif en entier, chemin absolu sans contradiction
+        if absolute:
+            kept = [f for f in found if not _anchored_conflict(f[1], parts)]
+        else:
+            kept = [f for f in found if _tail_matches(f[1], parts)]
         if not kept:
             return None, "dossier différent"
         found = kept
@@ -529,12 +539,25 @@ def match_recording(
             for f in found
             if len(f) > 3 and all(w is None or w == m for w, m in zip(wanted, f[3], strict=True))
         ] or found
-    if len(found) > 1 and folder and len(parts) == 1:
-        hint = [p for p in recording_key(f"{folder}/{parts[0]}", "path").split("/") if p]
+    if len(found) > 1 and folder and (len(parts) == 1 or absolute):
+        hint = [p for p in recording_key(f"{folder}/{parts[-1]}", "path").split("/") if p]
         found = [f for f in found if _tail_matches(f[1], hint)] or found
     if len(found) == 1:
         return (found[0][0], found[0][2]), "ok"
     return None, "ambigu"
+
+
+def _anchored_conflict(stored: list[str], cited: list[str]) -> bool:
+    """Le chemin absolu `cited` contredit-il le chemin en base `stored` ? Ancre : le plus haut
+    dossier de `stored` que `cited` nomme (sa dernière occurrence) ; contradiction si, sous
+    l'ancre, `cited` nomme un dossier que `stored` n'a pas sous elle. Sans ancre (copie sur le
+    Bureau, carte renommée), pas de contradiction : les homonymes se départagent ensuite."""
+    folders = cited[:-1]
+    for k, name in enumerate(stored[:-1]):
+        if name in folders:
+            at = len(folders) - 1 - folders[::-1].index(name)
+            return not set(folders[at + 1 :]) <= set(stored[k + 1 : -1])
+    return False
 
 
 def _tail_matches(stored: list[str], cited: list[str]) -> bool:
