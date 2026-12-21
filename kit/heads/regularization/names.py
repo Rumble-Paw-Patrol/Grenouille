@@ -66,6 +66,9 @@ TORCH_REGULARIZATIONS = {
     "gated": (40, 42, 46, 59, 64),
     "dann": (40, 42, 46, 59, 64),
 }
+# La sonde à prototypes lit les jetons : R17 (L2 de chaque jeton) seulement ; les projections
+# et centrages (R18–R21) attendent des embeddings (fenêtres, dim).
+PROTO_PROBE_REGULARIZATIONS = (17,)
 # Réglages principaux qui prennent un mot plutôt qu'un nombre : R42=ap, R42=loss.
 WORD_VALUES = {37: ("glmm",), 42: ("ap", "loss"), 64: ("ema", "swa")}
 _SUFFIX = re.compile(r"^R(\d+)(?:=([0-9.eE+-]+|[a-z_]+))?$")
@@ -142,9 +145,18 @@ def validate(base: str, regs: dict[int, float | str | None]) -> None:
             reason = "l'attentive lit les jetons bruts" if base == "attentive" else base
             raise ValueError(f"{reason} : R{refused[0]} sans objet ({accepted} seulement)")
         return
+    if base == "proto_probe":  # X1 : jetons (fenêtres, jetons, dim), R18–R21 y plantaient
+        refused = sorted(set(regs) - set(PROTO_PROBE_REGULARIZATIONS))
+        if refused:
+            raise ValueError(
+                f"proto_probe lit les jetons bruts : R{refused[0]} sans objet "
+                "(R17 seulement : normalisation L2 de chaque jeton)"
+            )
+        return
     if torch_only & set(regs):
         number = min(torch_only & set(regs))
-        raise ValueError(f"R{number} : têtes attentive et gated seulement (entraînées avec torch)")
+        heads = [h for h, allowed in TORCH_REGULARIZATIONS.items() if number in allowed]
+        raise ValueError(f"R{number} : têtes {', '.join(heads)} seulement (entraînées avec torch)")
     if {19, 20} <= set(regs):
         raise ValueError("R20 contient déjà le centrage de R19 : l'une ou l'autre")
     if {27, 28} <= set(regs):

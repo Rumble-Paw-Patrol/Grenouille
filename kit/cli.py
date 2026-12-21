@@ -1415,7 +1415,7 @@ def heads_curve(
     k: Annotated[str | None, typer.Option(help="Valeurs de k, ex. « 0,1,2,5,10 ».")] = None,
     repeats: Annotated[int | None, typer.Option(help="Tirages par point ou site jugé.")] = None,
     by: Annotated[
-        str | None, typer.Option(help="Point ou site jugé : point (micro) ou site.")
+        str | None, typer.Option(help="Point ou site jugé : point (point d'écoute) ou site.")
     ] = None,
     cible: Annotated[
         str | None,
@@ -3168,8 +3168,15 @@ def cluster(
     if mode == "c1":
         typer.echo(
             f"meilleur groupe : rappel {summary['best_recall']:.2f}, enrichissement "
-            f"{summary['best_enrichment']:.1f} → C1 {'réussi' if summary['passed'] else 'échoué'}"
+            f"{summary['best_enrichment']:.1f} (au plus {summary['max_enrichment']:.1f}), "
+            f"précision {summary['best_precision']:.2f} → C1 {summary['verdict']}"
         )
+        if summary["verdict"] == "indécidable":  # X2 : seuil hors d'atteinte, pas un échec
+            typer.echo(
+                f"  enrichissement de {cfg['cluster']['c1_min_enrichment']} hors d'atteinte : "
+                "les positifs dépassent 1/seuil de l'échantillon ; juger sur la précision, "
+                "ou garder plus de négatifs (--n) s'il y en a"
+            )
     if "share_site" in summary:  # site contre micro (27/09)
         typer.echo(
             f"variance des embeddings : site {summary['share_site']:.0%}, micro dans son site "

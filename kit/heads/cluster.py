@@ -3,13 +3,18 @@
 - C0 (exploration) : échantillon global ; les groupes suivent-ils les micros (AMI groupe/micro
   élevé = l'embedding encode surtout le paysage sonore du point) ? Groupes dominés par un
   enregistrement signalé (saturation, son étouffé) = anomalies à écouter.
-- C1 (le clustering peut-il détecter ?) : positifs connus + fenêtres des mêmes micros aux mêmes
-  heures. Réussi si le meilleur groupe rassemble ≥ 50 % des positifs, avec un enrichissement
-  ≥ 20 (part de positifs du groupe / part globale), et si l'AMI groupe/micro reste faible.
-  Seuils du §5 bis (jugement), dans `cluster` de la config.
+- C1 (le clustering peut-il détecter ?) : tous les positifs d'une cible + au plus
+  `cluster.c1_negatives` négatifs annotés tirés au hasard (fenêtres écoutées, n° 231), sans
+  critère d'heure ni de micro (`service.run_clustering`). Réussi si le meilleur groupe rassemble
+  ≥ 50 % des positifs, avec un enrichissement ≥ 20 (part de positifs du groupe / part globale),
+  et si l'AMI groupe/micro reste faible. Seuils du §5 bis (jugement), dans `cluster` de la
+  config. L'enrichissement ne peut pas dépasser 1 / part de positifs de l'échantillon : au-delà
+  de 5 % de positifs, le seuil de 20 est hors d'atteinte et le verdict dit « indécidable »
+  (X2 du troisième tour de l'audit de portabilité), avec la précision du groupe.
 
-La note occupe 2–3 % d'une fenêtre : les groupes ressemblent d'abord à des paysages sonores.
-C'est ce que C1 mesure ; un échec n'empêche pas les autres usages (négatifs en volume, C2).
+Un signal bref (chez A. blanci, la note occupe 2–3 % d'une fenêtre) laisse les groupes
+ressembler d'abord à des paysages sonores. C'est ce que C1 mesure ; un échec n'empêche pas les
+autres usages (négatifs en volume, C2).
 """
 
 from __future__ import annotations
@@ -190,23 +195,33 @@ def c1_verdict(
     min_enrichment: float = 20.0,
     max_ami_mic: float = 0.3,
 ) -> dict[str, Any]:
-    """Critères de C1 (§5 bis) sur le meilleur groupe (hors bruit), choisi par rappel."""
+    """Critères de C1 (§5 bis) sur le meilleur groupe (hors bruit), choisi par rappel.
+
+    `verdict` : « réussi », « échoué », ou « indécidable » (X2 du troisième tour de l'audit de
+    portabilité) quand le rappel et l'AMI passent mais que `min_enrichment` dépasse
+    l'enrichissement maximal possible, `max_enrichment` = 1 / part de positifs de l'échantillon
+    (atteint par un groupe sans négatif) ; `best_precision` dit alors ce que vaut le groupe.
+    `passed` reste vrai seulement pour « réussi »."""
     table = cluster_table(labels, mics, y)
     real = table[table["cluster"] != NOISE]
     summary = c0_summary(labels, mics)
     if real.empty or real["n_pos"].sum() == 0:
-        best = {"cluster": None, "recall": 0.0, "enrichment": float("nan")}
+        best = {"cluster": None, "recall": 0.0, "enrichment": float("nan"), "precision": 0.0}
     else:
         best = real.sort_values(["recall", "enrichment"], ascending=False).iloc[0].to_dict()
     ami_mic = summary["ami_mic"]
-    passed = (
-        best["recall"] >= min_recall
-        and best["enrichment"] >= min_enrichment
-        and (np.isnan(ami_mic) or ami_mic <= max_ami_mic)
-    )
+    others = best["recall"] >= min_recall and (np.isnan(ami_mic) or ami_mic <= max_ami_mic)
+    passed = others and best["enrichment"] >= min_enrichment
+    rate = float(np.mean(np.asarray(y).astype(int))) if len(y) else float("nan")
+    max_enrichment = 1 / rate if rate > 0 else float("nan")
+    out_of_reach = bool(max_enrichment < min_enrichment)
+    verdict = "réussi" if passed else ("indécidable" if others and out_of_reach else "échoué")
     return summary | {
         "best_cluster": best["cluster"],
         "best_recall": float(best["recall"]),
         "best_enrichment": float(best["enrichment"]),
+        "best_precision": float(best["precision"]),
+        "max_enrichment": float(max_enrichment),
         "passed": bool(passed),
+        "verdict": verdict,
     }

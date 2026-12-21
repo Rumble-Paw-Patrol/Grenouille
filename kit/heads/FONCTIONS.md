@@ -78,9 +78,9 @@ Second groupe, le traitement du signal, les baselines, le clustering, les jetons
 
 Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistique, LDA, multi-classes, cascade), la fonction qui apprend n'importe quelle tête sur des fenêtres d'entraînement puis note des fenêtres de test (`fit_and_score`), et la validation croisée par micro bâtie dessus (`oof_scores`). Lit : rien dans la base ni dans le stock ; tout arrive en tableaux numpy. Seule `Head.load` lit deux fichiers. Écrit : seulement `Head.save`, soit `weights.npz` et `manifest.json` dans le dossier qu'on lui donne (pour `kit <détecteur> train` : `paths.models/head/<encodeur>-<version>`, d'après `service.head_directory`). Utilisé par `kit <détecteur> train`, `retrain`, `score`, `evaluate`, `heads`, `heads-curve`, `benchmark`, `upstream-bench`, `fusion`, `fusion-bench`, `ensemble --concat`, `anuraset heads`, `anuraset benchmark`, `anuraset campaign`, et par trois programmes d'`anuraset/`. Tests : [`tests/heads/test_head.py`](../../tests/heads/test_head.py) ; d'autres fichiers passent aussi par ce code : [`test_regularization.py`](../../tests/heads/test_regularization.py), [`test_new_heads.py`](../../tests/heads/test_new_heads.py), [`test_attentive.py`](../../tests/heads/test_attentive.py), [`test_gated.py`](../../tests/heads/test_gated.py), [`test_losses.py`](../../tests/heads/test_losses.py), [`test_proto_probe.py`](../../tests/heads/test_proto_probe.py), et hors de `tests/heads/` : `tests/evaluation/test_head_benchmark.py` (exemplar, médoïde, cascade, tête inconnue), `tests/embedding/test_upstream.py`.
 
-#### `oof_scores(X, y, groups, n_splits=5, method="logistic", C_grid=None, seed=0, gated=None, assignment=None, tokens=None, cascade_fraction=0.2, regularizer=None, calibration=None, calibration_splits=3)` — [head.py:866](head.py#L866)
+#### `oof_scores(X, y, groups, n_splits=5, method="logistic", C_grid=None, seed=0, gated=None, assignment=None, tokens=None, cascade_fraction=0.2, regularizer=None, calibration=None, calibration_splits=3)` — [head.py:868](head.py#L868)
 
-- Quand : chaque fois qu'il faut noter une tête sur des fenêtres qu'elle n'a pas apprises. 7 fonctions de `kit/` : [`service.train_and_register`](../service.py#L287) (les scores qui fixent le seuil), [`service.evaluate_holdout`](../service.py#L1837) (sans site tenu à l'écart), [`service.upstream_bench`](../service.py#L3218) (deux appels : sans porte, puis avec les portes), [`head_benchmark.run_head_benchmark`](../evaluation/head_benchmark.py#L280), [`benchmark.probe_table`](../evaluation/benchmark.py#L80), [`anuraset.run_anuraset_heads`](../evaluation/anuraset.py#L349), [`ensemble.concat_benchmark`](../combination/ensemble.py#L197). Hors du paquet : `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py` et `anuraset/calcul/bench.py`. Dans les tests : 24 fonctions de 8 fichiers.
+- Quand : chaque fois qu'il faut noter une tête sur des fenêtres qu'elle n'a pas apprises. 7 fonctions de `kit/` : [`service.train_and_register`](../service.py#L287) (les scores qui fixent le seuil), [`service.evaluate_holdout`](../service.py#L1837) (sans site tenu à l'écart), [`service.upstream_bench`](../service.py#L3218) (deux appels : sans porte, puis avec les portes), [`head_benchmark.run_head_benchmark`](../evaluation/head_benchmark.py#L292), [`benchmark.probe_table`](../evaluation/benchmark.py#L80), [`anuraset.run_anuraset_heads`](../evaluation/anuraset.py#L349), [`ensemble.concat_benchmark`](../combination/ensemble.py#L197). Hors du paquet : `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py` et `anuraset/calcul/bench.py`. Dans les tests : 24 fonctions de 8 fichiers.
 - Reçoit : les embeddings (ou les jetons pour `attentive` et `proto_probe`), les labels, le micro de chaque fenêtre, le nombre de folds, le nom de la tête, la grille de C, les fenêtres arrêtées par une porte (`gated`), l'affectation commune des micros aux folds (`assignment`), les jetons (pour `cascade`), un régularisateur, le mode de recalibration. Renvoie : un `OOFScores`.
 - Fait : 1. met `X` en `float32` (des jetons en `float16`, tels que `TokenStore.load` les rend, restent en `float16` : chaque tête ne convertit que les fenêtres de son fold, B6 de l'audit de portabilité), `y` en entiers ; sans `gated`, aucune fenêtre n'est arrêtée ; 2. découpe en folds par micro avec [`evaluate.grouped_folds`](../evaluation/evaluate.py#L31) : avec `assignment`, les folds sont ceux de l'affectation ; sans, un tirage stratifié qui ne coupe jamais un micro en deux ; 3. pour chaque fold, retire de l'entraînement les fenêtres arrêtées, puis appelle `fit_and_score` (ou `calibrated_fold_scores` si `calibration` est donné) et range les scores des fenêtres de test ; 4. à la fin, toute fenêtre arrêtée reçoit `GATED_SCORE` (−1 000 000, défini dans `signal_processing.py`), dans les scores et dans `raw`.
 - Détails qui ne se voient pas : une fenêtre arrêtée du fold de test est quand même notée par la tête, puis son score est écrasé à l'étape 4. `n_splits` sert deux fois : pour les folds et pour la validation interne qui choisit C. Il peut valoir `"lomo"` (un fold par micro positif, géré par `grouped_folds`), bien que la signature annonce un entier. Sans `C_grid`, les têtes à C prennent C = 1. Moins de deux micros : `grouped_folds` lève « au moins deux groupes sont nécessaires pour une validation groupée » ; un micro absent de `assignment` : « groupes sans fold dans l'affectation ».
@@ -94,7 +94,7 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 
 #### `fit_and_score(method, X, y, groups, train, test, C=None, C_grid=None, n_splits=5, seed=0, tokens=None, cascade_fraction=0.2, regularizer=None)` — [head.py:663](head.py#L663)
 
-- Quand : c'est la brique commune. Appelée par `oof_scores` (une fois par fold), par `calibrated_fold_scores` (le fold, puis chaque fold interne), par [`head_benchmark.annotation_curve`](../evaluation/head_benchmark.py#L586) (une fois par tête, cible, tirage et k) et par `anuraset/calcul/global_bench.py` (transfert d'un site à l'autre et courbe d'amorçage).
+- Quand : c'est la brique commune. Appelée par `oof_scores` (une fois par fold), par `calibrated_fold_scores` (le fold, puis chaque fold interne), par [`head_benchmark.annotation_curve`](../evaluation/head_benchmark.py#L603) (une fois par tête, cible, tirage et k) et par `anuraset/calcul/global_bench.py` (transfert d'un site à l'autre et courbe d'amorçage).
 - Reçoit : le nom de la tête, toutes les fenêtres (`X`, `y`, `groups`), les numéros de ligne d'entraînement (`train`) et de test (`test`), un C imposé ou `None`. Renvoie : un score par fenêtre de `test`.
 - Fait : 1. `_prepared` applique les régularisations à `X` et rend les poids des fenêtres d'entraînement et les options de la logistique (rien de tout cela sans régularisateur) ; 2. avec un régularisateur, la grille de C passe par `regularizer.grid` (R76 : grille plus fine) ; 3. pour une tête à C (`_fitter` en rend l'ajustement) et sans C imposé, `_choose_C` choisit C sur `train` ; 4. `_scorer` trouve l'ajustement + score de la tête (champ `score` du registre, `score_linear` pour `loss:<nom>`, `score_neighbors` pour les variantes à k voisins) ; il reçoit un `Fold` (tout ce qui précède) et rend les scores de `test`, selon le tableau ci-dessous. Depuis le lot 2-D (registre), la chaîne de `if` est découpée en fonctions `score_*`, code inchangé : scores hors-fold identiques au bit près pour les 22 têtes et variantes vérifiées (avec et sans recalibration par fold), sauf `proto_probe` recalibrée (écart 2 corrigé).
 
@@ -108,7 +108,7 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 | `prototype` | `differential_prototype` sur les positifs et les négatifs de `train`, puis `prototype_scores`. |
 | `attentive` | `X` contient les jetons ; `pooling.flat_tokens` les met à plat ; avec R47 (`shrink`), le C de la logistique de départ est choisi par `_choose_C` sur la moyenne des jetons ; puis `fit_with_options` autour de `attentive.fit_attentive`. |
 | `proto_probe` | `X` contient les jetons ; [`proto_probe.fit_proto_probe`](proto_probe.py#L49) avec la seule graine, tous ses autres réglages par défaut. |
-| `cascade` | Demande `tokens`, sinon `ValueError` « la cascade a besoin des jetons (tokens=…) » ; `cascade_scores`. |
+| `cascade` | Demande `tokens`, sinon `ValueError` « cascade demande les jetons de l'encodeur (kit <détecteur> tokens --encoder …) » (`attentive.TOKENS_HINT`, X4 ; avant : « tokens=… ») ; `cascade_scores`. |
 | `exemplar`, `exemplar_medoid`, `simple_prototype` | `exemplar_scores`, `medoid_scores`, `simple_prototype_scores`, avec les seuls positifs de `train`. |
 | `knn` | `knn_scores` avec k = 1. |
 | `knn:k=5`, `exemplar:k=3`, `knn:k=5:w` | `neighbor_options` lit le nom, puis `knn_scores` ou `exemplar_scores` avec k voisins (`:w` : moyenne pondérée). |
@@ -118,7 +118,7 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 - Cas limite : par le benchmark, `dann` et `multiclass` reçoivent toujours un régularisateur (`CONTEXT_HEADS` dans `regularization/names.py`) ; appelées sans, elles lèvent chacune un `ValueError` explicite.
 - `Fold` ([head.py:614](head.py#L614)) : ce que reçoit l'ajustement + score d'une tête : `method`, `X` (après régularisations), `y`, `groups`, `train`, `test`, `C`, `C_grid`, `n_splits`, `seed`, `tokens`, `cascade_fraction`, `regularizer`, `sw`, `fit_kw`, `fitter` ; `Xtr` et `ytr` en propriétés.
 - `_scorer(method)` ([head.py:651](head.py#L651)) : la fonction `score_*` de la tête ; `_unknown(method)` ([head.py:644](head.py#L644)) fabrique le `ValueError` « méthode inconnue ».
-- `score_linear`, `score_multiclass`, `score_lda_shrunk`, `score_gated`, `score_dann`, `score_prototype`, `score_attentive`, `score_proto_probe`, `score_cascade`, `score_exemplar`, `score_medoid`, `score_simple_prototype`, `score_knn`, `score_neighbors` ([head.py:858](head.py#L858) à [head.py:858](head.py#L858)) : une par ligne du tableau, nommées dans le champ `score` du registre ; `_torch_options(f)` ([head.py:765](head.py#L765)) : `regularizer.torch_options()` ou `{}`.
+- `score_linear`, `score_multiclass`, `score_lda_shrunk`, `score_gated`, `score_dann`, `score_prototype`, `score_attentive`, `score_proto_probe`, `score_cascade`, `score_exemplar`, `score_medoid`, `score_simple_prototype`, `score_knn`, `score_neighbors` ([head.py:715](head.py#L715) à [head.py:860](head.py#L860)) : une par ligne du tableau, nommées dans le champ `score` du registre ; `_torch_options(f)` ([head.py:765](head.py#L765)) : `regularizer.torch_options()` ou `{}`.
 - Pourquoi (docstring) : brique commune de la validation croisée et de la courbe selon le nombre d'annotations ; les transformations du régularisateur sont ajustées sur `train` seulement.
 - `_prepared(X, y, train, regularizer, seed)` ([head.py:574](head.py#L574)) : sans régularisateur rend `(X, None, {})` ; sinon [`regularizer.prepare`](regularization/assembly.py#L256).
 - `_fitter(method)` ([head.py:545](head.py#L545)) : la fonction d'ajustement d'une tête à C : celle de `FITTERS`, ou pour `loss:<nom>` celle que fabrique `_loss_fitter` ; `None` pour une tête sans C.
@@ -129,13 +129,13 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 
 #### `METHODS`, `ALL_METHODS` et `FITTERS` — [head.py:533](head.py#L533)
 
-- `METHODS` : `registre.METHODS`, les 14 noms de têtes d'avant le template (champ `default` du registre), dans cet ordre : `exemplar_medoid`, `exemplar`, `knn`, `simple_prototype`, `prototype`, `logistic`, `logistic_to_prototype`, `lda_shrunk`, `gated`, `dann`, `multiclass`, `attentive`, `proto_probe`, `cascade`. Lu par [`head_benchmark.head_methods`](../evaluation/head_benchmark.py#L139) pour dresser la liste par défaut de `kit <détecteur> heads`, inchangée. Les variantes `knn:k=…`, `exemplar:k=…`, `loss:<nom>` et `logistic:<pooling>` n'y figurent pas, ni les têtes classiques.
+- `METHODS` : `registre.METHODS`, les 14 noms de têtes d'avant le template (champ `default` du registre), dans cet ordre : `exemplar_medoid`, `exemplar`, `knn`, `simple_prototype`, `prototype`, `logistic`, `logistic_to_prototype`, `lda_shrunk`, `gated`, `dann`, `multiclass`, `attentive`, `proto_probe`, `cascade`. Lu par [`head_benchmark.head_methods`](../evaluation/head_benchmark.py#L141) pour dresser la liste par défaut de `kit <détecteur> heads`, inchangée. Les variantes `knn:k=…`, `exemplar:k=…`, `loss:<nom>` et `logistic:<pooling>` n'y figurent pas, ni les têtes classiques.
 - `ALL_METHODS` ([head.py:532](head.py#L532)) : tout le registre, têtes classiques comprises ; cité dans le message « méthode inconnue ».
 - `FITTERS` ([head.py:533](head.py#L533)) : `registre.FITTERS`, une vue {tête à C : ajustement} résolue à la lecture : `logistic` et `cascade` → `fit_logistic`, `logistic_to_prototype` → `fit_logistic_to_prototype`, `logistic_l1` → `classiques.fit_logistic_l1`, `logistic_elasticnet` → `classiques.fit_logistic_elasticnet`, `svm_linear` → `classiques.fit_svm_linear`, `ridge` → `classiques.fit_ridge`. Lu par `_fitter` seulement.
 
 #### `choose_C(method, X, y, groups, rows, C_grid, n_splits=5, seed=0, regularizer=None)` — [head.py:581](head.py#L581)
 
-- Quand : pour choisir C une fois, avant plusieurs appels à `fit_and_score` avec ce C imposé : `calibrated_fold_scores`, [`head_benchmark.annotation_curve`](../evaluation/head_benchmark.py#L586) (une fois par cible, sur les autres cibles), `anuraset/calcul/global_bench.py`.
+- Quand : pour choisir C une fois, avant plusieurs appels à `fit_and_score` avec ce C imposé : `calibrated_fold_scores`, [`head_benchmark.annotation_curve`](../evaluation/head_benchmark.py#L603) (une fois par cible, sur les autres cibles), `anuraset/calcul/global_bench.py`.
 - Reçoit : le nom de la tête, toutes les fenêtres et les lignes `rows` sur lesquelles choisir. Renvoie : le C retenu, ou `None` pour une tête sans ajustement à C (prototypes, kNN, `multiclass`, têtes torch…).
 - Fait : `_fitter` ; grille de R76 s'il y a un régularisateur ; `_prepared` sur `rows` ; `_choose_C` sur ces lignes, avec les poids et les options du régularisateur.
 
@@ -267,18 +267,18 @@ Rassemble les têtes courtes (recherche par l'exemple, prototypes, kNN, logistiq
 - Détail : l'attentive du second étage ne reçoit que la graine : ni les poids des fenêtres ni les options torch du régularisateur.
 - Pourquoi (docstring) : seules les fenêtres candidates ont besoin de leurs jetons (mémoire) ; un candidat reste toujours devant un non-candidat : le second étage reclasse, il ne repêche pas.
 
-#### `calibration_options(cfg)` — [head.py:932](head.py#L932)
+#### `calibration_options(cfg)` — [head.py:934](head.py#L934)
 
-- Quand : pour passer le réglage de recalibration à `oof_scores` ou à `fusion_model_oof` : [`head_benchmark.run_head_benchmark`](../evaluation/head_benchmark.py#L280), [`benchmark.benchmark_encoder`](../evaluation/benchmark.py#L145), [`anuraset.run_anuraset_heads`](../evaluation/anuraset.py#L349), [`anuraset.run_anuraset_benchmark`](../evaluation/anuraset.py#L555), [`stacking._fused`](../combination/stacking.py#L389), `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`.
+- Quand : pour passer le réglage de recalibration à `oof_scores` ou à `fusion_model_oof` : [`head_benchmark.run_head_benchmark`](../evaluation/head_benchmark.py#L292), [`benchmark.benchmark_encoder`](../evaluation/benchmark.py#L145), [`anuraset.run_anuraset_heads`](../evaluation/anuraset.py#L349), [`anuraset.run_anuraset_benchmark`](../evaluation/anuraset.py#L555), [`stacking._fused`](../combination/stacking.py#L389), `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`.
 - Renvoie : `{}` si `benchmark.fold_calibration` vaut `none`, est absent ou faux ; sinon `{"calibration": <valeur>, "calibration_splits": <benchmark.calibration_splits, 3 par défaut>}`.
 - À savoir : `config/default.yaml` porte `fold_calibration: none`. Les appels à `oof_scores` de `service.py` (`train_and_register`, `evaluate_holdout`, `upstream_bench`) et de `ensemble.concat_benchmark` ne passent pas par cette fonction : `kit <détecteur> train`, `evaluate`, `upstream-bench` et `ensemble --concat` ne recalibrent jamais.
 
-#### `calibrated_fold_scores(method, X, y, groups, train, test, calibration="platt", splits=3, **options)` — [head.py:943](head.py#L943)
+#### `calibrated_fold_scores(method, X, y, groups, train, test, calibration="platt", splits=3, **options)` — [head.py:945](head.py#L945)
 
 - Quand : dans `oof_scores`, à la place de `fit_and_score`, quand `calibration` est donné ; seul appelant.
 - Renvoie : `(scores recalibrés, scores bruts)` des fenêtres de test du fold.
 - Fait : 1. refuse un mode absent de `FOLD_CALIBRATIONS` (« recalibration par fold inconnue ») ; 2. pour une tête sans ajustement à C et absente de `TRAINED_METHODS`, rend deux fois les scores de `fit_and_score`, sans rien recalibrer ; 3. sinon `choose_C` choisit C une fois sur l'entraînement du fold ; 4. `fit_and_score` note le test avec ce C : ce sont les scores bruts ; 5. [`regularization.usable_folds`](regularization/selection.py#L42) découpe l'entraînement en `splits` folds internes par micro ; s'il n'y en a pas, les scores restent bruts ; 6. chaque fold interne est noté par une tête apprise sur les autres, au même C ; 7. [`regularization.fold_platt`](regularization/decision.py#L359) ajuste sur ces scores internes une droite `a·score + b` ; 8. rend `a × bruts + b` et les bruts.
-- `FOLD_CALIBRATIONS` ([head.py:926](head.py#L926)) : `("platt",)` ; aussi lu par [`fusion._fold_calibration`](../combination/fusion.py#L474). `TRAINED_METHODS` ([head.py:929](head.py#L929)) : `registre.TRAINED_METHODS` (champ `refit` des têtes sans C) : `gated`, `dann`, `multiclass`, `attentive`, `proto_probe` (ajoutée au lot 2-D, écart 2), `mlp`, `svm_rbf`, `decision_tree`, les têtes sans ajustement à C qui choisissent un réglage dans chaque fold et sont donc recalibrées. Les têtes classiques sans réglage (LDA, QDA, Bayes naïf, centroïdes, forêts, boosting) ne le sont pas, comme les têtes par similarité.
+- `FOLD_CALIBRATIONS` ([head.py:928](head.py#L928)) : `("platt",)` ; aussi lu par [`fusion._fold_calibration`](../combination/fusion.py#L474). `TRAINED_METHODS` ([head.py:931](head.py#L931)) : `registre.TRAINED_METHODS` (champ `refit` des têtes sans C) : `gated`, `dann`, `multiclass`, `attentive`, `proto_probe` (ajoutée au lot 2-D, écart 2), `mlp`, `svm_rbf`, `decision_tree`, les têtes sans ajustement à C qui choisissent un réglage dans chaque fold et sont donc recalibrées. Les têtes classiques sans réglage (LDA, QDA, Bayes naïf, centroïdes, forêts, boosting) ne le sont pas, comme les têtes par similarité.
 - Pourquoi (docstring, DECISIONS n° 133 et 135) : chaque fold choisit son C, et un C petit resserre les scores ; mis bout à bout, des scores d'échelles différentes faussent le classement commun. La droite ramène chaque fold sur une échelle commune sans changer le classement à l'intérieur du fold (a > 0). Les têtes par similarité ne choisissent rien fold par fold : les recalibrer n'ajouterait que le bruit de l'estimation.
 
 ## `registre.py` : le registre des têtes
@@ -424,7 +424,7 @@ Transforme les jetons d'une fenêtre (un tableau fenêtres × jetons × dimensio
 
 #### `pool(tokens, how, k=2)` — [pooling.py:64](pooling.py#L64)
 
-- Quand : un seul appelant hors tests, [`head_benchmark._inputs`](../evaluation/head_benchmark.py#L217), pour une tête `logistic:<pooling>` : les jetons sont résumés, puis la tête `logistic` ordinaire est apprise sur ce résumé.
+- Quand : un seul appelant hors tests, [`head_benchmark._inputs`](../evaluation/head_benchmark.py#L229), pour une tête `logistic:<pooling>` : les jetons sont résumés, puis la tête `logistic` ordinaire est apprise sur ce résumé.
 - Reçoit : les jetons et le nom du résumé. Renvoie : un vecteur par fenêtre, en `float32`.
 - Détail : au-delà de `POOL_BLOCK` (4 096) fenêtres, résumé bloc par bloc (`_pool`) : des jetons `float16` ne sont jamais convertis en `float32` d'un seul tenant (B6 de l'audit de portabilité).
 - Fait : sur une grille (4 dimensions), `mean_f_max_t` fait la moyenne sur les fréquences puis le maximum sur le temps, `max_f_mean_t` l'inverse ; pour les autres résumés la grille est mise à plat. Puis : `mean` et `max` sur tous les jetons ; `meanmax` et `meanstd` collent bout à bout moyenne et maximum, ou moyenne et écart-type (dimension doublée) ; `topk` fait, dimension par dimension, la moyenne des `k` plus fortes valeurs (`k` ramené entre 1 et le nombre de jetons) ; un nom qui commence par `gem` appelle `gem`, avec l'exposant écrit après (`gem5` : p = 5), ou `GEM_P`.
@@ -440,13 +440,13 @@ Transforme les jetons d'une fenêtre (un tableau fenêtres × jetons × dimensio
 
 #### `available_poolings(tokens)` — [pooling.py:52](pooling.py#L52)
 
-- Quand : dans [`head_benchmark.head_methods`](../evaluation/head_benchmark.py#L139), pour ajouter les têtes `logistic:<pooling>` à la liste par défaut de `kit <détecteur> heads`.
+- Quand : dans [`head_benchmark.head_methods`](../evaluation/head_benchmark.py#L141), pour ajouter les têtes `logistic:<pooling>` à la liste par défaut de `kit <détecteur> heads`.
 - Renvoie : une liste vide sans jetons ; les 8 noms pour des jetons en grille ; les 6 premiers sinon.
 - Détail : `gem2`, `gem5`… ne sont pas dans `POOLINGS` : ils n'entrent dans un benchmark que demandés par `--methods logistic:gem5`.
 
 #### `as_grid(tokens, time, freq, order="time_major")` — [pooling.py:35](pooling.py#L35)
 
-- Quand : [`head_benchmark.load_tokens`](../evaluation/head_benchmark.py#L230), si la configuration de l'encodeur porte `token_grid` ; [`attention_map.attention_grid`](../exploration/attention_map.py#L69), que seul le notebook 04 appelle.
+- Quand : [`head_benchmark.load_tokens`](../evaluation/head_benchmark.py#L242), si la configuration de l'encodeur porte `token_grid` ; [`attention_map.attention_grid`](../exploration/attention_map.py#L69), que seul le notebook 04 appelle.
 - Reçoit : des jetons à plat et la taille de la grille. Renvoie : les mêmes en (fenêtres, temps, fréquence, dimensions).
 - Fait : refuse un nombre de jetons différent de `time × freq` ; `time_major` : les jetons d'un même instant se suivent ; `freq_major` : ceux d'une même bande se suivent (remise en forme puis échange des deux axes) ; un autre ordre lève « ordre inconnu ».
 
@@ -461,7 +461,7 @@ Ajuste la même tête que la logistique (standardisation, un poids par dimension
 
 #### `LOSSES` et `PARAMS` — [losses.py:32](losses.py#L32)
 
-- `LOSSES` : les 7 pertes : `hinge`, `squared_hinge`, `least_squares`, `focal`, `gce`, `sce`, `sigmoid`. Lu par [`head_benchmark.expand_methods`](../evaluation/head_benchmark.py#L166) (le groupe `losses`) et par `fit_loss`.
+- `LOSSES` : les 7 pertes : `hinge`, `squared_hinge`, `least_squares`, `focal`, `gce`, `sce`, `sigmoid`. Lu par [`head_benchmark.expand_methods`](../evaluation/head_benchmark.py#L168) (le groupe `losses`) et par `fit_loss`.
 - `PARAMS` ([losses.py:33](losses.py#L33)) : les réglages par défaut : `focal` γ = 2 ; `gce` q = 0,7 ; `sce` α = 0,1, β = 1, A = −4.
 - Ce que chaque perte change, d'après le tableau de la docstring : `hinge` et `squared_hinge` (R34, machine à vecteurs de support) ignorent les exemples bien classés au-delà de la marge ; `least_squares` : moindres carrés sur ±1 ; `focal` (R35) écrase les exemples faciles et insiste sur les durs ; `gce`, `sce` et `sigmoid` (R35) sont robustes à un label faux (`sigmoid` : un label faux ne coûte jamais plus que 1).
 
@@ -489,7 +489,7 @@ Deux choses : une tête qui apprend à quels jetons d'une fenêtre (morceaux de 
 
 #### `TokenStore` — [attentive.py:268](attentive.py#L268)
 
-- Quand : fabriqué par [`service.compute_tokens`](../service.py#L2572) (`kit <détecteur> tokens`), [`benchmark.benchmark_encoder`](../evaluation/benchmark.py#L145) (`kit <détecteur> benchmark`) et [`head_benchmark.load_tokens`](../evaluation/head_benchmark.py#L230) (appelée par `benchmark_data`, donc `kit <détecteur> heads`, `heads-curve`).
+- Quand : fabriqué par [`service.compute_tokens`](../service.py#L2572) (`kit <détecteur> tokens`), [`benchmark.benchmark_encoder`](../evaluation/benchmark.py#L145) (`kit <détecteur> benchmark`) et [`head_benchmark.load_tokens`](../evaluation/head_benchmark.py#L242) (appelée par `benchmark_data`, donc `kit <détecteur> heads`, `heads-curve`).
 - Contient : `root` (le dossier `paths.tokens`) et `encoder_id` (le nom du stock). `path` ([attentive.py:281](attentive.py#L281)) = `<root>/<encoder_id>.npz` : un seul fichier par stock.
 - Pourquoi (docstring) : on ne garde que les jetons des fenêtres du benchmark (étiquetées, n° 231), un stock complet serait trop lourd (perch_v2 : 16 × 1 536 valeurs par fenêtre).
 
@@ -710,7 +710,7 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 - `TRANSFORMS` = `bandpass`, `denoise` : elles changent le son donné à l'encodeur. `GATES` = `band_energy`, `band_contrast`, `notes`, `rhythm` : elles arrêtent une fenêtre. `ONSET_GATES` = `notes`, `rhythm` : les deux portes comptées sur les débuts de notes. `FEATURES` = les six noms, ceux qu'accepte `--upstream`.
 - `GATE_THRESHOLD_KEY` ([signal_processing.py:492](signal_processing.py#L492)) dit sous quelle clé de la configuration se lit le seuil (`min_db` pour l'énergie et le contraste, `min_count` pour les notes et le rythme) ; `GATE_DEFAULTS` ([signal_processing.py:498](signal_processing.py#L498)) donne les seuils de repli : 6,0 dB, 3,0 dB, 1 note, 1 intervalle.
-- `GATED_SCORE` ([signal_processing.py:499](signal_processing.py#L499)) = −1 000 000, le score d'une fenêtre arrêtée ; commentaire : il est fini parce que « les métriques refusent −inf ». Lu par `apply_gate`, [`head.oof_scores`](head.py#L866) (les fenêtres arrêtées ne sont jamais apprises et reçoivent ce score), [`stacking.design_matrix`](../combination/stacking.py#L337) et [`service.fused_scores`](../service.py#L2459) (un score ≤ `GATED_SCORE` redevient « pas de score de tête »).
+- `GATED_SCORE` ([signal_processing.py:499](signal_processing.py#L499)) = −1 000 000, le score d'une fenêtre arrêtée ; commentaire : il est fini parce que « les métriques refusent −inf ». Lu par `apply_gate`, [`head.oof_scores`](head.py#L868) (les fenêtres arrêtées ne sont jamais apprises et reçoivent ce score), [`stacking.design_matrix`](../combination/stacking.py#L337) et [`service.fused_scores`](../service.py#L2459) (un score ≤ `GATED_SCORE` redevient « pas de score de tête »).
 - `GATES` est aussi lu par [`service.window_gate_values`](../service.py#L3155), [`explore.gate_report`](../exploration/explore.py#L343), [`explore_plots.plot_indices`](../exploration/explore_plots.py#L134) et le notebook `03_traitement_du_signal.ipynb`.
 - Pourquoi (commentaire en tête de section, DECISIONS n° 90 et 103) : le traitement du signal et le seuillage spectral « ne font qu'un » ; une transformation change le son, donc l'encodeur et son stock (`<nom>+<étiquette>`) ; une fenêtre arrêtée n'est pas encodée, n'est jamais apprise, et un positif arrêté compte comme manqué.
 
@@ -884,33 +884,33 @@ Colonnes : `REPORT_COLUMNS`, dont les rappels et planchers de `benchmark.precisi
 
 Regroupe des fenêtres par ressemblance de leurs embeddings, sans label, et dit ce que valent ces groupes. Ne lit et n'écrit rien lui-même : il reçoit des tableaux et rend des tableaux ; c'est `service.py` qui lit le stock et `cli.py` qui écrit les CSV. Utilisé par `kit <détecteur> cluster` ([`service.run_clustering`](../service.py#L2012)), `kit <détecteur> pca` ([`service.run_pca_curve`](../service.py#L2108)), `kit <détecteur> select --method cluster` et le poste d'annotation ([`selection.cluster_candidates`](../annotation/selection.py#L292)), `kit <détecteur> cluster-label` (`NOISE`). Tests : [`tests/heads/test_cluster.py`](../../tests/heads/test_cluster.py) ; les commandes `cluster` et `pca` sont lancées dans `tests/interfaces/test_cli_pipeline.py`.
 
-#### `cluster_embeddings(X, n_components=50, min_cluster_size=15, min_samples=5, seed=0)` et `NOISE` — [cluster.py:30](cluster.py#L30)
+#### `cluster_embeddings(X, n_components=50, min_cluster_size=15, min_samples=5, seed=0)` et `NOISE` — [cluster.py:32](cluster.py#L32)
 
 - Quand : appelée par [`service.run_clustering`](../service.py#L2012) (modes `c0` et `c1`) et [`selection.cluster_candidates`](../annotation/selection.py#L292), tous deux avec les réglages de la section `cluster` (`pca_components` 50, `min_cluster_size` 15, `min_samples` 5, `seed` 0 dans `config/default.yaml`).
 - Reçoit : les embeddings des fenêtres. Renvoie : le numéro de groupe de chaque fenêtre, −1 pour celles que HDBSCAN laisse hors de tout groupe.
 - Fait : 1. ramène chaque embedding à la norme 1 (`embedding.index.l2_normalize`) ; 2. réduit par ACP à `n_components` dimensions (au plus la dimension de l'embedding et le nombre de fenêtres moins une) ; 3. lance HDBSCAN de scikit-learn sur le résultat.
-- `NOISE` ([cluster.py:27](cluster.py#L27)) = −1, le « bruit » de HDBSCAN ; lu aussi par `selection.cluster_candidates` (aucun candidat tiré dans le bruit) et `selection.label_cluster` (refus d'étiqueter le bruit en bloc).
+- `NOISE` ([cluster.py:32](cluster.py#L32)) = −1, le « bruit » de HDBSCAN ; lu aussi par `selection.cluster_candidates` (aucun candidat tiré dans le bruit) et `selection.label_cluster` (refus d'étiqueter le bruit en bloc).
 
-#### `cluster_table(labels, mics, y=None, flagged=None)` — [cluster.py:54](cluster.py#L54)
+#### `cluster_table(labels, mics, y=None, flagged=None)` — [cluster.py:59](cluster.py#L59)
 
 - Quand : appelée par [`service.run_clustering`](../service.py#L2012) (le tableau écrit dans `cluster_<mode>_<encodeur>.csv`) et par `c1_verdict`.
 - Reçoit : le groupe et le micro de chaque fenêtre, et au besoin les labels 0/1 et un drapeau « enregistrement signalé ». Renvoie : un tableau, une ligne par groupe (le bruit −1 compris).
 - Fait : pour chaque groupe : taille `n`, micro dominant et sa part, nombre de micros ; avec `y` : `n_pos`, `recall` (part des positifs de l'échantillon qui sont dans le groupe), `precision` (part de positifs dans le groupe), `enrichment` (`precision` ÷ part de positifs dans tout l'échantillon) ; avec `flagged` : `flagged_share`. Trié par `n_pos` décroissant s'il y a des labels, par taille sinon.
 
-#### `c0_summary(labels, mics, sites=None)` — [cluster.py:96](cluster.py#L96)
+#### `c0_summary(labels, mics, sites=None)` — [cluster.py:101](cluster.py#L101)
 
 - Quand : appelée par [`service.run_clustering`](../service.py#L2012) en mode `c0` (avec les sites) et par `c1_verdict` (sans).
 - Renvoie : `n_windows`, `n_clusters` (hors bruit), `noise_share`, `ami_mic`, et `ami_site` s'il y a plus d'un site. Pas de docstring.
-- `ami(labels, groups)` ([cluster.py:45](cluster.py#L45)) : information mutuelle ajustée (scikit-learn) entre les groupes trouvés et une partition connue (micros ou sites), bruit exclu ; `nan` s'il reste moins de deux fenêtres ou moins de deux groupes. Pourquoi (docstring du fichier) : une AMI élevée dit que l'embedding encode surtout le paysage sonore du point.
+- `ami(labels, groups)` ([cluster.py:50](cluster.py#L50)) : information mutuelle ajustée (scikit-learn) entre les groupes trouvés et une partition connue (micros ou sites), bruit exclu ; `nan` s'il reste moins de deux fenêtres ou moins de deux groupes. Pourquoi (docstring du fichier) : une AMI élevée dit que l'embedding encode surtout le paysage sonore du point.
 
-#### `c1_verdict(labels, y, mics, min_recall=0.5, min_enrichment=20.0, max_ami_mic=0.3)` — [cluster.py:185](cluster.py#L185)
+#### `c1_verdict(labels, y, mics, min_recall=0.5, min_enrichment=20.0, max_ami_mic=0.3)` — [cluster.py:190](cluster.py#L190)
 
 - Quand : appelée par [`service.run_clustering`](../service.py#L2012) en mode `c1`, avec `cluster.c1_min_recall`, `c1_min_enrichment` et `c1_max_ami_mic` (0,5 ; 20 ; 0,3 dans `config/default.yaml`).
-- Reçoit : les groupes, les labels, les micros, les trois seuils. Renvoie : le résumé de `c0_summary` plus `best_cluster`, `best_recall`, `best_enrichment`, `passed`.
-- Fait : 1. dresse `cluster_table` et retire le bruit ; 2. choisit le groupe au meilleur rappel (puis au meilleur enrichissement) ; sans groupe ou sans positif dans un groupe, le rappel vaut 0 ; 3. C1 est réussi si le rappel et l'enrichissement atteignent leurs seuils et si l'AMI groupe/micro ne dépasse pas le sien (une AMI indéfinie ne fait pas échouer).
-- Pourquoi (docstring du fichier) : la note occupe 2–3 % d'une fenêtre, les groupes ressemblent d'abord à des paysages sonores ; les seuils sont ceux du §5 bis de la feuille de route, « (jugement) ».
+- Reçoit : les groupes, les labels, les micros, les trois seuils. Renvoie : le résumé de `c0_summary` plus `best_cluster`, `best_recall`, `best_enrichment`, `best_precision`, `max_enrichment` (1 / part de positifs de l'échantillon, atteint par un groupe sans négatif), `passed`, `verdict` (« réussi », « échoué » ou « indécidable »).
+- Fait : 1. dresse `cluster_table` et retire le bruit ; 2. choisit le groupe au meilleur rappel (puis au meilleur enrichissement) ; sans groupe ou sans positif dans un groupe, le rappel vaut 0 ; 3. C1 est réussi si le rappel et l'enrichissement atteignent leurs seuils et si l'AMI groupe/micro ne dépasse pas le sien (une AMI indéfinie ne fait pas échouer) ; 4. X2 du troisième tour de l'audit de portabilité : si le rappel et l'AMI passent mais que le seuil d'enrichissement dépasse `max_enrichment`, le verdict est « indécidable » et non « échoué » (`passed` reste faux) : à plus de 5 % de positifs dans l'échantillon (Rain, Kwata, Gunshot, Blanci depuis le n° 231), un groupe parfait ne pouvait pas atteindre 20 ; `kit <détecteur> cluster --mode c1` affiche le maximum et la précision du groupe.
+- Pourquoi (docstring du fichier) : un signal bref (chez A. blanci, la note occupe 2–3 % d'une fenêtre) laisse les groupes ressembler d'abord à des paysages sonores ; les seuils sont ceux du §5 bis de la feuille de route, « (jugement) ».
 
-#### `variance_partition(X, sites, mics)` — [cluster.py:111](cluster.py#L111)
+#### `variance_partition(X, sites, mics)` — [cluster.py:116](cluster.py#L116)
 
 - Quand : appelée par [`service.run_clustering`](../service.py#L2012) en mode `c0` seulement ; `cli.cluster` affiche alors la ligne « variance des embeddings ».
 - Reçoit : les embeddings, le site et le point (site/micro) de chaque fenêtre. Renvoie : `share_site`, `share_mic`, `share_within` (les trois font 1), `n_sites`, `n_mics`.
@@ -918,16 +918,16 @@ Regroupe des fenêtres par ressemblance de leurs embeddings, sans label, et dit 
 - Détail : si la variance totale est nulle, les trois parts valent `nan` et les deux comptes ne sont pas rendus.
 - Pourquoi (docstring) : question de Léonard du 27/09 : les micros d'un même site diffèrent-ils autant que deux sites ?
 
-#### `pca_information_curve(X, mics=None)` — [cluster.py:142](cluster.py#L142)
+#### `pca_information_curve(X, mics=None)` — [cluster.py:147](cluster.py#L147)
 
 - Quand : appelée par [`service.run_pca_curve`](../service.py#L2108) (`kit <détecteur> pca`).
 - Reçoit : les embeddings et, au besoin, le micro de chaque fenêtre. Renvoie : un tableau, une ligne par nombre de composantes k de 1 à la dimension : `components`, `lost_raw` (% de variance perdue en ne gardant que les k premières composantes) et, avec `mics`, `lost_centred` (la même chose après avoir retiré à chaque fenêtre la moyenne de son micro) ; `attrs["mic_share"]` donne la part de la variance brute que ce centrage retire.
 - Fait : pour chaque version (brute, centrée par micro), centre les colonnes, calcule les valeurs propres de la matrice des produits croisés, et cumule. Chaque courbe est en % de sa propre variance totale.
 - Détail : ici les embeddings ne sont pas ramenés à la norme 1, à la différence de `cluster_embeddings` et de `variance_partition`.
 - Pourquoi (docstring) : dire ce que jette l'ACP de R18 et du clustering ; la variance n'est pas l'information utile, une direction de faible variance peut porter le chant.
-- `lost(A, name)` ([cluster.py:159](cluster.py#L159)), fonction interne : la courbe d'une matrice ; rend des zéros si la variance totale est nulle.
+- `lost(A, name)` ([cluster.py:164](cluster.py#L164)), fonction interne : la courbe d'une matrice ; rend des zéros si la variance totale est nulle.
 
-#### `components_for(curve, column, kept)` — [cluster.py:179](cluster.py#L179)
+#### `components_for(curve, column, kept)` — [cluster.py:184](cluster.py#L184)
 
 - Quand : appelée par [`service.run_pca_curve`](../service.py#L2108), pour chaque part de variance de `PCA_KEPT` (80, 90, 95, 99 %).
 - Renvoie : le plus petit nombre de composantes qui garde au moins `kept` % de la variance ; le nombre total si aucune ligne n'y suffit.

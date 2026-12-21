@@ -33,7 +33,7 @@
 - `paquet` : paquet d'écoute pour un encadrant sans GitHub ni disques ; chaque candidat part avec l'extrait écouté au poste (l'enregistrement entier jusqu'à `selection.max_extract_s`, sa tranche au-delà, le candidat pour une file « plan ») ; `--projet` : files, étiquettes ajoutées et qualités d'un projet du poste
 - `agreement` : accord entre deux annotateurs
 - `select` : sélection de candidats (actif, positive mining, clusters, trous, négatifs difficiles ; `--method negative_mining --mode false_friends` part de tout négatif étiqueté hors du fond, `custom_…` compris, et avec `--cible` des positifs des autres cibles)
-- `cluster` : clustering HDBSCAN des embeddings
+- `cluster` : clustering HDBSCAN des embeddings ; verdict C1 réussi, échoué, ou indécidable quand les positifs dépassent 1/`c1_min_enrichment` de l'échantillon (5 % : enrichissement hors d'atteinte, la précision du meilleur groupe est donnée)
 - `cluster-status` : avancement des groupes
 - `cluster-label` : étiquette un groupe en bloc
 - `clips-export` : extraits WAV d'une file, à écouter dans un autre logiciel, chacun sur la piste de son enregistrement (colonne `channel` du manifeste)
@@ -60,7 +60,7 @@
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
 - Un seul point (hydrophone unique, AudioMoth seul, clips vidés à plat) : `train`, `heads`, `benchmark`, `baselines` et l'étape `tetes` jugent par enregistrement et disent « évaluation intra-point, pas hors site » ; `heads` y dit R19, R20, R21 et R37 sans objet (leur « micro » est alors l'enregistrement, ils effacent le signal), et un seul enregistrement annoté demande d'en annoter un autre
-- `heads-curve` : performance selon le nombre d'annotations du point ou site jugé
+- `heads-curve` : performance selon le nombre d'annotations du point ou site jugé (`--by point` ou `--by site` ; il faut au moins deux unités)
 - Plusieurs cibles : `benchmark`, `heads`, `heads-curve`, `evaluate`, `benchmark-all` et `ensemble --concat` jugent une cible à la fois (`--cible`, sinon chaque cible l'une après l'autre, rapports suffixés par la cible) ; `ensemble --sources` refuse des sources de cibles différentes ; `cluster --mode c1` prend `--cible`
 - `fusion-bench` : compare les fusions ; sans débuts de notes (`onsets` jamais lancé), saute upstream et parallel et le dit
 - `ensemble` : combine plusieurs modèles ; rapport `ensemble[_<cible>]_<empreinte des sources>` (deux ensembles ne s'écrasent plus)

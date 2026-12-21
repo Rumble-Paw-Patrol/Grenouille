@@ -823,8 +823,10 @@ def score_proto_probe(f: Fold) -> np.ndarray:  # X = jetons, comme attentive (n�
 
 
 def score_cascade(f: Fold) -> np.ndarray:
-    if f.tokens is None:
-        raise ValueError("la cascade a besoin des jetons (tokens=…)")
+    if f.tokens is None:  # X4 : la commande à lancer, comme l'attentive
+        from kit.heads.attentive import TOKENS_HINT
+
+        raise ValueError(f"cascade demande les jetons de l'encodeur ({TOKENS_HINT})")
     return cascade_scores(
         f.Xtr,
         f.ytr,

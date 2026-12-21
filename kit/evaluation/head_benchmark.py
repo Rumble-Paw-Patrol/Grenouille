@@ -95,6 +95,7 @@ from kit.heads.regularization import (
     sample_pool,
     selection_estimate,
     store_domain_statistics,
+    validate,
     window_classes,
 )
 from kit.inputs.dataset import (
@@ -102,6 +103,7 @@ from kit.inputs.dataset import (
     folds_for,
     gap_radius_of,
     intra_point_note,
+    recordings_table,
     select_target,
     single_class_error,
 )
@@ -214,6 +216,16 @@ def regularization_context(
     return context
 
 
+def check_head(spec: str, tokens: np.ndarray | None) -> None:
+    """Refuse une tête avant tout calcul (X1, X4 du troisième tour de l'audit de portabilité) :
+    régularisation sans objet (`validate`, comme `regularizer_for` dans la boucle) ou tête à
+    jetons (`is_token_method`, cascade comprise) sans jetons, avec la commande à lancer."""
+    head, regs = parse_head(spec)
+    validate(head, regs)
+    if tokens is None and is_token_method(spec):
+        raise ValueError(f"{head} demande les jetons de l'encodeur ({TOKENS_HINT})")
+
+
 def _inputs(method: str, X: np.ndarray, tokens: np.ndarray | None) -> tuple[str, np.ndarray]:
     """(méthode de `head`, entrée) : `logistic:max` = logistic sur les jetons résumés."""
     if method.startswith("logistic:"):
@@ -295,6 +307,8 @@ def run_head_benchmark(
     data, X, tokens = benchmark_data(con, cfg, encoder_id, filters, target)
     variants = (cfg.get("regularization", {}) or {}).get("variants", [])
     methods = expand_methods(methods) or head_methods(tokens, variants)
+    for spec in methods:  # X1, X4 : avant la première tête, pas après les autres calculées
+        check_head(spec, tokens)
     context = regularization_context(con, cfg, encoder_id, data, methods, filters)
     y = data["y"].to_numpy()
     notes = [hard_negatives_note(context.hard, y)] if any(
@@ -570,6 +584,9 @@ def _pair(
 # --- 2. Courbe selon le nombre d'annotations du site cible ----------------------------------------
 
 
+CURVE_UNITS = ("point", "site")  # unités jugées par `annotation_curve` (`by`)
+
+
 def _stable_id(text: str) -> int:
     """Entier stable d'un nom (hash() de Python change à chaque lancement)."""
     return int(hashlib.sha256(text.encode("utf-8")).hexdigest()[:8], 16)
@@ -606,6 +623,11 @@ def annotation_curve(
     k_grid = sorted(k_grid or curve.get("k", [0, 1, 2, 5, 10, 20]))
     repeats = repeats or int(curve.get("repeats", 5))
     by = by or curve.get("by", "point")
+    if by not in CURVE_UNITS:  # X11 : « micro » finissait en KeyError
+        raise ValueError(
+            f"unité jugée « {by} » inconnue : {' ou '.join(CURVE_UNITS)} (le micro est le "
+            "point d'écoute : --by point)"
+        )
     seed = head_cfg["seed"]
 
     target = resolve_target(target)
@@ -618,6 +640,14 @@ def annotation_curve(
     y = data["y"].to_numpy()
     units_of = data[by].astype(str).to_numpy()
     recordings = data["recording_id"].to_numpy()
+    if by == "point" and intra_point_note(con):  # X3 : le point, pas le groupe des folds (B22)
+        points = recordings_table(con).set_index("recording_id")["point"].astype(str)
+        units_of = points.loc[recordings].to_numpy()
+    if len(set(units_of)) < 2:  # X3 : avant, « aucune unité n'a deux positifs »
+        raise ValueError(
+            f"la courbe juge le transfert vers une unité ({by}) non vue : il en faut au moins "
+            f"deux, ce détecteur n'en a qu'une ({units_of[0] if len(units_of) else '—'})"
+        )
     listened = listened_of(data)  # négatifs écoutés en partie : pas jugés (S4)
     groups = data["point"].to_numpy()
 
@@ -629,13 +659,16 @@ def annotation_curve(
         .drop_duplicates("recording_id")  # un enregistrement à positif est « pos »
     )
     runs = []
+    skipped = {"pos": 0, "others": 0}  # X3 : pourquoi une unité n'est pas jugée
     for unit in sorted(set(units_of)):
         mine = rec_kind[rec_kind["unit"] == unit]
         pos = mine.loc[mine["kind"] == "pos", "recording_id"].tolist()
         if len(pos) < 2:  # il faut au moins un positif en test et un en réserve
+            skipped["pos"] += 1
             continue
         others = np.flatnonzero(units_of != unit)
         if len(np.unique(y[others])) < 2:
+            skipped["others"] += 1
             continue
         # C de chaque tête, choisi une fois par unité sur les autres unités (régularisations
         # comprises : ACP et INLP ajustées sur ces mêmes fenêtres).
@@ -702,13 +735,28 @@ def annotation_curve(
                     )
     runs = pd.DataFrame(runs)
     if runs.empty:
-        raise ValueError(f"aucune unité ({by}) n'a au moins deux enregistrements positifs")
+        raise ValueError(f"aucune unité ({by}) jugée : {_curve_skipped(skipped, by)}")
     reference = canonical(head_cfg.get("reference", "logistic"))
     return {
         "runs": runs,
         "summary": _curve_summary(runs),
         "gaps": _curve_gaps(runs, reference, cfg["benchmark"]["n_boot"], seed),
     }
+
+
+def _curve_skipped(skipped: dict[str, int], by: str) -> str:
+    """Raisons des unités sautées par `annotation_curve` (X3 du troisième tour de l'audit de
+    portabilité) : moins de deux enregistrements positifs, autres unités sans les deux classes
+    pour l'entraînement, ou test sans les deux classes à chaque tirage."""
+    parts = []
+    if skipped["pos"]:
+        parts.append(f"{skipped['pos']} sans deux enregistrements positifs")
+    if skipped["others"]:
+        parts.append(
+            f"{skipped['others']} dont les autres unités ({by}) n'ont pas positifs et négatifs "
+            "pour l'entraînement"
+        )
+    return " ; ".join(parts) or "aucun tirage de test n'a positifs et négatifs"
 
 
 def _ap(
