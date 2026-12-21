@@ -329,6 +329,22 @@ def random_window_candidates(con, cfg, n=20, sites=None, peak_hours=True, seed=0
     return random_candidates(con, cfg, n, sites, peak_hours, seed)
 
 
+# Négatifs qui ne disent rien d'un son : fond écouté, artefact, doute, bord.
+NOT_FRIENDS = (
+    "background", "custom_fond", "artefact_muffled", "artefact_in_bag", "uncertain", "edge",
+)  # fmt: skip
+
+
+def named_negatives(labels: pd.Series) -> np.ndarray:
+    """Fenêtres dont le label nomme un son hors cible (F30 de l'audit de portabilité) : tout
+    label hors du fond (`NOT_FRIENDS`) et des doutes, `custom_…` compris (orage, singes,
+    sosies de Gunshot, Rain, Kwata) ; avant, seules six étiquettes du schéma comptaient."""
+    from kit.inputs.dataset import EXCLUDED_LABELS
+
+    text = labels.astype(object)
+    return (text.notna() & ~text.isin((*NOT_FRIENDS, *EXCLUDED_LABELS))).to_numpy()
+
+
 def negative_mining_candidates(
     con, cfg, encoder_id, n=50, mode="unlikely", version="default", target=None, **_
 ) -> pd.DataFrame:
@@ -339,8 +355,10 @@ def negative_mining_candidates(
       de pic) : ce qui score haut là est d'abord un faux ami. Un enregistrement sans heure
       (`start_utc` vide) n'est ni dans un mois creux ni hors des heures de pic : il n'entre
       pas dans ce tri (il ne le remplit que si aucun daté n'est improbable) ;
-    - `false_friends` : fenêtres proches des faux amis déjà annotés (oiseaux, amphibiens,
-      insectes…) et loin des positifs (recherche par similarité, requêtes négatives).
+    - `false_friends` : fenêtres proches des faux amis déjà annotés (tout négatif étiqueté hors
+      du fond : oiseaux, amphibiens, faux amis, étiquettes ajoutées `custom_…` ; avec
+      `target`, aussi les positifs des autres cibles) et loin des positifs (recherche par
+      similarité, requêtes négatives).
     """
     if mode == "unlikely":
         model_id, head = _head_model(con, encoder_id, version, target)
@@ -382,14 +400,23 @@ def negative_mining_candidates(
             exclude_recordings=frozen_recordings(cfg),
             gap_radius_s=gap_radius_of(cfg),
         )
-        friends = (data["y"] == 0) & data["label"].isin(
-            ["bird", "amphibian", "orthoptera", "amphibian_contact_call", "false_friend", "other"]
-        )
+        y = data["y"].to_numpy()
+        judged = np.ones(len(data), dtype=bool)
+        if target is not None:  # F30 : les positifs des autres cibles sont des faux amis
+            from kit.inputs.dataset import target_mask, target_y
+            from kit.inputs.labels import resolve_target
+
+            code = resolve_target(target)
+            y, judged = target_y(data, code), target_mask(data, code)
+        friends = judged & (y == 0) & named_negatives(data["label"])
         if not friends.any():
-            raise ValueError("aucun faux ami annoté (oiseau, amphibien, insecte…) : pas de requête")
-        positives = X[(data["y"] == 1).to_numpy()]
+            raise ValueError(
+                "aucun faux ami annoté (négatif étiqueté hors du fond : oiseau, amphibien, "
+                "faux ami, étiquette ajoutée custom_…) : pas de requête"
+            )
+        positives = X[judged & (y == 1)]
         found = search(
-            X[friends.to_numpy()], store, k=n * 3, negatives=positives if len(positives) else None
+            X[friends], store, k=n * 3, negatives=positives if len(positives) else None
         )
         found = found.drop_duplicates("recording_id").head(n).assign(dur_s=params["window_s"])
         return _finish(con, found, "mining_false_friends", "mining")

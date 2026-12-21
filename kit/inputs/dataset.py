@@ -54,11 +54,15 @@ from kit.inputs.labels import (
     TARGET_CODES,
     UNCERTAIN_LABELS,
     edges_of,
+    is_unknown,
     target_of,
 )
 
 # « edge » : fenêtre qui ne fait qu'effleurer un intervalle annoté (jamais rangé dans labels).
 EXCLUDED_LABELS = (*UNCERTAIN_LABELS, "uncertain", "edge")
+# Label des fenêtres qui touchent un intervalle reçu inconnu (`inconnu_…`, S99 de l'audit de
+# portabilité) sans cible certaine : écartées, comme un doute sur toutes les cibles.
+UNKNOWN_EXCLUDED = "uncertain"
 # Recouvrement minimal d'un intervalle pour qu'une fenêtre soit positive : la moitié de
 # l'intervalle ou de la fenêtre, plafonnée au seuil du bord coupé (n° 201). La moitié
 # garantit, avec des fenêtres recouvrantes de moitié, au moins une fenêtre positive par
@@ -457,7 +461,9 @@ def interval_labels(
     (`EXCLUDED_LABELS`). Positive : une des cibles (`labels.TARGET_CODES`) y chante, label
     de la cible de l'intervalle le plus récent (`<cible>_chorus` si cette cible y est notée
     en chœur) ; une étiquette hors cibles (faux ami, autre taxon) ne la rend jamais positive
-    et lui donne son label. Tampons : `start_s`, `end_s` pour tous les intervalles, sinon ceux
+    et lui donne son label. Une étiquette reçue inconnue (`inconnu_…`, S99) est un doute sur
+    toutes les cibles : la fenêtre qui la touche sans cible certaine est écartée (label
+    `uncertain`). Tampons : `start_s`, `end_s` pour tous les intervalles, sinon ceux
     de la cible de chacun (`labels.edges_of`).
 
     Plusieurs cibles (S37, S41) : en plus, `targets_present` (toutes les cibles certaines de la
@@ -525,9 +531,11 @@ def interval_labels(
         needed = np.minimum(min_overlap * shorter, cut)
         enough = touch & (common >= needed - eps)
         targets = np.array([target_of(lab) for lab in labels], dtype=object)
+        # Étiquette reçue inconnue (S99) : peut-être une cible, un doute sur toutes.
+        unknown = np.array([is_unknown(lab) for lab in labels], dtype=bool)
         # Hors cibles (faux amis, autres taxons) : jamais positifs, ils gardent leur label.
-        friend = np.array([t is None for t in targets], dtype=bool)
-        certain = ~friend & ~np.isin(labels, UNCERTAIN_LABELS)
+        friend = np.array([t is None for t in targets], dtype=bool) & ~unknown
+        certain = ~friend & ~unknown & ~np.isin(labels, UNCERTAIN_LABELS)
         ids = iv["span_id"].to_numpy()
         own = iv["quality"].to_numpy(dtype=object) if "quality" in iv else np.full(len(iv), None)
 
@@ -544,7 +552,9 @@ def interval_labels(
             hits = touch[j] & ~friend
             if multi:
                 sure = set(targets[enough[j] & certain])
-                unsure = set(targets[hits & ~(enough[j] & certain)]) - sure
+                unsure = set(targets[hits & ~(enough[j] & certain)]) - sure - {None}
+                if (hits & unknown).any():  # S99 : inconnue, un doute sur chaque cible
+                    unsure |= set(TARGET_CODES) - sure
             if (enough[j] & certain).any():
                 k = enough[j] & certain
                 code = targets[_latest_index(k, ids)]
@@ -553,7 +563,7 @@ def interval_labels(
                 (info, quality), y = latest(k), 1
             elif (hits & ~certain).any():
                 code = targets[_latest_index(hits & ~certain, ids)]
-                label, y = f"{code}_uncertain", 0
+                label, y = (f"{code}_uncertain" if code else UNKNOWN_EXCLUDED), 0
                 info, quality = latest(hits & ~certain)
             elif hits.any():
                 label, y = "edge", 0
@@ -619,6 +629,42 @@ def point_of(recordings: pd.DataFrame) -> pd.Series:
     dataset = recordings["dataset"].fillna("?").astype(str)
     shared = dataset.groupby(point).transform("nunique") > 1
     return point.where(~shared, dataset + "/" + point)
+
+
+# B22 de l'audit de portabilité : un détecteur qui tient sur un seul point est jugé par
+# enregistrement, ce que ses rapports disent.
+INTRA_POINT = (
+    "évaluation intra-point, pas hors site : le détecteur n'a qu'un point (micro), les folds "
+    "tiennent des enregistrements à l'écart"
+)
+
+
+def fold_groups(recordings: pd.DataFrame) -> pd.Series:
+    """Groupe des folds de chaque enregistrement de `recordings` (`recordings_table`, la table
+    entière) : son point (micro). Quand tout le détecteur tient sur un seul point (hydrophone
+    unique, AudioMoth seul, clips vidés à plat dans `audio/<jeu>/`), l'enregistrement lui-même,
+    « <point>#<recording_id> » : avant, aucun fold groupé n'était possible et le détecteur ne
+    scorait jamais (B22 de l'audit de portabilité). L'évaluation est alors intra-point, pas
+    hors site (`INTRA_POINT`). Un détecteur à plusieurs points (Blanci) garde ses folds."""
+    point = recordings["point"]
+    if point.nunique() != 1:
+        return point
+    return point.astype(str) + "#" + recordings["recording_id"].astype(str)
+
+
+def recording_groups(con: sqlite3.Connection, by: str = "point") -> pd.Series:
+    """{recording_id : groupe} : colonne `by` de `recordings_table` (`site`…), le groupe des
+    folds pour `point` (`fold_groups`, celui de `training_set`)."""
+    recordings = recordings_table(con)
+    if by == "point":
+        recordings = recordings.assign(point=fold_groups(recordings))
+    return recordings.set_index("recording_id")[by]
+
+
+def intra_point_note(con: sqlite3.Connection) -> str | None:
+    """`INTRA_POINT` si le détecteur n'a qu'un point (`fold_groups`), sinon None."""
+    points = recordings_table(con)["point"]
+    return INTRA_POINT if points.nunique() == 1 else None
 
 
 def local_minutes(start_utc: pd.Series, utc_offset_h: float | pd.Series) -> pd.Series:
@@ -785,7 +831,8 @@ def training_set(
     """Fenêtres étiquetées de la grille : toutes écoutées, aucun négatif présumé (n° 231).
 
     `grid` = métadonnées du stock d'embeddings (window_id, recording_id, offset_s), avec dur_s.
-    Renvoie aussi `row` (indice dans `grid`), `point` (groupe des folds) et `site`.
+    Renvoie aussi `row` (indice dans `grid`), `point` (groupe des folds : le micro, ou
+    l'enregistrement pour un détecteur à un seul point, `fold_groups`) et `site`.
     `exclude_recordings` (le jeu gelé, §6) : leurs labels sont écartés. `row` reste l'indice
     dans la grille complète.
     Colonne `suspect_fn` : négatif annoté encadré d'annotations positives à moins de
@@ -842,6 +889,7 @@ def training_set(
         grid[grid["recording_id"].isin(set(data["recording_id"]))], heard, durations=durations
     )
     data["listened"] = data["recording_id"].map(share).to_numpy(dtype=float)
+    recordings = recordings.assign(point=fold_groups(recordings))  # B22 : un seul point
     return data.merge(recordings[["recording_id", "point", "site"]], on="recording_id", how="left")
 
 
@@ -930,7 +978,8 @@ def benchmark_folds(
     per_recording = pd.Series([rid in positives for rid in annotated], index=annotated)
     if len(TARGET_CODES) > 1:  # B15 : strates = signature des cibles entendues
         per_recording = _target_signatures(labels, spans, intervals, annotated)
-    points = recordings_table(con).set_index("recording_id")["point"]
+    recordings = recordings_table(con)
+    points = pd.Series(fold_groups(recordings).to_numpy(), index=recordings["recording_id"])
     points = points[~points.index.duplicated()]
     known = per_recording.index.intersection(points.index)
     return fold_assignment(

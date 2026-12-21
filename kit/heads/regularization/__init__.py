@@ -136,6 +136,8 @@ from kit.heads.regularization.classes import (
     CLASS_OF_LABEL,
     POSITIVE_CLASSES,
     merge_rare_classes,
+    negative_class,
+    outside_class,
     window_classes,
 )
 from kit.heads.regularization.decision import (
@@ -303,7 +305,9 @@ __all__ = [
     "nearest_similarity",
     "needs_domain",
     "needs_pool",
+    "negative_class",
     "nuisance_directions",
+    "outside_class",
     "operating_curve",
     "optimise",
     "parse_head",

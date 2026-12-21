@@ -228,6 +228,16 @@ def _per_target(cible: str | None, run: Any) -> None:
         raise typer.Exit(1)
 
 
+def _warn_intra_point(con: sqlite3.Connection) -> None:
+    """Dit, pour un détecteur à un seul point, que l'évaluation est intra-point (B22 de
+    l'audit de portabilité, `dataset.fold_groups`)."""
+    from kit.inputs.dataset import intra_point_note
+
+    note = intra_point_note(con)
+    if note:
+        typer.echo(f"attention : {note}")
+
+
 def _partial(metrics: dict) -> str:
     """« (k négatifs écoutés en partie écartés) » au niveau enregistrement (S4), sinon rien."""
     k = int(metrics.get("n_neg_partial") or 0)
@@ -404,9 +414,13 @@ def import_annotations_command(
         )
     except FileNotFoundError as error:
         raise typer.BadParameter(str(error), param_hint="--dossier") from error
+    except ValueError as error:  # F34 : correspondance fausse, dite en une ligne
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(2) from error
     typer.echo(format_import_report(report))
-    # Étiquettes reçues inconnues, rangées en custom_… : inscrites dans celles du détecteur
-    # (etiquettes.json de son dossier d'annotations), pour que le poste les nomme (F55).
+    # Étiquettes ajoutées reçues (`custom_…`, d'un autre poste ou d'une correspondance) :
+    # inscrites dans celles du détecteur (etiquettes.json de son dossier d'annotations), pour
+    # que le poste les nomme (F55).
     for line in register_base_labels(con, detecteurs.annotations_dir()):
         typer.echo(line)
     apply_annotation_flags(con)
@@ -1442,6 +1456,7 @@ def benchmark(
                     f"[{r.ap_lo:.3f} ; {r.ap_hi:.3f}]"
                 )
         _warn_holm(comparisons, n_boot)
+        _warn_intra_point(con)
         typer.echo(f"rapport : {paths['markdown']}")
 
     _learning(_per_target, cible, one)  # S43
@@ -1472,7 +1487,10 @@ def baselines(
 
         chosen = (TRACK,)
     cible = resolve_target(cible)
-    table, scores = run_baselines(con, cfg, config_path(cfg, "raw"), chosen, target=cible)
+    table, scores = _learning(  # B22 : erreur attendue dite sans trace
+        run_baselines, con, cfg, config_path(cfg, "raw"), chosen, target=cible
+    )
+    _warn_intra_point(con)
     paths = write_baseline_report(
         table, scores, config_path(cfg, "reports"), f"baselines{target_part(cible, '_')}"
     )

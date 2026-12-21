@@ -88,6 +88,8 @@ from kit.heads.regularization import (
     fold_ids,
     needs_domain,
     needs_pool,
+    outside_class,
+    parse_head,
     regularizer_for,
     sample_pool,
     selection_estimate,
@@ -187,7 +189,7 @@ def regularization_context(
     labels = data["label"].to_numpy(dtype=object) if "label" in data else np.full(len(data), None)
     classes = window_classes(labels, data["y"].to_numpy())
     # R15 : négatifs nommés (faux amis, autres espèces…) face au fond écouté (n° 231).
-    hard = (data["y"].to_numpy() == 0) & (classes != "fond")
+    hard = (data["y"].to_numpy() == 0) & (classes != outside_class("fond"))  # S97
     context = Context(groups, hard, classes=classes)
     store = EmbeddingStore(config_path(cfg, "embeddings"), encoder_id)
     if needs_domain(specs):
@@ -287,6 +289,9 @@ def run_head_benchmark(
     methods = expand_methods(methods) or head_methods(tokens, variants)
     context = regularization_context(con, cfg, encoder_id, data, methods, filters)
     y = data["y"].to_numpy()
+    notes = [hard_negatives_note(context.hard, y)] if any(
+        15 in parse_head(m)[1] for m in methods
+    ) else []  # fmt: skip
     groups = data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
     listened = listened_of(data)
@@ -350,7 +355,23 @@ def run_head_benchmark(
         "scores": scores,
         "n_mics": int(len(np.unique(groups))),
         "target": target,
+        "notes": [n for n in notes if n],
     }
+
+
+def hard_negatives_note(hard: np.ndarray, y: np.ndarray) -> str | None:
+    """R15 sans effet, dit (S97 de l'audit de portabilité) : tous les négatifs sont nommés
+    (Gunshot, Rain, Kwata : que des `custom_…`, aucun fond écouté sans étiquette), ou aucun ;
+    le surpoids des négatifs nommés est alors uniforme. None sinon."""
+    negative = np.asarray(y).astype(int) == 0
+    n, k = int(negative.sum()), int((np.asarray(hard, dtype=bool) & negative).sum())
+    if not n or 0 < k < n:
+        return None
+    which = "tous nommés (aucun fond sans étiquette)" if k == n else "aucun nommé"
+    return (
+        f"R15 sans effet : des {n} négatifs, {which} ; le surpoids des négatifs nommés est "
+        "uniforme (fond : label `background`, `custom_fond` ou aucun)"
+    )
 
 
 def level_rows(

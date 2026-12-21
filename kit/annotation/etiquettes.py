@@ -3,15 +3,14 @@
 `detecteurs.annotations_dir`).
 
 - **Étiquettes** : celles du schéma (chant, plusieurs, ? de chaque cible du détecteur, faux ami,
-  `workbench.INTERVAL_ANSWERS`) et celles ajoutées par
-  les annotateurs (nom et couleur, code `custom_<nom simplifié>`, stocké tel quel dans
-  `intervals.label` ; l'entraînement les ignore). Le « − » du poste en retire une de la liste
-  proposée sans l'oublier : elle reste dans `retirees`, et le « + » la propose de nouveau, avec
-  celles déjà présentes dans les annotations. Réajouter un nom connu (même code, ou même nom à
-  la casse près) reprend l'étiquette existante : jamais deux codes pour une même espèce. Le
-  crayon (✎) du poste renomme ou recolore une étiquette sans changer son code : les fenêtres
-  déjà posées la gardent, sous son nouveau nom ; ses anciens noms (`anciens_noms`) la
-  désignent toujours (en-tête d'un projet, « + »).
+  `workbench.INTERVAL_ANSWERS`) et celles ajoutées par les annotateurs (nom et couleur, code
+  `custom_<nom simplifié>`, stocké tel quel dans `intervals.label` ; des négatifs nommés pour
+  l'entraînement). Le « − » du poste en retire une de la liste proposée sans l'oublier : elle reste
+  dans `retirees`, et le « + » la propose de nouveau, avec celles déjà présentes dans les
+  annotations. Réajouter un nom connu (même code, ou même nom à la casse près) reprend l'étiquette
+  existante : jamais deux codes pour une même espèce. Le crayon (✎) du poste renomme ou recolore une
+  étiquette sans changer son code : les fenêtres déjà posées la gardent, sous son nouveau nom ; ses
+  anciens noms (`anciens_noms`) la désignent toujours (en-tête d'un projet, « + »).
 - **Qualités** : A, B, C au départ ; le poste en ajoute (D…) ou en retire de la même façon.
 
 Ancien format (avant le 17/11/2026) : {code : {name, color}} des seules étiquettes ajoutées ;
@@ -74,7 +73,8 @@ def _entry(code: str, item: dict) -> dict | None:
 
 def read_set(path: Path | None = None) -> dict:
     """{"labels", "removed"} (listes de {code, name, color}, dans l'ordre proposé) et
-    {"qualities", "removed_qualities"} (listes de codes). Sans fichier : le schéma et A, B, C."""
+    {"qualities", "removed_qualities"} (listes de codes). Sans fichier : le schéma et A, B, C.
+    Avec : les étiquettes du schéma qu'il ne nomme pas (cible ajoutée depuis) en plus."""
     from kit.inputs.labels import QUALITIES
 
     path = path or LABELS_FILE
@@ -99,6 +99,13 @@ def read_set(path: Path | None = None) -> dict:
 
     labels = entries("etiquettes")
     removed = [e for e in entries("retirees") if e["code"] not in {x["code"] for x in labels}]
+    # F33 : une cible ajoutée à cibles.yaml après l'écriture du fichier y entre d'office (ses
+    # étiquettes du schéma ni proposées ni retirées), devant les étiquettes ajoutées.
+    seen = {e["code"] for e in labels} | {e["code"] for e in removed}
+    missing = [e for e in _builtin() if e["code"] not in seen]
+    if missing:
+        at = next((i for i, e in enumerate(labels) if is_custom(e["code"])), len(labels))
+        labels[at:at] = missing
     qualities = [str(q) for q in data.get("qualites", QUALITIES)]
     removed_q = [str(q) for q in data.get("qualites_retirees", []) if str(q) not in qualities]
     return {

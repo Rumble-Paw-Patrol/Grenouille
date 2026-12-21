@@ -41,7 +41,7 @@ qc:
 # Bases annotées reçues (annotations_recues/) : étiquette reçue → code de la cible. « rain » est
 # le même sens que la cible `pluie` (la classe hors cibles « rain » du poste s'affiche
 # « pluie », `annotation/workbench.meaning_duplicates`) ; sans cette ligne, une table en
-# anglais rangerait ses intervalles en `custom_rain`, que l'entraînement ignore.
+# anglais rangerait ses intervalles en `inconnu_rain`, écartés de l'apprentissage.
 annotations:
   correspondances: {rain: pluie}
 

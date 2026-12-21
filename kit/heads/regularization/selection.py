@@ -16,9 +16,9 @@ def sample_pool(
     hasard partition par partition, hors fenêtres du benchmark (`exclude`) et fenêtres
     arrêtées par une porte."""
     from kit.embedding.store import gated_mask
-    from kit.inputs.dataset import recordings_table
+    from kit.inputs.dataset import recording_groups
 
-    group_of = recordings_table(con).set_index("recording_id")[by].astype(str)
+    group_of = recording_groups(con, by).astype(str)  # B22 : comme `training_set`
     rng = np.random.default_rng(seed)
     fragments = list(store.fragments(filters))
     per_fragment = max(1, int(np.ceil(size / max(len(fragments), 1))))

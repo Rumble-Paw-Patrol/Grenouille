@@ -68,9 +68,9 @@ def domain_statistics(emb: np.ndarray, groups: np.ndarray, by: str = "point") ->
 def store_domain_statistics(con, store, filters: dict | None, by: str = "point") -> DomainStats:
     """Statistiques de chaque micro (ou site) sur tout son stock, fenêtres arrêtées exclues."""
     from kit.embedding.store import gated_mask
-    from kit.inputs.dataset import recordings_table
+    from kit.inputs.dataset import recording_groups
 
-    group_of = recordings_table(con).set_index("recording_id")[by].astype(str)
+    group_of = recording_groups(con, by).astype(str)  # B22 : comme `training_set`
     acc = _Accumulator()
     for path in store.fragments(filters):
         meta, emb = store.read(path)

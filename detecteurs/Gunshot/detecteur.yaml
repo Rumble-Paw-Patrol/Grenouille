@@ -42,8 +42,8 @@ qc:
 
 # Bases annotées reçues (annotations_recues/) : étiquette reçue → code de la cible. Les noms
 # anglais des jeux et des modèles (« gunshot », « gun » : classes `Gunshot_and_gunfire` de
-# Perch 2.0, `Gun` de BirdNET) et « tir » ; sans ces lignes, ils seraient rangés en `custom_…`,
-# que l'entraînement ignore. Une autre étiquette s'ajoute ici.
+# Perch 2.0, `Gun` de BirdNET) et « tir » ; sans ces lignes, ils seraient rangés en
+# `inconnu_…`, écartés de l'apprentissage. Une autre étiquette s'ajoute ici.
 annotations:
   correspondances: {gunshot: coup_de_feu, gun: coup_de_feu, tir: coup_de_feu}
 

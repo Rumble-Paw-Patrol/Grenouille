@@ -103,7 +103,9 @@ def fold_assignment(
         )
     if n_splits == LOMO:
         return lomo_assignment(groups, (y > 0).astype(int), seed)
-    k = min(n_splits, len(unique))
+    # Pas plus de folds que d'exemples de la classe la plus nombreuse (scikit-learn refuse
+    # sinon) : petit détecteur, ou un seul point jugé par enregistrement (B22).
+    k = min(n_splits, len(unique), int(np.unique(y, return_counts=True)[1].max()))
     cv = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=seed)
     out: dict[str, int] = {}
     with warnings.catch_warnings():  # classe rare : moins de positifs que de folds

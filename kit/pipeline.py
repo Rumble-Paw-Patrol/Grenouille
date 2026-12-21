@@ -763,6 +763,18 @@ def explain(error: Exception) -> str:
     text = str(error)
     if NO_LISTENED_NEGATIVE in text:
         return text
+    if "au moins deux groupes" in text:  # B22 : annotations sur un seul des points
+        return (
+            "annotations sur un seul point (micro) alors que le détecteur en a plusieurs : la "
+            "validation croisée tient un point à l'écart dans chaque fold ; annoter au moins un "
+            "autre point avant d'entraîner ou de comparer des têtes (un détecteur qui n'a qu'un "
+            "point est jugé par enregistrement, sans rien à faire)"
+        )
+    if "positifs sur un seul point" in text and "#" in text:  # B22 : folds par enregistrement
+        return (
+            f"{text} ; détecteur à un seul point, folds par enregistrement : annoter des "
+            "positifs dans au moins un autre enregistrement"
+        )
     if "positifs sur un seul point" in text:
         return (
             f"{text} ; annoter des positifs sur au moins un autre point (micro) avant "
@@ -962,6 +974,7 @@ def head_benchmark_report(
     from kit.evaluation.benchmark import RECALLS, report_columns, report_notes, to_markdown
     from kit.evaluation.evaluate import MIN_UNITS, holm_reach
     from kit.evaluation.head_benchmark import run_head_benchmark
+    from kit.inputs.dataset import intra_point_note
     from kit.inputs.labels import target_part
 
     out = run_head_benchmark(con, cfg, encoder, methods, filters, target)
@@ -982,6 +995,10 @@ def head_benchmark_report(
         "avec remise des intervalles.",
         "",
     ]
+    intra = intra_point_note(con)  # B22 : un seul point, folds par enregistrement
+    if intra:
+        text[-2] = f"{out.get('n_mics', '?')} enregistrements : {intra}."
+    text += [f"Attention : {note}.\n" for note in out.get("notes") or []]  # S97
     for level in ("window", "recording"):
         part = table[table["level"] == level]
         text += [f"## Niveau {level}", "", to_markdown(part[[c for c in shown if c in part]]), ""]
@@ -1016,6 +1033,10 @@ def head_benchmark_report(
             f"sélection honnête (R74) : {selection['fold_ap_selection']:.3f} par fold contre "
             f"{selection['fold_ap_winner']:.3f} pour la gagnante {selection['winner']}"
         )
+    if intra:
+        lines.append(f"attention : {intra}")
+    for note in out.get("notes") or []:  # S97 : R15 sans effet
+        lines.append(f"attention : {note}")
     if int(out.get("n_mics") or 0) < MIN_UNITS:
         lines.append(
             f"{out.get('n_mics')} points seulement : intervalles non interprétables "

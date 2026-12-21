@@ -29,11 +29,13 @@ est ignorée, et dite (`ignorees`), pas en erreur. Un export du poste (`extraits
 dossier, il est importé comme les réponses du poste (`service.import_answers`) ; plus bas, il
 est refusé avec la marche à suivre.
 
-Correspondance des étiquettes (`label_resolver`) : code de cible, nom d'espèce, nom court
-(`cibles.yaml`), étiquette d'intervalle du poste (`<code>_chorus`, `false_friend`…), plus la
-table `annotations.correspondances` de la configuration ; une étiquette inconnue devient
-`custom_<nom simplifié>`, comme une étiquette ajoutée dans le poste (l'entraînement l'ignore),
-et le rapport la compte.
+Correspondance des étiquettes (`label_resolver`) : code de cible, nom d'espèce, nom court,
+synonymes (`cibles.yaml`), étiquette d'intervalle du poste (`<code>_chorus`, `false_friend`,
+`custom_…`), plus la table `annotations.correspondances` de la configuration ; une cible notée
+douteuse (« ? », « douteux », « cf. ») devient `<code>_uncertain`, écartée ; une étiquette
+inconnue devient `inconnu_<nom simplifié>`, écartée de l'apprentissage tant qu'une
+correspondance ne la rattache pas (à une cible, ou à `custom_<nom>` pour en faire un négatif
+nommé), et le rapport la compte (S98, S99 de l'audit de portabilité).
 """
 
 from __future__ import annotations
@@ -62,8 +64,8 @@ SOURCE = "external"  # `labels.SOURCES` : réponse d'un outil externe (Raven…)
 # n'ajoute que des chants. Limite : une grille de fenêtres de moins de 1 s verrait du fond dans
 # la marge.
 MARGIN_S = 0.5
-# Étiquette d'un intervalle reçu sans étiquette (cellule vide) : une étiquette ajoutée, comptée.
-NO_LABEL = "custom_sans_etiquette"
+# Étiquette d'un intervalle reçu sans étiquette (cellule vide) : inconnue, écartée, comptée.
+NO_LABEL = "inconnu_sans_etiquette"
 
 # Colonnes reconnues (`_column_key`), par ordre de préférence. Pour le fichier, le chemin
 # complet de Raven passe avant le nom seul : il départage deux enregistrements de même nom.
@@ -326,53 +328,91 @@ def _label_key(text: Any) -> str:
     return re.sub(r"[^a-z0-9]+", " ", normalize(str(text))).strip()
 
 
+# S98 : marques d'un doute dans une étiquette reçue (« Strix virgata ? », « kwata? », « Strix
+# virgata (douteux) », « Strix cf. virgata »), mots comparés après `_label_key`.
+DOUBT_WORDS = frozenset(
+    ("douteux", "douteuse", "doute", "incertain", "incertaine", "uncertain", "prob", "probable",
+     "cf", "possible", "maybe", "unsure")
+)  # fmt: skip
+
+
+def _doubt(raw: Any) -> tuple[str, bool]:
+    """(clé de l'étiquette sans ses marques de doute, doute ?) : un « ? » n'importe où, ou un
+    mot de `DOUBT_WORDS` (S98 de l'audit de portabilité : `_label_key` effaçait le « ? » et
+    rendait certaine une cible notée douteuse)."""
+    words = _label_key(raw).split()
+    kept = [w for w in words if w not in DOUBT_WORDS]
+    return " ".join(kept), ("?" in str(raw) or len(kept) < len(words))
+
+
 def label_resolver(cfg: dict[str, Any] | None = None) -> Callable[[str], tuple[str, bool]]:
     """Fonction étiquette reçue → (étiquette d'intervalle, reconnue ?).
 
-    Reconnues : code de cible, nom d'espèce ou nom court de `cibles.yaml` (→ code de la cible),
-    étiquette d'intervalle du poste (`<code>_chorus`, `<code>_uncertain`, `false_friend`,
-    `custom_…`), clé de `annotations.correspondances` (étiquette reçue → code de cible,
-    étiquette du poste, ou `custom_…`). Inconnue : `custom_<nom simplifié>`
-    (`annotation.etiquettes.slug`, comme le poste), non reconnue. `ValueError` si une valeur de
-    `annotations.correspondances` n'est elle-même pas reconnue.
+    Reconnues : code de cible, nom d'espèce, nom court ou synonyme de `cibles.yaml` (→ code de
+    la cible ; `synonymes`, S99), étiquette d'intervalle du poste (`<code>_chorus`,
+    `<code>_uncertain`, `false_friend`, `custom_…`), clé de `annotations.correspondances`
+    (étiquette reçue → code de cible, étiquette du poste, `custom_…`, ou étiquette hors cibles
+    du schéma comme `background`, `bird`, `rain` : F34, seulement comme correspondance). Une
+    étiquette qui marque un doute (`_doubt` : « ? », « douteux », « cf. »…) sur une cible
+    donne `<code>_uncertain`, écartée
+    (S98). Inconnue : `inconnu_<nom simplifié>` (`labels.UNKNOWN_PREFIX`), écartée de
+    l'apprentissage, non reconnue (S99 : avant, `custom_…`, un négatif dur). `ValueError` si
+    une valeur de `annotations.correspondances` n'est elle-même pas reconnue.
     """
     from kit.annotation.etiquettes import slug
+    from kit.inputs.labels import OTHER_LABELS, UNKNOWN_PREFIX
     from kit.service import CUSTOM_PREFIX, INTERVAL_LABELS
 
     base: dict[str, str] = {}
     for label in INTERVAL_LABELS:
         base[_label_key(label)] = label
     for target in TARGETS:
-        for name in (target["code"], target.get("espece"), target.get("nom_court")):
+        names = (target["code"], target.get("espece"), target.get("nom_court"))
+        for name in (*names, *(target.get("synonymes") or ())):
             if name:
                 base[_label_key(name)] = target["code"]
 
     def known(text: str) -> str | None:
-        if str(text).startswith(CUSTOM_PREFIX):
+        if str(text).startswith((CUSTOM_PREFIX, UNKNOWN_PREFIX)):
             return str(text)
         return base.get(_label_key(text))
 
+    # F34 : une correspondance peut aussi viser une étiquette hors cibles du schéma (fond,
+    # oiseau, pluie…) ; une étiquette reçue telle quelle (« bird ») n'est pas reconnue pour
+    # autant : « rain » d'un partenaire de Rain dit peut-être sa cible.
+    others = {_label_key(label): label for label in OTHER_LABELS}
     table = ((cfg or {}).get("annotations") or {}).get("correspondances") or {}
     mapped: dict[str, str] = {}
     for received, wanted in table.items():
-        resolved = known(str(wanted))
+        resolved = known(str(wanted)) or others.get(_label_key(wanted))
         if resolved is None:
             raise ValueError(
                 f"annotations.correspondances : {received!r} → {wanted!r}, étiquette inconnue "
-                f"(attendu : un code de cible {list(TARGET_CODES)}, une étiquette du poste ou "
-                "custom_…)"
+                f"(attendu : un code de cible {list(TARGET_CODES)}, une étiquette du poste "
+                f"(false_friend, custom_…) ou hors cibles ({', '.join(OTHER_LABELS)}))"
             )
         mapped[_label_key(received)] = resolved
+
+    def doubtful(label: str) -> str:
+        """`<code>_uncertain` pour une étiquette de cible, l'étiquette sinon."""
+        code = target_of(label)
+        return f"{code}_uncertain" if code is not None else label
 
     def resolve(raw: str) -> tuple[str, bool]:
         key = _label_key(raw)
         if key in mapped:
             return mapped[key], True
+        if not str(raw).startswith((CUSTOM_PREFIX, UNKNOWN_PREFIX)):
+            plain, doubt = _doubt(raw)
+            if doubt and plain:
+                found = mapped.get(plain) or base.get(plain)
+                if found is not None:
+                    return doubtful(found), True
         found = known(raw)
         if found is not None:
             return found, True
-        code = slug(str(raw))
-        return (code if code != CUSTOM_PREFIX else NO_LABEL), False
+        name = slug(str(raw))[len(CUSTOM_PREFIX) :]
+        return (UNKNOWN_PREFIX + name if name else NO_LABEL), False
 
     return resolve
 
@@ -689,7 +729,8 @@ def import_external(
     Rapport : `fichiers` (tables lues), `lignes`, `extraits` (ajoutés), `deja_importes`,
     `intervalles` (ajoutés), `n_<code>` (intervalles ajoutés de chaque cible, chœurs et douteux
     compris), `autres` (étiquettes reconnues hors cibles, par étiquette), `inconnus` (étiquette
-    reçue → nombre, rangées en `custom_…`), `introuvables` (absents de la base et du disque),
+    reçue → nombre, rangées en `inconnu_…`, écartées), `introuvables` (absents de la base et du
+    disque),
     `non_inventories` (présents sous `paths.raw` mais pas en base : format à convertir, fichier
     vide ou illisible, S75), `ambigus` et `dossiers_differents` (S74) (fichier → nombre de
     lignes, non importées), `ignorees` ([(table, raison)] : tables sans colonne de temps ni
@@ -894,7 +935,7 @@ def import_external(
                 target = target_of(member[2])
                 if target is not None:
                     counts[f"n_{target}"] += 1
-                elif not member[2].startswith("custom_"):
+                elif not member[2].startswith(("custom_", "inconnu_")):
                     others[member[2]] += 1
     for key, value in counts.items():
         report[key] = int(value)
@@ -946,9 +987,11 @@ def format_import_report(report: dict[str, Any]) -> str:
         )
     if report["inconnus"]:
         lines.append(
-            "étiquettes inconnues, rangées en custom_… (pour les rattacher : les ajouter à "
-            "annotations.correspondances, puis renommer la table pour la réimporter ; une table "
-            "déjà lue n'est pas relue) : " + json.dumps(report["inconnus"], ensure_ascii=False)
+            "étiquettes inconnues, rangées en inconnu_… et écartées de l'apprentissage (pour "
+            "les rattacher à une cible, ou à custom_<nom> pour en faire des négatifs nommés : "
+            "les ajouter à annotations.correspondances, puis renommer la table pour la "
+            "réimporter ; une table déjà lue n'est pas relue) : "
+            + json.dumps(report["inconnus"], ensure_ascii=False)
         )
     for key, text in (
         ("introuvables", "fichiers absents de la base et du dossier audio (inventorier d'abord)"),

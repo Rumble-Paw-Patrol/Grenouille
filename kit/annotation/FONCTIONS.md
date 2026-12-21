@@ -39,6 +39,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Fait : pour tout détecteur, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Celui de Blanci est l'en-tête d'origine (A. blanci et sa grenouille, `bandeau.ORIGINAL_HEADER`), versionné dans `detecteurs/Blanci/annotations/entete/entete.json` : rien n'est écrit pour lui. Avant le n° 228 : rien pour Blanci (None), l'en-tête d'origine venant du code. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
 - Pourquoi : un nouveau détecteur ne doit hériter ni de l'en-tête d'A. blanci (chant et sprite de Molokoi) ni de ses étiquettes ; écrire d'avance `etiquettes.json` aurait figé la liste des cibles du premier lancement.
 - Limite : une fois `etiquettes.json` écrit (premier changement), une cible ajoutée plus tard à `cibles.yaml` n'entre plus d'office dans la liste proposée ; elle reste connue (schéma) et se remet au crayon ✎ du visualiseur.
+- Lot 9 de l'audit de portabilité (21/12/2026) (F33) : `etiquettes.read_set` ajoute, devant les étiquettes ajoutées, les étiquettes du schéma (cibles, faux ami) qu'`etiquettes.json` ne nomme ni dans « etiquettes » ni dans « retirees » : une cible ajoutée à `cibles.yaml` après l'écriture du fichier (premier import d'étiquettes, premier changement au poste) est proposée par le poste comme par le paquet. Blanci, dont le fichier nomme les quatre, est inchangé.
 
 #### `label(name)` — [projets.py:62](projets.py#L62)
 
@@ -177,6 +178,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Changé : sans `paths.queues`, `files_ecoute/` du dossier d'annotations du détecteur de `cfg["detecteur"]`, pour tous ; une configuration sans détecteur (faite à la main) : `paths.reports/files/`. Avant le n° 228, Blanci gardait `paths.reports/files/` ; ses files du lot 1 sont dans `detecteurs/Blanci/annotations/files_ecoute/`. Les tests ne peuvent plus écrire une file sans `paths.queues` : `tests/conftest.py` refuse un `write_queue` dont le dossier est dans le dépôt.
 
 #### `phenology_candidates`, `negative_mining_candidates` — [selection.py:392](selection.py#L392), [selection.py:317](selection.py#L317)
+- Lot 9 de l'audit de portabilité (21/12/2026) (F30) : en mode `false_friends`, un faux ami est tout négatif étiqueté hors du fond (`named_negatives` : tout label hors `NOT_FRIENDS` et des doutes, `custom_…` compris, sauf `custom_fond`) ; avec `target`, les positifs des autres cibles en sont aussi. Avant : six étiquettes figées, et Gunshot, Rain, Kwata (tous leurs négatifs en `custom_…`) étaient refusés.
 
 - Quand : méthodes « phenology » et « negative_mining » du sélecteur.
 - `phenology_candidates` : drapeaux du détecteur (`excluding_flags(cfg)`) ; testé par `test_the_phenology_template_follows_the_exclusions_of_the_detector`.

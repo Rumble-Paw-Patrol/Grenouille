@@ -44,7 +44,7 @@ from kit.inputs.dataset import (
     embedded_training_set,
     folds_for,
     gap_radius_of,
-    recordings_table,
+    recording_groups,
     select_target,
     single_class_error,
 )
@@ -237,7 +237,7 @@ def run_benchmark(
         per_encoder[encoder_id] = tuple(rest)
     results = pd.concat(tables, ignore_index=True)
     results = results.sort_values(["level", "ap"], ascending=[True, False], kind="stable")
-    points = recordings_table(con).set_index("recording_id")["point"]
+    points = recording_groups(con)  # B22 : groupe des folds, comme `training_set`
     return results.reset_index(drop=True), compare_encoders(per_encoder, cfg, points)
 
 

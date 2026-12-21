@@ -77,6 +77,7 @@ from kit.inputs.dataset import (
     embedded_training_set,
     folds_for,
     gap_radius_of,
+    intra_point_note,
     local_minutes,
     reannotations,
     recordings_table,
@@ -240,6 +241,9 @@ class TrainResult:
     decision: dict[str, Any] = field(default_factory=dict)  # `choose_threshold` (n° 229)
     # Cibles non entraînées (B15, B16 de l'audit de portabilité) : {cible : raison}.
     skipped: dict[str, str] = field(default_factory=dict)
+    # À dire avec la tête : réglage choisi faute d'AP interne (B23), évaluation intra-point
+    # (B22, dite une fois pour la version, sur la première tête).
+    notes: tuple[str, ...] = ()
 
     def summary(self) -> str:
         lines = [r._one() for r in [self, *self.others]]
@@ -258,6 +262,7 @@ class TrainResult:
             f"seuil {self.threshold:.3f} à précision ≥ {self.min_precision} "
             f"(rappel {self.recall_at_threshold:.3f})"
         ]
+        lines += [f"attention : {note}" for note in self.notes]
         return "\n".join([text, *(f"  {line}" for line in lines)])
 
 
@@ -318,6 +323,9 @@ def train_and_register(
         for method in methods
         for t in trainable
     ]
+    intra = intra_point_note(con)  # B22 : un seul point, folds par enregistrement
+    if intra:
+        results[0] = dataclasses.replace(results[0], notes=(*results[0].notes, intra))
     return dataclasses.replace(results[0], others=results[1:], skipped=skipped)
 
 
@@ -439,6 +447,7 @@ def _train_target(
         )
     tid = threshold_id(encoder_id, version, min_precision, target, method)
     model_id = head_id(encoder_id, version, target, method)
+    notes = undefined_tuning_notes(head.meta)  # B23 : aucune AP interne finie
     head.meta |= {
         "encoder_id": encoder_id,
         "version": version,
@@ -513,6 +522,23 @@ def _train_target(
         target,
         method=method,
         decision=decision,
+        notes=notes,
+    )
+
+
+def undefined_tuning_notes(meta: dict) -> tuple[str, ...]:
+    """(« AP interne indéfinie : C par défaut … »,) quand le réglage d'une tête (C, alpha…) a
+    été choisi sans aucune AP interne finie (chaque fold interne n'a qu'une classe : chaque
+    point n'a que des positifs ou que du fond), sinon () : le réglage retenu est alors le
+    premier de la grille, pas un choix (B23 de l'audit de portabilité)."""
+    path = meta.get("cv_ap") or {}
+    if not path or any(np.isfinite(float(v)) for v in path.values()):
+        return ()
+    param = meta.get("param", "C")
+    return (
+        f"AP interne indéfinie : {param} par défaut ({meta.get(param)}), aucun fold interne "
+        "n'a les deux classes (chaque point n'a que des positifs ou que du fond) ; annoter "
+        "du fond sur les points à positifs",
     )
 
 
@@ -632,7 +658,9 @@ def estimate_prevalence(
 def write_regularization_path(cfg: dict, head: Any, stem: str) -> Path:
     """R76 : chemin de régularisation de la tête (AP moyenne ± erreur type selon C, C retenu)
     en CSV, et en PNG si matplotlib est là : un optimum plat dit que le choix de C importe peu.
-    Têtes classiques : le réglage nommé par `meta["param"]` (alpha, max_depth…) au lieu de C."""
+    Têtes classiques : le réglage nommé par `meta["param"]` (alpha, max_depth…) au lieu de C.
+    Aucune AP interne finie : le CSV seul (B23 de l'audit de portabilité : l'axe log levait
+    après l'enregistrement de la tête, et chaque relance ajoutait une version)."""
     reports = config_path(cfg, "reports")
     reports.mkdir(parents=True, exist_ok=True)
     param = head.meta.get("param", "C")
@@ -646,6 +674,8 @@ def write_regularization_path(cfg: dict, head: Any, stem: str) -> Path:
     path["chosen"] = np.isclose(path[param], float(head.meta[param]))
     csv = reports / f"{stem}.csv"
     path.to_csv(csv, index=False)
+    if not np.isfinite(path["ap"].to_numpy(dtype=float)).any():  # B23 : rien à tracer
+        return csv
     try:
         import matplotlib
 
@@ -1061,6 +1091,21 @@ INTERVAL_LABELS = (*TARGET_INTERVAL_LABELS, "false_friend")
 CUSTOM_PREFIX = "custom_"
 
 
+def interval_label_allowed(label: str) -> bool:
+    """Étiquette d'intervalle rangeable : du schéma (cibles, faux ami), ajoutée
+    (`custom_…`), reçue inconnue (`inconnu_…`, écartée : S99), ou hors cibles du schéma
+    (`background`, `bird`…) visée par une correspondance de table reçue (F34 de l'audit de
+    portabilité)."""
+    from kit.inputs.labels import OTHER_LABELS, UNKNOWN_PREFIX
+
+    text = str(label)
+    return (
+        text in INTERVAL_LABELS
+        or text in OTHER_LABELS
+        or text.startswith((CUSTOM_PREFIX, UNKNOWN_PREFIX))
+    )
+
+
 INTERVAL_COLUMNS = (
     "span_id, start_s, end_s, label, quality, channel, f_min_hz, f_max_hz, fme_hz, comment"
 )
@@ -1117,7 +1162,7 @@ def append_span(
     for i0, i1, label, *rest in intervals:
         rest = [*rest, *[None] * (6 - len(rest))]
         interval_quality, channel, f_min, f_max, fme, note = rest[:6]
-        if label not in INTERVAL_LABELS and not label.startswith(CUSTOM_PREFIX):
+        if not interval_label_allowed(label):
             raise ValueError(f"label d'intervalle inconnu : {label!r}")
         _check_quality(interval_quality)
         if channel is not None and (
@@ -1187,9 +1232,11 @@ def append_labels_bulk(
     annotator: str | None = None,
 ) -> int:
     """Même label sur beaucoup de fenêtres existantes, en une transaction (étiquetage en bloc
-    d'un groupe homogène, DECISIONS n° 99). Ajout seul, comme `append_label`."""
-    if label not in LABELS:
-        raise ValueError(f"label inconnu : {label!r} (attendus : {', '.join(LABELS)})")
+    d'un groupe homogène, DECISIONS n° 99). Ajout seul, comme `append_label`. Une étiquette
+    ajoutée (`custom_…`) est acceptée, comme dans `append_span` (F32 de l'audit de
+    portabilité : un groupe entendu `custom_sosie` était proposé, puis refusé)."""
+    if label not in LABELS and not str(label).startswith(CUSTOM_PREFIX):
+        raise ValueError(f"label inconnu : {label!r} (attendus : {', '.join(LABELS)}, custom_…)")
     if source not in SOURCES:
         raise ValueError(f"source inconnue : {source!r} (attendues : {', '.join(SOURCES)})")
     window_ids = list(dict.fromkeys(window_ids))

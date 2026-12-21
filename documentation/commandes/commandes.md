@@ -7,7 +7,7 @@
 - `detecteurs` : les détecteurs de `detecteurs/`, leurs cibles, et celui de la commande
 - `pipeline` : la chaîne en un clic (`inventaire`, `encodage`, `tetes`, `scores`, `visualisation` ; aucune étape : toutes), appelée par les lanceurs du dossier du détecteur ; `--dry-run` : le plan, sans rien écrire ni lancer ; journal : `<reports>/pipeline.md`
 - `inventaire` : rapport d'inventaire du détecteur (`<reports>/inventaire.md`)
-- `import-annotations` : importe les tables Raven ou CSV déposées dans `annotations_recues/` (`--partiel`, `--annotateur`, `--dossier`) ; lit aussi les étiquettes d'Audacity et les CSV en UTF-16 ; une table `fichier,label` sans bornes vaut le fichier entier ; un chemin relatif doit désigner le même dossier qu'en base ; des homonymes se départagent par des colonnes `jeu`, `site`, `micro` ou par le dossier de la table (`annotations_recues/<jeu>/<site>/<micro>/`) ; une table de métadonnées (sans colonne de temps ni d'étiquette) est ignorée et dite ; les exports du poste (`extraits_annotes.csv`, `intervalles_annotes.csv`) posés à la racine sont laissés au clic 1 et à `import-labels`
+- `import-annotations` : importe les tables Raven ou CSV déposées dans `annotations_recues/` (`--partiel`, `--annotateur`, `--dossier`) ; lit aussi les étiquettes d'Audacity et les CSV en UTF-16 ; une table `fichier,label` sans bornes vaut le fichier entier ; un chemin relatif doit désigner le même dossier qu'en base ; des homonymes se départagent par des colonnes `jeu`, `site`, `micro` ou par le dossier de la table (`annotations_recues/<jeu>/<site>/<micro>/`) ; une table de métadonnées (sans colonne de temps ni d'étiquette) est ignorée et dite ; les exports du poste (`extraits_annotes.csv`, `intervalles_annotes.csv`) posés à la racine sont laissés au clic 1 et à `import-labels` ; étiquettes : une cible notée douteuse (« ? », « douteux », « cf. ») devient `<code>_uncertain`, une étiquette inconnue `inconnu_<nom>`, toutes deux écartées de l'apprentissage ; `annotations.correspondances` peut viser un code de cible, `custom_<nom>` ou une étiquette hors cibles (`background`…) ; une correspondance fausse sort en une ligne, code 2
 - `poids` : télécharge les poids des encodeurs de `pipeline.encoders` (`--encoder`), avant un encodage sans réseau
 
 ## Données
@@ -30,7 +30,7 @@
 - `import-labels` : recharge des annotations exportées ailleurs (réponses `kit-reponses-1`, et `blanci-reponses-1` d'avant le template) ; dit les extraits coupés à la fin du fichier et les étiquettes hors du schéma du détecteur
 - `paquet` : paquet d'écoute pour un encadrant sans GitHub ni disques ; chaque candidat part avec l'extrait écouté au poste (l'enregistrement entier jusqu'à `selection.max_extract_s`, sa tranche au-delà, le candidat pour une file « plan ») ; `--projet` : files, étiquettes ajoutées et qualités d'un projet du poste
 - `agreement` : accord entre deux annotateurs
-- `select` : sélection de candidats (actif, positive mining, clusters, trous, négatifs difficiles)
+- `select` : sélection de candidats (actif, positive mining, clusters, trous, négatifs difficiles ; `--method negative_mining --mode false_friends` part de tout négatif étiqueté hors du fond, `custom_…` compris, et avec `--cible` des positifs des autres cibles)
 - `cluster` : clustering HDBSCAN des embeddings
 - `cluster-status` : avancement des groupes
 - `cluster-label` : étiquette un groupe en bloc
@@ -57,6 +57,7 @@
 - `baselines` : références sans encodeur, sur la piste de chaque enregistrement (`--channels` : d'autres pistes, ex. « 0,1 »)
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
+- Un seul point (hydrophone unique, AudioMoth seul, clips vidés à plat) : `train`, `heads`, `benchmark`, `baselines` et l'étape `tetes` jugent par enregistrement et disent « évaluation intra-point, pas hors site »
 - `heads-curve` : performance selon le nombre d'annotations du point ou site jugé
 - Plusieurs cibles : `benchmark`, `heads`, `heads-curve`, `evaluate`, `benchmark-all` et `ensemble --concat` jugent une cible à la fois (`--cible`, sinon chaque cible l'une après l'autre, rapports suffixés par la cible) ; `ensemble --sources` refuse des sources de cibles différentes ; `cluster --mode c1` prend `--cible`
 - `fusion-bench` : compare les fusions

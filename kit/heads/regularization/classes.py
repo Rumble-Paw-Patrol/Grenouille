@@ -28,19 +28,57 @@ ANY_TARGET = "cible"
 POSITIVE_CLASSES = (*TARGET_CODES, ANY_TARGET)
 
 
+# Étiquettes ajoutées (poste, import : `custom_<nom>`) : chacune sa classe, « <nom> » ;
+# `custom_fond` (fond noté par un partenaire, jeux publics) est le fond (S97 de l'audit de
+# portabilité : toutes rangées en « autre », la tête multiclasse de Gunshot, Rain et Kwata,
+# dont tous les négatifs sont des `custom_`, n'avait que deux classes).
+CUSTOM_PREFIX = "custom_"
+CUSTOM_BACKGROUND = "custom_fond"
+# Classe hors cibles qui porte le nom d'une classe positive (cible `pluie` de Rain et étiquette
+# « rain », `custom_pluie`…) : suffixée, sinon `MulticlassHead.decision` la comptait positive
+# (S100 de l'audit de portabilité).
+OUTSIDE_SUFFIX = " (hors cible)"
+
+
+def _positive_classes() -> tuple[str, ...]:
+    """Classes positives, lues à l'appel (cibles du détecteur, puis `cible`)."""
+    return (*TARGET_CODES, ANY_TARGET)
+
+
+def outside_class(name: str) -> str:
+    """Nom d'une classe hors cibles : `name`, suffixé s'il est celui d'une classe positive."""
+    return f"{name}{OUTSIDE_SUFFIX}" if name in _positive_classes() else name
+
+
+def negative_class(label) -> str:
+    """Classe d'une fenêtre négative d'après son label : `CLASS_OF_LABEL`, `<nom>` pour
+    `custom_<nom>` (`custom_fond` : le fond), le fond sans label, `autre` pour un label
+    inconnu ; jamais une classe positive (`outside_class`)."""
+    if label is None or label != label:
+        name = "fond"
+    elif str(label) in CLASS_OF_LABEL:
+        name = CLASS_OF_LABEL[str(label)]
+    elif str(label) == CUSTOM_BACKGROUND:
+        name = "fond"
+    elif str(label).startswith(CUSTOM_PREFIX):
+        name = str(label)[len(CUSTOM_PREFIX) :].replace("_", " ").strip() or "autre"
+    else:
+        name = "autre"
+    return outside_class(name)
+
+
 def window_classes(labels: np.ndarray, y: np.ndarray) -> np.ndarray:
     """R67 : classe de chaque fenêtre — sa cible pour les positifs (`blanci`…, `cible` si son
-    label n'en dit pas), la classe de son label d'annotation sinon (`CLASS_OF_LABEL`), `fond`
-    pour les labels absents, `autre` pour un label inconnu."""
+    label n'en dit pas), sinon celle de son label (`negative_class` : `CLASS_OF_LABEL`,
+    `<nom>` pour une étiquette ajoutée `custom_<nom>`, `fond` pour `custom_fond` et les
+    labels absents, `autre` pour un label inconnu)."""
     y = np.asarray(y).astype(int)
     out = []
     for i, label in enumerate(np.asarray(labels, dtype=object)):
         if y[i] == 1:
             out.append(target_of(label) or ANY_TARGET)
-        elif label is None or label != label:
-            out.append("fond")
         else:
-            out.append(CLASS_OF_LABEL.get(str(label), "autre"))
+            out.append(negative_class(label))
     return np.array(out, dtype=object)
 
 
@@ -48,11 +86,12 @@ def merge_rare_classes(classes: np.ndarray, min_count: int = 10) -> np.ndarray:
     """R67 : une classe de moins de `min_count` fenêtres (hors cibles) rejoint `autre` ;
     si `autre` reste sous le seuil, elle rejoint `fond`. Une classe de 3 exemples ne s'apprend
     pas, elle ajoute du bruit."""
+    background, other = outside_class("fond"), outside_class("autre")
     classes = np.asarray(classes, dtype=object).copy()
     names, counts = np.unique(classes, return_counts=True)
     for name, count in zip(names, counts, strict=True):
-        if name not in (*POSITIVE_CLASSES, "fond", "autre") and count < min_count:
-            classes[classes == name] = "autre"
-    if 0 < (classes == "autre").sum() < min_count:
-        classes[classes == "autre"] = "fond"
+        if name not in (*_positive_classes(), background, other) and count < min_count:
+            classes[classes == name] = other
+    if 0 < (classes == other).sum() < min_count:
+        classes[classes == other] = background
     return classes

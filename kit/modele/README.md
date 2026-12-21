@@ -19,6 +19,26 @@ Le code se choisit au début : le changer rendrait les étiquettes déjà posée
 
 Mode d'emploi des cinq clics et des couches de configuration : `detecteurs/README.md`.
 
+## Étiquettes reçues
+
+Les tables déposées dans `annotations_recues/` (Raven, Audacity, CSV d'un partenaire) sont importées au clic `1_inventaire_qc`. Leurs étiquettes sont lues ainsi (`kit/inputs/externes.py`) :
+
+- reconnues d'office : le code, le nom d'espèce, le nom court et les `synonymes` d'une cible (`cibles.yaml`), à la casse, aux accents et à la ponctuation près, et les étiquettes du poste (`<code>_chorus`, `<code>_uncertain`, `false_friend`, `custom_<nom>`) ;
+- une cible notée douteuse (« ? », « douteux », « incertain », « cf. ») devient `<code>_uncertain` : écartée de l'apprentissage ;
+- toute autre étiquette (nom vernaculaire, faute de frappe, autre taxon) est rangée en `inconnu_<nom>` : ses fenêtres sont écartées de l'apprentissage, ni positives ni négatives, et le bilan de l'import la compte.
+
+Pour rattacher une étiquette, l'ajouter à `annotations.correspondances` dans `detecteur.yaml` : vers un code de cible (positif), vers `custom_<nom>` (négatif nommé : un autre son), ou vers une étiquette hors cibles du schéma (`background` pour du fond, `bird`, `rain`…). Puis renommer la table pour la réimporter : une table déjà lue n'est pas relue. Exemple :
+
+```yaml
+annotations:
+  correspondances:
+    "kwata noir": kwata
+    "singe hurleur": custom_hurleur
+    noise: background
+```
+
+Règles complètes : `annotations` de `config/default.yaml` et `annotations_recues/LISEZMOI.md`.
+
 ## Ce qui n'est jamais committé
 
 `audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/` (base, embeddings, têtes, rapports), `local.yaml`, `annotations/a_envoyer/`. Le reste du dossier se committe avec lui ; au premier commit, poser le bit exécutable des lanceurs macOS et Linux : `git update-index --chmod=+x detecteurs/$nom/*.command`.

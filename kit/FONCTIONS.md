@@ -123,6 +123,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - Pourquoi : la reprise d'`embed` rend la relance sûre ; un plantage mémoire ponctuel au bout de plusieurs heures (corpus entier, clic 3) ne doit pas arrêter un encodage de plusieurs jours, une erreur qui revient tout de suite (config, poids, disque) si. Limite : le seuil de 10 min vient du .ps1, jamais mesuré.
 
 #### `explain(error)` — [pipeline.py:697](pipeline.py#L697)
+- Lot 9 de l'audit de portabilité (21/12/2026) (B22) : « au moins deux groupes » (annotations sur un seul des points d'un détecteur qui en a plusieurs) devient « annoter au moins un autre point » ; « positifs sur un seul point » d'un détecteur jugé par enregistrement (groupe « <point>#<enregistrement> ») dit d'annoter un autre enregistrement.
 
 - Renvoie : le message d'une erreur attendue de l'apprentissage, complété d'une consigne : cible sans positif (« annoter d'abord… lanceur 4 ») ; aucun négatif écouté (`inputs/dataset.NO_LISTENED_NEGATIVE`, rendu tel quel : il dit déjà quoi faire, table « fond » ou file du poste) ; positifs sur un seul point (`evaluation/evaluate.fold_assignment` : « annoter des positifs sur au moins un autre point ») ; trop peu de micros pour la validation croisée groupée par micro (`head.n_splits`) ; identifiant de tête brut « head inconnu dans la table models » (B13 du lot 3a : version sans tête pour cette cible, « annoter la cible puis train ou retrain »). Les autres messages passent tels quels. Jamais de trace.
 - Pourquoi (audit de portabilité, B21 et F31) : un détecteur dont les positifs sont sur un seul point (Kwata) ou qui n'a pas de négatif écouté (jeux publics de clips, n° 231) s'arrêtait sur une erreur de scikit-learn ou sur « une seule classe dans le jeu étiqueté », sans dire quoi faire.
@@ -305,6 +306,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 - Pourquoi (F25 de l'audit de portabilité) : sans `--cible`, ces commandes finissaient sur une trace « plusieurs cibles … : préciser laquelle », alors que `score` bouclait.
 
 #### `_learning(function, *args, **kwargs)` — [cli.py:154](cli.py#L154)
+- Lot 9 de l'audit de portabilité (21/12/2026) (B22) : `baselines` passe aussi par elle ; `benchmark` et `baselines` disent « évaluation intra-point, pas hors site » pour un détecteur à un seul point (`_warn_intra_point`, `dataset.intra_point_note`) ; `import-annotations` sort en une ligne, code 2, sur une correspondance fausse (F34).
 
 - Enveloppe `train`, `heads`, `heads-curve`, `benchmark` et `retrain` (lot 3a : un jeu gelé qui ne juge aucune cible) : une `ValueError` attendue de l'apprentissage est affichée par `pipeline.explain` (« Erreur : … »), code 2, sans trace (audit de portabilité, B21 et F31 : positifs sur un seul point, aucun négatif écouté).
 

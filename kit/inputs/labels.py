@@ -38,6 +38,19 @@ OTHER_LABELS = (
     "other",
     "uncertain",
 )
+# Étiquette d'intervalle reçue que rien ne reconnaît (`externes.label_resolver`) :
+# `inconnu_<nom simplifié>`, écartée de l'apprentissage comme un doute sur toutes les cibles
+# (`dataset.interval_labels`) tant qu'une correspondance ne la rattache pas (S99 de l'audit de
+# portabilité : rangée en `custom_…`, elle était un négatif dur, même pour un nom de la cible
+# mal écrit). Une étiquette ajoutée dans le poste (`custom_…`) reste un négatif nommé.
+UNKNOWN_PREFIX = "inconnu_"
+
+
+def is_unknown(label: Any) -> bool:
+    """Étiquette reçue non reconnue (`UNKNOWN_PREFIX`) ?"""
+    return isinstance(label, str) and label.startswith(UNKNOWN_PREFIX)
+
+
 # Pseudo-étiquettes de la chaîne : `edge` = fenêtre au bord d'un intervalle tracé, mise de côté
 # (`workbench.interval_labels`).
 PSEUDO_LABELS = ("edge",)
@@ -188,6 +201,7 @@ def _foundation_block(code: str, block: Any) -> dict[str, dict]:
 # `peak_hours_local` écrit sous une cible était perdu sans un mot).
 TARGET_KEYS = (
     "code", "espece", "nom_court", "tampons_s", "signal", "modeles_fondation", "ecologie",
+    "synonymes",
 )  # fmt: skip
 # Bloc `ecologie` d'une cible : ses heures de pic, sa référence d'activité, sa phénologie, qui
 # remplacent pour elle celles de la configuration (`config_for`) ; le reste de la config vaut
@@ -225,6 +239,12 @@ def _ecology_block(code: str, block: Any) -> dict[str, Any]:
         f"cible {code}, ecologie.phenology.priority_hours",
     )
     return out
+
+
+def _synonyms(value: Any) -> list[str]:
+    """Liste `synonymes` d'une cible (un nom seul accepté), sans vides."""
+    items = [value] if isinstance(value, str) else list(value or [])
+    return [str(x).strip() for x in items if str(x).strip()]
 
 
 def read_targets(path: Path | None = None, detecteur: str | Path | None = None) -> dict:
@@ -284,6 +304,8 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
                 "tampons_s": {**edges, **(item.get("tampons_s") or {})},
                 "signal": dict(item.get("signal") or {}),
                 "modeles_fondation": _foundation_block(code, item.get("modeles_fondation")),
+                # S99 : autres noms de la cible dans les tables reçues (`externes`).
+                "synonymes": _synonyms(item.get("synonymes")),
                 "ecologie": _ecology_block(code, item.get("ecologie")),
             }
         )

@@ -461,6 +461,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 Des calculs seulement. Tests : `tests/heads/test_new_heads.py`.
 
 #### `window_classes(labels, y)` — [classes.py:31](classes.py#L31)
+- Lot 9 de l'audit de portabilité (21/12/2026) : S97, `negative_class` : `custom_<nom>` prend la classe « <nom> », `custom_fond` le fond (avant : toutes « autre », la tête multiclasse de Gunshot, Rain, Kwata n'avait que deux classes) ; R15 ne surpondère plus `custom_fond` (`head_benchmark.regularization_context`) et `head_benchmark.hard_negatives_note` dit « R15 sans effet » quand tous les négatifs sont nommés, ou aucun. S100, `outside_class` : une classe hors cibles qui porte le nom d'une classe positive (« rain » → « pluie » pour la cible `pluie` de Rain, `custom_pluie`) est suffixée « (hors cible) » (avant : comptée positive par `MulticlassHead.decision`) ; `merge_rare_classes` suit (fond et autre suffixés s'ils sont des codes de cible).
 
 - Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L166), à chaque `kit <détecteur> heads` et `kit <détecteur> heads-curve`, que la tête `multiclass` soit demandée ou non.
 - Renvoie : la classe de chaque fenêtre : sa cible pour un positif (`blanci`…, `labels.target_of`) ; `fond` pour un négatif sans label ; sinon la classe de son label d'après `CLASS_OF_LABEL` ; `autre` pour un label inconnu.

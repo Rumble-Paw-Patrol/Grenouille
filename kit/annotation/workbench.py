@@ -670,9 +670,11 @@ def register_base_labels(con: sqlite3.Connection, own: Path | None) -> list[str]
     """Étiquettes ajoutées (`custom_…`) des fenêtres de la base qui manquent aux étiquettes du
     détecteur (`etiquettes.json` de `own`, comme `register_imported`) : inscrites sous le nom
     tiré du code (« custom_sosie » → « Sosie »). Après `externes.import_external` (F55 de
-    l'audit de portabilité) : une étiquette reçue inconnue, rangée en `custom_<nom>`, n'était
-    jamais inscrite, et le poste l'affichait sous son code. Une étiquette retirée du projet
-    n'est pas remise. Renvoie les messages à afficher."""
+    l'audit de portabilité) : une étiquette ajoutée reçue (d'un autre poste ou d'une
+    correspondance) n'était jamais inscrite, et le poste l'affichait sous son code. Une
+    étiquette reçue inconnue (`inconnu_…`, lot 9) n'est pas inscrite : écartée, elle n'est pas
+    proposée au poste. Une étiquette retirée du projet n'est pas remise. Renvoie les messages à
+    afficher."""
     codes = {
         str(c)
         for (c,) in con.execute(

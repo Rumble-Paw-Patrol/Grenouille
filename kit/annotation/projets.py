@@ -249,9 +249,10 @@ def ensure_start_project() -> Path:
 
     Rien d'autre n'est écrit d'avance : sans `etiquettes.json`, `etiquettes.read_set` tire à
     chaque lecture les étiquettes des cibles (chant, plusieurs, douteux de chacune, puis faux
-    ami), et le fichier n'est écrit qu'au premier changement d'étiquette dans le poste. Limite :
-    une fois ce fichier écrit, une cible ajoutée plus tard à `cibles.yaml` n'entre plus d'office
-    dans la liste proposée (à y remettre au crayon ✎ du visualiseur). Les files d'écoute
+    ami), et le fichier n'est écrit qu'au premier changement d'étiquette dans le poste (ou par
+    un import d'étiquettes). Une cible ajoutée plus tard à `cibles.yaml` entre d'office dans la
+    liste proposée, même une fois ce fichier écrit, sauf si ses étiquettes y sont retirées
+    (F33 de l'audit de portabilité). Les files d'écoute
     (`files_ecoute/`, ou `paths.queues`) se créent avec la première file écrite
     (`selection.write_queue`)."""
     head = header_dir(DEFAULT_PROJECT)

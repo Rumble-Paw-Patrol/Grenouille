@@ -50,6 +50,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 - Pourquoi (docstring, DECISIONS n° 91) : un groupe n'est jamais des deux côtés d'un fold, et avec l'affectation tous les modèles d'un benchmark sont jugés sur exactement les mêmes folds.
 
 #### `fold_assignment(groups, has_positive, n_splits=5, seed=0)` — [evaluate.py:77](evaluate.py#L77)
+- Lot 9 de l'audit de portabilité (21/12/2026) (B22) : pas plus de folds que d'exemples de la classe la plus nombreuse (scikit-learn refusait sinon : petit détecteur, un seul point jugé par enregistrement) ; Blanci, aux classes de plus de 5 enregistrements, garde ses folds.
 
 - Quand : une fois par commande d'évaluation, dans `inputs/dataset.benchmark_folds` (appelée par `folds_for`).
 - Reçoit : une ligne par enregistrement annoté : son groupe (micro) et s'il contient A. blanci (0 ou 1), ou, à plusieurs cibles, la signature de ses cibles (entier > 0 par ensemble de cibles, `inputs/dataset.benchmark_folds`, B15 du lot 3a) : la stratification se fait alors sur ces classes. Renvoie : `{groupe: numéro de fold}`.

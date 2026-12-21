@@ -27,7 +27,10 @@ touche pas au test. N et n sont comptés sans eux : π vaut pour la base de sond
 Avec `une_fenetre_par_enregistrement`, une strate tire des fenêtres jusqu'à en avoir n_h
 d'enregistrements différents (et différents de ceux des strates déjà tirées, de la plus haute à
 la plus basse) : π n'est plus exactement n_h/N_h ; le nombre de fenêtres sautées est écrit
-dans `tirage.csv` et le LISEZMOI.
+dans `tirage.csv` et le LISEZMOI. Une strate qui n'en trouve pas n_h (peu de longs fichiers :
+hydrophone, AudioMoth en continu) arrête le tirage, avec le nombre trouvé : π aurait été
+surestimé (S103 de l'audit de portabilité). Le LISEZMOI donne chaque strate du plan, vide
+comprise, avec n_h demandé et n tiré.
 
     uv run python scripts/tirs_pluie_kwata/tirer_files.py --plans plans.json --nom perch_v1
 """
@@ -83,6 +86,7 @@ def tirer(d: pd.DataFrame, plan: dict, rng: np.random.Generator, n_pref: int, n_
     ordre = np.argsort(s, kind="stable")  # rang croissant du score
     n = len(s)
     lignes = []
+    resume = []  # S103 : chaque strate, vide comprise (LISEZMOI)
     pris: set[str] = set()
     strates = sorted(plan["strates"], key=lambda x: -x["quantile_haut"])  # de la plus haute
     for st in strates:
@@ -95,16 +99,29 @@ def tirer(d: pd.DataFrame, plan: dict, rng: np.random.Generator, n_pref: int, n_
         if plan.get("une_fenetre_par_enregistrement"):
             choix = []
             for i in rng.permutation(membres):
+                if len(choix) >= n_h:  # n_h = 0 : rien (avant, toute la strate)
+                    break
                 rid = d["recording_id"].iat[i]
                 if rid in pris:
                     sautees += 1
                     continue
                 choix.append(i)
                 pris.add(rid)
-                if len(choix) == n_h:
-                    break
+            if len(choix) < n_h:  # S103 : π = n/N × n_h/N_h serait faux, la strate tronquée
+                distincts = d["recording_id"].iloc[membres].nunique()
+                raise SystemExit(
+                    f"{plan['cible']}/{st['nom']} : {n_h} enregistrements différents demandés, "
+                    f"{len(choix)} trouvés ({big_n} fenêtres de {distincts} enregistrements, "
+                    "dont ceux déjà pris par les strates plus hautes) : baisser n, ou retirer "
+                    "une_fenetre_par_enregistrement (peu de longs fichiers : hydrophone, "
+                    "AudioMoth en continu)"
+                )
         else:
             choix = list(rng.choice(membres, size=n_h, replace=False))
+        resume.append(
+            {"strate": st["nom"], "n_h": n_h, "tires": len(choix), "N_h": big_n,
+             "sautees": sautees if plan.get("une_fenetre_par_enregistrement") else None}
+        )  # fmt: skip
         seuil_bas = float(s[membres[0]]) if big_n else np.nan
         seuil_haut = float(s[membres[-1]]) if big_n else np.nan
         for i in choix:
@@ -140,7 +157,30 @@ def tirer(d: pd.DataFrame, plan: dict, rng: np.random.Generator, n_pref: int, n_
                     "prob_tirage": m / n_corpus,
                 }
             )
-    return pd.DataFrame(lignes)
+    t = pd.DataFrame(lignes)
+    if m:
+        resume.append(
+            {"strate": "enregistrement_entier", "n_h": m, "tires": m,
+             "N_h": int(d["recording_id"].nunique()), "sautees": None}
+        )  # fmt: skip
+    t.attrs["strates"] = resume  # S103 : n_h demandé et n tiré de chaque strate du plan
+    return t
+
+
+def table_strates(strates: list[dict]) -> list[str]:
+    """Lignes du tableau des strates du LISEZMOI : toutes celles du plan (`tirer`, attribut
+    `strates`), vides comprises (S103 : une strate qui ne tirait rien disparaissait du
+    LISEZMOI), avec n_h demandé et n tiré."""
+    lignes = [
+        "| strate | demandés (n_h) | tirés | N_h | fenêtres sautées (même enregistrement) |",
+        "|---|---|---|---|---|",
+    ]
+    for st in strates:
+        sautees = "" if st["sautees"] is None else st["sautees"]
+        lignes.append(
+            f"| {st['strate']} | {st['n_h']} | {st['tires']} | {st['N_h']} | {sautees} |"
+        )
+    return lignes
 
 
 def main() -> None:
@@ -196,6 +236,7 @@ def main() -> None:
     for k, plan in enumerate(plans):
         rng = np.random.default_rng(a.graine + k)
         t = tirer(d, plan, rng, n_pref, n_corpus)
+        strates = t.attrs["strates"]
         t = t.join(rec, on="recording_id")
         avant, apres = float(plan["contexte_avant_s"]), float(plan["contexte_apres_s"])
         fen = t["unite"] == "fenetre"
@@ -228,11 +269,6 @@ def main() -> None:
         )
         cand.to_csv(dossier / "candidats.csv", index=False)
         t.to_csv(plan_dir / "tirage.csv", index=False)
-        comptes = t.groupby("strate", sort=False).agg(
-            tires=("recording_id", "size"),
-            N_h=("N_h", "first"),
-            sautees=("sautees_meme_enregistrement", "max"),
-        )
         lignes = [
             f"# File d'écoute « {nom} »",
             "",
@@ -259,13 +295,7 @@ def main() -> None:
             "",
             "## Strates",
             "",
-            "| strate | tirés | N_h | fenêtres sautées (même enregistrement) |",
-            "|---|---|---|---|",
-            *[
-                f"| {s} | {int(r.tires)} | {int(r.N_h)} | "
-                f"{'' if pd.isna(r.sautees) else int(r.sautees)} |"
-                for s, r in comptes.iterrows()
-            ],
+            *table_strates(strates),
             "",
             "## Sites",
             "",

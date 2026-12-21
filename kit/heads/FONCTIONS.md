@@ -381,6 +381,7 @@ Adaptateur scikit-learn générique et fabriques de toutes les têtes déployabl
 - Fait : scores hors-fold de `method` (`oof_scores`, mêmes folds), seuil (`recall_at_precision`, R73, R74 `cross_fitted_threshold`), métriques ; tête finale : `head.train_head` pour la logistique (inchangée, 5 folds internes), `registre.fit_deployable` sinon (fenêtres arrêtées par une porte écartées, `head.n_splits` folds internes) ; `save` ; lignes `models` `head` et `threshold` (`method` dans les paramètres hors logistique) ; rapports `seuils_<enc>[_<méthode>]_<v>[_<cible>]` et, si la tête a un chemin de réglage, `chemin_<réglage>_…`.
 
 #### `write_regularization_path(cfg, head, stem)` — [service.py:476](../service.py#L476)
+- Lot 9 de l'audit de portabilité (21/12/2026) (B23) : aucune AP interne finie (chaque fold interne d'une seule classe : chaque point n'a que des positifs ou que du fond) : le CSV seul, pas de figure (avant : l'axe log levait après l'enregistrement de la tête, chaîne en échec, une version de plus à chaque relance) ; `service.undefined_tuning_notes` met « AP interne indéfinie : C par défaut (…) » dans `TrainResult.notes`, que `summary()` affiche (écran, étape `tetes`).
 
 - Le réglage tracé est `meta["param"]` (alpha, max_depth, C du SVM à noyau…) pour une tête classique, `C` sinon ; même CSV et même PNG qu'avant pour la logistique.
 

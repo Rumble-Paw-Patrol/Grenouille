@@ -621,11 +621,16 @@ selection:
   # entier. 300 : un enregistrement de Blanci (120 s) reste écouté en entier.
   max_extract_s: 300
 
-# Bases annotées reçues (`annotations_recues/` du détecteur ; `kit <détecteur> import-annotations`, clic 1)
-# : étiquette reçue → code de cible, étiquette du poste ou `custom_…`, lue par
-# `inputs/externes.label_resolver` (ex. Gunshot : {gunshot: coup_de_feu}). Vide : seules les
-# étiquettes reconnues d'office (code, espèce et nom court d'une cible, étiquettes du poste) ;
-# une autre est rangée en `custom_<nom>`, ignorée par l'entraînement et comptée au bilan.
+# Bases annotées reçues (`annotations_recues/` du détecteur ; `kit <détecteur> import-annotations`,
+# clic 1) : étiquette reçue → code de cible (positif), étiquette du poste (`false_friend`,
+# `custom_<nom>` : un négatif nommé, un autre son), ou étiquette hors cibles du schéma
+# (`background` pour du fond, `bird`, `rain`…), lue par `inputs/externes.label_resolver`
+# (ex. Gunshot : {gunshot: coup_de_feu} ; une table de jeu public : {noise: background}).
+# Reconnues d'office : code, espèce, nom court et `synonymes` d'une cible (`cibles.yaml`),
+# étiquettes du poste ; une cible notée douteuse (« ? », « douteux », « cf. ») devient
+# `<code>_uncertain`, écartée. Une autre étiquette est rangée en `inconnu_<nom>` : écartée de
+# l'apprentissage (ni positive ni négative, peut-être un nom de la cible mal écrit) et comptée
+# au bilan, jusqu'à ce qu'une correspondance la rattache (renommer ensuite la table).
 annotations:
   correspondances: {}
 
