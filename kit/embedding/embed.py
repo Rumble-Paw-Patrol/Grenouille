@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from time import perf_counter
@@ -43,7 +44,7 @@ from kit.embedding.channels import (
 )
 from kit.embedding.encoders.base import Encoder, stock_id
 from kit.embedding.grid import hop_for_overlap, overlap_of, window_grid
-from kit.embedding.store import GATED, EmbeddingStore
+from kit.embedding.store import GATED, PART_MARK, EmbeddingStore, stock_lock
 from kit.heads.signal_processing import (
     Upstream,
     gate_values,
@@ -95,6 +96,12 @@ class EmbedReport:
     logits_missing: dict[str, int] = field(default_factory=dict)
     qc_checked: int = 0  # contrôle audio fait pendant ce passage
     qc_excluded: int = 0  # écartés par ce contrôle (silencieux ; son étouffé : voir plus bas)
+    # S92 : déjà encodés dans une autre partition du stock (mois ou site changé depuis, ex.
+    # filename_utc_offset_h corrigé puis `ingest --force`) : ni réencodés ni comptés deux fois
+    elsewhere: int = 0
+    elsewhere_examples: list[str] = field(default_factory=list)
+    # S95 : lus hors de paths.raw (copie sur un autre disque, contrôlée : f_e et durée)
+    outside_raw: int = 0
     gated: int = 0  # fenêtres arrêtées par les portes du seuillage en amont (non encodées)
     wall_s: float = 0.0  # durée réelle du passage, lecture et écriture comprises
 
@@ -131,10 +138,10 @@ def select_recordings(
     l'emporte sur `utc_offset_h` pour les enregistrements de ces jeux.
     """
     df = pd.read_sql_query("SELECT * FROM recordings ORDER BY path", con)
-    if dataset:
-        df = df[df["dataset"] == dataset]
+    if dataset:  # S106 : comparés en Unicode NFC (dossier créé sous macOS en NFD)
+        df = df[df["dataset"].map(_nfc) == _nfc(dataset)]
     if site:
-        df = df[df["site"].str.lower() == site.lower()]
+        df = df[df["site"].map(lambda s: _nfc(s).lower()) == _nfc(site).lower()]
     if peak_hours and not whole_day(peak_hours):
         if utc_offset_h is None:
             raise ValueError("heures de pic sans décalage horaire (recorder.filename_utc_offset_h)")
@@ -143,6 +150,11 @@ def select_recordings(
     bad = df["qc_flags"].map(lambda q: is_excluded(q, exclude_flags))
     bad &= ~df["recording_id"].isin(positive_recordings(con, heard_only=True))
     return df[~bad].reset_index(drop=True)
+
+
+def _nfc(value: Any) -> str:
+    """`str(value)` en Unicode NFC (vide pour None)."""
+    return unicodedata.normalize("NFC", "" if value is None else str(value))
 
 
 def undated_count(con: sqlite3.Connection, sites: list[str] | None = None) -> int:
@@ -275,6 +287,20 @@ def missing_logits(con: sqlite3.Connection, encoder: Encoder, eid: str) -> dict[
     return out
 
 
+def _same_audio(path: Path, rec: Any) -> bool:
+    """S95 : le fichier a-t-il la f_e et la durée (à 0,05 s près) rangées à l'inventaire ?
+    Sans f_e ni durée en base, ou fichier illisible : non."""
+    import soundfile as sf
+
+    try:
+        info = sf.info(str(path))
+        rate, duration = float(rec.sample_rate), float(rec.duration_s)
+    except Exception:  # noqa: BLE001  (fichier illisible ou colonnes absentes : refusé)
+        return False
+    same_length = abs(info.frames / info.samplerate - duration) < 0.05
+    return int(info.samplerate) == int(rate) and same_length
+
+
 def _local_disks() -> list[Path]:
     """Disques branchés sans les lecteurs réseau : un fichier absent y coûte une seconde."""
     disks = mounted_disks()
@@ -283,6 +309,65 @@ def _local_disks() -> list[Path]:
     import ctypes
 
     return [d for d in disks if ctypes.windll.kernel32.GetDriveTypeW(str(d)) != 4]  # 4 : réseau
+
+
+class PartitionPathError(ValueError):
+    """Un dossier du stock ne pourrait pas être créé : nom de jeu ou de site impossible (B32),
+    chemin trop long sous Windows sans LongPathsEnabled (B33)."""
+
+
+def long_paths_enabled() -> bool:
+    """Windows lit-il les chemins de plus de 259 caractères (`LongPathsEnabled`) ? Toujours
+    vrai hors Windows."""
+    if sys.platform != "win32":
+        return True
+    try:
+        import winreg
+
+        key = r"SYSTEM\CurrentControlSet\Control\FileSystem"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as handle:
+            return bool(winreg.QueryValueEx(handle, "LongPathsEnabled")[0])
+    except OSError:
+        return False
+
+
+def check_partitions(store: EmbeddingStore, groups: list[tuple[str, str, str]]) -> None:
+    """`PartitionPathError` avant le premier enregistrement encodé (au lieu d'un échec au
+    premier groupe, ou d'un site qui disparaît du stock) : un jeu ou un site qui ne peut pas
+    nommer un dossier (`ingest.folder_name_problem`, B32 : « / », « : », point ou espace
+    final…), ou, sous Windows sans LongPathsEnabled, un morceau de partition
+    (`<stock>/<jeu>/<site>/<mois>.part-000001.parquet.tmp`) de plus de 259 caractères (B33)."""
+    from kit.inputs.ingest import WINDOWS_MAX_PATH, folder_name_problem
+
+    bad = []
+    for dataset, site, _ in groups:
+        for what, name in (("jeu", dataset), ("site", site)):
+            problem = folder_name_problem(str(name))
+            if problem:
+                bad.append(f"{what} {name!r} : {problem}")
+    if bad:
+        raise PartitionPathError(
+            "noms qui ne peuvent pas nommer un dossier du stock : "
+            + " ; ".join(sorted(set(bad)))
+            + ". Renommer le dossier audio, puis kit <détecteur> ingest --force"
+        )
+    if long_paths_enabled() or not groups:
+        return
+
+    def longest(group: tuple[str, str, str]) -> Path:
+        dataset, site, month = group
+        part = f"{month}{PART_MARK}000001.parquet.tmp"
+        return store.partition_path(dataset, site, month).with_name(part)
+
+    worst = max((longest(g) for g in groups), key=lambda p: len(str(p.absolute())))
+    n = len(str(worst.absolute()))
+    if n > WINDOWS_MAX_PATH:
+        raise PartitionPathError(
+            f"le stock écrirait {worst.absolute()} ({n} caractères), au-delà des "
+            f"{WINDOWS_MAX_PATH} que Windows accepte sans LongPathsEnabled. Donner un dossier "
+            "court à paths.embeddings dans le local.yaml du détecteur (ex. D:/emb), ou "
+            "activer LongPathsEnabled (administrateur)"
+        )
 
 
 def embed_recordings(
@@ -357,6 +442,44 @@ def embed_recordings(
     identity = stock_identity(encoder, channel, mode, gates, rules)
     check_stock_identity(con, eid, identity)
     store = EmbeddingStore(store_root, eid)
+    months = recordings["start_utc"].map(month_of) if len(recordings) else pd.Series(dtype=str)
+    groups = sorted(
+        {
+            (str(d), str(s), str(m))
+            for d, s, m in zip(recordings["dataset"], recordings["site"], months, strict=True)
+            if d == d and s == s and d is not None and s is not None and s != ""
+        }
+    )
+    check_partitions(store, groups)  # B32, B33 : avant tout encodage
+    with stock_lock(store.directory):  # S96 : un seul encodage à la fois par stock
+        return _embed(
+            con, encoder, recordings, raw_root, store, eid, overlap, flush_every, progress_every,
+            channel, qc_thresholds, gates, ahead, mode, renamed, rules, identity,
+            channel_thresholds,
+        )
+
+
+def _embed(
+    con: sqlite3.Connection,
+    encoder: Encoder,
+    recordings: pd.DataFrame,
+    raw_root: Path,
+    store: EmbeddingStore,
+    eid: str,
+    overlap: float,
+    flush_every: int,
+    progress_every: int,
+    channel: int | str,
+    qc_thresholds: dict | None,
+    gates: Upstream | None,
+    ahead: int,
+    mode: str,
+    renamed: dict[str, str] | None,
+    rules: list[dict[str, Any]],
+    identity: dict[str, Any],
+    channel_thresholds: dict | None,
+) -> EmbedReport:
+    """Corps d'`embed_recordings`, sous le verrou du stock."""
     # Piste écoutée des enregistrements annotés : elle passe avant la règle et le repli.
     track_th = channel_thresholds or qc_thresholds
     listened = annotation_channels(con, track_th)
@@ -380,15 +503,25 @@ def embed_recordings(
 
     last_root: list[Path] = []  # dernier disque qui a donné un fichier
 
-    def find(path: str) -> Path:
-        names = variants(path, renamed)
+    def find(rec: Any) -> Path:
+        """S95 : `paths.raw` d'abord, toujours ; seul l'ordre des secours (autres disques) suit
+        le dernier qui a servi. Une copie hors de `paths.raw` n'est prise que si sa f_e et sa
+        durée sont celles de l'inventaire (une sauvegarde rééchantillonnée, ou un autre projet
+        aux mêmes noms AAAAMMJJ_HHMMSS, ne passe pas) ; elle est comptée (`outside_raw`)."""
+        names = variants(rec.path, renamed)
         for root in roots:
             for name in names:
-                if (root / name).is_file():
-                    roots.insert(0, roots.pop(roots.index(root)))
-                    last_root[:] = [root]
-                    return root / name
-        return Path(raw_root) / path
+                full = root / name
+                if not full.is_file():
+                    continue
+                if root != Path(raw_root):
+                    if not _same_audio(full, rec):
+                        continue
+                    roots.insert(1, roots.pop(roots.index(root)))
+                    report.outside_raw += 1
+                last_root[:] = [root]
+                return full
+        return Path(raw_root) / rec.path
 
     def prepare(rec: Any) -> _Audio:
         """Fil de lecture ; une mémoire insuffisante n'est pas un fichier illisible (B9)."""
@@ -415,7 +548,7 @@ def embed_recordings(
         if isinstance(read, int) and width > 1 and read >= width:  # parc mixte (S67)
             return _Audio(failed=True, missing=True, channel=read)
         try:
-            wav, sr = load_audio(find(rec.path), read)
+            wav, sr = load_audio(find(rec), read)
         except MissingTrack:
             return _Audio(failed=True, missing=True, channel=read)
         except MemoryError:  # B9 : pas un fichier illisible (`prepare`)
@@ -447,6 +580,7 @@ def embed_recordings(
     report.no_site_examples = recordings.loc[blank, "path"].astype(str).head(5).tolist()
     report.ahead = ahead_for(recordings, ahead)
     report.logits_missing = missing_logits(con, encoder, eid)
+    placed = store.placed_recordings()  # S92 : partition de chaque enregistrement déjà fait
     for (dataset, site, month), group in recordings.groupby(["dataset", "site", "month"]):
         path = store.consolidate(dataset, site, month)  # morceaux d'un passage interrompu
         done = set(store.read_meta(path)["recording_id"]) if path.exists() else set()
@@ -454,6 +588,16 @@ def embed_recordings(
         embs: list[np.ndarray] = []
         todo = [rec for rec in group.itertuples() if rec.recording_id not in done]
         report.skipped += len(group) - len(todo)
+        here = (str(dataset), str(site), str(month))
+        moved = [rec for rec in todo if placed.get(rec.recording_id, here) != here]
+        if moved:  # S92 : encodés sous un autre mois ou site ; pas deux fois dans le stock
+            report.elsewhere += len(moved)
+            for rec in moved[: max(0, 5 - len(report.elsewhere_examples))]:
+                report.elsewhere_examples.append(
+                    f"{rec.path} (rangé sous {'/'.join(placed[rec.recording_id])})"
+                )
+            gone = {rec.recording_id for rec in moved}
+            todo = [rec for rec in todo if rec.recording_id not in gone]
 
         for rec, audio in read_ahead(todo, prepare, report.ahead):
             if audio.memory:

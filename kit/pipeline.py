@@ -427,7 +427,9 @@ def read_only_database(cfg: dict[str, Any]) -> sqlite3.Connection | None:
             return open_readonly(path)
         except FileNotFoundError:
             return None
-    con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+    from kit.core.db import sqlite_uri
+
+    con = sqlite3.connect(sqlite_uri(path, mode="ro", immutable=1), uri=True)  # B35
     con.row_factory = sqlite3.Row
     return con
 
@@ -786,8 +788,11 @@ def keep_awake() -> Iterator[None]:
     (ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED = 0x80000003, comme
     scripts/encodage/encode_modele.ps1 : en veille moderne S0, l'écran qui s'éteint endort la
     machine ; rendu à la fin) ; macOS, `caffeinate -i -w <pid>` (s'arrête avec ce processus,
-    et à la fin du bloc) ; ailleurs, rien. Limite : ne retient pas une veille demandée à la
-    main (capot fermé, bouton)."""
+    et à la fin du bloc) ; Linux, `systemd-inhibit --what=idle:sleep` sur un `tail --pid
+    <pid>` (s'arrête avec ce processus, et à la fin du bloc ; D21 de l'audit de portabilité).
+    Rien n'a pu être posé (Linux sans systemd, autre système, commande absente) : une ligne le
+    dit (« lancer sous systemd-inhibit »), au lieu de laisser la veille suspendre le travail en
+    silence. Limite : ne retient pas une veille demandée à la main (capot fermé, bouton)."""
     if sys.platform == "win32":
         import ctypes
 
@@ -799,9 +804,25 @@ def keep_awake() -> Iterator[None]:
             kernel.SetThreadExecutionState(ES_CONTINUOUS)
         return
     caffeinate = None
+    pid = str(os.getpid())
     if sys.platform == "darwin":
         with contextlib.suppress(OSError):
-            caffeinate = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+            caffeinate = subprocess.Popen(["caffeinate", "-i", "-w", pid])
+    elif sys.platform.startswith("linux"):
+        with contextlib.suppress(OSError):
+            caffeinate = subprocess.Popen(
+                [
+                    "systemd-inhibit", "--what=idle:sleep", "--who=kit",
+                    "--why=encodage en cours", "--mode=block", "tail", f"--pid={pid}", "-f",
+                    "/dev/null",
+                ]  # fmt: skip
+            )
+    if caffeinate is None:
+        print(
+            "attention : la machine n'est pas tenue éveillée (Windows, macOS ou Linux avec "
+            "systemd seulement) : désactiver la mise en veille, ou lancer sous systemd-inhibit",
+            flush=True,
+        )
     try:
         yield
     finally:

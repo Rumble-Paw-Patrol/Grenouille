@@ -360,7 +360,9 @@ def main(argv: list[str] | None = None) -> None:
     n_corpus = len(ordre) - n_exclus
     d = d[~d["recording_id"].isin(exclus)].reset_index(drop=True)
     n_pref = d["recording_id"].nunique()
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    from kit.core.db import sqlite_uri
+
+    con = sqlite3.connect(sqlite_uri(db, mode="ro"), uri=True, timeout=60)  # B36
     try:
         rec = pistes(con, stock, d["recording_id"].unique().tolist())
     finally:

@@ -73,6 +73,7 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 - `_store_logits(con, encoder, encoder_id, window_ids)` ([embed.py:204](embed.py#L204)) : si l'encodeur a une méthode `pop_logits` et garde des classes (`logit_classes` : `birdnet_v3` dans la configuration par défaut), range un score par (fenêtre, classe) sous le modèle `<stock>:logit:<classe>`, en `INSERT OR REPLACE` ; sans effet sinon, ou si le nombre de lignes ne correspond pas à celui des fenêtres.
 - Lot 7 de l'audit de portabilité (20/12/2026) (B37) : un fichier dont la f_e rend impossible le passe-bande en amont (`Upstream.beyond`) est écarté, compté dans `EmbedReport.beyond_band` avec des exemples (`beyond_examples`), et n'est pas rangé : chaque reprise le relit et le compte (avant : ValueError « bande impossible », l'encodage s'arrêtait et chaque reprise retombait sur le même fichier). `kit … embed` le dit.
 - Lot 8 de l'audit de portabilité (21/12/2026) (S71) : compte les enregistrements sans jeu ou sans site (`EmbedReport.no_site`, cinq exemples dans `no_site_examples`), que le groupement par (jeu, site, mois) écarte ; `kit … embed` les dit avec la commande pour les réinventorier. Les positifs qui protègent d'un drapeau écartant sont ceux écoutés ici (`qc.positive_recordings(heard_only=True)`, S78).
+- Lot 12b de l'audit de portabilité (21/12/2026) : avant tout encodage, `check_partitions` refuse un jeu ou un site qui ne peut pas nommer un dossier (`ingest.folder_name_problem`, B32) et, sous Windows sans `LongPathsEnabled` (`long_paths_enabled`), un morceau de partition de plus de 259 caractères (B33) : `PartitionPathError`. Le corps (`_embed`) tourne sous le verrou du stock (`store.stock_lock`, S96 : `StockBusy` si un processus vivant le tient, repris s'il est mort). `store.placed_recordings` : un enregistrement déjà rangé dans une autre partition (mois ou site changé par un réinventaire) n'est pas réencodé, compté `elsewhere` (S92). `find` essaie toujours `paths.raw` d'abord ; une copie ailleurs n'est prise que si sa f_e et sa durée sont celles de l'inventaire (`_same_audio`), comptée `outside_raw` (S95). `select_recordings` compare jeu et site en Unicode NFC (S106).
 
 #### `EmbedReport` — [embed.py:67](embed.py#L67)
 
@@ -133,6 +134,7 @@ La piste par défaut est `audio.channel` (0 : le micro réglé à 6 dB). Une rè
 
 - Renvoie : le rang de la première règle qui s'applique à l'enregistrement, `None` sinon. Une règle s'applique si `mic_id` est dans sa liste, si `dataset` et `site` (quand la règle les dit) sont ceux de l'enregistrement, et si le début est dans [`from`, `to`[ ; un enregistrement sans date n'est pas touché par une règle datée.
 - `rule_channel(rec, rules, default)` ([channels.py:105](channels.py#L105)) : la piste de cette règle, ou `default`.
+- Lot 12b de l'audit de portabilité (21/12/2026) (S106) : micro, jeu et site comparés en Unicode NFC (dossier créé sous macOS en NFD) ; la règle rangée dans l'identité du stock ne change pas.
 
 #### `recording_channel(flags, channel, rec=None, rules=None, fallback=True, thresholds=None, listened=None)` — [channels.py:151](channels.py#L151)
 
@@ -267,6 +269,7 @@ Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet`
 - Fait : sans morceau, rend le chemin de la partition sans rien faire. Sinon lit les `window_id` du fichier et des morceaux : s'ils sont tous distincts et que les fichiers ont le même schéma, recopie les groupes de lignes l'un après l'autre dans un fichier temporaire, sans charger la partition en mémoire ; sinon charge tout et fusionne avec `_merged` (la dernière écriture d'une fenêtre l'emporte). Le fichier est remplacé d'un coup, puis les morceaux sont supprimés.
 - Pourquoi (docstring) : interrompue, la fonte se refait à l'identique, puisque les morceaux ne sont supprimés qu'après le remplacement.
 - `_merged(old, new)` ([store.py:60](store.py#L60)) : `old` suivi de `new`, sans les fenêtres de `old` reprises dans `new` ; remet la colonne `gated` en booléen (une fenêtre sans valeur vaut `False`).
+- Lot 12b de l'audit de portabilité (21/12/2026) (S96) : morceaux effacés avec `missing_ok` ; `append` prend son numéro de morceau par création exclusive. Verrou d'encodage : `stock_lock(directory)` (fichier `<stock>/.encodage.verrou`, PID et heure).
 
 #### `EmbeddingStore.read_meta(path)` — [store.py:161](store.py#L161)
 

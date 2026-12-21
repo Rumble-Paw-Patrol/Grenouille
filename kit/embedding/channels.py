@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -99,13 +100,20 @@ def channel_rules(raw: Iterable[Mapping[str, Any]] | None) -> list[dict[str, Any
     return rules
 
 
+def _nfc(value: Any) -> str:
+    """`str(value)` en Unicode NFC."""
+    return unicodedata.normalize("NFC", str(value))
+
+
 def matching_rule(rec: Mapping[str, Any], rules: list[dict[str, Any]]) -> int | None:
     """Rang de la première règle qui s'applique à l'enregistrement (`mic_id`, et s'ils sont
-    dits : `dataset`, `site`, début dans [`from`, `to`[), None si aucune."""
+    dits : `dataset`, `site`, début dans [`from`, `to`[), None si aucune. Noms comparés en
+    Unicode NFC (S106 : un dossier créé sous macOS est en NFD, la règle tapée en NFC) ; la
+    règle rangée dans l'identité du stock n'est pas changée."""
     for i, rule in enumerate(rules):
-        if str(rec.get("mic_id")) not in rule["mic_id"]:
+        if _nfc(rec.get("mic_id")) not in {_nfc(m) for m in rule["mic_id"]}:
             continue
-        if any(k in rule and str(rec.get(k)) != rule[k] for k in ("dataset", "site")):
+        if any(k in rule and _nfc(rec.get(k)) != _nfc(rule[k]) for k in ("dataset", "site")):
             continue
         if "from" in rule or "to" in rule:
             if not rec.get("start_utc"):

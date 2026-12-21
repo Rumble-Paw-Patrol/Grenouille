@@ -321,7 +321,9 @@ def main(argv: list[str] | None = None) -> Path:
     appel = detecteurs.cli_name(dossier)  # « gunshot », ou le chemin entre guillemets
     code = TARGET_CODES[0]
     db = config_path(cfg, "db")
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    from kit.core.db import sqlite_uri
+
+    con = sqlite3.connect(sqlite_uri(db, mode="ro"), uri=True, timeout=60)  # B36
     con.row_factory = sqlite3.Row
     encodeurs = [
         r[0] for r in con.execute("SELECT model_id FROM models WHERE kind = 'encoder' ORDER BY 1")

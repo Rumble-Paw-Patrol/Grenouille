@@ -89,7 +89,9 @@ def _children(root: Path) -> list[Path]:
 
 def candidate_roots(raw: Path | None, extra: list[Path] = ()):
     """Racines à essayer, dans l'ordre, sans doublon ; les disques ne sont parcourus que si
-    les racines connues n'ont pas suffi."""
+    les racines connues n'ont pas suffi. `raw` (paths.raw) vient toujours en premier ; seul
+    l'ordre des secours suit le dernier qui a servi (S95 de l'audit de portabilité : un seul
+    fichier absent de paths.raw mettait une copie en tête pour tous les suivants)."""
     seen: set[Path] = set()
 
     def fresh(roots):
@@ -98,7 +100,7 @@ def candidate_roots(raw: Path | None, extra: list[Path] = ()):
                 seen.add(root)
                 yield root
 
-    yield from fresh([*_FOUND, *([Path(raw)] if raw else []), *map(Path, extra)])
+    yield from fresh([*([Path(raw)] if raw else []), *_FOUND, *map(Path, extra)])
     disks = mounted_disks()
     yield from fresh(disks)
     yield from fresh(child for disk in disks for child in _children(disk))
@@ -125,8 +127,9 @@ def locate(
         for name in names:
             full = root / name
             if full.is_file():
-                if root in _FOUND:
-                    _FOUND.remove(root)
-                _FOUND.insert(0, root)
+                if raw is None or root != Path(raw):  # paths.raw n'entre pas dans les secours
+                    if root in _FOUND:
+                        _FOUND.remove(root)
+                    _FOUND.insert(0, root)
                 return full
     return None

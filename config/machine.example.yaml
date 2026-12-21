@@ -5,6 +5,9 @@
 # Ce qui est propre à un détecteur sur cette machine (racine de ses enregistrements, sa base)
 # va dans son fichier local, pas ici.
 
+# Chemins Windows : avec des / ("D:/audio") ou entre guillemets simples ('D:\audio'). Entre
+# guillemets doubles, l'antislash commence un caractère spécial ("D:\terrain" contient une
+# tabulation) : refusé au chargement. Sous macOS et Linux, « ~ » est votre dossier personnel.
 paths:
   # Poids des encodeurs (bacpipe, paquets ONNX, BirdNET 3.0), téléchargés une fois et partagés
   # entre détecteurs. Vide (défaut) : paths.models du détecteur. Un chemin absolu ; un chemin

@@ -643,7 +643,7 @@ def _history(
     from kit.inputs.dataset import current_intervals
 
     rows = con.execute(
-        "SELECT span_id, start_s, end_s, source, annotator, conditions FROM spans "
+        "SELECT span_id, start_s, end_s, source, annotator, conditions, created_at FROM spans "
         "WHERE recording_id = ? ORDER BY span_id",
         (rid,),
     ).fetchall()
@@ -670,7 +670,9 @@ def _history(
         for s, a, b in intervals[["span_id", "start_s", "end_s"]].itertuples(index=False)
         if s not in family
     ]
-    spans = pd.DataFrame([r[:3] for r in rows], columns=["span_id", "start_s", "end_s"])
+    spans = pd.DataFrame(  # S93 : created_at, pour l'ordre des versions (`version_rank`)
+        [(*r[:3], r[6]) for r in rows], columns=["span_id", "start_s", "end_s", "created_at"]
+    )
     spans["recording_id"] = rid
     valid = current_intervals(spans, intervals) if len(intervals) else intervals
     ours = [

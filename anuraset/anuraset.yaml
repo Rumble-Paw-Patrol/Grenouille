@@ -29,9 +29,21 @@ paths:
 encoders:
   overlap: 0.0
   resample: window                     # les stocks AnuraSet existants ont été encodés ainsi (n° 176)
+  models:
+    # BirdNET+ V3.0, préversion 3.1 : probabilités de son classifieur rangées dans `scores`
+    # (n° 151, `global_bench.py --native`) pour quatre espèces d'AnuraSet (PITAZU n'y est pas).
+    # Ici et plus dans detecteurs/Blanci/detecteur.yaml (F56 de l'audit de portabilité) : le
+    # banc les a sous tout détecteur.
+    birdnet_v3:
+      logit_classes: [Dendropsophus minutus, Leptodactylus latrans, Physalaemus cuvieri,
+                      Hypsiboas faber]
 
 recorder:
   filename_utc_offset_h: -3            # Brésil (sites INCT), sans importance ici
+  # Identifiants au nom du fichier, comme la base et les stocks publiés du banc (F56) : sans
+  # cette clé, un détecteur au défaut du template (`path`) en faisait d'autres, et
+  # importer_stock.py ne trouvait aucun identifiant commun.
+  recording_id: name
 
 audio:
   channel: 0

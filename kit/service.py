@@ -739,6 +739,8 @@ def load_head(
     version: str,
     target: str | None = None,
     method: str = DEFAULT_HEAD,
+    *,
+    cfg: dict | None = None,
 ) -> tuple[Any, dict]:
     """Tête sauvegardée + sa ligne de registre. `version` : v1, v2…, « latest » (la plus
     récente), « adopted » (celle qu'a retenue `kit … retrain`), « default » (l'adoptée s'il
@@ -753,7 +755,9 @@ def load_head(
     Une autre méthode que la logistique a sa propre adoption (`retrain --methods`, F21) ; sans
     elle, la règle d'avant, et `never_judged` vrai dans les paramètres rendus. Une tête apprise
     pour une autre cible que `target` (cible remplacée dans `cibles.yaml`) : ValueError (S10).
-    La tête rendue a une méthode `decision(X)` (`registre.load_saved_head`)."""
+    La tête rendue a une méthode `decision(X)` (`registre.load_saved_head`). Son dossier est
+    cherché sous `paths.models` de `cfg` (à passer : sans lui, le chemin rangé seul) avant le chemin
+    absolu rangé en base (`head_path`, B30 de l'audit de portabilité)."""
     from kit.heads.registre import load_saved_head
 
     target = resolve_target(target)
@@ -797,10 +801,34 @@ def load_head(
             "(cible remplacée dans cibles.yaml depuis l'entraînement) : relancer "
             "`kit <détecteur> train`"
         )
-    head = load_saved_head(Path(params["path"]))
+    head = load_saved_head(head_path(params, cfg))
     if method == DEFAULT_HEAD:
         return head, {"target": target, **params}
     return head, {"target": target, "method": method, **params, "never_judged": unjudged}
+
+
+def head_path(params: dict, cfg: dict | None = None) -> Path:
+    """Dossier d'une tête enregistrée. La base range un chemin absolu (`params["path"]`), faux
+    dès que le détecteur est copié, renommé ou change de lettre de disque (B30 de l'audit de
+    portabilité) : le dossier est cherché d'abord sous `paths.models` du détecteur
+    (`config_path(cfg, "models") / "head" / <nom>`), puis au chemin rangé s'il existe encore
+    (repli). `cfg` absent : le chemin rangé seul, comme avant. Aucun des deux :
+    FileNotFoundError qui nomme les chemins essayés."""
+    stored = Path(str(params["path"]))
+    tried: list[Path] = []
+    if cfg is not None and (cfg.get("paths") or {}).get("models"):
+        own = config_path(cfg, "models") / "head" / stored.name
+        if own.is_dir():
+            return own
+        tried.append(own)
+    if stored.exists():
+        return stored
+    tried.append(stored)
+    raise FileNotFoundError(
+        f"tête {stored.name} introuvable ({' ; '.join(str(p) for p in tried)}) : dossier des "
+        "têtes (paths.models) déplacé ou effacé ? le remettre, ou relancer "
+        "`kit <détecteur> train`"
+    )
 
 
 def _has_head(con: sqlite3.Connection, model_id: str) -> bool:
@@ -924,7 +952,7 @@ def score_and_decide(
     problems: dict[str, ValueError] = {}
     for t in targets:
         try:
-            heads[t] = load_head(con, encoder_id, version, t, method)
+            heads[t] = load_head(con, encoder_id, version, t, method, cfg=cfg)
         except ValueError as error:
             problems[t] = error
             continue
@@ -1115,7 +1143,7 @@ def make_queue(
     """
     from kit.annotation.selection import build_queue  # selection importe ce module
 
-    head, params = load_head(con, encoder_id, version, target)
+    head, params = load_head(con, encoder_id, version, target, cfg=cfg)
     model_id = head_id(encoder_id, params["version"], params["target"])
     n = n or cfg["active"]["batch_recordings"]
     mix = tuple(mix or cfg["active"]["mix"])
@@ -1558,6 +1586,13 @@ def _import_sources(con: sqlite3.Connection, sources: tuple[Path, ...]) -> dict[
     return report
 
 
+def _later(a: str, b: str) -> bool:
+    """La date `a` est-elle postérieure à `b` (formats ISO mêlés) ? Illisible : non."""
+    ta = pd.to_datetime(a, utc=True, errors="coerce")
+    tb = pd.to_datetime(b, utc=True, errors="coerce")
+    return bool(pd.notna(ta) and pd.notna(tb) and ta > tb)
+
+
 def import_warnings(report: dict[str, Any]) -> list[str]:
     """Ce qu'un import d'annotations du poste (`import_annotations`, `import_answers`) a dû
     corriger ou n'a pas reconnu, en lignes à afficher (vide : rien à dire)."""
@@ -1566,6 +1601,12 @@ def import_warnings(report: dict[str, Any]) -> list[str]:
         lines.append(
             f"{report['beyond_file']} extraits ou fenêtres au-delà de la fin du fichier : "
             "coupés à sa durée (fenêtres tout au-delà retirées)"
+        )
+    if report.get("older"):  # S93
+        lines.append(
+            f"{report['older']} extraits importés ont été écoutés avant une écoute déjà en base "
+            "qui les recouvre : rangés comme versions plus anciennes, ils ne la remplacent pas "
+            "(ordre des versions : date d'écoute)"
         )
     if report.get("foreign_labels"):
         lines.append(
@@ -1580,10 +1621,11 @@ def _import_report() -> dict[str, Any]:
     """Rapport vide d'un import : extraits et fenêtres importés, déjà en base, sur un
     enregistrement absent ; `beyond_file` : extraits et fenêtres coupés ou retirés à la fin du
     fichier (S22) ; `foreign_labels` : étiquettes qui ne sont ni du schéma du détecteur, ni
-    ajoutées (`custom_…`), importées telles quelles mais dites (S20)."""
+    ajoutées (`custom_…`), importées telles quelles mais dites (S20) ; `older` : extraits
+    écoutés avant une écoute déjà en base qui les recouvre (S93 : ils ne la remplacent pas)."""
     return {
         "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
-        "beyond_file": 0, "foreign_labels": [],
+        "beyond_file": 0, "foreign_labels": [], "older": 0,
     }  # fmt: skip
 
 
@@ -1653,6 +1695,13 @@ def _import_set(
                 report["already"] += 1
                 continue
             report["beyond_file"] += int(end_s < sent_end)
+            newer = con.execute(  # S93 : une écoute plus récente recouvre déjà cet extrait
+                "SELECT MAX(created_at) FROM spans WHERE recording_id = ? AND start_s < ? "
+                "AND end_s > ?",
+                (rid, end_s, start_s),
+            ).fetchone()[0]
+            if newer is not None and _later(newer, created_at):
+                report["older"] += 1
             comment = _text(row.comment)
             conditions: dict[str, Any] = {}
             if comment:
@@ -2157,7 +2206,7 @@ def evaluate_frozen(
     avec remise des points (S5) ; les rappels à précision plancher d'`evaluate` y sont des
     oracles (`recall_source`), le rappel au seuil de la tête ne l'est pas.
     """
-    head, params = load_head(con, encoder_id, version, target, method)
+    head, params = load_head(con, encoder_id, version, target, method, cfg=cfg)
     target = params["target"]
     frozen = frozen_versions(cfg)
     if not frozen:
@@ -2240,7 +2289,7 @@ def fusion_id(encoder_id: str, head_version: str, target: str | None = None) -> 
 
 
 def _source_heads(
-    con: sqlite3.Connection, sources: list[str], target: str | None
+    con: sqlite3.Connection, sources: list[str], target: str | None, cfg: dict | None = None
 ) -> dict[str, str | None]:
     """{encodeur : tête en service} de chaque autre source de la fusion (`fusion.sources`),
     celle que `fused_scores` chargera au score (« default ») ; None si la source n'en a pas
@@ -2251,7 +2300,7 @@ def _source_heads(
     for source in sources:
         eid = _source_kind(source)[1]
         try:
-            params = load_head(con, eid, "default", target)[1]
+            params = load_head(con, eid, "default", target, cfg=cfg)[1]
         except ValueError:
             out[eid] = None
             continue
@@ -2280,7 +2329,7 @@ def train_fusion(
     """
     from kit.combination.stacking import build_level1, final_model, fused_oof, positions_from
 
-    _, params = load_head(con, encoder_id, version, target)
+    _, params = load_head(con, encoder_id, version, target, cfg=cfg)
     version, target = params["version"], params["target"]
     bench, head_cfg, fcfg = cfg["benchmark"], cfg["head"], cfg["fusion"]
     method = fcfg.get("method", "logistic")
@@ -2361,7 +2410,7 @@ def train_fusion(
             "position": position,
             "sources": sources,
             # Tête en service de chaque autre source (S11) : vérifiée au score.
-            "source_heads": _source_heads(con, sources, target),
+            "source_heads": _source_heads(con, sources, target, cfg),
             # Rayon des trous de la persistance (S7) : le même au score.
             "gap_radius_s": float(gap_radius_of(cfg)),
             "gate": dict(zip(("gates", "combine"), onset_gates(cfg), strict=True)),
@@ -2468,7 +2517,7 @@ def fused_scores(
             parts.append(features[column].to_numpy(dtype=float))
         elif column.startswith("head:"):
             other = column.split(":", 1)[1]
-            other_head, other_params = load_head(con, other, "default", target)
+            other_head, other_params = load_head(con, other, "default", target, cfg=cfg)
             recorded = (fusion_params.get("source_heads") or {}).get(other)
             current = head_id(other, other_params["version"], target)
             if "source_heads" in fusion_params and recorded != current:  # S11
@@ -2664,6 +2713,7 @@ def adopt_head(
     evidence: dict,
     target: str | None = None,
     method: str = DEFAULT_HEAD,
+    cfg: dict | None = None,
 ) -> str:
     """Inscrit l'adoption d'une version de tête (historique gardé : une ligne par adoption) :
     pour la cible `target` seule (F27), ou, sans `target`, toutes cibles ensemble (la tête de
@@ -2671,10 +2721,10 @@ def adopt_head(
     ligne hors logistique."""
     if target is None:
         for code in TARGET_CODES:
-            load_head(con, encoder_id, version, code, method)
+            load_head(con, encoder_id, version, code, method, cfg=cfg)
     else:
         target = resolve_target(target)
-        load_head(con, encoder_id, version, target, method)
+        load_head(con, encoder_id, version, target, method, cfg=cfg)
     n = con.execute(
         "SELECT COUNT(*) FROM models WHERE kind = 'adoption' AND name = ?", (encoder_id,)
     ).fetchone()[0]
@@ -2889,6 +2939,7 @@ def retrain(
                     evidence,
                     target=None if single else t,
                     method=method,
+                    cfg=cfg,
                 )
             verdict.pop("how", None)
         return verdicts, news, olds, not_judged
@@ -2970,7 +3021,7 @@ def activity_curves(
         raise ValueError(
             f"--fusion : la fusion est enregistrée pour la logistique seulement, pas pour {method}"
         )
-    _, params = load_head(con, encoder_id, version, target, method)
+    _, params = load_head(con, encoder_id, version, target, method, cfg=cfg)
     version, target = params["version"], params["target"]
     cfg = config_for(cfg, target)  # activité de référence de la cible (S44)
     tid = params["threshold_id"]

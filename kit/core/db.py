@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import unicodedata
 from datetime import UTC, datetime
@@ -199,6 +200,27 @@ MIGRATIONS = [
     ALTER TABLE onsets_by_target RENAME TO onsets;
     """,
 ]
+
+
+def sqlite_uri(path: Path | str, **params: str | int) -> str:
+    """URI `file:` d'une base pour `sqlite3.connect(…, uri=True)` (B35, B36 de l'audit de
+    portabilité) : chemin absolu sans résoudre les lecteurs (`os.path.abspath` : un lecteur
+    réseau U: reste U:, `resolve()` le changeait en chemin UNC), en « / », caractères cités
+    (« # », « % », « ? », espace : sinon « Projet #2 » ouvrait « Projet » en écriture) ; un
+    chemin UNC (\\\\serveur\\partage\\…) devient `file:////serveur/partage/…`, la seule
+    forme que SQLite accepte (une autorité `file://serveur/` est refusée). `params` : la
+    requête (`mode="ro"`, `immutable=1`)."""
+    from urllib.parse import quote
+
+    full = os.path.abspath(os.fspath(path)).replace("\\", "/")
+    if full.startswith("//"):  # UNC : autorité vide, le chemin garde ses deux « / »
+        uri = "file://" + quote(full, safe="/:$")
+    elif len(full) > 1 and full[1] == ":":  # lecteur Windows
+        uri = "file:///" + quote(full, safe="/:$")
+    else:
+        uri = "file://" + quote(full, safe="/")
+    query = "&".join(f"{k}={v}" for k, v in params.items())
+    return f"{uri}?{query}" if query else uri
 
 
 def connect(path: Path) -> sqlite3.Connection:

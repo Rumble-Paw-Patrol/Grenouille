@@ -41,6 +41,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -216,8 +217,8 @@ def load_spans(
     where = f"WHERE {condition}" if condition else ""
     where_joined = f"WHERE {annotator_filter(annotator, 's.annotator')[0]}" if condition else ""
     spans = pd.read_sql_query(
-        "SELECT span_id, recording_id, start_s, end_s, other_label, quality, conditions "
-        f"FROM spans {where} ORDER BY span_id",
+        "SELECT span_id, recording_id, start_s, end_s, other_label, quality, conditions, "
+        f"created_at FROM spans {where} ORDER BY span_id",
         con,
         params=params,
     )
@@ -381,22 +382,45 @@ def reannotations(extracts: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=columns).sort_values("date_apres").reset_index(drop=True)
 
 
+def version_rank(spans: pd.DataFrame) -> dict[Any, int]:
+    """{span_id : rang de la version}, du plus ancien au plus récent : par date d'écoute
+    (`created_at`) puis `span_id` (S93 de l'audit de portabilité : un envoi du 01/12 importé
+    après une réécoute locale du 09/12 a un `span_id` plus grand, il ne doit pas la remplacer).
+    Sans colonne `created_at` (tableau fait à la main), ou date illisible : l'ordre des
+    `span_id`, comme avant."""
+    if spans.empty:
+        return {}
+    ids = spans["span_id"]
+    if "created_at" not in spans:
+        return {sid: int(sid) for sid in ids}
+    when = pd.to_datetime(spans["created_at"], utc=True, errors="coerce", format="mixed")
+    if when.isna().any():  # une date manque : l'ordre des span_id pour tous
+        return {sid: int(sid) for sid in ids}
+    order = pd.DataFrame({"when": when.to_numpy(), "span_id": ids.to_numpy()}).sort_values(
+        ["when", "span_id"], kind="stable"
+    )
+    return {sid: rank for rank, sid in enumerate(order["span_id"])}
+
+
 def current_intervals(spans: pd.DataFrame, intervals: pd.DataFrame) -> pd.DataFrame:
     """Intervalles encore valables : un extrait réécouté plus tard qui couvre entièrement un
-    intervalle le remplace (correction en ajout seul, comme les labels). Un intervalle dont
-    l'enregistrement n'a aucun extrait dans `spans` (filtré : jeu gelé) n'est pas corrigé."""
+    intervalle le remplace (correction en ajout seul, comme les labels). « Plus tard » : par
+    date d'écoute, puis `span_id` (`version_rank`, S93). Un intervalle dont l'enregistrement
+    n'a aucun extrait dans `spans` (filtré : jeu gelé) n'est pas corrigé."""
     if intervals.empty:
         return intervals
     keep = np.ones(len(intervals), dtype=bool)
+    rank = version_rank(spans)
     by_recording = {rid: g for rid, g in spans.groupby("recording_id")}
-    span_id = intervals["span_id"].to_numpy()
+    span_id = np.array([rank.get(s, -1) for s in intervals["span_id"]])
     i0, i1 = intervals["start_s"].to_numpy(dtype=float), intervals["end_s"].to_numpy(dtype=float)
     for rid, at in intervals.groupby("recording_id", sort=False).indices.items():
         later = by_recording.get(rid)
         if later is None:
             continue
+        later_rank = np.array([rank[s] for s in later["span_id"]])
         covered = (
-            (later["span_id"].to_numpy()[None, :] > span_id[at, None])
+            (later_rank[None, :] > span_id[at, None])
             & (later["start_s"].to_numpy(dtype=float)[None, :] <= i0[at, None] + 1e-6)
             & (later["end_s"].to_numpy(dtype=float)[None, :] >= i1[at, None] - 1e-6)
         )
@@ -427,7 +451,8 @@ def _within_union(
 
 
 def _latest_index(mask: np.ndarray, ids: np.ndarray) -> int:
-    """Rang du premier intervalle de l'extrait le plus récent parmi `mask`."""
+    """Rang du premier intervalle de l'extrait le plus récent parmi `mask` (`ids` : rang de
+    version de chaque intervalle, `version_rank`)."""
     at = np.flatnonzero(mask)
     return int(at[ids[at] == ids[at].max()][0])
 
@@ -485,6 +510,7 @@ def interval_labels(
     if spans.empty:
         return pd.DataFrame(columns=columns)
     valid = current_intervals(spans, intervals)
+    rank = version_rank(spans)  # S93 : « le plus récent » par date d'écoute
     span_info = spans.set_index("span_id")
     # Une ligne par extrait, lue une fois : `.loc` à chaque fenêtre coûtait 1,5 s sur la grille
     # des 650 enregistrements écoutés de Blanci (tirage au hasard, relecture du lot 6).
@@ -537,13 +563,14 @@ def interval_labels(
         friend = np.array([t is None for t in targets], dtype=bool) & ~unknown
         certain = ~friend & ~unknown & ~np.isin(labels, UNCERTAIN_LABELS)
         ids = iv["span_id"].to_numpy()
+        ranks = np.array([rank.get(s, -1) for s in ids], dtype=np.int64)
         own = iv["quality"].to_numpy(dtype=object) if "quality" in iv else np.full(len(iv), None)
 
-        def latest(mask, ids=ids, own=own):
+        def latest(mask, ids=ids, ranks=ranks, own=own):
             """(infos de l'extrait, qualité) de l'intervalle le plus récent parmi `mask` : sa
             propre qualité, sinon celle de son extrait."""
             at = np.flatnonzero(mask)
-            at = at[ids[at] == ids[at].max()]
+            at = at[ranks[at] == ranks[at].max()]
             info = span_row(ids[at[0]])
             mine = [own[a] for a in at if own[a] is not None and own[a] == own[a]]
             return info, (mine[0] if mine else info["quality"])
@@ -557,27 +584,28 @@ def interval_labels(
                     unsure |= set(TARGET_CODES) - sure
             if (enough[j] & certain).any():
                 k = enough[j] & certain
-                code = targets[_latest_index(k, ids)]
+                code = targets[_latest_index(k, ranks)]
                 chorus = f"{code}_chorus"
                 label = chorus if (labels[k] == chorus).any() else code
                 (info, quality), y = latest(k), 1
             elif (hits & ~certain).any():
-                code = targets[_latest_index(hits & ~certain, ids)]
+                code = targets[_latest_index(hits & ~certain, ranks)]
                 label, y = (f"{code}_uncertain" if code else UNKNOWN_EXCLUDED), 0
                 info, quality = latest(hits & ~certain)
             elif hits.any():
                 label, y = "edge", 0
                 info, quality = latest(hits)
             elif (enough[j] & friend).any():
-                label, y = labels[_latest_index(enough[j] & friend, ids)], 0
+                label, y = labels[_latest_index(enough[j] & friend, ranks)], 0
                 info, quality = latest(enough[j] & friend)
             elif covered[j]:
                 span_ids = sp["span_id"].to_numpy()
+                span_ranks = np.array([rank[s] for s in span_ids])
                 if inside[j].any():  # un seul extrait la contient : le plus récent
-                    chosen = span_ids[np.flatnonzero(inside[j])].max()
+                    at = np.flatnonzero(inside[j])
                 else:  # à cheval : l'extrait qui en couvre le plus, le plus récent à égalité
-                    top = overlap_span[j] >= overlap_span[j].max() - eps
-                    chosen = span_ids[np.flatnonzero(top)].max()
+                    at = np.flatnonzero(overlap_span[j] >= overlap_span[j].max() - eps)
+                chosen = span_ids[at[np.argmax(span_ranks[at])]]
                 info = span_row(chosen)
                 label, y, quality = info["other_label"], 0, info["quality"]
             else:

@@ -508,18 +508,20 @@ def _survey_rows(
     profond au plus profond (le plus précis l'emporte). S77 de l'audit de portabilité :
     `survey` est un préfixe de dossiers (« 2025 » couvre « 2025/<site>/<micro>/… », comme
     « Projet/RELEVE 3 » couvre ses sous-dossiers) ; `site` se compare en texte (`site: 12`
-    dans le YAML)."""
+    dans le YAML), en Unicode NFC des deux côtés (S106 : site d'un dossier créé sous macOS)."""
     folders = recordings["path"].map(_folders_of)
-    sites = recordings["site"].map(lambda s: None if s is None or s != s else str(s))
+    sites = recordings["site"].map(
+        lambda s: None if s is None or s != s else unicodedata.normalize("NFC", str(s))
+    )
     entries = sorted(
         declared.items(), key=lambda kv: (kv[0][1] is not None, kv[0][0].count("/"))
     )
     out = []
     for (name, site), dates in entries:
-        prefix = name.strip("/")
+        prefix = unicodedata.normalize("NFC", name.strip("/"))
         rows = folders.map(lambda f, p=prefix: f is not None and (f == p or f.startswith(p + "/")))
         if site is not None:
-            rows &= sites == str(site)
+            rows &= sites == unicodedata.normalize("NFC", str(site))
         out.append(((name, site), rows.astype(bool), dates))
     return out
 
@@ -1231,18 +1233,28 @@ def _condition_tags(conditions: str | None) -> list[str]:
 def _current_spans(con: sqlite3.Connection) -> list[tuple[str, list[str], str | None]]:
     """(enregistrement, classes entendues avec le label hors intervalles, conditions) de chaque
     extrait encore valable : un extrait réécouté plus tard, entièrement couvert par le nouvel
-    extrait, est remplacé (comme `dataset.current_intervals`)."""
+    extrait, est remplacé (comme `dataset.current_intervals`, plus tard par date d'écoute puis
+    `span_id` : `dataset.version_rank`, S93)."""
+    import pandas as pd
+
+    from kit.inputs.dataset import version_rank
+
     rows = con.execute(
-        "SELECT span_id, recording_id, start_s, end_s, other_label, classes, conditions "
-        "FROM spans ORDER BY span_id"
+        "SELECT span_id, recording_id, start_s, end_s, other_label, classes, conditions, "
+        "created_at FROM spans ORDER BY span_id"
     ).fetchall()
+    rank = version_rank(
+        pd.DataFrame([(r[0], r[7]) for r in rows], columns=["span_id", "created_at"])
+    )
     by_recording: dict[str, list[tuple]] = defaultdict(list)
     for row in rows:
         by_recording[row[1]].append(tuple(row))
     out = []
-    for span_id, rid, start, end, other, classes, conditions in (tuple(r) for r in rows):
+    for span_id, rid, start, end, other, classes, conditions, _ in (tuple(r) for r in rows):
         if any(
-            later[0] > span_id and later[2] <= start + 1e-6 and later[3] >= end - 1e-6
+            rank[later[0]] > rank[span_id]
+            and later[2] <= start + 1e-6
+            and later[3] >= end - 1e-6
             for later in by_recording[rid]
         ):
             continue

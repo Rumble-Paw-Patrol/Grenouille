@@ -277,7 +277,11 @@ def main(
     # Les cibles sont lues à l'import (`inputs/labels.py`) : le détecteur est choisi par le
     # lanceur (`kit <détecteur> <commande>`, `kit/lanceur.py`) avant tout import, et posé dans
     # la variable KIT_DETECTEUR que lisent `load_config` et la suite.
-    ctx.obj = load_config(config or default_user_config())
+    try:
+        ctx.obj = load_config(config or default_user_config())
+    except ValueError as error:  # F65 : fichier illisible, chemins d'un autre… sans trace
+        typer.echo(f"Erreur de configuration : {error}", err=True)
+        raise typer.Exit(2) from error
     for line in config_warnings(ctx.obj):  # F39 : clés retirées, avant ignorées sans un mot
         typer.echo(f"Attention : {line}", err=True)
     from kit.heads.regularization import configure
@@ -1141,21 +1145,28 @@ def embed(
         gates = [f"{g} ≥ {v:g}" for g, v in chain.gates.items()]
         typer.echo("traitement du signal en amont : " + ", ".join([*chain.transforms, *gates]))
     check_qc = cfg["qc"].get("during_embed", True) if qc is None else qc
-    report = embed_recordings(
-        con,
-        model,
-        recordings,
-        config_path(cfg, "raw"),
-        embeddings or config_path(cfg, "embeddings"),
-        overlap=overlap,
-        channel=cfg["audio"]["channel"],
-        qc_thresholds=cfg["qc"] if check_qc else None,
-        channel_thresholds=cfg["qc"],  # F62 : piste choisie aux seuils du détecteur, toujours
-        gates=chain,
-        resample=cfg["encoders"].get("resample", "recording"),
-        renamed=cfg["audio"].get("renamed"),
-        rules=cfg["audio"].get("channel_rules"),
-    )
+    from kit.embedding.embed import PartitionPathError
+    from kit.embedding.store import StockBusy
+
+    try:
+        report = embed_recordings(
+            con,
+            model,
+            recordings,
+            config_path(cfg, "raw"),
+            embeddings or config_path(cfg, "embeddings"),
+            overlap=overlap,
+            channel=cfg["audio"]["channel"],
+            qc_thresholds=cfg["qc"] if check_qc else None,
+            channel_thresholds=cfg["qc"],  # F62 : piste choisie aux seuils du détecteur
+            gates=chain,
+            resample=cfg["encoders"].get("resample", "recording"),
+            renamed=cfg["audio"].get("renamed"),
+            rules=cfg["audio"].get("channel_rules"),
+        )
+    except (StockBusy, PartitionPathError) as error:  # S96, B32, B33 : un message, code 1
+        typer.echo(f"ÉCHEC : {error}", err=True)
+        raise typer.Exit(1) from error
     if report.qc_checked:
         typer.echo(
             f"contrôle audio : {report.qc_checked} enregistrements, {report.qc_excluded} écartés "
@@ -1176,6 +1187,18 @@ def embed(
             f"{', '.join(report.no_site_examples)}"
             + (" …" if report.no_site > len(report.no_site_examples) else "")
             + " ; les réinventorier (kit <détecteur> ingest --force)"
+        )
+    if report.elsewhere:  # S92
+        typer.echo(
+            f"déjà encodés sous un autre mois ou site (inventaire refait depuis) : "
+            f"{report.elsewhere} enregistrements, gardés où ils sont, pas réencodés : "
+            f"{', '.join(report.elsewhere_examples)}"
+            + (" …" if report.elsewhere > len(report.elsewhere_examples) else "")
+        )
+    if report.outside_raw:  # S95
+        typer.echo(
+            f"{report.outside_raw} enregistrements lus hors de paths.raw (copie sur un autre "
+            "disque, même f_e et même durée qu'à l'inventaire)"
         )
     typer.echo(
         f"{report.encoder_id} : {report.recordings} encodés, {report.skipped} déjà faits, "

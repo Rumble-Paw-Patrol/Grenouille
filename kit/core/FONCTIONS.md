@@ -88,6 +88,11 @@ Lit la configuration en couches, chacune fusionnée clé par clé sur la précé
 
 - Quand : partout où le code a besoin d'un dossier ou d'un fichier de la section `paths` (`raw`, `db`, `embeddings`, `tokens`, `models`, `frozen_test`, `reports`…). C'est la fonction la plus appelée du dossier : plus de 150 appels, dont 77 dans `cli.py`. Aucun code de `kit/`, `scripts/` ou `anuraset/` ne lit `cfg["paths"][…]` sans elle (vérifié le 02/12/2026 ; seuls des tests et quelques scripts y écrivent).
 - Reçoit : la configuration et une clé de `paths`. Renvoie : le chemin tel quel s'il est absolu, sinon posé sous `paths_root(cfg)`. Une clé absente lève `KeyError`.
+- Lot 12b de l'audit de portabilité (21/12/2026) : « ~ » développé (S104, aussi dans `detector_path` et `project_path`) ; un caractère de contrôle (« D:\terrain » entre guillemets doubles, où « \t » est une tabulation) lève une `ValueError` qui dit d'écrire des / ou des guillemets simples (F63). `_read_layer` : fichier hors UTF-8 (ANSI) ou YAML illisible, `ValueError` qui nomme le fichier (F65), affichée sans trace par la CLI (code 2). `WRITTEN_PATHS` compte aussi `tokens`, `frozen_test`, `exports` ; deux chemins se heurtent s'ils sont égaux ou si l'un contient l'autre, résolus par `os.path.realpath` (`_overlap`, F57) ; le message nomme les deux dossiers et leurs `local.yaml` (F59).
+
+#### `sqlite_uri(path, **params)` — [db.py](db.py)
+
+- Lot 12b de l'audit de portabilité (21/12/2026), B35, B36 : URI `file:` d'une base pour `sqlite3.connect(…, uri=True)` : chemin absolu sans résoudre les lecteurs (`os.path.abspath` : U: reste U:), caractères cités (« # », « % », espace), chemin UNC en `file:////serveur/partage/…` (la seule forme que SQLite accepte). Appelée par `pipeline.read_only_database`, `explore.open_readonly`, `scripts/encodage/logits_perch_v2.py` et les trois scripts de `scripts/tirs_pluie_kwata/` (avant : `file:{db.as_posix()}`, où « # » coupait le chemin, et `resolve().as_uri()`, autorité refusée sur un partage).
 
 #### `weights_dir(cfg)` — [config.py:199](config.py#L199)
 
@@ -241,6 +246,7 @@ La base garde le chemin de chaque enregistrement relatif à la racine du disque 
 - Détail : `_FOUND` ([locate.py:24](locate.py#L24)) est une liste gardée en mémoire le temps du processus. Après un premier succès, un seul test d'existence suffit pour les fichiers suivants du même disque. À l'inverse, un fichier absent de partout fait parcourir tous les disques à chaque appel.
 - `candidate_roots(raw, extra)` ([locate.py:90](locate.py#L90)) : donne les racines une à une, sans doublon : celles qui ont déjà marché, `raw`, `extra`, puis les disques branchés, puis les dossiers de premier niveau de chaque disque. Les disques ne sont listés que si les racines connues n'ont pas suffi.
 - `_children(root)` ([locate.py:83](locate.py#L83)) : les sous-dossiers d'un disque, triés, sans ceux qui commencent par un point ; une liste vide si le disque est illisible.
+- Lot 12b de l'audit de portabilité (21/12/2026) (S95) : `candidate_roots` donne toujours `raw` en premier, puis les secours dans l'ordre du dernier qui a servi ; `paths.raw` n'entre plus dans `_FOUND` (avant : un seul fichier lu sur une copie la mettait en tête pour tous les suivants).
 
 #### `variants(rel, renamed=None)` — [locate.py:107](locate.py#L107)
 

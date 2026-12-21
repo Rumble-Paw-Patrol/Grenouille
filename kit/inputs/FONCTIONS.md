@@ -64,6 +64,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - Fait : trie dans l'ordre naturel (« RELEVE 2 » avant « RELEVE 10 »), ne garde que les extensions voulues, ignore les fichiers cachés, dont les `._*` que macOS sème sur un disque externe ; avec `skip_hidden_dirs` (`ingest_tree`), aussi tout ce qui est sous un dossier caché (`.Trashes`…).
 - Pourquoi (docstring) : pour que la règle « le premier inventorié l'emporte » suive l'ordre des relevés (DECISIONS n° 144, 2ᵉ point).
 - `natural_key(path)` ([ingest.py:88](ingest.py#L88)) : la clé de tri ; découpe le chemin en morceaux de texte et de chiffres, et compare les chiffres comme des nombres.
+- Lot 12b de l'audit de portabilité (21/12/2026) : parcours par `os.walk` (`_walk_audio`) ; un dossier qui ne s'ouvre pas (« Site B. » venu d'un Mac, chemin trop long) va dans `errors` avec sa raison et le parcours continue (B34) ; le type d'une entrée est celui de la liste du dossier, sans nouvel accès : un fichier au chemin trop long est rendu, échoue à la lecture et compte en erreur avec le conseil `LongPathsEnabled` (`long_path_note`, S105). `ingest` refuse un jeu ou un site impossible comme nom de dossier (`folder_name_problem`, `check_folder_name`, B32), range jeu, site et micro en NFC (`describe_recording`, S106), et compte les enregistrements du jeu introuvables sous la racine, avec ceux de même sha256 inventoriés ailleurs (`IngestReport.missing`, `moved_like`, `_vanished` ; `ingest_tree` ajoute un rapport pour un jeu dont le dossier a disparu ; S94). Rien n'est migré ni effacé.
 
 #### `describe_recording(path, root, dataset, cfg, run_qc, hash_file, site=None, fill_missing=False)` — [ingest.py:338](ingest.py#L338)
 
@@ -324,6 +325,7 @@ Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, 
 
 - Quand : avant d'utiliser des intervalles : `interval_labels`, `_positive_intervals`, `annotated_spans`, `frozen.freeze`, `selection.gap_candidates`, `workbench.annotated_recordings`.
 - Renvoie : les intervalles encore valables. Un intervalle est remplacé dès qu'un extrait plus récent le couvre en entier : c'est la correction en ajout seul, comme pour les labels.
+- Lot 12b de l'audit de portabilité (21/12/2026) (S93) : « plus récent » par date d'écoute puis `span_id` (`version_rank` ; sans `created_at`, l'ordre des `span_id`), de même dans `interval_labels`, `qc._current_spans` et `externes._history` ; `load_spans` rend `created_at`. Un import plus ancien qu'une écoute qui le recouvre est compté (`older`, `service.import_warnings`).
 
 #### `heard_recordings(con, target)` — [dataset.py:946](dataset.py#L946)
 

@@ -11,8 +11,11 @@ lus comme leur partition et fondus dans son fichier en fin de partition (`consol
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +30,68 @@ PART_MARK = ".part-"  # <aaaamm>.part-<n>.parquet : morceau en attente de `conso
 # Dictionnaire pour les identifiants seulement : sur les embeddings (presque tous distincts),
 # il ralentit l'écriture d'un tiers et la lecture d'un facteur 4 sans rien gagner en taille.
 WRITE_OPTIONS = {"use_dictionary": ["window_id", "recording_id"]}
+
+
+LOCK_NAME = ".encodage.verrou"  # S96 : un seul encodage à la fois par stock
+
+
+class StockBusy(RuntimeError):
+    """Un autre processus vivant encode déjà ce stock (`stock_lock`)."""
+
+
+def _holder(path: Path) -> tuple[int, str] | None:
+    """(PID, heure) écrits dans un verrou, None s'il ne se lit pas."""
+    try:
+        pid, _, since = path.read_text(encoding="utf-8").strip().partition(" ")
+        return int(pid), since
+    except (OSError, ValueError):
+        return None
+
+
+def _alive(pid: int) -> bool:
+    """Le processus `pid` existe-t-il ? Sans psutil : tenu pour vivant (rien n'est repris)."""
+    try:
+        import psutil
+    except ImportError:
+        return True
+    return psutil.pid_exists(pid)
+
+
+@contextmanager
+def stock_lock(directory: Path) -> Iterator[Path]:
+    """Verrou exclusif d'un stock pendant un encodage (S96 de l'audit de portabilité : deux
+    `embed` du même stock, lanceur double-cliqué ou `lancer.py` pendant la chaîne, laissaient
+    un morceau déjà fondu, compté deux fois au score). Fichier `<stock>/.encodage.verrou` créé
+    en exclusif, qui porte le PID et l'heure ; un verrou dont le processus est mort (coupure,
+    fenêtre fermée) est repris. Tenu par un processus vivant : `StockBusy`, qui le nomme.
+    Retiré à la sortie, erreur comprise."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / LOCK_NAME
+    for _ in range(3):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            holder = _holder(path)
+            if holder is None or _alive(holder[0]):
+                pid, since = holder or ("?", "?")
+                raise StockBusy(
+                    f"stock {directory.name} : un encodage est déjà en cours (processus {pid}, "
+                    f"depuis {since}). Attendre sa fin ; si aucun encodage ne tourne plus, "
+                    f"effacer {path}"
+                ) from None
+            path.unlink(missing_ok=True)  # processus mort : verrou repris
+            continue
+        stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(f"{os.getpid()} {stamp}\n")
+        break
+    else:
+        raise StockBusy(f"stock {directory.name} : verrou {path} impossible à prendre")
+    try:
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def gated_mask(meta: pd.DataFrame) -> np.ndarray:
@@ -117,9 +182,15 @@ class EmbeddingStore:
         columns = META_COLUMNS + ([GATED] if GATED in meta else [])
         parts = self.part_paths(dataset, site, month)
         number = int(parts[-1].stem.split(PART_MARK)[1]) + 1 if parts else 1
-        path = self.partition_path(dataset, site, month).with_name(
-            f"{month}{PART_MARK}{number:06d}.parquet"
-        )
+        base = self.partition_path(dataset, site, month)
+        base.parent.mkdir(parents=True, exist_ok=True)
+        while True:  # S96 : numéro pris par création exclusive, jamais deux fois le même
+            path = base.with_name(f"{month}{PART_MARK}{number:06d}.parquet")
+            try:
+                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                break
+            except FileExistsError:
+                number += 1
         table = _table(meta[columns].reset_index(drop=True), np.asarray(emb, dtype=np.float16))
         _write_atomic(table, path)
         return path
@@ -155,7 +226,7 @@ class EmbeddingStore:
                 meta, emb = _merged((meta, emb), self.read(f))
             _write_atomic(_table(meta, emb), path)
         for part in parts:
-            part.unlink()
+            part.unlink(missing_ok=True)  # S96 : déjà fondu et effacé par un autre passage
         return path
 
     def read_meta(self, path: Path) -> pd.DataFrame:
@@ -168,6 +239,21 @@ class EmbeddingStore:
         dim = column.type.list_size
         emb = column.flatten().to_numpy(zero_copy_only=False).reshape(-1, dim)
         return table.drop(["emb"]).to_pandas(), emb
+
+    def placed_recordings(self) -> dict[str, tuple[str, str, str]]:
+        """{recording_id : (jeu, site, mois)} de la partition où chaque enregistrement du stock
+        est rangé (morceaux compris ; la première dans l'ordre des fichiers). Sert à ne pas
+        réencoder un enregistrement dont le mois ou le site a changé depuis (S92 de l'audit de
+        portabilité). Lit la seule colonne `recording_id`."""
+        out: dict[str, tuple[str, str, str]] = {}
+        if not self.directory.is_dir():
+            return out
+        for path in self.fragments():
+            key = (path.parent.parent.name, path.parent.name, path.stem.split(PART_MARK)[0])
+            column = pq.read_table(path, columns=["recording_id"]).column(0)
+            for rid in column.unique().to_pylist():
+                out.setdefault(rid, key)
+        return out
 
     def fragments(self, filters: dict | None = None) -> Iterator[Path]:
         """Partitions retenues par les filtres {dataset, site, month} (valeur ou liste)."""

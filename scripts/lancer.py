@@ -60,7 +60,9 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
         "--config", type=Path, help="fichier local (défaut : le local.yaml du détecteur)"
     )
     p.add_argument(
-        "--appareil", default="ov-gpu", help="logits : ov-gpu (Iris Xe), ov-cpu ou ort-cpu"
+        "--appareil",
+        default="auto",
+        help="logits : auto (ov-gpu s'il est vu, sinon ort-cpu ; F64), ov-gpu, ov-cpu, ort-cpu",
     )
     nouveaux = p.add_mutually_exclusive_group()
     nouveaux.add_argument(

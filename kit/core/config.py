@@ -61,8 +61,29 @@ def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
 
 def _read_layer(path: Path, own_root: bool = False) -> dict[str, Any]:
     """Une couche. `own_root` (le fichier de `--config`) : une `paths.root` relative y part du
-    dossier du fichier, pas de celui du détecteur (B18 de l'audit de portabilité)."""
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    dossier du fichier, pas de celui du détecteur (B18 de l'audit de portabilité). Fichier qui
+    n'est pas en UTF-8 (réenregistré en ANSI par un vieil éditeur ou `Set-Content` de Windows
+    PowerShell 5.1) ou YAML invalide (chemin Windows entre guillemets doubles, « \\U ») :
+    ValueError qui nomme le fichier et dit quoi faire, au lieu d'une trace (F65)."""
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            f"{path} n'est pas en UTF-8 (octet {error.object[error.start]:#x} à la position "
+            f"{error.start}, souvent un accent enregistré en ANSI) : le rouvrir et l'enregistrer "
+            "en UTF-8 (Bloc-notes : Enregistrer sous, Encodage UTF-8)"
+        ) from error
+    try:
+        data = yaml.safe_load(text) or {}
+    except yaml.YAMLError as error:
+        raise ValueError(
+            f"{path} : YAML illisible ({' '.join(str(error).split())}). Un chemin Windows "
+            "s'écrit avec des / (D:/terrain/audio) ou entre guillemets simples "
+            "('D:\\terrain\\audio') : entre guillemets doubles, l'antislash commence un "
+            "caractère spécial"
+        ) from error
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} : une suite de clés « nom: valeur » est attendue")
     if "sequential" in data:  # ancien nom de la section signal_processing (n° 175)
         data.setdefault("signal_processing", data.pop("sequential"))
     root = (data.get("paths") or {}).get("root") if isinstance(data.get("paths"), dict) else None
@@ -167,9 +188,13 @@ def config_warnings(cfg: dict[str, Any]) -> list[str]:
     return out
 
 
-# Chemins où un détecteur écrit : ils ne doivent être ceux d'aucun autre détecteur. `raw` n'y
-# est pas : l'audio n'est que lu, et deux détecteurs (Rain, Gunshot) peuvent partager un corpus.
-WRITTEN_PATHS = ("db", "embeddings", "reports", "models", "logits")
+# Chemins où un détecteur écrit : ils ne doivent être ceux d'aucun autre détecteur, ni contenus
+# dans les siens, ni les contenir (F57 de l'audit de portabilité : jetons, jeu gelé et extraits
+# compris). `raw` n'y est pas : l'audio n'est que lu, et deux détecteurs (Rain, Gunshot) peuvent
+# partager un corpus ; ni `weights`, les poids des encodeurs, partagés exprès.
+WRITTEN_PATHS = (
+    "db", "embeddings", "reports", "models", "logits", "tokens", "frozen_test", "exports"
+)
 
 
 def _check_own_data(cfg: dict[str, Any]) -> None:
@@ -180,8 +205,11 @@ def _check_own_data(cfg: dict[str, Any]) -> None:
     résolue, son `local.yaml` et `config/machine.yaml` compris). C'est le cas d'un `local.yaml`
     copié d'un autre détecteur, ou d'un `--config` repris d'un autre : sans la garde,
     l'inventaire de l'un réécrirait les drapeaux de la base de l'autre. La même règle vaut pour
-    tous les détecteurs. Limite : deux chemins différents qui mènent au même dossier par une
-    jonction ou un lecteur `subst` ne sont pas reconnus."""
+    tous les détecteurs. Deux chemins se heurtent s'ils sont égaux ou si l'un contient l'autre,
+    comparés résolus (`os.path.realpath`, qui suit liens et jonctions ; F57). Le message nomme
+    les deux dossiers et leurs fichiers locaux (F59 : une copie de dossier emporte son
+    local.yaml, à effacer ou corriger dans la copie). Limite : un lecteur `subst` n'est pas
+    résolu."""
     name = cfg["detecteur"]["nom"]
     if _same_path(paths_root(cfg), PROJECT_ROOT):
         raise ValueError(
@@ -190,15 +218,25 @@ def _check_own_data(cfg: dict[str, Any]) -> None:
             f"déclarent chemin par chemin, en absolu, dans detecteurs/{name}/local.yaml."
         )
     own = cfg["detecteur"]["dossier"]
+    mine = {
+        key: config_path(cfg, key) for key in WRITTEN_PATHS if (cfg.get("paths") or {}).get(key)
+    }
     for other in detecteurs.list_detectors():
         folder = detecteurs.DETECTORS_DIR / other
         if _same_path(folder, own):
             continue
         for key, theirs in _written_paths(folder).items():
-            if (cfg.get("paths") or {}).get(key) and _same_path(config_path(cfg, key), theirs):
+            for my_key, path in mine.items():
+                if not _overlap(path, theirs):
+                    continue
+                same = _real(path) == _real(theirs)
+                how = "est celui" if same else f"recouvre paths.{key} ({theirs})"
                 raise ValueError(
-                    f"détecteur {name} : paths.{key} ({config_path(cfg, key)}) est celui du "
-                    f"détecteur {other} sur cette machine. Ne pas reprendre le local.yaml d'un "
+                    f"détecteur {name} : paths.{my_key} ({path}) {how} du "
+                    f"détecteur {other} sur cette machine ({folder}). L'un des deux a repris "
+                    "le local.yaml de l'autre (une copie de dossier l'emporte avec elle) : "
+                    f"corriger ou effacer celui de la copie ({Path(own) / 'local.yaml'} ou "
+                    f"{folder / 'local.yaml'}). Ne pas reprendre le local.yaml d'un "
                     f"autre détecteur, ni en copier `paths` : ceux de {name} vont dans "
                     f"detecteurs/{name}/local.yaml, et un chemin vide part de son dossier."
                 )
@@ -231,20 +269,34 @@ def _same_path(a: Path, b: Path) -> bool:
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
+def _real(path: Path) -> Path:
+    """Chemin résolu (liens, jonctions), casse normalisée sous Windows."""
+    return Path(os.path.normcase(os.path.realpath(path)))
+
+
+def _overlap(a: Path, b: Path) -> bool:
+    """`a` et `b` sont le même chemin, ou l'un contient l'autre, une fois résolus (F57)."""
+    if _same_path(a, b):
+        return True
+    ra, rb = _real(a), _real(b)
+    return ra == rb or ra in rb.parents or rb in ra.parents
+
+
 def project_path(value: str | Path) -> Path:
     """Chemin du code : un chemin relatif (« config/default.yaml ») part de la racine du
     dépôt, pas du dossier d'où la commande est lancée ; lancée depuis D:\\, elle écrirait sinon
     sur le disque externe (DECISIONS n° 144). Les chemins de `paths` passent par
-    `config_path`, qui part de la racine du détecteur."""
-    path = Path(value)
+    `config_path`, qui part de la racine du détecteur. « ~ » est développé (S104)."""
+    path = Path(value).expanduser()
     return path if path.is_absolute() else PROJECT_ROOT / path
 
 
 def detector_path(cfg: dict[str, Any], value: str | Path) -> Path:
     """Fichier d'un réglage du détecteur hors de `paths` (ex. `plan.partition_file`) : tel quel
     s'il est absolu, sinon relatif au dossier du détecteur (`cfg["detecteur"]["dossier"]`) ; une
-    config sans détecteur (dictionnaire fait à la main) part de la racine du dépôt."""
-    path = Path(value)
+    config sans détecteur (dictionnaire fait à la main) part de la racine du dépôt. « ~ » est
+    développé (S104)."""
+    path = Path(value).expanduser()
     if path.is_absolute():
         return path
     owner = (cfg.get("detecteur") or {}).get("dossier")
@@ -266,8 +318,20 @@ def paths_root(cfg: dict[str, Any]) -> Path:
 
 
 def config_path(cfg: dict[str, Any], key: str) -> Path:
-    """Chemin `paths.<key>` : tel quel s'il est absolu, sinon sous `paths_root(cfg)`."""
-    path = Path(cfg["paths"][key])
+    """Chemin `paths.<key>` : tel quel s'il est absolu, sinon sous `paths_root(cfg)`. « ~ »
+    (dossier de l'utilisateur, macOS et Linux) est développé, comme pour `paths.root` (S104 :
+    sinon un dossier « ~ » était créé dans le détecteur). Un caractère de contrôle (tabulation,
+    BEL… : « D:\\terrain » entre guillemets doubles, où « \\t » est une tabulation) :
+    ValueError qui dit d'écrire des / ou des guillemets simples (F63)."""
+    value = str(cfg["paths"][key])
+    if any(ord(c) < 32 for c in value):
+        shown = value.encode("unicode_escape").decode("ascii")
+        raise ValueError(
+            f"paths.{key} : {shown!r} contient un caractère de contrôle ; un chemin Windows "
+            "entre guillemets doubles lit « \\t », « \\a »… comme des caractères spéciaux. "
+            "Écrire des / (D:/terrain/audio) ou des guillemets simples ('D:\\terrain\\audio')"
+        )
+    path = Path(value).expanduser()
     return path if path.is_absolute() else paths_root(cfg) / path
 
 

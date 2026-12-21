@@ -68,7 +68,7 @@ sys.path.insert(0, str(REPO))
 
 from kit.core.audio import cut_windows, load_audio, resample  # noqa: E402
 from kit.core.config import config_path, load_config, weights_dir  # noqa: E402
-from kit.core.db import window_id_for  # noqa: E402
+from kit.core.db import sqlite_uri, window_id_for  # noqa: E402
 from kit.core.locate import mounted_disks, variants  # noqa: E402
 from kit.embedding.grid import window_grid  # noqa: E402
 
@@ -280,27 +280,41 @@ def preparer_modele(onnx_path: Path, cache: Path, noms: list[str]) -> tuple[Path
 
 
 def session(coupe: Path, appareil: str, fils: int, cache: Path):
-    """Fonction lot (n, 160 000) -> jetons spatiaux (n, 16, 4, 1536).
+    """(fonction lot (n, 160 000) -> jetons spatiaux (n, 16, 4, 1536), appareil utilisé).
+
+    `auto` (défaut, F64 de l'audit de portabilité) : l'Iris Xe (`ov-gpu`) s'il est vu, sinon
+    ONNX Runtime sur le CPU. `ov-gpu` ou `ov-cpu` demandé sans OpenVINO ou sans le
+    périphérique (Mac, PC sans GPU Intel) : repli sur ONNX Runtime CPU, dit, au lieu d'une
+    RuntimeError après l'encodage. L'appareil utilisé est écrit au journal.
 
     Sur l'Iris Xe (`ov-gpu`), la session OpenVINO du dépôt : lot fixe de 4, float32, deux
     requêtes à la fois. Mesuré le 03/12/2026 sur 24 fenêtres contre ONNX Runtime CPU : logits à
     1,1e-5 près, mêmes 5 premières classes, 15,4 fenêtres/s (CPU : 2 à 3 fenêtres/s, partagé).
     Un lot variable sur l'Iris Xe donnait des logits faux (écart 1,9) : ne pas y revenir.
     """
-    if appareil == "ort-cpu":
-        import onnxruntime as ort
+    if appareil != "ort-cpu":
+        dev = {"ov-cpu": "CPU", "ov-gpu": "GPU", "auto": "GPU"}[appareil]
+        try:
+            from kit.embedding.encoders.openvino_session import OpenVinoSession
 
-        o = ort.SessionOptions()
-        o.intra_op_num_threads = fils
-        s = ort.InferenceSession(str(coupe), sess_options=o, providers=["CPUExecutionProvider"])
-        return lambda x: s.run(["spatial_embedding"], {"inputs": x})[0]
-    from kit.embedding.encoders.openvino_session import OpenVinoSession
+            s = OpenVinoSession(
+                coupe,
+                device=dev,
+                batch=4,
+                precision="f32",
+                requests=2,
+                cache_dir=cache / "openvino",
+            )
+            used = "ov-gpu" if dev == "GPU" else "ov-cpu"
+            return (lambda x: s.run(None, {"inputs": x})[0]), used
+        except (ImportError, RuntimeError) as exc:  # F64 : pas d'OpenVINO ou pas de GPU Intel
+            print(f"OpenVINO non utilisé ({exc}) : ONNX Runtime sur le CPU (ort-cpu)", flush=True)
+    import onnxruntime as ort
 
-    dev = {"ov-cpu": "CPU", "ov-gpu": "GPU"}[appareil]
-    s = OpenVinoSession(
-        coupe, device=dev, batch=4, precision="f32", requests=2, cache_dir=cache / "openvino"
-    )
-    return lambda x: s.run(None, {"inputs": x})[0]
+    o = ort.SessionOptions()
+    o.intra_op_num_threads = fils
+    s = ort.InferenceSession(str(coupe), sess_options=o, providers=["CPUExecutionProvider"])
+    return (lambda x: s.run(["spatial_embedding"], {"inputs": x})[0]), "ort-cpu"
 
 
 # --- Enregistrements, ordre, fenêtres ----------------------------------------------------------
@@ -309,7 +323,7 @@ def session(coupe: Path, appareil: str, fils: int, cache: Path):
 def stock_perch(db: Path) -> str:
     """Identifiant du stock Perch 2.0 de la base : `ENCODEUR` s'il y est, sinon le seul
     `perch_v2…` de `stock_channels`."""
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    con = sqlite3.connect(sqlite_uri(db, mode="ro"), uri=True, timeout=60)  # B36
     try:
         ids = [
             r[0]
@@ -331,7 +345,7 @@ def stock_du_detecteur(cfg: dict, db: Path) -> str:
     S116 de l'audit de portabilité ; sinon `stock_perch` (base sans ligne `models` pour lui)."""
     from kit.pipeline import stock_of
 
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    con = sqlite3.connect(sqlite_uri(db, mode="ro"), uri=True, timeout=60)  # B36
     try:
         stock = stock_of(con, cfg, "perch_v2")
     finally:
@@ -342,7 +356,7 @@ def stock_du_detecteur(cfg: dict, db: Path) -> str:
 def grille_du_stock(db: Path, stock: str) -> tuple[float, float]:
     """(fenêtre, pas) de la grille du stock, rangés par `embed` (`models.params_json`) : S116,
     un stock à `encoders.overlap: 0.7` a un pas de 1,5 s, pas 2,5. Sans ligne : (5, 2,5)."""
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    con = sqlite3.connect(sqlite_uri(db, mode="ro"), uri=True, timeout=60)  # B36
     try:
         row = con.execute(
             "SELECT params_json FROM models WHERE model_id = ? AND kind = 'encoder'", (stock,)
@@ -396,7 +410,7 @@ def verifier_manifeste(sortie: Path, attendu: dict) -> None:
 
 def lire_base(db: Path, encodeur: str = ENCODEUR) -> pd.DataFrame:
     """Enregistrements du stock Perch et leur piste, lus une fois en lecture seule."""
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    con = sqlite3.connect(sqlite_uri(db, mode="ro"), uri=True, timeout=60)  # B36
     try:
         return pd.read_sql_query(
             "SELECT r.recording_id, r.path, r.dataset, r.site, r.duration_s, s.channel "
@@ -517,7 +531,12 @@ def main() -> None:
     )
     p.add_argument("--sortie", type=Path, help="défaut : <paths.logits>/<stock> du détecteur")
     p.add_argument("--journal", type=Path, help="défaut : rapports/ (Blanci), sinon <reports>")
-    p.add_argument("--appareil", choices=["ort-cpu", "ov-cpu", "ov-gpu"], default="ov-gpu")
+    p.add_argument(
+        "--appareil",
+        choices=["auto", "ort-cpu", "ov-cpu", "ov-gpu"],
+        default="auto",
+        help="auto : ov-gpu (Iris Xe) s'il est vu, sinon ort-cpu (F64)",
+    )
     p.add_argument("--fils", type=int, default=4, help="fils de calcul du CPU")
     p.add_argument(
         "--pas", type=float, default=5.0, help="pas des fenêtres (multiple du pas du stock)"
@@ -592,7 +611,7 @@ def main() -> None:
     cache = a.cache or weights_dir(cfg) / ".cache" / "perch_v2_logits"
     cache = cache_du_modele(cache, onnx_path, sha256)  # S115 : propre à ce graphe
     coupe, tete = preparer_modele(onnx_path, cache, noms)
-    infer = session(coupe, a.appareil, a.fils, cache)
+    infer, a.appareil = session(coupe, a.appareil, a.fils, cache)  # F64 : appareil utilisé
 
     a.sortie.mkdir(parents=True, exist_ok=True)
     recs = lire_base(db, encodeur).set_index("recording_id")

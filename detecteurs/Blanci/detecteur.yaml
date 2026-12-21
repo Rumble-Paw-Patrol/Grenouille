@@ -213,14 +213,8 @@ qc:
   # relevés d'une à huit semaines) ; `kit blanci flag` liste les relevés qui y passent encore.
   campaign_gap_days: 7
 
-encoders:
-  models:
-    # BirdNET+ V3.0, préversion 3.1 (32 kHz, 3 s dans bacpipe) ; CC BY-SA 4.0, déployable.
-    birdnet_v3:
-      # Probabilités de son classifieur rangées dans `scores` (n° 151) : quatre espèces
-      # d'AnuraSet (PITAZU n'y est pas).
-      logit_classes: [Dendropsophus minutus, Leptodactylus latrans, Physalaemus cuvieri,
-                      Hypsiboas faber]
+# Logits de BirdNET+ V3.0 des quatre espèces d'AnuraSet (n° 151) : dans anuraset/anuraset.yaml,
+# le banc les demande pour tout détecteur (F56 de l'audit de portabilité, lot 12b).
 
 # Courbe des têtes (`head.curve.by: point`) : par micro tant que les positifs sont tous à Mataroni.
 

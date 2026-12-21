@@ -16,8 +16,11 @@ import functools
 import hashlib
 import io
 import json
+import os
 import re
 import sqlite3
+import sys
+import unicodedata
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
@@ -86,6 +89,11 @@ class IngestReport:
     # S76 : dossier <micro> (micro lu dans le dossier, `recorder.mic_from: dossier`) dont les
     # fichiers portent plusieurs numéros de série GUANO : {« site/micro » : [séries]}.
     mixed_series: dict[str, list[str]] = field(default_factory=dict)
+    # S94 : enregistrements du jeu en base dont le fichier n'est plus sous la racine, et, parmi
+    # eux, ceux dont l'empreinte (sha256) est celle d'un fichier du jeu sous un autre chemin
+    # (dossier renommé en mode `path`) : [(ancien chemin, nouveau chemin)].
+    missing: int = 0
+    moved_like: list[tuple[str, str]] = field(default_factory=list)
 
 
 # Micro d'un enregistrement (`recorder.mic_from`, S76 de l'audit de portabilité) : `dossier`, le
@@ -117,6 +125,11 @@ def is_system_dir(name: str) -> bool:
     return name.startswith((".", "$")) or name.lower() in SYSTEM_DIRS
 
 
+def nfc(value: Any) -> Any:
+    """`value` en Unicode NFC si c'est du texte (S106), sinon tel quel (None)."""
+    return unicodedata.normalize("NFC", value) if isinstance(value, str) else value
+
+
 def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
     """Ce qu'un inventaire a laissé de côté ou trouvé de douteux, en lignes à afficher (CLI et
     clic 1) : sons issus d'un format avec perte, fichiers d'un format que l'inventaire ne lit pas
@@ -136,6 +149,20 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
             f"ignorés, format que l'inventaire ne lit pas : {counts} ; les convertir d'abord "
             f"(kit {name} convertir <dossier> <destination>)"
         )
+    if report.missing:  # S94 : chemins morts, jamais effacés ni rattachés sans le dire
+        pairs = report.moved_like
+        same = (
+            f" ; {len(pairs)} ont la même empreinte qu'un fichier inventorié sous un autre "
+            f"chemin (dossier renommé ? ex. {pairs[0][0]} → {pairs[0][1]}) : deux "
+            "enregistrements pour un fichier, ses annotations et embeddings restent sur l'ancien"
+            if pairs
+            else ""
+        )
+        lines.append(
+            f"{report.missing} enregistrements du jeu en base sont introuvables sous la racine "
+            f"audio{same}. Remettre le dossier à son ancien nom, ou le déclarer dans "
+            "audio.renamed"
+        )
     for where, serials in report.mixed_series.items():
         lines.append(
             f"dossier {where} : plusieurs numéros de série GUANO ({', '.join(serials)}) ; un "
@@ -151,8 +178,108 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
     return lines
 
 
+# Limite d'un chemin sous Windows sans `LongPathsEnabled` (MAX_PATH : 260 avec le zéro final).
+WINDOWS_MAX_PATH = 259
+# Caractères refusés dans un nom de dossier sous Windows ; noms réservés (avec ou sans extension).
+WINDOWS_FORBIDDEN = '<>:"/\\|?*'
+WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {
+    f"{d}{i}" for d in ("com", "lpt") for i in "123456789"
+}
+
+
+def folder_name_problem(name: str) -> str | None:
+    """Pourquoi `name` (jeu, site) ne peut pas nommer un dossier du stock d'embeddings
+    (<encodeur>/<jeu>/<site>/), sur toute machine : barre oblique ou antislash (le dossier
+    descend d'un niveau, le stock ne le voit plus), caractère interdit sous Windows
+    (`WINDOWS_FORBIDDEN`, contrôle), point ou espace final (Windows les retire : « Site B. »
+    devient « Site B »), nom réservé (CON, NUL, COM1…). None si le nom convient (B32 de l'audit
+    de portabilité)."""
+    if not name:
+        return None
+    bad = sorted({c for c in name if c in WINDOWS_FORBIDDEN or ord(c) < 32})
+    if bad:
+        shown = " ".join(repr(c) for c in bad)
+        return f"caractère interdit dans un nom de dossier ({shown})"
+    if name[-1] in ". ":
+        return "finit par un point ou une espace (Windows les retire du nom de dossier)"
+    if name.split(".")[0].strip().lower() in WINDOWS_RESERVED:
+        return "nom réservé sous Windows (CON, PRN, AUX, NUL, COM1…, LPT1…)"
+    return None
+
+
+def check_folder_name(name: str | None, what: str) -> None:
+    """ValueError si `name` (le `what` : « jeu », « site ») ne peut pas nommer un dossier du
+    stock (`folder_name_problem`), avec ce qu'il faut faire."""
+    problem = folder_name_problem(name or "")
+    if problem:
+        raise ValueError(
+            f"{what} {name!r} : {problem} ; le stock d'embeddings range chaque {what} dans un "
+            "dossier à son nom. Renommer le dossier (ou l'option) puis relancer l'inventaire"
+        )
+
+
+def long_path_note(path: Path | str) -> str:
+    """Conseil pour un chemin au-delà de `WINDOWS_MAX_PATH` sous Windows, sinon vide."""
+    n = len(str(path))
+    if sys.platform != "win32" or n <= WINDOWS_MAX_PATH:
+        return ""
+    return (
+        f" ; chemin de {n} caractères, au-delà des {WINDOWS_MAX_PATH} que Windows lit sans "
+        "LongPathsEnabled (activer LongPathsEnabled, ou ranger l'audio moins profond)"
+    )
+
+
+def _folder_error(path: str | None, error: OSError) -> str:
+    """Raison lisible d'un dossier que le parcours n'a pas pu ouvrir (B34)."""
+    name = Path(str(path or "")).name
+    if name and name[-1] in ". ":
+        why = (
+            "nom de dossier qui finit par un point ou une espace (créé sous macOS ou Linux) : "
+            "Windows ne l'ouvre pas ; le renommer"
+        )
+    else:
+        why = f"dossier illisible ({type(error).__name__}: {error.strerror or error})"
+    return why + long_path_note(path or "")
+
+
+def _walk_audio(
+    directory: Path,
+    wanted: set[str],
+    skip_hidden_dirs: bool,
+    errors: list[tuple[str, str]] | None,
+) -> list[Path]:
+    """Fichiers de `directory` dont l'extension est dans `wanted`, non cachés. Parcours par
+    `os.walk` (B34, S105 de l'audit de portabilité) : un dossier qui ne s'ouvre pas (« Site B. »
+    venu d'un Mac, chemin trop long) est noté dans `errors` (chemin relatif, raison) et le
+    parcours continue ; le type d'une entrée est celui que donne la liste du dossier, sans
+    nouvel accès au fichier, pour qu'un fichier au chemin trop long soit lu (et compté en
+    erreur) au lieu d'être sauté sans le dire."""
+    found: list[Path] = []
+
+    def failed(error: OSError) -> None:
+        if errors is None:
+            return
+        where = error.filename or ""
+        try:
+            rel = Path(where).relative_to(directory).as_posix()
+        except ValueError:
+            rel = str(where)
+        errors.append((rel, _folder_error(where, error)))
+
+    for top, dirs, files in os.walk(directory, onerror=failed):
+        if skip_hidden_dirs:
+            dirs[:] = [d for d in dirs if not is_system_dir(d)]
+        for name in files:
+            if not name.startswith(".") and Path(name).suffix.lower() in wanted:
+                found.append(Path(top) / name)
+    return found
+
+
 def iter_audio_files(
-    directory: Path, suffixes: Sequence[str] = AUDIO_SUFFIXES, skip_hidden_dirs: bool = False
+    directory: Path,
+    suffixes: Sequence[str] = AUDIO_SUFFIXES,
+    skip_hidden_dirs: bool = False,
+    errors: list[tuple[str, str]] | None = None,
 ) -> Iterator[Path]:
     """Fichiers audio triés dans l'ordre naturel : « RELEVE 2 » avant « RELEVE 10 », pour que
     la règle « le premier inventorié l'emporte » suive l'ordre des relevés.
@@ -160,15 +287,14 @@ def iter_audio_files(
     Ignore les fichiers cachés, dont les `._*` que macOS sème sur un disque externe ; avec
     `skip_hidden_dirs`, aussi tout ce qui est sous un dossier caché (`.Trashes`,
     `.Spotlight-V100`…) ou système (`$RECYCLE.BIN`… : `is_system_dir`, F11).
+
+    Un dossier illisible (nom finissant par un point ou une espace, chemin trop long sous
+    Windows) ne fait plus tout échouer (B34) : il va dans `errors` (relatif à `directory`, avec
+    la raison), les autres sont parcourus. Un fichier au chemin trop long est rendu : sa
+    lecture échouera et l'inventaire le comptera en erreur (S105), au lieu de le sauter.
     """
     wanted = {s.lower() for s in suffixes}
-    for path in sorted(directory.rglob("*"), key=natural_key):
-        if path.is_file() and path.suffix.lower() in wanted and not path.name.startswith("."):
-            if skip_hidden_dirs and any(
-                is_system_dir(part) for part in path.relative_to(directory).parts[:-1]
-            ):
-                continue
-            yield path
+    yield from sorted(_walk_audio(directory, wanted, skip_hidden_dirs, errors), key=natural_key)
 
 
 def other_audio_formats(
@@ -181,10 +307,9 @@ def other_audio_formats(
 
     wanted = set(CONVERTIBLE_SUFFIXES + UNREADABLE_SUFFIXES) - {s.lower() for s in suffixes}
     found: dict[str, int] = {}
-    for path in directory.rglob("*"):
+    for path in _walk_audio(directory, wanted, False, None):  # dossier illisible : déjà dit
         suffix = path.suffix.lower()
-        if suffix in wanted and not path.name.startswith(".") and path.is_file():
-            found[suffix] = found.get(suffix, 0) + 1
+        found[suffix] = found.get(suffix, 0) + 1
     return dict(sorted(found.items()))
 
 
@@ -607,9 +732,11 @@ def describe_recording(
     return {
         "recording_id": recording_id_for(rel, recording_id_mode(cfg)),
         "path": rel,
-        "dataset": dataset,
-        "site": site,
-        "mic_id": mic_id,
+        # S106 : jeu, site, micro en Unicode NFC, comme les réglages tapés au clavier (un
+        # dossier créé dans le Finder ou dézippé sous macOS est en NFD : « Élise » décomposé).
+        "dataset": nfc(dataset),
+        "site": nfc(site),
+        "mic_id": nfc(mic_id),
         "start_utc": start_utc(
             guano, path.stem, filename_tz(cfg["recorder"], dataset), comment, patterns
         ),
@@ -620,6 +747,35 @@ def describe_recording(
         "qc_flags": qc,
         "_serial": guano.get("Serial"),  # retiré avant l'écriture (S76)
     }
+
+
+def _vanished(
+    con: sqlite3.Connection,
+    root: Path,
+    dataset: str,
+    whole: bool,
+    renamed: dict[str, str] | None = None,
+) -> tuple[int, list[tuple[str, str]]]:
+    """S94 : (nombre d'enregistrements du jeu dont le fichier n'est plus sous `root`, paires
+    (ancien chemin, chemin de même sha256 inventorié ailleurs, dans ce jeu ou un autre)).
+    `whole` faux (`--site` sur un sous-dossier, autre dossier scanné) : rien compté, le jeu n'a
+    pas été parcouru en entier. Un chemin est présent sous son nom ou sous le nom que lui donne
+    `audio.renamed` (`locate.variants`)."""
+    from kit.core.locate import variants
+
+    if not whole:
+        return 0, []
+    rows = con.execute(
+        "SELECT path, sha256 FROM recordings WHERE dataset = ?", (nfc(dataset),)
+    ).fetchall()
+    gone = [(p, h) for p, h in rows if not any((root / v).exists() for v in variants(p, renamed))]
+    if not gone:
+        return 0, []
+    dead = {p for p, _ in gone}
+    everywhere = con.execute("SELECT path, sha256 FROM recordings WHERE sha256 IS NOT NULL")
+    present = {h: p for p, h in everywhere if p not in dead}  # dossier renommé : autre jeu
+    pairs = [(p, present[h]) for p, h in gone if h and h in present and present[h] != p]
+    return len(gone), pairs
 
 
 def _identical_homonym(path: Path, root: Path, homonyms: Sequence[str]) -> str | None:
@@ -703,6 +859,8 @@ def ingest(
             "les chemins stockés doivent lui être relatifs"
         ) from exc
 
+    check_folder_name(dataset, "jeu")  # B32 : un jeu ou un site qui ne peut nommer un dossier
+    check_folder_name(site, "site")
     mode = recording_id_mode(cfg)
     inventory = con.execute("SELECT path, site FROM recordings").fetchall()
     known = {row[0] for row in inventory}
@@ -730,7 +888,9 @@ def ingest(
     )
 
     suffixes = cfg.get("audio", {}).get("suffixes", AUDIO_SUFFIXES)
-    files = iter_audio_files(directory, suffixes, skip_hidden_dirs=tree_layout)
+    files = iter_audio_files(
+        directory, suffixes, skip_hidden_dirs=tree_layout, errors=report.errors
+    )
     series: dict[str, set[str]] = {}  # S76 : séries GUANO de chaque « site/micro »
     for n, path in enumerate(files, start=1):
         rel = path.relative_to(root).as_posix()
@@ -767,7 +927,11 @@ def ingest(
                 path, root, dataset, cfg, run_qc, hash_file, site=site, fill_missing=tree_layout
             )
         except Exception as exc:  # fichier tronqué ou illisible : signalé, pas bloquant
-            report.errors.append((rel, f"{type(exc).__name__}: {exc}"))
+            report.errors.append((rel, f"{type(exc).__name__}: {exc}{long_path_note(path)}"))
+            continue
+        problem = folder_name_problem(str(row["site"] or ""))
+        if problem:  # B32 : site lu dans un nom de dossier impossible ailleurs
+            report.errors.append((rel, f"site {row['site']!r} : {problem} ; renommer le dossier"))
             continue
         serial = row.pop("_serial", None)
         if moved and str(row["site"] or "").lower() != site_of.get(stem, ""):
@@ -790,6 +954,8 @@ def ingest(
             con.commit()
             print(f"  {n} fichiers parcourus ({report.added} ajoutés)", flush=True)
     con.commit()
+    renamed = (cfg.get("audio") or {}).get("renamed")
+    report.missing, report.moved_like = _vanished(con, root, dataset, scan is None, renamed)
     if mic_from(cfg) == "dossier":  # un dossier <micro> à plusieurs séries : cartes mêlées ?
         report.mixed_series = {k: sorted(v) for k, v in sorted(series.items()) if len(v) > 1}
     report.other_formats = other_audio_formats(directory, suffixes)
@@ -827,6 +993,8 @@ def ingest_tree(
     Lecture seule de l'audio : rien n'est écrit dans `paths.raw`. `run_qc` (défaut : non, le
     contrôle audio est `kit … qc`), `hash_file`, `force` : comme `ingest`. Un jeu inventorié
     l'est dans l'ordre de ses dossiers : le premier fichier vu l'emporte sur ses doublons.
+    Un jeu en base dont le dossier a disparu (renommé : S94) a son rapport, qui compte ses
+    enregistrements introuvables (`IngestReport.missing`, `ingest_notes`).
     """
     from kit.core.config import config_path
 
@@ -858,4 +1026,14 @@ def ingest_tree(
                 tree_layout=True,
             )
         )
+    # S94 : jeux en base dont le dossier n'est plus sous paths.raw (renommé, déplacé) : dits,
+    # jamais effacés ni rattachés aux nouveaux chemins.
+    scanned = {nfc(r.dataset) for r in reports}
+    renamed = (cfg.get("audio") or {}).get("renamed")
+    for (dataset,) in con.execute("SELECT DISTINCT dataset FROM recordings ORDER BY dataset"):
+        if dataset is None or nfc(dataset) in scanned:
+            continue
+        missing, pairs = _vanished(con, root, dataset, True, renamed)
+        if missing:
+            reports.append(IngestReport(dataset=dataset, missing=missing, moved_like=pairs))
     return reports

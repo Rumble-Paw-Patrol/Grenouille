@@ -16,6 +16,9 @@
 # rangé <jeu>/<site>/<micro>/ ; à la racine d'un disque, tout dossier sans rapport en deviendrait
 # un (les dossiers système, $RECYCLE.BIN, System Volume Information, sont ignorés). Une carte SD
 # d'AudioMoth vidée telle quelle se range sous un dossier de jeu : D:/audio/<jeu>/<site>/<micro>/.
+# Chemins Windows : avec des / ("D:/audio") ou entre guillemets simples ('D:\audio'). Entre
+# guillemets doubles, l'antislash commence un caractère spécial ("D:\terrain" contient une
+# tabulation) : refusé au chargement. Sous macOS et Linux, « ~ » est votre dossier personnel.
 paths:
   raw: "D:/audio"
   # db: "D:/donnees/detecteur.sqlite"

@@ -55,7 +55,9 @@ def lire_lots(dossier: Path) -> pd.DataFrame:
 
 
 def lire_enregistrements(db: Path, ids: list[str]) -> pd.DataFrame:
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    from kit.core.db import sqlite_uri
+
+    con = sqlite3.connect(sqlite_uri(db, mode="ro"), uri=True, timeout=60)  # B36
     try:
         rec = pd.read_sql_query(
             "SELECT recording_id, path, dataset, site, mic_id, start_utc FROM recordings", con

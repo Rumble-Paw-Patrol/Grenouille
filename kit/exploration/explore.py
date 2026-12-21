@@ -8,6 +8,7 @@ jamais écrit (disques de l'ONF). Les graphiques sont dans
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -52,10 +53,12 @@ from kit.inputs.qc import excluding_flags, is_excluded
 
 def open_readonly(path: Path) -> sqlite3.Connection:
     """Base ouverte en lecture seule : un notebook ne peut rien y écrire."""
-    path = Path(path).resolve()
+    from kit.core.db import sqlite_uri
+
+    path = Path(os.path.abspath(path))  # B35 : un lecteur réseau garde sa lettre
     if not path.exists():
         raise FileNotFoundError(path)
-    con = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
+    con = sqlite3.connect(sqlite_uri(path, mode="ro"), uri=True)
     con.row_factory = sqlite3.Row
     return con
 

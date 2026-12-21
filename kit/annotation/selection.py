@@ -116,13 +116,17 @@ def _finish(
 
 
 def _head_model(
-    con: sqlite3.Connection, encoder_id: str, version: str, target: str | None = None
+    con: sqlite3.Connection,
+    encoder_id: str,
+    version: str,
+    target: str | None = None,
+    cfg: dict | None = None,
 ) -> tuple[str, dict]:
     """(identifiant, paramètres) de la tête d'une cible du détecteur (`target`, facultative
     s'il n'y en a qu'une) : ses scores sont rangés sous cet identifiant."""
     from kit.service import head_id, load_head
 
-    _, params = load_head(con, encoder_id, version, target)
+    _, params = load_head(con, encoder_id, version, target, cfg=cfg)
     return head_id(encoder_id, params["version"], params["target"]), params
 
 
@@ -209,7 +213,7 @@ def active_candidates(
     écoute sa fenêtre de score maximal."""
     from kit.service import make_queue
 
-    model_id, params = _head_model(con, encoder_id, version, target)
+    model_id, params = _head_model(con, encoder_id, version, target, cfg)
     queue = make_queue(
         con,
         encoder_id,
@@ -361,7 +365,7 @@ def negative_mining_candidates(
       similarité, requêtes négatives).
     """
     if mode == "unlikely":
-        model_id, head = _head_model(con, encoder_id, version, target)
+        model_id, head = _head_model(con, encoder_id, version, target, cfg)
         cfg = config_for(cfg, head.get("target"))  # heures de pic et mois creux de la cible (S44)
         scores = pd.read_sql_query(
             "SELECT w.recording_id, w.offset_s, w.dur_s, s.score FROM scores s "
@@ -505,7 +509,7 @@ def suspect_candidates(
     tuteur)."""
     from kit.service import fusion_id
 
-    model_id, params = _head_model(con, encoder_id, version, target)
+    model_id, params = _head_model(con, encoder_id, version, target, cfg)
     # Seules les décisions de la logistique de cette cible (`<enc>:head:<v>[:<cible>]:p…`) et
     # de sa fusion (`<enc>:fusion:<v>[:<cible>]:p…`) : le noyau de cette file (`_head_model`)
     # est la logistique. Celles d'une autre tête de la même version (`<enc>:head-<méthode>:…`,
@@ -625,7 +629,7 @@ def gap_candidates(
         raise ValueError(f"mode inconnu : {mode!r} (scores ou labels)")
     if not encoder_id:
         raise ValueError("gaps, mode scores : un encodeur (stock scoré par sa tête) est nécessaire")
-    model_id, params = _head_model(con, encoder_id, version, target)
+    model_id, params = _head_model(con, encoder_id, version, target, cfg)
     scores = pd.read_sql_query(
         "SELECT w.recording_id, w.offset_s, w.dur_s, s.score FROM scores s "
         "JOIN windows w USING (window_id) WHERE s.model_id = ?",

@@ -22,7 +22,7 @@ Le module est `kit/evaluation/anuraset.py`, les commandes `kit blanci anuraset �
 - `encoder.py <encodeurs…>` : même sélection que `anuraset campaign` (n° 141), encodage seul.
 - `telecharger_anuraset.sh` : `raw_data.zip` d'AnuraSet par 12 plages d'octets en parallèle (vague d'encodage 2).
 - `jetons.py <encodeur>` : jetons de toutes les fenêtres d'un stock (moyennés sur la fréquence, float16, par paquets de 50 enregistrements), pour `calcul/global_bench.py --tokens` (vague d'encodage 2).
-- `importer_stock.py <encodeur>` : stock et modèle d'un tag `donnees-anuraset-*` ajoutés à la base locale, sans l'écraser (vague d'encodage 2).
+- `importer_stock.py <encodeur>` : stock d'un tag `donnees-anuraset-*` ajouté à la base locale, sans l'écraser (vague d'encodage 2) : fichiers du stock, modèle de l'encodeur (table `models`), fenêtres (`windows`) et logits de classes de l'encodeur (`scores` `<encodeur>:logit:<classe>`, ceux de BirdNET+ V3.0 que lit `global_bench.py --native`). Ni têtes, ni annotations, ni contrôle audio : l'inventaire de la base locale doit être celui du tag (`anuraset prepare`), sinon rien n'est importé.
 
 ## `calcul/`
 
