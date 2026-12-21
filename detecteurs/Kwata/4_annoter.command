@@ -3,7 +3,9 @@
 # depuis un terminal). Mode d'emploi : README.md de ce dossier et detecteurs/README.md.
 # Étape : 4_annoter = poste d'annotation de ce détecteur, dans le navigateur.
 # Identique dans chaque dossier de detecteurs/ : le détecteur est le dossier de ce fichier, la
-# racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit.
+# racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit ; copié hors
+# de detecteurs/ (disque de projet, dépôt d'un partenaire), la variable KIT_DEPOT donne le
+# chemin du dépôt.
 ETAPE=(annotate)
 TITRE="4. Poste d'annotation"
 NOTE="Le poste reste ouvert tant que cette fenêtre l'est : la fermer, ou Ctrl+C, l'arrête."
@@ -18,6 +20,21 @@ attendre() {
     echo
   fi
 }
+
+# Dépôt du kit : deux niveaux au-dessus, sinon la variable KIT_DEPOT.
+if [ ! -f "$RACINE/kit/cli.py" ]; then
+  if [ -n "${KIT_DEPOT:-}" ] && [ -f "$KIT_DEPOT/kit/cli.py" ]; then
+    RACINE="$(cd "$KIT_DEPOT" && pwd -P)"
+  else
+    echo
+    echo "Dépôt du kit introuvable : ni deux niveaux au-dessus de ce dossier, ni dans KIT_DEPOT."
+    echo "Ce détecteur est hors du dossier detecteurs/ du dépôt. Poser la variable KIT_DEPOT au"
+    echo "chemin du dépôt (export KIT_DEPOT=/chemin/du/depot), ou lancer depuis le dépôt :"
+    echo "uv run kit \"$DET\" ${ETAPE[*]}"
+    attendre
+    exit 2
+  fi
+fi
 
 # uv : sur le PATH, sinon là où son installeur (ou Homebrew) le met ; une fenêtre ouverte par
 # le Finder ne lit pas toujours le PATH du shell.

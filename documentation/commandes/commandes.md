@@ -14,16 +14,16 @@
 
 - `ingest` : inventaire des enregistrements d'un dossier (`<jeu>/<site>/<micro>/…` ; une carte vidée à plat prend le jeu pour site et pour micro, pas un dossier pris hors de `<racine>/<jeu>` ; dossiers système d'un disque ignorés ; le micro est le dossier <micro>, ou la série GUANO avec `recorder.mic_from: serie`) ; dit les fichiers d'un format à convertir (`convertir`), les fichiers vides, les dossiers <micro> aux séries mêlées et les enregistrements sans site ou sans micro (sans micro : hors du classement des points ; sans site : jamais encodés)
 - `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option) ; dit les enregistrements étouffés écartés et les micros retenus étouffés à plus de 90 % ; un fichier dont la moitié de la f_e ne dépasse pas `qc.muffled_hf_hz` n'est jamais jugé étouffé
-- `qc-calibrate` : mesure les seuils du contrôle qualité (à la coupure `qc.muffled_hf_hz` du détecteur, chaque fenêtre sur la piste de son enregistrement ; un stéréo n'est compté étouffé que si ses deux pistes le sont)
+- `qc-calibrate` : mesure les seuils du contrôle qualité (à la coupure `qc.muffled_hf_hz` du détecteur, chaque fenêtre sur la piste de son enregistrement ; un stéréo n'est compté étouffé que si ses deux pistes le sont) ; sans aucune fenêtre étiquetée, dit d'annoter d'abord, code 1
 - `flag` : recalcule les drapeaux d'enregistrement
-- `status` : résumé de la base (enregistrements, drapeaux, labels)
+- `status` : résumé de la base (enregistrements, drapeaux, labels). Comme toutes les commandes sauf `ingest` et `anuraset prepare` ou `campaign`, ne crée jamais de base : sans elle (inventaire pas fait, disque de la base débranché, lettre de lecteur absente), un message et le code 1
 - `check-grid` : vérifie que les grilles de fenêtres gardent les notes entières
 - `onsets` : débuts de notes par traitement du signal, sur la piste de chaque enregistrement (celle de l'encodage ; des débuts calculés sur une autre piste sont recalculés) ; un fichier dont la f_e est trop basse pour la bande de la cible reçoit 0 début de note et est compté à part
 - `pistes` : enregistrements d'un stock encodés sur une autre piste que celle à lire (`--apply` : les retire) ; dit aussi les cibles tracées sur plusieurs pistes d'un enregistrement et les commentaires qui contredisent les intervalles
 
 ## Annotation
 
-- `candidates` : file d'écoute (plan, hasard, enregistrements entiers, drapeau)
+- `candidates` : file d'écoute (plan, hasard, enregistrements entiers, drapeau), écrite comme celle de `select` dans `<files>/<nom>/candidats.csv` avec son `LISEZMOI.md`, que le poste liste ; une file déjà écrite n'est remplacée qu'avec `--force` ; `--plan` lit les deux jeux du plan dans `plan.jeux` (`points`, `stations`)
 - `annotate` : poste d'annotation dans le navigateur
 - `label` : ajoute un label à une fenêtre
 - `export-labels` : exporte ses annotations en CSV (dont `reannotations.csv`, les extraits réécoutés)

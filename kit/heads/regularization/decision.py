@@ -131,7 +131,7 @@ def prevalence_for(
     dictionnaire sans code de cible, est refusé (ValueError) : il mesure la réunion des cibles,
     et le seuil d'une cible rare serait choisi à la prévalence d'une fréquente."""
     value = (decision or {}).get("prevalence")
-    if value is None:
+    if value is None or value == {}:  # `{}` : retirée par une couche du dessus (F40)
         return None
     from kit.inputs.labels import TARGET_CODES, resolve_target
 

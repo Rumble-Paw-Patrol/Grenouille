@@ -19,7 +19,20 @@
 #     (mois forts), elles font aussi les strates de `select --method phenology`, à défaut de
 #     selection.phenology ;
 #   aggregate : règle de décision par enregistrement ;
-#   pipeline.encoders : encodeurs du clic 2.
+#   pipeline.encoders : encodeurs du clic 2 ;
+#   qc.muffled_hf_ratio et qc.muffled_cusum_h : seuils du son étouffé, calibrés sur les Song
+#     Meter de l'ONF (0,05 et 4,0) ; à vérifier sur les premiers enregistrements annotés
+#     (kit $nom_bas qc-calibrate) pour un autre enregistreur ;
+#   signal_processing.gap_radius_s : rayon des faux négatifs suspects (6 s, environ quatre notes
+#     d'A. blanci) ; une fenêtre négative encadrée de positives à moins de ce rayon est signalée.
+#     Pour une cible qui appelle toutes les 6 à 12 s (chouette, tirs en rafale), presque tous
+#     les négatifs écoutés le seraient : le ramener sous la moitié de l'intervalle entre cris
+#     (ex. 3 s pour un cri toutes les 9 s).
+#
+# Noms de jeux, sites, micros et relevés (qc.surveys, recorder.clock_corrections,
+# audio.channel_rules) : entre guillemets s'ils s'écrivent en chiffres (site: "12",
+# mic_id: "0012") ; sans guillemets, YAML les lit comme des nombres (0012 devient 10) et la
+# configuration est refusée au chargement.
 #
 # Exemple :
 # recorder:

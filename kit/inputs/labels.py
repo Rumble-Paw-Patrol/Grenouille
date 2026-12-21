@@ -115,9 +115,11 @@ _SUGGESTIONS = {"rain": "pluie", "background": "fond", "other": "autre", "bird":
 
 
 def _short(name: str) -> str:
-    """« Anomaloglossus blanci » → « A. blanci » ; un nom d'un mot (un genre) reste tel quel."""
-    words = str(name).split()
-    return f"{words[0][0]}. {' '.join(words[1:])}" if len(words) > 1 else str(name).strip()
+    """« Anomaloglossus blanci » → « A. blanci » : seul un binôme latin est abrégé, tout autre
+    nom reste entier (`nouveau.short_name`, F43 de l'audit de portabilité)."""
+    from kit.nouveau import short_name
+
+    return short_name(name)
 
 
 def target_labels(code: str) -> tuple[str, ...]:
@@ -126,11 +128,33 @@ def target_labels(code: str) -> tuple[str, ...]:
     return (code, f"{code}_solo", f"{code}_chorus", f"{code}_uncertain")
 
 
+# Forme d'un code de cible (F42 de l'audit de portabilité) : il entre dans le nom du dossier
+# d'une tête (« a:b » refusé par Windows à l'enregistrement, après tout le calcul ; « x/y » un
+# sous-dossier) ; préfixes des classes hors cibles (`custom_`, `inconnu_`) refusés.
+CODE_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
+RESERVED_PREFIXES = ("custom_", UNKNOWN_PREFIX)
+
+
 def check_target_code(code: str, taken: set[str] | frozenset[str] = frozenset()) -> None:
-    """ValueError si une étiquette du code `code` (`target_labels`) est déjà une étiquette hors
-    cibles (`OTHER_LABELS`), une pseudo-étiquette (`PSEUDO_LABELS`), un drapeau (`FLAG_NAMES`)
-    ou une étiquette d'une autre cible (`taken`), ou si sa colonne `n_<code>` est déjà prise
-    (`RESERVED_COUNTS`) ; le message propose un autre code."""
+    """ValueError si le code n'a pas la forme `CODE_PATTERN` ou commence par un préfixe de
+    `RESERVED_PREFIXES` (le message propose `nouveau.code_from(code)`), si une étiquette du
+    code `code` (`target_labels`) est déjà une étiquette hors cibles (`OTHER_LABELS`), une
+    pseudo-étiquette (`PSEUDO_LABELS`), un drapeau (`FLAG_NAMES`) ou une étiquette d'une autre
+    cible (`taken`), ou si sa colonne `n_<code>` est déjà prise (`RESERVED_COUNTS`) ; le message
+    propose un autre code."""
+    if not CODE_PATTERN.fullmatch(code) or code.startswith(RESERVED_PREFIXES):
+        from kit.nouveau import code_from
+
+        try:
+            proposed = code_from(code.removeprefix("custom_").removeprefix(UNKNOWN_PREFIX))
+        except ValueError:
+            proposed = "cible"
+        raise ValueError(
+            f"code de cible {code!r} refusé : une minuscule, puis des minuscules sans accent, "
+            "chiffres ou _ (il entre dans les noms de dossiers, de colonnes et d'étiquettes ; "
+            f"ni « : », ni « / », ni espace), sans les préfixes {', '.join(RESERVED_PREFIXES)} "
+            f"des classes hors cibles. Par exemple {proposed!r}."
+        )
     other = _SUGGESTIONS.get(code.lower(), f"{code}_cible")
     if code.lower() in RESERVED_COUNTS:
         raise ValueError(
@@ -276,10 +300,17 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
         raise ValueError(f"aucune cible dans {path} (liste `cibles:` de {{espece, code}})")
     targets = []
     taken: set[str] = set()
-    for item in items:
+    for number, item in enumerate(items, start=1):
         code = str(item.get("code") or "").strip()
-        if not code or code in {t["code"] for t in targets}:
-            continue
+        if not code:  # S17 : avant, sautée sans un mot (le README la listait)
+            raise ValueError(f"{path} : cible n° {number} sans code (`code:` vide ou absent)")
+        same = [i for i, t in enumerate(targets, start=1) if t["code"].lower() == code.lower()]
+        if same:  # S17 : avant, la seconde sautée ; ses cris devenaient des négatifs
+            raise ValueError(
+                f"{path} : cible n° {number}, code {code!r} déjà pris par la cible n° {same[0]} "
+                "(casse ignorée) : un code par cible ; un taxon qui regroupe plusieurs espèces "
+                "est une seule cible (ses autres noms : `synonymes`)"
+            )
         unknown = sorted(set(map(str, item)) - set(TARGET_KEYS))
         if unknown:
             ecology = [k for k in unknown if k in (*ECOLOGY_KEYS, "activite", "gap_radius_s")]

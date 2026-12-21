@@ -12,7 +12,7 @@ que déclare le détecteur (`annotations.provenances` de son `detecteur.yaml`), 
 
 1. **logits de Perch 2.0 sans entraînement** : la classe de la cible et sa variante, celles du
    bloc `modeles_fondation` de `cibles.yaml` (`labels.foundation_classes`), lues dans
-   `<data>/logits/<stock Perch>/` (`uv run python scripts/lancer.py <détecteur> perch_v2 logit`,
+   `<paths.logits>/<stock Perch>/` (`uv run python scripts/lancer.py <détecteur> perch_v2 logit`,
    toutes les fenêtres du stock) ;
 2. **têtes sur embeddings, validation croisée par point** (site/micro) : les scores hors pli
    que le benchmark du clic 2 a rangés (`<reports>/oof/`). La logistique, et une autre tête
@@ -417,9 +417,8 @@ def main(argv: list[str] | None = None) -> Path:
         # 1. logits de Perch, sur les fenêtres de son stock
         spec = foundation_classes(enc, code)
         if enc.startswith("perch_v2") and spec:
-            # même dossier que l'extracteur (base à la racine d'un disque comprise, B11)
-            au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
-            dossier_logits = au_dessus / "logits" / enc
+            # même dossier que l'extracteur : paths.logits du détecteur (B11, B20)
+            dossier_logits = config_path(cfg, "logits") / enc
             lots = sorted(dossier_logits.glob("lot_*.parquet"))
             if lots:
                 lg = pd.concat([pd.read_parquet(f) for f in lots], ignore_index=True)

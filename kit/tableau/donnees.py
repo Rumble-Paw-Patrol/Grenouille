@@ -75,15 +75,16 @@ class Places:
 
 
 def places(cfg: dict[str, Any]) -> Places:
-    """Chemins du détecteur. Logits : `<data>/logits/`, là où les écrit
-    scripts/encodage/logits_perch_v2.py (data/ du dépôt pour Blanci, le dossier au-dessus de
-    celui de la base pour les autres) : à côté du dossier des stocks, puis au-dessus de celui de
-    la base (Blanci : data/ est la jonction vers le disque où sont aussi ses stocks)."""
+    """Chemins du détecteur. Logits : `paths.logits`, là où les écrit
+    scripts/encodage/logits_perch_v2.py (B20 de l'audit de portabilité ; Blanci : data/logits du
+    dépôt) ; puis, pour des logits calculés avant ce réglage, à côté du dossier des stocks et
+    au-dessus de celui de la base."""
     db = config_path(cfg, "db")
     embeddings = config_path(cfg, "embeddings")
     # Base à la racine d'un disque (E:/detecteur.sqlite) : pas de dossier au-dessus du sien.
     above = db.parents[1] if len(db.parents) > 1 else db.parent
-    candidates = [embeddings.parent / "logits", above / "logits"]
+    own = [config_path(cfg, "logits")] if (cfg.get("paths") or {}).get("logits") else []
+    candidates = [*own, embeddings.parent / "logits", above / "logits"]
     logits = tuple(dict.fromkeys(candidates))  # sans doublon, ordre gardé
     return Places(config_path(cfg, "reports"), config_path(cfg, "embeddings"), db, logits)
 

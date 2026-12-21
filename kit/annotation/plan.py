@@ -27,6 +27,10 @@ n'était pas aléatoire) exclus ; pluie et saturation restent. « Avant le
 tirage » : label ou intervalle créé avant `plan.labels_before` ; les écoutes postérieures
 n'entrent pas dans le tirage, sinon chaque relance déplacerait le lot 1 et le test et
 fausserait les probabilités d'inclusion. Sans cette date, tout label exclut.
+
+Les deux jeux (« 2026 » : points site/micro ; « 2023 » : stations) se lisent dans
+`plan.jeux` (`points`, `stations`) du détecteur (B1 de l'audit de portabilité, lot 12a) ; les
+textes ci-dessus gardent les noms de ceux de Blanci.
 """
 
 from __future__ import annotations
@@ -47,6 +51,20 @@ LEVELS = ("niveau1", "niveau2", "niveau3")
 PEAKS = ("pic_matin", "pic_soir")
 # Colonnes ajoutées à la file du poste (relues telles quelles par `load_candidates`).
 PLAN_COLUMNS = ["point", "niveau", "strate", "prob_tirage"]
+
+
+def plan_datasets(cfg: dict) -> tuple[str, str]:
+    """(jeu des points site/micro, jeu des stations) : `plan.jeux.points` et
+    `plan.jeux.stations` (Blanci : « 2026 », « 2023 »). ValueError qui dit la clé s'il en manque
+    une : plus de jeux écrits en dur (B1 de l'audit de portabilité)."""
+    jeux = (cfg.get("plan") or {}).get("jeux") or {}
+    missing = [key for key in ("points", "stations") if not str(jeux.get(key) or "").strip()]
+    if missing:
+        raise ValueError(
+            f"plan.jeux.{', plan.jeux.'.join(missing)} manquant : les deux jeux du plan "
+            '(ex. jeux: {points: "2026", stations: "2023"}, ceux de Blanci)'
+        )
+    return str(jeux["points"]), str(jeux["stations"])
 
 
 # --- Enregistrements éligibles ------------------------------------------------------------------
@@ -87,6 +105,7 @@ def eligible_recordings(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     le tirage (une fenêtre ou un intervalle créé avant `plan.labels_before`, quelle qu'en soit la
     source ; sans cette date, tout label). Les écoutes postérieures ne changent pas le vivier."""
     plan = cfg["plan"]
+    _points, stations_set = plan_datasets(cfg)
     offset = cfg["recorder"]["filename_utc_offset_h"]
     rec = recordings_table(con)
     keys = excluding_flags(cfg)
@@ -105,7 +124,7 @@ def eligible_recordings(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     }
     rec = rec[~rec["recording_id"].isin(labelled)]
     stations = station_of(cfg)
-    is_2023 = rec["dataset"].astype(str) == "2023"
+    is_2023 = rec["dataset"].astype(str) == stations_set
     rec.loc[is_2023, "point"] = [
         stations.get((s, m), f"{s}/{m}")
         for s, m in zip(rec.loc[is_2023, "site"], rec.loc[is_2023, "mic_id"], strict=True)
@@ -124,6 +143,7 @@ def draw_partition(rec: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """Une ligne par point : dataset, site, point, micros, niveau (niveau1/2/3 ou
     entrainement). Graine `plan.seed`."""
     plan = cfg["plan"]
+    points_set, _stations = plan_datasets(cfg)
     rng = np.random.default_rng(plan["seed"])
     points = (
         rec.groupby(["dataset", "site", "point"])["mic_id"]
@@ -136,16 +156,16 @@ def draw_partition(rec: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     points["niveau"] = TRAIN
     level2 = plan["level2_site"]
     for (dataset, site), part in points.groupby(["dataset", "site"], sort=True):
-        if str(dataset) == "2026" and site == level2:
+        if str(dataset) == points_set and site == level2:
             points.loc[part.index, "niveau"] = "niveau2"
-        elif str(dataset) == "2026":
+        elif str(dataset) == points_set:
             k = max(1, round(plan["level1_fraction"] * len(part)))
             points.loc[rng.choice(part.index, size=k, replace=False), "niveau"] = "niveau1"
         else:  # 2023 : une station sur deux (la moitié, arrondie à l'inférieur, au moins 1)
             k = max(1, len(part) // 2)
             points.loc[rng.choice(part.index, size=k, replace=False), "niveau"] = "niveau3"
-    if level2 not in set(points.loc[points["dataset"].astype(str) == "2026", "site"]):
-        raise ValueError(f"site du niveau 2 introuvable en 2026 : {level2}")
+    if level2 not in set(points.loc[points["dataset"].astype(str) == points_set, "site"]):
+        raise ValueError(f"site du niveau 2 introuvable en {points_set} : {level2}")
     return points
 
 
@@ -214,17 +234,18 @@ def training_lot(rec: pd.DataFrame, partition: pd.DataFrame, cfg: dict) -> pd.Da
     """Extraits de 30 s des points d'entraînement (§5.4). Colonnes du poste + point, niveau,
     strate (prob_tirage vide : l'entraînement n'est pas repondéré)."""
     plan, lot = cfg["plan"], cfg["plan"]["lot1"]
+    points_set, stations_set = plan_datasets(cfg)
     rng = np.random.default_rng(plan["seed"] + 1)
     train = set(partition.loc[partition["niveau"] == TRAIN, "point"])
     rec = rec[rec["point"].isin(train)]
     others = [t for t in plan["tranches"] if t not in PEAKS]
     picked = []
-    for _point, part in rec[rec["dataset"].astype(str) == "2026"].groupby("point", sort=True):
+    for _point, part in rec[rec["dataset"].astype(str) == points_set].groupby("point", sort=True):
         tranches = [*PEAKS, str(rng.choice(others))][: lot["per_point_2026"]]
         for tranche in tranches:
             got, _ = _pick_days(part[part["tranche"] == tranche], 1, rng)
-            picked.append(got.assign(strate=f"2026/{tranche}"))
-    for _point, part in rec[rec["dataset"].astype(str) == "2023"].groupby("point", sort=True):
+            picked.append(got.assign(strate=f"{points_set}/{tranche}"))
+    for _point, part in rec[rec["dataset"].astype(str) == stations_set].groupby("point", sort=True):
         per_period = _quota(lot["per_station_2023"], lot["periods_2023"])
         for period, n in per_period.items():
             n_peak = round(lot["peak_share"] * n)
@@ -235,7 +256,7 @@ def training_lot(rec: pd.DataFrame, partition: pd.DataFrame, cfg: dict) -> pd.Da
                 k = wanted.count(tranche)
                 pool = part[(part["period"] == period) & (part["tranche"] == tranche)]
                 got, _ = _pick_days(pool, k, rng)
-                picked.append(got.assign(strate=f"2023/{period}/{tranche}"))
+                picked.append(got.assign(strate=f"{stations_set}/{period}/{tranche}"))
     out = pd.concat(picked, ignore_index=True)
     extract = float(lot["extract_s"])
     room = (out["duration_s"].astype(float) - extract).clip(lower=0)

@@ -8,7 +8,9 @@ rem Lanceur en un clic d'un détecteur du template (Windows : double-clic). Mode
 rem README.md de ce dossier et detecteurs/README.md.
 rem Étape : 4_annoter = poste d'annotation de ce détecteur, dans le navigateur.
 rem Identique dans chaque dossier de detecteurs/ : le détecteur est le dossier de ce fichier,
-rem la racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit.
+rem la racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit ; copié
+rem hors de detecteurs/ (disque de projet, dépôt d'un partenaire), la variable KIT_DEPOT donne
+rem le chemin du dépôt.
 set "ETAPE=annotate"
 set "TITRE=4. Poste d'annotation"
 set "NOTE=Le poste reste ouvert tant que cette fenêtre l'est : la fermer, ou Ctrl+C, l'arrête."
@@ -19,6 +21,25 @@ set "DET=%~dp0"
 set "DET=%DET:~0,-1%"
 for %%I in ("%DET%\..\..") do set "RACINE=%%~fI"
 title %TITRE%
+
+rem Dépôt du kit : deux niveaux au-dessus, sinon la variable KIT_DEPOT.
+if exist "%RACINE%\kit\cli.py" goto depot_trouve
+if not defined KIT_DEPOT goto depot_absent
+for %%I in ("%KIT_DEPOT%") do set "RACINE=%%~fI"
+if exist "%RACINE%\kit\cli.py" goto depot_trouve
+
+:depot_absent
+echo.
+echo Dépôt du kit introuvable : ni deux niveaux au-dessus de ce dossier, ni dans KIT_DEPOT.
+echo Ce détecteur est hors du dossier detecteurs/ du dépôt. Poser la variable KIT_DEPOT au
+echo chemin du dépôt (setx KIT_DEPOT "C:\chemin\du\depot", puis rouvrir), ou lancer depuis
+echo le dépôt : uv run kit "%DET%" %ETAPE%
+echo.
+pause
+if defined CP_AVANT chcp %CP_AVANT% >nul 2>nul
+exit /b 2
+
+:depot_trouve
 
 rem uv : sur le PATH, sinon là où son installeur le met.
 where uv >nul 2>nul

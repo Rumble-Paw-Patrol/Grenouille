@@ -5,9 +5,13 @@
 # puis ce fichier, puis config/machine.yaml, puis local.yaml (à côté, ou --config). Ses cibles :
 # cibles.yaml, à côté.
 #
-# Pas de section `paths` : comme tout détecteur, Blanci range par défaut ses données dans ce
-# dossier (audio/, data/). Sur le PC du stage, elles sont ailleurs (PC et disques externes) :
-# local.yaml, à côté, le dit chemin par chemin (n° 228).
+# Comme tout détecteur, Blanci range par défaut ses données dans ce dossier (audio/, data/). Sur
+# le PC du stage, elles sont ailleurs (PC et disques externes) : local.yaml, à côté, le dit chemin
+# par chemin (n° 228). Seule exception ici, ses logits de Perch 2.0 : dans le data/ du dépôt,
+# comme avant que le chemin soit un réglage (B20 de l'audit de portabilité, lot 12a ; sur le PC
+# du stage, data/ est la jonction vers F:/data).
+paths:
+  logits: ../../data/logits
 
 
 audio:
@@ -114,6 +118,11 @@ peak_hours_local: [[7, 9], [15, 17]]
 
 # Tirage par plan du lot 1 (`kit blanci candidates --plan`, DECISIONS §5.2–5.5, n° 196).
 plan:
+  # Les deux jeux du plan (B1 de l'audit de portabilité, lot 12a) : `points`, un jeu dont le point
+  # est le couple site/micro (niveaux 1 et 2) ; `stations`, un jeu dont le point est la station
+  # de `stations_2023` (niveau 3). Les noms des clés ci-dessous (`stations_2023`, `periods_2023`,
+  # `per_point_2026`…) restent ceux d'A. blanci.
+  jeux: {points: "2026", stations: "2023"}
   seed: 2026
   partition_file: annotations/plan/partition_v1.csv   # versionnée : relue, jamais retirée ; relative à ce dossier
   labels_before: "2026-10-08T00:00:00Z"  # tirage du 07/10 (n° 196) : labels antérieurs exclus, écoutes postérieures sans effet sur le tirage

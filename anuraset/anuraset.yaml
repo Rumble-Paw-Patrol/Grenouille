@@ -7,13 +7,20 @@
 # (fenêtres jointives, encoders.overlap: 0 : le stock porte « @o0 » dans son nom)
 # Ou tout d'un coup (espèces choisies, encodage, encodeurs, têtes ; DECISIONS n° 136) :
 #   uv run kit blanci --config anuraset/anuraset.yaml anuraset campaign --encoders perch_v2
+# Racine propre au banc (B18 de l'audit de portabilité, lot 12a) : relative à CE fichier
+# (`--config` : core/config._read_layer), le data/ du dépôt, quel que soit le détecteur lancé.
+# Avant : les chemins partaient du dossier du détecteur (detecteurs/Blanci/data/…), loin de
+# l'archive ; base vide, réextraction de 7,2 Go, poids retéléchargés.
 paths:
-  raw: data/external/anuraset          # l'archive est extraite sous anuraset/<site>/
-  db: data/db/anuraset.sqlite
-  embeddings: data/embeddings_anuraset
-  tokens: data/tokens_anuraset
-  reports: data/reports/anuraset
-  models: data/models                  # poids des encodeurs : partagés avec le projet
+  root: ../data
+  raw: external/anuraset               # l'archive est extraite sous anuraset/<site>/
+  db: db/anuraset.sqlite
+  embeddings: embeddings_anuraset
+  tokens: tokens_anuraset
+  reports: reports/anuraset
+  models: models                       # têtes du banc
+  weights: models                      # poids des encodeurs : data/models du dépôt, comme avant
+  logits: logits_anuraset
 
 # Fenêtres jointives sur AnuraSet (DECISIONS n° 137) : moitié moins de fenêtres à encoder
 # qu'avec le chevauchement de 0,5 ; les chants (médiane ≤ 1 s) tiennent presque toujours

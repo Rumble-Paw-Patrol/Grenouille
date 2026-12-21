@@ -260,6 +260,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 #### `model_warnings(folder)` — [nouveau.py:211](nouveau.py#L211)
 
 - Renvoie : les réglages repris d'un modèle qui ne valent sans doute pas pour le nouveau détecteur : `inventaire.datasets` (seuls ces jeux seraient comptés ; le remettre à null), `pipeline.ingest: off` (le clic 1 n'inventorierait rien), une section `paths` (ses chemins partent du nouveau dossier). Les deux premiers sont ceux de Blanci.
+- Lot 12a de l'audit de portabilité (21/12/2026) : F36, aussi les réglages de terrain du modèle (`FIELD_SETTINGS` : `recorder.recording_id`, `filename_utc_offset_h`, `dataset_utc_offset_h`, `clock_corrections`, `mic_from`, `qc.surveys`, `qc.expected_duration_s`, `audio.channel_rules`, `audio.channel`, `plan`, `peak_hours_local`), la section `paths` mise en commentaire et les correspondances retirées. Ailleurs dans `nouveau.py` : B17, `_drop_correspondences` remplace `annotations.correspondances` du `detecteur.yaml` copié par `{}` quand des cibles sont données (celles du modèle visaient ses cibles), et `_check` les passe à `externes.label_resolver` s'il y en a ; `_comment_out_paths` met en commentaire la section `paths` d'un modèle (Blanci : `paths.logits`, refusé sinon par la garde des chemins écrits) ; S17, `_targets` refuse un `--code` vide ; F43, `short_name(name)` (n'abrège qu'un binôme latin : « Coup de feu », « Pluie forte », « Hyla sp. » restent entiers ; `labels._short` l'appelle) et `_targets_yaml` écrit `nom_court`.
 
 #### `main(name, argv=None)` — [nouveau.py:232](nouveau.py#L232)
 
@@ -290,6 +291,8 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 - Lot 11a de l'audit de portabilité (21/12/2026) : dit le dossier des poids propre au détecteur sans `paths.weights` (F3) et les modèles rangés par Hugging Face hors du dossier des poids, avec où les copier pour une machine sans réseau (F2). `kit … tokens` prend `--upstream` (B7), sort en code 2 avec un message pour un encodeur sans jetons (D16).
 
 #### `_deployable()` — [cli.py:141](cli.py#L141)
+
+- Lot 12a de l'audit de portabilité (21/12/2026) : S15, `_db(cfg, create=False)`, la base de toutes les commandes : sans base, le message de `workbench.require_database` (via `_annotation_db`) et le code 1 ; `create` (`ingest`, `anuraset prepare`, `anuraset campaign`) : `connect(path)`, dossiers créés comme avant, sauf sur un lecteur absent (`path.anchor`) ; `OSError` ou `sqlite3.Error` : message, code 1. F35 : `candidates` sans `--plan` écrit par `selection.write_queue` (`<files>/<nom>/candidats.csv`, `LISEZMOI.md`) et refuse une file existante sans `--force`. B1 : `candidates --plan` sans `plan.jeux` : message, code 2. F38 : `anuraset_benchmark` et `anuraset_profile` ont la garde `"anuraset" not in cfg`. F41 : `qc_calibrate` sans fenêtre étiquetée : « annoter d'abord », code 1. F39 : `main` affiche `config.config_warnings`.
 
 - La liste de `registre.deployable_methods`, pour l'aide de `train --methods`.
 

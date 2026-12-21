@@ -202,10 +202,10 @@ def stock_et_logits(a: argparse.Namespace, cfg: dict, db: Path) -> tuple[str, Pa
     if stock is None and a.logits is None:
         stock = stock_perch_du_detecteur(cfg, db)
     dossier = a.logits
-    if dossier is None:  # même dossier que l'extracteur (scripts/encodage/logits_perch_v2.py)
-        au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
-        blanci = cfg["detecteur"]["nom"] == "Blanci"
-        dossier = (REPO / "data" if blanci else au_dessus) / "logits" / stock
+    if dossier is None:  # même dossier que l'extracteur : paths.logits du détecteur (B20)
+        from kit.core.config import config_path
+
+        dossier = config_path(cfg, "logits") / stock
     dossier = dossier.resolve()
     manifeste = dossier / "manifeste.json"
     m = json.loads(manifeste.read_text(encoding="utf-8")) if manifeste.exists() else {}

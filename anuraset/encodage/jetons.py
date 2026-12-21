@@ -4,7 +4,9 @@ jetons). Relit l'audio et repasse chaque fenêtre dans l'encodeur (second passag
 `encodeurs-bacpipe.md`), float16, par paquets de 50 enregistrements (reprise après un
 redémarrage). Les jetons restent sur la machine : ni git, ni branche de données.
 
-Usage : jetons.py <encodeur> [--sortie data/tokens_anuraset]
+Usage : jetons.py <encodeur> [--sortie <dossier>]   (défaut : paths.tokens du banc,
+data/tokens_anuraset du dépôt, lu dans anuraset/anuraset.yaml : B18 de l'audit de portabilité,
+plus le data/ du dossier courant)
 Lecture : `charger(<stock>, window_ids)` (utilisé par global_bench.py --tokens).
 """
 
@@ -19,7 +21,7 @@ import numpy as np
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 
-ROOT = Path("data/tokens_anuraset")
+CONFIG = Path(__file__).resolve().parents[1] / "anuraset.yaml"  # config du banc
 PACK = 50  # enregistrements par paquet
 
 
@@ -31,8 +33,17 @@ def stock_of(name: str, embeddings: Path) -> str:
     return found[0]
 
 
-def charger(stock: str, window_ids, root: Path = ROOT) -> np.ndarray:
-    """Jetons (fenêtres, temps, dim) alignés sur `window_ids` ; erreur s'il en manque."""
+def dossier_jetons() -> Path:
+    """Dossier des jetons du banc : `paths.tokens` de anuraset/anuraset.yaml (`config_path`)."""
+    from kit.core.config import config_path, load_config
+
+    return config_path(load_config(CONFIG), "tokens")
+
+
+def charger(stock: str, window_ids, root: Path | None = None) -> np.ndarray:
+    """Jetons (fenêtres, temps, dim) alignés sur `window_ids` ; erreur s'il en manque. `root` :
+    défaut `dossier_jetons()`."""
+    root = dossier_jetons() if root is None else root
     parts = sorted((Path(root) / stock).glob("paquet_*.npz"))
     if not parts:
         raise FileNotFoundError(f"aucun jeton pour {stock} dans {root} (lancer jetons.py)")
@@ -58,8 +69,12 @@ def main() -> None:
     from kit.inputs.dataset import recordings_table
 
     name = sys.argv[1]
-    root = Path(sys.argv[sys.argv.index("--sortie") + 1]) if "--sortie" in sys.argv else ROOT
-    cfg = load_config(Path("anuraset/anuraset.yaml"))
+    cfg = load_config(CONFIG)
+    root = (
+        Path(sys.argv[sys.argv.index("--sortie") + 1])
+        if "--sortie" in sys.argv
+        else config_path(cfg, "tokens")
+    )
     con = connect(config_path(cfg, "db"))
     stock = stock_of(name, config_path(cfg, "embeddings"))
     meta, _ = EmbeddingStore(config_path(cfg, "embeddings"), stock).load()

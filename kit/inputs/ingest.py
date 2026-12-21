@@ -141,6 +141,13 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
             f"dossier {where} : plusieurs numéros de série GUANO ({', '.join(serials)}) ; un "
             "seul micro pour le kit (recorder.mic_from: dossier) : deux cartes mêlées ?"
         )
+    if report.conflicts and (cfg.get("recorder") or {}).get("recording_id") == "name":
+        lines.append(  # F36 : réglage d'un modèle (Blanci) repris sur des cartes AudioMoth
+            f"{len(report.conflicts)} conflits de noms avec recorder.recording_id: name "
+            "(identifiant = nom du fichier) : deux cartes qui nomment leurs fichiers de la même "
+            "façon (AudioMoth) se confondent ; recorder.recording_id: path (le défaut) les "
+            "distingue, avant tout encodage ou annotation"
+        )
     return lines
 
 

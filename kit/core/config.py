@@ -8,9 +8,15 @@ Dans l'ordre, chacune fusionnée clé par clé par-dessus la précédente (`_mer
 4. le fichier passé à `--config`, sinon le fichier local du détecteur s'il existe
    (`detecteurs/<Nom>/local.yaml`) : `--config` le remplace, il ne s'y ajoute pas.
 
+Fusion : une valeur `null` d'une couche garde celle d'en dessous (section vide, commentée) ; un
+dictionnaire vide `{}` explicite la remplace, et retire donc ce qu'une couche du dessous y avait
+mis (F40 de l'audit de portabilité : `decision.prevalence: {}`, `openvino: {}`).
+
 Chemins : un chemin relatif de `paths` part de `paths.root`, elle-même relative au dossier du
 détecteur (vide : ce dossier, le cas de tous les détecteurs). Des données rangées ailleurs
-(disque externe) se déclarent chemin par chemin, en absolu, dans le fichier local.
+(disque externe) se déclarent chemin par chemin, en absolu, dans le fichier local. Seule
+exception : une `paths.root` relative écrite dans le fichier de `--config` part du dossier de ce
+fichier (B18 : `anuraset/anuraset.yaml` a sa propre racine, quel que soit le détecteur lancé).
 """
 
 from __future__ import annotations
@@ -39,22 +45,30 @@ def default_user_config(detecteur: str | Path | None = None) -> Path | None:
 def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """`override` par-dessus `base`, section par section. Une section vide dans le fichier
     utilisateur (`qc:` suivi de commentaires seulement, lue None) garde celle par défaut au
-    lieu de la remplacer par None."""
+    lieu de la remplacer par None. Un dictionnaire vide `{}` écrit remplace celui d'en dessous
+    (F40 : le seul moyen de retirer `decision.prevalence` ou `openvino` d'une couche du
+    dessous)."""
     out = dict(base)
     for key, value in override.items():
         if value is None and isinstance(out.get(key), dict):
             continue
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
+        if isinstance(value, dict) and value and isinstance(out.get(key), dict):
             out[key] = _merge(out[key], value)
         else:
             out[key] = value
     return out
 
 
-def _read_layer(path: Path) -> dict[str, Any]:
+def _read_layer(path: Path, own_root: bool = False) -> dict[str, Any]:
+    """Une couche. `own_root` (le fichier de `--config`) : une `paths.root` relative y part du
+    dossier du fichier, pas de celui du détecteur (B18 de l'audit de portabilité)."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     if "sequential" in data:  # ancien nom de la section signal_processing (n° 175)
         data.setdefault("signal_processing", data.pop("sequential"))
+    root = (data.get("paths") or {}).get("root") if isinstance(data.get("paths"), dict) else None
+    if own_root and root and not Path(root).expanduser().is_absolute():
+        resolved = Path(os.path.normpath(Path(path).resolve().parent / Path(root).expanduser()))
+        data["paths"] = {**data["paths"], "root": str(resolved)}
     return data
 
 
@@ -82,21 +96,80 @@ def load_config(path: Path | None = None, detecteur: str | Path | None = None) -
     cfg = _load(path, folder)
     _check_own_data(cfg)
     check_config_ranges(cfg)  # plages d'heures : bornes dans [0, 24] (`core.heures`)
+    check_text_values(cfg)  # S16 : site, micro, jeu, relevé écrits en nombres
     return cfg
 
 
 def _load(path: Path | None, folder: Path) -> dict[str, Any]:
     """Les couches fusionnées du détecteur du dossier `folder`, sans la garde."""
     cfg: dict[str, Any] = {}
+    explicit = Path(path).resolve() if path is not None else None
     for layer in config_layers(path, folder):
-        cfg = _merge(cfg, _read_layer(layer))
+        own = explicit is not None and Path(layer).resolve() == explicit
+        cfg = _merge(cfg, _read_layer(layer, own_root=own))
     cfg["detecteur"] = {"nom": folder.name, "dossier": str(folder)}
     return cfg
 
 
+# Clés comparées aux dossiers de audio/<jeu>/<site>/<micro>/ ou au relevé : du texte. YAML lit
+# `site: 12` en entier et `mic_id: 0012` en 10 (octal) ; ils ne valent alors jamais « 12 » ni
+# « 0012 » (S16 de l'audit de portabilité : hors relevé, horloge, piste, sans un message).
+TEXT_KEYS = ("survey", "site", "dataset", "mic_id")
+
+
+def check_text_values(cfg: dict[str, Any]) -> None:
+    """ValueError si une clé de `TEXT_KEYS` d'une entrée de liste (`qc.surveys`,
+    `recorder.clock_corrections`, `audio.channel_rules`…, partout dans la configuration) n'est
+    pas du texte (nombre, booléen, date ; une liste de `mic_id` : chacun de ses éléments) : le
+    message demande des guillemets. Vide (null) : laissé."""
+
+    def walk(node: Any, where: str) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                walk(value, f"{where}.{key}" if where else str(key))
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                if isinstance(item, dict):
+                    for key in TEXT_KEYS:
+                        values = item.get(key)
+                        for value in values if isinstance(values, list) else [values]:
+                            if value is not None and not isinstance(value, str):
+                                raise ValueError(
+                                    f"{where}[{i}].{key} : {value!r} est lu comme un "
+                                    f"{type(value).__name__}, pas comme un nom de dossier ; "
+                                    f'l\'écrire entre guillemets ({key}: "…", ex. site: "12", '
+                                    'mic_id: "0012" : sans guillemets, 0012 est lu 10)'
+                                )
+                walk(item, f"{where}[{i}]")
+
+    walk({k: v for k, v in cfg.items() if k != "detecteur"}, "")
+
+
+# Clés retirées : (section, clé) → ce qu'elles sont devenues. Une configuration d'avant qui les
+# porte encore (local.yaml repris d'un README) est avertie au chargement de la CLI, au lieu de les
+# ignorer sans un mot (F39 de l'audit de portabilité).
+RETIRED_KEYS = {
+    ("benchmark", key): (
+        "retirée le 09/12/2026 (DECISIONS n° 231) : plus de négatifs présumés tirés près des "
+        "positifs, le benchmark ne juge que les fenêtres écoutées ; la clé est ignorée"
+    )
+    for key in ("negatives_per_positive", "pairing", "slot_tolerance_min", "same_day_min_gap_min")
+}
+
+
+def config_warnings(cfg: dict[str, Any]) -> list[str]:
+    """Avertissements sur la configuration chargée : clés retirées encore écrites
+    (`RETIRED_KEYS`), une ligne chacune."""
+    out = []
+    for (section, key), why in RETIRED_KEYS.items():
+        if key in (cfg.get(section) or {}):
+            out.append(f"{section}.{key} : {why}")
+    return out
+
+
 # Chemins où un détecteur écrit : ils ne doivent être ceux d'aucun autre détecteur. `raw` n'y
 # est pas : l'audio n'est que lu, et deux détecteurs (Rain, Gunshot) peuvent partager un corpus.
-WRITTEN_PATHS = ("db", "embeddings", "reports", "models")
+WRITTEN_PATHS = ("db", "embeddings", "reports", "models", "logits")
 
 
 def _check_own_data(cfg: dict[str, Any]) -> None:

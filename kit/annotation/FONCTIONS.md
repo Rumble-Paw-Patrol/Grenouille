@@ -12,6 +12,7 @@ Le poste d'annotation sert un détecteur par processus : celui de `KIT_DETECTEUR
 | [`habillage.py`](habillage.py) | projet actif et styles retenus par détecteur (n° 228 : sous `detecteurs/<Nom>` pour tous) |
 | [`workbench.py`](workbench.py) | `ANNOTATORS_FILE` du détecteur ; exclusions du détecteur ; doublons de sens ; bandes des cibles ; base exigée (n° 228 : pour tous, disque débranché signalé) ; noms du filtre de contenu |
 | [`selection.py`](selection.py) | files d'écoute dans le dossier d'annotations du détecteur (n° 228 : Blanci compris) ; exclusions ; référence d'activité facultative |
+| [`plan.py`](plan.py) | lot 12a de l'audit de portabilité (B1) : les deux jeux du tirage par plan se lisent dans `plan.jeux` (`points` : point site/micro, niveaux 1 et 2 ; `stations` : point station, niveau 3 ; Blanci : « 2026 », « 2023 ») par `plan_datasets(cfg)`, qui lève ValueError sans eux ; plus rien d'écrit en dur |
 | [`app.py`](app.py) | `SEND_FOLDER` du détecteur ; bandes des cibles du projet ; détecteur sans base ; poste lancé seulement comme script (un import ne l'ouvre plus) |
 | [`viewer.py`](viewer.py), [`web/poste.html`](web/poste.html), [`paquet.py`](paquet.py) | bande de chaque cible, haut de la vue, calage des couleurs et nom du détecteur passés au visualiseur ; passe-bande retenu par détecteur ; vue bornée à f_e / 2 |
 

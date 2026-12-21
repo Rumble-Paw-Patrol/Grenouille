@@ -64,6 +64,30 @@ def code_from(species: str) -> str:
     return code
 
 
+# Binôme latin abrégé par `short_name` : un genre (capitale puis minuscules), une épithète en
+# minuscules sans accent ni point (« sp. » exclu), qui ne finit pas par le « e » d'un mot
+# français (« Pluie forte ») ; « ae » latin admis.
+_GENUS = re.compile(r"[A-Z][a-z]+")
+_EPITHET = re.compile(r"[a-z]+(-[a-z]+)?")
+
+
+def short_name(name: str) -> str:
+    """Nom court d'une cible (`nom_court` par défaut, `labels._short`) : « Anomaloglossus
+    blanci » → « A. blanci ». Seul un binôme latin est abrégé ; tout autre nom reste entier :
+    un genre seul, « Hyla sp. », « Coup de feu », « Pluie forte », « Rainette à ventre jaune »
+    (F43 de l'audit de portabilité ; avant : « C. de feu », « P. forte »). Limite : un trinôme
+    (« Hyla boans boans ») reste entier."""
+    words = str(name).split()
+    if (
+        len(words) == 2
+        and _GENUS.fullmatch(words[0])
+        and _EPITHET.fullmatch(words[1])
+        and (not words[1].endswith("e") or words[1].endswith("ae"))
+    ):
+        return f"{words[0][0]}. {words[1]}"
+    return " ".join(words)
+
+
 def targets_from(species: list[str], codes: list[str]) -> list[dict[str, str]]:
     """Cibles {espece, code} de deux listes prises dans l'ordre (l'application : une espèce et
     son code) ; une espèce sans code de même rang reçoit le code tiré de son nom (`code_from`).
@@ -75,12 +99,19 @@ def targets_from(species: list[str], codes: list[str]) -> list[dict[str, str]]:
 
 
 def _targets(pairs: list[tuple[str, str | None]]) -> list[dict[str, str]]:
-    """Cibles {espece, code} de paires (espèce, code ou None : tiré du nom)."""
+    """Cibles {espece, code} de paires (espèce, code ou None : tiré du nom). Un code donné vide
+    (`--code ''`) est refusé (S17 de l'audit de portabilité) : ne pas donner `--code` pour qu'il
+    soit tiré du nom."""
     out = []
     for name, code in pairs:
         if not name.strip():
             raise ValueError("--espece vide")
-        code = code.strip() if code is not None and code.strip() else code_from(name)
+        if code is not None and not code.strip():
+            raise ValueError(
+                f"--code vide pour {name.strip()!r} : donner un code, ou retirer --code pour "
+                f"le tirer du nom ({code_from(name)!r})"
+            )
+        code = code.strip() if code is not None else code_from(name)
         out.append({"espece": name.strip(), "code": code})
     return out
 
@@ -125,11 +156,23 @@ NEW_TARGET_EDGES_S = {"debut": 2.5, "fin": 2.5}
 def _targets_yaml(name: str, targets: list[dict[str, str]], today: str) -> str:
     import yaml
 
-    written = [{**t, "tampons_s": dict(t.get("tampons_s") or NEW_TARGET_EDGES_S)} for t in targets]
+    written = [
+        {
+            "espece": t["espece"],
+            "code": t["code"],
+            # F43 : écrit, pour qu'il se relise (avant : « C. de feu » tiré au chargement)
+            "nom_court": t.get("nom_court") or short_name(t["espece"]),
+            **{k: v for k, v in t.items() if k not in ("espece", "code", "nom_court")},
+            "tampons_s": dict(t.get("tampons_s") or NEW_TARGET_EDGES_S),
+        }
+        for t in targets
+    ]
     body = yaml.safe_dump({"cibles": written}, allow_unicode=True, sort_keys=False)
     return (
         f"# Cibles du détecteur {name} (`kit {name.lower()} nouveau`, {today}) : une ou plusieurs\n"
         "# espèces ou taxons. code : préfixe des étiquettes en base, choisi une fois pour toutes.\n"
+        "# nom_court : celui des boutons du poste et des rapports (seul un binôme latin est\n"
+        "# abrégé : « A. blanci » ; « Coup de feu » reste entier).\n"
         "# À compléter, avec leurs sources : nom_court, tampons_s, bloc `signal` (band_hz,\n"
         "# note_max_s, note_dur_s, ioi_range_s). Format commenté : detecteurs/Blanci/cibles.yaml.\n"
         "# Classe d'un modèle de fondation (bloc `modeles_fondation`, logits sans entraînement,\n"
@@ -155,8 +198,14 @@ def _readme(name: str, targets: list[dict[str, str]], model: str | None, today: 
 
 def _check(folder: Path) -> None:
     """Lit le détecteur créé comme le lanceur : cibles à l'import, puis configuration (garde des
-    chemins comprise), dans un sous-processus. ValueError avec la dernière ligne d'erreur."""
-    code = "import kit.inputs.labels\nfrom kit.core.config import load_config\nload_config()\n"
+    chemins comprise), puis `annotations.correspondances` s'il y en a (`externes.label_resolver` :
+    B17 de l'audit de portabilité, une correspondance vers une cible absente arrêtait le premier
+    clic 1), dans un sous-processus. ValueError avec la dernière ligne d'erreur."""
+    code = (
+        "import kit.inputs.labels\nfrom kit.core.config import load_config\ncfg = load_config()\n"
+        "if (cfg.get('annotations') or {}).get('correspondances'):\n"
+        "    from kit.inputs.externes import label_resolver\n    label_resolver(cfg)\n"
+    )
     done = subprocess.run(
         [sys.executable, "-c", code],
         env={**os.environ, detecteurs.ENV_VAR: str(folder), "PYTHONIOENCODING": "utf-8"},
@@ -218,6 +267,7 @@ def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path |
         if source
         else ""
     )
+    given = bool(targets)
     if targets:
         _write_text(folder / detecteurs.TARGETS_NAME, _targets_yaml(name, targets, today))
     else:
@@ -231,6 +281,9 @@ def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path |
         ]
     if source is not None and (source / detecteurs.CONFIG_NAME).is_file():
         text, crlf = _copied(source / detecteurs.CONFIG_NAME, header.format("detecteur.yaml"))
+        if given:  # B17 : les correspondances du modèle visent ses cibles, pas celles données
+            text = _drop_correspondences(text, source.name)
+        text = _comment_out_paths(text, source.name)
     else:
         template = Template((MODEL_DIR / detecteurs.CONFIG_NAME).read_text(encoding="utf-8"))
         text, crlf = template.substitute(nom=name, nom_bas=name.lower(), date=today), False
@@ -247,6 +300,66 @@ def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path |
     )
 
 
+DROPPED_CORRESPONDENCES = "correspondances retirées"
+COMMENTED_PATHS = "chemins du modèle mis en commentaire"
+
+
+def _comment_out_paths(text: str, model: str) -> str:
+    """Section `paths` (à la racine) du `detecteur.yaml` copié, mise en commentaire : ses chemins
+    mènent aux données du modèle (Blanci : `paths.logits`, ses logits dans le data/ du dépôt,
+    lot 12a), et un modèle ne donne jamais ses données ; repris, ils seraient refusés par la
+    garde des chemins écrits (`config._check_own_data`). Rien d'autre n'est touché."""
+    lines = text.split("\n")
+    out: list[str] = []
+    inside = False
+    for line in lines:
+        if re.match(r"^paths:", line):
+            inside = True
+            out.append(
+                f"# {COMMENTED_PATHS} ({model}) : ceux de ce détecteur partent de son dossier"
+            )
+            out.append(f"# {line}")
+            continue
+        if inside and line.strip() and not line[0].isspace() and not line.startswith("#"):
+            inside = False
+        out.append(f"# {line}" if inside and line.strip() else line)
+    return "\n".join(out)
+
+
+def _drop_correspondences(text: str, model: str) -> str:
+    """`annotations.correspondances` du `detecteur.yaml` copié, remplacées par `{}` avec un
+    commentaire (B17 de l'audit de portabilité) : elles mènent aux cibles du modèle (Gunshot :
+    gunshot, gun, tir → coup_de_feu), que le détecteur créé avec d'autres cibles n'a pas, et
+    `label_resolver` refusait la première table reçue. Forme d'un bloc (lignes plus indentées)
+    ou d'une ligne (`{…}`). Rien d'autre n'est touché."""
+    lines = text.split("\n")
+
+    def inside(k: int, indent: str) -> bool:  # ligne du bloc : plus indentée, ou vide avant elle
+        while k < len(lines) and not lines[k].strip():
+            k += 1
+        return k < len(lines) and len(lines[k]) - len(lines[k].lstrip()) > len(indent)
+
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        match = re.match(r"^(\s+)correspondances:(.*)$", lines[i])
+        if not match:
+            out.append(lines[i])
+            i += 1
+            continue
+        indent, rest = match.group(1), match.group(2).split("#")[0].strip()
+        depth = rest.count("{") - rest.count("}")
+        i += 1
+        while i < len(lines) and (depth > 0 or (not rest and inside(i, indent))):
+            depth += lines[i].count("{") - lines[i].count("}")
+            i += 1
+        out.append(
+            f"{indent}correspondances: {{}}  # {DROPPED_CORRESPONDENCES} : celles de {model} "
+            "visaient ses cibles"
+        )
+    return "\n".join(out)
+
+
 def _read_codes(folder: Path) -> list[dict[str, str]]:
     """[{espece, code}] du `cibles.yaml` écrit, pour la table affichée après la création."""
     import yaml
@@ -259,14 +372,36 @@ def _read_codes(folder: Path) -> list[dict[str, str]]:
     ]
 
 
+# Réglages de terrain d'un modèle (F36 de l'audit de portabilité) : (section, clé) → ce qu'ils
+# fixent. Repris tels quels, ils valent pour les enregistreurs, les relevés et la région du
+# modèle (Blanci : Song Meter de 2 min, UTC−3, 26 relevés datés) : deux cartes AudioMoth de
+# fichiers de 60 s y perdaient tout à l'inventaire (conflits de noms, durée anormale).
+FIELD_SETTINGS = {
+    ("recorder", "recording_id"): "identifiant des enregistrements (name : le nom du fichier ; "
+    "deux cartes aux mêmes noms entrent en conflit ; path, le défaut, les distingue)",
+    ("recorder", "filename_utc_offset_h"): "fuseau des noms de fichiers",
+    ("recorder", "dataset_utc_offset_h"): "fuseau par jeu",
+    ("recorder", "clock_corrections"): "corrections d'horloge de micros du modèle",
+    ("recorder", "mic_from"): "d'où vient le micro (série GUANO ou dossier)",
+    ("qc", "surveys"): "relevés datés du modèle (hors relevé = écarté)",
+    ("qc", "expected_duration_s"): "durée attendue des enregistrements (durée anormale = écarté)",
+    ("audio", "channel_rules"): "règles de piste de micros du modèle",
+    ("audio", "channel"): "piste lue",
+    ("plan", None): "plan de tirage du modèle (jeux, stations, sites)",
+    ("peak_hours_local", None): "heures de pic de la cible du modèle",
+}
+
+
 def model_warnings(folder: Path) -> list[str]:
     """Réglages repris d'un modèle qui ne valent sans doute pas pour un autre détecteur : jeux
     comptés par l'inventaire (`inventaire.datasets`), inventaire coupé (`pipeline.ingest: off`),
-    chemins (`paths`)."""
+    chemins (`paths`), réglages de terrain (`FIELD_SETTINGS` : enregistreurs, relevés, pistes,
+    plan, heures de pic ; F36 de l'audit de portabilité), correspondances retirées (B17)."""
     import yaml
 
     path = folder / detecteurs.CONFIG_NAME
-    raw = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    raw = yaml.safe_load(text) or {} if text else {}
     out = []
     if ((raw.get("inventaire") or {}).get("datasets")) is not None:
         out.append(
@@ -277,6 +412,24 @@ def model_warnings(folder: Path) -> list[str]:
         out.append("pipeline.ingest: off repris du modèle : le clic 1 n'inventoriera rien")
     if raw.get("paths"):
         out.append("section paths reprise du modèle : ses chemins partent de ce dossier")
+    if COMMENTED_PATHS in text:
+        out.append(
+            "section paths du modèle mise en commentaire : ses chemins menaient à ses données ; "
+            "ceux de ce détecteur partent de son dossier (local.yaml pour des données ailleurs)"
+        )
+    for (section, key), what in FIELD_SETTINGS.items():
+        value = raw.get(section) if key is None else (raw.get(section) or {}).get(key)
+        if value not in (None, [], {}):
+            name = section if key is None else f"{section}.{key}"
+            out.append(
+                f"{name} repris du modèle : {what} ; à refaire pour ces enregistreurs et ces "
+                "relevés, ou retirer (valeur générique de config/default.yaml)"
+            )
+    if DROPPED_CORRESPONDENCES in text:
+        out.append(
+            "annotations.correspondances : celles du modèle visaient ses cibles, retirées ; à "
+            "refaire pour les étiquettes des tables reçues"
+        )
     return out
 
 

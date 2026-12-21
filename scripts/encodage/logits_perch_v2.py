@@ -35,8 +35,9 @@ window_id, offset_s, puis une colonne float32 par classe. Ce qui est fait est sa
 
 Pour un détecteur du template (`--detecteur Gunshot`, ou le chemin de son dossier) : sa base,
 son audio et son stock Perch (identifiant lu dans `stock_channels`), sorties dans
-`<data>/logits/<stock>/` du détecteur et journal dans ses rapports. Classes : celles de
-`CLASSES`, plus celles de Perch que nomment ses cibles (`cibles.yaml`, bloc
+`<paths.logits>/<stock>/` du détecteur (B20 : défaut data/logits/ de son dossier ; Blanci :
+data/logits/ du dépôt), lié à sa base (`manifeste.json`), et journal dans ses rapports.
+Classes : celles de `CLASSES`, plus celles de Perch que nomment ses cibles (`cibles.yaml`, bloc
 `modeles_fondation.perch_v2`), écrites au manifeste ; un dossier déjà calculé sans elles est
 refusé (`classes_du_dossier`). Avec `--pas 2.5`, toutes les fenêtres du stock : les logits se
 joignent alors fenêtre à fenêtre aux embeddings (comparaison logits contre têtes,
@@ -367,6 +368,12 @@ def verifier_pas(pas_s: float, fenetre_s: float, pas_stock_s: float) -> None:
         )
 
 
+def base_de(db: Path) -> str:
+    """Base d'un dossier de logits, écrite au manifeste (B20 de l'audit de portabilité) : chemin
+    absolu, casse de Windows ignorée."""
+    return os.path.normcase(os.path.abspath(db))
+
+
 def verifier_manifeste(sortie: Path, attendu: dict) -> None:
     """S110 de l'audit de portabilité : un dossier déjà commencé ne se complète qu'aux mêmes
     réglages (stock, pas, graphe) ; sinon SystemExit qui dit ce qui diffère (rien n'est
@@ -508,7 +515,7 @@ def main() -> None:
     p.add_argument(
         "--cache", type=Path, help="défaut : <paths.weights>/.cache/perch_v2_logits (S115)"
     )
-    p.add_argument("--sortie", type=Path, help="défaut : <data>/logits/<stock> du détecteur")
+    p.add_argument("--sortie", type=Path, help="défaut : <paths.logits>/<stock> du détecteur")
     p.add_argument("--journal", type=Path, help="défaut : rapports/ (Blanci), sinon <reports>")
     p.add_argument("--appareil", choices=["ort-cpu", "ov-cpu", "ov-gpu"], default="ov-gpu")
     p.add_argument("--fils", type=int, default=4, help="fils de calcul du CPU")
@@ -552,10 +559,8 @@ def main() -> None:
     blanci = cfg["detecteur"]["nom"] == "Blanci"
     db = config_path(cfg, "db")
     encodeur = a.stock or stock_du_detecteur(cfg, db)  # S116 : le stock des réglages
-    if a.sortie is None:
-        # Base à la racine d'un disque (E:/detecteur.sqlite) : pas de dossier au-dessus du sien.
-        au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
-        a.sortie = (REPO / "data" if blanci else au_dessus) / "logits" / encodeur
+    if a.sortie is None:  # B20 : paths.logits du détecteur (Blanci : data/logits du dépôt)
+        a.sortie = config_path(cfg, "logits") / encodeur
     if a.journal is None:
         journaux = REPO / "rapports" if blanci else config_path(cfg, "reports")
         a.journal = journaux / "logits_perch_v2.log"
@@ -579,7 +584,11 @@ def main() -> None:
     onnx_path = a.onnx or weights_dir(cfg) / "bacpipe/perch_v2/perch_v2_no_dft.onnx"
     sha256 = empreinte(onnx_path)
     # S110 : un dossier commencé ne se complète qu'aux mêmes réglages
-    verifier_manifeste(a.sortie, {"encodeur": encodeur, "pas_s": a.pas, "sha256_modele": sha256})
+    # B20 : et à la même base (deux détecteurs ne complètent pas le même dossier)
+    verifier_manifeste(
+        a.sortie,
+        {"encodeur": encodeur, "pas_s": a.pas, "sha256_modele": sha256, "base": base_de(db)},
+    )
     cache = a.cache or weights_dir(cfg) / ".cache" / "perch_v2_logits"
     cache = cache_du_modele(cache, onnx_path, sha256)  # S115 : propre à ce graphe
     coupe, tete = preparer_modele(onnx_path, cache, noms)
@@ -594,6 +603,7 @@ def main() -> None:
             json.dumps(
                 {
                     "encodeur": encodeur,
+                    "base": base_de(db),
                     "modele": onnx_path.name,
                     "sha256_modele": sha256,
                     "classes": classes,

@@ -29,6 +29,10 @@ paths:
   reports: data/reports
   queues:                           # files d'écoute ; vide = annotations/files_ecoute/ du détecteur
   exports: data/exports             # extraits audio pour un outil externe (Raven, Audacity…)
+  # Logits d'un modèle de fondation (scripts/encodage/logits_perch_v2.py), un dossier par stock :
+  # propres au détecteur, liés à sa base (B20 de l'audit de portabilité : deux détecteurs dont
+  # les bases sont dans un même dossier partageaient <dossier>/../logits).
+  logits: data/logits
 
 audio:
   # Formats inventoriés (lus par libsndfile). Les Song Meter écrivent en WAV ou en FLAC. Un MP3,

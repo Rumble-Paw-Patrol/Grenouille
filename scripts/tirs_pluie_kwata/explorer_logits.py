@@ -75,8 +75,9 @@ def dossier_logits(cfg: dict, db: Path) -> Path:
         stock = stock_of(con, cfg, "perch_v2") or "perch_v2-bacpipe1.3.5"
     finally:
         con.close()
-    au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
-    return (REPO / "data" if cfg["detecteur"]["nom"] == "Blanci" else au_dessus) / "logits" / stock
+    from kit.core.config import config_path
+
+    return config_path(cfg, "logits") / stock  # B20 : paths.logits du détecteur
 
 
 def main() -> None:
@@ -84,7 +85,7 @@ def main() -> None:
     p.add_argument(
         "--logits", type=Path,
         help="défaut : le dossier où l'extracteur range les logits du stock Perch 2.0 du "
-        "détecteur (data/logits/<stock> pour Blanci, <dossier de la base>/../logits/<stock>)",
+        "détecteur (<paths.logits>/<stock> ; Blanci : data/logits/<stock> du dépôt)",
     )  # fmt: skip
     p.add_argument("--db", type=Path, help="défaut : la base du détecteur (paths.db)")
     p.add_argument(

@@ -10,7 +10,9 @@ rem Étape : 2_encodage_tetes = encodage par les encodeurs de pipeline.encoders,
 rem des têtes comparées (pipeline.heads) et entraînement des têtes qui scorent
 rem (pipeline.score_heads).
 rem Identique dans chaque dossier de detecteurs/ : le détecteur est le dossier de ce fichier,
-rem la racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit.
+rem la racine du dépôt est deux niveaux au-dessus. Copier un dossier de détecteur suffit ; copié
+rem hors de detecteurs/ (disque de projet, dépôt d'un partenaire), la variable KIT_DEPOT donne
+rem le chemin du dépôt.
 set "ETAPE=pipeline encodage tetes"
 set "TITRE=2. Encodage et têtes"
 set "NOTE=Long : des heures à des jours selon le volume d'audio et les têtes choisies."
@@ -21,6 +23,25 @@ set "DET=%~dp0"
 set "DET=%DET:~0,-1%"
 for %%I in ("%DET%\..\..") do set "RACINE=%%~fI"
 title %TITRE%
+
+rem Dépôt du kit : deux niveaux au-dessus, sinon la variable KIT_DEPOT.
+if exist "%RACINE%\kit\cli.py" goto depot_trouve
+if not defined KIT_DEPOT goto depot_absent
+for %%I in ("%KIT_DEPOT%") do set "RACINE=%%~fI"
+if exist "%RACINE%\kit\cli.py" goto depot_trouve
+
+:depot_absent
+echo.
+echo Dépôt du kit introuvable : ni deux niveaux au-dessus de ce dossier, ni dans KIT_DEPOT.
+echo Ce détecteur est hors du dossier detecteurs/ du dépôt. Poser la variable KIT_DEPOT au
+echo chemin du dépôt (setx KIT_DEPOT "C:\chemin\du\depot", puis rouvrir), ou lancer depuis
+echo le dépôt : uv run kit "%DET%" %ETAPE%
+echo.
+pause
+if defined CP_AVANT chcp %CP_AVANT% >nul 2>nul
+exit /b 2
+
+:depot_trouve
 
 rem uv : sur le PATH, sinon là où son installeur le met.
 where uv >nul 2>nul

@@ -32,6 +32,7 @@ from kit.annotation.workbench import agreement as annotator_agreement
 from kit.core import detecteurs
 from kit.core.config import (
     config_path,
+    config_warnings,
     default_user_config,
     detector_path,
     load_config,
@@ -277,6 +278,8 @@ def main(
     # lanceur (`kit <détecteur> <commande>`, `kit/lanceur.py`) avant tout import, et posé dans
     # la variable KIT_DETECTEUR que lisent `load_config` et la suite.
     ctx.obj = load_config(config or default_user_config())
+    for line in config_warnings(ctx.obj):  # F39 : clés retirées, avant ignorées sans un mot
+        typer.echo(f"Attention : {line}", err=True)
     from kit.heads.regularization import configure
 
     configure(ctx.obj)  # R75 : règle de choix des réglages (head.selection_rule)
@@ -507,7 +510,7 @@ def ingest(
     chemin (reste de carte SD) est écarté comme doublon, le premier inventorié l'emporte.
     """
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg, create=True)
     report = run_ingest(
         con,
         config_path(cfg, "raw"),
@@ -666,7 +669,7 @@ def qc_command(
         except ValueError as error:
             raise typer.BadParameter(str(error), param_hint="--controles") from error
         typer.echo("contrôles de ce passage : " + (", ".join(sorted(checks)) or "aucun"))
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     raw = config_path(cfg, "raw")
     if not raw.exists():
         typer.echo(f"{raw} est inaccessible (paths.raw) : disque branché ?")
@@ -722,7 +725,7 @@ def flag(ctx: typer.Context) -> None:
     n'est jamais écarté.
     """
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     corrected = apply_clock_corrections(con, cfg["recorder"])
     typer.echo(f"horloges corrigées (recorder.clock_corrections) : {corrected} enregistrements")
     _echo_flags(
@@ -848,6 +851,29 @@ def _csv_rows(path: Path) -> int:
         return 0
 
 
+def _db(cfg: dict[str, Any], create: bool = False) -> sqlite3.Connection:
+    """Base du détecteur (`paths.db`) ouverte en écriture, pour toutes les commandes (S15 de
+    l'audit de portabilité). Absente : la commande s'arrête sur le message de
+    `workbench.require_database` (disque de la base débranché, ou inventaire pas encore fait),
+    code 1, au lieu de créer une base vide et de répondre « 0 » ; `create` (ingest, anuraset
+    prepare et campaign, demandés explicitement) la crée avec ses dossiers, comme avant, sauf
+    sur un lecteur absent (lettre de disque débranché). Un chemin illisible : message, code 1,
+    pas de trace."""
+    path = config_path(cfg, "db")
+    if create and not path.exists() and path.anchor and not Path(path.anchor).exists():
+        typer.echo(
+            f"Erreur : base {path} (paths.db) sur le lecteur {path.anchor}, absent : disque de "
+            "données branché ?",
+            err=True,
+        )
+        raise typer.Exit(1)
+    try:
+        return connect(path if create else _annotation_db(cfg))
+    except (OSError, sqlite3.Error) as error:
+        typer.echo(f"Erreur : base {path} (paths.db) illisible : {error}", err=True)
+        raise typer.Exit(1) from error
+
+
 def _annotation_db(cfg: dict[str, Any]) -> Path:
     """Base du détecteur pour les commandes du poste (annotate, export-labels, import-labels,
     paquet) : `workbench.require_database`. Un détecteur sans base (inventaire pas encore fait,
@@ -957,7 +983,7 @@ def check_grid(ctx: typer.Context) -> None:
     entier (une averse, un chœur) : compté à part, il est positif par recouvrement."""
     cfg = _cfg(ctx)
     note_s = max(signal_of(cfg, t)["note_max_s"] for t in TARGET_CODES)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     rows = con.execute(
         f"""SELECT DISTINCT w.window_id, w.offset_s, w.dur_s, r.duration_s
             FROM labels l JOIN windows w USING (window_id) JOIN recordings r USING (recording_id)
@@ -1070,7 +1096,7 @@ def embed(
         if spec.get("openvino"):
             spec["openvino"]["batch_size"] = batch
     overlap = overlap_from_cfg(cfg) if overlap is None else overlap
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     recordings = select_recordings(
         con,
         dataset=dataset,
@@ -1244,7 +1270,7 @@ def pistes(
     from kit.embedding.store import EmbeddingStore
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     root = embeddings or config_path(cfg, "embeddings")
     rules = channel_rules(cfg["audio"].get("channel_rules"))
     out_dir = config_path(cfg, "reports") / "pistes"
@@ -1317,7 +1343,7 @@ def heads(
     folds, une cible à la fois. Rapports `tetes_<stock>[_<cible>]` sous paths.reports
     (`pipeline.head_benchmark_report`)."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
 
     def one(target: str) -> None:
         _, _, lines = head_benchmark_report(
@@ -1360,7 +1386,7 @@ def heads_curve(
     from kit.evaluation.head_benchmark import annotation_curve, plot_curve
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
 
     def one(target: str) -> None:
         out = annotation_curve(
@@ -1435,7 +1461,7 @@ def upstream_bench_command(
     from kit.evaluation.benchmark import to_markdown
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     cible = resolve_target(cible)
     out = upstream_bench(con, cfg, encoder, upstream_from_cfg(cfg, upstream), cible)
     reports = config_path(cfg, "reports") / "upstream"
@@ -1498,7 +1524,7 @@ def benchmark(
     """Tableau comparatif des encodeurs (§2), en folds groupés par micro ; une cible à la fois
     (ses positifs contre tout le reste), rapport `benchmark_<cible>` s'il y en a plusieurs."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     filters = {k: v for k, v in (("site", site), ("dataset", dataset)) if v}
     n_boot = cfg["benchmark"]["n_boot"]
 
@@ -1540,7 +1566,7 @@ def baselines(
     """Baselines sans encodeur (§3) sur les fenêtres annotées, pour une cible (ses positifs, sa
     bande, ses notes, son rythme) : lit l'audio, n'encode rien."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     if channels:
         chosen = tuple(int(c) for c in _split(channels))
     else:  # F60, S60 : la piste de l'encodage de chaque enregistrement, lue comme l'encodeur
@@ -1605,7 +1631,7 @@ def train(
     cible pas encore annotée ne bloque pas les autres : elle est sautée et dite."""
     target = _targets(cible)[0] if cible is not None else None
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     chosen = _split(methods) or ["logistic"]
     from kit.heads.registre import check_deployable, describe_methods
 
@@ -1675,7 +1701,7 @@ def score(
     if cible is not None:
         _targets(cible)  # cible inconnue : erreur d'option, pas de trace (F25)
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     filters = {k: v for k, v in (("site", site), ("dataset", dataset)) if v}
     try:
         result = score_and_decide(
@@ -1736,7 +1762,7 @@ def retrain(
     juge pas, ou qui ne peut pas encore être apprise, garde sa tête adoptée. Chaque tête de
     `pipeline.score_heads` (ou de --methods) est jugée et adoptée pour elle-même."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     chosen = _split(methods) or None
     out = _learning(retrain_head, con, encoder, cfg, frozen, tolerance, force, chosen)
     for method, part in (out.get("methods") or {}).items():  # F21 : autres têtes, à part
@@ -1826,7 +1852,7 @@ def activity(
     if by not in ("site", "mic_id"):
         raise typer.BadParameter("--by attend site ou mic_id")
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     reference = {
         key: pd.read_csv(path)
         for key, path in (("hour", reference_hours), ("month", reference_months))
@@ -1911,7 +1937,7 @@ def evaluate(
     if level not in ("window", "recording"):
         raise typer.BadParameter("--level attend window ou recording")
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     n_boot = cfg["benchmark"]["n_boot"]
     if frozen:
 
@@ -2011,7 +2037,7 @@ def freeze(
 ) -> None:
     """Gèle des enregistrements (§6) : jamais entraînés, seulement jugés. Irréversible."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     path, report = freeze_recordings(con, cfg, source, version, by_point=par_point)
     typer.echo(
         f"jeu gelé {version} : {report['n_recordings']} enregistrements ({path}, lecture seule)"
@@ -2081,7 +2107,7 @@ def onsets(
     sautés.
     """
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     recordings = select_recordings(con, site=site, exclude_flags=excluding_flags(cfg))
     if subset == "benchmark":
         wanted = benchmark_subset(con, cfg)
@@ -2127,7 +2153,7 @@ def fusion(
     """Fusion (§3) de la tête d'une cible : évaluée hors-fold contre la tête seule, puis
     enregistrée pour `score`."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
 
     def one(target: str) -> None:
         result = train_fusion(con, encoder, cfg, head, target=target)
@@ -2195,7 +2221,7 @@ def fusion_bench(
     from kit.evaluation.benchmark import to_markdown
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     wanted = [positions_from(p) for p in positions.split(";")] if positions else None
 
     def one(target: str) -> None:
@@ -2268,7 +2294,7 @@ def ensemble(
     from kit.evaluation.benchmark import to_markdown
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     reports = config_path(cfg, "reports")
     if concat:
 
@@ -2351,7 +2377,7 @@ def detector_bench(
     from kit.heads.detectors import evaluate_detector, get_detector
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     cible = resolve_target(cible)
     out = evaluate_detector(con, cfg, get_detector(detector, cfg, cible), target=cible)
     for row in out["table"].itertuples():
@@ -2389,7 +2415,7 @@ def benchmark_all(
     from kit.evaluation.full_benchmark import run_full_benchmark
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
 
     def one(target: str) -> None:
         out = run_full_benchmark(
@@ -2520,7 +2546,7 @@ def select(
     from kit.annotation.selection import select_candidates, write_queue
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     options: dict[str, Any] = {"seed": seed}
     if n is not None:
         options["n"] = n
@@ -2573,9 +2599,7 @@ def cluster_status_command(
     from kit.annotation.selection import cluster_status
 
     cfg = _cfg(ctx)
-    table = cluster_status(
-        connect(config_path(cfg, "db")), cfg, encoder, cfg["selection"]["cluster_min_checked"]
-    )
+    table = cluster_status(_db(cfg), cfg, encoder, cfg["selection"]["cluster_min_checked"])
     for row in table.itertuples():
         mark = "homogène" if row.homogeneous else ""
         typer.echo(
@@ -2601,7 +2625,7 @@ def cluster_label_command(
 
     cfg = _cfg(ctx)
     written = label_cluster(
-        connect(config_path(cfg, "db")),
+        _db(cfg),
         cfg,
         encoder,
         cluster,
@@ -2628,7 +2652,7 @@ def clips_export(
     from kit.annotation.workbench import load_candidates
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     candidates = load_candidates(queue, con)
     manifest = export_clips(
         cfg,
@@ -2653,8 +2677,15 @@ def qc_calibrate(ctx: typer.Context) -> None:
     )
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     windows = labelled_windows(con)
+    if windows.empty:  # F41 : avant, KeyError 'recording_id' en trace
+        typer.echo(
+            "Erreur : aucune fenêtre étiquetée : annoter d'abord (poste, lanceur 4_annoter) ou "
+            "importer les tables de annotations_recues/ (clic 1), puis relancer qc-calibrate.",
+            err=True,
+        )
+        raise typer.Exit(1)
     typer.echo(
         f"{len(windows)} fenêtres étiquetées, {windows['recording_id'].nunique()} "
         f"enregistrements lus en entier : "
@@ -2708,7 +2739,7 @@ def tokens(
     `kit … embed` a écrit avec les mêmes réglages (`--upstream`, `--overlap`). Annonce la
     taille et la mémoire avant de calculer ; écrit par lots."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     overlap = overlap_from_cfg(cfg) if overlap is None else overlap
     chain = upstream_chain(cfg, upstream)  # B7 : comme `embed`
     try:
@@ -2733,7 +2764,7 @@ def anuraset_prepare(ctx: typer.Context) -> None:
     cfg = _cfg(ctx)
     if "anuraset" not in cfg:
         raise typer.BadParameter("lancer avec --config anuraset/anuraset.yaml")
-    report = prepare(connect(config_path(cfg, "db")), cfg)
+    report = prepare(_db(cfg, create=True), cfg)
     typer.echo(
         f"{report['extracted']} fichiers extraits, {report['added']} inventoriés, "
         f"{report['errors']} illisibles"
@@ -2773,7 +2804,7 @@ def prevalence(
     from kit.service import RANDOM_SOURCES, estimate_prevalence
 
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     chosen = tuple(_split(sources))
     unknown = [s for s in chosen if s not in SOURCES]
     if not chosen or unknown:
@@ -2856,7 +2887,7 @@ def anuraset_heads(
     chosen = _split(species) or list(cfg["anuraset"]["species"])
     if not chosen:
         raise typer.BadParameter("aucune espèce : --species ou anuraset.species (voir profile)")
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     calls = read_strong_labels(project_path(cfg["anuraset"]["labels"]))
     out = run_anuraset_heads(con, cfg, encoder, chosen, calls, _split(methods) or None)
     n_boot = cfg["benchmark"]["n_boot"]
@@ -2906,11 +2937,13 @@ def anuraset_profile(
     )
 
     cfg = _cfg(ctx)
+    if "anuraset" not in cfg:  # F38 : comme prepare, heads et campaign
+        raise typer.BadParameter("lancer avec --config anuraset/anuraset.yaml")
     acfg = cfg["anuraset"]
     calls = read_strong_labels(project_path(acfg["labels"]))
     profile = species_profile(calls, acfg["max_call_s"])
     if audio:
-        con = connect(config_path(cfg, "db"))
+        con = _db(cfg)
         recordings = pd.read_sql_query("SELECT path FROM recordings", con)
         raw = config_path(cfg, "raw")
         freqs = dominant_frequencies(calls, raw, recordings, **_profile_args(cfg))
@@ -2963,7 +2996,7 @@ def anuraset_campaign(
     if "anuraset" not in cfg:
         raise typer.BadParameter("lancer avec --config anuraset/anuraset.yaml")
     acfg = cfg["anuraset"]
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg, create=True)
     report = prepare(con, cfg)
     typer.echo(f"1. inventaire : {report['extracted']} extraits, {report['added']} ajoutés")
     calls = read_strong_labels(project_path(acfg["labels"]))
@@ -3039,10 +3072,12 @@ def anuraset_benchmark(
     )
 
     cfg = _cfg(ctx)
+    if "anuraset" not in cfg:  # F38 : avant toute base, comme prepare, heads et campaign
+        raise typer.BadParameter("lancer avec --config anuraset/anuraset.yaml")
     chosen = _split(species) or list(cfg["anuraset"]["species"])
     if not chosen:
         raise typer.BadParameter("aucune espèce : --species ou anuraset.species (voir profile)")
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     calls = read_strong_labels(project_path(cfg["anuraset"]["labels"]))
     results, comparisons = run_anuraset_benchmark(con, cfg, _split(encoders), chosen, calls)
     n_boot = cfg["benchmark"]["n_boot"]
@@ -3072,7 +3107,7 @@ def cluster(
     """Clustering HDBSCAN sur ACP (§5 bis) : groupes, AMI avec les micros, verdict C1 (une
     cible, S36 de l'audit de portabilité)."""
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     if mode not in ("c0", "c1"):
         raise typer.BadParameter("c0 ou c1", param_hint="--mode")
     if cible and mode == "c0":
@@ -3116,7 +3151,7 @@ def pca(
     from kit.service import PCA_KEPT, PCA_MARKS, run_pca_curve, write_pca_curve
 
     cfg = _cfg(ctx)
-    summary, curve = run_pca_curve(connect(config_path(cfg, "db")), encoder, cfg, n)
+    summary, curve = run_pca_curve(_db(cfg), encoder, cfg, n)
     typer.echo(
         f"{summary['n_windows']} fenêtres, {summary['n_mics']} micros, "
         f"dimension {summary['dim']} ; le centrage par micro retire "
@@ -3145,7 +3180,7 @@ def agreement(
     if len(names) != 2:
         raise typer.BadParameter("deux noms séparés par une virgule", param_hint="--annotators")
     cfg = _cfg(ctx)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     w3 = cfg["grids"]["w3"]
     summary, table = annotator_agreement(con, *names, w3["window_s"], w3["hop_s"])
     if not summary["n_windows"]:
@@ -3260,24 +3295,32 @@ def candidates(
         typer.Option(
             "--force",
             help="Avec --plan : réécrire files/lot1 et files/test_v1 même si le tirage diffère "
-            "de la file déjà écrite.",
+            "de la file déjà écrite ; sans --plan : remplacer la file files/<nom>/ déjà écrite.",
         ),
     ] = False,
 ) -> None:
     """File d'écoute pour le poste d'annotation (§5) : tirage par plan du lot 1 (`--plan`),
     strate aléatoire, enregistrements entiers (audit aléatoire et jeu gelé, §6)."""
     cfg = _cfg(ctx)
+    if plan and cfg.get("plan"):
+        from kit.annotation.plan import plan_datasets
+
+        try:
+            plan_datasets(cfg)  # B1 : les jeux du plan se lisent dans la configuration
+        except ValueError as error:
+            typer.echo(f"Erreur : {error}", err=True)
+            raise typer.Exit(2) from error
     if plan and not cfg.get("plan"):
         name = (cfg.get("detecteur") or {}).get("nom", "?")
         typer.echo(
             f"Erreur : pas de section `plan` dans la configuration du détecteur {name}. "
             "`candidates --plan` tire le lot 1 et le jeu de test selon le plan d'échantillonnage "
-            "de Blanci (jeux « 2023 » et « 2026 », DECISIONS n° 196). Pour un autre détecteur : "
+            "de Blanci (ses jeux dans plan.jeux, DECISIONS n° 196). Pour un autre détecteur : "
             "--random, --entiers ou --drapeau, ou une file du poste (4_annoter).",
             err=True,
         )
         raise typer.Exit(2)
-    con = connect(config_path(cfg, "db"))
+    con = _db(cfg)
     if plan:
         _plan_queues(con, cfg, force)
         return
@@ -3300,11 +3343,25 @@ def candidates(
         raise typer.Exit(1)
     for (site, reason), n in queue.groupby(["site", "reason"]).size().items():
         typer.echo(f"  {site:<14} {reason:<20} {n}")
-    _write_csv(
-        queue.reset_index(drop=True),
-        _queue_dir(cfg) / f"candidats_{name}.csv",
-        f"{len(queue)} candidats",
-    )
+    from kit.annotation.selection import write_queue
+
+    # F35 : <files>/<nom>/candidats.csv et LISEZMOI.md, comme select, pour que le poste la
+    # liste (avant : <files>/candidats_<nom>.csv, invisible au poste)
+    if (_queue_dir(cfg) / name / "candidats.csv").exists() and not force:
+        typer.echo(
+            f"Erreur : la file {name} existe déjà ({_queue_dir(cfg) / name}) : rien n'est "
+            "réécrit ; choisir un autre --name, ou --force pour la remplacer (on l'écoute "
+            "peut-être déjà)",
+            err=True,
+        )
+        raise typer.Exit(1)
+    about = {
+        "méthode": "candidates : " + ", ".join(sorted(set(queue["reason"].astype(str)))),
+        "graine": seed,
+        "sites": sites or "tous",
+    }
+    path = write_queue(cfg, queue.reset_index(drop=True), name, about)
+    typer.echo(f"{len(queue)} candidats : {path}")
 
 
 def _plan_queues(con, cfg: dict[str, Any], force: bool = False) -> None:
@@ -3424,7 +3481,7 @@ def tableau(
 def status(ctx: typer.Context) -> None:
     """Résumé de la base : enregistrements, drapeaux QC, annotations (extraits écoutés par
     source, intervalles valables par étiquette, labels de fenêtre d'avant le poste)."""
-    con = connect(config_path(_cfg(ctx), "db"))
+    con = _db(_cfg(ctx))
     typer.echo("Enregistrements (jeu / site : fichiers, micros, heures) :")
     for r in con.execute(
         """SELECT dataset, site, COUNT(*) n, COUNT(DISTINCT mic_id) mics,
