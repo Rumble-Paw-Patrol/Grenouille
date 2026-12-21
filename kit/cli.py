@@ -62,7 +62,7 @@ from kit.evaluation.throughput import (
     measure_in_subprocess,
     write_throughput_report,
 )
-from kit.heads.baselines import run_baselines, write_baseline_report
+from kit.heads.baselines import brief_note_lines, run_baselines, write_baseline_report
 from kit.heads.signal_processing import Upstream, compute_onsets, upstream_from_cfg
 from kit.inputs.dataset import (
     benchmark_subset,
@@ -1440,11 +1440,15 @@ def upstream_bench_command(
     reports.mkdir(parents=True, exist_ok=True)
     stem = f"banc_{encoder or 'baselines'}{target_part(cible, '_')}".replace(":", "_")
     text = ["# Banc d'essai des portes (module de traitement du signal en amont)", ""]
+    sweep = out["sweep"]
+    if {"band_energy", "band_contrast"} & set(sweep.get("gate", ())):  # S6
+        text += brief_note_lines(
+            sweep.attrs.get("note_max_s"), sweep.attrs.get("window_s"), gates=True
+        )
     for name, table in out.items():
         table.to_csv(reports / f"{stem}_{name}.csv", index=False)
         text += [f"## {name}", "", to_markdown(table), ""]
     (reports / f"{stem}.md").write_text("\n".join(text), encoding="utf-8")
-    sweep = out["sweep"]
     for row in sweep.itertuples():
         typer.echo(
             f"  {row.gate:<14} ≥ {row.threshold:<5g} négatifs arrêtés {row.neg_stopped:6.1%}  "

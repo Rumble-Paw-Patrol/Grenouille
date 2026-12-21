@@ -3162,6 +3162,9 @@ def upstream_bench(
     - `comparison` (avec encodeur et portes actives dans `upstream`) : la combinaison
       configurée, cette fois fidèle (tête réentraînée sans les fenêtres arrêtées, fold par
       fold), contre l'absence de porte, par bootstrap apparié.
+
+    `sweep.attrs` porte `note_max_s` et `window_s` : le rapport de `kit … upstream-bench` en
+    tire l'hypothèse « note brève » des portes en bande (S6 de l'audit de portabilité).
     """
     from kit.heads.baselines import evaluation_windows
     from kit.heads.signal_processing import gate_mask, gate_sweep
@@ -3187,6 +3190,10 @@ def upstream_bench(
     recordings = data["recording_id"].to_numpy()
     listened = listened_of(data)  # négatifs écoutés en partie : pas jugés (S4)
     sweep = gate_sweep(values, y, recordings)
+    # Hypothèse « note brève » des portes en bande, écrite dans le rapport (S6, relecture du
+    # lot 10 : le même pic contre la médiane de la fenêtre que les baselines).
+    sweep.attrs["note_max_s"] = float(signal_of(cfg, target)["note_max_s"])
+    sweep.attrs["window_s"] = float(data["dur_s"].median()) if len(data) else None
     out: dict[str, pd.DataFrame] = {"sweep": sweep}
     if X is None:
         return out

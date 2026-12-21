@@ -323,6 +323,13 @@ Le plus gros fichier du dossier. Lit : les tables `labels`, `windows`, `spans`, 
 - Quand : avant d'utiliser des intervalles : `interval_labels`, `_positive_intervals`, `annotated_spans`, `frozen.freeze`, `selection.gap_candidates`, `workbench.annotated_recordings`.
 - Renvoie : les intervalles encore valables. Un intervalle est remplacé dès qu'un extrait plus récent le couvre en entier : c'est la correction en ajout seul, comme pour les labels.
 
+#### `heard_recordings(con, target)` — [dataset.py:946](dataset.py#L946)
+
+- Lot 10 de l'audit de portabilité (21/12/2026) (S107) : nouvelle fonction.
+- Quand : `service.ranked_points`, pour le statut « vérifié positif » des points (« présence confirmée » dans `results/aggregate.rank_points`).
+- Reçoit : la base et un code de cible. Renvoie : les enregistrements où une écoute a entendu la cible, sûre (ni douteuse ni de bord) : label courant d'une fenêtre (`current_labels`), hors verdicts d'un autre détecteur (`DETECTOR_VERDICT_SOURCES`), ou intervalle encore valable de la dernière version d'un extrait (`current_intervals`, règle de comptage des positifs de CLAUDE.md).
+- Pourquoi : aucun code n'écrivait `verified_positive` ; un point dont tous les positifs étaient annotés restait « à vérifier » (Kwata : aucun de ses 83 points ne pouvait être confirmé).
+
 ### Donner un label à chaque fenêtre de la grille
 
 #### `interval_labels(spans, intervals, grid, min_overlap=0.5, start_s=0.07, end_s=0.2)` — [dataset.py:431](dataset.py#L431)

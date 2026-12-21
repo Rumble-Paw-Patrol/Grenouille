@@ -512,6 +512,37 @@ def template_width(signal_cfg: dict, frames: int) -> tuple[int, str | None]:
     )
 
 
+def brief_note_lines(
+    note_max: float | None, window: float | None, gates: bool = False
+) -> list[str]:
+    """Paragraphe « Hypothèse « note brève » » d'un rapport (S6 de l'audit de portabilité), et
+    une ligne vide ; rien sans durée de note. `gates` : rapport du banc des portes en amont
+    (`kit … upstream-bench`), où `band_energy` et `band_contrast` sont des portes qui peuvent
+    arrêter les positifs, au lieu des baselines dont l'AP peut tomber sous le hasard."""
+    if note_max is None:
+        return []
+    what = ("les portes " if gates else "") + "`band_energy` et `band_contrast`"
+    effect = (
+        "ces deux portes n'en disent alors rien et peuvent arrêter les positifs (colonnes "
+        "`pos_windows_lost` et `recall_ceiling`)"
+        if gates
+        else "ces deux scores n'en disent alors rien, et leur AP peut tomber sous le hasard "
+        "(colonne `note`)"
+    )
+    text = (
+        f"Hypothèse « note brève » : {what} mesurent le pic en bande (lissé sur une note de "
+        f"{note_max:g} s) au-dessus de la médiane de sa propre fenêtre. Un son continu (pluie, "
+        "chœur dense) ou une note qui remplit la fenêtre monte aussi la médiane : "
+        f"{effect}."
+    )
+    if window and note_max >= window / 2:
+        text += (
+            f" Ici la note ({note_max:g} s) dépasse la moitié de la fenêtre ({window:g} s) : "
+            "l'hypothèse ne tient pas."
+        )
+    return [text, ""]
+
+
 REPORT_COLUMNS = [
     "baseline",
     "channel",
@@ -559,22 +590,7 @@ def write_baseline_report(
             "cible, `baselines.work_rate`).",
             "",
         ]
-    note_max, window = table.attrs.get("note_max_s"), table.attrs.get("window_s")
-    if note_max is not None:  # S6
-        text += [
-            "Hypothèse « note brève » : `band_energy` et `band_contrast` mesurent le pic en bande "
-            f"(lissé sur une note de {note_max:g} s) au-dessus de la médiane de sa propre "
-            "fenêtre. Un son continu (pluie, chœur dense) ou une note qui remplit la fenêtre "
-            "monte aussi la médiane : ces deux scores n'en disent alors rien, et leur AP peut "
-            "tomber sous le hasard (colonne `note`)."
-            + (
-                f" Ici la note ({note_max:g} s) dépasse la moitié de la fenêtre ({window:g} s) : "
-                "l'hypothèse ne tient pas."
-                if window and note_max >= window / 2
-                else ""
-            ),
-            "",
-        ]
+    text += brief_note_lines(table.attrs.get("note_max_s"), table.attrs.get("window_s"))
     for level in ("window", "recording"):
         part = table[table["level"] == level]
         if not part.empty:

@@ -77,7 +77,15 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 - Quand : dans `evaluate`, `full_benchmark.run_full_benchmark` et `service.evaluate_holdout` (rappel par strate).
 - Renvoie : le plancher relevé par `heads/regularization.floor_at_prevalence` : max(p, Lπ / (Lπ + 1 − π)) avec L = 2, soit 2π / (π + 1) ; inchangé si p ou π n'est pas dans ]0, 1[.
-- Pourquoi (S2 de l'audit de portabilité, option retenue par Léonard le 11/12) : un plancher sous la part de positifs se tient en signalant tout. Avec L = 2, une détection doit au moins doubler la cote d'avant écoute. Rain (π = 0,66) : 0,79 ; Gunshot (π ≈ 0,09) : 0,17 au lieu de 0,1 ; Blanci (π ≈ 0,02) : inchangé. L est fixé à 2 partout, pour que tous les rapports lisent le rappel au même plancher.
+- Pourquoi (S2 de l'audit de portabilité, option retenue par Léonard le 11/12) : un plancher sous la part de positifs se tient en signalant tout. Avec L = 2, une détection doit au moins doubler la cote d'avant écoute. Rain (π = 0,66) : 0,79 ; Gunshot (π ≈ 0,09) : 0,17 au lieu de 0,1 ; Blanci (π ≈ 0,02) : inchangé.
+- Lot 10 de l'audit de portabilité (21/12/2026) (reste de S2) : L n'est plus fixé à 2 dans les rapports ; chaque appelant passe `likelihood_ratio_of(cfg)`, le `decision.min_likelihood_ratio` du détecteur (2 par défaut), le même que pour le seuil déployé.
+
+#### `likelihood_ratio_of(cfg)` — [evaluate.py:506](evaluate.py#L506)
+
+- Lot 10 de l'audit de portabilité (21/12/2026) (reste de S2 du lot 2) : nouvelle fonction ; avant, le plancher des rapports prenait L = 2 quel que soit le détecteur.
+- Quand : partout où un rapport écrit `floor@p…` : `evaluate` par ses appelants (`service` : `train_and_register`, `evaluate_holdout`, `evaluate_frozen`, `train_fusion`, `upstream_bench`…), `benchmark`, `full_benchmark`, `head_benchmark`, `anuraset`, `heads/baselines.run_baselines`, `heads/detectors/base.evaluate_detector`, `combination/ensemble` et `combination/stacking`.
+- Reçoit : la configuration du détecteur. Renvoie : `decision.min_likelihood_ratio` en flottant, ou `heads/regularization/decision.MIN_LIKELIHOOD_RATIO` (2) s'il est absent ou vide.
+- Pourquoi : un détecteur qui règle son seuil déployé à L = 9 lisait dans ses rapports un rappel au plancher de L = 2, plus bas que celui du seuil réellement posé (test : `test_S2_report_floor_reads_the_detector_likelihood_ratio`).
 
 #### `recall_columns(source)` — [evaluate.py:460](evaluate.py#L460)
 

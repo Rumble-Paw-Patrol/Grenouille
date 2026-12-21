@@ -63,7 +63,7 @@
 - `fusion-bench` : compare les fusions ; sans débuts de notes (`onsets` jamais lancé), saute upstream et parallel et le dit
 - `ensemble` : combine plusieurs modèles ; rapport `ensemble[_<cible>]_<empreinte des sources>` (deux ensembles ne s'écrasent plus)
 - `sources` : contenu du stock de scores hors-fold
-- `upstream-bench` : portes du traitement du signal en amont
+- `upstream-bench` : portes du traitement du signal en amont ; le rapport dit l'hypothèse « note brève » des portes en bande
 - `detector-bench` : détecteurs audio
 - `benchmark-all` : tout, sur les mêmes enregistrements
 - `evaluate` : évaluation par sites tenus à l'écart (`--holdout kaw`, ou `2026/kaw` pour le site d'un seul jeu) ou folds par point (site/micro, préfixé du jeu quand le même couple revient dans plusieurs jeux) ; `--frozen last --method <tête>` juge une autre tête que la logistique sur le jeu gelé
