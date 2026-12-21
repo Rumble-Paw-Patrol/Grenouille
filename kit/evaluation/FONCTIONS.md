@@ -43,6 +43,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien. C'est le fichier le plus appelé du dossier : presque tout ce qui évalue y passe. Tests : [`tests/evaluation/test_evaluate.py`](../../tests/evaluation/test_evaluate.py).
 
 #### `grouped_folds(y, groups, n_splits=5, seed=0, assignment=None)` — [evaluate.py:22](evaluate.py#L22)
+- Relecture du lot 9 (21/12/2026) (B22) : un seul groupe lève `single_group_error(groups)`, « au moins deux groupes … (un seul : <groupe>) », que `pipeline.explain` lit (aussi `fold_assignment`).
 
 - Quand : au début de tout calcul hors-fold : 8 fonctions, `heads/head.oof_scores`, `combination/fusion.fusion_oof` et `fusion_model_oof`, `combination/stacking.build_level1` et `fusion_benchmark`, `heads/baselines.oof_template_scores`, `heads/detectors/base.evaluate_detector`, `heads/regularization/selection.usable_folds`.
 - Reçoit : les labels, le groupe de chaque exemple (le point d'écoute, ou le site), le nombre de folds, et au besoin une affectation `{groupe: fold}`. Renvoie : une liste de couples `(indices d'entraînement, indices de test)`.
@@ -241,6 +242,7 @@ Compare des encodeurs avec les mêmes labels, les mêmes folds et quatre têtes 
 Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base, le stock d'embeddings, le stock de jetons. Écrit : les scores hors-fold de chaque tête (`oof/`) ; les rapports sont écrits par `cli.heads` et `cli.heads_curve`. Tests : [`tests/evaluation/test_head_benchmark.py`](../../tests/evaluation/test_head_benchmark.py).
 
 #### `run_head_benchmark(con, cfg, encoder_id, methods=None, filters=None, target=None)` — [head_benchmark.py:270](head_benchmark.py#L270)
+- Relecture du lot 9 (21/12/2026) (B22) : sur un détecteur à un seul point (`intra_point_note`), une tête à R19, R20, R21 ou R37 ajoute aux `notes` « R19, R20 sans objet ici… » (`intra_point_domain_note`, `DOMAIN_REGULARIZATIONS`) : le « micro » de ces réglages y est l'enregistrement, ils effacent l'écart qui porte le signal (sonde : logistic AP 1,0, +R19 et +R20 0,5).
 
 - Quand : c'est la commande `kit <détecteur> heads` ([`cli.heads`](../cli.py#L1013)).
 - Renvoie : un dictionnaire : `table` (une ligne par tête et par niveau), `comparisons` (chaque tête contre la référence `head.reference`, `logistic` par défaut), `selection`, `by_positive`, `background`, `scores`, `n_mics`.

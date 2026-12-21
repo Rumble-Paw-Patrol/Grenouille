@@ -206,21 +206,37 @@ def threshold_lines(decision: dict[str, Any]) -> list[str]:
         f"{decision['precision']:.3f} (plancher {decision['floor']:.3f} ; prévalence "
         f"{decision['prevalence']:.4f}, {source})"
     ]
+    intra = decision.get("unit") == RECORDING_UNIT  # B22 : un seul point, jugé par enregistrement
     if math.isfinite(decision.get("crossfit_recall", float("nan"))):
+        judged = "l'enregistrement jugé" if intra else "le micro jugé"
         lines.append(
-            f"seuil choisi sans le micro jugé : rappel {decision['crossfit_recall']:.3f} "
+            f"seuil choisi sans {judged} : rappel {decision['crossfit_recall']:.3f} "
             f"[{decision['crossfit_recall_lo']:.3f} ; {decision['crossfit_recall_hi']:.3f}], "
             f"précision {decision['crossfit_precision']:.3f} "
             f"[{decision['crossfit_precision_lo']:.3f} ; {decision['crossfit_precision_hi']:.3f}]"
         )
+    where = "un seul micro" if intra else f"{decision['n_pos_units']} micros"
     lines.append(
         f"seuil {_STATUS.get(decision['status'], decision['status'])} : "
         f"{decision['n_pos_recordings']} enregistrements positifs ({decision['n_pos_windows']} "
-        f"fenêtres) sur {decision['n_pos_units']} micros, {decision['n_neg_windows']} fenêtres "
-        "négatives"
+        f"fenêtres) sur {where}, {decision['n_neg_windows']} fenêtres négatives"
     )
     lines += [f"· {note}" for note in decision["notes"]]
     return lines
+
+
+RECORDING_UNIT = "enregistrement"
+
+
+def _name_units(con: sqlite3.Connection, decision: dict[str, Any]) -> None:
+    """`decision["unit"] = RECORDING_UNIT` pour un détecteur à un seul point, jugé par
+    enregistrement (`intra_point_note`) : `threshold_lines` dit alors « l'enregistrement jugé »
+    et « sur un seul micro », pas des enregistrements comptés comme des micros (relecture du
+    lot 9 de l'audit de portabilité, B22)."""
+    if intra_point_note(con):
+        decision["unit"] = RECORDING_UNIT
+        held_out = "hors des micros d'entraînement", "hors des enregistrements d'entraînement"
+        decision["notes"] = [note.replace(*held_out) for note in decision.get("notes") or []]
 
 
 @dataclass
@@ -414,6 +430,7 @@ def _train_target(
         seed=head_cfg["seed"],
         **rule,
     )
+    _name_units(con, decision)
     recall, threshold = decision["recall"], decision["threshold"]
     # R73 : le seuil qu'aurait donné la part de positifs du jeu annoté, pour comparer.
     benchmark_threshold = (
@@ -475,6 +492,9 @@ def _train_target(
         "trained_at": utc_now(),
         # Jeux gelés exclus à l'entraînement : seuls eux peuvent juger cette tête (§6).
         "frozen_excluded": sorted(frozen_versions(cfg)),
+        # B23 : « AP interne indéfinie : C par défaut » gardée avec la tête (ligne `models`,
+        # méta du dossier), pas seulement à l'écran (relecture du lot 9).
+        "notes": list(notes),
     }
     directory = head_directory(cfg, encoder_id, version, target, method)
     head.save(directory)
@@ -2300,6 +2320,7 @@ def train_fusion(
         n_boot=bench["n_boot"],
         seed=head_cfg["seed"],
     )
+    _name_units(con, decision)
     recall, threshold = decision["recall"], decision["threshold"]
     comparison = {}
     for level in ("recording", "window"):

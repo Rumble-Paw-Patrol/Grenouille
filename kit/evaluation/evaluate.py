@@ -19,6 +19,15 @@ from sklearn.model_selection import StratifiedGroupKFold
 Metric = Callable[[np.ndarray, np.ndarray], float]
 
 
+def single_group_error(groups: np.ndarray) -> str:
+    """Message d'une validation groupée sur un seul groupe, qui le nomme : « <point> » pour un
+    détecteur à plusieurs points, « <point>#<enregistrement> » pour un détecteur jugé par
+    enregistrement (`dataset.fold_groups`), que `pipeline.explain` distingue."""
+    unique = np.unique(np.asarray(groups).astype(str))
+    which = f" (un seul : {unique[0]})" if len(unique) == 1 else ""
+    return f"au moins deux groupes sont nécessaires pour une validation groupée{which}"
+
+
 def grouped_folds(
     y: np.ndarray,
     groups: np.ndarray,
@@ -38,7 +47,7 @@ def grouped_folds(
     y, groups = np.asarray(y), np.asarray(groups)
     n_groups = len(np.unique(groups))
     if n_groups < 2:
-        raise ValueError("au moins deux groupes sont nécessaires pour une validation groupée")
+        raise ValueError(single_group_error(groups))
     if assignment is None and n_splits == LOMO:
         assignment = lomo_assignment(groups, y, seed)
     if assignment is not None:
@@ -93,7 +102,7 @@ def fold_assignment(
     y = np.asarray(has_positive).astype(int)
     unique = np.unique(groups)
     if len(unique) < 2:
-        raise ValueError("au moins deux groupes sont nécessaires pour une validation groupée")
+        raise ValueError(single_group_error(groups))
     positive = np.unique(groups[y > 0])
     if len(positive) == 1:
         raise ValueError(

@@ -763,6 +763,13 @@ def explain(error: Exception) -> str:
     text = str(error)
     if NO_LISTENED_NEGATIVE in text:
         return text
+    if "au moins deux groupes" in text and "#" in text:  # B22 : un seul enregistrement annoté
+        return (
+            "annotations sur un seul enregistrement d'un détecteur à un seul point (micro), "
+            "jugé par enregistrement : la validation croisée tient un enregistrement à l'écart "
+            "dans chaque fold ; annoter au moins un autre enregistrement avant d'entraîner ou de "
+            "comparer des têtes"
+        )
     if "au moins deux groupes" in text:  # B22 : annotations sur un seul des points
         return (
             "annotations sur un seul point (micro) alors que le détecteur en a plusieurs : la "

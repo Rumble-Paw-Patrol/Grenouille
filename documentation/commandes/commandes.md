@@ -57,7 +57,7 @@
 - `baselines` : références sans encodeur, sur la piste de chaque enregistrement (`--channels` : d'autres pistes, ex. « 0,1 ») ; le rapport rappelle que les baselines d'énergie supposent une note brève, et la largeur des templates tient dans la fenêtre
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
-- Un seul point (hydrophone unique, AudioMoth seul, clips vidés à plat) : `train`, `heads`, `benchmark`, `baselines` et l'étape `tetes` jugent par enregistrement et disent « évaluation intra-point, pas hors site »
+- Un seul point (hydrophone unique, AudioMoth seul, clips vidés à plat) : `train`, `heads`, `benchmark`, `baselines` et l'étape `tetes` jugent par enregistrement et disent « évaluation intra-point, pas hors site » ; `heads` y dit R19, R20, R21 et R37 sans objet (leur « micro » est alors l'enregistrement, ils effacent le signal), et un seul enregistrement annoté demande d'en annoter un autre
 - `heads-curve` : performance selon le nombre d'annotations du point ou site jugé
 - Plusieurs cibles : `benchmark`, `heads`, `heads-curve`, `evaluate`, `benchmark-all` et `ensemble --concat` jugent une cible à la fois (`--cible`, sinon chaque cible l'une après l'autre, rapports suffixés par la cible) ; `ensemble --sources` refuse des sources de cibles différentes ; `cluster --mode c1` prend `--cible`
 - `fusion-bench` : compare les fusions ; sans débuts de notes (`onsets` jamais lancé), saute upstream et parallel et le dit

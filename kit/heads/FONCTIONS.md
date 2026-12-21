@@ -382,6 +382,7 @@ Adaptateur scikit-learn générique et fabriques de toutes les têtes déployabl
 
 #### `write_regularization_path(cfg, head, stem)` — [service.py:476](../service.py#L476)
 - Lot 9 de l'audit de portabilité (21/12/2026) (B23) : aucune AP interne finie (chaque fold interne d'une seule classe : chaque point n'a que des positifs ou que du fond) : le CSV seul, pas de figure (avant : l'axe log levait après l'enregistrement de la tête, chaîne en échec, une version de plus à chaque relance) ; `service.undefined_tuning_notes` met « AP interne indéfinie : C par défaut (…) » dans `TrainResult.notes`, que `summary()` affiche (écran, étape `tetes`).
+- Relecture du lot 9 (21/12/2026) (B23) : la note est aussi gardée avec la tête, clé `notes` de `head.meta` (ligne `models`, `manifest.json`) ; avant : seulement à l'écran et dans l'étape `tetes`. Sur un seul point, `service.threshold_lines` dit « l'enregistrement jugé » et « sur un seul micro » (`decision["unit"]`, `_name_units`), pas des enregistrements comptés comme des micros (B22).
 
 - Le réglage tracé est `meta["param"]` (alpha, max_depth, C du SVM à noyau…) pour une tête classique, `C` sinon ; même CSV et même PNG qu'avant pour la logistique.
 

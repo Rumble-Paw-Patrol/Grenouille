@@ -400,14 +400,17 @@ def label_resolver(cfg: dict[str, Any] | None = None) -> Callable[[str], tuple[s
 
     def resolve(raw: str) -> tuple[str, bool]:
         key = _label_key(raw)
-        if key in mapped:
-            return mapped[key], True
         if not str(raw).startswith((CUSTOM_PREFIX, UNKNOWN_PREFIX)):
+            # Le doute avant la correspondance : `_label_key` efface le « ? », « tir ? » aurait
+            # rendu la cible de `tir` certaine (relecture du lot 9). Une correspondance écrite
+            # avec son mot de doute (« strix probable » → strix) fait foi.
             plain, doubt = _doubt(raw)
-            if doubt and plain:
+            if doubt and plain and not (key != plain and key in mapped):
                 found = mapped.get(plain) or base.get(plain)
                 if found is not None:
                     return doubtful(found), True
+        if key in mapped:
+            return mapped[key], True
         found = known(raw)
         if found is not None:
             return found, True

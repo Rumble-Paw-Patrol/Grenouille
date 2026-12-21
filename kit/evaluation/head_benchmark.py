@@ -101,6 +101,7 @@ from kit.inputs.dataset import (
     embedded_training_set,
     folds_for,
     gap_radius_of,
+    intra_point_note,
     select_target,
     single_class_error,
 )
@@ -293,6 +294,8 @@ def run_head_benchmark(
     notes = [hard_negatives_note(context.hard, y)] if any(
         15 in parse_head(m)[1] for m in methods
     ) else []  # fmt: skip
+    if intra_point_note(con):  # B22, relecture du lot 9 : le « micro » y est l'enregistrement
+        notes.append(intra_point_domain_note(methods))
     groups = data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
     listened = listened_of(data)
@@ -372,6 +375,26 @@ def hard_negatives_note(hard: np.ndarray, y: np.ndarray) -> str | None:
     return (
         f"R15 sans effet : des {n} négatifs, {which} ; le surpoids des négatifs nommés est "
         "uniforme (fond : label `background`, `custom_fond` ou aucun)"
+    )
+
+
+DOMAIN_REGULARIZATIONS = (19, 20, 21, 37)  # réglages qui effacent ou modèlent le micro
+
+
+def intra_point_domain_note(methods: list[str]) -> str | None:
+    """R19, R20, R21, R37 sans objet sur un détecteur à un seul point (relecture du lot 9 de
+    l'audit de portabilité, B22) : le groupe y est l'enregistrement (`dataset.fold_groups`),
+    centrer, normaliser ou retirer ses directions efface l'écart entre enregistrements, qui
+    porte alors le signal (sonde : logistic AP 1,0 ; +R19 et +R20 : 0,5). None si aucune
+    méthode ne les prend."""
+    used = sorted({r for m in methods for r in parse_head(m)[1]} & set(DOMAIN_REGULARIZATIONS))
+    if not used:
+        return None
+    names = ", ".join(f"R{r}" for r in used)
+    return (
+        f"{names} sans objet ici : détecteur à un seul point, le « micro » de ces réglages est "
+        "l'enregistrement ; ils effacent l'écart entre enregistrements, qui porte le signal "
+        "(juger les têtes sans eux)"
     )
 
 
