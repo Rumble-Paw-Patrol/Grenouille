@@ -639,6 +639,12 @@ selection:
 # au bilan, jusqu'à ce qu'une correspondance la rattache (renommer ensuite la table).
 annotations:
   correspondances: {}
+  # Provenance de chaque jeu reçu, lue par `scripts/tirs_pluie_kwata/comparer.py` : <jeu>:
+  # {source: "Katsis et al. 2022", perch: false} ; perch: true pour un jeu tiré des sources
+  # d'apprentissage de Perch 2.0 (xeno-canto, iNaturalist, Tierstimmenarchiv, FSD50K, ESC-50) :
+  # ses logits et ses embeddings y sont optimistes. Un jeu absent est cherché dans les tables du
+  # script (jeux de Gunshot, Rain, Kwata), sinon dit « provenance non déclarée ».
+  provenances: {}
 
 # Rapport d'inventaire (`kit <détecteur> inventaire`, clic 1) : jeux que comptent les chiffres du
 # détecteur ; null = tous les jeux de la base (un détecteur du template inventorie chaque

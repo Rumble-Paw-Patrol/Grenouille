@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -63,9 +64,28 @@ def lire_enregistrements(db: Path, ids: list[str]) -> pd.DataFrame:
     return rec[rec["recording_id"].isin(set(ids))]
 
 
+def dossier_logits(cfg: dict, db: Path) -> Path:
+    """Dossier des logits du stock Perch 2.0 du détecteur, où l'extracteur les range
+    (`scripts/encodage/logits_perch_v2.py`) : F49 de l'audit de portabilité, ceux de Blanci
+    étaient lus pour tout détecteur."""
+    from kit.pipeline import stock_of
+
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    try:
+        stock = stock_of(con, cfg, "perch_v2") or "perch_v2-bacpipe1.3.5"
+    finally:
+        con.close()
+    au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
+    return (REPO / "data" if cfg["detecteur"]["nom"] == "Blanci" else au_dessus) / "logits" / stock
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--logits", type=Path, default=REPO / "data/logits/perch_v2-bacpipe1.3.5")
+    p.add_argument(
+        "--logits", type=Path,
+        help="défaut : le dossier où l'extracteur range les logits du stock Perch 2.0 du "
+        "détecteur (data/logits/<stock> pour Blanci, <dossier de la base>/../logits/<stock>)",
+    )  # fmt: skip
     p.add_argument("--db", type=Path, help="défaut : la base du détecteur (paths.db)")
     p.add_argument(
         "--detecteur", default="blanci",
@@ -79,11 +99,18 @@ def main() -> None:
         "par mois ne sont pas écrites",
     )  # fmt: skip
     a = p.parse_args()
+    from kit.core import detecteurs
     from kit.core.config import config_path, load_config
 
-    cfg = load_config(None, a.detecteur)
+    try:
+        dossier_detecteur = detecteurs.detector_dir(a.detecteur)
+    except detecteurs.DetecteurInconnu as erreur:
+        raise SystemExit(f"--detecteur : {erreur}") from erreur
+    os.environ[detecteurs.ENV_VAR] = str(dossier_detecteur)  # lu à l'import de kit.pipeline
+    cfg = load_config(None, dossier_detecteur)
     a.db = a.db or config_path(cfg, "db")  # base et fuseau du même détecteur
     a.sortie = a.sortie or config_path(cfg, "reports") / "logits-partiels"
+    a.logits = a.logits or dossier_logits(cfg, a.db)  # F49 : celui du détecteur
     a.sortie.mkdir(parents=True, exist_ok=True)
 
     d = lire_lots(a.logits)

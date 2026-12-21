@@ -13,7 +13,9 @@ uv run kit blanci paquet verif_1 --file verif_1 --message "..."
 - les annotations remplacées par une séance d'annotation plus récente (`remplace_par` renseigné, voir `detecteurs/Blanci/annotations/README.md`) : seule la dernière version d'un extrait réécouté peut être tirée ;
 - ceux d'un tirage déjà envoyé : `--exclure verif_1` au tirage suivant (sans cela, deux tirages peuvent retomber sur les mêmes extraits) ;
 - les extraits de contrôle rapide (`source` = `flag`), sauf `--source plan flag` ;
-- ceux d'un autre annotateur (`--annotateur`, par défaut Léonard et L).
+- ceux d'un autre annotateur (`--annotateur`, par défaut Léonard et L pour Blanci, tous pour un autre détecteur).
+
+Autre détecteur : `--detecteur <nom ou chemin>` (sinon `KIT_DETECTEUR`, sinon Blanci) ; par défaut toutes les sources écoutées sauf `flag` (files random, audit, similarity…), et la commande du paquet est au nom du détecteur.
 
 Un tirage est reproductible : mêmes graine, même base, mêmes exclusions, mêmes extraits. Ne pas réexporter ni réannoter entre le tirage et l'envoi.
 

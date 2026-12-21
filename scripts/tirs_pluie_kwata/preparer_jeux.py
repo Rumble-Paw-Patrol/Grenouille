@@ -20,12 +20,26 @@ Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sourc
 - étiquettes de clip entier : la cible (`coup_de_feu`, `pluie`, `kwata`) sur toute la durée,
   `<code>_uncertain` pour un doute (écarté de l'apprentissage), `custom_<nom>` pour le fond et
   les sosies (négatifs : `dataset.interval_labels` leur donne y = 0) ;
-- doublons de contenu retirés (empreinte BLAKE2 des octets), le premier rencontré gardé.
+- doublons de contenu retirés (empreinte BLAKE2 des octets), le premier rencontré gardé ; deux
+  copies aux étiquettes différentes (même clip dans pos/ et neg/) sont écartées toutes deux et
+  comptées « doublon contradictoire » (S31). Un même son réencodé (WAV et FLAC, MP3 republié)
+  n'a pas les mêmes octets : il n'est pas détecté (S32) ;
+- deux sources au même nom refait (noms qui ne diffèrent que par _, -, espace, point ou accent)
+  : la seconde prend un suffixe `-2`, comptée « collision de nom » (S27) ;
+- un fichier déjà rangé n'est jamais effacé par un passage à blanc, ni par un passage qui ne
+  l'a pas posé (S30) ; ceux qu'un passage précédent a rangés et que celui-ci ne range plus
+  (point renommé) sont comptés, à retirer à la main.
 
 Sans `--appliquer`, rien n'est écrit : le script compte ce qu'il ferait.
 
+Jeux d'une autre cible (F46) : `--manifeste <csv> --detecteur <nom ou chemin>` range de la même
+façon (lien dur, empreinte, nom refait, tables, provenance) les fichiers d'un manifeste CSV
+(`fichier, jeu, site, micro, label`, et facultatifs `debut, fin, base` : `lire_manifeste`).
+`--projet <P> --ecrire-manifeste <dossier>` écrit celui d'une recette, comme modèle.
+
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Rain
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Tous --appliquer
+    uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --manifeste jeux.csv --detecteur Strix
 """
 
 from __future__ import annotations
@@ -40,7 +54,7 @@ import shutil
 import sys
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -88,9 +102,14 @@ class Fichier:
     base: Path | None = None  # dossier d'origine du jeu, pour refaire le nom
 
 
-def slug(texte: str) -> str:
-    """Nom de dossier ou de fichier sûr : lettres, chiffres et tirets, sans accents."""
-    t = unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode()
+def slug(texte: str | None) -> str:
+    """Nom de dossier ou de fichier sûr : lettres, chiffres et tirets, sans accents. Une valeur
+    manquante (None, NaN de pandas, ou son texte « nan », « None ») donne « inconnu » (S29)."""
+    if texte is None or (not isinstance(texte, str) and pd.isna(texte)):
+        return "inconnu"
+    if str(texte).strip().lower() in ("nan", "none", "<na>", "nat"):
+        return "inconnu"
+    t = unicodedata.normalize("NFKD", str(texte)).encode("ascii", "ignore").decode()
     t = re.sub(r"[^A-Za-z0-9]+", "-", t).strip("-")
     return t or "inconnu"
 
@@ -268,13 +287,19 @@ def inat(dossier: str) -> Iterator[Fichier]:
 
 
 def tierstimmenarchiv() -> Iterator[Fichier]:
-    """Tierstimmenarchiv (Berlin) : enregistrements de zoo ; point = zoo / bande (V_2119…)."""
+    """Tierstimmenarchiv (Berlin) : enregistrements de zoo ; point = zoo / bande (V_2119…). Fiche
+    sans lieu : point « lieu-inconnu-<auteur> », pour garder ensemble une même séance (S29 : ces
+    fiches allaient sous nan/nan)."""
     base = EXT / "kwata" / "tierstimmenarchiv"
     fiches = pd.read_csv(base / "fiches.csv")
     for row in fiches.itertuples():
-        lieu = str(row.lieu)
+        lieu = "" if pd.isna(row.lieu) else str(row.lieu)
         bande = re.search(r"_([VS]_\d+)_", str(row.uid))
-        site = slug(lieu.split(";")[0])
+        if lieu.strip():
+            site = slug(lieu.split(";")[0])
+        else:
+            auteur = getattr(row, "author", None)
+            site = "lieu-inconnu" + ("" if slug(auteur) == "inconnu" else "-" + slug(auteur))
         micro = bande.group(1) if bande else site
         lignes = entier(label_primate(row.espece, lieu))
         yield Fichier(base / row.fichier_local, "tierstimmenarchiv", site, micro, lignes, base)
@@ -342,55 +367,164 @@ def poser(src: Path, dest: Path) -> float:
     return info.frames / info.samplerate
 
 
-def preparer(projet: str, appliquer: bool) -> Counter:
+def source_citee(src: Path) -> str:
+    """Source écrite à la provenance : relative à `data/external` si elle y est, sinon son
+    chemin absolu (jeu d'un manifeste rangé ailleurs, F46)."""
+    try:
+        return src.resolve().relative_to(EXT.resolve()).as_posix()
+    except ValueError:
+        return src.resolve().as_posix()
+
+
+def lire_manifeste(chemin: Path) -> list[Fichier]:
+    """Fichiers d'un manifeste CSV (F46 : jeu public d'une autre cible, sans recette dans ce
+    script). Colonnes : `fichier` (chemin de la source, absolu ou relatif au dossier du
+    manifeste), `jeu`, `site`, `micro`, `label` ; facultatives : `debut` et `fin` (secondes ;
+    vides : tout le fichier ; plusieurs lignes d'un même fichier = plusieurs intervalles) et
+    `base` (dossier d'origine du jeu, dont le chemin relatif refait le nom ; vide : le nom seul
+    du fichier). Un même fichier doit garder le même jeu, site et micro sur toutes ses lignes."""
+    table = pd.read_csv(chemin, dtype=str, keep_default_na=False)
+    manquent = [c for c in ("fichier", "jeu", "site", "micro", "label") if c not in table.columns]
+    if manquent:
+        raise SystemExit(f"{chemin} : colonnes absentes : {', '.join(manquent)}")
+    racine = chemin.resolve().parent
+    fichiers: dict[str, Fichier] = {}
+    for row in table.itertuples(index=False):
+        src = Path(row.fichier)
+        src = src if src.is_absolute() else racine / src
+        base = str(getattr(row, "base", "") or "")
+        base_p = (Path(base) if Path(base).is_absolute() else racine / base) if base else None
+        f = fichiers.setdefault(
+            str(src), Fichier(src, slug(row.jeu), row.site, row.micro, [], base_p)
+        )
+        if (f.jeu, f.site, f.micro) != (slug(row.jeu), row.site, row.micro):
+            raise SystemExit(f"{chemin} : {row.fichier} a deux jeux, sites ou micros")
+        debut = float(getattr(row, "debut", "") or 0.0)
+        fin_txt = str(getattr(row, "fin", "") or "")
+        f.lignes.append((debut, float(fin_txt) if fin_txt else None, row.label))
+    return list(fichiers.values())
+
+
+def ecrire_manifeste(fichiers: Iterable[Fichier], chemin: Path) -> int:
+    """Manifeste CSV d'une recette (`lire_manifeste` le relit) : une ligne par intervalle.
+    Rend le nombre de fichiers."""
+    lignes, n = [], 0
+    for f in fichiers:
+        n += 1
+        for debut, fin, label in f.lignes:
+            lignes.append(
+                {
+                    "fichier": f.src.resolve().as_posix(),
+                    "jeu": f.jeu,
+                    "site": f.site,
+                    "micro": f.micro,
+                    "label": label,
+                    "debut": f"{debut:g}",
+                    "fin": "" if fin is None else f"{fin:g}",
+                    "base": f.base.resolve().as_posix() if f.base else "",
+                }
+            )
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(lignes).to_csv(chemin, index=False)
+    return n
+
+
+def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = None) -> Counter:
+    """Range les fichiers de la recette du détecteur `projet` (`PROJETS`), ou `fichiers` (un
+    manifeste, F46), et écrit ses tables. Rend le bilan (compteur)."""
     sys.path.insert(0, str(REPO))
-    os.environ["KIT_DETECTEUR"] = projet
+    from kit.core import detecteurs
+
+    dossier = detecteurs.detector_dir(projet)
+    os.environ["KIT_DETECTEUR"] = str(dossier)
     from kit.core.config import config_path, load_config, paths_root
 
-    cfg = load_config(None, projet)
+    cfg = load_config(None, dossier)
     audio = config_path(cfg, "raw")
     prov_dir = paths_root(cfg) / "provenance"
-    recues = REPO / "detecteurs" / projet / "annotations_recues"
-    vus: dict[str, str] = {}
+    recues = dossier / "annotations_recues"
+    if fichiers is None:
+        fichiers = (f for source in PROJETS[projet] for f in source())
     bilan: Counter = Counter()
+    # 1. Empreintes : doublons de contenu retirés, le premier gardé ; deux copies aux
+    # étiquettes différentes (pos/ et neg/, classe corrigée) écartées toutes deux (S31).
+    retenus: list[tuple[Fichier, str]] = []
+    premier: dict[str, tuple[Fichier, frozenset[str]]] = {}
+    contradictoires: set[str] = set()
+    for f in fichiers:
+        ext = f.src.suffix.lower()
+        if ext == ".m4a":
+            bilan[f"{f.jeu} : m4a sauté"] += 1
+            continue
+        if not f.src.exists() or f.src.stat().st_size == 0:
+            bilan[f"{f.jeu} : introuvable ou vide"] += 1
+            continue
+        h = empreinte(f.src)
+        etiquettes = frozenset(label for _, _, label in f.lignes)
+        if h in premier:
+            autre, siennes = premier[h]
+            if siennes != etiquettes:
+                contradictoires.add(h)
+                bilan[f"{f.jeu} : doublon contradictoire de {autre.jeu} (écartés)"] += 1
+            else:
+                bilan[f"{f.jeu} : doublon de {autre.jeu}"] += 1
+            continue
+        premier[h] = (f, etiquettes)
+        retenus.append((f, h))
+    for h in contradictoires:
+        bilan[f"{premier[h][0].jeu} : doublon contradictoire (premier rencontré, écarté)"] += 1
+    retenus = [(f, h) for f, h in retenus if h not in contradictoires]
+
+    # 2. Rangement. Une destination déjà prise par une autre source (noms qui ne diffèrent
+    # que par _, -, espace, point, accent) reçoit un suffixe (S27).
+    prises: dict[str, str] = {}
     par_jeu: dict[str, list[tuple[str, float, float, str]]] = {}
     prov: dict[str, list[tuple[str, str, str]]] = {}
-    for source in PROJETS[projet]:
-        for f in source():
-            ext = f.src.suffix.lower()
-            if ext == ".m4a":
-                bilan[f"{f.jeu} : m4a sauté"] += 1
-                continue
-            if not f.src.exists() or f.src.stat().st_size == 0:
-                bilan[f"{f.jeu} : introuvable ou vide"] += 1
-                continue
-            h = empreinte(f.src)
-            if h in vus:
-                bilan[f"{f.jeu} : doublon de {vus[h]}"] += 1
-                continue
-            vus[h] = f.jeu
-            suffixe = ".flac" if ext == ".mp3" else ".wav"
-            rel = f"{f.jeu}/{slug(f.site)}/{slug(f.micro)}/{nom_cible(f)}{suffixe}"
-            try:
-                if appliquer:
-                    duree = poser(f.src, audio / rel)
-                else:
-                    info = sf.info(f.src)
-                    duree = info.frames / info.samplerate
-            except sf.LibsndfileError:  # ex. de l'AAC sous l'extension .mp3
-                bilan[f"{f.jeu} : illisible"] += 1
-                (audio / rel).unlink(missing_ok=True)
-                continue
-            for debut, fin, label in f.lignes:
-                fin = duree if fin is None else min(fin, duree)
-                if fin - debut > 1e-3:
-                    par_jeu.setdefault(f.jeu, []).append((rel, debut, fin, label))
-                    bilan[f"{f.jeu} : {label}"] += 1
-            bilan[f"{f.jeu} : fichiers"] += 1
-            bilan[f"{f.jeu} : secondes"] += round(duree)
-            prov.setdefault(f.jeu, []).append((rel, f.src.relative_to(EXT).as_posix(), h))
+    for f, h in retenus:
+        suffixe = ".flac" if f.src.suffix.lower() == ".mp3" else ".wav"
+        dossier_rel = f"{f.jeu}/{slug(f.site)}/{slug(f.micro)}"
+        nom = nom_cible(f)
+        rel, k = f"{dossier_rel}/{nom}{suffixe}", 1
+        while rel.lower() in prises:  # Windows : casse ignorée
+            k += 1
+            rel = f"{dossier_rel}/{nom}-{k}{suffixe}"
+        if k > 1:
+            bilan[f"{f.jeu} : collision de nom (suffixe -<n>)"] += 1
+        prises[rel.lower()] = h
+        dest = audio / rel
+        existait = dest.exists()
+        try:
+            if appliquer:
+                duree = poser(f.src, dest)
+            else:
+                info = sf.info(f.src)
+                duree = info.frames / info.samplerate
+        except sf.LibsndfileError:  # ex. de l'AAC sous l'extension .mp3
+            bilan[f"{f.jeu} : illisible"] += 1
+            if appliquer and not existait:  # S30 : seulement ce que ce passage a posé
+                dest.unlink(missing_ok=True)
+            continue
+        for debut, fin, label in f.lignes:
+            fin = duree if fin is None else min(fin, duree)
+            if fin - debut > 1e-3:
+                par_jeu.setdefault(f.jeu, []).append((rel, debut, fin, label))
+                bilan[f"{f.jeu} : {label}"] += 1
+        bilan[f"{f.jeu} : fichiers"] += 1
+        bilan[f"{f.jeu} : secondes"] += round(duree)
+        prov.setdefault(f.jeu, []).append((rel, source_citee(f.src), h))
+    # Fichiers rangés par un passage précédent sous un jeu de ce passage, qu'il ne range plus
+    # (point renommé, suffixe de collision) : comptés, jamais effacés ; l'inventaire les verrait.
+    for jeu in sorted({f.jeu for f, _ in retenus}):
+        if (audio / jeu).is_dir():
+            anciens = [
+                p for p in (audio / jeu).rglob("*")
+                if p.is_file() and p.relative_to(audio).as_posix().lower() not in prises
+            ]  # fmt: skip
+            if anciens:
+                bilan[f"{jeu} : rangés hors de ce passage (à retirer à la main)"] += len(anciens)
     if appliquer:
         prov_dir.mkdir(parents=True, exist_ok=True)
+        recues.mkdir(parents=True, exist_ok=True)
         for jeu, lignes in par_jeu.items():
             with (recues / f"{jeu}.csv").open("w", newline="", encoding="utf-8") as fh:
                 w = csv.writer(fh)
@@ -407,11 +541,36 @@ def preparer(projet: str, appliquer: bool) -> Counter:
 def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--projet", choices=[*PROJETS, "Tous"], required=True)
+    quoi = ap.add_mutually_exclusive_group(required=True)
+    quoi.add_argument("--projet", choices=[*PROJETS, "Tous"], help="recette d'un des détecteurs")
+    quoi.add_argument(
+        "--manifeste", type=Path,
+        help="CSV fichier, jeu, site, micro, label [, debut, fin, base] : jeux d'un autre "
+        "détecteur (avec --detecteur)",
+    )  # fmt: skip
+    ap.add_argument("--detecteur", help="détecteur (nom ou chemin) du manifeste")
+    ap.add_argument(
+        "--ecrire-manifeste", type=Path,
+        help="avec --projet : écrire le manifeste de la recette dans ce dossier "
+        "(<projet>.csv), sans rien ranger",
+    )  # fmt: skip
     ap.add_argument("--appliquer", action="store_true", help="écrire (sinon : compter)")
     args = ap.parse_args(argv)
-    for projet in PROJETS if args.projet == "Tous" else [args.projet]:
-        bilan = preparer(projet, args.appliquer)
+    if args.manifeste:
+        if not args.detecteur:
+            ap.error("--manifeste demande --detecteur")
+        travaux = [(args.detecteur, lire_manifeste(args.manifeste))]
+    else:
+        projets = list(PROJETS) if args.projet == "Tous" else [args.projet]
+        if args.ecrire_manifeste:
+            for projet in projets:
+                chemin = args.ecrire_manifeste / f"{projet}.csv"
+                n = ecrire_manifeste((f for s in PROJETS[projet] for f in s()), chemin)
+                print(f"{chemin} : {n} fichiers")
+            return
+        travaux = [(projet, None) for projet in projets]
+    for projet, fichiers in travaux:
+        bilan = preparer(projet, args.appliquer, fichiers)
         print(f"\n## {projet}{'' if args.appliquer else ' (à blanc)'}")
         for cle in sorted(bilan):
             print(f"{cle} : {bilan[cle]}")

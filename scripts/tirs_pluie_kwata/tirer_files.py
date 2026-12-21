@@ -10,19 +10,24 @@ sans remise dans chaque strate de N_h fenêtres. Probabilité d'inclusion d'une 
 π = n/N × n_h/N_h (DECISIONS, repondération de Horvitz–Thompson). En plus, des enregistrements
 entiers tirés au hasard parmi les n (π = m/N).
 
-Écrit, pour chaque cible, la file `<cible>_<nom>/` dans le projet du poste que nomme le plan
-(`detecteurs/Blanci/annotations/projets/<projet>/files_ecoute/`, ou `--dossier` si le plan n'en
-nomme pas) :
+Détecteur : `--detecteur` (nom ou chemin, défaut Blanci) ; sa configuration donne la base
+(`paths.db`), le stock Perch 2.0 (celui du manifeste des logits, sinon celui de ses réglages :
+chevauchement, amont), le dossier des logits (celui de l'extracteur) et le dossier
+d'annotations. Écrit, pour chaque cible, la file `<cible>_<nom>/` dans `--dossier`, sinon dans
+le projet du poste que nomme le plan (`<annotations du détecteur>/projets/<projet>/files_ecoute/`),
+sinon dans les files du détecteur (`paths.queues`, ou `<annotations>/files_ecoute/`) :
 - `candidats.csv` : la file du poste d'annotation (références seulement ; ordre mélangé, sans
   score, strate ni probabilité, pour une écoute à l'aveugle ; colonne `channel` : la piste lue
   par Perch, que le poste fait écouter) ;
 - `LISEZMOI.md` : d'où vient la file ;
 et, hors du poste pour ne pas lever l'aveugle, `--tirages/<cible>_<nom>/tirage.csv` : le plan,
-ligne à ligne (fenêtre tirée, strate, score, N_h, n_h, π).
+ligne à ligne (fenêtre tirée, strate, score, N_h, n_h, π) ; défaut :
+`documentation/tirs-pluie-kwata/tirages/` pour Blanci, `<rapports du détecteur>/tirages/` sinon.
 
-Enregistrements écartés de la base de sondage (`--exclure`, défaut : le jeu de test gelé
-d'A. blanci, `detecteurs/Blanci/annotations/files_ecoute/test_v1`) : une nouvelle annotation n'y
-touche pas au test. N et n sont comptés sans eux : π vaut pour la base de sondage ainsi réduite.
+Enregistrements écartés de la base de sondage (`--exclure` ; défaut : le jeu de test gelé
+d'A. blanci, `detecteurs/Blanci/annotations/files_ecoute/test_v1`, pour Blanci, aucun pour un
+autre détecteur ; le LISEZMOI nomme les fichiers) : une nouvelle annotation n'y touche pas au
+test. N et n sont comptés sans eux : π vaut pour la base de sondage ainsi réduite.
 
 Avec `une_fenetre_par_enregistrement`, une strate tire des fenêtres jusqu'à en avoir n_h
 d'enregistrements différents (et différents de ceux des strates déjà tirées, de la plus haute à
@@ -33,13 +38,16 @@ surestimé (S103 de l'audit de portabilité). Le LISEZMOI donne chaque strate du
 comprise, avec n_h demandé et n tiré.
 
     uv run python scripts/tirs_pluie_kwata/tirer_files.py --plans plans.json --nom perch_v1
+    uv run python scripts/tirs_pluie_kwata/tirer_files.py --detecteur Kwata --plans plans.json
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -47,10 +55,11 @@ import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[2]
-ANNOTATIONS = REPO / "detecteurs" / "Blanci" / "annotations"  # projet de Blanci (n° 228)
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
 CLES = ["recording_id", "rang", "window_id", "offset_s"]
-FENETRE_S = 5.0
-ENCODEUR = "perch_v2-bacpipe1.3.5"
+FENETRE_S = 5.0  # sans manifeste des logits
+ENCODEUR = "perch_v2-bacpipe1.3.5"  # stock Perch 2.0 par défaut (Blanci)
 
 
 def score(d: pd.DataFrame, spec: dict) -> pd.Series:
@@ -183,54 +192,174 @@ def table_strates(strates: list[dict]) -> list[str]:
     return lignes
 
 
-def main() -> None:
+def stock_et_logits(a: argparse.Namespace, cfg: dict, db: Path) -> tuple[str, Path, float]:
+    """(stock, dossier des logits, durée des fenêtres) : le dossier de `--logits`, sinon celui
+    où l'extracteur range les logits du stock Perch 2.0 du détecteur (`--stock`, sinon celui de
+    ses réglages, `pipeline.stock_of` : chevauchement, amont). Le stock vient du manifeste des
+    logits (clé `encodeur`) quand il y en a un : B26 de l'audit de portabilité, un détecteur au
+    chevauchement 0,7 (`perch_v2-bacpipe1.3.5@o70`) ne se joignait à aucune piste."""
+    stock = a.stock
+    if stock is None and a.logits is None:
+        stock = stock_perch_du_detecteur(cfg, db)
+    dossier = a.logits
+    if dossier is None:  # même dossier que l'extracteur (scripts/encodage/logits_perch_v2.py)
+        au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
+        blanci = cfg["detecteur"]["nom"] == "Blanci"
+        dossier = (REPO / "data" if blanci else au_dessus) / "logits" / stock
+    dossier = dossier.resolve()
+    manifeste = dossier / "manifeste.json"
+    m = json.loads(manifeste.read_text(encoding="utf-8")) if manifeste.exists() else {}
+    if m.get("encodeur"):
+        if a.stock and a.stock != m["encodeur"]:
+            raise SystemExit(
+                f"--stock {a.stock} : les logits de {dossier} sont ceux du stock "
+                f"{m['encodeur']} (manifeste.json)"
+            )
+        stock = m["encodeur"]
+    if stock is None:
+        raise SystemExit(f"{dossier} : pas de manifeste.json qui nomme le stock ; passer --stock")
+    return stock, dossier, float(m.get("fenetre_s") or FENETRE_S)
+
+
+def stock_perch_du_detecteur(cfg: dict, db: Path) -> str:
+    """Stock Perch 2.0 aux réglages du détecteur, comme l'extracteur ; sans ligne `models` pour
+    lui, le stock par défaut de Perch (`ENCODEUR`)."""
+    from kit.pipeline import stock_of
+
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    try:
+        return stock_of(con, cfg, "perch_v2") or ENCODEUR
+    finally:
+        con.close()
+
+
+def pistes(con: sqlite3.Connection, stock: str, ids: list[str]) -> pd.DataFrame:
+    """Enregistrements tirés et piste lue par le stock (`stock_channels`), indexés par
+    `recording_id`. SystemExit qui nomme le stock et ceux de la base si un enregistrement des
+    logits n'y a pas de piste (B26 : chemins, durées et pistes valaient NaN, puis TypeError)."""
+    rec = pd.read_sql_query(
+        "SELECT r.recording_id, r.path, r.site, r.mic_id, r.start_utc, r.duration_s, "
+        "s.channel FROM recordings r JOIN stock_channels s USING (recording_id) "
+        "WHERE s.encoder_id = ?",
+        con,
+        params=(stock,),
+    ).set_index("recording_id")
+    manquants = sorted(set(ids) - set(rec.index))
+    if manquants:
+        autres = [r[0] for r in con.execute("SELECT DISTINCT encoder_id FROM stock_channels")]
+        raise SystemExit(
+            f"{len(manquants)} enregistrements des logits sur {len(set(ids))} sans piste du stock "
+            f"{stock} dans la base (ex. {manquants[0]}) ; stocks de la base : "
+            f"{', '.join(sorted(autres)) or 'aucun'} ; passer --stock ou --logits"
+        )
+    return rec
+
+
+def citer(chemin: Path) -> str:
+    """Chemin cité dans le LISEZMOI : relatif au dépôt s'il y est, sinon tel quel (B27)."""
+    try:
+        return chemin.resolve().relative_to(REPO).as_posix()
+    except ValueError:
+        return chemin.resolve().as_posix()
+
+
+def ecartes(exclure: list[Path], n_exclus: int) -> str:
+    """Ligne des enregistrements écartés du LISEZMOI : les fichiers passés à `--exclure`, ou
+    « aucun » (D23 : « test gelé d'A. blanci » était écrit pour tout détecteur)."""
+    if not exclure:
+        return f"{n_exclus} enregistrements écartés (`--exclure` : aucun fichier)"
+    noms = ", ".join(f"`{citer(f)}`" for f in exclure)
+    return f"{n_exclus} enregistrements écartés (`--exclure` : {noms})"
+
+
+def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--plans", type=Path, required=True, help="JSON : liste des plans par cible")
     p.add_argument("--nom", default="perch_v1", help="suffixe des files (<cible>_<nom>)")
     p.add_argument("--graine", type=int, default=20261204)
-    p.add_argument("--logits", type=Path, default=REPO / "data/logits" / ENCODEUR)
-    p.add_argument("--db", type=Path, default=Path("C:/Users/ll34272/base_blanci/blanci.sqlite"))
-    p.add_argument("--dossier", type=Path, default=ANNOTATIONS / "files_ecoute")
-    p.add_argument("--tirages", type=Path, default=REPO / "documentation/tirs-pluie-kwata/tirages")
     p.add_argument(
-        "--exclure",
-        type=Path,
-        nargs="*",
-        default=[ANNOTATIONS / "files_ecoute/test_v1/candidats.csv"],
-        help="CSV à colonne recording_id : enregistrements hors de la base de sondage",
-    )
-    a = p.parse_args()
+        "--detecteur", default="blanci",
+        help="détecteur (nom ou chemin) dont la configuration donne la base, le stock, les "
+        "logits et le dossier d'annotations ; défaut : blanci",
+    )  # fmt: skip
+    p.add_argument("--config", type=Path, help="remplace le local.yaml du détecteur")
+    p.add_argument(
+        "--stock", help="stock Perch 2.0 des logits ; défaut : celui du manifeste des logits, "
+        "sinon celui des réglages du détecteur",
+    )  # fmt: skip
+    p.add_argument("--logits", type=Path, help="défaut : le dossier de l'extracteur")
+    p.add_argument("--db", type=Path, help="défaut : la base du détecteur (paths.db)")
+    p.add_argument(
+        "--dossier", type=Path,
+        help="dossier des files ; défaut : files_ecoute/ du détecteur, ou du projet du poste "
+        "que nomme le plan (`projet`) ; donné, il passe avant le projet du plan",
+    )  # fmt: skip
+    p.add_argument(
+        "--tirages", type=Path,
+        help="dossier des plans tirés (hors du poste) ; défaut : documentation/tirs-pluie-kwata/"
+        "tirages pour Blanci, <rapports du détecteur>/tirages sinon",
+    )  # fmt: skip
+    p.add_argument(
+        "--exclure", type=Path, nargs="*",
+        help="CSV à colonne recording_id : enregistrements hors de la base de sondage ; défaut : "
+        "le test gelé d'A. blanci pour Blanci, aucun sinon",
+    )  # fmt: skip
+    a = p.parse_args(argv)
+    from kit.core import detecteurs
+    from kit.core.config import config_path, load_config
+
+    try:
+        dossier_detecteur = detecteurs.detector_dir(a.detecteur)
+    except detecteurs.DetecteurInconnu as erreur:
+        raise SystemExit(f"--detecteur : {erreur}") from erreur
+    # Le détecteur du processus : celui que lisent les modules du poste à leur import.
+    os.environ[detecteurs.ENV_VAR] = str(dossier_detecteur)
+    from kit.annotation.selection import queue_dir
+
+    cfg = load_config(a.config, dossier_detecteur)
+    blanci = cfg["detecteur"]["nom"] == "Blanci"
+    db = (a.db or config_path(cfg, "db")).resolve()
+    if not db.is_file():
+        raise SystemExit(f"base introuvable : {db} (--db, ou paths.db du détecteur)")
+    annotations = detecteurs.annotations_dir(cfg["detecteur"]["dossier"])
+    dossier_files = a.dossier.resolve() if a.dossier else queue_dir(cfg)
+    if a.tirages:
+        tirages = a.tirages.resolve()
+    elif blanci:
+        tirages = REPO / "documentation/tirs-pluie-kwata/tirages"
+    else:
+        tirages = config_path(cfg, "reports") / "tirages"
+    if a.exclure is None:
+        test_v1 = annotations / "files_ecoute/test_v1/candidats.csv"
+        a.exclure = [test_v1] if blanci else []
+    exclure = [f.resolve() for f in a.exclure]
+    stock, dossier_logits, fenetre_s = stock_et_logits(a, cfg, db)
 
     plans = json.loads(a.plans.read_text(encoding="utf-8"))
     plans = plans["plans"] if isinstance(plans, dict) else plans
     for plan in plans:
         bornes(plan["strates"])
     colonnes = list(dict.fromkeys(c for plan in plans for c in plan["score"]["colonnes"]))
-    lots = sorted(a.logits.glob("lot_*.parquet"))
+    lots = sorted(dossier_logits.glob("lot_*.parquet"))
+    if not lots:
+        raise SystemExit(f"aucun lot de logits dans {dossier_logits} (--logits)")
     d = pd.concat([pd.read_parquet(f, columns=CLES + colonnes) for f in lots], ignore_index=True)
-    ordre = pd.read_csv(a.logits / "ordre.csv", dtype={"recording_id": str})
+    ordre = pd.read_csv(dossier_logits / "ordre.csv", dtype={"recording_id": str})
     exclus: set[str] = set()
-    for f in a.exclure:
+    for f in exclure:
         exclus |= set(pd.read_csv(f, dtype={"recording_id": str})["recording_id"])
     n_exclus = int(ordre["recording_id"].isin(exclus).sum())
     n_corpus = len(ordre) - n_exclus
     d = d[~d["recording_id"].isin(exclus)].reset_index(drop=True)
     n_pref = d["recording_id"].nunique()
-    con = sqlite3.connect(f"file:{a.db.as_posix()}?mode=ro", uri=True, timeout=60)
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
     try:
-        rec = pd.read_sql_query(
-            "SELECT r.recording_id, r.path, r.site, r.mic_id, r.start_utc, r.duration_s, "
-            "s.channel FROM recordings r JOIN stock_channels s USING (recording_id) "
-            "WHERE s.encoder_id = ?",
-            con,
-            params=(ENCODEUR,),
-        )
+        rec = pistes(con, stock, d["recording_id"].unique().tolist())
     finally:
         con.close()
-    rec = rec.set_index("recording_id")
     print(
         f"base de sondage : {n_pref} enregistrements sur {n_corpus}, {len(d)} fenêtres "
-        f"({n_exclus} enregistrements écartés)"
+        f"({n_exclus} enregistrements écartés) ; stock {stock}, logits {dossier_logits}"
     )
 
     for k, plan in enumerate(plans):
@@ -241,17 +370,15 @@ def main() -> None:
         avant, apres = float(plan["contexte_avant_s"]), float(plan["contexte_apres_s"])
         fen = t["unite"] == "fenetre"
         t["offset_s"] = np.where(fen, (t["fenetre_offset_s"] - avant).clip(lower=0), 0.0)
-        fin = np.where(fen, t["fenetre_offset_s"] + FENETRE_S + apres, t["duration_s"])
+        fin = np.where(fen, t["fenetre_offset_s"] + fenetre_s + apres, t["duration_s"])
         t["dur_s"] = (np.minimum(fin, t["duration_s"]) - t["offset_s"]).round(2)
         t = t.sample(frac=1, random_state=a.graine + k).reset_index(drop=True)  # aveugle
         nom = f"{plan['cible']}_{a.nom}"
-        racine = a.dossier
-        if plan.get("projet"):
-            racine = ANNOTATIONS / "projets" / plan["projet"] / "files_ecoute"
+        racine = dossier_files
+        if plan.get("projet") and not a.dossier:  # F49 : `--dossier` passe avant le projet
+            racine = annotations / "projets" / plan["projet"] / "files_ecoute"
         dossier = racine / nom
-        dossier.mkdir(parents=True, exist_ok=True)
-        plan_dir = a.tirages / nom
-        plan_dir.mkdir(parents=True, exist_ok=True)
+        plan_dir = tirages / nom
         cand = pd.DataFrame(
             {
                 "recording_id": t["recording_id"],
@@ -267,8 +394,6 @@ def main() -> None:
                 "channel": t["channel"],
             }
         )
-        cand.to_csv(dossier / "candidats.csv", index=False)
-        t.to_csv(plan_dir / "tirage.csv", index=False)
         lignes = [
             f"# File d'écoute « {nom} »",
             "",
@@ -280,16 +405,18 @@ def main() -> None:
             "`candidats.csv` ne contient que des références : le poste d'annotation retrouve "
             "l'audio sur les disques branchés, sur la piste lue par Perch (`channel`). Ordre "
             "mélangé, sans score ni strate, pour écouter à l'aveugle. Le plan est hors du "
-            f"poste, dans `{plan_dir.relative_to(REPO).as_posix()}/tirage.csv` (strate, score, "
+            f"poste, dans `{citer(plan_dir)}/tirage.csv` (strate, score, "
             "N_h, n_h, probabilité d'inclusion) : ne pas l'ouvrir avant la fin de l'écoute.",
             "",
             "## Plan",
             "",
             f"- score : {plan['score']['formule']} de {', '.join(plan['score']['colonnes'])}",
+            f"- logits : stock `{stock}`",
             f"- base de sondage : {n_pref} enregistrements sur {n_corpus} (préfixe de l'ordre "
-            f"aléatoire, {n_pref / n_corpus:.1%}), {len(d)} fenêtres de 5 s ; {n_exclus} "
-            "enregistrements écartés (`--exclure` : test gelé d'A. blanci)",
-            f"- extrait : fenêtre tirée de 5 s, plus {avant:g} s avant et {apres:g} s après",
+            f"aléatoire, {n_pref / n_corpus:.1%}), {len(d)} fenêtres de {fenetre_s:g} s ; "
+            + ecartes(exclure, n_exclus),
+            f"- extrait : fenêtre tirée de {fenetre_s:g} s, plus {avant:g} s avant et "
+            f"{apres:g} s après",
             f"- graine : {a.graine + k}",
             f"- justification : {plan.get('justification', '')}",
             "",
@@ -302,7 +429,12 @@ def main() -> None:
             *[f"- {s} : {c}" for s, c in t["site"].value_counts().items()],
             "",
         ]
+        # B27 : tout est prêt avant d'écrire ; la file et son LISEZMOI vont ensemble.
+        dossier.mkdir(parents=True, exist_ok=True)
+        plan_dir.mkdir(parents=True, exist_ok=True)
+        cand.to_csv(dossier / "candidats.csv", index=False)
         (dossier / "LISEZMOI.md").write_text("\n".join(lignes), encoding="utf-8")
+        t.to_csv(plan_dir / "tirage.csv", index=False)
         print(f"{nom} : {len(t)} extraits -> {dossier}")
 
 

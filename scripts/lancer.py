@@ -21,7 +21,9 @@ Exemples : `kwata perch_v2 logit`, `blanci birdnet_v3_0`, `kwata perch_v2 logist
 Le lanceur passe par la chaîne de `kit` (`kit/pipeline.py`) avec une configuration réduite à cet
 encodeur et à cette tête : mêmes commandes que le clic 2, reprise d'un encodage interrompu,
 relances, journal `<reports>/pipeline.md`, machine tenue éveillée. `--plan` : ce qui serait fait,
-sans rien écrire.
+sans rien écrire. `--config <fichier>` remplace le `local.yaml` du détecteur (autre base, autre
+chevauchement), comme `kit <détecteur> --config` : passé à la chaîne et à l'extracteur des
+logits (F47 de l'audit de portabilité).
 """
 
 from __future__ import annotations
@@ -54,6 +56,9 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("encodeur", help="nom de encoders.models, ex. perch_v2")
     p.add_argument("action", nargs="?", help="rien (encodage), logit, ou une tête (logistic…)")
     p.add_argument("--plan", action="store_true", help="ce qui serait fait, rien d'écrit")
+    p.add_argument(
+        "--config", type=Path, help="fichier local (défaut : le local.yaml du détecteur)"
+    )
     p.add_argument(
         "--appareil", default="ov-gpu", help="logits : ov-gpu (Iris Xe), ov-cpu ou ort-cpu"
     )
@@ -146,7 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     from kit.embedding.grid import hop_for_overlap, overlap_from_cfg
     from kit.pipeline import open_database, pipeline_settings, run_pipeline, stock_of
 
-    cfg = load_config(None, dossier)
+    config = a.config.resolve() if a.config else None  # F47 : suit dans les sous-processus
+    cfg = load_config(config, dossier)
     nom = cfg["detecteur"]["nom"]
     modeles = sorted((cfg.get("encoders") or {}).get("models") or {})
     if a.encodeur not in modeles:
@@ -172,11 +178,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"(uv run python scripts/lancer.py {a.phenomene} {a.encodeur})"
             )
         print(f"{nom} : tête {tete} sur le stock {stock}")
-        return run_pipeline(reglage, ["tetes"], dry_run=a.plan)
+        return run_pipeline(reglage, ["tetes"], dry_run=a.plan, config_file=config)
 
     etiquettes = weights_dir(cfg) / ETIQUETTES[a.encodeur] if a.encodeur in ETIQUETTES else None
     script = verifier_logits(a.encodeur, etiquettes) if a.action == LOGIT else None
-    code = run_pipeline(reduite(cfg, a.encodeur, None), ["encodage"], dry_run=a.plan)
+    code = run_pipeline(
+        reduite(cfg, a.encodeur, None), ["encodage"], dry_run=a.plan, config_file=config
+    )
     if script is None or code != 0:
         return code
     # S116 : le pas de la grille du stock, comme `embed` (`grid.hop_for_overlap`)
@@ -188,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         "--pas", f"{pas:g}", "--appareil", a.appareil,
     ]  # fmt: skip
     commande += ["--etendre"] if a.etendre else ["--sans-nouveaux"] if a.sans_nouveaux else []
+    commande += ["--config", str(config)] if config else []
     cibles = ", ".join(f"{c} : {s['classe']}" for c, s in classes_du_modele(a.encodeur).items())
     print(f"=== logits ({cibles}) ===\n{' '.join(commande)}")
     if a.plan:

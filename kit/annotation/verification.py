@@ -24,8 +24,11 @@ from kit.annotation.workbench import CANDIDATE_COLUMNS
 from kit.inputs.dataset import add_versions, annotated_spans
 
 # Extraits de la méthode par intervalles, écoutés à fond ; « flag » (contrôle rapide d'un
-# enregistrement écarté) n'est pas un jugement à faire vérifier.
+# enregistrement écarté) n'est pas un jugement à faire vérifier. Défaut de Blanci (files du
+# plan) ; `sources=None` : toutes les sources écoutées sauf `QUICK_SOURCES` (files random,
+# audit, similarity… d'un détecteur sans plan, F50 de l'audit de portabilité).
 DEFAULT_SOURCES = ("plan",)
+QUICK_SOURCES = ("flag",)
 REASON = "verification/hasard"
 
 
@@ -41,23 +44,30 @@ def _key(recording_id: pd.Series, start_s: pd.Series, end_s: pd.Series) -> pd.Se
 
 def verification_sample(
     con: sqlite3.Connection,
-    annotators: Sequence[str],
+    annotators: Sequence[str] | None,
     n: int,
     seed: int = 0,
-    sources: Sequence[str] = DEFAULT_SOURCES,
+    sources: Sequence[str] | None = DEFAULT_SOURCES,
     exclude: Sequence[pd.DataFrame] = (),
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """`n` extraits au hasard (moins s'il n'en reste pas assez), au format d'une file d'écoute
     (`CANDIDATE_COLUMNS`, `source` = « audit »), avec le décompte de ce qui a été écarté.
 
-    - `annotators` : noms de l'annotateur (casse ignorée) ;
-    - `sources` : `source` des extraits tirables (`DEFAULT_SOURCES`) ;
+    - `annotators` : noms de l'annotateur (casse ignorée), pris pour une seule personne ;
+      None : tous les annotateurs, chacun ses versions ;
+    - `sources` : `source` des extraits tirables (`DEFAULT_SOURCES`) ; None : toutes sauf
+      `QUICK_SOURCES` ;
     - `exclude` : files d'écoute déjà envoyées (recording_id, offset_s, dur_s)."""
-    mine = {a.casefold() for a in annotators}
     extracts, _ = annotated_spans(con)
-    extracts = extracts[extracts["annotator"].fillna("").str.casefold().isin(mine)]
-    extracts = add_versions(extracts.assign(annotator=sorted(mine)[0] if mine else ""))
-    extracts = extracts[extracts["source"].isin(sources)]
+    if annotators is not None:
+        mine = {a.casefold() for a in annotators}
+        extracts = extracts[extracts["annotator"].fillna("").str.casefold().isin(mine)]
+        extracts = extracts.assign(annotator=sorted(mine)[0] if mine else "")
+    extracts = add_versions(extracts)
+    if sources is None:
+        extracts = extracts[~extracts["source"].isin(QUICK_SOURCES)]
+    else:
+        extracts = extracts[extracts["source"].isin(sources)]
     replaced = extracts["remplace_par"].notna()
     keys = _key(extracts["recording_id"], extracts["start_s"], extracts["end_s"])
     sent = set()

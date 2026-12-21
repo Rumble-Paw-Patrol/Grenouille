@@ -1,10 +1,14 @@
 # ruff: noqa: E501  (textes du rapport sur une ligne)
-"""Comparaison des concurrents d'un détecteur tirs, pluie ou kwata sur ses jeux annotés : écrit
-`documentation/tirs-pluie-kwata/comparaison/<Détecteur>.md`, sur le modèle de
-`documentation/modeles/comparaison.md` (Blancibird, Blanciperch, BlanciNet).
+"""Comparaison des concurrents d'un détecteur sur ses jeux annotés importés : écrit `--sortie`,
+par défaut `documentation/tirs-pluie-kwata/comparaison/<Détecteur>.md` pour Gunshot, Rain et
+Kwata (comparaisons publiées) et `<rapports du détecteur>/comparaison/<Détecteur>.md` pour tout
+autre détecteur (F45 : un rapport privé n'atterrit plus dans le dépôt public, une copie nommée
+Kwata n'écrase plus celui de Kwata), sur le modèle de `documentation/modeles/comparaison.md`.
 
-Vérité : les annotations des jeux publics importées dans la base du détecteur
-(`scripts/tirs_pluie_kwata/preparer_jeux.py`, puis le clic 1). Concurrents :
+Vérité : les annotations des jeux importés dans la base du détecteur
+(`scripts/tirs_pluie_kwata/preparer_jeux.py`, puis le clic 1). Provenance de chaque jeu : celle
+que déclare le détecteur (`annotations.provenances` de son `detecteur.yaml`), sinon les tables
+`SOURCES_PERCH` et `PROVENANCES` de ce script (jeux de Gunshot, Rain, Kwata). Concurrents :
 
 1. **logits de Perch 2.0 sans entraînement** : la classe de la cible et sa variante, celles du
    bloc `modeles_fondation` de `cibles.yaml` (`labels.foundation_classes`), lues dans
@@ -54,6 +58,7 @@ import pandas as pd
 
 RACINE = Path(__file__).resolve().parents[2]
 SORTIES = RACINE / "documentation" / "tirs-pluie-kwata" / "comparaison"
+PUBLIES = ("Gunshot", "Rain", "Kwata")  # comparaisons publiées dans SORTIES (F45)
 RAPPELS = (0.5, 0.8, 0.9, 0.95, 1.0)
 N_BOOT = 1000
 N_PERMUTATIONS = 200
@@ -115,10 +120,18 @@ def cle(jeu: str) -> str:
     return re.sub(r"[^0-9a-z]", "", str(jeu).lower())
 
 
-def provenance(jeu: str) -> tuple[str, str]:
+def provenance(jeu: str, declarees: dict | None = None) -> tuple[str, str]:
     """(« perch », source) si le jeu vient des sources d'apprentissage de Perch 2.0,
-    (« hors », source) si sa provenance est connue et ailleurs, (« inconnue », "") sinon."""
+    (« hors », source) si sa provenance est connue et ailleurs, (« inconnue », "") sinon.
+    `declarees` : `annotations.provenances` du détecteur, `<jeu>: {source: …, perch: bool}` (ou
+    `<jeu>: <source>`, hors de Perch), lu avant les tables du script (reste de S24)."""
     k = cle(jeu)
+    for nom, decl in (declarees or {}).items():
+        if cle(nom) == k:
+            if isinstance(decl, dict):
+                source = str(decl.get("source") or nom)
+                return ("perch" if decl.get("perch") else "hors"), source
+            return "hors", str(decl or nom)
     for prefixe, source in SOURCES_PERCH.items():
         if k.startswith(prefixe):
             return "perch", source
@@ -270,6 +283,11 @@ def main(argv: list[str] | None = None) -> Path:
     )
     p.add_argument("--config", type=Path, help="fichier local (défaut : celui du détecteur)")
     p.add_argument("--sans-hors-jeu", action="store_true", help="sauter la logistique hors jeu")
+    p.add_argument(
+        "--sortie", type=Path,
+        help="rapport Markdown écrit ; défaut : documentation/tirs-pluie-kwata/comparaison/"
+        "<nom>.md pour Gunshot, Rain et Kwata, <rapports du détecteur>/comparaison/<nom>.md sinon",
+    )  # fmt: skip
     a = p.parse_args(argv)
     sys.path.insert(0, str(RACINE))
     from kit.core import detecteurs
@@ -287,6 +305,17 @@ def main(argv: list[str] | None = None) -> Path:
 
     cfg = load_config(a.config, dossier)
     nom = cfg["detecteur"]["nom"]
+    publie = nom in PUBLIES and dossier.resolve() == (detecteurs.DETECTORS_DIR / nom).resolve()
+    if a.sortie is not None:
+        sortie = a.sortie.resolve()
+    elif publie:
+        sortie = SORTIES / f"{nom}.md"
+    else:
+        sortie = config_path(cfg, "reports") / "comparaison" / f"{nom}.md"
+    declarees = (cfg.get("annotations") or {}).get("provenances") or {}  # reste de S24
+    # Textes du rapport : « nos sites » pour les trois détecteurs du projet (F45).
+    sites = "nos sites" if publie else f"les sites où {nom} servira"
+    jeux_txt = "jeux publics" if publie else "jeux"
     appel = detecteurs.cli_name(dossier)  # « gunshot », ou le chemin entre guillemets
     code = TARGET_CODES[0]
     db = config_path(cfg, "db")
@@ -483,9 +512,9 @@ def main(argv: list[str] | None = None) -> Path:
     lignes = [
         f"# Comparaison des concurrents de {nom} sur ses jeux annotés",
         "",
-        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}` (ne pas éditer).{ecartes} Vérité : les annotations des jeux publics importées dans la base de {nom} (cible `{code}`), jamais celles de nos sites. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
+        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}` (ne pas éditer).{ecartes} Vérité : les annotations des {jeux_txt} importées dans la base de {nom} (cible `{code}`), jamais celles de {sites}. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
         "",
-        "**Réserve générale** : ces jeux ne sont pas nos sites. "
+        f"**Réserve générale** : ces jeux ne sont pas {sites}. "
         + (
             "La validation croisée par point garde des points du même jeu de part et d'autre (même lieu, même équipe, même protocole) : elle est optimiste. "
             if cv
@@ -496,7 +525,7 @@ def main(argv: list[str] | None = None) -> Path:
             if jeu_ecarte
             else f"Pas de colonne « jeu tenu à l'écart » ({hors_jeu or 'aucune logistique hors jeu'}). "
         )
-        + "Le vrai juge reste les files d'écoute de nos sites (`annotations/projets/`), une fois écoutées.",
+        + f"Le vrai juge reste les files d'écoute de {sites} (`annotations/projets/`), une fois écoutées.",
         "",
         "## Résumé",
         "",
@@ -566,7 +595,7 @@ def main(argv: list[str] | None = None) -> Path:
             n, part = fausses_alarmes(f["y"].to_numpy(), f["score"].to_numpy(), r)
             cases.append("—" if n < 0 else f"{milliers(n)} ({pourcent(part)})")
         lignes.append(f"| {c} | " + " | ".join(cases) + " |")
-    sources = {j: provenance(j) for j in jeux_l}
+    sources = {j: provenance(j, declarees) for j in jeux_l}
     contamines = [
         j if cle(s) == cle(j) else f"{j} ({s})"
         for j, (k, s) in sources.items()
@@ -579,15 +608,19 @@ def main(argv: list[str] | None = None) -> Path:
         else f"aucun jeu de {nom} dont la provenance est connue n'en vient, à notre connaissance."
     )
     if inconnus:
-        perch += f" Provenance non déclarée pour {', '.join(inconnus)} : à vérifier (`PROVENANCES` de ce script), un jeu issu de ces sources rendrait Perch optimiste."
+        perch += f" Provenance non déclarée pour {', '.join(inconnus)} : à déclarer (`annotations.provenances` du `detecteur.yaml` de {nom}), un jeu issu de ces sources rendrait Perch optimiste."
     lignes += [
         "",
         "## Limites",
         "",
-        "- Les jeux publics ne ressemblent pas à nos enregistrements (micros, distances, forêt) : un bon classement ici ne promet rien sur nos sites.",
+        (
+            "- Les jeux publics ne ressemblent pas à nos enregistrements (micros, distances, forêt) : un bon classement ici ne promet rien sur nos sites."
+            if publie
+            else f"- Les jeux importés ne ressemblent pas forcément aux enregistrements de {sites} (micros, distances, milieu) : un bon classement ici ne promet rien sur eux."
+        ),
         "- Le seuil des fausses alarmes est lu sur les données évaluées : il compare les concurrents, il ne se déploie pas.",
         "- Perch 2.0 a appris sur xeno-canto, iNaturalist, le Tierstimmenarchiv et FSD50K (`protocole.md`) : " + perch,
-        "- Les doublons entre jeux et les fuites connues sont traités à la préparation (`preparer_jeux.py`, voir `documentation/tirs-pluie-kwata/jeux-importes.md`).",
+        "- Doublons entre jeux : ceux aux mêmes octets sont retirés à la préparation (`preparer_jeux.py`, voir `documentation/tirs-pluie-kwata/jeux-importes.md`), comme les fuites connues ; un même son réencodé (WAV et FLAC, MP3 republié d'un site à l'autre) n'est pas détecté, et peut être appris dans un jeu et noté dans un autre.",
     ]
     if non_montrees:
         lignes.append(
@@ -597,8 +630,7 @@ def main(argv: list[str] | None = None) -> Path:
         lignes.append(f"- Pas de mesure hors jeu pour certains encodeurs : {hors_jeu}.")
     if logits_lus is None:
         lignes.append("- Logits de Perch absents : pas de concurrent sans entraînement.")
-    SORTIES.mkdir(parents=True, exist_ok=True)
-    sortie = SORTIES / f"{nom}.md"
+    sortie.parent.mkdir(parents=True, exist_ok=True)
     sortie.write_text("\n".join(lignes) + "\n", encoding="utf-8")
     scores = config_path(cfg, "reports") / "comparaison"
     scores.mkdir(parents=True, exist_ok=True)

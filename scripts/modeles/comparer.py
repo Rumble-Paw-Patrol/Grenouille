@@ -19,6 +19,10 @@ trouve la part voulue des chants (sur les mêmes unités chantées pour tous), p
 d'unités de RNRT au-dessus. Ces seuils sont lus sur le test : outil de comparaison, pas seuil
 d'usage. Seules les unités notées par tous les modèles comparés sont gardées.
 
+Propre à Blanci (registre, test_v1, BlanciNet) : refusé, avec un message, pour un autre détecteur
+(`KIT_DETECTEUR`) ou sans aucun modèle du registre dans ses rapports (F48 de l'audit de
+portabilité) ; un autre détecteur compare ses concurrents avec `scripts/tirs_pluie_kwata/comparer.py`.
+
     uv run python scripts/modeles/comparer.py
 """
 
@@ -115,9 +119,29 @@ def md_table(rows: list[dict]) -> list[str]:
             *["| " + " | ".join(fr(r[c]) for c in cols) + " |" for r in rows]]  # fmt: skip
 
 
+AUTRE_DETECTEUR = (
+    "comparez ses concurrents avec uv run python scripts/tirs_pluie_kwata/comparer.py "
+    "--detecteur <nom ou chemin>"
+)
+
+
 def main() -> None:
-    reports = config_path(load_config(default_user_config()), "reports")
+    cfg = load_config(default_user_config())
+    nom = cfg["detecteur"]["nom"]
+    if nom != "Blanci":  # F48 : registre, test_v1 et BlanciNet sont ceux de Blanci
+        raise SystemExit(
+            f"{nom} : ce script compare les modèles du registre de Blanci sur test_v1 ; "
+            + AUTRE_DETECTEUR
+        )
+    reports = config_path(cfg, "reports")
     liste = modeles(reports)
+    if not liste:
+        raise SystemExit(
+            f"aucun modèle du registre ({REGISTRE.relative_to(RACINE).as_posix()}) n'a ses "
+            f"sorties sous {reports / 'comparaison_biophonia'} (test.parquet) : lancer "
+            "scripts/comparaison_biophonia/blancibird_v0_1.py d'abord ; pour un autre "
+            "détecteur, " + AUTRE_DETECTEUR
+        )
     noms = [n for n, _ in liste]
     t = table_3s(liste)
     perim = t["statut_bn"] != "hors_perimetre"

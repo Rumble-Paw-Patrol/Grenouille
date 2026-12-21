@@ -69,6 +69,16 @@
 - `evaluate` : évaluation par sites tenus à l'écart (`--holdout kaw`, ou `2026/kaw` pour le site d'un seul jeu) ou folds par point (site/micro, préfixé du jeu quand le même couple revient dans plusieurs jeux) ; `--frozen last --method <tête>` juge une autre tête que la logistique sur le jeu gelé
 - `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé ; un fichier plus long que `activity.split_s` (1 h) compte par tranches d'une heure datées ; `--sans-annotes` écarte les enregistrements appris par la tête ; `--fusion` écrit `activite_<stock>_fusion_<v>`
 
+## Scripts (tout détecteur)
+
+- `scripts/lancer.py <détecteur> <encodeur> [logit|<tête>]` : un encodeur, ses logits ou une tête par la chaîne ; `--config <fichier>` remplace le `local.yaml` du détecteur (autre base, autre chevauchement), passé à la chaîne et à l'extracteur des logits
+- `scripts/tirs_pluie_kwata/preparer_jeux.py` : range des jeux publics annotés (lien dur, empreinte, nom refait, `annotations_recues/<jeu>.csv`, provenance) ; `--projet Gunshot|Rain|Kwata` (recettes), ou `--manifeste <csv> --detecteur <d>` pour une autre cible (colonnes `fichier, jeu, site, micro, label`, et `debut, fin, base`) ; `--ecrire-manifeste <dossier>` écrit celui d'une recette ; doublons aux étiquettes contraires écartés, noms en collision suffixés, rien d'effacé à blanc
+- `scripts/tirs_pluie_kwata/comparer.py --detecteur <d>` : concurrents sur les jeux importés ; `--sortie` (défaut : `<rapports>/comparaison/<nom>.md`, `documentation/tirs-pluie-kwata/comparaison/` pour Gunshot, Rain, Kwata) ; provenance des jeux déclarée dans `annotations.provenances` du `detecteur.yaml`
+- `scripts/tirs_pluie_kwata/tirer_files.py --detecteur <d> --plans <json>` : files tirées sur les logits Perch du détecteur (base, stock du manifeste des logits, dossier de l'extracteur, files et plans du détecteur ; `--stock`, `--logits`, `--db`, `--dossier`, `--tirages`, `--exclure` pour les changer)
+- `scripts/tirs_pluie_kwata/explorer_logits.py --detecteur <d>` : premier regard sur ces logits (dossier de l'extracteur par défaut)
+- `scripts/verification/tirage_verification.py <nom> --n <n> --detecteur <d>` : extraits déjà écoutés à faire vérifier ; hors Blanci, toutes les sources sauf `flag` et tous les annotateurs par défaut
+- `scripts/modeles/comparer.py` : propre à Blanci (registre, test_v1, BlanciNet), refusé ailleurs
+
 ## AnuraSet (archivé)
 
 - `anuraset prepare`, `anuraset profile`, `anuraset benchmark`, `anuraset heads`, `anuraset campaign` (espèces cherchées près de la bande et de la durée de note de la première cible du détecteur)
