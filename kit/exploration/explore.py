@@ -18,7 +18,7 @@ import pyarrow.parquet as pq
 import soundfile as sf
 from scipy.signal import istft, spectrogram, stft
 
-from kit.core.audio import load_audio
+from kit.core.audio import load_audio, pick_channel
 from kit.core.config import config_path
 from kit.core.db import encoder_params, window_id_for
 from kit.core.heures import local_datetimes, utc_offsets
@@ -45,10 +45,11 @@ from kit.inputs.dataset import (
     load_spans,
     positive_annotations,
     recordings_table,
+    select_target,
     transfer_labels,
 )
 from kit.inputs.frozen import frozen_recordings
-from kit.inputs.labels import POSITIVE_LABELS, signal_of
+from kit.inputs.labels import POSITIVE_LABELS, resolve_target, signal_of
 from kit.inputs.qc import excluding_flags, is_excluded
 
 
@@ -178,17 +179,16 @@ def read_recording(cfg: dict, path: str, channel: int | str | None = None):
 def read_segment(
     cfg: dict, path: str, offset_s: float, dur_s: float, channel: int | str | None = None
 ) -> tuple[np.ndarray, int]:
-    """Lecture partielle (seek) d'un segment, complété par des zéros après la fin du fichier."""
+    """Lecture partielle (seek) d'un segment, complété par des zéros après la fin du fichier.
+    La piste est prise par `core.audio.pick_channel`, comme `read_recording` et l'encodage :
+    `MissingTrack` pour une piste que le fichier n'a pas (X30 du troisième tour de l'audit de
+    portabilité : avant, la dernière piste était lue à la place, sans rien dire)."""
     channel = cfg["audio"]["channel"] if channel is None else channel
     with sf.SoundFile(config_path(cfg, "raw") / path) as f:
         sr = f.samplerate
         f.seek(min(max(0, round(offset_s * sr)), f.frames))
         data = f.read(round(dur_s * sr), dtype="float32", always_2d=True)
-    if channel == "mean":
-        wav = data.mean(axis=1)
-    else:
-        wav = data[:, min(int(channel), data.shape[1] - 1)]
-    return _fit(wav, round(dur_s * sr)), sr
+    return _fit(pick_channel(data, channel), round(dur_s * sr)), sr
 
 
 def cut(wav: np.ndarray, sr: int, offset_s: float, dur_s: float) -> np.ndarray:
@@ -509,10 +509,15 @@ def compare_embeddings(e_pos: np.ndarray, e_neg: np.ndarray) -> dict:
     }
 
 
-def corpus_prototypes(con: sqlite3.Connection, cfg: dict, encoder_id: str) -> dict:
+def corpus_prototypes(
+    con: sqlite3.Connection, cfg: dict, encoder_id: str, target: str | None = None
+) -> dict:
     """Prototypes appris sur tout le stock, comme la tête `prototype` : différentiel
     (w = μ₊ − μ₋ sur embeddings normalisés, b au milieu) et simple (μ₊), sur les labels du
-    benchmark (jeu gelé exclu)."""
+    benchmark (jeu gelé exclu), pour la cible `target` contre les autres (`select_target`,
+    comme `service._train_target`). `target` : la seule cible du détecteur par défaut ;
+    ValueError s'il en a plusieurs et qu'aucune n'est dite (X28 du troisième tour de l'audit
+    de portabilité : avant, μ₊ réunissait les fenêtres de toutes les cibles)."""
     data, X = embedded_training_set(
         con,
         EmbeddingStore(config_path(cfg, "embeddings"), encoder_id),
@@ -520,6 +525,7 @@ def corpus_prototypes(con: sqlite3.Connection, cfg: dict, encoder_id: str) -> di
         exclude_recordings=frozen_recordings(cfg),
         gap_radius_s=gap_radius_of(cfg),
     )
+    data, X = select_target(data, resolve_target(target), np.asarray(X))
     y = data["y"].to_numpy()
     X = np.asarray(X, dtype=np.float32)
     w, b = differential_prototype(X[y == 1], X[y == 0])

@@ -25,6 +25,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import warnings
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
@@ -38,11 +39,13 @@ from kit.core.heures import local_datetimes, row_offsets, utc_offsets
 from kit.core.locate import locate, variants
 from kit.inputs.ingest import (
     AUDIO_SUFFIXES,
-    SONGMETER_NAME,
+    AUDIOMOTH_NAME,
     audiomoth_timestamp,
     iter_audio_files,
     metadata_offsets,
     parse_guano_timestamp,
+    parse_recording_name,
+    parse_songmeter_name,
     read_guano,
     read_wav_comment,
 )
@@ -579,30 +582,53 @@ def empty_days(
 # =============================================================================================
 
 
-def filename_conformity(rec: pd.DataFrame) -> pd.DataFrame:
-    """Le nom de chaque fichier suit-il la convention Song Meter ?
+def filename_conformity(
+    rec: pd.DataFrame, patterns: Sequence[str] | None = None
+) -> pd.DataFrame:
+    """Le nom de chaque fichier est-il un nom daté que l'inventaire sait lire ?
 
-    Question : quels fichiers ont un nom hors du motif `<série>_<AAAAMMJJ>_<HHMMSS>`, un préfixe
-    qui n'est pas leur micro, une extension inattendue ? Entrée : `load_recordings`. Sortie :
-    une ligne par enregistrement : `stem`, `extension`, `name_ok` (motif et date valide),
-    `prefix`, `prefix_is_mic`, `suffix` (texte après l'heure, vide d'ordinaire),
-    `extension_ok` (`.wav` ou `.flac` en minuscules).
-    Règle : motif `ingest.SONGMETER_NAME`, date lue par `datetime.strptime` comme
-    `ingest.parse_songmeter_name`. Limite : un nom conforme peut porter une fausse heure
-    (horloge) ; le préfixe d'un enregistreur renommé (« TEST-BLANCI ») n'est pas une erreur.
+    Question : quels fichiers ont un nom dont l'inventaire ne tire pas d'heure, un préfixe qui
+    n'est pas leur micro, une extension inattendue ? Entrée : `load_recordings`, motifs du
+    détecteur (`recorder.filename_patterns`). Sortie : une ligne par enregistrement : `stem`,
+    `extension`, `name_ok` (nom daté, date valide), `name_format` (« songmeter »,
+    « audiomoth », « motif » : un motif du détecteur ou du kit, BAR-LT, SoundTrap, date ISO ;
+    vide si le nom n'est pas lu), `prefix`, `prefix_is_mic` (vide pour un nom sans préfixe :
+    AudioMoth, BAR-LT), `suffix` (texte après l'heure d'un nom Song Meter, vide d'ordinaire),
+    `extension_ok` (`.wav` ou `.flac`, sans égard à la casse, comme `ingest.iter_audio_files`).
+    Règle : le nom est jugé par `ingest.parse_recording_name`, la lecture de l'inventaire
+    (Song Meter `<série>_<AAAAMMJJ>_<HHMMSS>`, AudioMoth `AAAAMMJJ_HHMMSS`, puis les motifs) ;
+    avant le lot N-inventaire-2 du troisième tour de l'audit de portabilité (X27), seul le
+    motif Song Meter comptait et « .WAV » était refusé. Limite : un nom conforme peut porter une
+    fausse heure (horloge) ; le préfixe d'un enregistreur renommé (« TEST-BLANCI ») n'est pas
+    une erreur.
     """
     paths = rec["path"].astype(str)
     stem = paths.str.rsplit("/", n=1).str[-1].str.rsplit(".", n=1).str[0]
     ext = paths.str.extract(r"(\.[^./]+)$")[0]
-    m = stem.str.extract(SONGMETER_NAME.pattern)
-    stamp = pd.to_datetime(m["date"] + m["time"], format="%Y%m%d%H%M%S", errors="coerce")
+    formats, prefixes = [], []
+    for name in stem:
+        parsed = parse_recording_name(name, patterns)
+        if parsed is None:
+            formats.append(None)
+        elif parse_songmeter_name(name) is not None:
+            formats.append("songmeter")
+        elif AUDIOMOTH_NAME.match(name):
+            formats.append("audiomoth")
+        else:
+            formats.append("motif")
+        prefixes.append(parsed[0] if parsed is not None else None)
+    prefix = pd.Series(prefixes, index=rec.index, dtype=object)
+    is_mic = pd.Series(pd.NA, index=rec.index, dtype="boolean")
+    has = prefix.notna()
+    is_mic[has] = (prefix[has] == rec.loc[has, "mic_id"]).astype(bool)
+    songmeter = pd.Series(formats, index=rec.index) == "songmeter"
     return pd.DataFrame({
         "recording_id": rec["recording_id"], "path": paths, "stem": stem, "extension": ext,
-        "name_ok": stamp.notna(), "prefix": m["prefix"],
-        "prefix_is_mic": m["prefix"] == rec["mic_id"],
-        "suffix": stem.str.extract(r"_\d{8}_\d{6}(_.*)?$")[0].fillna(""),
-        "extension_ok": ext.isin(AUDIO_SUFFIXES),
-    })
+        "name_ok": [f is not None for f in formats], "name_format": formats, "prefix": prefix,
+        "prefix_is_mic": is_mic,
+        "suffix": stem.str.extract(r"_\d{8}_\d{6}(_.*)?$")[0].fillna("").where(songmeter, ""),
+        "extension_ok": ext.str.lower().isin(AUDIO_SUFFIXES),
+    }, index=rec.index)
 
 
 def homonyms(rec: pd.DataFrame) -> pd.DataFrame:
@@ -716,16 +742,22 @@ def sample_recordings(
     hour: float = 10.0,
     n: int = 1,
     channels: int | None = None,
+    undated: bool = False,
 ) -> pd.DataFrame:
     """Un échantillon explicite d'enregistrements à lire sur le disque.
 
     Question : quels fichiers lire pour connaître les en-têtes sans lire les 96 000 ?
     Entrée : `load_recordings`, groupes (`per`, par défaut un par micro et par jour), heure
-    locale visée, nombre par groupe, nombre de pistes exigé. Sortie : les lignes tirées.
+    locale visée, nombre par groupe, nombre de pistes exigé, `undated` (tirer aussi les
+    enregistrements sans heure). Sortie : les lignes tirées.
     Règle : parmi les enregistrements de durée normale, les `n` plus proches de `hour` ; même
     règle que le motif « jour » de `scripts/controle_qualite/echantillon_pistes.py` (10 h,
     stéréo), qui a produit `paths.reports/pistes/echantillon_pistes.csv`. Déterministe : à
-    égalité, l'ordre de `start_utc` départage.
+    égalité, l'ordre de `start_utc` départage. Un enregistrement sans heure (clip public, nom
+    renommé) n'a pas de jour : avec `undated`, il forme, dans son groupe, celui du jour vide
+    (`n` tirés par point, dans l'ordre des lignes) ; sans, il reste hors de l'échantillon et
+    un avertissement dit combien (X29 du troisième tour de l'audit de portabilité : avant, un
+    jeu de clips sans heure manquait à l'échantillon sans un mot).
     Limite : un réglage changé en cours de journée n'est vu que le lendemain ; un enregistrement
     écarté peut être tiré (l'en-tête ne dépend pas de la qualité du son).
     """
@@ -734,7 +766,15 @@ def sample_recordings(
         ok = ok[ok["channels"] == channels]
     gap = (ok["local"].dt.hour + ok["local"].dt.minute / 60 - hour).abs()
     ok = ok.assign(_gap=gap).sort_values(["_gap", "start_utc"], kind="stable")
-    out = ok.groupby(list(per)).head(n).drop(columns="_gap")
+    keys = ok[list(per)].isna().any(axis=1)
+    if keys.any() and not undated:
+        warnings.warn(
+            f"sample_recordings : {int(keys.sum())} enregistrements dont "
+            f"{', '.join(c for c in per if ok[c].isna().any())} est vide (sans heure : clips, "
+            "noms renommés) restent hors de l'échantillon ; undated=True les tire aussi",
+            stacklevel=2,
+        )
+    out = ok.groupby(list(per), dropna=not undated).head(n).drop(columns="_gap")
     return out.sort_values([*per]).reset_index(drop=True)
 
 
@@ -744,14 +784,21 @@ def read_headers(
     renamed: dict[str, str] | None = None,
     extra_roots: Sequence[Path] = (),
 ) -> pd.DataFrame:
-    """Les en-têtes GUANO d'un échantillon de fichiers, lus sur le disque.
+    """Les en-têtes d'un échantillon de fichiers, lus sur le disque : GUANO, sinon le
+    commentaire WAV d'un AudioMoth (ICMT).
 
     Question : que disent les en-têtes des fichiers tirés ? Entrée : un échantillon
     (`sample_recordings`, ou toute partie de `load_recordings` avec `path`), `paths.raw`,
     `audio.renamed`, racines supplémentaires. Sortie : les colonnes de l'échantillon, plus
-    `found` et les champs de `parse_guano_fields`.
+    `found`, `header_kind` (« guano », « icmt », « aucun » ; vide pour un fichier absent), les
+    champs de `parse_guano_fields` et `battery_v`.
     Règle : le fichier est cherché par `core.locate.locate` (racine, dossiers renommés à la
-    copie, disques montés) ; seul le bloc `guan` est lu, pas l'audio.
+    copie, disques montés) ; seuls le bloc `guan` et le commentaire `ICMT` sont lus, pas
+    l'audio. Sans GUANO, le commentaire d'un AudioMoth (`parse_audiomoth_comment`) donne
+    `make`, `model`, `serial`, l'heure et le fuseau, `gain_0` (réglage nommé, « medium »),
+    `battery_v` et `temperature_c` (X31 du troisième tour de l'audit de portabilité : avant,
+    seuls l'heure et le fuseau en étaient tirés, X23, et un AudioMoth n'avait aucun autre
+    champ). Un fichier GUANO sans heure prend aussi l'heure du commentaire.
     Limite : exige le disque. Si aucun fichier de l'échantillon n'est trouvé, lève
     `FileNotFoundError` (disque débranché) ; un fichier absent seul a `found` faux. `locate`
     retient les racines où il a déjà trouvé un fichier dans la session : il cherche aussi là.
@@ -759,10 +806,18 @@ def read_headers(
     rows = []
     for rec in sample.to_dict("records"):
         path = locate(rec["path"], raw, list(extra_roots), renamed)
-        fields = parse_guano_fields(read_guano(path)) if path is not None else {}
-        if path is not None and fields.get("header_start") is None:
-            fields.update(_comment_start(path))
-        rows.append({**rec, "found": path is not None, **fields})
+        fields: dict[str, Any] = {}
+        kind = None
+        if path is not None:
+            fields = parse_guano_fields(read_guano(path))
+            kind = "guano" if fields["n_fields"] else "aucun"
+            if fields.get("header_start") is None:
+                comment = _comment_fields(path)
+                if comment and kind == "aucun":
+                    fields, kind = {**fields, **comment}, "icmt"
+                elif comment:
+                    fields.update({k: comment[k] for k in ("header_start", "tz", "tz_hours")})
+        rows.append({**rec, "found": path is not None, "header_kind": kind, **fields})
     out = pd.DataFrame(rows)
     if len(out) and not out["found"].any():
         raise FileNotFoundError(
@@ -771,19 +826,51 @@ def read_headers(
     return out
 
 
-def _comment_start(path: Path) -> dict[str, Any]:
-    """Sans heure GUANO : l'heure et le fuseau du commentaire WAV d'un AudioMoth (`ICMT`, lu
-    comme à l'inventaire par `ingest.audiomoth_timestamp`) ; dict vide sinon (X23)."""
+# Commentaire d'un AudioMoth après l'heure : « … by AudioMoth 24F319046 at medium gain while
+# battery was 4.2V and temperature was 21.3C. » (firmware 1.5 et suivants), « … at medium gain
+# setting while battery state was 4.2V … » (1.4), « … at gain setting 2 while battery state was
+# less than 3.6V. » (avant 1.4). Guide de configuration AudioMoth (Open Acoustic Devices).
+_AM_SERIAL = re.compile(r"by AudioMoth ([0-9A-Fa-f]+)")
+_AM_GAIN = re.compile(r"at (?:gain setting (\d)|([a-z-]+) gain)")
+_AM_BATTERY = re.compile(r"battery (?:state )?was (?:less than |greater than )?(\d+(?:\.\d+)?) ?V")
+_AM_TEMPERATURE = re.compile(r"temperature was (-?\d+(?:\.\d+)?) ?C")
+
+
+def parse_audiomoth_comment(comment: str | None) -> dict[str, Any]:
+    """Les champs du commentaire WAV d'un AudioMoth (`ICMT`), aux noms de
+    `parse_guano_fields` : `make` (« Open Acoustic Devices »), `model` (« AudioMoth »), `serial`,
+    `header_start` (`ingest.audiomoth_timestamp`), `tz`, `tz_hours`, `gain_0` (réglage nommé,
+    « medium », ou « réglage 2 » avant le firmware 1.4 : pas des dB), `battery_v` (borne lue
+    pour « less than 3.6V »), `temperature_c`. Dict vide si le commentaire n'est pas celui d'un
+    AudioMoth (ni heure ni numéro de série)."""
+    comment = comment or ""
+    start = audiomoth_timestamp(comment)
+    serial = _AM_SERIAL.search(comment)
+    if start is None and serial is None:
+        return {}
+    out: dict[str, Any] = {"make": "Open Acoustic Devices", "model": "AudioMoth",
+                           "serial": serial.group(1) if serial else None}
+    if start is not None:
+        hours = start.utcoffset().total_seconds() / 3600
+        sign, minutes = "-" if hours < 0 else "+", round(abs(hours) * 60)
+        out.update({"header_start": start, "tz": f"{sign}{minutes // 60}:{minutes % 60:02d}",
+                    "tz_hours": hours})
+    gain = _AM_GAIN.search(comment)
+    if gain:
+        out["gain_0"] = f"réglage {gain.group(1)}" if gain.group(1) else gain.group(2)
+    battery, temperature = _AM_BATTERY.search(comment), _AM_TEMPERATURE.search(comment)
+    out["battery_v"] = float(battery.group(1)) if battery else None
+    out["temperature_c"] = float(temperature.group(1)) if temperature else None
+    return out
+
+
+def _comment_fields(path: Path) -> dict[str, Any]:
+    """Champs du commentaire WAV d'un AudioMoth (`parse_audiomoth_comment`) ; dict vide
+    sans commentaire d'AudioMoth ou fichier illisible (X23, X31)."""
     try:
-        start = audiomoth_timestamp(read_wav_comment(path))
+        return parse_audiomoth_comment(read_wav_comment(path))
     except OSError:
         return {}
-    if start is None:
-        return {}
-    hours = start.utcoffset().total_seconds() / 3600
-    sign, minutes = "-" if hours < 0 else "+", round(abs(hours) * 60)
-    return {"header_start": start, "tz": f"{sign}{minutes // 60}:{minutes % 60:02d}",
-            "tz_hours": hours}
 
 
 def header_field_summary(
@@ -801,7 +888,8 @@ def header_field_summary(
     df = headers[headers["found"]] if "found" in headers else headers
     fields = list(fields) if fields else [c for c in (
         "make", "model", "serial", "firmware", "tz", "samplerate", "gain_0", "gain_1",
-        "rate_0", "rate_1", "has_fix", "temperature_c", "length_s") if c in df]
+        "rate_0", "rate_1", "has_fix", "temperature_c", "battery_v", "length_s",
+        "header_kind") if c in df]
     rows = []
     for f in fields:
         s = df[f]
@@ -844,13 +932,25 @@ def header_outliers(
     return odd.groupby([*POINT, "value", "group_mode"]).size().rename("files").reset_index()
 
 
+def _gains(first: Any, second: Any) -> str:
+    """Le réglage lu : « 6 / 18 dB », « 6 dB, mono » (Song Meter, en dB), ou le réglage nommé
+    d'un AudioMoth tel quel, « medium, mono » (X31)."""
+    try:
+        values = [int(float(g)) for g in (first, second) if pd.notna(g)]
+    except (TypeError, ValueError):
+        return " / ".join(str(g) for g in (first, second) if pd.notna(g)) + (
+            ", mono" if pd.isna(second) else "")
+    return f"{values[0]} / {values[1]} dB" if len(values) > 1 else f"{values[0]} dB, mono"
+
+
 def gain_settings(headers: pd.DataFrame) -> pd.DataFrame:
     """Le gain réglé de chaque piste, par point.
 
     Question : quel micro a la piste 0 au gain faible, lequel au gain fort, lequel a changé de
     réglage ? Entrée : `read_headers`, ou l'échantillon `echantillon_pistes.csv` (mêmes noms de
     colonnes : `gain_0`, `gain_1`, `start_utc`, `model`, `firmware`). Sortie : une ligne par
-    point : `config` (premier réglage lu, « 6 / 18 dB », « 6 dB, mono »), `sequence` (réglages
+    point : `config` (premier réglage lu, « 6 / 18 dB », « 6 dB, mono », « medium, mono » pour
+    le réglage nommé d'un AudioMoth), `sequence` (réglages
     successifs, « … puis … »), `model`, `firmware`, `files`.
     Règle : reprise du § 3 du notebook 05 et de `fig_gains` (`presentation_4_figures.py`),
     réglage par point = le premier dans l'ordre du temps. Lecture de l'en-tête, pas mesure.
@@ -858,8 +958,7 @@ def gain_settings(headers: pd.DataFrame) -> pd.DataFrame:
     """
     df = headers[headers["found"]] if "found" in headers else headers
     df = df.dropna(subset=["gain_0"]).sort_values("start_utc")
-    config = [f"{int(a)} / {int(b)} dB" if pd.notna(b) else f"{int(a)} dB, mono"
-              for a, b in zip(df["gain_0"], df["gain_1"], strict=True)]
+    config = [_gains(a, b) for a, b in zip(df["gain_0"], df["gain_1"], strict=True)]
     df = df.assign(config=config, dataset=df["dataset"].astype(str))
     agg = {"config": ("config", "first"),
            "sequence": ("config", lambda c: " puis ".join(dict.fromkeys(c))),
