@@ -29,6 +29,7 @@ dans le corpus, pas si la cible y est.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sqlite3
@@ -64,17 +65,24 @@ def lire_enregistrements(db: Path, ids: list[str]) -> pd.DataFrame:
     return rec[rec["recording_id"].isin(set(ids))]
 
 
+def extracteur():
+    """Module de l'extracteur des logits (`scripts/encodage/logits_perch_v2.py`), chargé une
+    fois par son chemin (les scripts ne sont pas un paquet)."""
+    if "logits_perch_v2" not in sys.modules:
+        chemin = REPO / "scripts" / "encodage" / "logits_perch_v2.py"
+        spec = importlib.util.spec_from_file_location("logits_perch_v2", chemin)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["logits_perch_v2"] = module
+        spec.loader.exec_module(module)
+    return sys.modules["logits_perch_v2"]
+
+
 def dossier_logits(cfg: dict, db: Path) -> Path:
     """Dossier des logits du stock Perch 2.0 du détecteur, où l'extracteur les range
     (`scripts/encodage/logits_perch_v2.py`) : F49 de l'audit de portabilité, ceux de Blanci
-    étaient lus pour tout détecteur."""
-    from kit.pipeline import stock_of
-
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
-    try:
-        stock = stock_of(con, cfg, "perch_v2") or "perch_v2-bacpipe1.3.5"
-    finally:
-        con.close()
+    étaient lus pour tout détecteur. Stock : celui de l'extracteur (`stock_du_detecteur`, même
+    repli sans ligne `models` : le seul stock `perch_v2…` de la base)."""
+    stock = extracteur().stock_du_detecteur(cfg, db)
     from kit.core.config import config_path
 
     return config_path(cfg, "logits") / stock  # B20 : paths.logits du détecteur

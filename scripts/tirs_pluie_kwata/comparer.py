@@ -313,8 +313,10 @@ def main(argv: list[str] | None = None) -> Path:
     else:
         sortie = config_path(cfg, "reports") / "comparaison" / f"{nom}.md"
     declarees = (cfg.get("annotations") or {}).get("provenances") or {}  # reste de S24
-    # Textes du rapport : « nos sites » pour les trois détecteurs du projet (F45).
+    # Textes du rapport : « nos sites » pour les trois détecteurs du projet (F45) ; `des_sites`
+    # après « celles », « files d'écoute », « enregistrements ».
     sites = "nos sites" if publie else f"les sites où {nom} servira"
+    des_sites = "de nos sites" if publie else f"des sites où {nom} servira"
     jeux_txt = "jeux publics" if publie else "jeux"
     appel = detecteurs.cli_name(dossier)  # « gunshot », ou le chemin entre guillemets
     code = TARGET_CODES[0]
@@ -511,7 +513,7 @@ def main(argv: list[str] | None = None) -> Path:
     lignes = [
         f"# Comparaison des concurrents de {nom} sur ses jeux annotés",
         "",
-        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}` (ne pas éditer).{ecartes} Vérité : les annotations des {jeux_txt} importées dans la base de {nom} (cible `{code}`), jamais celles de {sites}. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
+        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}` (ne pas éditer).{ecartes} Vérité : les annotations des {jeux_txt} importées dans la base de {nom} (cible `{code}`), jamais celles {des_sites}. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
         "",
         f"**Réserve générale** : ces jeux ne sont pas {sites}. "
         + (
@@ -524,7 +526,7 @@ def main(argv: list[str] | None = None) -> Path:
             if jeu_ecarte
             else f"Pas de colonne « jeu tenu à l'écart » ({hors_jeu or 'aucune logistique hors jeu'}). "
         )
-        + f"Le vrai juge reste les files d'écoute de {sites} (`annotations/projets/`), une fois écoutées.",
+        + f"Le vrai juge reste les files d'écoute {des_sites} (`annotations/projets/`), une fois écoutées.",
         "",
         "## Résumé",
         "",
@@ -615,7 +617,7 @@ def main(argv: list[str] | None = None) -> Path:
         (
             "- Les jeux publics ne ressemblent pas à nos enregistrements (micros, distances, forêt) : un bon classement ici ne promet rien sur nos sites."
             if publie
-            else f"- Les jeux importés ne ressemblent pas forcément aux enregistrements de {sites} (micros, distances, milieu) : un bon classement ici ne promet rien sur eux."
+            else f"- Les jeux importés ne ressemblent pas forcément aux enregistrements {des_sites} (micros, distances, milieu) : un bon classement ici ne promet rien sur eux."
         ),
         "- Le seuil des fausses alarmes est lu sur les données évaluées : il compare les concurrents, il ne se déploie pas.",
         "- Perch 2.0 a appris sur xeno-canto, iNaturalist, le Tierstimmenarchiv et FSD50K (`protocole.md`) : " + perch,

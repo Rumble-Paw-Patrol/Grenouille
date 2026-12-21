@@ -44,6 +44,7 @@ comprise, avec n_h demandé et n tiré.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sqlite3
@@ -59,7 +60,6 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 CLES = ["recording_id", "rang", "window_id", "offset_s"]
 FENETRE_S = 5.0  # sans manifeste des logits
-ENCODEUR = "perch_v2-bacpipe1.3.5"  # stock Perch 2.0 par défaut (Blanci)
 
 
 def score(d: pd.DataFrame, spec: dict) -> pd.Series:
@@ -221,16 +221,24 @@ def stock_et_logits(a: argparse.Namespace, cfg: dict, db: Path) -> tuple[str, Pa
     return stock, dossier, float(m.get("fenetre_s") or FENETRE_S)
 
 
-def stock_perch_du_detecteur(cfg: dict, db: Path) -> str:
-    """Stock Perch 2.0 aux réglages du détecteur, comme l'extracteur ; sans ligne `models` pour
-    lui, le stock par défaut de Perch (`ENCODEUR`)."""
-    from kit.pipeline import stock_of
+def extracteur():
+    """Module de l'extracteur des logits (`scripts/encodage/logits_perch_v2.py`), chargé une
+    fois par son chemin (les scripts ne sont pas un paquet)."""
+    if "logits_perch_v2" not in sys.modules:
+        chemin = REPO / "scripts" / "encodage" / "logits_perch_v2.py"
+        spec = importlib.util.spec_from_file_location("logits_perch_v2", chemin)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["logits_perch_v2"] = module
+        spec.loader.exec_module(module)
+    return sys.modules["logits_perch_v2"]
 
-    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
-    try:
-        return stock_of(con, cfg, "perch_v2") or ENCODEUR
-    finally:
-        con.close()
+
+def stock_perch_du_detecteur(cfg: dict, db: Path) -> str:
+    """Stock Perch 2.0 aux réglages du détecteur, celui de l'extracteur (`stock_du_detecteur`) :
+    sans ligne `models` pour lui, le seul stock `perch_v2…` de la base (relecture du lot 11b :
+    le repli sur `perch_v2-bacpipe1.3.5` cherchait les logits d'une autre version de bacpipe
+    ailleurs que là où l'extracteur les range)."""
+    return extracteur().stock_du_detecteur(cfg, db)
 
 
 def pistes(con: sqlite3.Connection, stock: str, ids: list[str]) -> pd.DataFrame:

@@ -25,7 +25,10 @@ Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sourc
   comptées « doublon contradictoire » (S31). Un même son réencodé (WAV et FLAC, MP3 republié)
   n'a pas les mêmes octets : il n'est pas détecté (S32) ;
 - deux sources au même nom refait (noms qui ne diffèrent que par _, -, espace, point ou accent)
-  : la seconde prend un suffixe `-2`, comptée « collision de nom » (S27) ;
+  : la seconde prend un suffixe `-2`, comptée « collision de nom » (S27). Une destination déjà
+  rangée par un passage précédent n'est reprise que si elle tient le même contenu (octets ;
+  pour un FLAC décodé, empreinte de la source à la provenance), sinon suffixe suivant : un
+  ordre de lecture changé ne met pas l'étiquette d'une source sur l'audio de l'autre ;
 - un fichier déjà rangé n'est jamais effacé par un passage à blanc, ni par un passage qui ne
   l'a pas posé (S30) ; ceux qu'un passage précédent a rangés et que celui-ci ne range plus
   (point renommé) sont comptés, à retirer à la main.
@@ -367,6 +370,33 @@ def poser(src: Path, dest: Path) -> float:
     return info.frames / info.samplerate
 
 
+def provenance_rangee(chemin: Path) -> dict[str, str]:
+    """Empreinte de la source de chaque fichier rangé par un passage précédent
+    (`provenance/<jeu>.csv`), clé : chemin rangé en minuscules ; vide sans provenance."""
+    if not chemin.is_file():
+        return {}
+    with chemin.open(newline="", encoding="utf-8") as fh:
+        return {row["fichier"].lower(): row["blake2b"] for row in csv.DictReader(fh)}
+
+
+def destination_libre(src: Path, h: str, dest: Path, h_rangee: str | None) -> bool:
+    """Vrai si `dest` est libre pour la source `src` (empreinte `h`) : absente, ou déjà rangée
+    avec le même contenu. S27 entre deux passages : `poser()` ne réécrit pas une destination
+    qui existe ; si l'ordre de lecture change, elle peut tenir l'audio d'une autre source au
+    même nom refait. Lien dur ou copie : octets comparés. FLAC décodé d'un MP3 : empreinte de
+    sa source à la provenance (`h_rangee`) ; sans provenance, contenu invérifiable : pas libre."""
+    if not dest.exists():
+        return True
+    if src.suffix.lower() == ".mp3":
+        return h_rangee == h
+    try:
+        if dest.samefile(src):
+            return True
+    except OSError:
+        pass
+    return empreinte(dest) == h
+
+
 def source_citee(src: Path) -> str:
     """Source écrite à la provenance : relative à `data/external` si elle y est, sinon son
     chemin absolu (jeu d'un manifeste rangé ailleurs, F46)."""
@@ -476,16 +506,22 @@ def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = 
     retenus = [(f, h) for f, h in retenus if h not in contradictoires]
 
     # 2. Rangement. Une destination déjà prise par une autre source (noms qui ne diffèrent
-    # que par _, -, espace, point, accent) reçoit un suffixe (S27).
+    # que par _, -, espace, point, accent) reçoit un suffixe (S27) : prise dans ce passage, ou
+    # rangée par un passage précédent avec un autre contenu (`destination_libre`).
     prises: dict[str, str] = {}
+    anciennes: dict[str, dict[str, str]] = {}
     par_jeu: dict[str, list[tuple[str, float, float, str]]] = {}
     prov: dict[str, list[tuple[str, str, str]]] = {}
     for f, h in retenus:
         suffixe = ".flac" if f.src.suffix.lower() == ".mp3" else ".wav"
         dossier_rel = f"{f.jeu}/{slug(f.site)}/{slug(f.micro)}"
         nom = nom_cible(f)
+        if f.jeu not in anciennes:
+            anciennes[f.jeu] = provenance_rangee(prov_dir / f"{f.jeu}.csv")
         rel, k = f"{dossier_rel}/{nom}{suffixe}", 1
-        while rel.lower() in prises:  # Windows : casse ignorée
+        while rel.lower() in prises or not destination_libre(
+            f.src, h, audio / rel, anciennes[f.jeu].get(rel.lower())
+        ):  # Windows : casse ignorée
             k += 1
             rel = f"{dossier_rel}/{nom}-{k}{suffixe}"
         if k > 1:
