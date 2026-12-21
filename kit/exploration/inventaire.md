@@ -257,10 +257,10 @@ Rejouer tous les chiffres de la présentation n° 4 : `uv run python scripts/ver
 - Limite : une horloge qui écrit la même fausse heure dans le nom et l'en-tête ne se voit pas.
 - Prez n° 4 : diapos 9 et 11 (`clock_off`). Résultat : 78 enregistrements à plus de 5 min (les 78 `clock_off`) : 72 à −180 min (en-tête en UTC, déclenchements de test de CDR et Mataroni), 4 en 2023 (−180 à −300 min), 2 à +60 min (deux tests de CDR). Ce qu'on peut dire : hors Molokoï, tous les écarts d'horloge en base sont des tests, déjà écartés pour leur durée. Ce qu'on ne peut pas dire : l'écart des 1 521 enregistrements corrigés, effacé de la base par la correction (voir `clock_offsets`).
 
-#### `clock_offsets(headers, utc_offset_h)` — [inventaire.py:877](inventaire.py#L877)
+#### `clock_offsets(headers, utc_offset_h, dataset_utc_offset_h=None)` — [inventaire.py:877](inventaire.py#L877)
 
 - Question : de combien l'en-tête d'un fichier s'écarte-t-il de son nom, et sous quel fuseau ?
-- Entrée : `read_headers` (ou l'échantillon des pistes, colonne `guano_timestamp` lue par `parse_guano_timestamp`), `recorder.filename_utc_offset_h`. Sortie : heure du nom, heure de l'en-tête, écart, fuseau.
+- Entrée : `read_headers` (ou l'échantillon des pistes, colonne `guano_timestamp` lue par `parse_guano_timestamp`), `recorder.filename_utc_offset_h`, que `dataset_utc_offset_h` (`recorder.dataset_utc_offset_h`, `core.heures.dataset_offsets(cfg)`) remplace pour les jeux qu'il nomme. Sortie : heure du nom, heure de l'en-tête, écart, fuseau.
 - Règle : nom en heure locale ; en-tête avec son fuseau. Limite : ne voit que les fichiers lus.
 - Prez n° 4 : diapo 9. Résultat :
   - dans l'échantillon des pistes, 3 556 en-têtes en « -3:00 » et 51 en « -4:00 », tous de Molokoï SMA14636, tous à +60 min ;
@@ -441,10 +441,10 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 - Règle : comme `qc.qc_indices` (moyenne retirée, Welch de `qc._welch`, 2 048 points, 2 min entières), puis somme des raies de chaque bande, en dB. Testé sur un sinus : a²/2 dans sa bande, à 0,1 dB près.
 - Limite : spectre moyen sur 2 min, un défaut de quelques secondes s'y dilue.
 
-#### `spectral_gaps(levels, sample, utc_offset_h)` — [inventaire.py:1481](inventaire.py#L1481)
+#### `spectral_gaps(levels, sample, utc_offset_h, dataset_utc_offset_h=None)` — [inventaire.py:1481](inventaire.py#L1481)
 
 - Question : bande par bande, la piste 0 entend-elle comme la piste 1, au gain près ?
-- Règle : d(f) = L0 − L1 − (gain 0 − gain 1), gains lus dans l'en-tête de chaque fichier (`echantillon_pistes.csv`).
+- Règle : d(f) = L0 − L1 − (gain 0 − gain 1), gains lus dans l'en-tête de chaque fichier (`echantillon_pistes.csv`). Le jour local (`day`) se lit au décalage du site, `utc_offset_h`, que `dataset_utc_offset_h` (`recorder.dataset_utc_offset_h`, `core.heures.dataset_offsets(cfg)`) remplace pour les jeux qu'il nomme ; sans ce paramètre, tous les jeux sont au décalage du site. Le script de la figure qui suit la diapo 20 de la prez n° 4, `documentation/prez/scripts/figure_spectre_pistes.py`, ne le passe pas : script figé de Blanci, qui n'a qu'un fuseau (il importe encore `blanci.`, le nom d'avant le paquet `kit`).
 - Limite : deux pistes étouffées ensemble ont d ≈ 0 (la règle du son étouffé reste en parallèle) ; une bande où la scène est sous le bruit propre de l'enregistreur compare deux bruits de fond, pas deux micros (Kaw D : d ≈ 0 au-dessus de 12 kHz pendant sa perte de 25 dB).
 
 #### `spectral_gap_by_point(gaps, fmin=100, fmax=12000, window_days=14, min_days=7)` — [inventaire.py:1529](inventaire.py#L1529)
