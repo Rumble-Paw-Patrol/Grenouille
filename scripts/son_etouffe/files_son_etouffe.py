@@ -169,8 +169,10 @@ def main() -> None:
         others = pd.read_csv(old["ecartes"])
         others = others[~others["reason"].str.contains("micro_dans_sac")].copy()
         others["reason"] = others["reason"].str.replace("ecartes/", "autres_drapeaux/", regex=False)
+        source = "d'après la file historique `ecartes` (ex-motifs 3 à 5)"
     else:  # X16 : sans elle, d'après les drapeaux de la base
         others = flagged_recordings(con)
+        source = "enregistrements qui portent `duration_off` ou `off_campaign` en base"
     con.close()
 
     about = {
@@ -205,7 +207,7 @@ def main() -> None:
         "autres_drapeaux",
         about
         | {
-            "contenu": "durée anormale et/ou hors relevé (ex-motifs 3 à 5 de `ecartes`) ; "
+            "contenu": f"durée anormale et/ou hors relevé, {source} ; "
             "enregistrements entiers, durée inchangée"
         },
     )

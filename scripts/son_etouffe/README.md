@@ -12,7 +12,7 @@ Scripts propres à Blanci (Song Meter stéréo, enregistrements de 120 s datés)
 
 Les scripts qui repèrent les enregistrements au son étouffé, piste par piste. Un enregistrement n'est écarté que si les deux pistes sont étouffées ; s'il en reste une valable, il est gardé avec son drapeau.
 
-- `qc_deux_pistes.py` : mesure `hf_ratio` et `rms_dbfs` sur les deux canaux des micros signalés. Un enregistrement n'est écarté que si les deux pistes sont étouffées ; s'il en reste une valable, il est gardé avec son drapeau. Sorties dans `paths.reports/son_etouffe/`.
+- `qc_deux_pistes.py` : mesure `hf_ratio` et `rms_dbfs` sur les deux canaux des micros signalés. Un enregistrement n'est écarté que si les deux pistes sont étouffées ; s'il en reste une valable, il est gardé avec son drapeau. Sorties dans `paths.reports/son_etouffe/`. La lecture de l'audio est reprenable : `mesures_brutes.csv` garde la coupure de chaque mesure (`hf_hz`), et une mesure prise à une autre coupure que `qc.muffled_hf_hz` est refaite.
   
 - `files_son_etouffe.py` : écrit les files d'écoute (`muffled_perdus`, `muffled_douteux`, `autres_drapeaux`) d'après les mesures de `qc_deux_pistes.py`. Sans file historique `ecartes` (supprimée par `--remplacer`), `autres_drapeaux` reprend les enregistrements qui portent `duration_off` ou `off_campaign` en base ; le script se relance. Elles arrivent dans `detecteurs/Blanci/annotations/files_ecoute/`.
 

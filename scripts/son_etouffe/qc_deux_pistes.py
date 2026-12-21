@@ -7,6 +7,8 @@ seule piste 1 n'est jamais vu, et un micro écarté pour sa piste 0 a peut-être
 valable. Lecture seule : la base est ouverte en `mode=ro`, rien n'est écrit dans
 `recordings.qc_flags` ni sur les disques d'audio. Sorties : `paths.reports/son_etouffe/`
 (mesures, enregistrements, suites, épisodes, micros) et la file `paths.queues/son_etouffe/`.
+Reprise : `mesures_brutes.csv` garde la coupure de chaque mesure (`hf_hz`) ; une mesure prise à
+une autre coupure que `qc.muffled_hf_hz` est refaite.
 
     uv run python scripts/son_etouffe/qc_deux_pistes.py               # lit l'audio (reprenable)
     uv run python scripts/son_etouffe/qc_deux_pistes.py --sans-audio  # tableaux et file seulement
@@ -60,7 +62,18 @@ RUN_GAP = pd.Timedelta(minutes=60)
 # Commentaires d'écoute qui disent un son étouffé (le poste n'a pas de réponse pour ça).
 MUFFLED_COMMENT = re.compile(r"touff|dans (?:le |un )?sac", re.IGNORECASE)
 EXTRACT_S = 30.0
-MEASURES = ["recording_id", "fichier", "hf_ratio_0", "rms_dbfs_0", "hf_ratio_1", "rms_dbfs_1"]
+MEASURES = [
+    "recording_id",
+    "fichier",
+    "hf_hz",
+    "hf_ratio_0",
+    "rms_dbfs_0",
+    "hf_ratio_1",
+    "rms_dbfs_1",
+]
+# Coupure des mesures d'un `mesures_brutes.csv` sans colonne `hf_hz` (écrit avant la reprise du
+# lot N-scripts) : 2 kHz, en dur jusqu'à X17, et la coupure de Blanci depuis.
+LEGACY_HF_HZ = 2000.0
 
 
 def read_only(db: Path) -> sqlite3.Connection:
@@ -112,14 +125,33 @@ def selection(con: sqlite3.Connection, micros: list[str] | None = None) -> pd.Da
     )
 
 
+def read_measures(out: Path, hf_hz: float) -> pd.DataFrame:
+    """Mesures de `out` prises à la coupure `hf_hz` (une par enregistrement, la dernière),
+    sans la colonne `hf_hz`. Une ligne mesurée à une autre coupure (`qc.muffled_hf_hz` changé
+    entre deux lancements) n'est pas reprise : `measure` la remesure."""
+    table = pd.read_csv(out)
+    if "hf_hz" not in table:
+        table["hf_hz"] = LEGACY_HF_HZ
+    table = table[np.isclose(table["hf_hz"].astype(float), hf_hz)]
+    return table.drop_duplicates("recording_id", keep="last").drop(columns="hf_hz")
+
+
 def measure(cfg: dict, todo: pd.DataFrame, out: Path, workers: int) -> None:
-    """Indices des deux pistes, ajoutés à `out` au fil de l'eau ; reprenable (ce qui y est
-    déjà est sauté)."""
-    done = set(pd.read_csv(out)["recording_id"]) if out.exists() else set()
+    """Indices des deux pistes, ajoutés à `out` au fil de l'eau ; reprenable : ce qui y est
+    déjà à la même coupure est sauté, une ligne prise à une autre coupure est remesurée."""
+    hf_hz = muffled_hf_hz(cfg["qc"])  # coupure de `kit … qc` (X17 ; avant : 2 kHz en dur)
+    done: set = set()
+    if out.exists():
+        table = pd.read_csv(out)
+        if "hf_hz" not in table:  # fichier d'avant la colonne : réécrit avec elle
+            table.assign(hf_hz=LEGACY_HF_HZ).reindex(columns=MEASURES).to_csv(out, index=False)
+        done = set(read_measures(out, hf_hz)["recording_id"])
+        other = set(table["recording_id"]) - done
+        if other:
+            print(f"{len(other)} mesurés à une autre coupure que {hf_hz:g} Hz : remesurés")
     todo = todo[~todo["recording_id"].isin(done)]
     print(f"{len(done)} déjà mesurés, {len(todo)} à lire", flush=True)
     raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
-    hf_hz = muffled_hf_hz(cfg["qc"])  # coupure de `kit … qc` (X17 ; avant : 2 kHz en dur)
 
     def prepare(rec) -> dict | None:
         full = locate(rec.path, raw, renamed=renamed)
@@ -129,7 +161,7 @@ def measure(cfg: dict, todo: pd.DataFrame, out: Path, workers: int) -> None:
             wav, sr = sf.read(full, dtype="float32", always_2d=True)
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return None
-        row = {"recording_id": rec.recording_id, "fichier": str(full)}
+        row = {"recording_id": rec.recording_id, "fichier": str(full), "hf_hz": hf_hz}
         for c in range(min(2, wav.shape[1])):
             indices = qc_indices(wav[:, c], sr, hf_hz)
             row[f"hf_ratio_{c}"], row[f"rms_dbfs_{c}"] = indices["hf_ratio"], indices["rms_dbfs"]
@@ -394,7 +426,8 @@ def main() -> None:
     if not measured.exists():
         sys.exit("aucune mesure : brancher le disque de l'audio et relancer sans --sans-audio")
 
-    rec = rec.merge(pd.read_csv(measured), on="recording_id", how="left")
+    measures = read_measures(measured, muffled_hf_hz(qc))
+    rec = rec.merge(measures, on="recording_id", how="left")
     complete = rec["hf_ratio_0"].notna().all()
     print(f"{rec['hf_ratio_0'].notna().sum()} mesurés sur {len(rec)}", flush=True)
     both = rec.dropna(subset=["hf_ratio_0", "hf_ratio_0_base"])
