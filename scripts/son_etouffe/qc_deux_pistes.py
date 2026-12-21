@@ -35,11 +35,14 @@ os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 22
 from kit.annotation.selection import write_queue
 from kit.core.ahead import ahead
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.core.locate import locate
 from kit.inputs.qc import (
+    _track_hf,
     cusum_settings,
     muffled_candidate,
     muffled_cusum,
+    muffled_hf_hz,
     parse_flags,
     qc_indices,
 )
@@ -116,6 +119,7 @@ def measure(cfg: dict, todo: pd.DataFrame, out: Path, workers: int) -> None:
     todo = todo[~todo["recording_id"].isin(done)]
     print(f"{len(done)} déjà mesurés, {len(todo)} à lire", flush=True)
     raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
+    hf_hz = muffled_hf_hz(cfg["qc"])  # coupure de `kit … qc` (X17 ; avant : 2 kHz en dur)
 
     def prepare(rec) -> dict | None:
         full = locate(rec.path, raw, renamed=renamed)
@@ -127,7 +131,7 @@ def measure(cfg: dict, todo: pd.DataFrame, out: Path, workers: int) -> None:
             return None
         row = {"recording_id": rec.recording_id, "fichier": str(full)}
         for c in range(min(2, wav.shape[1])):
-            indices = qc_indices(wav[:, c], sr)
+            indices = qc_indices(wav[:, c], sr, hf_hz)
             row[f"hf_ratio_{c}"], row[f"rms_dbfs_{c}"] = indices["hf_ratio"], indices["rms_dbfs"]
         return row
 
@@ -156,18 +160,20 @@ def measure(cfg: dict, todo: pd.DataFrame, out: Path, workers: int) -> None:
 def track_flags(rec: pd.DataFrame, qc: dict) -> pd.DataFrame:
     """Piste par piste : candidat (`qc_flags`, seuil actuel) et étouffé (piste retenue par la
     carte CUSUM, `muffled_cusum`, comme `apply_audio_flags`). Une piste absente (fichier mono)
-    n'est pas candidate."""
+    n'est pas candidate. Comme `kit … qc` (`_track_hf`, X17 de l'audit de portabilité) : une
+    piste muette, ou dont la f_e (`sample_rate`) ne dépasse pas deux fois `qc.muffled_hf_hz`,
+    n'entre pas dans la carte et n'est pas candidate."""
     rec = rec.copy()
+    rates = rec["sample_rate"] if "sample_rate" in rec else pd.Series(np.nan, index=rec.index)
+    rates = [None if pd.isna(sr) else float(sr) for sr in rates]
     for c in (0, 1):
-        measured = rec[f"hf_ratio_{c}"].notna()
-        rec[f"candidat_{c}"] = [
-            bool(m) and muffled_candidate({"hf_ratio": h, "rms_dbfs": r}, qc)
-            for m, h, r in zip(measured, rec[f"hf_ratio_{c}"], rec[f"rms_dbfs_{c}"], strict=True)
+        indices = [
+            None if pd.isna(h) else {"hf_ratio": h, "rms_dbfs": r, "sr": sr}
+            for h, r, sr in zip(rec[f"hf_ratio_{c}"], rec[f"rms_dbfs_{c}"], rates, strict=True)
         ]
-        loud = rec[f"rms_dbfs_{c}"] >= float(qc["silent_dbfs"])
+        rec[f"candidat_{c}"] = [i is not None and muffled_candidate(i, qc) for i in indices]
         kept = muffled_cusum(
-            rec.assign(hf_ratio=rec[f"hf_ratio_{c}"].where(measured & loud)),
-            **cusum_settings(qc),
+            rec.assign(hf_ratio=[_track_hf(i, qc) for i in indices]), **cusum_settings(qc)
         )
         rec[f"etouffe_{c}"] = rec["recording_id"].isin(kept)
     return rec
@@ -361,6 +367,8 @@ def listening_queue(rec: pd.DataFrame, episodes: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sans-audio", action="store_true", help="ne relit pas l'audio")
     parser.add_argument("--workers", type=int, default=4)
@@ -396,7 +404,9 @@ def main() -> None:
     rec = number_runs(track_flags(rec, qc), qc)
     runs = runs_table(rec, qc)
     rec = number_episodes(rec, runs) if len(runs) else rec.assign(episode="")
-    episodes = episodes_table(rec, runs) if len(runs) else pd.DataFrame(columns=["etat"])
+    # Aucune suite (aucune piste candidate) : table vide, avec les colonnes que lit micros_table.
+    empty = pd.DataFrame(columns=["episode", "site", "mic_id", "n", "etat", "debut_utc", "fin_utc"])
+    episodes = episodes_table(rec, runs) if len(runs) else empty
     micros = micros_table(rec, episodes)
 
     keep = [

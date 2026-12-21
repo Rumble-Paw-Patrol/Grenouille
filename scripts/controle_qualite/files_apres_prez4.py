@@ -26,6 +26,7 @@ import pandas as pd
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.config import default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.exploration import inventaire as inv
 
 KAW_D = "SMA14079"
@@ -112,6 +113,8 @@ def file_coupes(rec: pd.DataFrame, con, cfg, ecoutes: set[str]) -> pd.DataFrame:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--creneau", default="06:00", help="créneau local des étapes de Kaw D")
     ap.add_argument("--seuil", type=float, default=0.5, help="score BlanciNet minimal")

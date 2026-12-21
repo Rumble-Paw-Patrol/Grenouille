@@ -23,6 +23,7 @@ import sqlite3
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.inputs.qc import (
     annotation_flags,
     apply_annotation_flags,
@@ -33,6 +34,8 @@ from kit.inputs.qc import (
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", default=None)
     ap.add_argument("--garder", nargs="*", default=[], help="recording_id à garder (keep)")

@@ -30,6 +30,7 @@ import pandas as pd
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect, model_params, recording_id_for, utc_now, window_id_for
+from kit.core.detecteurs import detector_name
 
 MODELE = "blancinet"
 # Remarque d'une fenêtre fausse → (classe, espèce), comme à l'import de dataset1.
@@ -69,6 +70,8 @@ def label_de(ligne) -> tuple[str, str | None]:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (comparaison avec BlanciNet) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("fichier", type=Path)
     ap.add_argument("--essai", action="store_true", help="n'écrit rien")

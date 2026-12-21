@@ -8,11 +8,13 @@ Je me suis rendu compte récemment que certains enregistrements dont la piste 0 
 piste 1 valable. 497 enregistrements dont la piste 1 était valable ont donc été réintégrés au corpus,
 104 douteux vont être réécoutés pour être sûr et 399 enregistrements sont considérés perdus car les deux pistes sont étouffées.
 
+Scripts propres à Blanci (Song Meter stéréo, enregistrements de 120 s datés) : lancés sur un autre détecteur (`KIT_DETECTEUR`), ils refusent avant toute lecture (X19 de l'audit de portabilité). Les files sont lues et écrites dans celles du détecteur (`paths.queues`, à défaut `annotations/files_ecoute/`) ; les seuils (`qc.muffled_hf_ratio`, `qc.muffled_hf_hz`) et la f_e suivent ceux de `kit blanci qc` : une piste franchement valable a un `hf_ratio` d'au moins deux fois `qc.muffled_hf_ratio` dans les deux scripts de la chaîne.
+
 Les scripts qui repèrent les enregistrements au son étouffé, piste par piste. Un enregistrement n'est écarté que si les deux pistes sont étouffées ; s'il en reste une valable, il est gardé avec son drapeau.
 
 - `qc_deux_pistes.py` : mesure `hf_ratio` et `rms_dbfs` sur les deux canaux des micros signalés. Un enregistrement n'est écarté que si les deux pistes sont étouffées ; s'il en reste une valable, il est gardé avec son drapeau. Sorties dans `paths.reports/son_etouffe/`.
   
-- `files_son_etouffe.py` : écrit les files d'écoute (`muffled_perdus`, `muffled_douteux`, `autres_drapeaux`) d'après les mesures de `qc_deux_pistes.py`. Elles arrivent dans `detecteurs/Blanci/annotations/files_ecoute/`.
+- `files_son_etouffe.py` : écrit les files d'écoute (`muffled_perdus`, `muffled_douteux`, `autres_drapeaux`) d'après les mesures de `qc_deux_pistes.py`. Sans file historique `ecartes` (supprimée par `--remplacer`), `autres_drapeaux` reprend les enregistrements qui portent `duration_off` ou `off_campaign` en base ; le script se relance. Elles arrivent dans `detecteurs/Blanci/annotations/files_ecoute/`.
 
 - `bascules_fines.py` : repère les micros qui s'étouffent ou se libèrent **en plein enregistrement**, sur tout le corpus. Tri sur les indices déjà en base (suites de fichiers bas, même plus courtes que les 4 du drapeau), puis `hf_ratio` par tranche de 2 s sur les deux pistes, marche d'un facteur 6 au moins, forme de la marche (brusque = geste, progressive = bonnette qui s'imbibe ou sèche), synchronie avec les autres micros du site, bord de campagne. Remplace `file_bascules.py`, dont les 11 candidats de CDR étaient des micros dans un sac. Sorties dans `paths.reports/son_etouffe/bascules_fines/` et la file `bascules_fines` ; `degradees` écrit la file `piste0_encodee_degradee`.
 

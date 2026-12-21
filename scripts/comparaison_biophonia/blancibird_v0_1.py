@@ -50,6 +50,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect
+from kit.core.detecteurs import detector_name
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import recall_at_precision
 from kit.heads.head import oof_scores, train_head
@@ -208,6 +209,8 @@ def mesures(df: pd.DataFrame, cols: list[str]) -> dict:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (comparaison avec BlanciNet) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__.split(chr(10) * 2)[0])
     ap.add_argument("--bv", action="store_true", help="V0.2 : ajoute les vérifications de BV")
     ap.add_argument("--encodeur", default=ENCODEUR)

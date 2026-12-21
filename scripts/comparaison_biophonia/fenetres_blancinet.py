@@ -37,6 +37,7 @@ from scipy.special import expit
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect
+from kit.core.detecteurs import detector_name
 from kit.embedding.store import gated_mask
 from kit.heads.signal_processing import apply_gate
 from kit.inputs.dataset import current_labels, interval_labels, load_spans, recordings_table
@@ -127,6 +128,8 @@ def annotations(con, fen: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (comparaison avec BlanciNet) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--encodeur", default="birdnet-bacpipe1.3.5")
     ap.add_argument("--tete", default="v1", help="version de tête (défaut v1 : Blancibird V0)")

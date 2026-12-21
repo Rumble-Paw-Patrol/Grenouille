@@ -43,6 +43,7 @@ from scipy.signal import coherence
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.core.heures import local_datetimes, utc_offsets
 from kit.core.locate import locate
 from kit.inputs.ingest import read_guano
@@ -165,6 +166,8 @@ def work(data: bytes | str) -> dict[str, object]:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default=None)
     ap.add_argument("--limite", type=int, default=None)

@@ -39,6 +39,7 @@ import numpy as np
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect, encoder_params, model_params
+from kit.core.detecteurs import detector_name
 from kit.evaluation.evaluate import evaluate, grouped_folds
 from kit.heads.head import _choose_C, fit_logistic
 from kit.heads.signal_processing import GATED_SCORE
@@ -58,6 +59,8 @@ VERSION = "v1"  # Blancibird V0
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (comparaison avec BlanciNet) : refusé pour {nom}")
     raise SystemExit(
         "rejeu de Blancibird V0 impossible depuis le n° 231 : V0 apprenait des négatifs présumés, "
         "retirés du jeu d'entraînement ; les sorties déjà écrites restent valables"

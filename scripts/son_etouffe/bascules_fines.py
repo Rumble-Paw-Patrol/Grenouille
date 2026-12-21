@@ -48,6 +48,7 @@ import soundfile as sf
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.core.locate import locate
 from kit.inputs.qc import qc_indices
 
@@ -457,6 +458,8 @@ def degradees(cfg: dict) -> None:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("etape", choices=["tri", "mesure", "file", "degradees"])
     ap.add_argument("--config", default=None)

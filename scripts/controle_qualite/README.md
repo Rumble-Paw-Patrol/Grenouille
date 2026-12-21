@@ -1,5 +1,7 @@
 # Contrôle qualité : vérifications sur échantillon
 
+Scripts propres à Blanci (Song Meter stéréo, enregistrements de 120 s datés) : sur un autre détecteur (`KIT_DETECTEUR`), ils refusent avant toute lecture (X19 de l'audit de portabilité).
+
 Scripts qui vérifient ce que l'inventaire et le contrôle qualité (`kit blanci ingest`, `kit blanci qc`, `kit blanci flag`) décident, sans rien écrire dans la base ni sur les disques. Leurs sorties vont dans `paths.reports/` et sont lues par les notebooks `05_inventaire` et `06_controle_qualite`.
 
 - `echantillon_pistes.py` : un enregistrement par micro et par jour, plus ceux qui encadrent une bascule de piste étouffée. Mesure les deux pistes : gains réglés (en-tête GUANO), écart de niveau entre pistes, `hf_ratio` par tranche de 10 s, indices de défaut (clics, trous numériques, facteur de crête). Reprenable. Environ 45 min pour les deux disques.

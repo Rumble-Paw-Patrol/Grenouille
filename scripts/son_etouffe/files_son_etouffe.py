@@ -9,12 +9,18 @@ Si une piste est valable il est gardé, avec son drapeau ; douteux, il va à l'�
 - `muffled_douteux`  : une piste étouffée et l'autre pas franchement claire, ou noté étouffé à
                        l'écoute sans suite assez longue ; un extrait de 5 s par enregistrement ;
 - `autres_drapeaux`  : durée anormale / hors relevé (ex-`ecartes`, motifs 3 à 5), enregistrements
-                       entiers, durée intacte ;
+                       entiers, durée intacte ; sans file `ecartes` (détecteur qui ne l'a jamais
+                       eue, ou supprimée par `--remplacer`) : les enregistrements qui portent
+                       `duration_off` ou `off_campaign` en base (X16 de l'audit de portabilité) ;
 et `paths.reports/reencodage_piste1/` : les enregistrements gardés grâce à la seule piste 1
 (piste 0 étouffée, jamais encodés), à encoder avec `audio.channel` = 1.
 
+Piste « franchement valable » : `hf_ratio` d'au moins `CLEAR_FACTOR` fois `qc.muffled_hf_ratio`,
+le même plancher que `qc_deux_pistes.py` (X18 ; avant : 0,10 en dur, le double du seuil de
+Blanci).
+
 Lecture seule de la base. Avec `--remplacer`, les files `ecartes` et `son_etouffe` sont
-supprimées une fois les nouvelles écrites.
+supprimées (si elles existent) une fois les nouvelles écrites.
 """
 
 from __future__ import annotations
@@ -30,20 +36,30 @@ import pandas as pd
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import queue_dir, write_queue
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.inputs.qc import flag_raised, parse_flags, positive_recordings
 
 EXTRACT_S = 5.0
-# Ratio d'une piste « franchement valable » : le double du seuil d'étouffement (0,05).
-CLEAR_HF = 0.10
+# Piste « franchement valable » : au moins le double du seuil d'étouffement
+# (`qc.muffled_hf_ratio`), comme `CLEAR_FACTOR` de `qc_deux_pistes.py` (X18).
+CLEAR_FACTOR = 2.0
 OTHER_FLAGS = ("silent", "duration_off", "off_campaign")
+# Drapeaux de la file `autres_drapeaux` (ceux que `confirmer_drapeaux.py` y confirme).
+QUEUE_FLAGS = ("duration_off", "off_campaign")
 
 
-def classify(rec: pd.DataFrame) -> pd.DataFrame:
+def clear_hf(qc: dict) -> float:
+    """Plancher d'une piste « franchement valable » : `CLEAR_FACTOR` × `qc.muffled_hf_ratio`
+    (0,10 pour Blanci, à 0,05)."""
+    return CLEAR_FACTOR * float(qc["muffled_hf_ratio"])
+
+
+def classify(rec: pd.DataFrame, clear: float = 0.10) -> pd.DataFrame:
     """État de chaque enregistrement mesuré : perdu, douteux, garde_piste_1 (piste 0
     étouffée, piste 1 valable : à encoder), garde_piste_0 (piste 1 étouffée, piste 0 valable),
-    ou vide."""
+    ou vide. `clear` : plancher d'une piste franchement valable (`clear_hf`)."""
     e0, e1 = rec["etouffe_0"], rec["etouffe_1"]
-    clear0, clear1 = rec["hf_ratio_0"] >= CLEAR_HF, rec["hf_ratio_1"] >= CLEAR_HF
+    clear0, clear1 = rec["hf_ratio_0"] >= clear, rec["hf_ratio_1"] >= clear
     state = pd.Series("", index=rec.index)
     state[rec["note_ecoute"]] = "douteux"  # noté étouffé à l'oreille, sans suite assez longue
     state[e0 & ~e1] = "douteux"
@@ -82,7 +98,38 @@ def extracts(rec: pd.DataFrame, durations: pd.Series, name: str) -> pd.DataFrame
     return out.sort_values(["dataset", "site", "mic_id", "start_utc"], ignore_index=True)
 
 
+def flagged_recordings(con: sqlite3.Connection) -> pd.DataFrame:
+    """File `autres_drapeaux` d'après la base (X16) : les enregistrements entiers qui portent
+    `duration_off` ou `off_campaign` (`QUEUE_FLAGS`), rangés par jeu, site, micro, heure."""
+    rec = pd.read_sql_query(
+        "SELECT recording_id, path, dataset, site, mic_id, start_utc, duration_s, qc_flags "
+        "FROM recordings",
+        con,
+    )
+    flags = rec.pop("qc_flags").map(parse_flags)
+    raised = flags.map(lambda f: ",".join(k for k in QUEUE_FLAGS if flag_raised(f, k)))
+    rec, raised = rec[raised != ""], raised[raised != ""]
+    out = pd.DataFrame(
+        {
+            "recording_id": rec["recording_id"],
+            "path": rec["path"],
+            "site": rec["site"],
+            "mic_id": rec["mic_id"],
+            "start_utc": rec["start_utc"],
+            "offset_s": 0.0,
+            "dur_s": rec["duration_s"].astype(float),
+            "score": float("nan"),
+            "reason": "autres_drapeaux/" + raised,
+            "source": "flag",
+            "dataset": rec["dataset"],
+        }
+    )
+    return out.sort_values(["dataset", "site", "mic_id", "start_utc"], ignore_index=True)
+
+
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--remplacer", action="store_true", help="supprime ecartes et son_etouffe")
     args = parser.parse_args()
@@ -106,7 +153,8 @@ def main() -> None:
         if any(flag_raised(f, k) for k in OTHER_FLAGS)
     }
 
-    measured = classify(measured)
+    clear = clear_hf(cfg["qc"])
+    measured = classify(measured, clear)
     measured["autres"] = measured["recording_id"].map(other).fillna("")
     # Les autres drapeaux passent en premier : l'enregistrement est écarté de toute façon.
     kept = measured[(measured["autres"] == "") & ~measured["recording_id"].isin(protected)]
@@ -117,12 +165,17 @@ def main() -> None:
 
     queues = queue_dir(cfg)
     old = {name: queues / name / "candidats.csv" for name in ("ecartes", "son_etouffe")}
-    others = pd.read_csv(old["ecartes"])
-    others = others[~others["reason"].str.contains("micro_dans_sac")].copy()
-    others["reason"] = others["reason"].str.replace("ecartes/", "autres_drapeaux/", regex=False)
+    if old["ecartes"].is_file():  # file historique de Blanci, reprise telle quelle
+        others = pd.read_csv(old["ecartes"])
+        others = others[~others["reason"].str.contains("micro_dans_sac")].copy()
+        others["reason"] = others["reason"].str.replace("ecartes/", "autres_drapeaux/", regex=False)
+    else:  # X16 : sans elle, d'après les drapeaux de la base
+        others = flagged_recordings(con)
+    con.close()
 
     about = {
-        "origine": "scripts/son_etouffe/files_son_etouffe.py, d'après F:/data/reports/son_etouffe/"
+        "origine": "scripts/son_etouffe/files_son_etouffe.py, d'après "
+        f"{(reports / 'son_etouffe').as_posix()}/"
     }
     write_queue(
         cfg,
@@ -140,7 +193,8 @@ def main() -> None:
         "muffled_douteux",
         about
         | {
-            "contenu": "une piste étouffée et l'autre limite (hf 0,05-0,10) ou non retenue "
+            "contenu": "une piste étouffée et l'autre limite "
+            f"(hf {float(cfg['qc']['muffled_hf_ratio']):g}-{clear:g}) ou non retenue "
             "par la règle des suites, ou noté étouffé à l'écoute sans suite ; extrait de 5 s ; "
             "la colonne `cause` dit pourquoi"
         },
@@ -171,9 +225,10 @@ def main() -> None:
     print(f"protégés (A. blanci entendu) : {measured['recording_id'].isin(protected).sum()}")
     print(doubtful["cause"].value_counts().to_string())
     if args.remplacer:
-        for name in old:
+        gone = [name for name in old if (queues / name).is_dir()]
+        for name in gone:
             shutil.rmtree(queues / name)
-        print("supprimées : ecartes, son_etouffe")
+        print("supprimées :", ", ".join(gone) or "aucune (déjà absentes)")
 
 
 if __name__ == "__main__":

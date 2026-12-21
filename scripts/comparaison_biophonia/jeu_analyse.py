@@ -37,6 +37,7 @@ import pyarrow.parquet as pq
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect, window_id_for
+from kit.core.detecteurs import detector_name
 from kit.embedding.store import gated_mask
 from kit.heads.head import Head
 from kit.heads.signal_processing import apply_gate
@@ -138,6 +139,8 @@ def extraits(con) -> pd.DataFrame:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (comparaison avec BlanciNet) : refusé pour {nom}")
     cfg = load_config(default_user_config())
     con = connect(config_path(cfg, "db"))
     out_dir = config_path(cfg, "reports") / "comparaison_biophonia"

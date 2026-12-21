@@ -30,6 +30,7 @@ from textes import bref, methode, reserves  # à côté de ce script
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
 from kit.core.db import connect, model_params
+from kit.core.detecteurs import detector_name
 
 ICI = Path(__file__).parent
 POSITIFS = ["blanci", "blanci_chorus", "blanci_solo"]
@@ -247,6 +248,8 @@ def fr(x: float, d: int = 2) -> str:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (comparaison avec BlanciNet) : refusé pour {nom}")
     cfg = load_config(default_user_config())
     con = connect(config_path(cfg, "db"))
     base = config_path(cfg, "reports") / "comparaison_biophonia"

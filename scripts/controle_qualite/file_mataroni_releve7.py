@@ -28,6 +28,7 @@ from files_apres_prez4 import entiers
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.annotation.selection import write_queue
 from kit.core.config import default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.exploration import inventaire as inv
 
 MICRO = "2LA03595"
@@ -51,6 +52,8 @@ def cause(r: pd.Series) -> str:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     cfg = load_config(default_user_config())
     rec = inv.load_recordings(inv.open_database(cfg), cfg)
     micro = rec[rec["mic_id"] == MICRO]

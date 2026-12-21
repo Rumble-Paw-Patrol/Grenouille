@@ -39,6 +39,7 @@ import pandas as pd
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.embedding.channels import channel_rules, recording_channel
 from kit.exploration import inventaire as inv
 from kit.inputs.qc import (
@@ -224,6 +225,8 @@ def commit() -> str:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", type=Path, default=default_user_config())
     ap.add_argument("--sortie", type=Path)

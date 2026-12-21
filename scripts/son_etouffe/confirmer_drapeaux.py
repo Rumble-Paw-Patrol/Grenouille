@@ -20,7 +20,9 @@ import sqlite3
 import pandas as pd
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
+from kit.annotation.selection import queue_dir
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.detecteurs import detector_name
 from kit.inputs.qc import (
     confirm_flags,
     flag_raised,
@@ -37,19 +39,26 @@ QUEUES = {
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default=None)
     ap.add_argument("--garder", nargs="*", default=[], help="recording_id à ne pas confirmer")
     ap.add_argument("--ecrire", action="store_true", help="écrire dans la base")
     args = ap.parse_args()
     cfg = load_config(args.config or default_user_config())
-    queues = config_path(cfg, "queues")
+    # `paths.queues` vide (le défaut) : files du détecteur (X15 ; avant, « <détecteur>/None/… »)
+    queues = queue_dir(cfg)
     con = sqlite3.connect(config_path(cfg, "db"))
     protected = positive_recordings(con)
     if args.ecrire and args.garder:  # `keep` : gardés même s'ils portent un autre drapeau
         keep_flags(con, args.garder)
     for name, flags in QUEUES.items():
-        ids = pd.read_csv(queues / name / "candidats.csv")["recording_id"].drop_duplicates()
+        path = queues / name / "candidats.csv"
+        if not path.is_file():
+            print(f"{name} : file absente ({path}), sautée")
+            continue
+        ids = pd.read_csv(path)["recording_id"].drop_duplicates()
         kept = ids[ids.isin(args.garder) | ids.isin(protected)]
         todo = ids.drop(kept.index)
         n = 0

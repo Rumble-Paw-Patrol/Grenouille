@@ -28,6 +28,7 @@ import pandas as pd
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import PROJECT_ROOT, config_path, load_config
+from kit.core.detecteurs import detector_name
 from kit.core.heures import dataset_offsets
 from kit.exploration import inventaire as inv
 from kit.inputs.qc import parse_flags
@@ -47,6 +48,8 @@ def table(df: pd.DataFrame) -> str:
 
 
 def main() -> None:
+    if (nom := detector_name()).lower() != "blanci":  # X19 de l'audit de portabilité
+        raise SystemExit(f"script propre à Blanci (Song Meter stéréo) : refusé pour {nom}")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", type=Path, default=PROJECT_ROOT / "config" / "local_F.yaml")
     args = ap.parse_args()
