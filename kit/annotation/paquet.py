@@ -184,6 +184,7 @@ def build_package(
     )
     from kit.core import detecteurs
     from kit.core.config import config_path
+    from kit.core.heures import dataset_offsets, row_offsets
     from kit.inputs.labels import TARGET_CODES, TARGET_INTERVAL_LABELS, target_of
 
     folder = out_root / name
@@ -191,7 +192,7 @@ def build_package(
         raise FileExistsError(f"le paquet existe déjà : {folder}")
     ids = list(dict.fromkeys(queue["recording_id"]))
     recordings = pd.read_sql_query(
-        "SELECT recording_id, path, site, mic_id, start_utc FROM recordings "
+        "SELECT recording_id, path, site, mic_id, start_utc, dataset FROM recordings "
         f"WHERE recording_id IN ({', '.join('?' * len(ids))})",
         con,
         params=ids,
@@ -209,7 +210,10 @@ def build_package(
 
     audio = folder / "donnees" / "audio"
     audio.mkdir(parents=True)
-    offset_h = cfg["recorder"]["filename_utc_offset_h"]
+    # Heure locale au fuseau du jeu de chaque enregistrement (S53 de l'audit de portabilité).
+    offsets = row_offsets(
+        recordings["dataset"], cfg["recorder"]["filename_utc_offset_h"], dataset_offsets(cfg)
+    )
     authors = ["Léonard", "L"] if author in ("Léonard", "L") else [author]
     band, bands = listening_band(cfg), label_bands(cfg)
     items = []
@@ -239,7 +243,7 @@ def build_package(
                 "site": rec["site"],
                 "mic_id": rec["mic_id"],
                 "start_utc": rec["start_utc"],
-                "local_time": local_time(rec["start_utc"], offset_h),
+                "local_time": local_time(rec["start_utc"], offsets.loc[rid]),
                 "offset_s": start,
                 "dur_s": dur,
                 # le candidat, repéré sous le spectrogramme

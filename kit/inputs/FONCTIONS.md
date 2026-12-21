@@ -296,7 +296,7 @@ Des listes de référence et des fonctions de lecture de texte. Ne lit pas la ba
 
 #### `comment_fields(comment)` — [labels.py:586](labels.py#L586)
 
-- Quand : à chaque réponse du poste qui porte un commentaire ([`workbench.save_span`](../annotation/workbench.py#L1138)), et à l'import d'annotations (`service._import_set`).
+- Quand : à chaque réponse du poste qui porte un commentaire ([`workbench.save_span`](../annotation/workbench.py#L1139)), et à l'import d'annotations (`service._import_set`).
 - Reçoit : le commentaire libre. Renvoie : `{"tags": […], "co_occurring": […]}`, ou `{}` pour un commentaire vide.
 - Fait : normalise le texte, cherche les mots de `CONDITION_TAGS` (second plan, lointain, pluie, bruit, point d'interrogation) et les espèces citées. Ne décide jamais du label (docstring).
 - `normalize(text)` ([labels.py:488](labels.py#L488)) : minuscules, sans accents ni espaces multiples.

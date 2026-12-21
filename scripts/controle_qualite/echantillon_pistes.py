@@ -43,6 +43,7 @@ from scipy.signal import coherence
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, default_user_config, load_config
+from kit.core.heures import local_datetimes, utc_offsets
 from kit.core.locate import locate
 from kit.inputs.ingest import read_guano
 from kit.inputs.qc import parse_flags, qc_indices
@@ -63,8 +64,8 @@ def sample(con: sqlite3.Connection, cfg: dict, hour: float) -> pd.DataFrame:
         con,
     )
     flags = rec.pop("qc_flags").map(parse_flags)
-    offset = pd.Timedelta(hours=cfg["recorder"]["filename_utc_offset_h"])
-    rec["local"] = pd.to_datetime(rec["start_utc"], utc=True) + offset
+    # Heure locale au fuseau du jeu (`core.heures.utc_offsets`, S53 de l'audit de portabilité).
+    rec["local"] = local_datetimes(rec["start_utc"], utc_offsets(cfg, rec["dataset"]))
     rec["day"] = rec["local"].dt.date
     rec["m0"] = flags.map(lambda f: bool(f.get("muffled_0")))
     rec["m1"] = flags.map(lambda f: bool(f.get("muffled_1")))

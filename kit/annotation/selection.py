@@ -427,6 +427,34 @@ def negative_mining_candidates(
     raise ValueError(f"mode inconnu : {mode!r} (unlikely ou false_friends)")
 
 
+def stratum_quotas(
+    n: int, shares: dict[str, float], sizes: dict[str, int]
+) -> dict[str, int]:
+    """Quotas des strates de la phénologie : `n` × part / somme des parts des strates non
+    vides (`sizes` : enregistrements de chaque strate). Une strate plus petite que son quota
+    est prise en entier et ce qui lui manque revient aux autres, au prorata de leurs parts
+    (reste du lot 4 de l'audit de portabilité : la file était plus courte que `n` alors que
+    d'autres strates avaient de quoi). Sans strate trop petite, les quotas d'avant (Blanci)."""
+    quotas = {k: 0 for k, v in sizes.items() if k in shares and v > 0}
+    open_ = set(quotas)
+    left = int(n)
+    while left > 0 and open_:
+        total = sum(float(shares[k]) for k in open_)
+        if not total:
+            break
+        want = {k: round(left * float(shares[k]) / total) for k in open_}
+        short = {k for k in open_ if quotas[k] + want[k] > sizes[k]}
+        if not short:
+            for k in open_:
+                quotas[k] += want[k]
+            break
+        for k in short:
+            left -= sizes[k] - quotas[k]
+            quotas[k] = sizes[k]
+        open_ -= short
+    return {k: quotas[k] for k in shares if k in quotas}
+
+
 def phenology_candidates(
     con, cfg, n=40, whole=False, sites=None, seed=0, target=None, **_
 ) -> pd.DataFrame:
@@ -441,7 +469,8 @@ def phenology_candidates(
     Strates, à défaut de `selection.phenology` : heures = `peak_hours_local`, mois forts =
     `activity.reference.high_months` (sinon tous), mois secondaires = aucun. La part d'une
     strate vide revient aux autres, au prorata de leurs parts : un détecteur sans saison connue
-    (tout en « priorité ») tire bien `n`. Heure locale : décalage du site de chaque jeu
+    (tout en « priorité ») tire bien `n` ; de même ce qui manque à une strate trop petite pour
+    son quota (`stratum_quotas`). Heure locale : décalage du site de chaque jeu
     (`core.heures.utc_offsets`) ; plages qui passent minuit permises (`in_hours`).
     `target` : strates de cette cible (bloc `ecologie` de `cibles.yaml`, `labels.config_for`,
     S44) ; sans elle, celles de la configuration."""
@@ -476,14 +505,11 @@ def phenology_candidates(
     recordings = recordings.assign(stratum=np.where(undated, "undated", stratum))
     n_undated = round(n * undated.mean())
     shares = pcfg.get("shares") or {"priority": 0.6, "secondary": 0.2, "outside": 0.2}
-    present = set(recordings["stratum"])
-    total = sum(v for k, v in shares.items() if k in present)
+    sizes = recordings["stratum"].value_counts().to_dict()
+    quotas = stratum_quotas(n - n_undated, shares, sizes)
     picked = []
-    for name, share in shares.items():
-        if name not in present or not total:
-            continue
+    for name, quota in quotas.items():
         part = recordings[recordings["stratum"] == name]
-        quota = round((n - n_undated) * share / total)
         picked.append(_round_robin(part, "mic_id", quota, rng))
     picked.append(
         _round_robin(recordings[recordings["stratum"] == "undated"], "mic_id", n_undated, rng)

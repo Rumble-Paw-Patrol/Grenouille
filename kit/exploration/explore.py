@@ -21,6 +21,7 @@ from scipy.signal import istft, spectrogram, stft
 from kit.core.audio import load_audio
 from kit.core.config import config_path
 from kit.core.db import encoder_params, window_id_for
+from kit.core.heures import local_datetimes, utc_offsets
 from kit.embedding.embed import month_of
 from kit.embedding.grid import hop_for_overlap, window_grid
 from kit.embedding.index import l2_normalize
@@ -144,15 +145,14 @@ def _uncovered(start: float, end: float, cut: list[tuple[float, float]]) -> list
 
 
 def recordings_overview(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
-    """Un enregistrement par ligne, avec de quoi choisir : heure locale, annotations
-    (positives, négatives : fenêtres annotées et intervalles valables, `current_annotations`),
-    exclusion par les drapeaux QC du détecteur (`qc.excluding_flags`), jeu gelé. Les positifs
-    d'abord."""
+    """Un enregistrement par ligne, avec de quoi choisir : heure locale (au fuseau du jeu),
+    annotations (positives, négatives : fenêtres annotées et intervalles valables,
+    `current_annotations`), exclusion par les drapeaux QC du détecteur (`qc.excluding_flags`),
+    jeu gelé. Les positifs d'abord."""
     rec = recordings_table(con)
     rec = rec[~rec["recording_id"].duplicated()].copy()
-    offset_h = cfg["recorder"]["filename_utc_offset_h"]
-    local = pd.to_datetime(rec["start_utc"], utc=True) + pd.Timedelta(hours=offset_h)
-    rec["local"] = local.dt.tz_localize(None)
+    # Heure locale au fuseau du jeu (`core.heures.utc_offsets`, S53 de l'audit de portabilité).
+    rec["local"] = local_datetimes(rec["start_utc"], utc_offsets(cfg, rec["dataset"]))
     labels = current_annotations(con)
     labels = labels[~labels["label"].isin(EXCLUDED_LABELS)]
     counts = (

@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 from kit.annotation.workbench import CANDIDATE_COLUMNS
+from kit.core.heures import utc_offsets
 from kit.inputs.dataset import local_days, local_minutes, recordings_table
 from kit.inputs.qc import excluding_flags, is_excluded
 
@@ -106,7 +107,6 @@ def eligible_recordings(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     source ; sans cette date, tout label). Les écoutes postérieures ne changent pas le vivier."""
     plan = cfg["plan"]
     _points, stations_set = plan_datasets(cfg)
-    offset = cfg["recorder"]["filename_utc_offset_h"]
     rec = recordings_table(con)
     keys = excluding_flags(cfg)
     rec = rec[~rec["qc_flags"].map(lambda q: is_excluded(q, keys))].copy()
@@ -129,6 +129,9 @@ def eligible_recordings(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
         stations.get((s, m), f"{s}/{m}")
         for s, m in zip(rec.loc[is_2023, "site"], rec.loc[is_2023, "mic_id"], strict=True)
     ]
+    # Heure locale au fuseau du jeu (`recorder.dataset_utc_offset_h`, S53 de l'audit de
+    # portabilité), sinon `recorder.filename_utc_offset_h`.
+    offset = utc_offsets(cfg, rec["dataset"])
     rec["day"] = local_days(rec["start_utc"], offset)
     rec["tranche"] = _tranche(local_minutes(rec["start_utc"], offset), plan["tranches"])
     months = pd.to_datetime(rec["day"]).dt.month

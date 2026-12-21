@@ -142,6 +142,7 @@ from kit.annotation.workbench import (
     queue_track,
     read_annotators,
     read_channels,
+    recording_offsets,
     require_database,
     save_span,
     undated_note,
@@ -159,6 +160,7 @@ from kit.core.config import (
     load_config,
 )
 from kit.core.db import connect
+from kit.core.heures import dataset_offsets
 from kit.core.locate import locate, remember_root, remembered_roots, variants
 from kit.inputs.labels import TARGETS
 from kit.service import annotation_tables, answers_json, write_answers
@@ -1119,11 +1121,11 @@ def _km(hz) -> str:
     return "" if hz != hz else f"{hz / 1000:.2f}".replace(".", ",")
 
 
-def my_tables(con, annotator: str, offset_h: float) -> tuple:
+def my_tables(con, annotator: str, offset_h: float, by_dataset: dict | None = None) -> tuple:
     """Ses annotations en deux tables lisibles, de la plus récente à la plus ancienne, sans
     les versions remplacées par une réécoute : (fenêtres, extraits). Mêmes données que le
-    fichier à envoyer, colonnes en clair (heure locale de l'enregistrement, étiquettes par leur
-    nom, fréquences en kHz)."""
+    fichier à envoyer, colonnes en clair (heure locale de l'enregistrement au fuseau de son jeu,
+    `by_dataset`, sinon `offset_h` ; étiquettes par leur nom, fréquences en kHz)."""
     import pandas as pd
 
     extracts, intervals, _ = annotation_tables(con, [annotator])
@@ -1131,6 +1133,11 @@ def my_tables(con, annotator: str, offset_h: float) -> tuple:
     when = extracts.set_index("span_id")["created_at"]
     intervals = intervals[intervals["valable"] & intervals["span_id"].isin(extracts["span_id"])]
     n_windows = intervals.groupby("span_id").size()
+    recording = extracts.set_index("span_id")["recording_id"]
+    extract_offsets = recording_offsets(con, extracts["recording_id"], offset_h, by_dataset)
+    window_offsets = recording_offsets(
+        con, intervals["span_id"].map(recording), offset_h, by_dataset
+    )
 
     def date(utc) -> list[str]:
         t = pd.to_datetime(utc, utc=True, format="ISO8601", errors="coerce")
@@ -1150,7 +1157,7 @@ def my_tables(con, annotator: str, offset_h: float) -> tuple:
             "Validé le": date(intervals["span_id"].map(when)),
             "Site": intervals["site"].fillna(""),
             "Micro": intervals["mic_id"].fillna(""),
-            "Enregistrement": local_times(intervals["start_utc"], offset_h),
+            "Enregistrement": local_times(intervals["start_utc"], window_offsets),
             "Fenêtre (s)": secs(intervals["start_s"], intervals["end_s"]),
             "Bande (kHz)": band(intervals["f_min_hz"], intervals["f_max_hz"]),
             "Étiquette": [NAMES.get(c, c) for c in intervals["label"]],
@@ -1165,7 +1172,7 @@ def my_tables(con, annotator: str, offset_h: float) -> tuple:
             "Validé le": date(extracts["created_at"]),
             "Site": extracts["site"].fillna(""),
             "Micro": extracts["mic_id"].fillna(""),
-            "Enregistrement": local_times(extracts["start_utc"], offset_h),
+            "Enregistrement": local_times(extracts["start_utc"], extract_offsets),
             "Extrait (s)": secs(extracts["start_s"], extracts["end_s"]),
             "Fenêtres": extracts["span_id"].map(n_windows).fillna(0).astype(int).to_numpy(),
             "Commentaire": extracts["comment"].fillna(""),
@@ -1200,11 +1207,11 @@ def my_workbook(windows, listened) -> bytes:
 
 
 @st.dialog("Mes annotations", width="large")
-def _my_annotations(con, annotator: str, offset_h: float) -> None:
+def _my_annotations(con, annotator: str, offset_h: float, by_dataset: dict | None = None) -> None:
     """Ses annotations dans le poste, sans ouvrir de fichier : combien, lesquelles (fenêtres
     et extraits, les plus récents d'abord), un classeur Excel pour les relire ailleurs, et le
     fichier unique à envoyer."""
-    windows, listened = my_tables(con, annotator, offset_h)
+    windows, listened = my_tables(con, annotator, offset_h, by_dataset)
     if listened.empty:
         st.info(f"Aucune annotation validée au nom de {annotator} pour l'instant.")
         return
@@ -1248,7 +1255,7 @@ def _my_annotations(con, annotator: str, offset_h: float) -> None:
         os.startfile(SEND_FOLDER)
 
 
-def _send_panel(con, annotator: str, offset_h: float) -> None:
+def _send_panel(con, annotator: str, offset_h: float, by_dataset: dict | None = None) -> None:
     """« Voir mes annotations » : ce qu'on a validé, dans une fenêtre du poste."""
     st.header("Mes annotations")
     who = annotator.strip()
@@ -1260,7 +1267,7 @@ def _send_panel(con, annotator: str, offset_h: float) -> None:
         if who
         else _NO_ANNOTATOR,
     ):
-        _my_annotations(con, who, offset_h)
+        _my_annotations(con, who, offset_h, by_dataset)
 
 
 def _masking_panel(names: list[str]) -> tuple[list[str], bool, list[str], bool]:
@@ -1897,7 +1904,7 @@ def main() -> None:
                 "est sauté dès que ce filtre est choisi.",
             )
         hidden, everyone, hidden_comments, no_comments = _masking_panel(names)
-        _send_panel(con, annotator, cfg["recorder"]["filename_utc_offset_h"])
+        _send_panel(con, annotator, cfg["recorder"]["filename_utc_offset_h"], dataset_offsets(cfg))
 
     if mode == MAP:
         _map_page(cfg, con, encoder, config)
@@ -1923,7 +1930,10 @@ def main() -> None:
     who = visible_annotators(con, hidden, everyone, keep=(me,) if me else ())
     done = progress(con, queue, who)
     n = len(queue)
-    offset_h = cfg["recorder"]["filename_utc_offset_h"]
+    # Heure locale de chaque extrait au fuseau de son jeu (S53 de l'audit de portabilité).
+    offset_h = recording_offsets(
+        con, queue["recording_id"], cfg["recorder"]["filename_utc_offset_h"], dataset_offsets(cfg)
+    )
     # Ce que ◀ ▶ et la validation sautent : ses écoutes, celles des collègues, ce qui ne répond
     # pas aux filtres, ou rien.
     nav_args = _nav_filters(
@@ -1968,7 +1978,7 @@ def main() -> None:
     candidate = queue.iloc[pos].to_dict()
     st.subheader(  # « en-ecoute » : la feuille de style met le point rouge devant
         f"{candidate['site']} · {candidate['mic_id']} · "
-        f"{local_time(candidate['start_utc'], offset_h)} (heure locale)",
+        f"{local_time(candidate['start_utc'], offset_h.iloc[pos])} (heure locale)",
         anchor="en-ecoute",
     )
     score = candidate.get("score")

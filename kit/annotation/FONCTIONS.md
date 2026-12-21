@@ -26,7 +26,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Les fichiers du poste
 
-#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:553](workbench.py#L553) ; `SEND_FOLDER` — [app.py:1058](app.py#L1058)
+#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:554](workbench.py#L554) ; `SEND_FOLDER` — [app.py:1060](app.py#L1060)
 
 - Quand : calculées à l'import de chaque module, donc pour le détecteur du processus ; les tests les remplacent par `monkeypatch`.
 - Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous. `SEND_FOLDER` est tiré de `projets.ANNOTATIONS_DIR` (même valeur), relu à chaque exécution du script du poste : un test qui remplace `projets.ANNOTATIONS_DIR` par un dossier temporaire y reçoit aussi les copies à envoyer. Avant le 07/12/2026, `SEND_FOLDER` était calculé à part, et les tests lents du poste (`test_app.py`) réécrivaient le vrai `annotations/a_envoyer/Léonard_reponses.json` (aujourd'hui sous `detecteurs/Blanci/`) avec un annotateur « léonard » et un extrait fictif (même fichier sous Windows, qui ne distingue pas la casse).
@@ -35,7 +35,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 #### `ensure_start_project()` — [projets.py:242](projets.py#L242)
 
-- Quand : au début de chaque passage de [`app.main`](app.py#L1781), avant `activate`.
+- Quand : au début de chaque passage de [`app.main`](app.py#L1788), avant `activate`.
 - Reçoit : rien (le détecteur du processus). Renvoie : le dossier d'annotations du détecteur.
 - Fait : pour tout détecteur, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Celui de Blanci est l'en-tête d'origine (A. blanci et sa grenouille, `bandeau.ORIGINAL_HEADER`), versionné dans `detecteurs/Blanci/annotations/entete/entete.json` : rien n'est écrit pour lui. Avant le n° 228 : rien pour Blanci (None), l'en-tête d'origine venant du code. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
 - Pourquoi : un nouveau détecteur ne doit hériter ni de l'en-tête d'A. blanci (chant et sprite de Molokoi) ni de ses étiquettes ; écrire d'avance `etiquettes.json` aurait figé la liste des cibles du premier lancement.
@@ -97,14 +97,14 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Logique du poste (`workbench.py`)
 
-#### `OTHER_ANSWERS`, `meaning_duplicates(targets=None, others=OTHER_ANSWERS)`, `DUPLICATES`, `ANSWERS` — [workbench.py:73](workbench.py#L73), [workbench.py:92](workbench.py#L92), [workbench.py:113](workbench.py#L113), [workbench.py:116](workbench.py#L116)
+#### `OTHER_ANSWERS`, `meaning_duplicates(targets=None, others=OTHER_ANSWERS)`, `DUPLICATES`, `ANSWERS` — [workbench.py:74](workbench.py#L74), [workbench.py:93](workbench.py#L93), [workbench.py:114](workbench.py#L114), [workbench.py:117](workbench.py#L117)
 
 - Quand : à l'import (`DUPLICATES`, `ANSWERS`) ; `meaning_duplicates` est aussi appelable pour le README d'un détecteur.
 - Reçoit : les cibles (défaut `labels.TARGETS`) et les classes hors cibles. Renvoie : {classe hors cibles : cible} des classes qui disent la même chose qu'une cible : même code ou même nom (code, `espece`, `nom_court` de la cible ; code ou nom affiché de la classe), aux accents, à la casse et aux « _ » près (`_plain`). Ex. la classe `rain` (« pluie ») et la cible `pluie` du détecteur Rain ; aucune pour A. blanci ni pour `coup_de_feu`.
 - Fait (`ANSWERS`) : les cibles d'abord (chant, plusieurs, douteux), puis `OTHER_ANSWERS` ; une classe en double de sens garde son code (`LABELS` inchangé, les labels de la base restent lisibles) sous un nom qui la distingue : « pluie (classe rain, hors cibles : voir pluie) ». Pour Blanci, `ANSWERS` est le même qu'avant.
 - Limite : un synonyme écrit autrement (« averse ») n'est pas vu. Le doublon est à signaler dans le README du détecteur (lot 3).
 
-#### `random_candidates`, `recording_candidates` — [workbench.py:168](workbench.py#L168), [workbench.py:282](workbench.py#L282) ; `flagged_candidates(con, flag, sites=None, seed=0, cfg=None)` — [workbench.py:339](workbench.py#L339)
+#### `random_candidates`, `recording_candidates` — [workbench.py:169](workbench.py#L169), [workbench.py:283](workbench.py#L283) ; `flagged_candidates(con, flag, sites=None, seed=0, cfg=None)` — [workbench.py:340](workbench.py#L340)
 
 - Quand : panneau de sélection du poste, `kit <détecteur> candidates`.
 - Changé : les drapeaux qui écartent un enregistrement sont ceux du détecteur, `qc.excluding_flags(cfg)` (`qc.exclude`, avec les versions confirmées) ; avant, `EXCLUDING_FLAGS` en dur. `flagged_candidates` reçoit `cfg` en mot-clé (sans lui : les drapeaux par défaut, comme avant).
@@ -112,33 +112,34 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Heures de pic (audit de portabilité, B12) : `random_candidates` passe par `embedding/embed.select_recordings`, qui ne filtre plus quand `peak_hours_local` couvre toute la journée (`whole_day`, défaut `[[0, 24]]`) : les enregistrements sans heure sont gardés. Avec de vraies plages, ils sont écartés et `kit <détecteur> candidates --random` le dit (`undated_count`).
 - Corpus écouté en partie (F52 du lot 6 de l'audit de portabilité) : les fenêtres déjà écoutées sont retirées **avant** les quotas (`_unheard_offsets` : grille des seuls enregistrements qui ont un label ou un extrait, `annotation_status`) ; un enregistrement tout écouté sort du tirage, compté dans `attrs["heard_skipped"]` (dit par le poste et `select`). Avant : tirage puis retrait, « Aucun extrait » sur un corpus écouté à 72 %. Un enregistrement jamais écouté est tiré exactement comme avant (même graine, même grille). La graine reste fixe (tirage rejouable). Les enregistrements écoutés sont cherchés par la clé des fenêtres de leurs labels (`windows.window_id IN (SELECT window_id FROM labels)`), jamais par une jointure qui parcourt toute la table windows (relecture du lot 6 : 13 M de fenêtres pour Blanci, 9 s par tirage ; 2,5 s maintenant, 1,2 s avant le lot).
 - Lot 4 de l'audit de portabilité (20/12/2026) : heure locale au décalage du site de chaque jeu (`core.heures`). `undated_note(con, cfg, sites=None)` ([workbench.py](workbench.py)) : la phrase qui dit combien d'enregistrements sans heure de vraies heures de pic écartent ; dite par `candidates --random` et, reste B12 du lot 1, par le poste (tirage « random » : message sous la file ouverte, ou à côté de « Aucun extrait »).
+- Restes du lot 4 repris le 21/12/2026 (S53, fuseau par jeu) : l'heure locale affichée par le poste (liste de la file, extrait en écoute, « Voir mes annotations » : `app.my_tables(con, annotateur, offset_h, by_dataset=None)`) et par le paquet (`paquet.build_package`, `local_time` de chaque extrait), ainsi que le plan de tirage (`plan.eligible_recordings` : jour, tranche, période) lisent le décalage du jeu de chaque enregistrement (`recorder.dataset_utc_offset_h`, sinon `recorder.filename_utc_offset_h`). `recording_offsets(con, recording_ids, utc_offset_h, by_dataset=None)` ([workbench.py](workbench.py)) rend un décalage par enregistrement, sans lire la base quand aucun jeu n'a de fuseau propre (Blanci : rien ne change) ; `local_times` accepte un décalage par ligne. Avant : le jeu du Belize de Gunshot (UTC−6) s'affichait à l'heure de Guyane. Testé par `test_station_tables_show_each_recording_at_the_offset_of_its_dataset`, `test_package_shows_each_recording_at_the_offset_of_its_dataset`, `test_plan_explorer_and_track_sample_read_the_offset_of_the_dataset` (`tests/interfaces/test_heure_fuseau.py`).
 
-#### `default_annotators(path=None, present=None)`, `base_annotators(con)` — [workbench.py:625](workbench.py#L625), [workbench.py:609](workbench.py#L609)
+#### `default_annotators(path=None, present=None)`, `base_annotators(con)` — [workbench.py:626](workbench.py#L626), [workbench.py:610](workbench.py#L610)
 
 - Quand : nom par défaut de `kit <détecteur> export-labels` et de `paquet --de` (`cli._default_annotators`).
 - `default_annotators` : le premier d'`annotateurs.txt` du détecteur ; sans liste, le seul annotateur de la base (`present`) ; avec ses autres noms (`MY_NAMES` pour Léonard, premier de la liste de Blanci : comme avant). Sinon ValueError : le nom est à donner, jamais pris d'un autre détecteur.
 - `base_annotators` : annotateurs des extraits de la base, par ordre d'arrivée, casse ignorée, sans les réponses d'outils externes (`externes.SOURCE`) ni les extraits sans nom.
 - Pourquoi (audit de portabilité, S13) : « Léonard » était pris d'office ; une utilisatrice qui relançait `export-labels` sans option réécrivait ses CSV versionnés vides, code 0.
 
-#### `require_database(cfg)` — [workbench.py:556](workbench.py#L556)
+#### `require_database(cfg)` — [workbench.py:557](workbench.py#L557)
 
 - Quand : `app._setup` (le poste affiche le message au lieu d'ouvrir une base vide que `connect` créerait), `cli._annotation_db` (annotate, export-labels, import-labels, paquet).
 - Reçoit : la configuration. Renvoie : `config_path(cfg, "db")` si la base existe, ou pour une configuration sans détecteur (dictionnaire fait à la main). Base absente, pour tout détecteur : FileNotFoundError, de deux sortes selon `detecteurs.inside`. Base hors du dossier du détecteur (déclarée dans son `local.yaml` : disque externe) : « base du détecteur X introuvable : … (paths.db de son local.yaml) ; disque de données branché ? ». Base dans son dossier : « le détecteur X n'a pas encore de base (…) : lancer d'abord l'inventaire et le contrôle qualité (lanceur 1_inventaire_qc de son dossier, ou `kit X pipeline`), puis relancer. »
 - Changé au n° 228 : avant, Blanci recevait le chemin tel quel, même absent ; le message « pas encore de base » valait pour les autres détecteurs seulement.
 - Limite : le message nomme la commande `pipeline` et le lanceur `1_inventaire_qc`, écrits au lot 3.
 
-#### `content_filter_names(taxa)` — [workbench.py:751](workbench.py#L751)
+#### `content_filter_names(taxa)` — [workbench.py:752](workbench.py#L752)
 
 - Quand : `app.main`, filtre « Ce qui y a été entendu ».
 - Renvoie : `CONTENT_FILTERS` avec les taxons du projet à leur place : le `nom_court` d'une cible (`etiquettes.target_named` : « kwata » pour « Ateles paniscus »), sinon le nom au genre abrégé (`short_name`). Pour Blanci, le même texte qu'avant (« A. blanci »).
 
-#### `with_peak_frequencies(intervals, path, channel=0, default_band=None, n_fft=2048, bands_by_label=None)` — [workbench.py:969](workbench.py#L969)
+#### `with_peak_frequencies(intervals, path, channel=0, default_band=None, n_fft=2048, bands_by_label=None)` — [workbench.py:970](workbench.py#L970)
 
 - Quand : `app._save_extract`, avant `save_span`.
 - Changé : une fenêtre en temps seulement est mesurée dans la bande de la cible de son étiquette (`bands_by_label`, de `label_bands`), sinon dans `default_band` (la bande d'écoute), sinon sur toute la hauteur ; une boîte garde sa bande. Même règle dans `fmeOf` du visualiseur (`D.bands`).
 - Pourquoi : la FME d'un coup de feu (250–2 000 Hz) cherchée dans la bande d'A. blanci serait fausse.
 
-#### `VIEW_TOP_HZ`, `COLOR_FLOOR_HZ`, `target_bands(cfg)`, `project_targets(taxa, path=None)`, `listening_band(cfg, targets=None)`, `label_bands(cfg, targets=None)` — [workbench.py:1011](workbench.py#L1011), [workbench.py:1014](workbench.py#L1014), [workbench.py:1017](workbench.py#L1017), [workbench.py:1026](workbench.py#L1026), [workbench.py:1055](workbench.py#L1055), [workbench.py:1066](workbench.py#L1066)
+#### `VIEW_TOP_HZ`, `COLOR_FLOOR_HZ`, `target_bands(cfg)`, `project_targets(taxa, path=None)`, `listening_band(cfg, targets=None)`, `label_bands(cfg, targets=None)` — [workbench.py:1012](workbench.py#L1012), [workbench.py:1015](workbench.py#L1015), [workbench.py:1018](workbench.py#L1018), [workbench.py:1027](workbench.py#L1027), [workbench.py:1056](workbench.py#L1056), [workbench.py:1067](workbench.py#L1067)
 
 - Quand : `app.main` et `paquet.build_package`.
 - `target_bands` : {cible : (f basse, f haute)} tirée de `labels.signals_of(cfg)` (bloc `signal` de `cibles.yaml`, sinon celui de la config).
@@ -146,14 +147,14 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - `listening_band` : de la plus basse à la plus haute des bandes de ces cibles. Passe-bande de départ du visualiseur et bande par défaut de la FME. A. blanci : 4 400–5 500 Hz, comme `signal.band_hz` avant. Limite : deux cibles éloignées donnent une bande qui couvre l'entre-deux.
 - `label_bands` : {étiquette : bande de sa cible} (chant, plusieurs, solo, douteux de chaque cible).
 
-#### `view_top_hz(bands, floor=VIEW_TOP_HZ)`, `color_floor_hz(bands, floor=COLOR_FLOOR_HZ)` — [workbench.py:1079](workbench.py#L1079), [workbench.py:1088](workbench.py#L1088)
+#### `view_top_hz(bands, floor=VIEW_TOP_HZ)`, `color_floor_hz(bands, floor=COLOR_FLOOR_HZ)` — [workbench.py:1080](workbench.py#L1080), [workbench.py:1089](workbench.py#L1089)
 
 - Quand : `app.main`, `paquet.build_package`.
 - `view_top_hz` : haut de la vue à l'ouverture d'un extrait : 10 kHz (la vue d'A. blanci, gardée comme plancher), ou la plus haute borne des bandes + 10 %, arrondie au kHz supérieur (une pluie à 16 kHz : 18 kHz). Le visualiseur la ramène sous la moitié de la fréquence d'échantillonnage dès la piste décodée. Une cible basse (coup de feu, 250–2 000 Hz) reste visible sous 10 kHz.
 - `color_floor_hz` : bas de la bande où se cale l'échelle des couleurs : 500 Hz (le vent grave hors calcul, réglage d'avant), ou la borne basse d'une cible plus basse (250 Hz pour un coup de feu), pour que son énergie compte.
 - Limite : les 10 % et les 500 Hz sont des choix d'affichage, pas mesurés sur des écoutes d'autres cibles.
 
-#### `queue_track(candidate)`, `default_track(channel)`, `mic_name(track)`, `mic_names(path)` — [workbench.py:529](workbench.py#L529), [workbench.py:542](workbench.py#L542), [workbench.py:1103](workbench.py#L1103), [workbench.py:1109](workbench.py#L1109)
+#### `queue_track(candidate)`, `default_track(channel)`, `mic_name(track)`, `mic_names(path)` — [workbench.py:530](workbench.py#L530), [workbench.py:543](workbench.py#L543), [workbench.py:1104](workbench.py#L1104), [workbench.py:1110](workbench.py#L1110)
 
 - Renvoient : la piste qu'une file demande pour un extrait (toute piste entière ≥ 0, sinon None) ; la piste où s'ouvre le poste (`audio.channel` s'il est une piste, sinon 0 : « mean » n'est pas un micro) ; le nom d'une piste (« micro k+1 ») ; les noms de toutes les pistes d'un fichier (en-tête GUANO lu à part).
 - Pourquoi : B28 de l'audit de portabilité (20/12/2026) : le poste, le paquet d'écoute (`paquet._tracks`, page `poste.html`) et l'import des réponses (`service._channel`, `append_span`) s'arrêtaient à deux pistes ; un enregistreur à 4 pistes montre maintenant ses 4 micros, et une piste que le fichier n'a pas est refusée (`append_span` : « piste d'intervalle inconnue »). `read_clip` lit par `core/audio.pick_channel` (« mean » accepté). Le visualiseur (`viewer.py`) dit le micro montré dès l'ouverture d'un extrait, même sans geste, et le retient par (détecteur, piste réglée de l'extrait) (S57).
@@ -173,35 +174,36 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Files d'écoute (`selection.py`)
 
-#### `queue_dir(cfg)` — [selection.py:693](selection.py#L693)
+#### `queue_dir(cfg)` — [selection.py:719](selection.py#L719)
 
 - Quand : tout ce qui lit ou écrit une file (`write_queue`, poste, `kit <détecteur> candidates`, `paquet`).
 - Changé : sans `paths.queues`, `files_ecoute/` du dossier d'annotations du détecteur de `cfg["detecteur"]`, pour tous ; une configuration sans détecteur (faite à la main) : `paths.reports/files/`. Avant le n° 228, Blanci gardait `paths.reports/files/` ; ses files du lot 1 sont dans `detecteurs/Blanci/annotations/files_ecoute/`. Les tests ne peuvent plus écrire une file sans `paths.queues` : `tests/conftest.py` refuse un `write_queue` dont le dossier est dans le dépôt.
 
-#### `phenology_candidates`, `negative_mining_candidates` — [selection.py:430](selection.py#L430), [selection.py:352](selection.py#L352)
+#### `phenology_candidates`, `negative_mining_candidates` — [selection.py:458](selection.py#L458), [selection.py:352](selection.py#L352)
 - Lot 9 de l'audit de portabilité (21/12/2026) (F30) : en mode `false_friends`, un faux ami est tout négatif étiqueté hors du fond (`named_negatives` : tout label hors `NOT_FRIENDS` et des doutes, `custom_…` compris, sauf `custom_fond`) ; avec `target`, les positifs des autres cibles en sont aussi. Avant : six étiquettes figées, et Gunshot, Rain, Kwata (tous leurs négatifs en `custom_…`) étaient refusés.
 
 - Quand : méthodes « phenology » et « negative_mining » du sélecteur.
 - `phenology_candidates` : drapeaux du détecteur (`excluding_flags(cfg)`) ; testé par `test_the_phenology_template_follows_the_exclusions_of_the_detector`.
 - `phenology_candidates`, enregistrements sans heure (clips d'un jeu public, `start_utc` vide ; audit de portabilité, B12) : une strate « undated » (raison `phenology_undated`), à sa part du corpus ; les strates datées se partagent le reste. Elle est tirée après elles : le hasard d'un corpus tout daté (Blanci) ne change pas. Avant : ces enregistrements n'étaient jamais proposés.
 - Lot 4 de l'audit de portabilité (20/12/2026) : S46, en mode `unlikely`, une heure inconnue n'est plus « hors pic » : les enregistrements sans heure n'entrent dans le tri que si aucun daté n'est improbable. S47, à défaut de `selection.phenology` (que `config/default.yaml` ne remplit plus), heures = `peak_hours_local`, mois forts = `activity.reference.high_months` (sinon tous), mois secondaires = aucun, parts 0,6 / 0,2 / 0,2 ; la part d'une strate vide revient aux autres au prorata (Blanci, dont toutes les strates sont remplies, tire comme avant). S48, plages par `core.heures.in_hours` ; S53, décalage du site de chaque jeu.
+- Reste du lot 4 repris le 21/12/2026 : `stratum_quotas(n, shares, sizes)` ([selection.py](selection.py)) fait les quotas des strates ; une strate plus petite que son quota est prise en entier et ce qui lui manque revient aux autres au prorata de leurs parts (avant : la file restait plus courte que `n`, 5 extraits sur 10 dans le test). Sans strate trop petite, les quotas d'avant (Blanci). Testé par `test_phenology_gives_what_a_short_stratum_lacks_to_the_others`.
 - S44, F26 (lot 3b) : avec `target`, la phénologie et le minage « improbable » lisent le bloc `ecologie` de la cible (`labels.config_for`) ; `positive_mining` interroge les seuls positifs de la cible (`service.similarity_search(…, target)`) ; une méthode hors `READS_TARGET` refuse `--cible`. Au poste (reprise du lot 3b), la liste des cibles s'offre à toute file qui en lit une : `HEAD_MODES` et `TARGET_MODES` (`positive_mining`, `phenology`, avec leur aide) couvrent `READS_TARGET` ; avant, pas à la phénologie.
 
-#### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:571](selection.py#L571), [selection.py:534](selection.py#L534)
+#### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:597](selection.py#L597), [selection.py:560](selection.py#L560)
 
 - Quand : méthode « trous » du sélecteur, mode `labels`.
 - Fait : les négatifs de fenêtre encadrés de positifs, comme avant, et (`_interval_gaps`) les trous entre deux intervalles positifs successifs d'un enregistrement, d'au moins une fenêtre w3, entièrement écoutés (`dataset._within_union` des extraits), qu'aucun intervalle de cible ne touche, encadrés de positifs (`surrounded_by_positives`, rayon `signal_processing.gap_radius_s`).
 - Pourquoi (audit de portabilité, B2) : sans aucun label de fenêtre (Gunshot, Rain, Kwata, tout détecteur annoté par intervalles), la colonne `positive` d'`annotation_status` était vide et sans type, `~` levait TypeError, et la file ne pouvait de toute façon rien proposer. Le poste attrape aussi TypeError au « Générer la file » (`app._selection_panel`) : un message, pas une trace.
 - `negative_mining_candidates` (mode `unlikely`) : `activity.reference.low_months` facultatif ; avec une référence vide (valeur générique), seules les heures hors pic comptent. Testé par `test_negative_mining_without_an_activity_reference`.
 
-#### `suspect_candidates(con, cfg, encoder_id, n=50, version="default", target=None)` — [selection.py:504](selection.py#L504)
+#### `suspect_candidates(con, cfg, encoder_id, n=50, version="default", target=None)` — [selection.py:530](selection.py#L530)
 
 - Quand : méthode « suspects » du sélecteur (détections isolées, `status = 'suspect'` de la table `decisions`).
 - Changé (correctif du lot 2-D, resserré à l'intégration du lot 2) : seules les décisions dont le `threshold_id` commence exactement par celui de la logistique de la cible (`<enc>:head:<v>[:<cible>]:p`) ou de sa fusion (`<enc>:fusion:<v>[:<cible>]:p`) sont prises, par préfixe exact (`substr`, pas `LIKE`, dont le `_` des noms d'encodeurs serait un joker). Les décisions d'une autre tête de la même version (`<enc>:head-<méthode>:…`, écrites par `service.score_and_decide(..., method=<méthode>)`), d'une autre cible ou sous tout autre identifiant sont écartées, même avec une seule cible (l'ancien motif `%` prenait toute la version). Pourquoi : le noyau de la file (`_head_model`) est la logistique ; avant le registre des têtes, seules la logistique et la fusion écrivaient des décisions, donc rien ne change pour Blanci (sa base réelle n'a d'ailleurs aucune décision au 03/12/2026, relu en lecture seule). Testé par `test_suspects_ignore_the_decisions_of_another_head` et `test_suspects_keep_the_fusion_and_only_the_logistic_thresholds` (`tests/annotation/test_selection.py`).
 
 ## Interface
 
-#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:216](app.py#L216), [app.py:919](app.py#L919), [app.py:1781](app.py#L1781)
+#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:218](app.py#L218), [app.py:921](app.py#L921), [app.py:1788](app.py#L1788)
 
 - `_setup` surveille toutes les couches de la config et ouvre `require_database(cfg)` ; `main` crée l'en-tête de départ (`ensure_start_project`), affiche le message et s'arrête si la base manque, lit les taxons du projet (`header_taxa`), en tire les cibles (`project_targets`), la bande d'écoute, les bandes par étiquette, le haut de la vue et le calage des couleurs, passés au visualiseur et à `_save_extract` (FME).
 - `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2170](app.py#L2170)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).

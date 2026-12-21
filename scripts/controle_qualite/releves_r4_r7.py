@@ -28,6 +28,7 @@ import pandas as pd
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import PROJECT_ROOT, config_path, load_config
+from kit.core.heures import dataset_offsets
 from kit.exploration import inventaire as inv
 from kit.inputs.qc import parse_flags
 
@@ -114,7 +115,9 @@ def main() -> None:
     lines += ["Gains :", "", table(inv.gain_settings(headers)), ""]
     no_guano = rec[rec["fl"].map(lambda f: not f)]  # garde-fou : drapeaux jamais calculés
     lines += [f"Enregistrements sans drapeaux : {len(no_guano)}", ""]
-    offsets = inv.clock_offsets(headers, float(cfg["recorder"]["filename_utc_offset_h"]))
+    offsets = inv.clock_offsets(  # décalage du jeu d'abord (S53 de l'audit de portabilité)
+        headers, float(cfg["recorder"]["filename_utc_offset_h"]), dataset_offsets(cfg)
+    )
     clock = inv.clock_summary(offsets, float(qc.get("clock_tolerance_min", 5)))
     lines += ["Horloge (en-tête − nom) :", "", table(clock), ""]
     starts = inv.clock_summary(inv.name_start_offsets(rec), float(qc.get("clock_tolerance_min",

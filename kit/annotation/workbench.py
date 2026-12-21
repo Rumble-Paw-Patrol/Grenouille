@@ -23,6 +23,7 @@ import math
 import sqlite3
 import unicodedata
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ import soundfile as sf
 from kit.core import detecteurs
 from kit.core.config import config_path
 from kit.core.db import window_id_for
-from kit.core.heures import dataset_offsets, utc_offsets
+from kit.core.heures import dataset_offsets, row_offsets, utc_offsets
 from kit.embedding.embed import select_recordings
 from kit.embedding.grid import window_grid
 from kit.inputs.dataset import local_minutes, recordings_table
@@ -1416,6 +1417,33 @@ def extract_comments(
     return list(kept.values())
 
 
+def recording_offsets(
+    con: sqlite3.Connection,
+    recording_ids: Any,
+    utc_offset_h: float,
+    by_dataset: Mapping[str, float] | None = None,
+) -> pd.Series:
+    """Décalage de l'heure locale du site de chaque enregistrement, pour l'affichage du poste
+    et du paquet : `by_dataset[jeu]` (`recorder.dataset_utc_offset_h`), sinon `utc_offset_h`
+    (`recorder.filename_utc_offset_h`), comme `core.heures.utc_offsets`. Un nombre par
+    identifiant, dans l'ordre de `recording_ids` ; sans décalage par jeu, la base n'est pas lue
+    (S53 de l'audit de portabilité : le poste affichait le jeu du Belize à l'heure de Guyane)."""
+    ids = pd.Series(list(recording_ids), dtype=object)
+    if not by_dataset or ids.empty:
+        return pd.Series(float(utc_offset_h), index=ids.index, dtype=float)
+    unique = [str(i) for i in pd.unique(ids)]
+    datasets: dict[str, str] = {}
+    for batch in (unique[i : i + 500] for i in range(0, len(unique), 500)):
+        datasets |= dict(
+            con.execute(
+                "SELECT recording_id, dataset FROM recordings "
+                f"WHERE recording_id IN ({','.join('?' * len(batch))})",
+                batch,
+            ).fetchall()
+        )
+    return row_offsets(ids.astype(str).map(datasets), float(utc_offset_h), by_dataset)
+
+
 def local_time(start_utc: str | None, utc_offset_h: float) -> str:
     """« 2026-01-10 07:00 » en heure locale, pour l'affichage."""
     if not start_utc:
@@ -1425,12 +1453,14 @@ def local_time(start_utc: str | None, utc_offset_h: float) -> str:
     return f"{day} {int(minutes) // 60:02d}:{int(minutes) % 60:02d}"
 
 
-def local_times(start_utc: pd.Series, utc_offset_h: float) -> list[str]:
+def local_times(start_utc: pd.Series, utc_offset_h: Any) -> list[str]:
     """`local_time` sur toute une colonne en une conversion : appelé ligne à ligne sur une file
-    de quelques centaines de candidats, il prenait deux secondes à chaque clic du poste."""
-    t = pd.to_datetime(start_utc, utc=True, format="ISO8601", errors="coerce") + pd.Timedelta(
-        hours=utc_offset_h
-    )
+    de quelques centaines de candidats, il prenait deux secondes à chaque clic du poste.
+    `utc_offset_h` : un décalage, ou un par ligne, dans l'ordre de `start_utc`
+    (`recording_offsets` : le fuseau du jeu de chaque enregistrement)."""
+    t = pd.to_datetime(pd.Series(list(start_utc)), utc=True, format="ISO8601", errors="coerce")
+    hours = np.broadcast_to(np.asarray(utc_offset_h, dtype=float), (len(t),))
+    t = t + pd.Series(pd.to_timedelta(hours, unit="h"), index=t.index)
     shown = t.dt.strftime("%Y-%m-%d %H:%M")
     return ["?" if not s or pd.isna(v) else v for s, v in zip(start_utc, shown, strict=True)]
 

@@ -447,7 +447,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 - Règle : d(f) = L0 − L1 − (gain 0 − gain 1), gains lus dans l'en-tête de chaque fichier (`echantillon_pistes.csv`).
 - Limite : deux pistes étouffées ensemble ont d ≈ 0 (la règle du son étouffé reste en parallèle) ; une bande où la scène est sous le bruit propre de l'enregistreur compare deux bruits de fond, pas deux micros (Kaw D : d ≈ 0 au-dessus de 12 kHz pendant sa perte de 25 dB).
 
-#### `spectral_gap_by_point(gaps, fmin=100, fmax=12000, window_days=14, min_days=7)` — [inventaire.py:1522](inventaire.py#L1522)
+#### `spectral_gap_by_point(gaps, fmin=100, fmax=12000, window_days=14, min_days=7)` — [inventaire.py:1529](inventaire.py#L1529)
 
 - Question : quel point a eu, au moins une semaine, un micro qui n'entendait plus comme l'autre, et à quelle fréquence ?
 - Règle : chaque jour (motif « jour »), l'écart de plus grand module entre 100 Hz et 12 kHz (21 bandes, signé) ; médiane glissante sur 14 jours (au moins 7 jours lus, ou tous ceux du point) ; on garde la fenêtre de plus grand module. Un mauvais jour isolé (orage, chœur près d'un micro) ne la déplace pas ; une perte de deux mois, si (ce que la médiane de `track_gap_by_point` ne voyait pas).
@@ -455,7 +455,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 - Limite : le maximum de 21 bandes n'est jamais 0, et plus il y a de bandes, plus il monte : avec 11 bandes de 1 à 12 kHz, la médiane du module sur les 164 points valait 4,4 dB et 40 points dépassaient ±6 dB (seuil repris de la diapo 20, écart RMS global) ; un seuil tiré de la distribution (médiane + 3 MAD, 10,2 dB) en gardait 14. Avec 100 Hz – 12 kHz, ces nombres sont à recompter (disque F: absent le 20/11/2026) ; le seuil reste à choisir, à l'écoute. Une panne de moins d'une semaine passe ; les points de 2026 (6 à 12 jours) n'ont qu'une ou deux fenêtres.
 - Résultat en 1-12 kHz (base du 19/11/2026, échantillon des pistes ; à rejouer en 100 Hz – 12 kHz) : 40 points sur 164 au-delà de ±6 dB (21 piste 0 trop faible, 19 trop forte) ; 6 des 8 points de 2023 (séries d'un an : plus de fenêtres, donc un pire épisode plus extrême). Les cinq points de la diapo 20 ressortent : Kaw D SMA14079 (−27 dB, à partir du 24/05/2024), SMA14636 (CDR +16, Patawa Ouest +18, et Molokoï −10), Molokoï SMA14157 (+28), RNRT 2MA08067 (−12), Mataroni 2LA05191 (−10). Nouveaux au-delà de 10 dB : Mataroni 2LA04513 (−26), CDR 2LA03021 (−19), Molokoï SMA14163 (−13, mai 2024), Patawa Ouest 2MA01489 et 2MA07942 (−12), Mataroni 2LA04522 (+11), CDR 2LA04118 (+12), Patawa Ouest 2MA10139 (+19), CDR 2LA05206 (+25).
 
-#### `spectral_gap_profile(gaps, periods, **point)` — [inventaire.py:1573](inventaire.py#L1573)
+#### `spectral_gap_profile(gaps, periods, **point)` — [inventaire.py:1580](inventaire.py#L1580)
 
 - Question : à quelle fréquence un micro a-t-il perdu, et l'a-t-il retrouvé ?
 - Règle : médiane par bande sur les jours de chaque période. Résultat : Kaw D SMA14079, du 23/05 au 23/07/2024 (62 jours), d ≈ −25 dB de 250 Hz à 10 kHz ; avant (30 jours) et après (31 jours), entre −5 et +5 dB.
@@ -463,13 +463,13 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 
 ## 11. Drapeaux
 
-#### `exclusion_cause(flags)` — [inventaire.py:1601](inventaire.py#L1601)
+#### `exclusion_cause(flags)` — [inventaire.py:1608](inventaire.py#L1608)
 
 - Question : pourquoi cet enregistrement est-il écarté ?
 - Entrée : un dict `qc_flags` lu. Sortie : une cause dans un ordre fixe (étouffé par le calcul, confirmé, noté à l'écoute ; durée et hors relevé ; durée ; hors relevé ; silencieux ; autre).
 - Règle : ordre du § 1 du notebook 06. Limite : une seule cause par enregistrement. Prez n° 4 : diapos 9 ter et 24, par `flag_counts`.
 
-#### `flag_counts(rec)` — [inventaire.py:1634](inventaire.py#L1634)
+#### `flag_counts(rec)` — [inventaire.py:1641](inventaire.py#L1641)
 
 - Question : combien sont écartés, pour quelle cause, combien portent chaque drapeau ?
 - Entrée : `load_recordings`. Sortie : écartés, gardés, gardés grâce à `keep`, drapeaux levés, causes.
@@ -499,7 +499,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 - Limite : ne dit pas ce que sont ces fichiers. Avec les dates déclarées, les essais de réglage d'avant la pose ne sont plus des orphelins : ils sont hors relevé.
 - Prez n° 4 : diapos 4, 10 et 13. Résultat avant les dates déclarées : 19 blocs, 25 enregistrements de 19 micros, tous à Mataroni les 30 et 31/12/2025, séparés de la pose par 5,8 à 6,9 jours ; avec le 26ᵉ, déjà hors relevé (2LA03555, 0,8 s), les 26 enregistrements de 20 micros. Depuis les dates déclarées : 0, les 26 sont hors relevé (le chiffre « dans la campagne » de la diapo n'est plus vrai). Ce qu'on peut dire : « 26 enregistrements de 20 micros, hors relevé ». Ce qu'on ne peut pas dire : si ce sont des tests ou des restes de carte (il faut écouter ; ils sont de toute façon écartés pour leur durée).
 
-#### `stale_flags(rec, cfg)` — [inventaire.py:1768](inventaire.py#L1768)
+#### `stale_flags(rec, cfg)` — [inventaire.py:1775](inventaire.py#L1775)
 
 - Question : les drapeaux d'inventaire rangés sont-ils ceux que donnerait la configuration actuelle ?
 - Entrée : `load_recordings` (tous les jeux), configuration. Sortie : une ligne par drapeau d'inventaire (`duration_off`, `off_campaign`, `clock_off`, `survey_edge`) : rangés, recalculés, différents.
@@ -509,14 +509,14 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 
 ## 12. Base et disque
 
-#### `disk_inventory(root, suffixes)` — [inventaire.py:1795](inventaire.py#L1795)
+#### `disk_inventory(root, suffixes)` — [inventaire.py:1802](inventaire.py#L1802)
 
 - Question : qu'y a-t-il sur ce disque ?
 - Entrée : un dossier, les extensions. Sortie : chemin relatif, nom, taille.
 - Règle : `ingest.iter_audio_files`. Limite : **exige le disque** (`FileNotFoundError`).
 - Prez n° 4 : aucune. Résultat : F: le 18/11/2026, 31 414 fichiers audio, parcourus en 27 s.
 
-#### `base_vs_disk(rec, disk, renamed=None)` — [inventaire.py:1812](inventaire.py#L1812)
+#### `base_vs_disk(rec, disk, renamed=None)` — [inventaire.py:1819](inventaire.py#L1819)
 
 - Question : la base et le disque disent-ils la même chose ?
 - Entrée : `load_recordings`, `disk_inventory`, `audio.renamed`. Sortie : une ligne par chemin, avec son statut.
@@ -533,14 +533,14 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 
 ## 13. Annotations et scores
 
-#### `listened_recordings(con)` — [inventaire.py:1851](inventaire.py#L1851)
+#### `listened_recordings(con)` — [inventaire.py:1858](inventaire.py#L1858)
 
 - Question : quels enregistrements ont été écoutés, combien de secondes, A. blanci y a-t-il été entendu ?
 - Entrée : connexion. Sortie : une ligne par enregistrement écouté : secondes (union des extraits), fenêtres étiquetées, positif.
 - Règle : union des extraits ; `qc.positive_recordings`. Limite : une fenêtre étiquetée compte sans durée.
 - Prez n° 4 : aucune directement. Résultat : 941 enregistrements écoutés, 186 positifs (tous jeux).
 
-#### `annotation_coverage_by(rec, listened, by=("dataset", "site"))` — [inventaire.py:1883](inventaire.py#L1883)
+#### `annotation_coverage_by(rec, listened, by=("dataset", "site"))` — [inventaire.py:1890](inventaire.py#L1890)
 
 - Question : quelle part de l'inventaire a été écoutée, par site ?
 - Entrée : `load_recordings`, `listened_recordings`, regroupement. Sortie : effectifs, écoutés, part, heures, positifs, écartés écoutés.
@@ -551,35 +551,35 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
   - à CDR, 64 écoutés sont écartés (les files ciblées du son étouffé).
 - Ce qu'on peut dire : RNRT, tenu à l'écart pour le test (`plan.level2_site`), a 83 écoutés et aucun positif. Ce qu'on ne peut pas dire : qu'A. blanci est absent de RNRT.
 
-#### `score_coverage(con, model_ids=None)` — [inventaire.py:1908](inventaire.py#L1908)
+#### `score_coverage(con, model_ids=None)` — [inventaire.py:1915](inventaire.py#L1915)
 
 - Question : quels enregistrements ont été passés par quel modèle ?
 - Entrée : connexion, modèles. Sortie : fenêtres et enregistrements par modèle.
 - Règle : jointure `scores` → `windows`. Limite : sans filtre, la jointure parcourt 27 millions de lignes.
 - Prez n° 4 : diapo 10. Résultat (`blancinet`) : 74 785 fenêtres, 8 349 enregistrements, tous de 2026. Les modèles birdnet n'ont pas été comptés (jointure trop longue pour ce rejeu).
 
-#### `recording_detections(con, model_id)` — [inventaire.py:1927](inventaire.py#L1927)
+#### `recording_detections(con, model_id)` — [inventaire.py:1934](inventaire.py#L1934)
 
 - Question : combien de détections et quel score maximal par enregistrement ?
 - Entrée : connexion, modèle. Sortie : détections, score maximal.
 - Règle : requête des notebooks 05 (§ 8) et 06 (§ 1). Limite : BlanciNet est un témoin, pas une vérité.
 - Prez n° 4 : diapo 10. Résultat : 8 349 enregistrements de 2026 scorés, comme annoncé.
 
-#### `excluded_with_detections(rec, detections)` — [inventaire.py:1942](inventaire.py#L1942)
+#### `excluded_with_detections(rec, detections)` — [inventaire.py:1949](inventaire.py#L1949)
 
 - Question : parmi les écartés, lesquels un détecteur signale-t-il ?
 - Entrée : `load_recordings`, `recording_detections`. Sortie : les écartés détectés, avec leur cause.
 - Règle : reprend le § 1 du notebook 06. Limite : on ne voit que ce que le détecteur a scoré.
 - Prez n° 4 : aucune (notebook 06). Résultat : 108 écartés avec une détection, dont 19 à 0,5 ou plus, avant correction ; 107 et 18 depuis que le positif de Mataroni (score 0,97) est gardé. Ce qu'on peut dire : les chiffres du notebook 06 tenaient, et le changement s'explique en entier par la correction.
 
-#### `protected_positives(rec, positives)` — [inventaire.py:1956](inventaire.py#L1956)
+#### `protected_positives(rec, positives)` — [inventaire.py:1963](inventaire.py#L1963)
 
 - Question : un enregistrement où A. blanci a été entendu est-il écarté ?
 - Entrée : `load_recordings`, `qc.positive_recordings(con)`. Sortie : positifs, positifs portant un drapeau écartant, positifs écartés.
 - Règle : `qc.is_excluded`. Limite : ne protège que ce qui a été écouté.
 - Prez n° 4 : diapo 11 (« un enregistrement où A. blanci a été entendu n'est jamais écarté »). Résultat : 160 positifs dans les jeux 2023 et 2026. Avant correction, **1 était écarté** : Mataroni SMA13417, 06/01/2026 11 h 30, 104 s (`9e453c33941c80ce`), celui de la diapo 10, écouté le 12/11 avec A. blanci de 0 à 67 s. Il portait `confirmed_duration_off` (confirmation en bloc) et pas `keep`. Le 18/11, `keep` lui a été posé (`qc.keep_flags`) : aucun positif écarté depuis, et cette vérification fait partie du rejeu de la présentation. Ce qu'on peut dire : la règle de la diapo 11 tient de nouveau. Ce qu'on ne peut pas dire : qu'il n'y a pas de chant parmi les écartés jamais écoutés.
 
-#### `weighted_prevalence(drawn, by="niveau", n_boot=4000, seed=0, cluster=None)` — [inventaire.py:1974](inventaire.py#L1974)
+#### `weighted_prevalence(drawn, by="niveau", n_boot=4000, seed=0, cluster=None)` — [inventaire.py:1981](inventaire.py#L1981)
 
 - Question : quelle part des enregistrements de 2 min contient A. blanci, une fois corrigé le surtirage des strates (heures de pic doublées) ?
 - Entrée : une ligne par extrait écouté du test, avec `recording_id`, `pos`, `prob_tirage` (colonne du `candidats.csv` du plan) et le niveau. Sortie : par niveau, `n`, `pos`, `brute`, `ponderee`, `bas`, `haut`.
@@ -588,7 +588,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 - Prez n° 5 : diapo 18 (`presentation_5_figures.py : prevalences()`, qui appelle cette fonction). Résultat (test v1, `annotations/extraits_annotes.csv` de ce jour, rejoué le 20/11/2026) : niveau 1, 3 positifs sur 84, brute 3,6 %, pondérée 1,8 % [0 ; 4,3] ; niveau 2, 0 sur 83 ; niveau 3, 22 sur 83, brute 26,5 %, pondérée 29,6 % [17,0 ; 43,0]. Rejouer : `uv run python documentation/prez/scripts/presentation_5_figures.py` (affiche le tableau). Tests : `test_weighted_prevalence_*`, à la main sur un jeu de poids 2, 2, 4, 4.
 - Avec `cluster="point"` (10/12/2026) : le tirage avec remise porte sur les points entiers du groupe, ce qui ne suppose plus l'indépendance des enregistrements d'un même point ; la sortie gagne `grappes`. Limite : avec moins d'une dizaine de points l'intervalle est trop étroit, et nul avec un seul (un site de 2023 n'a qu'une station au test). Résultat (test v1, exports du 10/12/2026, `presentation_10/chiffres.py`) : niveau 1, 1,8 % [0 ; 5,3] sur 24 points au lieu de [0 ; 4,3] ; par tranche en 2026 (niveaux 1 et 2, 167 enregistrements) : aube 2,7 % (1 sur 24), pic du matin 2,9 % (2 sur 46), journée, pic du soir et soir 0 (sur 27, 46 et 24) ; en 2023 (niveau 3, 83 enregistrements, 3 stations) : aube 46 % (5 sur 12), journée 32 % (4 sur 12), pic du matin 19 % (5 sur 24), pic du soir 21 % (5 sur 23), soir 21 % (2 sur 12). Test : `test_weighted_prevalence_by_cluster`.
 
-#### `intra_cluster_correlation(drawn, cluster="point", by=None)` — [inventaire.py:2026](inventaire.py#L2026)
+#### `intra_cluster_correlation(drawn, cluster="point", by=None)` — [inventaire.py:2033](inventaire.py#L2033)
 
 - Question : les enregistrements écoutés sont-ils indépendants, ou ceux d'un même point d'écoute se ressemblent-ils (A. blanci présent partout ou nulle part) ?
 - Entrée : une ligne par extrait écouté, avec `recording_id`, `pos`, le point et, si `by` est donné, la colonne de regroupement. Sortie : par groupe, `n`, `pos`, `grappes`, `grappes_pos` (points avec au moins un positif), `part_max` (part des positifs au point le plus chargé), `icc`, `effet_plan`, `n_efficace`.
@@ -598,7 +598,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 
 ## 14. Comparaisons
 
-#### `compare_groups(rec, by="dataset", programmes=None)` — [inventaire.py:2081](inventaire.py#L2081)
+#### `compare_groups(rec, by="dataset", programmes=None)` — [inventaire.py:2088](inventaire.py#L2088)
 
 - Question : en quoi 2023-2024 et 2025-2026 (ou deux sites) diffèrent-ils ?
 - Entrée : `load_recordings`, regroupement, programmes. Sortie : une ligne par groupe sur les mêmes indicateurs.
@@ -616,7 +616,7 @@ Les deux micros d'un enregistreur entendent la même scène : bande par bande, l
 
 Ce qu'on peut dire : 2023 donne la durée (un an, 8 points), 2026 la diversité (156 points) ; l'essentiel des écartés vient de 2026. Ce qu'on ne peut pas dire : que le matériel de 2026 est moins fiable (les deux années n'ont ni les mêmes micros ni les mêmes poses).
 
-#### `stratum_effort(rec, tranches, periods=None, kept_only=True)` — [inventaire.py:2119](inventaire.py#L2119)
+#### `stratum_effort(rec, tranches, periods=None, kept_only=True)` — [inventaire.py:2126](inventaire.py#L2126)
 
 - Question : combien d'enregistrements le tirage stratifié a-t-il dans chaque strate ?
 - Entrée : `load_recordings`, `plan.tranches`, `plan.periods_2023`. Sortie : une ligne par (jeu, site, tranche[, période]).
@@ -625,7 +625,7 @@ Ce qu'on peut dire : 2023 donne la durée (un an, 8 points), 2026 la diversité 
 
 ## 15. Rejeu de la présentation n° 4
 
-#### `presentation_4_numbers(con, cfg, lieux=None, pistes=None, duplicates=None)` — [inventaire.py:2166](inventaire.py#L2166)
+#### `presentation_4_numbers(con, cfg, lieux=None, pistes=None, duplicates=None)` — [inventaire.py:2173](inventaire.py#L2173)
 
 - Question : chaque chiffre annoncé tient-il encore, et d'où vient-il ?
 - Entrée : connexion, configuration, et selon ce qui est lisible : `lieux`, `echantillon_pistes.csv`, `ingest_duplicates_*.csv`.
@@ -685,33 +685,33 @@ Ajouté pour la carte « Contrôle qualité » du tableau de bord (`documentatio
 
 Ajouté le 02/12/2026 pour le template de détecteurs : le lanceur `1_inventaire_qc` d'un détecteur écrit ce rapport après l'inventaire, l'import des annotations reçues et le contrôle qualité (commande `kit blanci inventaire` et étape `inventaire` de la chaîne, toutes deux par `pipeline.write_inventory_report`). Tout chiffre sort d'une fonction testée (`tests/exploration/test_inventaire_template.py`, sur le jeu fictif de `test_inventaire.py`). Les drapeaux sont ceux rangés : `stale_flags` dit s'ils sont à jour.
 
-#### `inventory_report(cfg)` — [inventaire.py:2784](inventaire.py#L2784)
+#### `inventory_report(cfg)` — [inventaire.py:2791](inventaire.py#L2791)
 
 - Question : que contient la base de ce détecteur, que garde le contrôle qualité, qu'est-ce qui est annoté ?
 - Entrée : la configuration chargée. Sortie : du Markdown : empreinte de la base, périmètre (`project_datasets`), corpus (jeux, sites, micros, enregistrements, heures, première et dernière date, tableau par jeu), contrôles calculés et non calculés avec la raison, drapeaux qui écartent, écartés et gardés, tableau des drapeaux, annotations par cible (`n_<code>`).
 - Règle : base ouverte en lecture seule (`open_database`) ; `format_inventory_report` de `inventory_summary`. Limite : `FileNotFoundError` sans base (lancer l'inventaire d'abord).
 
-#### `inventory_summary(con, cfg)` — [inventaire.py:2648](inventaire.py#L2648)
+#### `inventory_summary(con, cfg)` — [inventaire.py:2655](inventaire.py#L2655)
 
 - Question : les mêmes chiffres, en données. Entrée : connexion, configuration. Sortie : dict `detector`, `fingerprint`, `datasets_kept`, `other_datasets`, `totals`, `by_dataset`, `flags`, `exclusion`, `exclude`, `checks`, `annotated` (sur les enregistrements du périmètre).
-- Règle : chaque entrée vient d'une fonction ci-dessous ; positifs lus par `qc.positive_recordings`. `format_inventory_report(summary)` ([inventaire.py:2722](inventaire.py#L2722)) ne fait que la mise en forme.
+- Règle : chaque entrée vient d'une fonction ci-dessous ; positifs lus par `qc.positive_recordings`. `format_inventory_report(summary)` ([inventaire.py:2729](inventaire.py#L2729)) ne fait que la mise en forme.
 
-#### `inventory_totals(rec)` et `inventory_by_dataset(rec)` — [inventaire.py:2481](inventaire.py#L2481)
+#### `inventory_totals(rec)` et `inventory_by_dataset(rec)` — [inventaire.py:2488](inventaire.py#L2488)
 
 - Question : combien de jeux, sites, micros, enregistrements, heures, sur quelles dates ? Entrée : `load_recordings`. Sortie : dict `datasets`, `sites`, `mics`, `recordings`, `hours`, `first_day`, `last_day` ; par jeu, un tableau avec en plus `excluded`.
 - Règle : un site compte par (jeu, site), un micro par (jeu, site, micro) ; heures = durées réelles, écartés compris. Limite : un enregistrement sans date ne borne pas les dates.
 - Lot 8 de l'audit de portabilité (21/12/2026) (F12) : colonne `no_point` (enregistrements sans site ou sans micro, absents du classement des points) et clé `no_site` d'`inventory_totals` (sans site : `embed` ne les encode pas non plus ; reprise après relecture : un micro seul manquant n'empêche pas l'encodage) ; le rapport (`format_inventory_report`) écrit « n datés sur N » quand des enregistrements n'ont pas d'heure et une ligne « Sans site ou sans micro », qui dit à part ceux sans site. La protection des positifs du rapport (`flag_table`, `exclusion_summary`) ne compte que les positifs écoutés ici (S78).
 
-#### `flag_table(rec, cfg, positives=())` et `exclusion_summary(rec, positives=(), cfg=None)` — [inventaire.py:2534](inventaire.py#L2534)
+#### `flag_table(rec, cfg, positives=())` et `exclusion_summary(rec, positives=(), cfg=None)` — [inventaire.py:2541](inventaire.py#L2541)
 
 - Question : quels drapeaux sont levés, lesquels écartent pour ce détecteur, combien d'enregistrements sortent du corpus ? Entrée : `load_recordings`, configuration, enregistrements où une cible a été entendue. Sortie : par drapeau, `raised`, `excludes`, `excluded` ; et `recordings`, `excluded`, `kept`, `saved_by_positive`, `saved_by_keep`.
 - Règle : la décision de `embed.select_recordings` (`qc.excluding_flags`, `keep`, positifs gardés). `saved_by_keep` ne compte que `keep` sur un drapeau écartant du détecteur (`qc.excluding_flags(cfg)`, `EXCLUDING_FLAGS` sans configuration ; correctif du 02/12/2026 : avant, n'importe quel drapeau du rapport, `clock_off` compris), comme `kept_by_keep` de `flag_counts`. Limite : un écarté à plusieurs drapeaux compte sous chacun dans `flag_table`.
 
-#### `checks_status(cfg)` — [inventaire.py:2583](inventaire.py#L2583)
+#### `checks_status(cfg)` — [inventaire.py:2590](inventaire.py#L2590)
 
 - Question : quels contrôles ce détecteur fait-il, et pourquoi pas les autres ? Sortie : par contrôle de `qc.CHECKS`, `computed` et `reason` (« absent de qc.checks », « qc.expected_duration_s vide »). Règle : `qc.effective_checks`.
 
-#### `annotated_by_target(con, recordings=None)` — [inventaire.py:2605](inventaire.py#L2605)
+#### `annotated_by_target(con, recordings=None)` — [inventaire.py:2612](inventaire.py#L2612)
 
 - Question : combien de chants de chaque cible sont annotés ? Entrée : connexion, enregistrements comptés (`recording_id` ; None : toute la base). `inventory_summary` passe ceux du périmètre (`load_recordings`), pour que la section « Annotations par cible » compte ce que le rapport annonce (correctif du 02/12/2026 : sur la base d'A. blanci, 185 enregistrements et 478 intervalles sur toute la base, dont des chants de 2018 et de `reference`, hors périmètre ; 159 et 374 sur le périmètre 2023, 2026, autant d'enregistrements que `protected_positives`). Sortie : lignes `intervalles` (sûrs, `<code>` et `<code>_chorus`), `douteux`, `fenetres` (labels de fenêtres d'avant les intervalles), `enregistrements` ; une colonne `n_<code>` par cible.
 - Règle : intervalles encore valables (`dataset.current_intervals`, calculés sur toute la base, puis filtrés), derniers labels (`dataset.current_labels`), cible lue par `labels.target_of`. Limite : un chœur compte pour un intervalle.

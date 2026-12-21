@@ -34,7 +34,7 @@ import pandas as pd
 from scipy.stats import theilslopes
 
 from kit.core.config import config_path
-from kit.core.heures import row_offsets, utc_offsets
+from kit.core.heures import local_datetimes, row_offsets, utc_offsets
 from kit.core.locate import locate, variants
 from kit.inputs.ingest import (
     AUDIO_SUFFIXES,
@@ -1478,13 +1478,19 @@ def track_band_levels(wav: np.ndarray, sr: int, bands: pd.DataFrame) -> dict[str
     return out
 
 
-def spectral_gaps(levels: pd.DataFrame, sample: pd.DataFrame, utc_offset_h: float) -> pd.DataFrame:
+def spectral_gaps(
+    levels: pd.DataFrame,
+    sample: pd.DataFrame,
+    utc_offset_h: float,
+    dataset_utc_offset_h: dict[str, float] | None = None,
+) -> pd.DataFrame:
     """L'écart de spectre entre les deux pistes d'un même enregistrement, corrigé du réglage.
 
     Question : bande par bande, la piste 0 entend-elle comme la piste 1, au gain près ? Entrée :
     les niveaux par bande (`track_band_levels`, une ligne par `recording_id`), l'échantillon
     des pistes (`echantillon_pistes.csv` : point, `start_utc`, `motif`, `gain_0`, `gain_1`),
-    le décalage des noms (`recorder.filename_utc_offset_h`). Sortie : une ligne par
+    le décalage du site (`recorder.filename_utc_offset_h`), que `dataset_utc_offset_h`
+    (`recorder.dataset_utc_offset_h`) remplace pour les jeux qu'il nomme. Sortie : une ligne par
     enregistrement stéréo : point, `day` (local), `motif`, `set_gap_db` (gain 0 − gain 1), et
     `d_<bande>` = L0 − L1 − (gain 0 − gain 1), en dB.
     Règle : les deux micros sont à quelques centimètres et entendent la même scène : à chaque
@@ -1503,8 +1509,9 @@ def spectral_gaps(levels: pd.DataFrame, sample: pd.DataFrame, utc_offset_h: floa
     df = sample[keep].merge(levels, on="recording_id", how="inner")
     df = df.dropna(subset=["gain_0", "gain_1", *[f"L1_{n}" for n in names]], how="any")
     set_gap = df["gain_0"].astype(float) - df["gain_1"].astype(float)
-    local = pd.to_datetime(df["start_utc"], utc=True).dt.tz_convert(None) \
-        + pd.Timedelta(hours=utc_offset_h)
+    local = local_datetimes(
+        df["start_utc"], row_offsets(df["dataset"], float(utc_offset_h), dataset_utc_offset_h)
+    )
     out = df[[c for c in ("recording_id", *POINT, "motif") if c in df]].assign(
         dataset=df["dataset"].astype(str), day=local.dt.normalize(), set_gap_db=set_gap)
     d = {f"d_{n}": df[f"L0_{n}"] - df[f"L1_{n}"] - set_gap for n in names}

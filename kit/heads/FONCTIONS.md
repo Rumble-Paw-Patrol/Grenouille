@@ -675,7 +675,7 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `surrounded_by_positives(centers, positive_centers, radius=GAP_RADIUS_S)` et `GAP_RADIUS_S` — [signal_processing.py:165](signal_processing.py#L165)
 
-- Quand : `surrounded_by_positives` est appelée par `persistence_features`, par [`dataset.suspect_false_negatives`](../inputs/dataset.py#L754), [`selection.gap_candidates`](../annotation/selection.py#L571) (`kit <détecteur> select --method gaps`) et [`explore.recording_windows`](../exploration/explore.py#L226).
+- Quand : `surrounded_by_positives` est appelée par `persistence_features`, par [`dataset.suspect_false_negatives`](../inputs/dataset.py#L754), [`selection.gap_candidates`](../annotation/selection.py#L597) (`kit <détecteur> select --method gaps`) et [`explore.recording_windows`](../exploration/explore.py#L226).
 - Reçoit : les centres (s) des fenêtres à juger, les centres des positifs, un rayon. Renvoie : un tableau de booléens, vrai pour chaque centre qui a un positif strictement avant lui et un strictement après lui, chacun à `radius` secondes au plus.
 - Fait : trie les positifs, cherche par dichotomie le dernier positif avant et le premier après chaque centre ; sans positif ou sans centre, tout est faux.
 - Pourquoi (docstring, DECISIONS n° 102) : une fenêtre négative ainsi encadrée est un faux négatif suspect, « le miroir » du positif isolé.
@@ -748,7 +748,7 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `bandpass(wav, sr, band_hz, order=4)` — [signal_processing.py:502](signal_processing.py#L502)
 
-- Quand : appelée par `Upstream.transform`, et par [`workbench.wav_bytes`](../annotation/workbench.py#L922) quand on lui passe `band_hz` (le seul appel du poste d'annotation, dans `annotation/app.py`, ne le passe pas ; un test de `tests/annotation/test_workbench.py` le fait).
+- Quand : appelée par `Upstream.transform`, et par [`workbench.wav_bytes`](../annotation/workbench.py#L923) quand on lui passe `band_hz` (le seul appel du poste d'annotation, dans `annotation/app.py`, ne le passe pas ; un test de `tests/annotation/test_workbench.py` le fait).
 - Reçoit : un signal ou un lot de fenêtres, la fréquence, la bande. Renvoie : le signal filtré, en `float32`.
 - Fait : filtre Butterworth passe-bande appliqué dans les deux sens (phase nulle) le long du dernier axe ; la borne haute est ramenée sous 0,99 × Nyquist ; une bande vide ou négative lève `ValueError` « bande … impossible à … Hz ».
 
