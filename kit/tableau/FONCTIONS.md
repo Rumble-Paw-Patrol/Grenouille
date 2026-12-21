@@ -23,7 +23,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 - **Vue d'ensemble** : `_overview` → `_stocks` (→ `donnees.stocks`, sans disque) ; `used_encoders` ; `head_report_stocks` ; `_oof_sources` → `oof_sources` → `evaluation/oof.list_sources` ; `licence_table` → `read_licences` ; `_head_report` → `head_report` → `_section` ; `graphiques.forest`.
 - **Encodeurs comparés** : `_encoders` → `_comparison` → `open_database` → `pipeline.read_only_database` ; `compare_encoders` → `evaluation/oof.list_sources`, `reference_sources`, `encoder_names`, `reference_source` (→ `_name_of`), `evaluation/full_benchmark.run_full_benchmark`, `holm_needs` ; `graphiques.forest`, `graphiques.difference`, `_verdicts`.
 - **Têtes par encodeur** : `_heads` → `head_report_stocks` ; `_head_report` → `head_report` ; `graphiques.forest`, `graphiques.difference`.
-- **Coût et stocks** : `_cost` → `throughput` ; `graphiques.ranked_bars` ; `_stocks` → `encodable_durations` (→ `embedding/embed.select_recordings`, `inputs/qc.excluding_flags`), `stocks` → `stock_files` (→ `embedding/store.EmbeddingStore.fragments`), `expected_windows` → `embedding/grid.window_grid` ; `_meters`. Sur demande : `_stock_count` → `stock_recording_count` → `pipeline.stock_recordings`.
+- **Coût et stocks** : `_cost` → `throughput` ; `graphiques.ranked_bars` ; `_stocks` → `encodable_durations` (→ `embedding/embed.select_recordings`, `inputs/qc.excluding_flags`, et en mode `annotated` `inputs/dataset.benchmark_subset`), `encode_mode`, `stocks` → `stock_files` (→ `embedding/store.EmbeddingStore.fragments`), `expected_windows` → `embedding/grid.window_grid`, `gauge_reference` ; `_meters`. Sur demande : `_stock_count` → `stock_recording_count` → `pipeline.stock_recordings`.
 - **Licences** : `_licences` → `licence_table` → `read_licences`, `used_encoders`.
 - **Logits** : `_logit_tab` → `logit_stocks` → `places` ; `_logit_stock` → `logit_classes`, `logit_lots`, `_logits` → `read_logits` ; `logit_summary` ; `_context` → `recording_context` ; `logit_share_by` → `evaluation/evaluate.wilson_interval` ; `graphiques.share_by_hour`, `graphiques.forest`. Sur demande : `_classifiers` → `classifier_logits`.
 
@@ -102,46 +102,52 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 
 - Renvoie : (partitions, fenêtres, Go) d'un stock sur disque. Les fenêtres sont lues dans les métadonnées des fichiers Parquet, sans lire les données ; les morceaux pas encore fondus comptent. (0, 0, 0) si le dossier manque. Quelques secondes par stock sur un disque externe.
 
-#### `encodable_durations(con, cfg)`, `expected_windows(durations, window_s, hop_s)` — [donnees.py:399](donnees.py#L399)
+#### `encodable_durations(con, cfg, *, annotated=False)`, `expected_windows(durations, window_s, hop_s)` — [donnees.py:399](donnees.py#L399)
 
-- `encodable_durations` : les durées des enregistrements encodables, comme `kit … embed` les choisit : l'inventaire moins ceux que les drapeaux du détecteur écartent (`embed.select_recordings`, `qc.excluding_flags`).
+- `encodable_durations` : les durées des enregistrements encodables, comme `kit … embed` les choisit : l'inventaire moins ceux que les drapeaux du détecteur écartent (`embed.select_recordings`, `qc.excluding_flags`). Avec `annotated`, les seuls annotés (`dataset.benchmark_subset`), ceux qu'encode le clic 2 en `pipeline.encode: annotated` (`encode_mode`).
 - `expected_windows` : les fenêtres que la grille d'un stock (`grid.window_grid`, fenêtre et pas) donne pour ces durées, calculées une fois par durée distincte (arrondie au centième). C'est le dénominateur de la jauge des stocks.
-- Lot 10 de l'audit de portabilité (21/12/2026) (F70) : avec `pipeline.encode: annotated` (`encode_mode`), `encodable_durations` ne garde que les enregistrements annotés (`benchmark_subset`), et la légende de la jauge dit le mode : un stock complet en mode annoté n'est plus à 0,8 % (Blanci).
+- Lot 10 de l'audit de portabilité (21/12/2026) (F70) : en `pipeline.encode: annotated`, la jauge rapportait tout stock aux seuls annotés ; Blanci, dont les stocks couvrent le corpus (clic 3 et scripts d'encodage), affichait ≈ 11 800 %, et son stock incomplet `birdnet_v3-bacpipe1.3.5` (98,7 % du corpus) ne se distinguait plus. Corrigé le même jour : chaque stock choisit sa référence (`gauge_reference`, fiche suivante).
 
-#### `stocks(con, cfg, *, disk=True, durations=None)` — [donnees.py:428](donnees.py#L428)
+#### `gauge_reference(on_disk, corpus, annotated)` — [donnees.py:430](donnees.py#L430)
 
-- Renvoie : une ligne par stock d'encodeur de la table `models` : fenêtre, pas, dimension, débit du dernier passage, cumul des passages (`totals` : enregistrements, fenêtres, heures de calcul ; absent pour un stock encodé avant le cumul) ; avec `disk`, partitions, fenêtres et Go sur disque (`stock_files`) ; avec `durations`, le nombre d'encodables et les fenêtres attendues à la grille de chaque stock.
+- Renvoie : « annotés » ou « corpus », ce à quoi la jauge d'un stock se rapporte. « annotés » (ce qu'encode le clic 2 en `pipeline.encode: annotated`) tant que les fenêtres du stock sur disque restent sous la moyenne géométrique des fenêtres attendues des annotés et du corpus ; « corpus » au-delà (stock étendu par le clic 3 ou un script), sans annotés attendus, ou en mode `all` (`annotated` None).
+- Pourquoi la moyenne géométrique : le stock est jugé contre la plus proche des deux références, en rapport. Quelques fenêtres gardées d'enregistrements écartés depuis ne font pas passer au corpus un stock des seuls annotés (un seuil « dès que le stock dépasse les annotés » l'aurait fait, et la jauge serait retombée à la part des annotés dans le corpus, 0,8 % pour Blanci) ; un stock du corpus presque complet ne passe pas aux annotés. Limite : un clic 3 à peine commencé (moins de la moyenne géométrique) se lit encore contre les annotés, au-delà de 100 % (jauge arrêtée à 100 %, le chiffre dit « des annotés »).
+- Blanci (lecture seule, 21/12/2026 ; 905 enregistrements annotés encodables sur 107 293) : `birdnet-bacpipe1.3.5`, `birdnet_v3_0-3.0.1` et `perch_v2-bacpipe1.3.5` à 100 % du corpus, `birdnet_v3-bacpipe1.3.5` à 98,7 % du corpus, `audioprotopnet-bacpipe1.3.5` à 11,1 % des annotés (4 747 fenêtres sur 42 736).
+
+#### `stocks(con, cfg, *, disk=True, durations=None, annotated=None)` — [donnees.py:445](donnees.py#L445)
+
+- Renvoie : une ligne par stock d'encodeur de la table `models` : fenêtre, pas, dimension, débit du dernier passage, cumul des passages (`totals` : enregistrements, fenêtres, heures de calcul ; absent pour un stock encodé avant le cumul) ; avec `disk`, partitions, fenêtres et Go sur disque (`stock_files`) ; avec `durations` (le corpus), le nombre d'encodables et les fenêtres attendues à la grille de chaque stock (`fenetres_corpus`) ; avec `annotated` (les seuls annotés), `encodables_annotes` et `fenetres_annotes`. `reference` (`gauge_reference`) dit à quoi la jauge se rapporte, `fenetres_attendues` est le sien.
 - Pourquoi la jauge compare le disque à la grille et pas au cumul : le cumul ne compte que les passages de `kit … embed`, pas les encodages faits par script ; sur Blanci, BirdNET y paraissait encodé à 7 % alors que son stock est complet (8 476 479 fenêtres sur 8 476 479 attendues).
 
-#### `stock_recording_count(cfg, stock)` — [donnees.py:491](donnees.py#L491)
+#### `stock_recording_count(cfg, stock)` — [donnees.py:516](donnees.py#L516)
 
 - Renvoie : le nombre d'enregistrements distincts d'un stock (`pipeline.stock_recordings` : la colonne recording_id de toutes les partitions). Lent sur un gros stock : la page ne le calcule que sur demande.
 
-#### `logit_stocks(cfg)`, `logit_lots(stock)`, `logit_classes(stock)` — [donnees.py:503](donnees.py#L503)
+#### `logit_stocks(cfg)`, `logit_lots(stock)`, `logit_classes(stock)` — [donnees.py:528](donnees.py#L528)
 
 - `logit_stocks` : les dossiers `<data>/logits/<stock>/` qui ont des `lot_*.parquet`, dans le premier dossier de `Places.logits` qui en a. `logit_lots` : les lots d'un stock. `logit_classes` : les classes, colonnes du premier lot moins les clés.
 
-#### `read_logits(stock, classes)` — [donnees.py:542](donnees.py#L542)
+#### `read_logits(stock, classes)` — [donnees.py:567](donnees.py#L567)
 
 - Renvoie : une ligne par fenêtre : recording_id (catégoriel), offset_s, puis une colonne par classe demandée. Seules ces colonnes sont lues (`pyarrow.dataset`) : ≈ 50 s par classe pour les 2,6 millions de fenêtres de Blanci sur le disque externe.
 
-#### `logit_summary(frame, classes, quantiles, thresholds)` — [donnees.py:558](donnees.py#L558)
+#### `logit_summary(frame, classes, quantiles, thresholds)` — [donnees.py:583](donnees.py#L583)
 
 - Renvoie : par classe, fenêtres, enregistrements, minimum, moyenne, quantiles (`LOGIT_QUANTILES`), maximum, part des fenêtres au-dessus de chaque seuil (`LOGIT_THRESHOLDS`). Un logit n'est pas une probabilité : un quantile dit où une fenêtre se range dans le stock, pas si la classe y est.
 
-#### `recording_context(con, recording_ids=None)` — [donnees.py:588](donnees.py#L588)
+#### `recording_context(con, recording_ids=None)` — [donnees.py:613](donnees.py#L613)
 
 - Renvoie : le site et le début (UTC) des enregistrements, lus dans `recordings`.
 - Lot 4 de l'audit de portabilité (20/12/2026) : rend aussi `dataset`, pour le décalage du site de chaque jeu.
 
-#### `logit_share_by(frame, name, context, by, quantile=0.999, utc_offset_h=0.0)` — [donnees.py:602](donnees.py#L602)
+#### `logit_share_by(frame, name, context, by, quantile=0.999, utc_offset_h=0.0)` — [donnees.py:627](donnees.py#L627)
 
 - Renvoie : par heure locale (`by="heure"`, décalage `recorder.filename_utc_offset_h`) ou par site (`by="site"`), la part des ENREGISTREMENTS dont au moins une fenêtre atteint le quantile `quantile` de la classe (calculé sur tout le stock), avec l'intervalle de Wilson à 95 % (`evaluate.wilson_interval`). Colonnes : groupe, enregistrements, au_dessus, part, part_lo, part_hi, seuil.
 - Pourquoi l'enregistrement : les fenêtres d'un même enregistrement ne sont pas indépendantes ; une part de fenêtres aurait un intervalle trop étroit. Un enregistrement à cheval sur deux heures compte dans chacune ; un enregistrement absent de la base est laissé de côté.
 - Calcul sur les codes de la catégorie recording_id : 1,7 s pour les 2,6 millions de fenêtres de Blanci, contre 25 s par une jointure sur le texte.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S52, F72) : une colonne `utc_offset_h` de `context` (`core.heures.utc_offsets`) l'emporte sur `utc_offset_h`. `logit_hours_coverage(frame, context)` ([donnees.py](donnees.py)) : enregistrements du stock, en base, datés. L'onglet Logits sépare « absents de la base » (rien) et « sans heure de début » : il écrit « N sur M ont une heure de début », ne trace pas la lecture par heure sous `page.LOGIT_MIN_DATED` (20) enregistrements datés, et garde la forêt par site et la table. Reprise après relecture du lot 4 (20/12/2026) : `logit_hours_shown(coverage, minimum)` ne cache la lecture par heure que si des enregistrements sans heure laissent moins de `minimum` datés (ou si aucun n'est daté), comme `activity.min_dated` : un petit stock tout daté se trace comme avant le lot ; `logit_zone(frame, context, default)` écrit le décalage des seuls enregistrements du stock (« UTC-6 » pour le seul jeu du Belize), et non celui du détecteur.
 
-#### `classifier_logits(con)` — [donnees.py:719](donnees.py#L719)
+#### `classifier_logits(con)` — [donnees.py:744](donnees.py#L744)
 
 - Renvoie : les classifieurs d'origine gardés à l'encodage (`encoders.models.<nom>.logit_classes`, rangés dans `scores` sous `<stock>:logit:<classe>`) : une ligne par classe, fenêtres, min, moyenne, max.
 - Coût : la table `scores` n'a pas d'index sur `model_id` (clé primaire `window_id, model_id`) : la requête la parcourt en entier, ≈ 2 min sur Blanci. La page ne la lance que sur demande (interrupteur de l'onglet Logits).
@@ -199,31 +205,31 @@ Altair, rendu par `st.altair_chart(theme=None)` : les couleurs sont celles du po
 
 - `_head_report`, `_comparison`, `_oof_sources`, `_stocks`, `_stock_count`, `_logits`, `_context`, `_classifiers` : les fonctions de `donnees.py` sous `st.cache_data`, clées par le détecteur et la date des fichiers qu'elles lisent (rapport, scores hors fold, base, lots de logits). Un fichier réécrit est relu ; sinon, l'onglet s'ouvre sans recalcul.
 
-#### `render(cfg, habiller=True)` — [page.py:210](page.py#L210)
+#### `render(cfg, habiller=True)` — [page.py:214](page.py#L214)
 
 - Fait : pose la feuille (l'habillage du poste en plus si `habiller`), le surtitre `kit <dossier> tableau · 5_visualiser`, le titre, les chemins lus (rapports, base en lecture seule, stocks), puis les onglets. Seul l'onglet ouvert est calculé (`st.tabs(on_change="rerun")` et `.open`) : la comparaison des encodeurs ou la lecture des logits ne se lancent pas à l'ouverture de la page.
 
-#### `_overview` — [page.py:245](page.py#L245)
+#### `_overview` — [page.py:249](page.py#L249)
 
 - Tuiles : encodeurs du détecteur, rapports de têtes, sources hors fold, encodeurs libres d'usage commercial. Puis, au niveau choisi, l'AP de chaque encodeur avec sa tête de référence (en accent) et sa meilleure tête (en gris, choisie après coup), lue dans les rapports. Chaque encodeur y est jugé sur ses propres enregistrements : l'écart apparié est dans l'onglet suivant.
 
-#### `_encoders` — [page.py:333](page.py#L333)
+#### `_encoders` — [page.py:337](page.py#L337)
 
 - Tuiles : enregistrements communs, positifs, référence (fixée par la config ou choisie après coup), tirages bootstrap et minimum pour Holm. Avertissements : référence choisie après coup ; trop peu de tirages pour que Holm conclue ; sources calculées sur d'autres labels qu'aujourd'hui (empreinte changée : chiffres à relancer). Puis la forêt des AP, les écarts appariés avec Holm, le rappel aux précisions plancher et par site.
 
-#### `_heads` — [page.py:453](page.py#L453)
+#### `_heads` — [page.py:457](page.py#L457)
 
 - Le rapport de têtes d'un stock : tuiles (têtes comparées, positifs, négatifs, date du rapport), forêt des AP (la référence en accent), verdict de la sélection honnête, écarts à la référence avec Holm, tableau complet.
 
-#### `_cost` — [page.py:511](page.py#L511)
+#### `_cost` — [page.py:515](page.py#L515)
 
-- Le débit mesuré (barres, la machine de la mesure ; une mesure par encodeur, sans répétition : pas d'intervalle, et la page le dit), puis les stocks : une jauge par stock, fenêtres sur disque sur fenêtres attendues, et le tableau. Le compte des enregistrements distincts d'un stock se lance sur demande.
+- Le débit mesuré (barres, la machine de la mesure ; une mesure par encodeur, sans répétition : pas d'intervalle, et la page le dit), puis les stocks : une jauge par stock, fenêtres sur disque sur fenêtres attendues (en mode `annotated`, du corpus ou des annotés selon `gauge_reference`, et le chiffre dit lequel), et le tableau. Le compte des enregistrements distincts d'un stock se lance sur demande.
 
-#### `_licences` — [page.py:607](page.py#L607)
+#### `_licences` — [page.py:617](page.py#L617)
 
 - La règle du projet (DECISIONS n° 156 : poids publics et licence qui permet l'usage par l'ONF, EPIC), les tuiles par usage commercial, le registre ; par défaut les seuls encodeurs du détecteur.
 
-#### `_logit_tab`, `_logit_stock` — [page.py:632](page.py#L632)
+#### `_logit_tab`, `_logit_stock` — [page.py:642](page.py#L642)
 
 - Un stock de logits, trois classes au plus (chaque classe lue coûte de l'ordre d'une minute sur le disque externe) : tuiles, distribution des logits, puis pour une classe et un quantile (q99, q99,9, q99,99) la part des enregistrements au-dessus du seuil par heure locale et par site, avec Wilson. En bas, les classifieurs d'origine gardés à l'encodage, lus seulement si on le demande.
 

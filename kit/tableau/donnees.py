@@ -396,23 +396,25 @@ def encode_mode(cfg: dict[str, Any]) -> str:
     return str((cfg.get("pipeline") or {}).get("encode", "all"))
 
 
-def encodable_durations(con: sqlite3.Connection, cfg: dict[str, Any]) -> pd.Series:
+def encodable_durations(
+    con: sqlite3.Connection, cfg: dict[str, Any], *, annotated: bool = False
+) -> pd.Series:
     """Durées (s) des enregistrements encodables du détecteur : l'inventaire moins ceux que ses
     drapeaux écartent (`embed.select_recordings`, `qc.excluding_flags`), comme `kit … embed`.
-    `pipeline.encode: annotated` (le défaut) : les seuls annotés (`dataset.benchmark_subset`),
-    ceux qu'encode le clic 2 (F70 de l'audit de portabilité : Blanci, rapporté à tout le corpus,
-    affichait un stock complet pour le benchmark à 0,8 %)."""
+    `annotated` : les seuls annotés (`dataset.benchmark_subset`), ceux qu'encode le clic 2 en
+    `pipeline.encode: annotated` (F70 de l'audit de portabilité ; la jauge choisit entre les
+    deux, `gauge_reference`)."""
     from kit.embedding.embed import select_recordings
     from kit.inputs.dataset import benchmark_subset
     from kit.inputs.qc import excluding_flags
 
     recordings = select_recordings(con, exclude_flags=excluding_flags(cfg))
-    if encode_mode(cfg) == "annotated":
+    if annotated:
         try:
-            annotated = set(benchmark_subset(con, cfg)["recording_id"])
+            kept = set(benchmark_subset(con, cfg)["recording_id"])
         except ValueError:  # rien d'annoté
-            annotated = set()
-        recordings = recordings[recordings["recording_id"].isin(annotated)]
+            kept = set()
+        recordings = recordings[recordings["recording_id"].isin(kept)]
     return recordings["duration_s"]
 
 
@@ -425,24 +427,43 @@ def expected_windows(durations: pd.Series, window_s: float, hop_s: float) -> int
     return int(sum(n * len(window_grid(float(d), window_s, hop_s)) for d, n in counts.items()))
 
 
+def gauge_reference(on_disk: Any, corpus: Any, annotated: Any) -> str:
+    """À quoi se rapporte la jauge d'un stock : « annotés » (ce qu'encode le clic 2 en
+    `pipeline.encode: annotated`) tant que ses fenêtres sur disque restent sous la moyenne
+    géométrique des fenêtres attendues des annotés et du corpus, « corpus » au-delà (stock
+    étendu par le clic 3 ou un script), sans annotés attendus, ou en mode `all` (`annotated`
+    None). Le stock est ainsi jugé contre la plus proche des deux, en rapport : quelques
+    fenêtres d'enregistrements écartés depuis ne font pas passer au corpus un stock des
+    annotés, un stock du corpus presque complet ne passe pas aux annotés. F70 de l'audit de
+    portabilité, repris le 21/12/2026 : rapportée aux seuls annotés, la jauge de Blanci, dont
+    les stocks couvrent le corpus, affichait ≈ 11 800 %."""
+    if any(v is None or pd.isna(v) for v in (on_disk, corpus, annotated)) or not annotated:
+        return "corpus"
+    return "corpus" if float(on_disk) ** 2 > float(annotated) * float(corpus) else "annotés"
+
+
 def stocks(
     con: sqlite3.Connection | None,
     cfg: dict[str, Any],
     *,
     disk: bool = True,
     durations: pd.Series | None = None,
+    annotated: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Une ligne par stock d'encodeur en base (table `models`) : nom, fenêtre, pas, dimension,
     débit du dernier passage, cumul de tous les passages (`totals` : enregistrements, fenêtres,
     heures de calcul ; absent pour un stock encodé avant le cumul), et avec `disk` : partitions,
     fenêtres et taille sur disque (`stock_files` ; quelques secondes par stock sur un disque
-    externe). Avec `durations` (`encodable_durations`) : `encodables`, le même pour tous, et
-    `fenetres_attendues`, ce que la grille de chaque stock donne sur ces enregistrements
-    (`expected_windows`)."""
+    externe). Avec `durations` (`encodable_durations`, le corpus) : `encodables`, le même pour
+    tous, et `fenetres_corpus`, ce que la grille de chaque stock donne sur ces enregistrements
+    (`expected_windows`) ; avec `annotated` (les seuls annotés, mode `pipeline.encode:
+    annotated`) : `encodables_annotes` et `fenetres_annotes`. `reference` (`gauge_reference`)
+    dit lequel des deux la jauge prend, `fenetres_attendues` est le sien."""
     columns = [
         "stock", "encodeur", "window_s", "hop_s", "dim", "fenetres_par_s", "temps_reel",
         "enregistrements_cumul", "fenetres_cumul", "heures_calcul", "passages",
-        "partitions", "fenetres_disque", "go", "encodables", "fenetres_attendues",
+        "partitions", "fenetres_disque", "go", "encodables", "encodables_annotes",
+        "fenetres_corpus", "fenetres_annotes", "reference", "fenetres_attendues",
     ]  # fmt: skip
     if con is None:
         return pd.DataFrame(columns=columns)
@@ -461,6 +482,10 @@ def stocks(
         last = p.get("last_run") or {}
         totals = p.get("totals") or {}
         files, windows, size = stock_files(root, model_id) if disk else (None, None, None)
+        grid = (p["window_s"], p["hop_s"]) if p.get("window_s") and p.get("hop_s") else None
+        corpus = expected_windows(durations, *grid) if grid and durations is not None else None
+        heard = expected_windows(annotated, *grid) if grid and annotated is not None else None
+        reference = None if corpus is None else gauge_reference(windows, corpus, heard)
         out.append(
             {
                 "stock": model_id,
@@ -478,11 +503,11 @@ def stocks(
                 "fenetres_disque": windows,
                 "go": size,
                 "encodables": encodables,
-                "fenetres_attendues": (
-                    expected_windows(durations, p["window_s"], p["hop_s"])
-                    if durations is not None and p.get("window_s") and p.get("hop_s")
-                    else None
-                ),
+                "encodables_annotes": None if annotated is None else len(annotated),
+                "fenetres_corpus": corpus,
+                "fenetres_annotes": heard,
+                "reference": reference,
+                "fenetres_attendues": heard if reference == "annotés" else corpus,
             }
         )
     return pd.DataFrame(out, columns=columns)

@@ -77,16 +77,16 @@ def recording_table(cfg: dict, sources: list[str], allow_mixed: bool = False) ->
 
 
 def ensemble_stem(target: str | None, sources: list[str]) -> str:
-    """Nom des sorties d'un ensemble (`kit … ensemble --sources`) :
-    `ensemble[_<cible>]_<empreinte>`,
-    l'empreinte (8 caractères) tirée des sources, sans ordre. F23 de l'audit de portabilité :
-    deux ensembles (un par cible, ou deux jeux de sources) écrivaient le même `ensemble.md`,
-    et le second effaçait le rapport du premier."""
+    """Nom des sorties d'un ensemble (`kit … ensemble`) : `ensemble[_<cible>]_<empreinte>`,
+    l'empreinte (8 caractères) tirée des sources, sans ordre, la cible par `target_part` (aucune
+    à une seule cible : Blanci, `ensemble_<empreinte>`). F23 de l'audit de portabilité : deux
+    ensembles (par cible, ou deux jeux de sources) écrivaient le même `ensemble.md`."""
     import hashlib
 
-    key = "\n".join(sorted(sources)).encode("utf-8")
-    which = f"_{target}" if target else ""
-    return f"ensemble{which}_{hashlib.sha1(key).hexdigest()[:8]}"
+    from kit.inputs.labels import target_part
+
+    key = hashlib.sha1("\n".join(sorted(sources)).encode("utf-8")).hexdigest()[:8]
+    return f"ensemble{target_part(target, '_') if target else ''}_{key}"
 
 
 def run_ensemble(

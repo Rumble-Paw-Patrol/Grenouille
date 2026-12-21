@@ -167,8 +167,12 @@ def _oof_sources(key: str, stamp: float, _cfg: dict[str, Any]) -> pd.DataFrame:
 def _stocks(key: str, stamp: float, disk: bool, _cfg: dict[str, Any]) -> pd.DataFrame:
     con = d.open_database(_cfg)
     try:
-        durations = d.encodable_durations(con, _cfg) if (con is not None and disk) else None
-        return d.stocks(con, _cfg, disk=disk, durations=durations)
+        durations = annotated = None
+        if con is not None and disk:
+            durations = d.encodable_durations(con, _cfg)
+            if d.encode_mode(_cfg) == "annotated":  # F70 : la jauge choisit, stock par stock
+                annotated = d.encodable_durations(con, _cfg, annotated=True)
+        return d.stocks(con, _cfg, disk=disk, durations=durations, annotated=annotated)
     finally:
         if con is not None:
             con.close()
@@ -556,24 +560,28 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     with st.spinner("Lecture des partitions des stocks (métadonnées seulement)…"):
         full = _stocks(_key(cfg), d.modified(where.db), True, cfg)
     encodables = full["encodables"].iloc[0]
-    # F70 : `pipeline.encode: annotated`, le clic 2 n'encode que les annotés : la jauge s'y
-    # rapporte, et le dit.
+    # F70, repris le 21/12 : en `pipeline.encode: annotated`, chaque stock se rapporte aux
+    # annotés (clic 2) ou au corpus (clic 3, scripts), le plus proche (`d.gauge_reference`).
     annotated = d.encode_mode(cfg) == "annotated"
-    which = "encodables annotés" if annotated else "encodables"
+    heard = full["encodables_annotes"].iloc[0]
+    which = f"encodables (dont {_int(heard)} annotés)" if annotated else "encodables"
     st.caption(
         f"Jauge : fenêtres sur disque (métadonnées des partitions, sous {where.embeddings}) sur "
-        f"les fenêtres attendues pour les {_int(encodables)} enregistrements {which} "
-        "(inventaire moins les drapeaux qui écartent, comme `kit … embed`"
+        f"les fenêtres attendues, à la grille du stock, pour les {_int(encodables)} "
+        f"enregistrements {which} (inventaire moins les drapeaux qui écartent, comme "
+        "`kit … embed`"
         + (
-            " ; `pipeline.encode: annotated` : les seuls annotés, ceux qu'encode le clic 2, le "
-            "clic 3 encodant le reste pour les encodeurs qui scorent"
+            ") ; `pipeline.encode: annotated` : le clic 2 n'encode que les annotés, le clic 3 "
+            "tout le corpus pour les encodeurs qui scorent. Chaque stock se rapporte aux annotés "
+            "ou au corpus, celui dont il est le plus proche en rapport (au corpus dès que ses "
+            "fenêtres dépassent la moyenne géométrique des deux attendus), et le chiffre dit "
+            "lequel"
             if annotated
-            else " ; `pipeline.encode: all` : tout le corpus"
+            else " ; `pipeline.encode: all` : tout le corpus)"
         )
-        + "), à la grille du "
-        "stock. Un stock peut garder des fenêtres d'enregistrements écartés depuis : la part "
-        "peut dépasser 100 % (jauge arrêtée à 100 %). Le cumul des passages (table `models`) "
-        "ne compte que les encodages faits par `kit … embed`, pas ceux des scripts."
+        + ". Un stock peut garder des fenêtres d'enregistrements écartés depuis : la part peut "
+        "dépasser 100 % (jauge arrêtée à 100 %). Le cumul des passages (table `models`) ne "
+        "compte que les encodages faits par `kit … embed`, pas ceux des scripts."
     )
     meters = []
     for row in full.itertuples():
@@ -581,6 +589,8 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         known = not (pd.isna(expected) or not expected or pd.isna(row.fenetres_disque))
         share = float(row.fenetres_disque) / float(expected) if known else None
         figure = f"{_int(row.fenetres_disque)} / {_int(expected)} fenêtres"
+        if annotated and isinstance(row.reference, str):
+            figure += " du corpus" if row.reference == "corpus" else " des annotés"
         if share is not None:
             figure += f" · {share:.0%}".replace(".", ",")
         meters.append((row.stock, share, figure))
