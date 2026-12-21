@@ -26,20 +26,28 @@ def lowpass(wav: np.ndarray, sr: int, cutoff_hz: float, order: int = 8) -> np.nd
 
 
 class LowpassEncoder:
-    """Enveloppe d'un encodeur : filtre, puis délègue. Nom : <encodeur>_lp<kHz>k."""
+    """Enveloppe d'un encodeur : filtre, puis délègue. Nom : `name` (celui de l'entrée de
+    `encoders.models`, `encoders.stored_name`), sinon <encodeur>_lp<kHz>k."""
 
-    def __init__(self, inner: Encoder, cutoff_hz: float):
+    def __init__(self, inner: Encoder, cutoff_hz: float, name: str | None = None):
         self.inner = inner
         self.cutoff_hz = float(cutoff_hz)
-        self.name = f"{inner.name}_lp{self.cutoff_hz / 1000:g}k"
+        self.name = name or f"{inner.name}_lp{self.cutoff_hz / 1000:g}k"
         self.version = inner.version
         self.sample_rate = inner.sample_rate
         self.window_s = inner.window_s
         self.dim = inner.dim
         self.has_tokens = inner.has_tokens
+        self.logit_names = list(getattr(inner, "logit_names", []) or [])
 
     def embed(self, wav: np.ndarray, sr: int) -> np.ndarray:
         return self.inner.embed(lowpass(wav, sr, self.cutoff_hz), sr)
 
     def embed_tokens(self, wav: np.ndarray, sr: int) -> np.ndarray | None:
         return self.inner.embed_tokens(lowpass(wav, sr, self.cutoff_hz), sr)
+
+    def pop_logits(self) -> np.ndarray | None:
+        """Logits de l'encodeur enveloppé (`logit_classes`), sur le son filtré (F4 de l'audit
+        de portabilité : avant, ils s'entassaient dans l'encodeur enveloppé, jamais rangés)."""
+        pop = getattr(self.inner, "pop_logits", None)
+        return pop() if pop else None

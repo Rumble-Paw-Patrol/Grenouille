@@ -10,7 +10,8 @@ coupé à la seconde (`pruned_model`), le classifieur n'est jamais calculé. Opt
 (`{device, batch_size, precision, requests}`) comme pour perch_v2 ; `requests: 2` calcule deux
 paquets à la fois.
 
-Poids téléchargés une fois dans `<dossier>/<nom>/<file>`, vérifiés par leur md5. Licence
+Poids téléchargés une fois dans `<dossier>/<nom>/<file>`, vérifiés par leur md5 ; une seconde
+entrée au même fichier prend ceux d'une autre entrée s'ils ont le même md5 (`same_weights`). Licence
 Apache-2.0 avec une politique d'usage acceptable (ACCEPTABLE_USE.txt du même dépôt Zenodo).
 """
 
@@ -59,6 +60,19 @@ def fetch_weights(path: Path, url: str, md5: str) -> Path:
     return path
 
 
+def same_weights(models_dir: Path, own: Path, md5: str) -> Path | None:
+    """F8 de l'audit de portabilité : poids d'une seconde entrée birdnet3 (variante OpenVINO,
+    autre fenêtre, passe-bas) déjà présents sous le dossier d'une autre entrée, même fichier et
+    même md5 (`<poids>/birdnet_v3_0/<file>`) : pris là au lieu d'être retéléchargés. None si
+    `own` existe (vérifié par `fetch_weights`) ou si aucun voisin ne convient."""
+    if own.exists():
+        return None
+    for other in sorted(models_dir.glob(f"*/{own.name}")):
+        if other != own and other.is_file() and _md5(other) == md5:
+            return other
+    return None
+
+
 class BirdNet3Encoder(BaseEncoder):
     sample_rate = SAMPLE_RATE
 
@@ -76,9 +90,10 @@ class BirdNet3Encoder(BaseEncoder):
         self.version = str(spec["version"])
         self.window_s = float(spec.get("window_s", 3.0))
         self.batch_size = batch_size
-        folder = Path(models_dir) / name
-        source = fetch_weights(folder / spec["file"], spec["url"], spec["md5"])
-        cache = folder / ".cache"
+        own = Path(models_dir) / name / spec["file"]
+        found = same_weights(Path(models_dir), own, spec["md5"])
+        source = found or fetch_weights(own, spec["url"], spec["md5"])
+        cache = source.parent / ".cache"  # graphe coupé partagé avec l'entrée qui a les poids
         model = pruned_model(source, [OUTPUT], cache / "pruned")
         samples = round(self.window_s * self.sample_rate)
         session = None

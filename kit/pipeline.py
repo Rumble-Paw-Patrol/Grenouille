@@ -54,8 +54,14 @@ from typing import Any
 import pandas as pd
 
 from kit.core import detecteurs
-from kit.core.config import PROJECT_ROOT, config_path
-from kit.embedding.poids import expected_rate, rate_of, weights_text, window_of
+from kit.core.config import PROJECT_ROOT, config_path, weights_dir
+from kit.embedding.poids import (
+    expected_rate,
+    rate_of,
+    weights_dir_text,
+    weights_text,
+    window_of,
+)
 from kit.inputs.qc import effective_checks, excluding_flags
 
 STEPS = ("inventaire", "encodage", "tetes", "scores", "visualisation")
@@ -133,12 +139,16 @@ def pipeline_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     score_encoders = _names(section, "score_encoders") or list(encoders)
     known = (cfg.get("encoders") or {}).get("models") or {}
     for key, names in (("encoders", encoders), ("score_encoders", score_encoders)):
-        unknown = [n for n in names if n not in known]
+        # F10 : un paquet ONNX `<poids>/encoder/<nom>/manifest.json` est un encodeur connu
+        unknown = [n for n in names if n not in known and not _onnx_package(cfg, n)]
         if unknown:
             raise ValueError(
                 f"pipeline.{key} : encodeur(s) inconnu(s) {', '.join(unknown)} (encodeurs de "
-                f"encoders.models : {', '.join(known) or 'aucun'})"
+                f"encoders.models : {', '.join(known) or 'aucun'} ; ou paquet ONNX "
+                f"{_packages(cfg)}/<nom>/manifest.json)"
             )
+        for n in names:  # F6 : backend manquant ou inconnu, dit avant tout encodage
+            _check_backend(cfg, n, known.get(n))
     heads = _names(section, "heads")
     unknown = unknown_heads(heads)
     if unknown:
@@ -163,6 +173,38 @@ def pipeline_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "score_encoders": score_encoders,
         "retries": retries,
     }
+
+
+def _packages(cfg: dict[str, Any]) -> Path:
+    """Dossier des paquets ONNX d'encodeurs : `<poids>/encoder` (`get_encoder`)."""
+    try:
+        return weights_dir(cfg) / "encoder"
+    except (KeyError, TypeError):  # config partielle (tests) : pas de dossier des poids
+        return Path("<poids>") / "encoder"
+
+
+def _onnx_package(cfg: dict[str, Any], name: str) -> bool:
+    """Le paquet ONNX `<poids>/encoder/<name>/manifest.json` existe-t-il (`get_encoder`) ?"""
+    return (_packages(cfg) / name / "manifest.json").is_file()
+
+
+def _check_backend(cfg: dict[str, Any], name: str, spec: dict[str, Any] | None) -> None:
+    """F6 de l'audit de portabilité : `ValueError` qui liste les backends admis pour une entrée
+    de `encoders.models` sans backend (ni paquet ONNX) ou à backend inconnu. Une entrée vide
+    (`toy: {}`, encodeur branché par les tests) n'est pas lue ici : `get_encoder` la refuse avec
+    le même message."""
+    from kit.embedding.encoders import BACKENDS
+
+    if not spec:
+        return  # paquet ONNX sans entrée (déjà vérifié) ou entrée vide
+    backend = spec.get("backend")
+    if backend in BACKENDS or (backend in (None, "onnx") and _onnx_package(cfg, name)):
+        return
+    what = f"backend {backend!r} inconnu" if backend else "sans backend"
+    raise ValueError(
+        f"encoders.models.{name} : {what} (admis : {', '.join(BACKENDS)} ; ou paquet ONNX "
+        f"{_packages(cfg) / name}/manifest.json)"
+    )
 
 
 def _names(section: dict[str, Any], key: str) -> list[str]:
@@ -404,9 +446,12 @@ def _stock_tags(cfg: dict[str, Any], name: str) -> tuple[str, str]:
     signal en amont quand `signal_processing.position` contient upstream (comme
     `cli.upstream_chain` sans option). Limite : les `transforms` propres à une entrée de
     `encoders.models` ne sont pas suivies (aucun détecteur n'en a)."""
+    from kit.embedding.encoders import stored_name
     from kit.embedding.grid import overlap_from_cfg
     from kit.heads.signal_processing import upstream_from_cfg
 
+    # B8, S113 : nom de l'entrée, passe-bas compris (`encoders.stored_name`)
+    name = stored_name(name, ((cfg.get("encoders") or {}).get("models") or {}).get(name))
     overlap = overlap_from_cfg(cfg)
     suffix = "" if abs(overlap - 0.5) < 1e-9 else f"@o{round(overlap * 100, 1):g}"
     position = (cfg.get("signal_processing") or {}).get("position") or []
@@ -546,11 +591,15 @@ def encoding_plan(
     plan["beyond"] = _beyond_band(cfg, name, todo)
     window_s = params.get("window_s") or window_of(cfg, name)
     if window_s:
-        from kit.embedding.grid import hop_for_overlap, overlap_from_cfg
+        from kit.embedding.grid import hop_for_overlap, overlap_from_cfg, window_grid
 
         hop_s = params.get("hop_s") or hop_for_overlap(round(window_s, 2), overlap_from_cfg(cfg))
-        per = ((duration - window_s).clip(lower=0) // hop_s + 1).where(duration > 0, 0)
-        plan["windows"] = int(per.sum())
+        # F9 : la grille d'`embed` (`window_grid`), fenêtre alignée sur la fin comprise, comme
+        # `tableau.donnees.expected_windows` (avant : (durée − fenêtre) // pas + 1, sans elle)
+        counts = duration[duration > 0].round(2).value_counts()
+        plan["windows"] = int(
+            sum(n * len(window_grid(float(d), window_s, hop_s)) for d, n in counts.items())
+        )
     totals = params.get("totals") or {}
     if plan["windows"] is not None and totals.get("wall_s") and totals.get("windows"):
         plan["eta_h"] = plan["windows"] / (totals["windows"] / totals["wall_s"]) / 3600
@@ -618,6 +667,36 @@ def embed_command(
         argv += ["--config", str(Path(config_file).resolve())]
     argv += ["embed", "--encoder", name]
     return argv + (["--subset", "benchmark"] if subset else [])
+
+
+def tokens_command(cfg: dict[str, Any], name: str, config_file: Path | None = None) -> list[str]:
+    """`python -m kit <dossier> [--config <fichier>] tokens --encoder <nom>` : les jetons des
+    fenêtres du benchmark, dans leur propre processus (F5 de l'audit de portabilité)."""
+    argv = [sys.executable, "-m", "kit", str(cfg["detecteur"]["dossier"])]
+    if config_file is not None:
+        argv += ["--config", str(Path(config_file).resolve())]
+    return argv + ["tokens", "--encoder", name]
+
+
+def ensure_tokens(chain: Chain, result: StepResult, name: str, methods: list[str] | None) -> None:
+    """F5 de l'audit de portabilité : `pipeline.heads` nomme une tête à jetons (attentive,
+    proto_probe, cascade, logistic:<pooling>) : les jetons qui manquent sont calculés avant le
+    benchmark (`kit … tokens`, sous-processus, une seule fois ; ce qui est fait est sauté).
+    Sans tête à jetons nommée (liste par défaut comprise), rien : leur calcul est un encodage.
+    Un échec est dit ; le benchmark suit, et dit les têtes qu'il ne peut pas évaluer."""
+    from kit.evaluation.head_benchmark import is_token_method
+
+    if not methods or not any(is_token_method(m) for m in methods):
+        return
+    log = config_path(chain.cfg, "reports") / "pipeline" / f"jetons_{name}.log"
+    runner = chain.runner or run_subprocess
+    wanted = ", ".join(m for m in methods if is_token_method(m))
+    chain.echo(f"--- {name} : jetons des têtes {wanted} ({log})")
+    code = runner(tokens_command(chain.cfg, name, chain.config_file), log, chain.echo)
+    if code == 0:
+        chain.say(result, f"{name} : jetons à jour ; journal {log}")
+    else:
+        chain.fail(result, f"{name} : jetons en échec (code {code}) ; journal {log}")
 
 
 def run_subprocess(argv: list[str], log: Path, echo: Echo) -> int:
@@ -1383,6 +1462,8 @@ def step_encodage(chain: Chain) -> StepResult:
     for warning in dict.fromkeys(warnings):
         chain.say(result, f"attention : {warning}")
     con.close()
+    if any(plan["todo"] for plan in plans.values()):
+        chain.say(result, weights_dir_text(cfg))  # F3
     for name, plan in plans.items():
         chain.say(result, plan_text(plan, subset))
         if plan.get("stale"):  # S59 : « stock à jour » serait faux, `embed` refuserait
@@ -1491,6 +1572,7 @@ def step_tetes(chain: Chain) -> StepResult:
         if stock is None:
             continue
         count = f"{len(methods)} têtes" if methods else "liste par défaut de kit <détecteur> heads"
+        ensure_tokens(chain, result, name, methods)  # F5
         for target in targets:
             which = f", cible {target}" if target else ""
             chain.say(result, f"benchmark des têtes de {stock} ({count}{which}) :")
@@ -1812,6 +1894,8 @@ def plan(cfg: dict[str, Any], steps: list[str] | None = None) -> list[str]:
         lines.append(f"[encodage] encode: {settings['encode']}, retries: {settings['retries']}")
         if subset and con is not None and _subset(con, cfg).empty:
             lines.append(f"  {NOTHING_ANNOTATED}")
+        if settings["encoders"]:
+            lines.append(f"  {weights_dir_text(cfg)}")  # F3
         for enc in settings["encoders"]:
             lines.append("  " + _plan_line(con, cfg, enc, subset))
             lines.append("    " + weights_text(cfg, enc))

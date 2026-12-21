@@ -80,7 +80,7 @@ from kit.evaluation.evaluate import (
 )
 from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
 from kit.heads import registre
-from kit.heads.attentive import TokenStore
+from kit.heads.attentive import TOKENS_HINT, TokenStore, tokens_note  # noqa: F401
 from kit.heads.head import METHODS, calibration_options, choose_C, fit_and_score, oof_scores
 from kit.heads.pooling import as_grid, available_poolings, pool
 from kit.heads.regularization import (
@@ -109,6 +109,12 @@ from kit.inputs.frozen import frozen_recordings
 from kit.inputs.labels import TARGET_CODES, resolve_target, target_part
 
 TOKEN_METHODS = registre.TOKEN_METHODS  # attentive, proto_probe, cascade
+def is_token_method(spec: str) -> bool:
+    """Tête qui demande les jetons : celles de `TOKEN_METHODS` et `logistic:<pooling>`."""
+    head = parse_head(spec)[0]
+    return head in TOKEN_METHODS or head.startswith("logistic:")
+
+
 LEVELS = ("window", "recording")
 # R39 (DECISIONS n° 115) : k voisins dans la liste par défaut, juste après `knn` ; toutes les
 # variantes dans le groupe `neighbors`, pour amorcer un nouveau site avec quelques exemples.
@@ -212,11 +218,11 @@ def _inputs(method: str, X: np.ndarray, tokens: np.ndarray | None) -> tuple[str,
     """(méthode de `head`, entrée) : `logistic:max` = logistic sur les jetons résumés."""
     if method.startswith("logistic:"):
         if tokens is None:
-            raise ValueError(f"{method} demande les jetons de l'encodeur (kit <détecteur> tokens)")
+            raise ValueError(f"{method} demande les jetons de l'encodeur ({TOKENS_HINT})")
         return "logistic", pool(tokens, method.split(":", 1)[1])
     if method in ("attentive", "proto_probe"):
         if tokens is None:
-            raise ValueError(f"{method} demande les jetons de l'encodeur (kit <détecteur> tokens)")
+            raise ValueError(f"{method} demande les jetons de l'encodeur ({TOKENS_HINT})")
         return method, tokens
     return method, X
 
@@ -296,6 +302,8 @@ def run_head_benchmark(
     ) else []  # fmt: skip
     if intra_point_note(con):  # B22, relecture du lot 9 : le « micro » y est l'enregistrement
         notes.append(intra_point_domain_note(methods))
+    if tokens is None:  # F5 : jetons partiels, têtes à jetons retirées sans le dire
+        notes.append(tokens_note(cfg, encoder_id, data["window_id"].tolist()))
     groups = data["point"].to_numpy()
     recordings = data["recording_id"].to_numpy()
     listened = listened_of(data)

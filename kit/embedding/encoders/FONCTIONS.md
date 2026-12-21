@@ -37,6 +37,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 ## `__init__.py` : obtenir un encodeur
 
 Lit la section `encoders` de la configuration et le dossier des poids, `weights_dir` (`core.config.weights_dir` : `paths.weights`, sinon `paths.models`), partagé entre détecteurs depuis le template (souvent dans `config/machine.yaml`). Charge le modèle demandé (ce qui peut télécharger ses poids, voir `bacpipe_encoder.py`). N'écrit rien lui-même. Réexporte `BaseEncoder`, `Encoder`, `encoder_id`, `stock_id` de `base.py` (`__all__`, [\_\_init\_\_.py:10](__init__.py#L10)). Tests : `test_upstream.py` pour `_with_transforms` ; `get_encoder` elle-même n'est appelée par aucun test.
+- Lot 11a de l'audit de portabilité (21/12/2026) : `stored_name(name, spec)` (B8, S113) : l'encodeur porte le nom de son entrée (une entrée bacpipe passe toujours `name`) ; avec `lowpass_hz`, `<nom>_lp<kHz>k` quand l'entrée porte le nom de son modèle. `_get_encoder` enveloppe tout backend d'un passe-bas (`_base_encoder` puis `LowpassEncoder`) ; `_no_logits` refuse `logit_classes` hors bacpipe (F4) ; une entrée sans backend ou à backend inconnu lève une `ValueError` qui liste `BACKENDS` (F6) ; un paquet ONNX se prend aussi par une entrée `{backend: onnx}` (F10). `get_encoder` appelle `poids.use_weights_hf_cache` (F2).
 
 #### `get_encoder(name, cfg, upstream=None)` — [\_\_init\_\_.py:13](__init__.py#L13)
 
@@ -75,6 +76,7 @@ Ne lit et n'écrit rien. Définit ce qu'est un encodeur pour le reste du projet,
 ## `bacpipe_encoder.py` : les encodeurs de recherche
 
 Charge un modèle par la bibliothèque bacpipe et l'adapte au contrat. Lit : les poids sous `weights_dir(cfg)/bacpipe` (`weights_dir` (`core.config.weights_dir` : `paths.weights`, sinon `paths.models`) ; téléchargés par `bacpipe.ensure_models_exist` s'ils manquent ; birdmae passe par le cache Hugging Face, d'après la docstring). Écrit : ces poids, et un cache sous `weights_dir(cfg)/bacpipe/.cache/` (graphes ONNX élagués, graphes OpenVINO). bacpipe n'est installé qu'avec `uv sync --group research`. Tests : [`tests/embedding/test_bacpipe_encoder.py`](../../../tests/embedding/test_bacpipe_encoder.py), [`tests/embedding/test_openvino_session.py`](../../../tests/embedding/test_openvino_session.py).
+- Lot 11a de l'audit de portabilité (21/12/2026) : `weights_revision` (S111, `config._commit_hash` du réseau chargé de Hugging Face, sinon None) entre dans l'identité du stock ; `_light_session` range f32 quand `openvino` est demandé sans son périphérique pour un modèle ONNX (S114) ; `_raw` lève une `ValueError` claire pour `logit_classes` sur un modèle qui ne rend ni `results['logits']` ni `predictions` (F7, BirdNET 2.4) ; `_resolve_classes` propose les noms proches.
 
 #### `BacpipeEncoder(model_name, batch_size=64, device=None, model_base_path="data/models/bacpipe", logit_classes=None, checkpoint=None, name=None, openvino=None)` — [bacpipe_encoder.py:134](bacpipe_encoder.py#L134)
 
@@ -110,6 +112,7 @@ Charge un modèle par la bibliothèque bacpipe et l'adapte au contrat. Lit : les
 ## `birdnet3.py` : BirdNET+ V3.0 final
 
 Ajouté le 02/12/2026. La version finale 3.0.1, distincte de la préversion 3.1 que charge bacpipe (`birdnet_v3`) : autres poids, autre stock (`birdnet_v3_0-3.0.1`). Lit et au besoin télécharge `weights_dir(cfg)/<nom>/<file>` (`weights_dir` (`core.config.weights_dir` : `paths.weights`, sinon `paths.models`)) ; écrit un cache (graphe coupé, graphe compilé) à côté. Tests : [`tests/embedding/test_birdnet3.py`](../../../tests/embedding/test_birdnet3.py).
+- Lot 11a de l'audit de portabilité (21/12/2026) (F8) : `same_weights(dossier, propre, md5)` : une seconde entrée birdnet3 prend les poids de même md5 d'une autre entrée (`<poids>/*/<file>`) au lieu de les retélécharger ; le graphe coupé est rangé à côté des poids pris.
 
 #### `fetch_weights(path, url, md5)`
 
@@ -143,6 +146,7 @@ Charge un modèle par la bibliothèque AVEX (`avex.load_model`). Lit : les poids
 ## `onnx_encoder.py` : l'encodeur du livrable
 
 Fait tourner un paquet d'encodeur avec ONNX Runtime sur le processeur, sans torch ni TensorFlow. Lit : `manifest.json` et `model.onnx` d'un dossier `weights_dir(cfg)/encoder/<nom>` (`weights_dir` (`core.config.weights_dir` : `paths.weights`, sinon `paths.models`)). Écrit : `manifest.json` (`EncoderManifest.write`, appelée par `export.py`). Tests : [`tests/embedding/test_onnx_export.py`](../../../tests/embedding/test_onnx_export.py).
+- Lot 11a de l'audit de portabilité (21/12/2026) (F10) : docstring corrigée (paquet `<poids>/encoder/<nom>/`, pas `data/models/encoder/<nom>-<version>/`).
 
 #### `OnnxEncoder(directory, batch_size=16, threads=None)` — [onnx_encoder.py:57](onnx_encoder.py#L57)
 
@@ -225,6 +229,7 @@ Fait calculer un modèle par OpenVINO sur le processeur graphique intégré d'In
 ## `lowpass.py` : le contrôle passe-bas
 
 Ne lit et n'écrit rien. Sert à une seule entrée de la configuration, `birdmae_lp8k` (`lowpass_hz: 8000`). Tests : [`tests/embedding/test_lowpass.py`](../../../tests/embedding/test_lowpass.py).
+- Lot 11a de l'audit de portabilité (21/12/2026) : `LowpassEncoder(inner, cutoff_hz, name=None)` porte le nom de l'entrée (`stored_name`) ; `logit_names` et `pop_logits` relus de l'encodeur enveloppé (F4).
 
 #### `LowpassEncoder(inner, cutoff_hz)` — [lowpass.py:28](lowpass.py#L28)
 

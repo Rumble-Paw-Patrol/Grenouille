@@ -52,7 +52,39 @@ def _filled(folder: Path) -> bool:
     return folder.is_dir() and any(folder.iterdir())
 
 
+HF_FOLDER = "huggingface"  # sous le dossier des poids : cache Hugging Face qui voyage avec eux
+
+
+def hf_home(cfg: dict[str, Any]) -> Path:
+    """`<paths.weights>/huggingface` : le cache Hugging Face rangé avec les autres poids (F2 de
+    l'audit de portabilité)."""
+    return weights_dir(cfg) / HF_FOLDER
+
+
+def use_weights_hf_cache(cfg: dict[str, Any]) -> Path | None:
+    """F2 de l'audit de portabilité : si `<paths.weights>/huggingface` existe, en faire le
+    cache Hugging Face (`HF_HOME`) avant de charger un encodeur, sous-processus compris (ils
+    héritent de l'environnement) : une machine sans réseau préparée en copiant le dossier des
+    poids trouve AudioProtoPNet et Bird-MAE sans les retélécharger. Le dossier n'est jamais créé
+    ici (choix du lot 11a : sur ce PC, le cache reste ~/.cache/huggingface tant qu'on n'y a rien
+    copié, rien n'est retéléchargé) ; un `HF_HOME` déjà posé l'emporte. Rend le dossier pris, ou
+    None."""
+    import os
+    import sys
+
+    folder = hf_home(cfg)
+    if not folder.is_dir() or os.environ.get("HF_HOME"):
+        return None
+    os.environ["HF_HOME"] = str(folder)
+    constants = sys.modules.get("huggingface_hub.constants")
+    if constants is not None:  # déjà importé : ses chemins sont lus à l'import
+        constants.HF_HOME = str(folder)
+        constants.HF_HUB_CACHE = str(folder / "hub")
+    return folder
+
+
 def _hf_cache() -> Path:
+    """Cache des dépôts de huggingface_hub (~/.cache/huggingface/hub, ou `HF_HOME`)."""
     from huggingface_hub.constants import HF_HUB_CACHE
 
     return Path(HF_HUB_CACHE)
@@ -67,7 +99,9 @@ def weights_status(cfg: dict[str, Any], name: str) -> dict[str, Any]:
     present: bool | None
     if backend == "bacpipe" and (spec.get("checkpoint") or model in HF_REPOS):
         repo = str(spec.get("checkpoint") or HF_REPOS[model])
-        where = _hf_cache() / f"models--{repo.replace('/', '--')}"
+        # F2 : `<paths.weights>/huggingface/hub` s'il existe (`use_weights_hf_cache`)
+        hub = hf_home(cfg) / "hub" if hf_home(cfg).is_dir() else _hf_cache()
+        where = hub / f"models--{repo.replace('/', '--')}"
         present = _filled(where / "snapshots")
     elif backend == "bacpipe":
         where = root / "bacpipe" / model
@@ -86,6 +120,20 @@ def weights_status(cfg: dict[str, Any], name: str) -> dict[str, Any]:
         "where": where,
         "size": f"≈ {size[0]} Mo ({size[1]})" if size else None,
     }
+
+
+def weights_dir_text(cfg: dict[str, Any]) -> str:
+    """F3 de l'audit de portabilité : une ligne du plan qui dit le dossier des poids, et, sans
+    `paths.weights`, qu'il est propre au détecteur (ses poids y sont retéléchargés même s'ils
+    sont déjà sur la machine pour un autre détecteur)."""
+    text = f"dossier des poids : {weights_dir(cfg)}"
+    if (cfg.get("paths") or {}).get("weights"):
+        return text
+    return (
+        text + " (paths.weights vide : propre à ce détecteur ; des poids déjà téléchargés pour "
+        "un autre détecteur y seraient téléchargés à nouveau : régler paths.weights dans "
+        "config/machine.yaml, modèle config/machine.example.yaml)"
+    )
 
 
 def weights_text(cfg: dict[str, Any], name: str) -> str:

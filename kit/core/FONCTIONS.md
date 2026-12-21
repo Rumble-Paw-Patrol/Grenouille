@@ -271,6 +271,7 @@ Lit des fichiers audio avec `soundfile`. N'écrit rien et ne calcule jamais de s
 - `pick_channel` est la lecture partagée d'une piste (F60) : l'encodage, les baselines, les détecteurs sans encodeur et les portes (`heads/baselines.read_windows`), `qc-calibrate`, les extraits exportés (`annotation/workbench.read_clip`) la lisent tous ; avant, la moyenne était celle des pistes 0 et 1 hors de l'encodage, et les baselines sans `--channels` lisaient la piste 0.
 - Pourquoi (docstring, DECISIONS n° 50) : les Song Meter du projet enregistrent deux micros, à 6 et 18 dB de gain ; les moyenner « mélange deux points d'écoute » et hérite des saturations du micro le plus amplifié. La configuration lit donc le canal 0 (`audio.channel: 0`). Le n° 54 corrige le n° 50 sur un point : l'écart entre les deux micros est inconnu.
 - À savoir : la valeur par défaut de la fonction est `"mean"`, mais les commandes passent `cfg["audio"]["channel"]`, qui vaut `0`.
+- Lot 11a de l'audit de portabilité (21/12/2026) (B9) : un fichier à plusieurs pistes est lu par blocs de `BLOCK_FRAMES` trames (`sf.SoundFile.blocks`), dont seule la piste voulue est gardée : un hydrophone à 4 pistes à 96 kHz en fichiers d'1 h ne tient plus les 4 pistes en float32 (5,5 Go) pour n'en garder qu'une. Mêmes valeurs qu'une lecture entière ; un fichier mono est lu d'un bloc, comme avant ; une piste absente lève `MissingTrack` avant toute lecture.
 
 #### `resample(wav, sr, target_sr)` — [audio.py:34](audio.py#L34)
 

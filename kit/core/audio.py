@@ -38,6 +38,9 @@ def pick_channel(wav: np.ndarray, channel: int | str) -> np.ndarray:
     return wav[:, channel]
 
 
+BLOCK_FRAMES = 1 << 20  # trames lues à la fois d'un fichier à plusieurs pistes (`load_audio`)
+
+
 def load_audio(source: Path | BinaryIO, channel: int | str = "mean") -> tuple[np.ndarray, int]:
     """Lit un fichier audio entier, mono : un canal (0, 1…) ou la moyenne de toutes les pistes
     (« mean »), par `pick_channel`.
@@ -45,9 +48,29 @@ def load_audio(source: Path | BinaryIO, channel: int | str = "mean") -> tuple[np
     Les Song Meter du projet enregistrent deux micros distincts, à 6 et 18 dB de gain
     (DECISIONS n° 50) : les moyenner mélange deux points d'écoute et hérite des saturations du
     micro le plus amplifié. Un fichier mono est lu tel quel, quel que soit `channel`.
+
+    Un fichier à plusieurs pistes est lu par blocs de `BLOCK_FRAMES` trames, dont on ne garde
+    que la piste voulue (B9 de l'audit de portabilité : un hydrophone à 4 pistes à 96 kHz en
+    fichiers d'1 h tenait les 4 pistes en float32, 5,5 Go, pour n'en garder qu'une). Mêmes
+    valeurs qu'une lecture entière, à l'échantillon près.
     """
-    wav, sr = sf.read(source, dtype="float32", always_2d=True)
-    return pick_channel(wav, channel), sr
+    with sf.SoundFile(source) as f:
+        sr, width = f.samplerate, f.channels
+        if width == 1:
+            return f.read(dtype="float32", always_2d=True)[:, 0], sr
+        pick_channel(np.zeros((1, width), dtype=np.float32), channel)  # MissingTrack d'abord
+        out = np.empty(max(int(f.frames), 0), dtype=np.float32)
+        extra: list[np.ndarray] = []  # trames au-delà de celles annoncées (formats compressés)
+        pos = 0
+        for block in f.blocks(blocksize=BLOCK_FRAMES, dtype="float32", always_2d=True):
+            part = pick_channel(block, channel)
+            room = min(len(part), len(out) - pos)
+            out[pos : pos + room] = part[:room]
+            pos += room
+            if room < len(part):
+                extra.append(np.array(part[room:], dtype=np.float32))
+    wav = out[:pos] if pos < len(out) else out
+    return (np.concatenate([wav, *extra]) if extra else wav), sr
 
 
 def resample(wav: np.ndarray, sr: int, target_sr: int) -> np.ndarray:

@@ -15,9 +15,17 @@ d'estimer prévalences et rappels avant la fin. Un fichier introuvable (disque d
 le calcul au lieu d'être sauté, pour ne pas trouer l'échantillon ; un fichier illisible est noté
 dans `echecs.csv` (non-réponse, comptée).
 
-Fenêtres : celles du stock Perch (5 s, pas de 2,5 s) dont le décalage est un multiple de `--pas`
-(5 s par défaut : pavage sans recouvrement), plus la dernière du stock si la fin n'est pas
-couverte. Même `window_id` que le stock, même piste (table `stock_channels`).
+Fenêtres : celles du stock Perch (5 s, au pas de sa grille, lu dans la base : 2,5 s au
+chevauchement de 50 %, 1,5 s à 70 %) dont le décalage est un multiple de `--pas` (5 s par
+défaut : pavage sans recouvrement), plus la dernière du stock si la fin n'est pas couverte. Même
+`window_id` que le stock, même piste (table `stock_channels`). Stock : celui des réglages du
+détecteur (`pipeline.stock_of`, S116 de l'audit de portabilité), ou `--stock`.
+
+Reprise (S110) : un dossier commencé ne se complète qu'avec le même stock, le même pas et le
+même graphe (`manifeste.json`) ; des enregistrements entrés au stock depuis le premier passage
+arrêtent le calcul, sauf `--etendre` (ajoutés à la fin de l'ordre) ou `--sans-nouveaux`. Le
+graphe coupé et la tête sont gardés sous `<paths.weights>/.cache/perch_v2_logits/`, dans un
+dossier propre au graphe source (taille et sha256, S115).
 
 La base n'est lue qu'une fois, en lecture seule (un encodage en cours y écrit). Les logits vont
 dans `<sortie>/lot_<rang>.parquet` (200 enregistrements par fichier) : recording_id, rang,
@@ -59,6 +67,7 @@ sys.path.insert(0, str(REPO))
 
 from kit.core.audio import cut_windows, load_audio, resample  # noqa: E402
 from kit.core.config import config_path, load_config, weights_dir  # noqa: E402
+from kit.core.db import window_id_for  # noqa: E402
 from kit.core.locate import mounted_disks, variants  # noqa: E402
 from kit.embedding.grid import window_grid  # noqa: E402
 
@@ -217,8 +226,25 @@ class Tete:
         return (s * self.poids).sum(-1) + self.biais
 
 
+def empreinte(chemin: Path) -> str:
+    """sha256 d'un fichier, lu par blocs."""
+    h = hashlib.sha256()
+    with open(chemin, "rb") as f:
+        while bloc := f.read(1 << 20):
+            h.update(bloc)
+    return h.hexdigest()
+
+
+def cache_du_modele(cache: Path, onnx_path: Path, sha256: str) -> Path:
+    """Sous-dossier de `cache` propre au graphe source (nom, taille, début du sha256) : S115 de
+    l'audit de portabilité, un autre graphe (`--onnx`, `paths.weights` d'un autre détecteur)
+    n'hérite plus du graphe coupé ni de la tête d'un autre, communs à tous les détecteurs."""
+    return cache / f"{onnx_path.stem}-{onnx_path.stat().st_size}-{sha256[:12]}"
+
+
 def preparer_modele(onnx_path: Path, cache: Path, noms: list[str]) -> tuple[Path, Tete]:
-    """Graphe coupé à `spatial_embedding` et tête des classes `noms`, gardés dans `cache`."""
+    """Graphe coupé à `spatial_embedding` et tête des classes `noms`, gardés dans `cache`
+    (`cache_du_modele` : propre au graphe source)."""
     import onnx
     from onnx import numpy_helper
 
@@ -299,6 +325,68 @@ def stock_perch(db: Path) -> str:
     return ids[0]
 
 
+def stock_du_detecteur(cfg: dict, db: Path) -> str:
+    """Stock Perch 2.0 aux réglages du détecteur (`pipeline.stock_of` : chevauchement, amont),
+    S116 de l'audit de portabilité ; sinon `stock_perch` (base sans ligne `models` pour lui)."""
+    from kit.pipeline import stock_of
+
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    try:
+        stock = stock_of(con, cfg, "perch_v2")
+    finally:
+        con.close()
+    return stock or stock_perch(db)
+
+
+def grille_du_stock(db: Path, stock: str) -> tuple[float, float]:
+    """(fenêtre, pas) de la grille du stock, rangés par `embed` (`models.params_json`) : S116,
+    un stock à `encoders.overlap: 0.7` a un pas de 1,5 s, pas 2,5. Sans ligne : (5, 2,5)."""
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
+    try:
+        row = con.execute(
+            "SELECT params_json FROM models WHERE model_id = ? AND kind = 'encoder'", (stock,)
+        ).fetchone()
+    finally:
+        con.close()
+    params = json.loads(row[0] or "{}") if row else {}
+    return float(params.get("window_s") or FENETRE_S), float(params.get("hop_s") or PAS_STOCK_S)
+
+
+def verifier_pas(pas_s: float, fenetre_s: float, pas_stock_s: float) -> None:
+    """SystemExit si `pas_s` n'est pas un multiple du pas du stock, ou dépasse la fenêtre, ou
+    si la fenêtre du stock n'est pas celle de Perch : les logits ne seraient pas sur les
+    fenêtres du stock (S116 : 24 sur 88 seulement s'y joignaient)."""
+    if abs(fenetre_s - FENETRE_S) > 1e-6:
+        raise SystemExit(f"fenêtre du stock {fenetre_s:g} s, pas celle de Perch ({FENETRE_S:g} s)")
+    ratio = pas_s / pas_stock_s
+    if abs(ratio - round(ratio)) > 1e-6 or round(ratio) < 1 or pas_s > fenetre_s + 1e-9:
+        multiples = [round(k * pas_stock_s, 2) for k in range(1, int(fenetre_s / pas_stock_s) + 1)]
+        raise SystemExit(
+            f"--pas {pas_s:g} : doit être un multiple du pas du stock ({pas_stock_s:g} s), au plus "
+            f"la fenêtre : {', '.join(f'{m:g}' for m in multiples)} s"
+        )
+
+
+def verifier_manifeste(sortie: Path, attendu: dict) -> None:
+    """S110 de l'audit de portabilité : un dossier déjà commencé ne se complète qu'aux mêmes
+    réglages (stock, pas, graphe) ; sinon SystemExit qui dit ce qui diffère (rien n'est
+    effacé : des heures de calcul). Sans manifeste : rien à comparer."""
+    manifeste = sortie / "manifeste.json"
+    if not manifeste.exists():
+        return
+    ecrit = json.loads(manifeste.read_text(encoding="utf-8"))
+    ecarts = [
+        f"{cle} {ecrit[cle]!r} → {valeur!r}"
+        for cle, valeur in attendu.items()
+        if cle in ecrit and ecrit[cle] != valeur
+    ]
+    if ecarts:
+        raise SystemExit(
+            f"{sortie} : commencé avec d'autres réglages ({'; '.join(ecarts)}, manifeste.json) ; "
+            "relancer avec les mêmes, ou déplacer ce dossier pour tout recalculer"
+        )
+
+
 def lire_base(db: Path, encodeur: str = ENCODEUR) -> pd.DataFrame:
     """Enregistrements du stock Perch et leur piste, lus une fois en lecture seule."""
     con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=60)
@@ -314,16 +402,52 @@ def lire_base(db: Path, encodeur: str = ENCODEUR) -> pd.DataFrame:
         con.close()
 
 
-def ordre_fige(sortie: Path, ids: pd.Series, graine: int) -> pd.DataFrame:
-    """Permutation aléatoire des enregistrements, écrite au premier passage puis relue."""
+def ordre_fige(
+    sortie: Path, ids: pd.Series, graine: int, nouveaux_mode: str | None = None
+) -> pd.DataFrame:
+    """Permutation aléatoire des enregistrements, écrite au premier passage puis relue.
+
+    Enregistrements entrés au stock depuis (nouvelle campagne, S110 de l'audit de
+    portabilité) : sans `nouveaux_mode`, arrêt qui le dit (avant : ignorés sur un
+    avertissement, code 0) ; « etendre » les ajoute à la fin de l'ordre, dans une permutation
+    à eux (le préfixe d'avant reste un échantillon aléatoire simple de l'ancien corpus, la
+    suite de chaque extension est notée au manifeste) ; « ignorer » garde l'ancien ordre."""
     f = sortie / "ordre.csv"
     if f.exists():
         ordre = pd.read_csv(f, dtype={"recording_id": str})
-        nouveaux = set(ids) - set(ordre["recording_id"])
-        if nouveaux:
+        nouveaux = np.sort(np.array(sorted(set(ids) - set(ordre["recording_id"])), dtype=object))
+        if not len(nouveaux):
+            return ordre
+        if nouveaux_mode == "ignorer":
             log.warning(
-                "%d enregistrements entrés au stock depuis l'ordre : ignorés", len(nouveaux)
+                "%d enregistrements entrés au stock depuis l'ordre : ignorés (--sans-nouveaux)",
+                len(nouveaux),
             )
+            return ordre
+        if nouveaux_mode != "etendre":
+            raise SystemExit(
+                f"{len(nouveaux)} enregistrements entrés au stock depuis {f} : --etendre pour "
+                "les ajouter à la fin de l'ordre (lancer.py <détecteur> perch_v2 logit "
+                "--etendre), --sans-nouveaux pour finir l'échantillon d'avant sans eux"
+            )
+        debut = int(ordre["rang"].max()) + 1 if len(ordre) else 0
+        perm = np.random.default_rng(graine + debut).permutation(nouveaux)
+        ajout = pd.DataFrame({"rang": np.arange(debut, debut + len(perm)), "recording_id": perm})
+        ordre = pd.concat([ordre, ajout], ignore_index=True)
+        ordre.to_csv(f, index=False)
+        manifeste = sortie / "manifeste.json"
+        if manifeste.exists():
+            m = json.loads(manifeste.read_text(encoding="utf-8"))
+            m.setdefault("extensions", []).append(
+                {"rang_debut": debut, "n": len(perm), "date": time.strftime("%Y-%m-%d %H:%M")}
+            )
+            m["n_enregistrements"] = len(ordre)
+            manifeste.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+        log.warning(
+            "%d enregistrements ajoutés à l'ordre à partir du rang %d (permutation à eux)",
+            len(perm),
+            debut,
+        )
         return ordre
     perm = np.random.default_rng(graine).permutation(np.sort(ids.to_numpy()))
     ordre = pd.DataFrame({"rang": np.arange(len(perm)), "recording_id": perm})
@@ -331,12 +455,15 @@ def ordre_fige(sortie: Path, ids: pd.Series, graine: int) -> pd.DataFrame:
     return ordre
 
 
-def fenetres(duree_s: float, pas_s: float) -> list[tuple[float, float]]:
-    """Fenêtres du stock (5 s, pas de 2,5 s) gardées au pas `pas_s`, fin toujours couverte."""
-    grille = window_grid(duree_s, FENETRE_S, PAS_STOCK_S)
-    ratio = round(pas_s / PAS_STOCK_S)
+def fenetres(
+    duree_s: float, pas_s: float, fenetre_s: float = FENETRE_S, pas_stock_s: float = PAS_STOCK_S
+) -> list[tuple[float, float]]:
+    """Fenêtres du stock (`fenetre_s`, pas `pas_stock_s` : la grille du stock, S116) gardées au
+    pas `pas_s`, fin toujours couverte."""
+    grille = window_grid(duree_s, fenetre_s, pas_stock_s)
+    ratio = round(pas_s / pas_stock_s)
     gardees = [w for i, w in enumerate(grille) if i % ratio == 0]
-    if gardees[-1] != grille[-1] and gardees[-1][0] + FENETRE_S < duree_s - 0.05:
+    if gardees[-1] != grille[-1] and gardees[-1][0] + fenetre_s < duree_s - 0.05:
         gardees.append(grille[-1])
     return gardees
 
@@ -378,12 +505,32 @@ def main() -> None:
     )
     p.add_argument("--config", type=Path, help="fichier local (défaut : celui du détecteur)")
     p.add_argument("--onnx", type=Path, help="perch_v2_no_dft.onnx (défaut : paths.weights)")
-    p.add_argument("--cache", type=Path, default=REPO / "data" / "models" / "perch_v2_logits")
+    p.add_argument(
+        "--cache", type=Path, help="défaut : <paths.weights>/.cache/perch_v2_logits (S115)"
+    )
     p.add_argument("--sortie", type=Path, help="défaut : <data>/logits/<stock> du détecteur")
     p.add_argument("--journal", type=Path, help="défaut : rapports/ (Blanci), sinon <reports>")
     p.add_argument("--appareil", choices=["ort-cpu", "ov-cpu", "ov-gpu"], default="ov-gpu")
     p.add_argument("--fils", type=int, default=4, help="fils de calcul du CPU")
-    p.add_argument("--pas", type=float, default=5.0, help="pas des fenêtres (multiple de 2,5 s)")
+    p.add_argument(
+        "--pas", type=float, default=5.0, help="pas des fenêtres (multiple du pas du stock)"
+    )
+    p.add_argument("--stock", help="stock Perch (défaut : celui des réglages du détecteur)")
+    nouveaux = p.add_mutually_exclusive_group()
+    nouveaux.add_argument(
+        "--etendre",
+        dest="nouveaux",
+        action="store_const",
+        const="etendre",
+        help="enregistrements entrés au stock depuis le premier passage : à la fin de l'ordre",
+    )
+    nouveaux.add_argument(
+        "--sans-nouveaux",
+        dest="nouveaux",
+        action="store_const",
+        const="ignorer",
+        help="les laisser de côté (l'échantillon d'avant seulement)",
+    )
     p.add_argument("--graine", type=int, default=20261203)
     p.add_argument("--lot", type=int, default=200, help="enregistrements par fichier Parquet")
     p.add_argument("--limite", type=int, help="s'arrêter après n enregistrements (essai)")
@@ -404,7 +551,7 @@ def main() -> None:
     cfg = load_config(a.config, dossier)
     blanci = cfg["detecteur"]["nom"] == "Blanci"
     db = config_path(cfg, "db")
-    encodeur = stock_perch(db)
+    encodeur = a.stock or stock_du_detecteur(cfg, db)  # S116 : le stock des réglages
     if a.sortie is None:
         # Base à la racine d'un disque (E:/detecteur.sqlite) : pas de dossier au-dessus du sien.
         au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
@@ -412,8 +559,8 @@ def main() -> None:
     if a.journal is None:
         journaux = REPO / "rapports" if blanci else config_path(cfg, "reports")
         a.journal = journaux / "logits_perch_v2.log"
-    if abs(a.pas / PAS_STOCK_S - round(a.pas / PAS_STOCK_S)) > 1e-9 or a.pas > FENETRE_S:
-        raise SystemExit("--pas doit valoir 2,5 ou 5 s")
+    fenetre_s, pas_stock_s = grille_du_stock(db, encodeur)
+    verifier_pas(a.pas, fenetre_s, pas_stock_s)
 
     a.journal.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
@@ -430,12 +577,17 @@ def main() -> None:
     if "cibles" in classes:
         log.info("classes des cibles ajoutées (cibles.yaml) : %s", ", ".join(classes["cibles"]))
     onnx_path = a.onnx or weights_dir(cfg) / "bacpipe/perch_v2/perch_v2_no_dft.onnx"
-    coupe, tete = preparer_modele(onnx_path, a.cache, noms)
-    infer = session(coupe, a.appareil, a.fils, a.cache)
+    sha256 = empreinte(onnx_path)
+    # S110 : un dossier commencé ne se complète qu'aux mêmes réglages
+    verifier_manifeste(a.sortie, {"encodeur": encodeur, "pas_s": a.pas, "sha256_modele": sha256})
+    cache = a.cache or weights_dir(cfg) / ".cache" / "perch_v2_logits"
+    cache = cache_du_modele(cache, onnx_path, sha256)  # S115 : propre à ce graphe
+    coupe, tete = preparer_modele(onnx_path, cache, noms)
+    infer = session(coupe, a.appareil, a.fils, cache)
 
     a.sortie.mkdir(parents=True, exist_ok=True)
     recs = lire_base(db, encodeur).set_index("recording_id")
-    ordre = ordre_fige(a.sortie, recs.index.to_series(), a.graine)
+    ordre = ordre_fige(a.sortie, recs.index.to_series(), a.graine, a.nouveaux)
     manifeste = a.sortie / "manifeste.json"
     if not manifeste.exists():
         manifeste.write_text(
@@ -443,9 +595,10 @@ def main() -> None:
                 {
                     "encodeur": encodeur,
                     "modele": onnx_path.name,
-                    "sha256_modele": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
+                    "sha256_modele": sha256,
                     "classes": classes,
-                    "fenetre_s": FENETRE_S,
+                    "fenetre_s": fenetre_s,
+                    "pas_stock_s": pas_stock_s,
                     "pas_s": a.pas,
                     "graine": a.graine,
                     "n_enregistrements": len(ordre),
@@ -494,7 +647,7 @@ def main() -> None:
             wav = resample(wav, sr, SR)
         except Exception as e:  # noqa: BLE001 - fichier illisible : non-réponse notée
             return Audio(rid, rang, erreur=f"illisible : {type(e).__name__}: {e}"[:300])
-        w = fenetres(len(wav) / SR, a.pas)
+        w = fenetres(len(wav) / SR, a.pas, fenetre_s, pas_stock_s)
         return Audio(rid, rang, w, cut_windows(wav, SR, w))
 
     from kit.core.ahead import ahead
@@ -552,7 +705,7 @@ def main() -> None:
             {
                 "recording_id": audio.rid,
                 "rang": np.int32(audio.rang),
-                "window_id": [f"{audio.rid}:{o:.2f}/{FENETRE_S:.2f}" for o, _ in audio.fenetres],
+                "window_id": [window_id_for(audio.rid, o, d) for o, d in audio.fenetres],
                 "offset_s": offs,
             }
         )

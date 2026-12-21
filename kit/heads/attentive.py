@@ -236,40 +236,113 @@ def fit_attentive(
 @dataclass
 class TokenStore:
     """Jetons des seules fenêtres du benchmark (étiquetées, n° 231) : un stock
-    complet serait trop lourd (perch_v2 : 16 × 1 536 valeurs par fenêtre)."""
+    complet serait trop lourd (perch_v2 : 16 × 1 536 valeurs par fenêtre).
+
+    Un fichier par lot écrit (`<root>/<stock>/part_<n>.npz`, float16) : B6 de l'audit de
+    portabilité, avant tout le stock était relu et réécrit à chaque enregistrement (12,9 To
+    écrits pour les clips de Gunshot). Un stock d'avant (`<root>/<stock>.npz`) est lu comme
+    premier lot. Une fenêtre écrite deux fois : le lot le plus récent l'emporte."""
 
     root: Path  # data/tokens
     encoder_id: str
 
     @property
     def path(self) -> Path:
+        """Fichier unique d'un stock écrit avant le lot 11a, lu s'il existe."""
         return Path(self.root) / f"{self.encoder_id}.npz"
 
+    @property
+    def directory(self) -> Path:
+        return Path(self.root) / self.encoder_id
+
+    def parts(self) -> list[Path]:
+        """Fichiers du stock, du plus ancien au plus récent."""
+        found = [self.path] if self.path.exists() else []
+        if self.directory.is_dir():
+            found += sorted(self.directory.glob("part_*.npz"))
+        return found
+
+    def exists(self) -> bool:
+        return bool(self.parts())
+
     def write(self, window_ids: list[str], tokens: np.ndarray) -> Path:
-        """Ajoute des jetons ; une fenêtre déjà présente est remplacée."""
+        """Ajoute un lot de jetons, dans un fichier à lui ; une fenêtre déjà présente est
+        remplacée (lue dans le lot le plus récent)."""
         ids, values = list(window_ids), np.asarray(tokens, dtype=np.float16)
-        if self.path.exists():
-            old_ids, old = self.read()
-            new = set(ids)
-            keep = [i for i, w in enumerate(old_ids) if w not in new]
-            ids = [old_ids[i] for i in keep] + ids
-            values = np.concatenate([old[keep], values])
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp.npz")
+        self.directory.mkdir(parents=True, exist_ok=True)
+        done = sorted(self.directory.glob("part_*.npz"))
+        n = 1 + max((int(p.stem.split("_")[1]) for p in done), default=-1)
+        target = self.directory / f"part_{n:06d}.npz"
+        tmp = self.directory / f"tmp_{target.name}"
         np.savez(tmp, window_ids=np.array(ids), tokens=values)
-        tmp.replace(self.path)
-        return self.path
+        tmp.replace(target)
+        return target
+
+    def _index(self) -> tuple[list[Path], dict[str, tuple[int, int]]]:
+        """(lots, {fenêtre : (lot, ligne)}), le plus récent l'emportant ; ne lit que les noms."""
+        parts, index = self.parts(), {}
+        for i, part in enumerate(parts):
+            with np.load(part) as data:
+                for row, window in enumerate(data["window_ids"].tolist()):
+                    index[window] = (i, row)
+        return parts, index
+
+    def window_ids(self) -> list[str]:
+        """Fenêtres du stock (sans lire les jetons)."""
+        return list(self._index()[1])
+
+    def coverage(self, window_ids: list[str]) -> int:
+        """Combien de `window_ids` ont leurs jetons (F5 : le dire quand il en manque)."""
+        index = self._index()[1]
+        return sum(w in index for w in window_ids)
 
     def read(self) -> tuple[list[str], np.ndarray]:
-        data = np.load(self.path)
-        return data["window_ids"].tolist(), data["tokens"]
+        ids = self.window_ids()
+        tokens = self.load(ids)
+        return ids, tokens if tokens is not None else np.zeros((0,), np.float32)
 
     def load(self, window_ids: list[str]) -> np.ndarray | None:
-        """Jetons alignés sur `window_ids`, ou None s'il en manque (stock absent ou partiel)."""
-        if not self.path.exists():
+        """Jetons alignés sur `window_ids`, ou None s'il en manque (stock absent ou partiel).
+        Rempli lot par lot dans le tableau float32 rendu (B6 : avant, le stock entier en
+        float16, sa sélection puis sa conversion, environ 4 fois le fichier en mémoire)."""
+        parts, index = self._index()
+        if not parts or any(w not in index for w in window_ids):
             return None
-        ids, tokens = self.read()
-        index = {w: i for i, w in enumerate(ids)}
-        if any(w not in index for w in window_ids):
-            return None
-        return tokens[[index[w] for w in window_ids]].astype(np.float32)
+        out: np.ndarray | None = None
+        for i, part in enumerate(parts):
+            rows = [(k, index[w][1]) for k, w in enumerate(window_ids) if index[w][0] == i]
+            if not rows:
+                continue
+            with np.load(part) as data:
+                tokens = data["tokens"]
+            if out is None:
+                out = np.empty((len(window_ids), *tokens.shape[1:]), dtype=np.float32)
+            out[[k for k, _ in rows]] = tokens[[r for _, r in rows]]
+        if out is None:  # aucune fenêtre demandée
+            return np.zeros((0,), np.float32)
+        return out
+
+
+# B7 : le stock filtré (traitement en amont) a ses propres jetons
+TOKENS_HINT = (
+    "kit <détecteur> tokens --encoder <entrée>, avec le même --upstream et le même --overlap "
+    "que l'encodage du stock"
+)
+
+
+def tokens_note(cfg: dict, encoder_id: str, window_ids: list[str]) -> str | None:
+    """F5 de l'audit de portabilité : jetons calculés mais pas pour toutes les fenêtres (une
+    annotation de plus depuis `kit … tokens`) : les têtes à jetons sont retirées, et on le dit.
+    None si le stock de jetons est absent ou complet."""
+    from kit.core.config import config_path
+
+    store = TokenStore(config_path(cfg, "tokens"), encoder_id)
+    if not store.exists():
+        return None
+    have = store.coverage(window_ids)
+    if have == len(window_ids):
+        return None
+    return (
+        f"jetons : {have} fenêtres sur {len(window_ids)}, têtes à jetons retirées "
+        f"(attentive, proto_probe, cascade, logistic:<pooling>) ; {TOKENS_HINT}"
+    )

@@ -8,7 +8,7 @@
 - `pipeline` : la chaîne en un clic (`inventaire`, `encodage`, `tetes`, `scores`, `visualisation` ; aucune étape : toutes), appelée par les lanceurs du dossier du détecteur ; `--dry-run` : le plan, sans rien écrire ni lancer ; journal : `<reports>/pipeline.md`
 - `inventaire` : rapport d'inventaire du détecteur (`<reports>/inventaire.md`)
 - `import-annotations` : importe les tables Raven ou CSV déposées dans `annotations_recues/` (`--partiel`, `--annotateur`, `--dossier`) ; lit aussi les étiquettes d'Audacity et les CSV en UTF-16 ; une table `fichier,label` sans bornes vaut le fichier entier ; un chemin relatif doit désigner le même dossier qu'en base ; des homonymes se départagent par des colonnes `jeu`, `site`, `micro` ou par le dossier de la table (`annotations_recues/<jeu>/<site>/<micro>/`) ; une table de métadonnées (sans colonne de temps ni d'étiquette) est ignorée et dite ; les exports du poste (`extraits_annotes.csv`, `intervalles_annotes.csv`) posés à la racine sont laissés au clic 1 et à `import-labels` ; étiquettes : une cible notée douteuse (« ? », « douteux », « cf. ») devient `<code>_uncertain`, une étiquette inconnue `inconnu_<nom>`, toutes deux écartées de l'apprentissage ; `annotations.correspondances` peut viser un code de cible, `custom_<nom>` ou une étiquette hors cibles (`background`…) ; une correspondance fausse sort en une ligne, code 2
-- `poids` : télécharge les poids des encodeurs de `pipeline.encoders` (`--encoder`), avant un encodage sans réseau
+- `poids` : télécharge les poids des encodeurs de `pipeline.encoders` (`--encoder`), avant un encodage sans réseau ; dit quand le dossier des poids est propre au détecteur (pas de `paths.weights` dans `config/machine.yaml`) et les modèles rangés par Hugging Face hors de ce dossier, avec où les copier (`<paths.weights>/huggingface/hub`, pris comme cache s'il existe)
 
 ## Données
 
@@ -40,7 +40,7 @@
 
 - `throughput` : débit, mémoire et dimension de chaque encodeur, mesurés à la f_e la plus fréquente du corpus du détecteur et projetés sur ses heures d'audio et sa part aux heures de pic (sans base : ceux d'A. blanci)
 - `embed` : extrait les embeddings (reprenable) ; piste de chaque enregistrement aux seuils `qc` du détecteur ; un enregistrement sans la piste à lire (parc mixte) est compté « piste absente » et la commande sort en erreur ; dit aussi les enregistrements écartés par drapeau, les cibles au-dessus de la moitié de la f_e de l'encodeur et les positifs tracés sur des fichiers à f_e trop basse, les fichiers écartés faute de passe-bande possible en amont, les enregistrements sans site (sautés), et le nombre de fenêtres pour la durée médiane des enregistrements ; seuls les positifs écoutés ici (pas ceux d'une table externe) protègent d'un drapeau écartant
-- `tokens` : jetons pour la sonde attentive
+- `tokens` : jetons pour la sonde attentive (`--upstream`, `--overlap` : ceux du stock d'embeddings, sinon le stock attendu est nommé) ; taille sur disque et mémoire dites avant le calcul, écrits par lots ; un encodeur sans jetons donne la liste de ceux qui en ont ; l'étape `tetes` les calcule quand `pipeline.heads` nomme une tête à jetons, `heads` et `benchmark` disent les fenêtres qui en manquent
 - `pca` : variance perdue selon le nombre de dimensions gardées
 
 ## Têtes, détection

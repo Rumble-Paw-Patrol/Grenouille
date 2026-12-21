@@ -19,6 +19,8 @@ Le code se choisit au début : le changer rendrait les étiquettes déjà posée
 
 Mode d'emploi des cinq clics et des couches de configuration : `detecteurs/README.md`.
 
+Un modèle de fondation, un encodeur ou une tête à la fois, sans les clics : `uv run python scripts/lancer.py <nom ou chemin du détecteur> <encodeur> [logit | <tête>]` (`logit` : les sorties du modèle pour la cible, si `cibles.yaml` nomme sa classe dans un bloc `modeles_fondation`, modèle commenté dans `detecteurs/Kwata/cibles.yaml`).
+
 ## Étiquettes reçues
 
 Les tables déposées dans `annotations_recues/` (Raven, Audacity, CSV d'un partenaire) sont importées au clic `1_inventaire_qc`. Leurs étiquettes sont lues ainsi (`kit/inputs/externes.py`) :

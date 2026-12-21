@@ -18,7 +18,7 @@ pas être jugé sur ces mêmes labels (fuite : la validation croisée des têtes
 excellente). Deux voies honnêtes :
 - adapter **fold par fold** (`finetune.per_fold`), un encodeur par fold des folds communs, et
   encoder chaque micro testé avec l'encodeur qui ne l'a pas vu ;
-- ou ne juger que sur ce qui n'a jamais servi : jeu gelé, nouveaux sites (Trésor, Kaw).
+- ou ne juger que sur ce qui n'a jamais servi : jeu gelé, nouveaux sites.
 
 Réglages réservés : section `finetune` de la config (méthode, rang et alpha du LoRA, modules
 ciblés, époques, pas d'apprentissage).

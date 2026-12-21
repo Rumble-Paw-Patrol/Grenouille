@@ -48,6 +48,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - Quand : au début de chaque étape, du plan et de `run_pipeline` (une erreur de réglage arrête la commande avant toute étape, code 2).
 - Reçoit : la configuration. Renvoie : `ingest`, `encoders`, `encode`, `heads`, `score_heads`, `score_encoders` (vide : `encoders`), `retries` (défaut 2 : relances après des échecs rapides d'affilée, voir `encode_with_retries`).
 - Détail : `off` sans guillemets est lu `False` par YAML, et compris comme `off` ; une valeur hors liste ou des relances négatives lèvent `ValueError` (`pipeline.<clé> : …`). Les listes passent par `_names` ; un encodeur de `encoders` ou `score_encoders` absent de `encoders.models`, une tête de `heads` inconnue du benchmark (`unknown_heads`), une tête de `score_heads` absente du registre lèvent aussi `ValueError` : avant le lot 4, `score_heads: lda` était découpé en `l`, `d`, `a`, trois têtes « non déployables » ignorées, et la chaîne finissait en code 0 sans rien scorer. Une tête connue mais non déployable dans `score_heads` reste dite et ignorée (`deployable_heads`).
+- Lot 11a de l'audit de portabilité (21/12/2026) : un paquet ONNX `<poids>/encoder/<nom>/manifest.json` est un encodeur connu (F10) ; une entrée sans backend ou à backend inconnu est refusée avec la liste des backends (`_check_backend`, F6).
 
 #### `_names(section, key)`, `unknown_heads(heads)` — [pipeline.py:168](pipeline.py#L168), [pipeline.py:182](pipeline.py#L182)
 
@@ -89,6 +90,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - Quand : plan, étapes `encodage`, `tetes`, `scores`.
 - Reçoit : le nom d'un encodeur de `encoders.models`. Renvoie : l'identifiant de son stock aux réglages de la configuration (`<nom>-<version>[@o<%>][+<portes>]`), lu dans la table `models` (ligne `encoder` qu'`embed` range au premier passage), la plus récente s'il y en a plusieurs ; None s'il n'a jamais été encodé.
 - Pourquoi : connaître le stock sans instancier l'encodeur (`cli._stock_dir` le fait, mais charge les poids). Limite : les `transforms` propres au modèle (`encoders.models.<nom>.transforms`) ne sont pas suivies ; seuls le chevauchement et le traitement du signal en amont de la config le sont (`_stock_tags`, [pipeline.py:398](pipeline.py#L398)).
+- Lot 11a de l'audit de portabilité (21/12/2026) (B8, S113) : le nom cherché est `encoders.stored_name` (nom de l'entrée, passe-bas compris).
 
 #### `stock_recordings(cfg, stock)` — [pipeline.py:444](pipeline.py#L444)
 
@@ -101,6 +103,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - `rate` et `beyond` (reprise du lot 7 de l'audit de portabilité) : f_e de l'encodeur (rangée avec son stock, sinon `poids.rate_of` : `sample_rate` de son entrée ou `poids.SAMPLE_RATE` ; None si inconnue), pour `band_warnings` ; enregistrements à encoder que le passe-bande en amont de l'encodeur (`transforms` de son entrée, `encoders.encoder_upstream`) écartera faute de f_e suffisante (`_beyond_band`, `Upstream.beyond`, B37), dits par `plan_text` (« dont n que le passe-bande en amont écartera »).
 - Limite : `embed` contrôle au passage les enregistrements pas encore contrôlés et peut en écarter : `todo` est un maximum.
 - `plan_text` ([pipeline.py:526](pipeline.py#L526)) : la ligne affichée (« stock à jour » si rien à faire) ; sans débit mesuré, « ≈ X au débit relevé ailleurs (… fenêtres/s, source), jamais mesuré sur cette machine ».
+- Lot 11a de l'audit de portabilité (21/12/2026) (F9) : fenêtres comptées par `window_grid` sur les durées distinctes, fenêtre alignée sur la fin comprise (Gunshot, clips de 4 s sous BirdNET 3 s : 2 par clip au lieu de 1). `step_encodage` et le plan disent le dossier des poids (`weights_dir_text`, F3).
 
 #### `embed_command(cfg, name, subset, config_file=None)` — [pipeline.py:550](pipeline.py#L550)
 
@@ -180,6 +183,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - Clic 2, seconde moitié. Décision du lot : `pipeline.heads` = têtes COMPARÉES (benchmark, groupes `classiques` et `toutes` développés ; liste vide : celle de `kit <détecteur> heads`) ; `pipeline.score_heads` = têtes ENTRAÎNÉES et qui scorent. Pour chaque encodeur de `pipeline.encoders`, benchmark et meilleure tête ; puis, pour chaque encodeur de `pipeline.score_encoders`, `train_heads` ([pipeline.py:1149](pipeline.py#L1149)) : coût annoncé (`_announce_costs`, [pipeline.py:1131](pipeline.py#L1131) : `registre.describe_methods(head.n_splits)`, `lomo` compris, coût par micro positif ; une annonce qui échoue est dite, « coût non annoncé », et n'empêche jamais l'apprentissage), `service.train_and_register(methods=…)`, erreurs attendues expliquées.
 - Pourquoi deux listes : comparer 26 têtes coûte un benchmark ; en déployer 26 coûterait 26 scores du corpus.
 - Seuil (n° 229) : les réglages `decision.min_precision`, `decision.prevalence`, `decision.min_likelihood_ratio`, `decision.min_positives` du détecteur sont écrits dans le journal de l'étape ([pipeline.py:1193](pipeline.py#L1193)) ; chaque tête entraînée affiche son seuil en clair (`service.threshold_lines` : plancher effectif, prévalence lue, rappel et précision hors-fold avec intervalles, statut fiable, PROVISOIRE ou INATTEIGNABLE et ses raisons).
+- Lot 11a de l'audit de portabilité (21/12/2026) (F5) : `ensure_tokens` lance `kit … tokens --encoder <nom>` (`tokens_command`, sous-processus) avant le benchmark quand `pipeline.heads` nomme une tête à jetons ; jamais pour la liste par défaut ; un échec est dit, le benchmark suit.
 
 #### `step_scores(chain)`, `score_one(chain, result, con, stock, method)` — [pipeline.py:1262](pipeline.py#L1262)
 
@@ -283,6 +287,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 #### `weights_command(ctx, encoder=None)` — [cli.py:334](cli.py#L334)
 
 - `kit <détecteur> poids [--encoder a,b]` : instancie chaque encodeur de `pipeline.encoders` (lu par `pipeline._names` : une chaîne « a, b » est découpée aux virgules ; autre type : code 2) ou de `--encoder` comme `kit <détecteur> embed`, ce qui télécharge ses poids dans `core.config.weights_dir` s'ils manquent. Un encodeur en échec est dit et les suivants sont chargés ; code 1 s'il y en a un. À lancer avec un réseau avant un encodage sans réseau.
+- Lot 11a de l'audit de portabilité (21/12/2026) : dit le dossier des poids propre au détecteur sans `paths.weights` (F3) et les modèles rangés par Hugging Face hors du dossier des poids, avec où les copier pour une machine sans réseau (F2). `kit … tokens` prend `--upstream` (B7), sort en code 2 avec un message pour un encodeur sans jetons (D16).
 
 #### `_deployable()` — [cli.py:141](cli.py#L141)
 

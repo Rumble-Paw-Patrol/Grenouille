@@ -2496,45 +2496,104 @@ def fused_scores(
 # --- Jetons pour l'attentive probing (§3) --------------------------------------------------------
 
 
+TOKEN_PART_WINDOWS = 2000  # fenêtres par fichier de jetons (`TokenStore.write`, B6)
+
+
+def token_encoders() -> list[str]:
+    """Modèles dont `kit … tokens` sait lire les jetons : perch_v2 (jetons spatiaux) et ceux de
+    `bacpipe_encoder.TOKEN_FREQ_BANDS` (D16 de l'audit de portabilité), plus les paquets ONNX
+    et les encodeurs esp-aves2 qui en exposent."""
+    from kit.embedding.encoders.bacpipe_encoder import TOKEN_FREQ_BANDS
+
+    return ["perch_v2", *TOKEN_FREQ_BANDS]
+
+
 def compute_tokens(
-    con: sqlite3.Connection, encoder: Any, cfg: dict, overlap: float = 0.5
-) -> dict[str, int]:
+    con: sqlite3.Connection,
+    encoder: Any,
+    cfg: dict,
+    overlap: float = 0.5,
+    gates: Any = None,
+    echo: Any = None,
+) -> dict[str, Any]:
     """Jetons des fenêtres du benchmark (étiquetées, jeu gelé exclu) pour
     un encodeur déjà passé par `embed` : seules ces fenêtres servent à la sonde attentive.
 
     Relit l'audio des enregistrements concernés (lecture seule) et repasse ces fenêtres dans
-    l'encodeur : c'est un encodage, limité à ~1 500 fenêtres.
-    """
+    l'encodeur : c'est un encodage. `encoder` est construit comme pour `embed`
+    (`get_encoder(nom, cfg, upstream)`) : son stock est celui de l'encodeur aux mêmes réglages,
+    transformations en amont comprises (B7 de l'audit de portabilité), et `gates` (portes
+    actives du traitement en amont) y ajoute leur suffixe. Les jetons sont écrits par lots de
+    `TOKEN_PART_WINDOWS` fenêtres (B6) ; `echo` (une ligne) annonce avant le calcul les
+    fenêtres à faire, la taille sur disque (float16) et la mémoire que tiendra leur chargement
+    par `heads` et `benchmark` (float32)."""
     from kit.core.audio import load_audio
     from kit.embedding.embed import encoder_windows
     from kit.embedding.encoders import stock_id
     from kit.heads.attentive import TokenStore
 
     if not encoder.has_tokens:
-        raise ValueError(f"{encoder.name} n'expose pas de jetons (seul perch_v2 aujourd'hui)")
+        raise ValueError(
+            f"{encoder.name} n'expose pas de jetons ; encodeurs qui en ont : "
+            f"{', '.join(token_encoders())} (bacpipe), et les paquets ONNX ou esp-aves2 qui en "
+            "rendent"
+        )
     eid = stock_id(encoder, overlap)
-    data, _ = embedded_training_set(
-        con,
-        store_for(cfg, eid),
-        encoder.window_s,
-        exclude_recordings=frozen_recordings(cfg),
-        gap_radius_s=gap_radius_of(cfg),
-    )
+    if gates is not None and getattr(gates, "gates", None):
+        eid = f"{eid}+{gates.gate_tag()}"
+    try:
+        data, _ = embedded_training_set(
+            con,
+            store_for(cfg, eid),
+            encoder.window_s,
+            exclude_recordings=frozen_recordings(cfg),
+            gap_radius_s=gap_radius_of(cfg),
+        )
+    except ValueError as error:  # B7 : le stock attendu, nommé
+        raise ValueError(
+            f"{error} : stock {eid} attendu (encodeur {encoder.name}, chevauchement {overlap:g}) ; "
+            "l'encoder d'abord avec les mêmes réglages (`kit <détecteur> embed --encoder "
+            "<entrée>`, même --upstream et --overlap)"
+        ) from error
     store = TokenStore(config_path(cfg, "tokens"), eid)
-    done = set(store.read()[0]) if store.path.exists() else set()
+    done = set(store.window_ids())
     todo = data[~data["window_id"].isin(done)]
     paths = recordings_table(con).set_index("recording_id")["path"]
-    report = {"windows": 0, "recordings": 0, "skipped": len(data) - len(todo)}
+    report: dict[str, Any] = {"windows": 0, "recordings": 0, "skipped": len(data) - len(todo),
+                              "stock": eid, "disk_gb": None, "memory_gb": None}  # fmt: skip
+    if todo.empty:
+        return report
+    probe = encoder.embed_tokens(
+        np.zeros((1, round(encoder.window_s * encoder.sample_rate)), np.float32),
+        encoder.sample_rate,
+    )
+    values = int(np.prod(probe.shape[1:])) if probe is not None else 0
+    report["disk_gb"] = len(data) * values * 2 / 1e9
+    report["memory_gb"] = len(data) * values * 4 / 1e9
+    if echo is not None:
+        echo(
+            f"jetons de {eid} : {len(todo)} fenêtres à calculer ({len(data)} au total, "
+            f"{' × '.join(map(str, probe.shape[1:]))} valeurs chacune) : ≈ "
+            f"{report['disk_gb']:.2f} Go sur disque (float16) ; heads et benchmark en "
+            f"chargeront ≈ {report['memory_gb']:.2f} Go en mémoire (float32)"
+        )
     mode = model_params(con, eid).get("resample", "window")  # comme les embeddings du stock
     # S60 : la piste que le stock a encodée pour chaque enregistrement
     tracks = recording_tracks(con, cfg, set(todo["recording_id"]), eid)
+    ids: list[str] = []
+    batch: list[np.ndarray] = []
     for rid, group in todo.groupby("recording_id"):
         wav, sr = load_audio(config_path(cfg, "raw") / paths[rid], track_value(tracks[rid]))
         windows = [(o, encoder.window_s) for o in group["offset_s"]]
-        tokens = encoder.embed_tokens(*encoder_windows(encoder, wav, sr, windows, mode))
-        store.write(group["window_id"].tolist(), tokens)
+        batch.append(encoder.embed_tokens(*encoder_windows(encoder, wav, sr, windows, mode)))
+        ids += group["window_id"].tolist()
+        if len(ids) >= TOKEN_PART_WINDOWS:
+            store.write(ids, np.concatenate(batch))
+            ids, batch = [], []
         report["windows"] += len(group)
         report["recordings"] += 1
+    if ids:
+        store.write(ids, np.concatenate(batch))
     return report
 
 

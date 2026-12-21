@@ -1,6 +1,9 @@
 """Encodeur du livrable : ONNX Runtime sur CPU, sans torch ni TensorFlow (§7, §13.1).
 
-Paquet d'encodeur : data/models/encoder/<nom>-<version>/ avec `manifest.json` et `model.onnx`.
+Paquet d'encodeur : `<poids>/encoder/<nom>/` (`core.config.weights_dir` : `paths.weights`, sinon
+`paths.models`) avec `manifest.json` et `model.onnx` ; `<nom>` est celui que prennent `embed
+--encoder` et `pipeline.encoders`, sans entrée dans `encoders.models` (une entrée `{backend:
+onnx, batch_size: …}` règle son lot ; F10 de l'audit de portabilité).
 Le graphe prend la forme d'onde (lot, échantillons) à `sample_rate` : le spectrogramme est
 inclus dans l'export (voir export.py).
 """

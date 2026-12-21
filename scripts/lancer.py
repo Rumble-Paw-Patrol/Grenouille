@@ -57,6 +57,16 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--appareil", default="ov-gpu", help="logits : ov-gpu (Iris Xe), ov-cpu ou ort-cpu"
     )
+    nouveaux = p.add_mutually_exclusive_group()
+    nouveaux.add_argument(
+        "--etendre",
+        action="store_true",
+        help="logits : enregistrements entrés au stock depuis le premier passage ajoutés à la "
+        "fin de l'ordre (S110)",
+    )
+    nouveaux.add_argument(
+        "--sans-nouveaux", action="store_true", help="logits : les laisser de côté"
+    )
     return p.parse_args(argv)
 
 
@@ -133,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(str(error)) from error
     os.environ[detecteurs.ENV_VAR] = str(dossier)  # avant d'importer kit : cibles du détecteur
     from kit.core.config import load_config, weights_dir
-    from kit.embedding.grid import overlap_from_cfg
+    from kit.embedding.grid import hop_for_overlap, overlap_from_cfg
     from kit.pipeline import open_database, pipeline_settings, run_pipeline, stock_of
 
     cfg = load_config(None, dossier)
@@ -155,9 +165,10 @@ def main(argv: list[str] | None = None) -> int:
         stock = stock_of(con, cfg, a.encodeur)
         if con is not None:
             con.close()
-        if stock is None:
+        if stock is None:  # B8 : le stock porte le nom de l'entrée, même pour un alias
             raise SystemExit(
-                f"pas de stock d'embeddings de {nom} sur {a.encodeur} : l'encoder d'abord "
+                f"pas de stock d'embeddings de {nom} sur {a.encodeur} aux réglages actuels "
+                f"(chevauchement, traitement en amont) : l'encoder d'abord "
                 f"(uv run python scripts/lancer.py {a.phenomene} {a.encodeur})"
             )
         print(f"{nom} : tête {tete} sur le stock {stock}")
@@ -168,13 +179,15 @@ def main(argv: list[str] | None = None) -> int:
     code = run_pipeline(reduite(cfg, a.encodeur, None), ["encodage"], dry_run=a.plan)
     if script is None or code != 0:
         return code
-    pas = round(FENETRE_S[a.encodeur] * (1 - overlap_from_cfg(cfg)), 4)
+    # S116 : le pas de la grille du stock, comme `embed` (`grid.hop_for_overlap`)
+    pas = hop_for_overlap(FENETRE_S[a.encodeur], overlap_from_cfg(cfg))
     # Le dossier, pas le nom : un détecteur gardé hors de detecteurs/ (ou une copie qui porte le
     # nom d'un autre) serait sinon cherché dans detecteurs/.
     commande = [
         sys.executable, str(REPO / script), "--detecteur", str(dossier),
         "--pas", f"{pas:g}", "--appareil", a.appareil,
     ]  # fmt: skip
+    commande += ["--etendre"] if a.etendre else ["--sans-nouveaux"] if a.sans_nouveaux else []
     cibles = ", ".join(f"{c} : {s['classe']}" for c, s in classes_du_modele(a.encodeur).items())
     print(f"=== logits ({cibles}) ===\n{' '.join(commande)}")
     if a.plan:

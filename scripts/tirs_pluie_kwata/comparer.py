@@ -233,6 +233,23 @@ def score_logits(d: pd.DataFrame, formule: str, cols: list[str]) -> pd.Series:
     return d[cols[0]] - d[cols[1:]].max(axis=1)
 
 
+def fenetres_sans_logit(base: pd.DataFrame, logits: pd.DataFrame) -> int:
+    """S116 de l'audit de portabilité : fenêtres du stock, dans les enregistrements dont les
+    logits sont calculés, qui n'ont pas de logit (autre pas, autre grille) ; 0 si la jointure
+    les garde toutes. Les enregistrements sans logits du tout (calcul en cours) ne comptent
+    pas ici : ils sortent des fichiers communs, comptés à part (`ecartes_par_concurrent`)."""
+    faits = base["recording_id"].isin(set(logits["recording_id"]))
+    return int((faits & ~base["window_id"].isin(set(logits["window_id"]))).sum())
+
+
+def ecartes_par_concurrent(fichiers: dict[str, pd.DataFrame], communs: set) -> dict[str, int]:
+    """S110 de l'audit de portabilité : pour chaque concurrent, ses fichiers notés que la
+    comparaison écarte parce qu'un autre concurrent ne les note pas (nouvelle campagne sans
+    logits, stock incomplet) ; seuls les concurrents qui en perdent."""
+    out = {c: len(set(f.index) - communs) for c, f in fichiers.items()}
+    return {c: n for c, n in out.items() if n}
+
+
 def tetes_designees(chemin: Path) -> list[str]:
     """Têtes que le benchmark du clic 2 dit meilleures que sa référence (la logistique) après
     correction de Holm, de la plus grande différence d'AP à la plus petite ; [] sans fichier
@@ -371,11 +388,23 @@ def main(argv: list[str] | None = None) -> Path:
         # 1. logits de Perch, sur les fenêtres de son stock
         spec = foundation_classes(enc, code)
         if enc.startswith("perch_v2") and spec:
-            dossier_logits = db.parents[1] / "logits" / enc
+            # même dossier que l'extracteur (base à la racine d'un disque comprise, B11)
+            au_dessus = db.parents[1] if len(db.parents) > 1 else db.parent
+            dossier_logits = au_dessus / "logits" / enc
             lots = sorted(dossier_logits.glob("lot_*.parquet"))
             if lots:
                 lg = pd.concat([pd.read_parquet(f) for f in lots], ignore_index=True)
                 logits_lus = len(lg)
+                perdues = fenetres_sans_logit(base, lg)
+                if perdues:  # S116 : jointure partielle, AP publiée sur une partie des fenêtres
+                    total = int(base["recording_id"].isin(set(lg["recording_id"])).sum())
+                    raise SystemExit(
+                        f"{nom} : {perdues} fenêtres de {enc} sur {total} (enregistrements aux "
+                        f"logits calculés) sans logit dans {dossier_logits} : logits calculés à "
+                        "un autre pas ou sur une autre grille que le stock ; les recalculer sur "
+                        f"toutes ses fenêtres (uv run python scripts/lancer.py {appel} perch_v2 "
+                        "logit, dossier déplacé d'abord)"
+                    )
                 d = base.merge(lg.drop(columns=["recording_id"]), on="window_id")
                 ajouter(
                     f"{en}, logit {spec['classe']} (sans entraînement)",
@@ -415,6 +444,9 @@ def main(argv: list[str] | None = None) -> Path:
     for f in fichiers.values():
         partiels |= set(f.index[(f["y"] == 0) & (f["listened"] < MIN_ECOUTE)])
     communs = set.intersection(*(set(f.index) for f in fichiers.values())) - partiels
+    hors_communs = ecartes_par_concurrent(fichiers, communs | partiels)  # S110
+    for c, n in hors_communs.items():
+        print(f"{c} : {n} fichiers notés écartés, faute d'être notés par tous les concurrents")
     fichiers = {c: f.loc[sorted(communs)].reset_index() for c, f in fichiers.items()}
     ref = next(iter(fichiers.values()))
     rng = np.random.default_rng(20261207)
@@ -438,6 +470,12 @@ def main(argv: list[str] | None = None) -> Path:
         if partiels
         else ""
     )
+    if hors_communs:  # S110 : fichiers d'un concurrent qu'un autre ne note pas, dits
+        ecartes += (
+            " Fichiers notés mais écartés faute d'être notés par tous les concurrents : "
+            + ", ".join(f"{c} {milliers(n)}" for c, n in hors_communs.items())
+            + "."
+        )
     n_points = ref["point"].nunique()
     evaluables = sum(np.isfinite(v) for v in ap_par_jeu(ref.assign(score=0.0)).values())
     cv = any("CV par point" in c for c in fenetres)

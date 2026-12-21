@@ -367,6 +367,7 @@ Adaptateur scikit-learn générique et fabriques de toutes les têtes déployabl
 ## Fonctions de têtes de `service.py` (lot 2-D : toute tête au choix)
 
 `service.py` n'a pas de fiche à lui ; ses fonctions de têtes, changées par le registre, sont décrites ici. Tests : [`tests/interfaces/test_service.py`](../../tests/interfaces/test_service.py) (section « Têtes au choix »).
+- Lot 11a de l'audit de portabilité (21/12/2026) : `compute_tokens(con, encoder, cfg, overlap, gates=None, echo=None)` : stock de l'encodeur construit comme pour `embed` (transformations en amont, suffixe des portes ; B7), stock attendu nommé s'il manque ; annonce fenêtres, taille sur disque et mémoire de chargement avant le calcul, écrit par lots de `TOKEN_PART_WINDOWS` (B6) ; un encodeur sans jetons donne la liste de `token_encoders()` (D16).
 
 #### `head_id(encoder_id, version, target=None, method="logistic")`, `threshold_id(encoder_id, version, min_precision, target=None, method="logistic")`, `head_directory(cfg, encoder_id, version, target=None, method="logistic")` — [service.py:118](../service.py#L118)
 
@@ -480,6 +481,7 @@ Ajuste la même tête que la logistique (standardisation, un poids par dimension
 ## `attentive.py` : sonde attentive sur les jetons, et stock de jetons
 
 Deux choses : une tête qui apprend à quels jetons d'une fenêtre (morceaux de temps × fréquence) prêter attention avant de les résumer, et `TokenStore`, le fichier où sont rangés les jetons des fenêtres du benchmark. Lit et écrit : `paths.tokens/<stock>.npz` (`TokenStore`, `data/tokens` dans `config/default.yaml`) ; `weights.npz` et `manifest.json` dans le dossier qu'on donne à `AttentiveHead.save` et `load`. L'entraînement se fait avec torch (groupe `research`), l'application en numpy. Utilisé par `kit <détecteur> tokens` (écriture du stock), `kit <détecteur> benchmark` (sonde « attentive » ajoutée quand les jetons existent), `kit <détecteur> heads` (têtes `attentive` et `cascade`, dans la liste par défaut quand les jetons existent), `kit <détecteur> heads-curve` (si on les demande avec `--methods`), et le notebook `04_attention_jetons.ipynb`. Tests : [`tests/heads/test_attentive.py`](../../tests/heads/test_attentive.py) ; `TokenStore` sert aussi dans `tests/evaluation/test_head_benchmark.py`.
+- Lot 11a de l'audit de portabilité (21/12/2026) (B6, F5) : `TokenStore` écrit un fichier par lot (`<tokens>/<stock>/part_<n>.npz`, float16) au lieu de relire et réécrire tout le stock ; un stock d'avant (`<stock>.npz`) est lu comme premier lot ; une fenêtre réécrite est lue dans le lot le plus récent ; `load` remplit lot par lot le float32 rendu ; `window_ids`, `coverage`. `tokens_note(cfg, stock, fenêtres)` : « jetons : N fenêtres sur M, têtes à jetons retirées » ; `TOKENS_HINT` rappelle `--upstream` et `--overlap` (B7).
 
 #### `TokenStore` — [attentive.py:237](attentive.py#L237)
 

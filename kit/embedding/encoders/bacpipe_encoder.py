@@ -122,6 +122,16 @@ def _default_device() -> str:
         return "cpu"
 
 
+def _weights_revision(model) -> str | None:
+    """Révision (commit) des poids d'un réseau chargé de Hugging Face (`config._commit_hash`
+    de transformers), ou None (poids d'un fichier : perch_v2, birdnet…)."""
+    for holder in (getattr(model, "model", None), model):
+        commit = getattr(getattr(holder, "config", None), "_commit_hash", None)
+        if commit:
+            return str(commit)
+    return None
+
+
 def _to_numpy(out) -> np.ndarray:
     """Tenseur torch ou TensorFlow → numpy float32."""
     if hasattr(out, "detach"):
@@ -161,6 +171,10 @@ class BacpipeEncoder(BaseEncoder):
             model_name, self.device, Path(model_base_path), checkpoint
         )
         self.model_name = model_name
+        # S111 : révision des poids chargés de Hugging Face (AudioProtoPNet, checkpoints de
+        # Bird-MAE), rangée avec le stock : une révision publiée depuis et téléchargée à la
+        # reprise est refusée au lieu de mêler deux poids dans un stock. None hors Hugging Face.
+        self.weights_revision = _weights_revision(self._model)
         self.openvino = openvino  # sa précision entre dans l'identité du stock (f16 ≠ f32)
         self._light_session(
             openvino,
@@ -207,6 +221,11 @@ class BacpipeEncoder(BaseEncoder):
             from kit.embedding.encoders.openvino_session import openvino_session
 
             session = openvino_session(Path(small), openvino, cache / "openvino")
+        if openvino and session is None:
+            # S114 : sans le périphérique, ONNX Runtime calcule en f32 ; la précision rangée
+            # avec le stock le dit (un stock commencé en f16 refuse alors la reprise), comme
+            # `_openvino_backbone` et `birdnet3.py`.
+            self.openvino = {**openvino, "precision": "f32"}
         if session is not None:
             self.batch_size = session.batch
             kept = session.output_names
@@ -257,7 +276,14 @@ class BacpipeEncoder(BaseEncoder):
         classes = [] if classes is None else list(classes)  # liste ou tableau numpy
         missing = [n for n in names if n not in classes]
         if missing:
-            raise ValueError(f"{self.name} n'a pas de classe {missing} (logit_classes)")
+            from difflib import get_close_matches
+
+            near = {n: get_close_matches(n, classes, n=3, cutoff=0.5) for n in missing}
+            hints = "; ".join(f"{n} : {', '.join(c)} ?" for n, c in near.items() if c)
+            raise ValueError(
+                f"{self.name} n'a pas de classe {missing} (logit_classes ; noms de model.classes "
+                f"de bacpipe{', proches : ' + hints if hints else ''})"
+            )
         return [classes.index(n) for n in names]
 
     def pop_logits(self) -> np.ndarray | None:
@@ -283,8 +309,14 @@ class BacpipeEncoder(BaseEncoder):
         if self._logit_index:
             if isinstance(results, dict) and "logits" in results:  # perch_v2
                 raw = results["logits"]
-            else:  # birdnet_v3 : probabilités du dernier appel
+            elif hasattr(self._model, "predictions"):  # birdnet_v3 : probabilités du dernier appel
                 raw = self._model.predictions
+            else:  # F7 : BirdNET 2.4 et les autres ne rendent pas leurs logits à bacpipe
+                raise ValueError(
+                    f"{self.name} : le modèle {self.model_name} ne rend pas les logits de ses "
+                    "classes (ni results['logits'] ni predictions) : logit_classes n'est pris en "
+                    "charge que pour perch_v2 et birdnet_v3 ; le retirer"
+                )
             logits = _to_numpy(raw).reshape(len(batch), -1)
             self._logits.append(logits[:, self._logit_index])
         if isinstance(results, dict) and "spatial_embeddings" in results:

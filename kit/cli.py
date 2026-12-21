@@ -439,8 +439,11 @@ def weights_command(
     """Télécharge les poids des encodeurs de la chaîne (pipeline.encoders) dans le dossier des
     poids (`paths.weights`, sinon `paths.models`), en instanciant chaque encodeur comme
     `kit <détecteur> embed` : rien à faire pour un encodeur déjà là. À lancer une fois, avec
-    un réseau, avant un encodage sans réseau. Code 1 si un encodeur n'a pas pu être chargé."""
+    un réseau, avant un encodage sans réseau. Code 1 si un encodeur n'a pas pu être chargé.
+    AudioProtoPNet et Bird-MAE viennent de Hugging Face : rangés dans son cache, sauf si
+    `<paths.weights>/huggingface` existe (F2 de l'audit de portabilité) ; la commande le dit."""
     from kit.core.config import weights_dir
+    from kit.embedding.poids import hf_home, weights_status
     from kit.pipeline import _names
 
     cfg = _cfg(ctx)
@@ -449,7 +452,13 @@ def weights_command(
     except ValueError as error:
         raise typer.BadParameter(str(error), param_hint="pipeline.encoders") from error
     typer.echo(f"dossier des poids : {weights_dir(cfg)}")
-    failed = []
+    if not (cfg.get("paths") or {}).get("weights"):  # F3 : poids propres à ce détecteur
+        typer.echo(
+            "  paths.weights vide : poids rangés avec les têtes de ce détecteur ; pour les "
+            "partager entre détecteurs, régler paths.weights dans config/machine.yaml "
+            "(modèle config/machine.example.yaml)"
+        )
+    failed, from_hub = [], []
     for name in names:
         try:
             model = get_encoder(name, cfg)
@@ -458,6 +467,16 @@ def weights_command(
             typer.echo(f"  {name} : ÉCHEC : {type(error).__name__} : {error}")
             continue
         typer.echo(f"  {name} : prêt ({model.name}-{model.version})")
+        where = weights_status(cfg, name)["where"]
+        if "models--" in str(where):  # F2 : rangés par Hugging Face, pas sous paths.weights
+            from_hub.append(f"{name} ({where})")
+    if from_hub and not hf_home(cfg).is_dir():
+        typer.echo(
+            "poids rangés dans le cache Hugging Face, hors du dossier des poids : "
+            + ", ".join(from_hub)
+            + f". Pour une machine sans réseau, les copier sous {hf_home(cfg) / 'hub'} (même "
+            "arborescence) : `kit` prend ce dossier comme cache Hugging Face dès qu'il existe"
+        )
     if failed:
         raise typer.Exit(1)
 
@@ -1135,6 +1154,27 @@ def embed(
         f"{report.errors} illisibles ; {report.windows} fenêtres, "
         f"{report.windows_per_s:.1f} fenêtres/s (×{report.realtime_factor:.0f} temps réel)"
     )
+    if report.ahead < 2 and report.recordings + report.memory:  # B9 : longs fichiers
+        typer.echo(
+            f"lecture d'avance réduite à {report.ahead} enregistrement(s) : fichiers longs "
+            "(mémoire tenue à la fois bornée, embed.AHEAD_BUDGET)"
+        )
+    for name, n in report.logits_missing.items():  # S112
+        typer.echo(
+            f"attention : logit {name} absent de {n} enregistrements déjà dans le stock "
+            f"{report.encoder_id} (encodés avant l'ajout de la classe à logit_classes) : la "
+            "reprise ne les réencode pas ; seuls les nouveaux en ont. Pour l'avoir partout, "
+            "encoder sous un autre nom d'entrée (encoders.models) avec ces logit_classes"
+        )
+    if report.memory:  # B9 : pas « illisible », et pas sauté sans le dire
+        typer.echo(
+            f"ÉCHEC : mémoire insuffisante pour {report.memory} enregistrements, non encodés : "
+            f"{', '.join(report.memory_examples)}"
+            + (" …" if report.memory > len(report.memory_examples) else "")
+            + " ; fermer d'autres programmes, ou les découper en fichiers plus courts",
+            err=True,
+        )
+        raise typer.Exit(1)
     if report.missing_track:
         # S67 : ni illisibles ni déjà signalés : la piste réglée manque à ces fichiers
         typer.echo(
@@ -2640,20 +2680,42 @@ def qc_calibrate(ctx: typer.Context) -> None:
 @app.command()
 def tokens(
     ctx: typer.Context,
-    encoder: Annotated[str, typer.Option(help="Nom dans encoders.models (perch_v2).")],
+    encoder: Annotated[
+        str,
+        typer.Option(
+            help="Nom dans encoders.models d'un encodeur à jetons : perch_v2, birdmae (et ses "
+            "checkpoints), beats, naturebeats, audioprotopnet ; pas BirdNET."
+        ),
+    ],
     overlap: Annotated[
         float | None, typer.Option(help="Chevauchement du stock. Défaut : encoders.overlap.")
     ] = None,
+    upstream: Annotated[
+        str | None,
+        typer.Option(
+            help="Traitement du signal en amont, comme pour embed (le stock filtré). Défaut : "
+            "celui de la config (signal_processing.upstream si position contient upstream)."
+        ),
+    ] = None,
 ) -> None:
-    """Jetons des fenêtres du benchmark pour la sonde attentive (§3). Encode ~1 500 fenêtres."""
+    """Jetons des fenêtres du benchmark pour la sonde attentive (§3), sur le stock que
+    `kit … embed` a écrit avec les mêmes réglages (`--upstream`, `--overlap`). Annonce la
+    taille et la mémoire avant de calculer ; écrit par lots."""
     cfg = _cfg(ctx)
     con = connect(config_path(cfg, "db"))
     overlap = overlap_from_cfg(cfg) if overlap is None else overlap
-    report = compute_tokens(con, get_encoder(encoder, cfg), cfg, overlap)
+    chain = upstream_chain(cfg, upstream)  # B7 : comme `embed`
+    try:
+        report = compute_tokens(
+            con, get_encoder(encoder, cfg, chain), cfg, overlap, gates=chain, echo=typer.echo
+        )
+    except ValueError as error:  # D16 : un message, pas une trace
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(2) from error
     typer.echo(
-        f"{report['windows']} fenêtres ({report['recordings']} enregistrements), "
-        f"{report['skipped']} déjà faites ; `kit <détecteur> benchmark` ajoute alors la sonde "
-        "attentive"
+        f"{report['stock']} : {report['windows']} fenêtres ({report['recordings']} "
+        f"enregistrements), {report['skipped']} déjà faites ; `kit <détecteur> benchmark` ajoute "
+        "alors la sonde attentive"
     )
 
 

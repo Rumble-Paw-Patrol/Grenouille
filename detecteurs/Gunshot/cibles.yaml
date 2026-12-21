@@ -69,8 +69,11 @@ cibles:
         variante: {max: [Gunshot_and_gunfire, Explosion]}  # les plus hautes fenêtres : les deux
         voisines: [Explosion, Fireworks, Boom, Crack]
       birdnet:
-        classe: Gun_Gun                            # indice 2609
-        voisines: [Fireworks_Fireworks]
+        # bacpipe nomme les classes de BirdNET 2.4 par leur nom commun seul (« Gun », pas
+        # « Gun_Gun » de Labels_en_uk.txt) : F7 de l'audit de portabilité. Pas de logits
+        # par bacpipe pour BirdNET 2.4 (logit_classes refusé) ; nom gardé pour la comparaison.
+        classe: Gun                                # indice 2609
+        voisines: [Fireworks]
       birdnet_v3_0:
         classe: Gun                                # indice 11709
         variante: {max: [Gun, Explosion]}

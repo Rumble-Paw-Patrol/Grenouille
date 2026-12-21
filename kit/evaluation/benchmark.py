@@ -38,7 +38,7 @@ from kit.evaluation.evaluate import (
     with_holm,
 )
 from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
-from kit.heads.attentive import TokenStore
+from kit.heads.attentive import TokenStore, tokens_note
 from kit.heads.head import calibration_options, oof_scores
 from kit.heads.regularization import fold_ids
 from kit.inputs.dataset import (
@@ -178,6 +178,11 @@ def benchmark_encoder(
     recordings = data["recording_id"].to_numpy()
     listened = listened_of(data)
     assignment = folds_for(con, cfg)
+    window_ids = data["window_id"].tolist()
+    tokens = TokenStore(config_path(cfg, "tokens"), encoder_id).load(window_ids)
+    note = tokens_note(cfg, encoder_id, window_ids) if tokens is None else None
+    if note:  # F5 : sonde attentive retirée, dit
+        print(f"{encoder_id} : {note}", flush=True)
 
     table, scores = probe_table(
         X,
@@ -189,7 +194,7 @@ def benchmark_encoder(
         precisions=tuple(bench["precisions"]),
         n_boot=bench["n_boot"],
         seed=head["seed"],
-        tokens=TokenStore(config_path(cfg, "tokens"), encoder_id).load(data["window_id"].tolist()),
+        tokens=tokens,
         gated=data["gated"].to_numpy(),
         assignment=assignment,
         calibration=calibration_options(cfg),

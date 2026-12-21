@@ -85,6 +85,14 @@ class EmbedReport:
     # site, mois) les écarterait sans le dire ; comptés, jamais encodés
     no_site: int = 0
     no_site_examples: list[str] = field(default_factory=list)
+    # B9 : mémoire insuffisante pour lire ou découper un enregistrement (fichier très long) :
+    # ni illisible ni encodé, compté à part ; `kit … embed` sort alors en erreur
+    memory: int = 0
+    memory_examples: list[str] = field(default_factory=list)
+    ahead: int = 0  # enregistrements lus d'avance, réduit pour les longs fichiers (B9)
+    # S112 : enregistrements déjà dans le stock sans les logits des `logit_classes` demandées
+    # (classes ajoutées après leur encodage) : la reprise ne les réencode pas
+    logits_missing: dict[str, int] = field(default_factory=dict)
     qc_checked: int = 0  # contrôle audio fait pendant ce passage
     qc_excluded: int = 0  # écartés par ce contrôle (silencieux ; son étouffé : voir plus bas)
     gated: int = 0  # fenêtres arrêtées par les portes du seuillage en amont (non encodées)
@@ -156,6 +164,7 @@ class _Audio:
     wav: np.ndarray | None = None
     sr: int = 0
     failed: bool = False  # fichier illisible
+    memory: bool = False  # mémoire insuffisante pour le lire ou le découper (B9)
     missing: bool = False  # piste lue absente du fichier (S67)
     beyond: int = 0  # f_e du fichier trop basse pour le passe-bande en amont (B37), sinon 0
     flags: dict[str, Any] | None = None  # drapeaux audio, si le contrôle restait à faire
@@ -166,6 +175,27 @@ class _Audio:
 
 
 RESAMPLE_MODES = ("recording", "window")
+# B9 : mémoire que la lecture d'avance peut tenir (octets), et ce qu'un enregistrement y coûte
+# par seconde d'audio et par Hz : piste en float32, son rééchantillonné et fenêtres découpées
+# (chevauchement de 50 %), soit environ 4 fois la piste.
+AHEAD_BUDGET = 3 * 1024**3
+AHEAD_BYTES_PER_SAMPLE = 16
+
+
+def ahead_for(recordings: pd.DataFrame, ahead: int, budget: int = AHEAD_BUDGET) -> int:
+    """Lecture d'avance (`ahead`) ramenée à ce que `budget` tient pour le plus long des
+    enregistrements (durée × f_e, `AHEAD_BYTES_PER_SAMPLE` octets par échantillon) : 2 pour
+    des fichiers d'une minute (A. blanci, inchangé), 0 pour un hydrophone à 96 kHz en fichiers
+    d'1 h (B9 de l'audit de portabilité : 3 enregistrements tenus à la fois)."""
+    if ahead <= 0 or recordings.empty or "sample_rate" not in recordings:
+        return max(ahead, 0)
+    samples = pd.to_numeric(recordings["duration_s"], errors="coerce") * pd.to_numeric(
+        recordings["sample_rate"], errors="coerce"
+    )
+    largest = float(samples.max()) if samples.notna().any() else 0.0
+    if not largest:
+        return ahead
+    return int(max(0, min(ahead, budget // (largest * AHEAD_BYTES_PER_SAMPLE) - 1)))
 
 
 def resample_mode(encoder: Encoder, mode: str = "recording") -> str:
@@ -225,6 +255,24 @@ def _store_logits(
     con.executemany(
         "INSERT OR REPLACE INTO scores (window_id, model_id, score) VALUES (?, ?, ?)", rows
     )
+
+
+def missing_logits(con: sqlite3.Connection, encoder: Encoder, eid: str) -> dict[str, int]:
+    """S112 de l'audit de portabilité : pour chaque classe de `logit_classes`, enregistrements
+    déjà dans le stock (`stock_channels`) qui n'en ont aucun logit (`scores`, `<stock>:logit:
+    <classe>`) : encodés avant qu'on ajoute la classe, la reprise d'`embed` les saute. {} sans
+    `logit_classes` ou si rien ne manque."""
+    out = {}
+    for name in getattr(encoder, "logit_names", None) or []:
+        (n,) = con.execute(
+            "SELECT COUNT(*) FROM stock_channels s WHERE s.encoder_id = ? AND NOT EXISTS ("
+            "SELECT 1 FROM windows w JOIN scores c ON c.window_id = w.window_id "
+            "WHERE w.recording_id = s.recording_id AND c.model_id = ?)",
+            (eid, f"{eid}:logit:{name}"),
+        ).fetchone()
+        if n:
+            out[name] = int(n)
+    return out
 
 
 def _local_disks() -> list[Path]:
@@ -343,7 +391,14 @@ def embed_recordings(
         return Path(raw_root) / path
 
     def prepare(rec: Any) -> _Audio:
-        """Fil de lecture : ce qui se calcule sur le signal sans la base ni l'encodeur."""
+        """Fil de lecture ; une mémoire insuffisante n'est pas un fichier illisible (B9)."""
+        try:
+            return read(rec)
+        except MemoryError:
+            return _Audio(failed=True, memory=True)
+
+    def read(rec: Any) -> _Audio:
+        """Ce qui se calcule sur le signal sans la base ni l'encodeur."""
         known = parse_flags(rec.qc_flags)
         read = recording_channel(
             known,
@@ -363,6 +418,8 @@ def embed_recordings(
             wav, sr = load_audio(find(rec.path), read)
         except MissingTrack:
             return _Audio(failed=True, missing=True, channel=read)
+        except MemoryError:  # B9 : pas un fichier illisible (`prepare`)
+            raise
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return _Audio(failed=True)
         upstream = getattr(encoder, "upstream", None)
@@ -388,6 +445,8 @@ def embed_recordings(
     blank = recordings[["dataset", "site"]].isna().any(axis=1) | recordings["site"].eq("")
     report.no_site = int(blank.sum())
     report.no_site_examples = recordings.loc[blank, "path"].astype(str).head(5).tolist()
+    report.ahead = ahead_for(recordings, ahead)
+    report.logits_missing = missing_logits(con, encoder, eid)
     for (dataset, site, month), group in recordings.groupby(["dataset", "site", "month"]):
         path = store.consolidate(dataset, site, month)  # morceaux d'un passage interrompu
         done = set(store.read_meta(path)["recording_id"]) if path.exists() else set()
@@ -396,7 +455,12 @@ def embed_recordings(
         todo = [rec for rec in group.itertuples() if rec.recording_id not in done]
         report.skipped += len(group) - len(todo)
 
-        for rec, audio in read_ahead(todo, prepare, ahead):
+        for rec, audio in read_ahead(todo, prepare, report.ahead):
+            if audio.memory:
+                report.memory += 1
+                if len(report.memory_examples) < 5:
+                    report.memory_examples.append(f"{rec.path} ({rec.duration_s:g} s)")
+                continue
             if audio.missing:
                 report.missing_track += 1
                 if len(report.missing_examples) < 5:
@@ -520,11 +584,12 @@ def stock_identity(
     nom : le canal lu (et la piste de repli des enregistrements à la piste 0 étouffée, n° 203,
     et les règles de piste par micro et par période, `channels.channel_rules`),
     la durée de fenêtre (`window_s`, réglable pour avex), le checkpoint
-    (bacpipe `birdmae_base`), la précision OpenVINO, les transformations en amont avec tous
-    leurs réglages, le rééchantillonnage (`resample_mode`), les réglages `signal` des portes
-    actives (ils décident des fenêtres encodées). Rangés avec l'encodeur (`register_encoder`).
-    `window_s` est rangé depuis toujours dans les paramètres de l'encodeur ; la précision n'est
-    lue que si l'encodeur garde ses réglages `openvino`."""
+    (bacpipe `birdmae_base`), la révision des poids chargés de Hugging Face
+    (`weights_revision`, S111 de l'audit de portabilité), la précision OpenVINO, les
+    transformations en amont avec tous leurs réglages, le rééchantillonnage (`resample_mode`),
+    les réglages `signal` des portes actives (ils décident des fenêtres encodées). Rangés avec
+    l'encodeur (`register_encoder`). `window_s` est rangé depuis toujours dans les paramètres de
+    l'encodeur ; la précision n'est lue que si l'encodeur garde ses réglages `openvino`."""
     identity: dict[str, Any] = {
         "channel": channel,
         "muffled_0_channel": MUFFLED_0_CHANNEL,
@@ -536,6 +601,9 @@ def stock_identity(
     checkpoint = getattr(encoder, "checkpoint", None) or getattr(inner, "checkpoint", None)
     if checkpoint:
         identity["checkpoint"] = checkpoint
+    revision = _attr(encoder, "weights_revision")  # S111 : poids de Hugging Face
+    if revision:
+        identity["weights_revision"] = revision
     openvino = getattr(encoder, "openvino", None) or getattr(inner, "openvino", None)
     if isinstance(openvino, dict) and openvino:
         identity["openvino_precision"] = openvino.get("precision", "f32")
@@ -545,6 +613,17 @@ def stock_identity(
     if gates is not None and gates.gates:
         identity["gate_signal"] = gates.gate_signal()
     return json.loads(json.dumps(identity))  # comme relu de la base (listes, pas tuples)
+
+
+def _attr(encoder: Encoder, key: str) -> Any:
+    """Attribut de l'encodeur ou de l'encodeur qu'il enveloppe (passe-bas, traitement en
+    amont, l'un dans l'autre), None s'il n'y en a pas."""
+    while encoder is not None:
+        value = getattr(encoder, key, None)
+        if value:
+            return value
+        encoder = getattr(encoder, "inner", None)
+    return None
 
 
 def check_stock_identity(con: sqlite3.Connection, eid: str, identity: dict[str, Any]) -> None:
@@ -566,7 +645,8 @@ def check_stock_identity(con: sqlite3.Connection, eid: str, identity: dict[str, 
             raise ValueError(
                 f"le stock {eid} a été encodé avec {key} = {known!r}, pas {value!r} : "
                 "les embeddings ne se comparent pas ; reprendre avec le même réglage, ou "
-                "encoder sous un autre nom (config encoders)"
+                "encoder sous un autre nom d'entrée de encoders.models (même `model`), dont le "
+                "stock porte le nom (B8)"
             )
 
 
@@ -582,6 +662,8 @@ def _static_params(
         **identity,  # canal, checkpoint… (n° 143)
         "dim": encoder.dim,
         "has_tokens": encoder.has_tokens,
+        # S112 : classes dont les logits sont rangés (`scores`), pas dans l'identité
+        "logit_classes": list(getattr(encoder, "logit_names", None) or []),
         "gates": {"thresholds": gates.gates, "combine": gates.combine} if gates else None,
     }
 
