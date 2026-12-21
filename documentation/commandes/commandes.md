@@ -7,12 +7,12 @@
 - `detecteurs` : les détecteurs de `detecteurs/`, leurs cibles, et celui de la commande
 - `pipeline` : la chaîne en un clic (`inventaire`, `encodage`, `tetes`, `scores`, `visualisation` ; aucune étape : toutes), appelée par les lanceurs du dossier du détecteur ; `--dry-run` : le plan, sans rien écrire ni lancer ; journal : `<reports>/pipeline.md`
 - `inventaire` : rapport d'inventaire du détecteur (`<reports>/inventaire.md`)
-- `import-annotations` : importe les tables Raven ou CSV déposées dans `annotations_recues/` (`--partiel`, `--annotateur`, `--dossier`)
+- `import-annotations` : importe les tables Raven ou CSV déposées dans `annotations_recues/` (`--partiel`, `--annotateur`, `--dossier`) ; lit aussi les étiquettes d'Audacity et les CSV en UTF-16 ; une table `fichier,label` sans bornes vaut le fichier entier ; un chemin relatif doit désigner le même dossier qu'en base ; des homonymes se départagent par des colonnes `jeu`, `site`, `micro` ou par le dossier de la table (`annotations_recues/<jeu>/<site>/<micro>/`) ; une table de métadonnées (sans colonne de temps ni d'étiquette) est ignorée et dite ; les exports du poste (`extraits_annotes.csv`, `intervalles_annotes.csv`) posés à la racine sont laissés au clic 1 et à `import-labels`
 - `poids` : télécharge les poids des encodeurs de `pipeline.encoders` (`--encoder`), avant un encodage sans réseau
 
 ## Données
 
-- `ingest` : inventaire des enregistrements d'un dossier
+- `ingest` : inventaire des enregistrements d'un dossier (`<jeu>/<site>/<micro>/…` ; une carte vidée à plat prend le jeu pour site et pour micro ; dossiers système d'un disque ignorés ; le micro est le dossier <micro>, ou la série GUANO avec `recorder.mic_from: serie`) ; dit les fichiers d'un format à convertir (`convertir`), les fichiers vides, les dossiers <micro> aux séries mêlées et les enregistrements sans site ou sans micro
 - `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option) ; dit les enregistrements étouffés écartés et les micros retenus étouffés à plus de 90 % ; un fichier dont la moitié de la f_e ne dépasse pas `qc.muffled_hf_hz` n'est jamais jugé étouffé
 - `qc-calibrate` : mesure les seuils du contrôle qualité (à la coupure `qc.muffled_hf_hz` du détecteur, chaque fenêtre sur la piste de son enregistrement ; un stéréo n'est compté étouffé que si ses deux pistes le sont)
 - `flag` : recalcule les drapeaux d'enregistrement
@@ -39,7 +39,7 @@
 ## Encodage
 
 - `throughput` : débit, mémoire et dimension de chaque encodeur, mesurés à la f_e la plus fréquente du corpus du détecteur et projetés sur ses heures d'audio et sa part aux heures de pic (sans base : ceux d'A. blanci)
-- `embed` : extrait les embeddings (reprenable) ; piste de chaque enregistrement aux seuils `qc` du détecteur ; un enregistrement sans la piste à lire (parc mixte) est compté « piste absente » et la commande sort en erreur ; dit aussi les enregistrements écartés par drapeau, les cibles au-dessus de la moitié de la f_e de l'encodeur et les positifs tracés sur des fichiers à f_e trop basse, les fichiers écartés faute de passe-bande possible en amont, et le nombre de fenêtres pour la durée médiane des enregistrements
+- `embed` : extrait les embeddings (reprenable) ; piste de chaque enregistrement aux seuils `qc` du détecteur ; un enregistrement sans la piste à lire (parc mixte) est compté « piste absente » et la commande sort en erreur ; dit aussi les enregistrements écartés par drapeau, les cibles au-dessus de la moitié de la f_e de l'encodeur et les positifs tracés sur des fichiers à f_e trop basse, les fichiers écartés faute de passe-bande possible en amont, les enregistrements sans site (sautés), et le nombre de fenêtres pour la durée médiane des enregistrements ; seuls les positifs écoutés ici (pas ceux d'une table externe) protègent d'un drapeau écartant
 - `tokens` : jetons pour la sonde attentive
 - `pca` : variance perdue selon le nombre de dimensions gardées
 
@@ -65,7 +65,7 @@
 - `upstream-bench` : portes du traitement du signal en amont
 - `detector-bench` : détecteurs audio
 - `benchmark-all` : tout, sur les mêmes enregistrements
-- `evaluate` : évaluation par sites tenus à l'écart ou folds par micro
+- `evaluate` : évaluation par sites tenus à l'écart (`--holdout kaw`, ou `2026/kaw` pour le site d'un seul jeu) ou folds par point (site/micro, préfixé du jeu quand le même couple revient dans plusieurs jeux)
 - `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé ; un fichier plus long que `activity.split_s` (1 h) compte par tranches d'une heure datées
 
 ## AnuraSet (archivé)

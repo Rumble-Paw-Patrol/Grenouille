@@ -11,7 +11,12 @@
 # paths.raw = racine de l'audio. Les chemins des enregistrements sont stockés relatifs à cette
 # racine : ils restent valables quand le disque change de lettre (Windows) ou de point de
 # montage (/Volumes/<nom>/ sur Mac), il suffit de modifier cette ligne.
+#
+# Pas la racine du disque (« D:/ ») : chaque dossier de premier niveau de paths.raw est un jeu,
+# rangé <jeu>/<site>/<micro>/ ; à la racine d'un disque, tout dossier sans rapport en deviendrait
+# un (les dossiers système, $RECYCLE.BIN, System Volume Information, sont ignorés). Une carte SD
+# d'AudioMoth vidée telle quelle se range sous un dossier de jeu : D:/audio/<jeu>/<site>/<micro>/.
 paths:
-  raw: "D:/"
+  raw: "D:/audio"
   # db: "D:/donnees/detecteur.sqlite"
   # embeddings: "D:/donnees/embeddings"

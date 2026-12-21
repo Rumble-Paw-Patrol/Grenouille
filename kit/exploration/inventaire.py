@@ -2493,6 +2493,9 @@ def inventory_totals(rec: pd.DataFrame) -> dict[str, Any]:
         "first_day": days.min().date().isoformat() if len(days) else None,
         "last_day": days.max().date().isoformat() if len(days) else None,
         "undated": int(rec["day"].isna().sum()),
+        # F12 : sans site ou sans micro, `embed` ne les encode pas (inventoriés à plat avant
+        # le lot 8 de l'audit de portabilité) ; à réinventorier.
+        "no_point": int(rec[["site", "mic_id"]].isna().any(axis=1).sum()),
     }
 
 
@@ -2511,9 +2514,11 @@ def inventory_by_dataset(rec: pd.DataFrame) -> pd.DataFrame:
         rows.append({"dataset": str(dataset), "sites": tot["sites"], "mics": tot["mics"],
                      "recordings": tot["recordings"], "hours": tot["hours"],
                      "first_day": tot["first_day"], "last_day": tot["last_day"],
-                     "undated": tot["undated"], "excluded": int(g["excluded"].sum())})
+                     "undated": tot["undated"], "no_point": tot["no_point"],
+                     "excluded": int(g["excluded"].sum())})
     return pd.DataFrame(rows, columns=["dataset", "sites", "mics", "recordings", "hours",
-                                       "first_day", "last_day", "undated", "excluded"])
+                                       "first_day", "last_day", "undated", "no_point",
+                                       "excluded"])
 
 
 def flag_table(rec: pd.DataFrame, cfg: dict[str, Any],
@@ -2647,6 +2652,7 @@ def inventory_summary(con: sqlite3.Connection, cfg: dict[str, Any]) -> dict[str,
 
     rec = load_recordings(con, cfg)
     positives = positive_recordings(con)
+    heard = positive_recordings(con, heard_only=True)  # S78 : protection, comme `embed`
     counts = dataset_counts(con, cfg)
     return {
         "detector": ((cfg.get("detecteur") or {}).get("nom")) or "Blanci",
@@ -2655,8 +2661,8 @@ def inventory_summary(con: sqlite3.Connection, cfg: dict[str, Any]) -> dict[str,
         "other_datasets": counts.loc[~counts["in_project"].astype(bool), "dataset"].tolist(),
         "totals": inventory_totals(rec),
         "by_dataset": inventory_by_dataset(rec),
-        "flags": flag_table(rec, cfg, positives),
-        "exclusion": exclusion_summary(rec, positives, cfg),
+        "flags": flag_table(rec, cfg, heard),
+        "exclusion": exclusion_summary(rec, heard, cfg),
         "exclude": excluding_flags(cfg),
         "checks": checks_status(cfg),
         "annotated": annotated_by_target(con, rec["recording_id"]),
@@ -2726,8 +2732,12 @@ def format_inventory_report(summary: dict[str, Any]) -> str:
         f"{tot['datasets']} jeux, {tot['sites']} sites, {tot['mics']} micros, "
         f"{tot['recordings']} enregistrements, {tot['hours']:.1f} h, du {tot['first_day'] or '—'} "
         f"au {tot['last_day'] or '—'} (jours locaux)"
-        + (f", dont {tot['undated']} sans heure de début (colonne undated)." if tot.get("undated")
-           else "."))
+        + (f", dont {tot['undated']} sans heure de début ({tot['recordings'] - tot['undated']} "
+           f"datés sur {tot['recordings']}, colonne undated)." if tot.get("undated") else "."))
+    if tot.get("no_point"):  # F12
+        lines.append(f"Sans site ou sans micro : {tot['no_point']} enregistrements, qu'embed "
+                     "n'encode pas (colonne no_point) ; les réinventorier (kit <détecteur> "
+                     "ingest --force).")
     lines += [""] + _md_table(summary["by_dataset"])
     lines += ["", "## Contrôle qualité", ""]
     checks = summary["checks"]

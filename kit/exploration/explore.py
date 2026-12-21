@@ -36,9 +36,11 @@ from kit.heads.signal_processing import (
 )
 from kit.inputs.dataset import (
     EXCLUDED_LABELS,
+    current_intervals,
     current_labels,
     embedded_training_set,
     gap_radius_of,
+    load_spans,
     positive_annotations,
     recordings_table,
     transfer_labels,
@@ -61,16 +63,45 @@ def open_readonly(path: Path) -> sqlite3.Connection:
 # --- Enregistrements ----------------------------------------------------------------------------
 
 
+def current_annotations(con: sqlite3.Connection) -> pd.DataFrame:
+    """Les annotations encore valables, des deux sortes, en une table (recording_id, offset_s,
+    dur_s, label, source) : dernier label de chaque fenêtre annotée (`current_labels`, Blanci
+    d'avant les intervalles) et intervalles valables de l'annotation par intervalles (poste,
+    `import-annotations` : `dataset.current_intervals`, `source` « intervalle »). S80 de
+    l'audit de portabilité : un détecteur annoté au poste n'a que des intervalles, et la
+    lecture des seuls labels de fenêtre lui donnait 0 positif. Limite : le fond d'un extrait
+    écouté sans intervalle (`other_label`) n'y est pas."""
+    columns = ["recording_id", "offset_s", "dur_s", "label", "source"]
+    labels = current_labels(con)
+    labels = labels.assign(source="fenetre")[columns]
+    spans, intervals = load_spans(con)
+    valid = current_intervals(spans, intervals[intervals["span_id"].isin(spans["span_id"])])
+    if len(valid):
+        valid = pd.DataFrame(
+            {
+                "recording_id": valid["recording_id"],
+                "offset_s": valid["start_s"].astype(float),
+                "dur_s": (valid["end_s"] - valid["start_s"]).astype(float),
+                "label": valid["label"],
+                "source": "intervalle",
+            }
+        )
+        parts = [p for p in (labels, valid[columns]) if len(p)]
+        labels = pd.concat(parts, ignore_index=True)
+    return labels.reset_index(drop=True)
+
+
 def recordings_overview(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
-    """Un enregistrement par ligne, avec de quoi choisir : heure locale, fenêtres annotées
-    (positives, négatives), exclusion par les drapeaux QC du détecteur
-    (`qc.excluding_flags`), jeu gelé. Les positifs d'abord."""
+    """Un enregistrement par ligne, avec de quoi choisir : heure locale, annotations
+    (positives, négatives : fenêtres annotées et intervalles valables, `current_annotations`),
+    exclusion par les drapeaux QC du détecteur (`qc.excluding_flags`), jeu gelé. Les positifs
+    d'abord."""
     rec = recordings_table(con)
     rec = rec[~rec["recording_id"].duplicated()].copy()
     offset_h = cfg["recorder"]["filename_utc_offset_h"]
     local = pd.to_datetime(rec["start_utc"], utc=True) + pd.Timedelta(hours=offset_h)
     rec["local"] = local.dt.tz_localize(None)
-    labels = current_labels(con)
+    labels = current_annotations(con)
     labels = labels[~labels["label"].isin(EXCLUDED_LABELS)]
     counts = (
         labels.assign(positive=labels["label"].isin(POSITIVE_LABELS))
@@ -192,9 +223,13 @@ def recording_windows(
 
 
 def annotation_coverage(con: sqlite3.Connection) -> pd.DataFrame:
-    """Pour chaque enregistrement à annotation positive : fenêtres annotées positives,
-    secondes couvertes (union des annotations), durée de l'enregistrement."""
-    positives = positive_annotations(current_labels(con))
+    """Pour chaque enregistrement à annotation positive : annotations positives (fenêtres et
+    intervalles valables, `current_annotations`), secondes couvertes (union des annotations),
+    durée de l'enregistrement. Sans positif : tableau vide, mêmes colonnes (S80)."""
+    columns = ["recording_id", "n_positive", "covered_s", "duration_s"]
+    positives = positive_annotations(current_annotations(con))
+    if positives.empty:
+        return pd.DataFrame(columns=columns)
     durations = recordings_table(con).drop_duplicates("recording_id").set_index("recording_id")
     rows = []
     for rid, group in positives.sort_values("offset_s").groupby("recording_id"):
@@ -336,7 +371,7 @@ def annotated_negatives(
     label, path, local, where (« même enregistrement » ou « même micro »)."""
     rec = recordings_overview(con, cfg).set_index("recording_id")
     point = rec.at[recording_id, "point"]
-    labels = current_labels(con)
+    labels = current_annotations(con)  # S80 : intervalles négatifs compris
     labels = labels[~labels["label"].isin([*EXCLUDED_LABELS, *POSITIVE_LABELS])]
     labels = labels[labels["recording_id"].map(rec["point"]) == point].copy()
     if labels.empty:

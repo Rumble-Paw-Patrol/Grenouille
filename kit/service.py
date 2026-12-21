@@ -30,6 +30,7 @@ from kit.core.db import (
     model_params,
     next_version,
     recording_id_for,
+    recording_key,
     register_model,
     utc_now,
 )
@@ -1380,9 +1381,12 @@ def import_annotations(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
     """Recharge les annotations d'`export_annotations` (extraits_annotes.csv et
     intervalles_annotes.csv dans `folder`, éventuellement précédés du nom de l'annotateur :
     « Benoît_extraits_annotes.csv », reçu par mail) dans une autre base, pour reprendre
-    l'écoute sur une autre machine ou voir les réponses d'un autre annotateur. Les identifiants
-    d'enregistrement viennent du nom de fichier (`recording_id_for`) : ils sont les mêmes
-    partout. Ajout seul et sans doublon : un extrait déjà présent (même
+    l'écoute sur une autre machine ou voir les réponses d'un autre annotateur. L'identifiant
+    d'enregistrement est la colonne `recording_id` ; sans elle (fichier refait à la main), la
+    ligne de la base de même chemin sous `paths.raw`, sinon l'identifiant tiré du nom
+    (`recording_id_for`, mode `name`) : le mode `path` d'un détecteur (F17 de l'audit de
+    portabilité) ne donne pas le même identifiant d'une machine à l'autre si les dossiers
+    diffèrent. Ajout seul et sans doublon : un extrait déjà présent (même
     enregistrement, bornes, annotateur, date) est sauté, on peut relancer sans risque. Un
     enregistrement absent de la base (pas encore inventorié ici) est compté, pas importé.
     `annotators` : les noms trouvés dans les fichiers."""
@@ -1392,12 +1396,14 @@ def import_annotations(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
 
 
 def import_answers(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
-    """Comme `import_annotations`, mais seulement les fichiers de réponses du poste de `folder`
-    (« <nom>_reponses.json ») : le clic 1 les lit dans `annotations_recues/`, où un CSV est une
-    table d'un autre outil (`externes.import_external`), jamais un export du poste."""
+    """Comme `import_annotations`, sur ce que le poste envoie et qu'on dépose dans
+    `annotations_recues/` (`folder`) : les fichiers de réponses (« <nom>_reponses.json ») et,
+    posés à la racine, les exports du poste (« <nom>_extraits_annotes.csv » et
+    « <nom>_intervalles_annotes.csv », `export-labels`, S73 de l'audit de portabilité). Les
+    autres CSV y sont des tables d'un autre outil (`externes.import_external`)."""
     with tempfile.TemporaryDirectory() as unpacked:
         _unpack_answers(folder, Path(unpacked))
-        return _import_sources(con, (Path(unpacked),))
+        return _import_sources(con, (folder, Path(unpacked)))
 
 
 def _import_sources(con: sqlite3.Connection, sources: tuple[Path, ...]) -> dict[str, Any]:
@@ -1462,9 +1468,14 @@ def _import_set(
     """Un jeu de fichiers d'`import_annotations`. Extrait et fenêtres bornés à la durée du
     fichier (`recordings.duration_s`, S22 : l'extrait 0–3 s d'un clip de 2 s) ; une fenêtre
     tout au-delà est retirée ; les deux comptés dans `beyond_file`."""
-    rows = con.execute("SELECT recording_id, channels, duration_s FROM recordings").fetchall()
-    widths = {rid: width for rid, width, _ in rows}
-    lengths = {rid: _finite_s(duration) for rid, _, duration in rows}
+    rows = con.execute(
+        "SELECT recording_id, channels, duration_s, path FROM recordings"
+    ).fetchall()
+    widths = {rid: width for rid, width, _, _ in rows}
+    lengths = {rid: _finite_s(duration) for rid, _, duration, _ in rows}
+    # F17 : sans colonne recording_id, l'enregistrement se retrouve par son chemin sous
+    # `paths.raw` (identifiant en mode `path` ou `name`, sans extension), sinon par son nom.
+    by_path = {recording_key(str(p), "path"): rid for rid, _, _, p in rows if p}
     known = set(widths)
     report = _import_report()
     touched: set[str] = set()
@@ -1477,7 +1488,12 @@ def _import_set(
         for row in extracts.itertuples(index=False):
             # L'identifiant s'il est écrit (un paquet d'écoute range l'audio à plat, sans le
             # chemin d'origine), sinon celui qui se déduit du chemin (exports d'avant).
-            rid = _text(getattr(row, "recording_id", None)) or recording_id_for(row.path)
+            path = _text(getattr(row, "path", None)) or ""
+            rid = (
+                _text(getattr(row, "recording_id", None))
+                or by_path.get(recording_key(path, "path"))
+                or recording_id_for(path)
+            )
             if rid not in known:
                 report["unknown"] += 1
                 continue
@@ -1683,7 +1699,14 @@ def evaluate_holdout(
         folds = fold_ids(len(y), oof.folds)
         protocol = "folds groupés par micro"
     else:
-        mask = data["site"].str.lower().isin(wanted).to_numpy()
+        # S81 : « jeu/site » désigne le site d'un seul jeu (deux partenaires aux mêmes noms
+        # de dossiers), « site » le site dans tous les jeux.
+        site = data["site"].fillna("").astype(str).str.lower()
+        datasets = recordings_table(con).drop_duplicates("recording_id").set_index(
+            "recording_id"
+        )["dataset"]
+        both = data["recording_id"].map(datasets).fillna("").astype(str).str.lower() + "/" + site
+        mask = (site.isin(wanted) | both.isin(wanted)).to_numpy()
         if not mask.any():
             raise ValueError(f"aucune fenêtre sur les sites tenus à l'écart : {holdout_sites}")
         if len(np.unique(y[~mask])) < 2:

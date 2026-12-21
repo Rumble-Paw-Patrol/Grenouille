@@ -290,9 +290,15 @@ def keep_flags(con: sqlite3.Connection, recording_ids: Iterable[str]) -> int:
     return len(updates)
 
 
-def positive_recordings(con: sqlite3.Connection) -> set[str]:
-    """Enregistrements où A. blanci a été entendu : une fenêtre a pour dernier label un
-    positif, ou un intervalle positif est encore valable (annotation par intervalles, n° 182)."""
+def positive_recordings(con: sqlite3.Connection, heard_only: bool = False) -> set[str]:
+    """Enregistrements où une cible a été entendue : une fenêtre a pour dernier label un
+    positif, ou un intervalle positif est encore valable (annotation par intervalles, n° 182).
+
+    `heard_only` (protection des positifs contre les drapeaux écartants : `embed`, rapport
+    d'inventaire) : sans les intervalles importés d'une table d'un autre outil (`spans.source`
+    `external`, `externes.SOURCE`), que personne n'a écoutés ici. S78 de l'audit de
+    portabilité : les 11 tirs muets de Gunshot étaient gardés sur leur seule étiquette
+    externe, les 35 bruits muets écartés ; un clip muet gardé était alors un tir à 100 %."""
     from kit.inputs.dataset import _positive_intervals, load_spans
 
     marks = ", ".join("?" * len(POSITIVE_LABELS))
@@ -302,8 +308,15 @@ def positive_recordings(con: sqlite3.Connection) -> set[str]:
               AND l.label IN ({marks})""",
         POSITIVE_LABELS,
     )
-    heard = set(_positive_intervals(*load_spans(con))["recording_id"])
-    return {row[0] for row in rows} | heard
+    spans, intervals = load_spans(con)
+    valid = _positive_intervals(spans, intervals)
+    if heard_only and len(valid):
+        external = {
+            sid for (sid,) in con.execute("SELECT span_id FROM spans WHERE source = 'external'")
+        }
+        if external:
+            valid = _positive_intervals(spans, intervals[~intervals["span_id"].isin(external)])
+    return {row[0] for row in rows} | set(valid["recording_id"])
 
 
 def _welch(x: np.ndarray, sr: int, nperseg: int = 2048) -> tuple[np.ndarray, np.ndarray]:
@@ -475,15 +488,54 @@ def survey_windows(
     declared = declared_surveys(thresholds)
     if not declared or "path" not in recordings:
         return start, end
-    survey = recordings["path"].map(survey_of)
-    # Les entrées du relevé entier d'abord, celles d'un site ensuite : elles les recouvrent.
-    entries = sorted(declared.items(), key=lambda kv: kv[0][1] is not None)
-    for (name, site), (first, last) in entries:
-        rows = survey == name
-        if site is not None:
-            rows &= recordings["site"] == site
+    for _, rows, (first, last) in _survey_rows(recordings, declared):
         start[rows], end[rows] = first, last
     return start, end
+
+
+def _folders_of(path: Any) -> str | None:
+    """Dossiers du chemin en base (sans le nom du fichier), en NFC, « / » ; None sans dossier."""
+    if not isinstance(path, str) or "/" not in path.replace("\\", "/"):
+        return None
+    return unicodedata.normalize("NFC", path.replace("\\", "/").rpartition("/")[0])
+
+
+def _survey_rows(
+    recordings: pd.DataFrame, declared: dict[tuple[str, str | None], tuple[Any, Any]]
+) -> list[tuple[tuple[str, str | None], pd.Series, tuple[Any, Any]]]:
+    """[((relevé, site), lignes couvertes, (pose, relève))] de chaque relevé déclaré, dans
+    l'ordre où les appliquer : relevés entiers d'abord, sites ensuite, et du dossier le moins
+    profond au plus profond (le plus précis l'emporte). S77 de l'audit de portabilité :
+    `survey` est un préfixe de dossiers (« 2025 » couvre « 2025/<site>/<micro>/… », comme
+    « Projet/RELEVE 3 » couvre ses sous-dossiers) ; `site` se compare en texte (`site: 12`
+    dans le YAML)."""
+    folders = recordings["path"].map(_folders_of)
+    sites = recordings["site"].map(lambda s: None if s is None or s != s else str(s))
+    entries = sorted(
+        declared.items(), key=lambda kv: (kv[0][1] is not None, kv[0][0].count("/"))
+    )
+    out = []
+    for (name, site), dates in entries:
+        prefix = name.strip("/")
+        rows = folders.map(lambda f, p=prefix: f is not None and (f == p or f.startswith(p + "/")))
+        if site is not None:
+            rows &= sites == str(site)
+        out.append(((name, site), rows.astype(bool), dates))
+    return out
+
+
+def empty_surveys(recordings: pd.DataFrame, thresholds: dict[str, Any]) -> list[str]:
+    """Relevés déclarés (`qc.surveys`) qui ne couvrent aucun enregistrement : nom mal écrit,
+    site d'un autre relevé… (S77) ; « relevé » ou « relevé (site X) ». Vide sans colonne
+    `path`."""
+    declared = declared_surveys(thresholds)
+    if not declared or "path" not in recordings:
+        return []
+    return [
+        name if site is None else f"{name} (site {site})"
+        for (name, site), rows, _ in _survey_rows(recordings, declared)
+        if not rows.any()
+    ]
 
 
 def position_in_survey(
@@ -711,7 +763,7 @@ def check_recordings(
     if not {"silent", "muffled"} & checks:
         report["skipped"] = len(recordings)
         return report
-    protected = positive_recordings(con)
+    protected = positive_recordings(con, heard_only=True)
 
     def measured(rec: Any) -> bool:
         """Indices rangés. La piste 1 n'est relue que si la piste 0 est candidate (sans elle,
@@ -1141,7 +1193,7 @@ def excluded_counts(con: sqlite3.Connection, keys: tuple[str, ...]) -> dict[str,
     """Enregistrements écartés par chaque drapeau de `keys` (`is_excluded`, sans les
     enregistrements où une cible a été entendue, toujours gardés), drapeau par drapeau : ce que
     `select_recordings` retire avant l'encodage, dit par `kit … embed` (S82)."""
-    protected = positive_recordings(con)
+    protected = positive_recordings(con, heard_only=True)
     out: Counter = Counter()
     for rid, qc in con.execute("SELECT recording_id, qc_flags FROM recordings"):
         if rid in protected or not qc:
@@ -1232,14 +1284,15 @@ def apply_annotation_flags(
     d'enregistrements annotés et, par drapeau, le nombre d'enregistrements signalés.
 
     Pose aussi `keep` sur tout enregistrement où une cible a été entendue
-    (`positive_recordings`) : un positif annoté n'est plus jamais écarté, quels que soient ses
-    drapeaux (demande de Léonard du 11/12/2026 ; avant, seul l'encodage les gardait). Appelée
-    après chaque extrait envoyé du poste (`service.save_span`), chaque import et chaque
-    étiquetage en bloc. `keep` n'est jamais retiré, même si le positif est corrigé ensuite :
-    l'enregistrement a été écouté, et `keep` peut aussi avoir été posé à la main."""
+    (`positive_recordings`, positifs écoutés ici : pas ceux d'une table externe, S78) : un
+    positif n'est plus jamais écarté, quels que soient ses drapeaux (demande de Léonard du
+    11/12/2026 ; avant, seul l'encodage les gardait). Appelée après chaque extrait envoyé du
+    poste (`service.save_span`), chaque import et chaque étiquetage en bloc. `keep` n'est
+    jamais retiré, même si le positif est corrigé ensuite : l'enregistrement a été écouté, et
+    `keep` peut aussi avoir été posé à la main."""
     wanted = None if recording_ids is None else set(recording_ids)
     found = annotation_flags(con, wanted)
-    positives = positive_recordings(con)
+    positives = positive_recordings(con, heard_only=True)
     updates = []
     for rid, qc in con.execute("SELECT recording_id, qc_flags FROM recordings"):
         if wanted is not None and rid not in wanted:

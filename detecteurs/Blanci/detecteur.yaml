@@ -95,6 +95,10 @@ recorder:
   # Identifiant d'un enregistrement : le nom du fichier (comportement d'avant le template) ; les
   # stocks d'embeddings, les labels et les têtes d'A. blanci en dépendent : ne pas changer.
   recording_id: name
+  # Micro : le numéro de série GUANO (puis le préfixe du nom), pas le dossier : le même
+  # enregistreur s'appelle « SM4 A » ou « SMA13417 » d'un relevé à l'autre (lot 8 de l'audit de
+  # portabilité, S76 : le défaut du template est le dossier <micro>).
+  mic_from: serie
 
 # Réglages du signal par défaut, d'une cible du détecteur qui ne donne pas les siens dans
 # `cibles.yaml` (bloc `signal`, clé par clé : `labels.signal_of`). Valeurs d'A. blanci.

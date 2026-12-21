@@ -875,12 +875,19 @@ def survey_rule_lines(con: sqlite3.Connection, cfg: dict[str, Any]) -> list[str]
     """Journal du hors relevé : relevés aux dates déclarées (`qc.surveys`), et ceux qui passent
     par la règle de repli (trou de plus de `qc.campaign_gap_days`) ; sans cette clé, il n'y a
     pas de règle de repli et le dire."""
-    from kit.inputs.qc import declared_surveys, undeclared_surveys
+    from kit.inputs.qc import declared_surveys, empty_surveys, undeclared_surveys
 
     recordings = pd.read_sql_query("SELECT path, site FROM recordings", con)
     qc = cfg["qc"]
     n_declared = len({survey for survey, _ in declared_surveys(qc)})
     lines = [f"hors relevé : dates déclarées (qc.surveys) pour {n_declared} relevés"]
+    empty = empty_surveys(recordings, qc)
+    if empty:  # S77 : un relevé déclaré qui ne couvre rien ne contrôle rien
+        lines.append(
+            f"  ATTENTION : {len(empty)} relevés déclarés ne couvrent aucun enregistrement "
+            "(survey = dossiers du chemin sous audio/, du premier au plus profond voulu ; site "
+            "tel qu'en base) : " + " ; ".join(empty)
+        )
     if qc.get("campaign_gap_days") is None:
         lines.append(
             "  pas de règle de repli (qc.campaign_gap_days vide) : sans dates déclarées, "
@@ -1033,9 +1040,11 @@ def _import_received_answers(chain: Chain, result: StepResult, con, cfg, receive
     import-labels` (ajout seul, sans doublon), annotateurs et étiquettes ajoutées inscrits dans
     le projet d'annotation du détecteur. Sans eux, rien n'est dit."""
     from kit.annotation.workbench import register_imported
+    from kit.inputs.externes import kit_exports
     from kit.service import import_answers, import_warnings, imported_label_codes
 
     answers = sorted(received.glob("*reponses.json")) if received.is_dir() else []
+    answers += kit_exports(received)  # S73 : exports du poste posés à la racine
     if not answers:
         return
     try:
@@ -1078,7 +1087,12 @@ def step_inventaire(chain: Chain) -> StepResult:
         received_dir,
         received_tables,
     )
-    from kit.inputs.ingest import apply_clock_corrections, ingest_tree, metadata_offsets
+    from kit.inputs.ingest import (
+        apply_clock_corrections,
+        ingest_notes,
+        ingest_tree,
+        metadata_offsets,
+    )
     from kit.inputs.qc import (
         AUDIO_FLAGS,
         apply_annotation_flags,
@@ -1128,6 +1142,8 @@ def step_inventaire(chain: Chain) -> StepResult:
                 f"inventoriés, {report.relocated} déplacés, {len(report.duplicates)} doublons "
                 f"écartés, {len(report.conflicts)} conflits de noms, {len(report.errors)} erreurs",
             )
+            for line in ingest_notes(report, cfg):  # S75, S76
+                chain.say(result, f"  {line}")
             stem = report.dataset.strip("()") or "racine"
             for kind, header, rows in (
                 ("errors", ("path", "error"), report.errors),

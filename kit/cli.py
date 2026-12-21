@@ -70,7 +70,7 @@ from kit.inputs.dataset import (
     load_spans,
 )
 from kit.inputs.frozen import freeze as freeze_recordings
-from kit.inputs.ingest import apply_clock_corrections, metadata_offsets
+from kit.inputs.ingest import apply_clock_corrections, ingest_notes, metadata_offsets
 from kit.inputs.ingest import ingest as run_ingest
 from kit.inputs.labels import (
     POSITIVE_LABELS,
@@ -483,6 +483,9 @@ def ingest(
         force=force,
         scan=folder,
         site=site,
+        # S71 : comme le clic 1 (`ingest_tree`), jamais de site ni de micro vide (cartes
+        # vidées à plat : site = micro = jeu), dossiers cachés ou système ignorés.
+        tree_layout=True,
     )
     typer.echo(
         f"{report.added} ajoutés, {report.skipped} déjà inventoriés, "
@@ -490,16 +493,17 @@ def ingest(
         f"{len(report.conflicts)} conflits de noms (même nom, autre contenu), "
         f"{len(report.errors)} erreurs"
     )
-    if report.lossy:
+    for line in ingest_notes(report, cfg):  # S75, S76
+        typer.echo(line)
+    blank = con.execute(
+        "SELECT COUNT(*) FROM recordings WHERE dataset = ? AND (site IS NULL OR site = '' "
+        "OR mic_id IS NULL OR mic_id = '')",
+        (dataset,),
+    ).fetchone()[0]
+    if blank:  # S71 : inventoriés avant le correctif ; embed les saute
         typer.echo(
-            f"{report.lossy} issus d'un format avec perte (drapeau lossy_source, une remarque)"
-        )
-    if report.other_formats:
-        counts = ", ".join(f"{n} {ext}" for ext, n in report.other_formats.items())
-        name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
-        typer.echo(
-            f"ignorés, format que l'inventaire ne lit pas : {counts} ; les convertir d'abord "
-            f"(kit {name} convertir <dossier> <destination>)"
+            f"{blank} enregistrements du jeu {dataset} sans site ou sans micro : embed et le "
+            "classement des points les sautent ; les réinventorier avec --force"
         )
     _echo_flags(report.flagged, cfg)
     _echo_survey_rule(con, cfg)
@@ -1089,6 +1093,13 @@ def embed(
             f"basse pour la bande (borne basse au-dessus de f_e / 2) : "
             f"{', '.join(report.beyond_examples)}"
             + (" …" if report.beyond_band > len(report.beyond_examples) else "")
+        )
+    if report.no_site:  # S71
+        typer.echo(
+            f"sans jeu ou sans site : {report.no_site} enregistrements jamais encodés : "
+            f"{', '.join(report.no_site_examples)}"
+            + (" …" if report.no_site > len(report.no_site_examples) else "")
+            + " ; les réinventorier (kit <détecteur> ingest --force)"
         )
     typer.echo(
         f"{report.encoder_id} : {report.recordings} encodés, {report.skipped} déjà faits, "
@@ -1758,7 +1769,10 @@ def evaluate(
     encoder: Annotated[str, typer.Option(help="Identifiant d'encodeur.")],
     level: Annotated[str, typer.Option(help="window | recording.")] = "recording",
     holdout: Annotated[
-        str | None, typer.Option(help="Sites tenus à l'écart, par exemple tresor,kaw (§6).")
+        str | None,
+        typer.Option(
+            help="Sites tenus à l'écart, par exemple tresor,kaw, ou jeu/site (2026/kaw) (§6)."
+        ),
     ] = None,
     frozen: Annotated[
         str | None,

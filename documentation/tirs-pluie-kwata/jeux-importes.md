@@ -11,7 +11,7 @@ Ce que `scripts/tirs_pluie_kwata/preparer_jeux.py` range dans chaque détecteur,
 - **Positifs et négatifs du même jeu.** Durée des clips et bande passante changent d'un jeu à l'autre (Belize s'arrête à 4 kHz, Savane à 8 kHz) ; des positifs d'un jeu face aux négatifs d'un autre apprendraient le jeu, pas la cible. Chaque jeu retenu a donc les deux, sauf HTS-Forest (fond seul) et ses négatifs ne sont alors que des négatifs de plus.
 - **Doublons retirés** par empreinte des octets (BLAKE2), le premier rencontré gardé (ordre : celui des jeux ci-dessous).
 - **Noms refaits** `<jeu>-<chemin d'origine>`, `_` remplacés par `-` : uniques dans le détecteur (l'inventaire tient deux noms égaux sous deux sites pour la copie d'un relevé) et hors du motif Song Meter, qui prendrait un préfixe du nom pour le micro.
-- **WAV en lien dur** (même disque que `data/external`, aucune copie), **MP3 décodé en FLAC** (l'inventaire ne lit que WAV et FLAC), **M4A sauté** : aucun décodeur AAC sur ce PC.
+- **WAV en lien dur** (même disque que `data/external`, aucune copie), **MP3 décodé en FLAC** (l'inventaire ne lit que WAV et FLAC ; depuis le 11/12, `kit <détecteur> convertir` passe un MP3 ou un OGG en WAV, drapeau `lossy_source`, et l'inventaire compte par extension les fichiers audio qu'il n'a pas lus), **M4A sauté** : aucun décodeur AAC sur ce PC (le convertir d'abord avec un autre outil, ffmpeg par exemple).
 
 ## Gunshot (cible `coup_de_feu`)
 

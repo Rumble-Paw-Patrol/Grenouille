@@ -141,6 +141,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - Textes de `kit <détecteur> flag` et `ingest`, partagés avec l'étape `inventaire`. `flags_text` range chaque drapeau d'inventaire en « jamais encodés » ou « remarque » selon `qc.exclude` du détecteur : pour Blanci, le texte d'avant le template, au caractère près (test).
 - `annotated_text` ([pipeline.py:764](pipeline.py#L764)) : le son étouffé n'est « jamais encodé » que si `muffled` écarte.
 - `survey_rule_lines` ([pipeline.py:773](pipeline.py#L773)) : relevés aux dates déclarées, relevés à la règle de repli ; avec `qc.campaign_gap_days` vide, « pas de règle de repli », au lieu d'une ligne fausse (reste du lot 2).
+- Lot 8 de l'audit de portabilité (21/12/2026) (S77) : `survey_rule_lines` dit les relevés déclarés qui ne couvrent aucun enregistrement (`qc.empty_surveys`).
 
 #### `head_benchmark_report(con, cfg, encoder, methods=None, filters=None)`, `ap_line(row)`, `best_head(table)` — [pipeline.py:821](pipeline.py#L821)
 
@@ -162,6 +163,7 @@ Lit la section `pipeline` de la configuration du détecteur et enchaîne les ét
 - Base absente : créée par l'inventaire, sauf si `paths.db` est hors du dossier du détecteur, dans un dossier absent (disque débranché : `_unplugged`, échec « disque de données branché ? »). Même règle pour tous depuis le n° 228 ; avant : créée pour un détecteur du template, jamais pour Blanci. Dossier audio absent ou base vide : échec avec la consigne.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S54) : `undated_text(con)` ([pipeline.py](pipeline.py)) : les enregistrements sans heure de début, jeu par jeu, dits au journal du clic 1 ; le rapport d'inventaire (`exploration/inventaire`) les compte aussi (`inventory_totals["undated"]`, colonne `undated` par jeu, « dont N sans heure de début ») et dit que `off_campaign` et `clock_off` ne les jugent pas et que `muffled` les suit dans l'ordre des chemins (`undated_checks_lines`, S49).
 - Lot 7 de l'audit de portabilité (20/12/2026) (S87) : `duration_warnings(con)` dit, au clic 1, les jeux où la durée des enregistrements écoutés sépare les classes (AP de la durée au-delà de la part de positifs + 0,2, `DURATION_AP_MARGIN` ; jeux d'au moins 10 écoutés, `DURATION_MIN_RECORDINGS`) : Gunshot, jeu vietnam (bruits de 3,00 s, tirs de 3,36 à 6,85 s). Rien n'est retiré. Le rapport d'inventaire a une section « Formats audio » qui croise f_e, pistes et enregistrements avec la cible (S86).
+- Lot 8 de l'audit de portabilité (21/12/2026) : chaque jeu inventorié dit aussi ses fichiers d'un format à convertir, ses sons issus d'un format avec perte et ses dossiers <micro> aux séries mêlées (`ingest.ingest_notes`, S75, S76, F16) ; les exports du poste en CSV posés à la racine d'`annotations_recues/` (`externes.kit_exports`) sont importés avec les fichiers de réponses (`service.import_answers`, S73) ; une table sans colonne de temps ni d'étiquette (`esc50.csv` de métadonnées) est ignorée et dite, l'étape ne sort plus en échec (F13).
 
 #### `step_encodage(chain)` — [pipeline.py:1080](pipeline.py#L1080)
 
@@ -272,6 +274,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 - `kit <détecteur> import-annotations [--dossier D] [--annotateur NOM] [--partiel]` : `externes.import_external(complete_files=not partiel)`, `format_import_report`, puis `qc.apply_annotation_flags`. Base absente : code 1 (`_annotation_db`) ; tables en erreur : code 1.
 - `--partiel` : les tables ne relèvent pas tout ; un extrait par groupe d'intervalles, sans fond (sinon chaque fichier annoté l'est en entier et le reste est du fond).
 - Après l'import, `workbench.register_base_labels` inscrit dans `etiquettes.json` du détecteur les étiquettes `custom_…` reçues qu'il ne connaît pas (F55 du lot 6 de l'audit de portabilité), comme le fait aussi l'étape `inventaire`.
+- Lot 8 de l'audit de portabilité (21/12/2026) : le rapport dit en plus les fichiers présents sous `audio/` mais pas en base, ceux d'un autre dossier que celui en base, les tables ignorées et les exports du poste laissés à `import-labels` (`externes.format_import_report`).
 
 #### `weights_command(ctx, encoder=None)` — [cli.py:334](cli.py#L334)
 

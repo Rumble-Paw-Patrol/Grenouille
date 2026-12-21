@@ -604,8 +604,21 @@ def recordings_table(con: sqlite3.Connection) -> pd.DataFrame:
         "FROM recordings",
         con,
     )
-    df["point"] = df["site"].fillna("?") + "/" + df["mic_id"].fillna("?")  # groupe « micro »
+    df["point"] = point_of(df)  # groupe « micro »
     return df
+
+
+def point_of(recordings: pd.DataFrame) -> pd.Series:
+    """Le point de chaque enregistrement (`dataset`, `site`, `mic_id`) : « site/micro », et
+    « jeu/site/micro » pour un couple site/micro qui revient dans plusieurs jeux (S81 de l'audit
+    de portabilité : deux partenaires qui nomment leurs dossiers S1/M1 faisaient un seul point,
+    et folds, tirage avec remise, centrage par micro les confondaient). Blanci, dont aucun
+    couple ne revient d'un jeu à l'autre, garde ses points (et ses folds)."""
+    site = recordings["site"].fillna("?").astype(str)
+    point = site + "/" + recordings["mic_id"].fillna("?").astype(str)
+    dataset = recordings["dataset"].fillna("?").astype(str)
+    shared = dataset.groupby(point).transform("nunique") > 1
+    return point.where(~shared, dataset + "/" + point)
 
 
 def local_minutes(start_utc: pd.Series, utc_offset_h: float | pd.Series) -> pd.Series:

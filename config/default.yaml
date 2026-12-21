@@ -31,7 +31,10 @@ paths:
   exports: data/exports             # extraits audio pour un outil externe (Raven, Audacity…)
 
 audio:
-  # Formats inventoriés (lus par libsndfile). Les Song Meter écrivent en WAV ou en FLAC.
+  # Formats inventoriés (lus par libsndfile). Les Song Meter écrivent en WAV ou en FLAC. Un MP3,
+  # un OGG, un AIFF… se convertissent d'abord en WAV (`kit <détecteur> convertir`, décodage
+  # entier : vraie durée, sauts exacts ; drapeau lossy_source) ; l'inventaire compte, par
+  # extension, les fichiers audio qu'il n'a pas lus. M4A, AAC : un autre outil (pas de décodeur).
   suffixes: [".wav", ".flac"]
   # Piste lue : 0 = première, 1 = seconde, 2, 3… (enregistreur à 4 pistes), mean = moyenne de
   # toutes. Un enregistreur à une piste n'a que la 0 ; sur deux micros à gains différents, ne pas
@@ -79,6 +82,14 @@ recorder:
   # dossier devient un autre enregistrement (ses annotations et embeddings ne le suivent pas) ;
   # le choix se fait avant le premier inventaire.
   recording_id: path
+  # Micro d'un enregistrement (S76 de l'audit de portabilité) : `dossier` = le dossier <micro> de
+  # audio/<jeu>/<site>/<micro>/ (une carte par dossier ; l'inventaire dit un dossier dont les
+  # fichiers portent plusieurs numéros de série GUANO) ; `serie` = le numéro de série GUANO,
+  # sinon le préfixe du nom (Song Meter), sinon le dossier (Blanci : le même enregistreur porte
+  # des noms de dossier différents d'un relevé à l'autre). Un fichier rangé moins profond
+  # (<jeu>/<site>/fichier) prend la série dans les deux cas. Lu à l'inventaire seulement : un
+  # enregistrement déjà inventorié garde son micro (réinventorier avec --force).
+  mic_from: dossier
 
 # Réglages du signal par défaut, d'une cible qui ne donne pas les siens dans le `cibles.yaml` de
 # son détecteur (bloc `signal`, clé par clé : `labels.signal_of`). Valeurs larges, qui ne
@@ -155,11 +166,15 @@ qc:
   expected_duration_s: null
   duration_tolerance_s: 1.0        # au-delà : duration_off (test, déclenchement manuel)
   # Hors relevé (`off_campaign`) : un enregistrement daté hors des dates de son relevé. Un relevé
-  # est son dossier d'origine (`survey`, les deux premiers dossiers du chemin en base) avec le
-  # jour de la pose (`start`) et le jour de la relève (`end`), en jours locaux, inclus ; `site`
-  # (facultatif) donne ses propres dates à un site du relevé. Zone tampon : un fichier à moins de
-  # `survey_buffer_h` heures des dates reste dans le corpus, signalé `survey_edge`. Un relevé
-  # absent de `surveys` garde la règle de repli `campaign_gap_days`. Exemple : detecteurs/Blanci.
+  # est un dossier du chemin sous audio/ (`survey`, du premier au plus profond voulu : « 2025 »
+  # couvre audio/2025/<site>/<micro>/…, « 2025/nord » le seul site nord ; le plus profond
+  # l'emporte), avec le jour de la pose (`start`) et le jour de la relève (`end`), en jours
+  # locaux, inclus ; `site` (facultatif, tel qu'en base) donne ses propres dates à un site du
+  # relevé. Exemple : {survey: "2025", start: 2025-03-01, end: 2025-03-08} ; {survey: "2025",
+  # site: nord, start: 2025-03-02, end: 2025-03-09}. Un relevé déclaré qui ne couvre aucun
+  # enregistrement est dit à l'inventaire. Zone tampon : un fichier à moins de `survey_buffer_h`
+  # heures des dates reste dans le corpus, signalé `survey_edge`. Un relevé absent de `surveys`
+  # garde la règle de repli `campaign_gap_days`. Autre exemple : detecteurs/Blanci.
   # Règle de repli (`campaign_gap_days`) : vide par défaut, donc sans relevés déclarés
   # `off_campaign` n'écarte rien. Donnée en jours, elle découpe la série de chaque micro là où un
   # trou dépasse ce nombre de jours et écarte tout bloc autre que le plus long : heuristique

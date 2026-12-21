@@ -81,6 +81,10 @@ class EmbedReport:
     # f_e / 2) : le fichier ne contient pas la bande ; écarté et compté, pas une erreur
     beyond_band: int = 0
     beyond_examples: list[str] = field(default_factory=list)
+    # S71 : sans jeu ou sans site (inventoriés à plat avant le lot 8) : le groupement par (jeu,
+    # site, mois) les écarterait sans le dire ; comptés, jamais encodés
+    no_site: int = 0
+    no_site_examples: list[str] = field(default_factory=list)
     qc_checked: int = 0  # contrôle audio fait pendant ce passage
     qc_excluded: int = 0  # écartés par ce contrôle (silencieux ; son étouffé : voir plus bas)
     gated: int = 0  # fenêtres arrêtées par les portes du seuillage en amont (non encodées)
@@ -129,7 +133,7 @@ def select_recordings(
         offsets = row_offsets(df["dataset"], utc_offset_h, dataset_offsets)
         df = df[in_hours(local_hours(df["start_utc"], offsets), peak_hours)]
     bad = df["qc_flags"].map(lambda q: is_excluded(q, exclude_flags))
-    bad &= ~df["recording_id"].isin(positive_recordings(con))
+    bad &= ~df["recording_id"].isin(positive_recordings(con, heard_only=True))
     return df[~bad].reset_index(drop=True)
 
 
@@ -309,7 +313,9 @@ def embed_recordings(
     track_th = channel_thresholds or qc_thresholds
     listened = annotation_channels(con, track_th)
     check_stock_channels(con, store, channel, rules, thresholds=track_th, listened=listened)
-    protected = positive_recordings(con) if qc_thresholds is not None else set()
+    protected = (
+        positive_recordings(con, heard_only=True) if qc_thresholds is not None else set()
+    )
     keys = excluding_flags({"qc": qc_thresholds}) if qc_thresholds is not None else EXCLUDING_FLAGS
     window_s = round(encoder.window_s, 2)
     hop_s = hop_for_overlap(window_s, overlap)
@@ -379,6 +385,9 @@ def embed_recordings(
         audio.cut, audio.rate = encoder_windows(encoder, wav, sr, audio.windows, mode)
         return audio
 
+    blank = recordings[["dataset", "site"]].isna().any(axis=1) | recordings["site"].eq("")
+    report.no_site = int(blank.sum())
+    report.no_site_examples = recordings.loc[blank, "path"].astype(str).head(5).tolist()
     for (dataset, site, month), group in recordings.groupby(["dataset", "site", "month"]):
         path = store.consolidate(dataset, site, month)  # morceaux d'un passage interrompu
         done = set(store.read_meta(path)["recording_id"]) if path.exists() else set()

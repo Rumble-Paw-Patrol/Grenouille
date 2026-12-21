@@ -12,9 +12,22 @@ aux unités entre parenthèses et aux tirets bas :
   `<audio>.Table.1.selections.txt`), `File Offset (s)` s'il y est (début dans le fichier d'une
   sélection d'une suite de fichiers), `Channel`, et l'étiquette : `Species`, `Annotation`,
   `Label`, `espece`, `code`… Les lignes en double des vues (`View` : forme d'onde et
-  spectrogramme) ne comptent qu'une fois ;
+  spectrogramme) ne comptent qu'une fois ; tables de plusieurs fichiers réunies (sélections
+  numérotées depuis 1 dans chacune) : une sélection est (fichier, numéro), S72 ;
 - CSV générique (séparateur « , » ou « ; », virgule décimale acceptée) : `fichier` ou `file`,
-  `debut`/`start`/`begin`, `fin`/`end`, `label`/`espece`/`species`, `fmin` et `fmax` facultatifs.
+  `debut`/`start`/`begin`, `fin`/`end`, `label`/`espece`/`species`, `fmin` et `fmax` facultatifs ;
+  `jeu`, `site`, `micro` facultatifs (départagent deux enregistrements de même nom, F14). Sans
+  colonnes de début ni de fin (jeu de clips `fichier,label` : ESC-50, UrbanSound8K), chaque
+  ligne vaut pour le fichier entier (F15) ; une fin au-delà de la durée vaut « jusqu'au bout » ;
+- étiquettes d'Audacity (`.txt`, sans en-tête : début, fin, étiquette, tabulations ; lignes
+  « \\ fmin fmax » de la sélection spectrale lues comme bande) : fichier audio au nom de la
+  table (F13). Texte en UTF-8, UTF-16 (« Texte Unicode » d'Excel) ou Windows-1252.
+
+Une table sans colonne de temps ni d'étiquette (métadonnées d'un jeu : `esc50.csv` d'origine)
+est ignorée, et dite (`ignorees`), pas en erreur. Un export du poste (`extraits_annotes.csv`,
+`intervalles_annotes.csv`, S73) n'est pas une table d'un autre outil : posé à la racine du
+dossier, il est importé comme les réponses du poste (`service.import_answers`) ; plus bas, il
+est refusé avec la marche à suivre.
 
 Correspondance des étiquettes (`label_resolver`) : code de cible, nom d'espèce, nom court
 (`cibles.yaml`), étiquette d'intervalle du poste (`<code>_chorus`, `false_friend`…), plus la
@@ -88,7 +101,18 @@ COLUMNS: dict[str, tuple[str, ...]] = {
     "selection": ("selection",),
     "view": ("view",),
     "channel": ("channel", "piste", "canal"),
+    # F14 : jeu, site, micro de l'enregistrement, pour départager deux fichiers de même nom.
+    "dataset": ("jeu", "dataset"),
+    "site": ("site",),
+    "mic": ("micro", "mic", "mic id", "enregistreur", "recorder"),
 }
+# Colonnes d'un export du poste (`service.export_annotations`), jamais d'un autre outil (S73).
+KIT_EXPORT_COLUMNS = ("span_id",)
+
+
+class NotAnAnnotationTable(ValueError):
+    """Table sans colonne de temps ni d'étiquette (métadonnées d'un jeu, `esc50.csv`
+    d'origine) : ignorée et dite, pas une erreur (F13)."""
 # Nom d'une table Raven : `<audio>.Table.<n>.selections.txt`.
 _RAVEN_TABLE = re.compile(r"^(?P<stem>.+?)\.Table\.\d+\.selections$", re.IGNORECASE)
 
@@ -102,9 +126,12 @@ def _column_key(name: str) -> str:
 
 
 def _read_text(path: Path) -> str:
-    """Texte du fichier : UTF-8 (avec ou sans BOM), sinon Windows-1252 (Raven sous Windows,
+    """Texte du fichier : UTF-16 s'il commence par sa marque (FF FE ou FE FF : « Texte
+    Unicode » d'Excel, F13), UTF-8 (avec ou sans BOM), sinon Windows-1252 (Raven sous Windows,
     Excel en français)."""
     data = path.read_bytes()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16")
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -129,32 +156,92 @@ def _number(value: Any) -> float:
         return float("nan")
 
 
+def _audacity_labels(text: str) -> pd.DataFrame | None:
+    """Étiquettes d'Audacity (sans en-tête : début, fin, étiquette, séparés par des
+    tabulations ; une ligne « \\ fmin fmax » après une étiquette donne sa bande, sélection
+    spectrale) en table à colonnes `debut`, `fin`, `label`, `fmin`, `fmax` ; None si le texte
+    n'a pas cette forme (première ligne dont les deux premiers champs ne sont pas des
+    nombres)."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return None
+    first = lines[0].split("\t")
+    if len(first) < 2 or any(_number(v) != _number(v) for v in first[:2]):
+        return None
+    rows: list[dict[str, Any]] = []
+    for line in lines:
+        cells = line.split("\t")
+        if cells[0].strip() == "\\" and rows:  # sélection spectrale de l'étiquette d'avant
+            rows[-1]["fmin"], rows[-1]["fmax"] = (cells + ["", "", ""])[1:3]
+            continue
+        cells += [""] * (3 - len(cells))
+        rows.append({"debut": cells[0], "fin": cells[1], "label": "\t".join(cells[2:]).strip(),
+                     "fmin": "", "fmax": ""})  # fmt: skip
+    return pd.DataFrame(rows, dtype=str)
+
+
+def is_kit_export(path: Path) -> bool:
+    """Un export du poste (`extraits_annotes.csv`, `intervalles_annotes.csv`, colonne
+    `span_id`), pas une table d'un autre outil (S73) ?"""
+    try:
+        header = next((line for line in _read_text(Path(path)).splitlines() if line.strip()), "")
+    except OSError:
+        return False
+    names = {_column_key(c) for c in re.split(r"[\t;,]", header)}
+    return all(_column_key(c) in names for c in KIT_EXPORT_COLUMNS)
+
+
 def read_external_annotations(path: Path) -> pd.DataFrame:
-    """Les annotations d'une table de sélection Raven ou d'un CSV générique.
+    """Les annotations d'une table de sélection Raven, d'un CSV générique ou d'étiquettes
+    d'Audacity.
 
     Sortie : une ligne par sélection : `file` (chemin ou nom tel qu'écrit), `start_s`, `end_s`
-    (secondes depuis le début du fichier), `label` (étiquette telle qu'écrite), `f_min_hz`,
+    (secondes depuis le début du fichier ; 0 et +inf, le fichier entier, pour une table sans
+    colonnes de début ni de fin, F15), `label` (étiquette telle qu'écrite), `f_min_hz`,
     `f_max_hz` (NaN si absentes), `channel` (piste en base 0, ou None : une table Raven numérote
-    à partir de 1, un CSV générique à partir de 0, comme le poste ; S69),
-    `line` (numéro de la ligne de données, à partir de 1). Une ligne aux bornes illisibles ou
-    vides (fin avant le début) garde ses bornes NaN : `import_external` la compte écartée.
-    `ValueError` si une colonne obligatoire manque (début, fin, étiquette ; fichier, sauf
-    table Raven nommée d'après son audio).
+    à partir de 1, un CSV générique à partir de 0, comme le poste ; S69), `dataset`, `site`,
+    `mic` (tels qu'écrits, None sans colonne : F14), `line` (numéro de la ligne de données, à
+    partir de 1). Une ligne aux bornes illisibles ou vides (fin avant le début) garde ses
+    bornes NaN : `import_external` la compte écartée.
+    `ValueError` si une colonne obligatoire manque (étiquette ; début et fin, sauf tous deux
+    absents ; fichier, sauf table Raven ou étiquettes d'Audacity nommées d'après leur audio),
+    ou pour un export du poste (S73) ; `NotAnAnnotationTable` (une `ValueError`) pour une
+    table sans colonne de temps ni d'étiquette (F13).
     """
     path = Path(path)
     text = _read_text(path)
-    table = pd.read_csv(
-        io.StringIO(text), sep=_separator(text), dtype=str, keep_default_na=False, engine="python"
-    )
+    if is_kit_export(path):
+        raise ValueError(
+            f"{path.name} : export du poste d'annotation (colonne span_id), pas une table d'un "
+            f"autre outil : le poser à la racine de {RECEIVED_DIR_NAME}/ (importé comme les "
+            "réponses du poste), ou l'importer par kit <détecteur> import-labels <dossier>"
+        )
+    audacity = _audacity_labels(text) if path.suffix.lower() == ".txt" else None
+    if audacity is not None:
+        table = audacity
+    else:
+        table = pd.read_csv(
+            io.StringIO(text), sep=_separator(text), dtype=str, keep_default_na=False,
+            engine="python",
+        )  # fmt: skip
     keys = {_column_key(c): c for c in reversed(table.columns)}  # la première l'emporte
 
     def column(field: str) -> str | None:
         return next((keys[k] for k in COLUMNS[field] if k in keys), None)
 
     found = {field: column(field) for field in COLUMNS}
-    missing = [f for f in ("start", "end", "label") if found[f] is None]
+    whole = found["start"] is None and found["end"] is None  # F15 : un clip par ligne
+    if whole and found["label"] is None:
+        raise NotAnAnnotationTable(
+            f"{path.name} : ni colonne de temps ni étiquette (colonnes lues : "
+            f"{list(table.columns)}) : pas une table d'annotations, ignorée"
+        )
+    missing = [f for f in ("start", "end", "label") if found[f] is None and not (
+        whole and f != "label")]  # fmt: skip
     raven_stem = _RAVEN_TABLE.match(path.stem)
-    if found["file"] is None and raven_stem is None:
+    # Fichier audio au nom de la table : Raven `<audio>.Table.1.selections`, Audacity `<audio>`.
+    named = raven_stem["stem"] if raven_stem else (path.stem if audacity is not None else None)
+    if found["file"] is None and named is None:
         missing.append("file")
     if missing:
         names = {f: COLUMNS[f][:4] for f in missing}
@@ -167,10 +254,22 @@ def read_external_annotations(path: Path) -> pd.DataFrame:
         spectro = views.str.startswith("spectrogram")
         if spectro.any():
             table = table[spectro]
+    n_read = len(table)
     if found["selection"] is not None:
-        table = table.drop_duplicates(subset=[found["selection"]])
-    start = table[found["start"]].map(_number)
-    end = table[found["end"]].map(_number)
+        # S72 : tables de plusieurs fichiers réunies, chacune numérotée depuis 1 : une
+        # sélection est (fichier, numéro) ; sans colonne de fichier, (numéro, bornes, piste).
+        subset = [found["selection"]] + (
+            [found["file"]]
+            if found["file"] is not None
+            else [c for c in (found["start"], found["end"], found["channel"]) if c is not None]
+        )
+        table = table.drop_duplicates(subset=subset)
+    if whole:
+        start = pd.Series(0.0, index=table.index)
+        end = pd.Series(float("inf"), index=table.index)
+    else:
+        start = table[found["start"]].map(_number)
+        end = table[found["end"]].map(_number)
     if found["offset"] is not None:  # suite de fichiers : bornes relatives au fichier de début
         offset = table[found["offset"]].map(_number)
         shift = offset.notna()
@@ -180,7 +279,7 @@ def read_external_annotations(path: Path) -> pd.DataFrame:
         {
             "file": table[found["file"]].str.strip()
             if found["file"] is not None
-            else raven_stem["stem"],
+            else named,
             "start_s": start,
             "end_s": end,
             "label": table[found["label"]].astype(str).str.strip(),
@@ -209,8 +308,16 @@ def read_external_annotations(path: Path) -> pd.DataFrame:
         )
     else:
         out["channel"] = pd.Series([None] * len(out), index=out.index, dtype=object)
+    for field in ("dataset", "site", "mic"):  # F14 : None sans colonne
+        out[field] = (
+            table[found[field]].astype(str).str.strip().replace("", None)
+            if found[field] is not None
+            else None
+        )
     out["line"] = range(1, len(out) + 1)
-    return out.reset_index(drop=True)
+    out = out.reset_index(drop=True)
+    out.attrs["doublons"] = n_read - len(table)  # S72 : sélections retirées en double
+    return out
 
 
 def _label_key(text: Any) -> str:
@@ -284,41 +391,90 @@ def received_dir(cfg: dict[str, Any] | None = None) -> Path:
 def received_tables(folder: Path) -> list[Path]:
     """Tables déposées sous `folder` (sous-dossiers compris, `TABLE_SUFFIXES`), cachées
     exclues, dans l'ordre : celles qu'`import_external` lit, et que la chaîne compte (étape
-    `inventaire` et son plan)."""
+    `inventaire` et son plan). Les exports du poste posés à la racine (`kit_exports`) n'en sont
+    pas : ils s'importent comme les réponses du poste (S73)."""
+    exports = set(kit_exports(folder))
     out = []
     for path in sorted(folder.rglob("*")):
         rel = path.relative_to(folder).parts
-        if path.is_file() and path.suffix.lower() in TABLE_SUFFIXES:
+        if path.is_file() and path.suffix.lower() in TABLE_SUFFIXES and path not in exports:
             if not any(part.startswith(".") for part in rel):
                 out.append(path)
     return out
 
 
-def _recording_index(con: sqlite3.Connection) -> dict[str, list[tuple[str, list[str], Any]]]:
-    """{nom sans extension : [(recording_id, parties du chemin, durée)]} de la base."""
-    index: dict[str, list[tuple[str, list[str], Any]]] = {}
-    for rid, path, duration in con.execute("SELECT recording_id, path, duration_s FROM recordings"):
+def kit_exports(folder: Path) -> list[Path]:
+    """Exports du poste (`service.EXPORT_FILES`, « <nom>_extraits_annotes.csv »…) posés à la
+    racine de `folder` : le clic 1 les importe comme les réponses du poste
+    (`service.import_answers`), jamais comme une table d'un autre outil (S73)."""
+    from kit.service import EXPORT_FILES
+
+    if not Path(folder).is_dir():
+        return []
+    return sorted(
+        p
+        for p in Path(folder).iterdir()
+        if p.is_file() and not p.name.startswith(".") and p.name.lower().endswith(EXPORT_FILES)
+    )
+
+
+# Un enregistrement de l'index : (recording_id, parties du chemin, durée, (jeu, site, micro)).
+_Entry = tuple[Any, ...]
+
+
+def _recording_index(con: sqlite3.Connection) -> dict[str, list[_Entry]]:
+    """{nom sans extension : [(recording_id, parties du chemin, durée, (jeu, site, micro) en
+    minuscules)]} de la base."""
+    index: dict[str, list[_Entry]] = {}
+    rows = con.execute(
+        "SELECT recording_id, path, duration_s, dataset, site, mic_id FROM recordings"
+    )
+    for rid, path, duration, dataset, site, mic in rows:
         parts = recording_key(str(path), "path").split("/")
-        index.setdefault(parts[-1], []).append((rid, parts, duration))
+        meta = tuple(None if v is None else str(v).strip().lower() for v in (dataset, site, mic))
+        index.setdefault(parts[-1], []).append((rid, parts, duration, meta))
     return index
 
 
+# Chemin absolu de la machine de l'annotateur (Raven `Begin Path`) : « C:/… », « /home/… ».
+_ABSOLUTE = re.compile(r"^([a-z]:)?/|^//", re.IGNORECASE)
+
+
 def match_recording(
-    index: dict[str, list[tuple[str, list[str], Any]]], file: str
+    index: dict[str, list[_Entry]],
+    file: str,
+    *,
+    where: tuple[Any, Any, Any] | None = None,
+    folder: str | None = None,
 ) -> tuple[tuple[str, Any] | None, str]:
     """((recording_id, durée) ou None, statut) de l'enregistrement que désigne `file` : statut
-    « ok », « introuvable » (aucun enregistrement de ce nom) ou « ambigu » (plusieurs, que les
-    dossiers donnés ne départagent pas).
+    « ok », « introuvable » (aucun enregistrement de ce nom), « ambigu » (plusieurs, que les
+    dossiers donnés ne départagent pas) ou « dossier différent » (S74).
 
     Règle : même nom sans extension, à la casse près ; s'il y en a plusieurs (AudioMoth : le
     même nom sur chaque carte), les dossiers de `file`, du plus proche au plus lointain, doivent
     correspondre à ceux du chemin en base jusqu'à n'en laisser qu'un. Un chemin complet de la
-    machine de l'annotateur (Raven `Begin Path`) convient donc."""
+    machine de l'annotateur (Raven `Begin Path`) convient donc.
+
+    S74 : un chemin relatif (celui d'un CSV, relatif à `audio/`) doit correspondre en entier,
+    dossier par dossier depuis le nom, au chemin en base : `lisiere/m1/enreg_008` ne désigne
+    pas l'unique `bois/m1/enreg_008` (« dossier différent », compté, non importé : sa carte
+    n'est peut-être pas encore inventoriée). Un chemin absolu, de la machine de l'annotateur,
+    ne départage que des homonymes.
+
+    F14 : encore ambigu, `where` (jeu, site, micro écrits dans la table, None pour une colonne
+    absente) garde ceux dont la base dit les mêmes ; puis `folder` (dossier de la table sous
+    `annotations_recues/`), devant un nom écrit sans dossier, se lit comme ses dossiers."""
     query = str(file).replace("\\", "/").strip()
     parts = recording_key(query, "path").split("/") if query else [""]
     found = index.get(parts[-1], [])
     if not found:
         return None, "introuvable"
+    if len(parts) > 1 and not _ABSOLUTE.match(query):  # S74 : chemin relatif, en entier
+        kept = [f for f in found if _tail_matches(f[1], parts)]
+        if not kept:
+            return None, "dossier différent"
+        found = kept
     depth = 1
     while len(found) > 1 and depth < len(parts):
         depth += 1
@@ -326,9 +482,26 @@ def match_recording(
         if not narrowed:
             break
         found = narrowed
+    if len(found) > 1 and where is not None and any(w is not None for w in where):
+        wanted = tuple(None if w is None else str(w).strip().lower() for w in where)
+        found = [
+            f
+            for f in found
+            if len(f) > 3 and all(w is None or w == m for w, m in zip(wanted, f[3], strict=True))
+        ] or found
+    if len(found) > 1 and folder and len(parts) == 1:
+        hint = [p for p in recording_key(f"{folder}/{parts[0]}", "path").split("/") if p]
+        found = [f for f in found if _tail_matches(f[1], hint)] or found
     if len(found) == 1:
         return (found[0][0], found[0][2]), "ok"
     return None, "ambigu"
+
+
+def _tail_matches(stored: list[str], cited: list[str]) -> bool:
+    """Les parties du chemin cité correspondent-elles à celles du chemin en base, depuis le
+    nom, sur toute la longueur commune ?"""
+    n = min(len(stored), len(cited))
+    return stored[-n:] == cited[-n:]
 
 
 def _merged(ranges: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -516,13 +689,18 @@ def import_external(
     Rapport : `fichiers` (tables lues), `lignes`, `extraits` (ajoutés), `deja_importes`,
     `intervalles` (ajoutés), `n_<code>` (intervalles ajoutés de chaque cible, chœurs et douteux
     compris), `autres` (étiquettes reconnues hors cibles, par étiquette), `inconnus` (étiquette
-    reçue → nombre, rangées en `custom_…`), `introuvables` et `ambigus` (fichier → nombre de
-    lignes, non importées), `lignes_ecartees` (bornes illisibles ou vides, hors de
-    l'enregistrement), `doublons` (intervalles reçus deux fois), `pistes_hors_fichier`
+    reçue → nombre, rangées en `custom_…`), `introuvables` (absents de la base et du disque),
+    `non_inventories` (présents sous `paths.raw` mais pas en base : format à convertir, fichier
+    vide ou illisible, S75), `ambigus` et `dossiers_differents` (S74) (fichier → nombre de
+    lignes, non importées), `ignorees` ([(table, raison)] : tables sans colonne de temps ni
+    d'étiquette, F13), `lignes_ecartees` (bornes illisibles ou vides, hors de
+    l'enregistrement, fichier entier sans durée en base), `doublons` (intervalles reçus deux
+    fois, sélections Raven en double), `pistes_hors_fichier`
     (intervalles sur une piste que leur fichier n'a pas, rangés sans piste), `deja_annotes`
     (enregistrements écoutés ailleurs, importés en extraits partiels), `chevauchements`
     (fichier → extraits non rangés), `erreurs` ([(tables, message)] : table illisible,
-    extrait refusé). Jamais d'erreur muette.
+    extrait refusé, export du poste dans un sous-dossier), `exports_du_poste` (exports du poste
+    à la racine, laissés à `service.import_answers`, S73). Jamais d'erreur muette.
     """
     from kit.service import append_span
 
@@ -543,7 +721,12 @@ def import_external(
         "autres": {},
         "inconnus": {},
         "introuvables": {},
+        "non_inventories": {},
         "ambigus": {},
+        "dossiers_differents": {},
+        "ignorees": [],
+        # S73 : exports du poste posés à la racine, importés comme ses réponses
+        "exports_du_poste": [p.name for p in kit_exports(folder)],
         "lignes_ecartees": 0,
         "doublons": 0,
         "pistes_hors_fichier": 0,
@@ -552,21 +735,35 @@ def import_external(
         "erreurs": [],
     }
     others, unknown, missing, ambiguous, overlaps = (Counter() for _ in range(5))
+    elsewhere, absent = Counter(), Counter()
+    raw = _raw_root(cfg)
     # 1. Toutes les tables lues d'abord, leurs lignes regroupées par enregistrement.
     by_recording: dict[str, dict[str, Any]] = {}
     for table_path in received_tables(folder):
         name = table_path.relative_to(folder).as_posix()
         try:
             table = read_external_annotations(table_path)
+        except NotAnAnnotationTable as exc:  # F13 : métadonnées d'un jeu, ignorées et dites
+            report["ignorees"].append((name, str(exc)))
+            continue
         except (ValueError, OSError, pd.errors.ParserError) as exc:
             report["erreurs"].append((name, str(exc)))
             continue
         report["fichiers"] += 1
         report["lignes"] += len(table)
-        for file, rows in table.groupby("file", sort=False):
-            found, status = match_recording(index, file)
+        report["doublons"] += int(table.attrs.get("doublons", 0))  # S72
+        hint = table_path.parent.relative_to(folder).as_posix()  # F14 : dossier de la table
+        keys = ["file", "dataset", "site", "mic"]
+        for (file, *where), rows in table.groupby(keys, sort=False, dropna=False):
+            where = tuple(None if w is None or w != w else w for w in where)
+            found, status = match_recording(
+                index, file, where=tuple(where), folder=None if hint == "." else hint
+            )
             if found is None:
-                (missing if status == "introuvable" else ambiguous)[str(file)] += len(rows)
+                if status == "introuvable":  # S75 : sous audio/ mais pas en base ?
+                    (absent if _on_disk(raw, str(file)) else missing)[str(file)] += len(rows)
+                else:
+                    (ambiguous if status == "ambigu" else elsewhere)[str(file)] += len(rows)
                 continue
             rid, duration = found
             entry = by_recording.setdefault(
@@ -588,8 +785,11 @@ def import_external(
                 report["lignes_ecartees"] += 1
                 continue
             start = max(start, 0.0)
-            if length is not None:
+            if length is not None:  # une fin au-delà de la durée : jusqu'au bout
                 end = min(end, length)
+            if end == float("inf"):  # F15 : fichier entier, sans durée en base
+                report["lignes_ecartees"] += 1
+                continue
             if end - start < 0.01:  # hors de l'enregistrement, ou plus court qu'un centième
                 report["lignes_ecartees"] += 1
                 continue
@@ -701,9 +901,35 @@ def import_external(
     report["autres"] = dict(others)
     report["inconnus"] = dict(unknown)
     report["introuvables"] = dict(missing)
+    report["non_inventories"] = dict(absent)
     report["ambigus"] = dict(ambiguous)
+    report["dossiers_differents"] = dict(elsewhere)
     report["chevauchements"] = dict(overlaps)
     return report
+
+
+def _raw_root(cfg: dict[str, Any]) -> Path | None:
+    """`paths.raw` du détecteur, ou None s'il ne se lit pas (configuration partielle)."""
+    try:
+        from kit.core.config import config_path
+
+        return config_path(cfg, "raw")
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _on_disk(raw: Path | None, file: str) -> bool:
+    """Le fichier cité existe-t-il (sous `paths.raw` pour un chemin relatif, tel quel pour un
+    chemin absolu) ? Il est alors absent de la base parce que l'inventaire ne l'a pas pris :
+    format à convertir, fichier vide ou illisible (S75)."""
+    text = str(file).replace("\\", "/").strip()
+    if not text:
+        return False
+    path = Path(text) if _ABSOLUTE.match(text) else (raw / text if raw is not None else None)
+    try:
+        return path is not None and path.is_file()
+    except OSError:
+        return False
 
 
 def format_import_report(report: dict[str, Any]) -> str:
@@ -725,11 +951,32 @@ def format_import_report(report: dict[str, Any]) -> str:
             "déjà lue n'est pas relue) : " + json.dumps(report["inconnus"], ensure_ascii=False)
         )
     for key, text in (
-        ("introuvables", "fichiers absents de la base (inventorier d'abord)"),
-        ("ambigus", "fichiers ambigus (plusieurs enregistrements de ce nom)"),
+        ("introuvables", "fichiers absents de la base et du dossier audio (inventorier d'abord)"),
+        (
+            "non_inventories",
+            "fichiers présents sous le dossier audio mais pas en base (format à convertir, "
+            "fichier vide ou illisible : voir les erreurs de l'inventaire)",
+        ),
+        (
+            "ambigus",
+            "fichiers ambigus (plusieurs enregistrements de ce nom ; colonnes jeu, site ou "
+            "micro, ou table rangée dans un dossier <jeu>/<site>/<micro>/, pour départager)",
+        ),
+        (
+            "dossiers_differents",
+            "fichiers d'un autre dossier que celui en base (même nom, chemin cité différent : "
+            "non importés)",
+        ),
     ):
-        if report[key]:
+        if report.get(key):
             lines.append(f"{text} : " + json.dumps(report[key], ensure_ascii=False))
+    lines += [f"table ignorée : {table} : {why}" for table, why in report.get("ignorees", [])]
+    if report.get("exports_du_poste"):
+        lines.append(
+            "exports du poste, pas des tables d'un autre outil : importés comme ses réponses "
+            "(clic 1, ou kit <détecteur> import-labels <ce dossier>) : "
+            + ", ".join(report["exports_du_poste"])
+        )
     if report["lignes_ecartees"]:
         lines.append(
             f"{report['lignes_ecartees']} lignes écartées (bornes illisibles, vides ou "
@@ -742,7 +989,9 @@ def format_import_report(report: dict[str, Any]) -> str:
             "rangés sans piste"
         )
     if report.get("doublons"):
-        lines.append(f"{report['doublons']} intervalles reçus deux fois, comptés une fois")
+        lines.append(
+            f"{report['doublons']} intervalles ou sélections reçus deux fois, comptés une fois"
+        )
     if report["deja_annotes"]:
         lines.append(
             f"{report['deja_annotes']} enregistrements déjà écoutés ailleurs ou importés en "

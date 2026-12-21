@@ -83,6 +83,65 @@ class IngestReport:
     # Fichiers audio d'un format que l'inventaire ne lit pas, par extension (`kit … convertir`).
     other_formats: dict[str, int] = field(default_factory=dict)
     lossy: int = 0  # ajoutés ou réinventoriés, issus d'un format avec perte (`lossy_source`)
+    # S76 : dossier <micro> (micro lu dans le dossier, `recorder.mic_from: dossier`) dont les
+    # fichiers portent plusieurs numéros de série GUANO : {« site/micro » : [séries]}.
+    mixed_series: dict[str, list[str]] = field(default_factory=dict)
+
+
+# Micro d'un enregistrement (`recorder.mic_from`, S76 de l'audit de portabilité) : `dossier`, le
+# dossier <micro> de l'arborescence <jeu>/<site>/<micro>/ (défaut du template : on range une
+# carte par dossier) ; `serie`, le numéro de série GUANO, sinon le préfixe du nom, sinon le
+# dossier (Blanci : un même enregistreur s'appelle « SM4 A » ou « SMA13417 » d'un relevé à
+# l'autre). Moins de trois niveaux sous le jeu : la série, puis le repli (`describe_recording`).
+MIC_FROM = ("dossier", "serie")
+
+
+def mic_from(cfg: dict[str, Any]) -> str:
+    """`recorder.mic_from` (`MIC_FROM`, `dossier` si absent) ; `ValueError` sinon."""
+    value = str((cfg.get("recorder") or {}).get("mic_from") or "dossier").lower()
+    value = {"série": "serie", "folder": "dossier", "serial": "serie"}.get(value, value)
+    if value not in MIC_FROM:
+        raise ValueError(
+            f"recorder.mic_from : {value!r} inconnu (attendus : {', '.join(MIC_FROM)})"
+        )
+    return value
+
+
+# Dossiers système d'un disque ou d'une carte SD, jamais un jeu (F11) : corbeille de Windows,
+# index du volume ; ceux qui commencent par « $ » ou « . » (`.Trashes`, `.Spotlight-V100`…).
+SYSTEM_DIRS = ("system volume information", "lost+found", "recycler", "found.000")
+
+
+def is_system_dir(name: str) -> bool:
+    """Dossier système (`SYSTEM_DIRS`, nom commençant par « $ » ou « . »), à ne pas lire."""
+    return name.startswith((".", "$")) or name.lower() in SYSTEM_DIRS
+
+
+def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
+    """Ce qu'un inventaire a laissé de côté ou trouvé de douteux, en lignes à afficher (CLI et
+    clic 1) : sons issus d'un format avec perte, fichiers d'un format que l'inventaire ne lit pas
+    (à convertir : S75), dossiers <micro> aux séries GUANO mêlées (S76). Vide : rien à dire."""
+    from kit.core import detecteurs
+
+    lines = []
+    if report.lossy:
+        lines.append(
+            f"{report.lossy} issus d'un format avec perte (drapeau lossy_source, une remarque)"
+        )
+    if report.other_formats:
+        counts = ", ".join(f"{n} {ext}" for ext, n in report.other_formats.items())
+        folder = (cfg.get("detecteur") or {}).get("dossier")
+        name = detecteurs.cli_name(folder) if folder else "<détecteur>"
+        lines.append(
+            f"ignorés, format que l'inventaire ne lit pas : {counts} ; les convertir d'abord "
+            f"(kit {name} convertir <dossier> <destination>)"
+        )
+    for where, serials in report.mixed_series.items():
+        lines.append(
+            f"dossier {where} : plusieurs numéros de série GUANO ({', '.join(serials)}) ; un "
+            "seul micro pour le kit (recorder.mic_from: dossier) : deux cartes mêlées ?"
+        )
+    return lines
 
 
 def iter_audio_files(
@@ -93,13 +152,13 @@ def iter_audio_files(
 
     Ignore les fichiers cachés, dont les `._*` que macOS sème sur un disque externe ; avec
     `skip_hidden_dirs`, aussi tout ce qui est sous un dossier caché (`.Trashes`,
-    `.Spotlight-V100`…).
+    `.Spotlight-V100`…) ou système (`$RECYCLE.BIN`… : `is_system_dir`, F11).
     """
     wanted = {s.lower() for s in suffixes}
     for path in sorted(directory.rglob("*"), key=natural_key):
         if path.is_file() and path.suffix.lower() in wanted and not path.name.startswith("."):
             if skip_hidden_dirs and any(
-                part.startswith(".") for part in path.relative_to(directory).parts[:-1]
+                is_system_dir(part) for part in path.relative_to(directory).parts[:-1]
             ):
                 continue
             yield path
@@ -354,14 +413,21 @@ SIGNATURE_TOLERANCE = 4 / 32768  # écart d'échantillon toléré : quelques pas
 
 def audio_signature(path: Path) -> dict[str, Any]:
     """Ce qui identifie un enregistrement au-delà de son nom : nombre d'échantillons, fréquence,
-    pistes, numéro de série et horodatage GUANO (WAV seulement), et la première seconde
-    décodée (`head`). Décodée, pas lue en octets : un WAV et le FLAC tiré du même
-    enregistrement (compression sans perte) donnent le même son, à un pas d'arrondi près."""
+    pistes, numéro de série et horodatage GUANO (WAV seulement), et trois secondes décodées :
+    la première (`head`), celle du milieu (`middle`) et la dernière (`tail`). Décodées, pas
+    lues en octets : un WAV et le FLAC tiré du même enregistrement (compression sans perte)
+    donnent le même son, à un pas d'arrondi près. S79 de l'audit de portabilité : la première
+    seconde seule confondait deux clips de même durée qui commencent par du silence."""
     info = sf.info(path)
     is_wav = path.suffix.lower() == ".wav"
     guano = read_guano(path) if is_wav else {}
     frames = min(info.frames, int(SIGNATURE_S * info.samplerate))
-    head, _ = sf.read(path, frames=frames, dtype="float32", always_2d=True)
+    with sf.SoundFile(path) as f:
+        segments = {}
+        for key, at in (("head", 0), ("middle", (info.frames - frames) // 2),
+                        ("tail", info.frames - frames)):  # fmt: skip
+            f.seek(max(0, at))
+            segments[key] = f.read(frames, dtype="float32", always_2d=True)
     return {
         "frames": info.frames,
         "sample_rate": info.samplerate,
@@ -370,16 +436,21 @@ def audio_signature(path: Path) -> dict[str, Any]:
         "timestamp": guano.get("Timestamp"),
         # Commentaire d'en-tête d'un AudioMoth : heure, fuseau et numéro de série de la carte.
         "comment": read_wav_comment(path) if is_wav and "Serial" not in guano else None,
-        "head": head,
+        **segments,
     }
 
 
 def same_recording(a: Path, b: Path) -> tuple[bool, str]:
     """(même enregistrement, raison du désaccord). Les champs GUANO et le commentaire d'un
     AudioMoth (numéro de série et heure) ne se comparent que s'ils sont présents dans les deux
-    fichiers (un FLAC n'en a pas) ; l'audio, échantillon par
-    échantillon sur la première seconde, à `SIGNATURE_TOLERANCE` près."""
+    fichiers (un FLAC n'en a pas) ; l'audio, échantillon par échantillon sur la première
+    seconde, celle du milieu et la dernière, à `SIGNATURE_TOLERANCE` près. Dans le doute (une
+    seconde qui diffère), un conflit, jamais un doublon (S79)."""
     return same_signature(audio_signature(a), audio_signature(b))
+
+
+_SEGMENTS = {"head": "la première seconde", "middle": "la seconde du milieu",
+             "tail": "la dernière seconde"}  # fmt: skip
 
 
 def same_signature(sa: dict[str, Any], sb: dict[str, Any]) -> tuple[bool, str]:
@@ -387,9 +458,15 @@ def same_signature(sa: dict[str, Any], sb: dict[str, Any]) -> tuple[bool, str]:
     for key in ("frames", "sample_rate", "channels", "serial", "timestamp", "comment"):
         if sa[key] is not None and sb[key] is not None and sa[key] != sb[key]:
             return False, f"{key} : {sa[key]} ≠ {sb[key]}"
-    gap = float(np.abs(sa["head"] - sb["head"]).max()) if sa["head"].size else 0.0
-    if gap > SIGNATURE_TOLERANCE:
-        return False, f"audio : écart maximal {gap:.4f} sur la première seconde"
+    for key, where in _SEGMENTS.items():
+        a, b = sa.get(key), sb.get(key)
+        if a is None and b is None:
+            continue
+        if a is None or b is None or a.shape != b.shape:
+            return False, f"audio : {where} illisible ou de taille différente"
+        gap = float(np.abs(a - b).max()) if a.size else 0.0
+        if gap > SIGNATURE_TOLERANCE:
+            return False, f"audio : écart maximal {gap:.4f} sur {where}"
     return True, ""
 
 
@@ -460,9 +537,13 @@ def describe_recording(
 ) -> dict[str, Any]:
     """Ligne de la table recordings pour un fichier ; lit le fichier une seule fois.
 
-    Micro : numéro de série GUANO, sinon préfixe du nom de fichier, sinon dossier. Sur le
-    terrain, le même enregistreur s'appelle « SM4 A », « SM A_SMA13417 » ou « SMA13417 » selon
-    le relevé : seul le numéro de série est stable.
+    Micro (`recorder.mic_from`, S76) : `dossier` (défaut), le dossier <micro> de
+    <jeu>/<site>/<micro>/ quand le fichier est au moins à ce niveau ; sinon, et toujours avec
+    `serie`, numéro de série GUANO, sinon préfixe du nom de fichier, sinon dossier. Blanci garde
+    `serie` : sur le terrain, le même enregistreur s'appelle « SM4 A », « SM A_SMA13417 » ou
+    « SMA13417 » selon le relevé, seul le numéro de série est stable. La série GUANO lue est
+    rendue sous la clé `_serial` (retirée avant l'écriture : `ingest` y cherche les dossiers
+    aux séries mêlées). Fichier de 0 octet : `ValueError` « fichier vide » (S75).
     Site : `site` s'il est donné, sinon le dossier sous <racine>/<jeu> (<jeu>/<site>/<micro>/).
     Identifiant : `recorder.recording_id` (`core.db.recording_key`, nom ou chemin).
 
@@ -478,6 +559,8 @@ def describe_recording(
     # Contrôle qualité et empreinte demandent tout le fichier (23 Mo en 48 kHz stéréo) ;
     # sans eux, l'en-tête suffit et l'inventaire d'un disque entier prend des minutes.
     data = path.read_bytes() if run_qc or hash_file else None
+    if (len(data) if data is not None else path.stat().st_size) == 0:
+        raise ValueError("fichier vide (0 octet) : copie interrompue ? le recopier")
     source: Path | BinaryIO = io.BytesIO(data) if data is not None else path
     info = sf.info(source)
     guano = read_guano(source)
@@ -485,7 +568,10 @@ def describe_recording(
     patterns = cfg["recorder"].get("filename_patterns")
     parsed = parse_recording_name(path.stem, patterns)
 
-    mic_id = guano.get("Serial") or (parsed[0] if parsed else None)
+    if mic_from(cfg) == "dossier" and len(parts) >= 3:  # S76 : le dossier <micro> fait foi
+        mic_id = parts[1]
+    else:
+        mic_id = guano.get("Serial") or (parsed[0] if parsed else None)
     if mic_id is None and len(parts) >= 3:
         mic_id = parts[1]
     if site is None and len(parts) >= 2:
@@ -522,6 +608,7 @@ def describe_recording(
         "channels": info.channels,
         "sha256": hashlib.sha256(data).hexdigest() if hash_file else None,
         "qc_flags": qc,
+        "_serial": guano.get("Serial"),  # retiré avant l'écriture (S76)
     }
 
 
@@ -589,8 +676,10 @@ def ingest(
     encore présent sous la racine (un AudioMoth par micro : autant de lectures que de micros
     ayant enregistré à la même seconde).
 
-    `tree_layout` (`ingest_tree`) : dossiers cachés ignorés, site et micro jamais vides
-    (`describe_recording(fill_missing=True)`).
+    `tree_layout` (`ingest_tree`, et `kit … ingest` depuis le lot 8 de l'audit de portabilité,
+    S71) : dossiers cachés ignorés, site et micro jamais vides
+    (`describe_recording(fill_missing=True)`). `report.mixed_series` : dossiers <micro> aux
+    séries GUANO mêlées (`recorder.mic_from: dossier`, S76).
     """
     root = Path(root)
     directory = Path(scan) if scan is not None else root / dataset
@@ -632,6 +721,7 @@ def ingest(
 
     suffixes = cfg.get("audio", {}).get("suffixes", AUDIO_SUFFIXES)
     files = iter_audio_files(directory, suffixes, skip_hidden_dirs=tree_layout)
+    series: dict[str, set[str]] = {}  # S76 : séries GUANO de chaque « site/micro »
     for n, path in enumerate(files, start=1):
         rel = path.relative_to(root).as_posix()
         if rel in known and not force:
@@ -669,10 +759,13 @@ def ingest(
         except Exception as exc:  # fichier tronqué ou illisible : signalé, pas bloquant
             report.errors.append((rel, f"{type(exc).__name__}: {exc}"))
             continue
+        serial = row.pop("_serial", None)
         if moved and str(row["site"] or "").lower() != site_of.get(stem, ""):
             # Autre site : la copie d'un relevé précédent, pas un déplacement (DECISIONS n° 144).
             report.duplicates.append((rel, by_stem[stem]))
             continue
+        if serial:
+            series.setdefault(f"{row['site']}/{row['mic_id']}", set()).add(str(serial))
         con.execute(sql, tuple(row.values()))
         report.lossy += '"lossy_source": true' in (row["qc_flags"] or "")
         if mode == "path" and stem not in by_stem:
@@ -687,6 +780,8 @@ def ingest(
             con.commit()
             print(f"  {n} fichiers parcourus ({report.added} ajoutés)", flush=True)
     con.commit()
+    if mic_from(cfg) == "dossier":  # un dossier <micro> à plusieurs séries : cartes mêlées ?
+        report.mixed_series = {k: sorted(v) for k, v in sorted(series.items()) if len(v) > 1}
     report.other_formats = other_audio_formats(directory, suffixes)
     apply_clock_corrections(con, cfg["recorder"])
     # Les drapeaux d'inventaire dépendent de toute la série d'un micro : recalculés ici.
@@ -714,7 +809,8 @@ def ingest_tree(
     rattachés à ce site et ce micro). Moins profonde, avec repli (`describe_recording`,
     `fill_missing`) : <jeu>/<site>/fichiers → micro = numéro GUANO ou préfixe du nom, sinon le
     site ; <jeu>/fichiers → site = jeu, micro = GUANO, préfixe ou jeu. Jamais de site ni de micro
-    vide. Dossiers et fichiers cachés ignorés. Un fichier audio posé directement dans
+    vide. Dossiers et fichiers cachés ignorés, et dossiers système d'un disque (`$RECYCLE.BIN`,
+    `System Volume Information` : `is_system_dir`, F11). Un fichier audio posé directement dans
     `paths.raw` n'appartient à aucun jeu : il n'est pas inventorié, et figure dans les erreurs
     d'un rapport « (racine) », jamais en silence.
 
@@ -738,7 +834,7 @@ def ingest_tree(
         reason = "fichier hors d'un dossier de jeu (paths.raw/<jeu>/…) : non inventorié"
         reports.append(IngestReport(dataset="(racine)", errors=[(n, reason) for n in loose]))
     for folder in sorted(root.iterdir(), key=natural_key):
-        if not folder.is_dir() or folder.name.startswith("."):
+        if not folder.is_dir() or is_system_dir(folder.name):
             continue
         reports.append(
             ingest(
