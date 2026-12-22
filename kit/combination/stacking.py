@@ -24,7 +24,7 @@ Emplacement du traitement du signal (`signal_processing.position`, une liste, vi
   résument ses scores sur l'enregistrement), entrent dans la fusion.
 
 `fusion_benchmark` compare chaque emplacement × chaque méthode de fusion à la tête seule, sur
-les mêmes folds (bootstrap apparié par enregistrement), et donne la part de chaque entrée.
+les mêmes folds (tirage avec remise apparié des micros), et donne la part de chaque entrée.
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ from kit.core.db import encoder_params
 from kit.embedding.channels import recording_tracks
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import (
+    cluster_units,
     evaluate,
     grouped_folds,
     likelihood_ratio_of,
@@ -500,6 +501,7 @@ def fusion_benchmark(
                     seed=seed,
                     folds=fids,
                     listened=listened,
+                    clusters=level1.groups,  # micros entiers (n° 139), comme `kit … fusion`
                 )
                 if raw is not None:  # recalibration par fold (n° 135) : l'AP poolée d'avant
                     metrics["ap_raw"] = evaluate(
@@ -525,7 +527,9 @@ def fusion_benchmark(
                         rec["y"].to_numpy(),
                         rec["score"].to_numpy(),
                         ref.loc[rec["recording_id"], "score"].to_numpy(),
-                        rec["recording_id"].to_numpy(),
+                        cluster_units(
+                            rec["recording_id"].to_numpy(), level1.recordings, level1.groups
+                        ),
                         n_boot=bench["n_boot"],
                         seed=seed,
                     ),

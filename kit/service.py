@@ -40,6 +40,7 @@ from kit.embedding.channels import recording_tracks, track_value
 from kit.embedding.index import search
 from kit.embedding.store import EmbeddingStore, gated_mask
 from kit.evaluation.evaluate import (
+    cluster_units,
     cross_fitted_recall,
     effective_floor,
     evaluate,
@@ -2326,8 +2327,9 @@ def train_fusion(
     1. folds communs par micro : dans chaque fold, une tête entraînée sans le micro donne le
        score hors-fold des fenêtres étiquetées **et** de toutes les fenêtres de leurs
        enregistrements (persistance) ; les autres sources sont calculées de même ;
-    2. fusion évaluée hors-fold sur les mêmes folds, comparée à la tête seule (bootstrap apparié
-       par enregistrement) ; seuil de la fusion pris sur ses scores hors-fold ;
+    2. fusion évaluée hors-fold sur les mêmes folds, comparée à la tête seule (tirage avec
+       remise apparié des micros, n° 139 ; X9 du troisième tour de l'audit de portabilité) ;
+       seuil de la fusion pris sur ses scores hors-fold ;
     3. fusion finale ajustée sur tout le jeu de développement, enregistrée en JSON.
     """
     from kit.combination.stacking import build_level1, final_model, fused_oof, positions_from
@@ -2387,6 +2389,7 @@ def train_fusion(
                 n_boot=bench["n_boot"],
                 seed=head_cfg["seed"],
                 listened=listened,
+                clusters=level1.groups,  # X9 : micros entiers (n° 139)
             )
     rec_head = to_recordings(head_oof, y, recordings, listened=listened)
     rec_head = rec_head.set_index("recording_id")
@@ -2395,7 +2398,7 @@ def train_fusion(
         rec_fused["y"].to_numpy(),
         rec_fused["score"].to_numpy(),
         rec_head.loc[rec_fused["recording_id"], "score"].to_numpy(),
-        rec_fused["recording_id"].to_numpy(),
+        cluster_units(rec_fused["recording_id"].to_numpy(), recordings, level1.groups),
         n_boot=bench["n_boot"],
         seed=head_cfg["seed"],
     )
@@ -3233,7 +3236,12 @@ def upstream_bench(
       (approximation : la tête n'est pas réentraînée sans les fenêtres arrêtées) ;
     - `comparison` (avec encodeur et portes actives dans `upstream`) : la combinaison
       configurée, cette fois fidèle (tête réentraînée sans les fenêtres arrêtées, fold par
-      fold), contre l'absence de porte, par bootstrap apparié.
+      fold), contre l'absence de porte, par tirage avec remise apparié des micros (n° 139 ;
+      X9 du troisième tour de l'audit de portabilité : des enregistrements avant). La porte y
+      est celle du stock : à plusieurs cibles, une fenêtre passe dès qu'elle passe pour une
+      des cibles de `upstream.signals`, jugée avec les réglages de chacune, comme à
+      l'encodage (`embed`, X8) ; le balayage `sweep`, lui, juge chaque porte avec les seuls
+      réglages de `target`.
 
     `sweep.attrs` porte `note_max_s` et `window_s` : le rapport de `kit … upstream-bench` en
     tire l'hypothèse « note brève » des portes en bande (S6 de l'audit de portabilité).
@@ -3293,10 +3301,18 @@ def upstream_bench(
     ]
     sweep["ap_reference"] = ap_ref
     if upstream is not None and upstream.gates:
-        passed = upstream.passes(values)
+        # X8 : la porte du stock, une cible suffit (`embed`), pas celle de la seule cible jugée
+        passed = np.zeros(len(data), dtype=bool)
+        for code in upstream.signals or [target]:
+            judged = values if code == target else window_gate_values(con, cfg, data, code)
+            passed |= upstream.passes(judged)
         gated = oof_scores(X, y, groups, gated=data["gated"].to_numpy() | ~passed, **common)
+        labels, a, b, units = _recording_pair(gated.values, reference, y, recordings, listened)
         paired = paired_bootstrap(
-            *_recording_pair(gated.values, reference, y, recordings, listened),
+            labels,
+            a,
+            b,
+            cluster_units(units, recordings, groups),  # X9 : micros entiers (n° 139)
             n_boot=bench["n_boot"],
             seed=head_cfg["seed"],
         )

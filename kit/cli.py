@@ -1424,10 +1424,16 @@ def heads_curve(
         ),
     ] = None,
 ) -> None:
-    """Courbe selon le nombre d'annotations du site jugé : le prototype différentiel fait-il
-    mieux que le linear probe sur un site peu annoté ? Une cible à la fois."""
+    """Courbe selon le nombre d'annotations de l'unité jugée (point ou site, `--by`) : le
+    prototype différentiel fait-il mieux que le linear probe sur une unité peu annotée ? Une
+    cible à la fois."""
     from kit.evaluation.benchmark import to_markdown
-    from kit.evaluation.head_benchmark import annotation_curve, plot_curve
+    from kit.evaluation.head_benchmark import (
+        annotation_curve,
+        curve_k_note,
+        curve_reach_note,
+        plot_curve,
+    )
 
     cfg = _cfg(ctx)
     con = _db(cfg)
@@ -1443,15 +1449,24 @@ def heads_curve(
         for name, table in out.items():
             table.to_csv(reports / f"{stem}_{name}.csv", index=False)
         about = f" (cible {target})" if len(TARGET_CODES) > 1 else ""
+        unit = out["summary"].attrs.get("by", "point")  # X14 : l'unité réelle, pas « site »
+        note = curve_k_note(out["summary"])  # X10 : k sautés ou jugés sur une partie des unités
+        reach = curve_reach_note(out["gaps"])  # X7 : trop peu d'unités pour un « * »
         text = [
-            f"# Courbe selon le nombre d'annotations du site jugé : {encoder}{about}",
+            f"# Courbe selon le nombre d'annotations de l'unité jugée ({unit}) : {encoder}{about}",
             "",
             "## AP moyenne par tête et par k",
             "",
             to_markdown(out["summary"]),
             "",
+            *([note, ""] if note else []),
             "## Écart à la référence (apparié par point ou site jugé et tirage)",
             "",
+            "Intervalle : tirage avec remise des unités, descriptif. « Significatif » : test "
+            "exact de permutation des signes des écarts par unité, corrigé de Holm sur toutes "
+            "les (tête, k) (`p_holm` < 0,05) ; jamais sous 6 unités.",
+            "",
+            *([reach, ""] if reach else []),
             to_markdown(out["gaps"]),
             "",
         ]
@@ -1464,6 +1479,8 @@ def heads_curve(
                 f"  k={row.k:<3} {row.head:<18} − {row.reference} : {row.gap:+.3f} "
                 f"[{row.lo:+.3f} ; {row.hi:+.3f}]{mark}"
             )
+        for line in filter(None, (note, reach)):
+            typer.echo(line)
         typer.echo(f"rapport : {reports / (stem + '.md')}")
 
     _learning(_per_target, cible, one)  # S43, D20
@@ -1495,38 +1512,49 @@ def upstream_bench_command(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
         ),
     ] = None,
 ) -> None:
     """Banc d'essai des portes du traitement du signal en amont (DECISIONS n° 90, 103) : fenêtres
-    arrêtées contre positifs perdus, porte par porte et seuil par seuil. Lit l'audio (lecture
-    seule)."""
+    arrêtées contre positifs perdus, porte par porte et seuil par seuil, une cible à la fois.
+    Lit l'audio (lecture seule)."""
     from kit.evaluation.benchmark import to_markdown
 
     cfg = _cfg(ctx)
     con = _db(cfg)
-    cible = resolve_target(cible)
-    out = upstream_bench(con, cfg, encoder, upstream_from_cfg(cfg, upstream), cible)
-    reports = config_path(cfg, "reports") / "upstream"
-    reports.mkdir(parents=True, exist_ok=True)
-    stem = f"banc_{encoder or 'baselines'}{target_part(cible, '_')}".replace(":", "_")
-    text = ["# Banc d'essai des portes (module de traitement du signal en amont)", ""]
-    sweep = out["sweep"]
-    if {"band_energy", "band_contrast"} & set(sweep.get("gate", ())):  # S6
-        text += brief_note_lines(
-            sweep.attrs.get("note_max_s"), sweep.attrs.get("window_s"), gates=True
-        )
-    for name, table in out.items():
-        table.to_csv(reports / f"{stem}_{name}.csv", index=False)
-        text += [f"## {name}", "", to_markdown(table), ""]
-    (reports / f"{stem}.md").write_text("\n".join(text), encoding="utf-8")
-    for row in sweep.itertuples():
-        typer.echo(
-            f"  {row.gate:<14} ≥ {row.threshold:<5g} négatifs arrêtés {row.neg_stopped:6.1%}  "
-            f"rappel plafond {row.recall_ceiling:6.1%}"
-        )
-    typer.echo(f"rapport : {reports / (stem + '.md')}")
+    chain = upstream_from_cfg(cfg, upstream)
+
+    def one(cible: str) -> None:
+        out = upstream_bench(con, cfg, encoder, chain, cible)
+        reports = config_path(cfg, "reports") / "upstream"
+        reports.mkdir(parents=True, exist_ok=True)
+        stem = f"banc_{encoder or 'baselines'}{target_part(cible, '_')}".replace(":", "_")
+        text = ["# Banc d'essai des portes (module de traitement du signal en amont)", ""]
+        sweep = out["sweep"]
+        if {"band_energy", "band_contrast"} & set(sweep.get("gate", ())):  # S6
+            text += brief_note_lines(
+                sweep.attrs.get("note_max_s"), sweep.attrs.get("window_s"), gates=True
+            )
+        if len(TARGET_CODES) > 1:  # X8 : deux portes différentes, à dire
+            text += [
+                f"Cible {cible}. Balayage (`sweep`) : chaque porte jugée avec les seuls réglages "
+                f"du signal de {cible}. Comparaison (`comparison`) : la porte du stock, qu'une "
+                "fenêtre passe dès qu'elle la passe pour une des cibles, comme à l'encodage.",
+                "",
+            ]
+        for name, table in out.items():
+            table.to_csv(reports / f"{stem}_{name}.csv", index=False)
+            text += [f"## {name}", "", to_markdown(table), ""]
+        (reports / f"{stem}.md").write_text("\n".join(text), encoding="utf-8")
+        for row in sweep.itertuples():
+            typer.echo(
+                f"  {row.gate:<14} ≥ {row.threshold:<5g} négatifs arrêtés {row.neg_stopped:6.1%}"
+                f"  rappel plafond {row.recall_ceiling:6.1%}"
+            )
+        typer.echo(f"rapport : {reports / (stem + '.md')}")
+
+    _per_target(cible, one)  # X12 : sans --cible, chaque cible (avant : trace ValueError)
 
 
 def _echo_grid(
@@ -1603,12 +1631,12 @@ def baselines(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
         ),
     ] = None,
 ) -> None:
-    """Baselines sans encodeur (§3) sur les fenêtres annotées, pour une cible (ses positifs, sa
-    bande, ses notes, son rythme) : lit l'audio, n'encode rien."""
+    """Baselines sans encodeur (§3) sur les fenêtres annotées, pour une cible à la fois (ses
+    positifs, sa bande, ses notes, son rythme) : lit l'audio, n'encode rien."""
     cfg = _cfg(ctx)
     con = _db(cfg)
     if channels:
@@ -1617,25 +1645,28 @@ def baselines(
         from kit.heads.baselines import TRACK
 
         chosen = (TRACK,)
-    cible = resolve_target(cible)
-    table, scores = _learning(  # B22 : erreur attendue dite sans trace
-        run_baselines, con, cfg, config_path(cfg, "raw"), chosen, target=cible
-    )
-    _warn_intra_point(con)
-    paths = write_baseline_report(
-        table, scores, config_path(cfg, "reports"), f"baselines{target_part(cible, '_')}"
-    )
-    p = cfg["benchmark"]["precisions"][0]  # le premier plancher configuré (B31)
-    for level in ("window", "recording"):
-        typer.echo(f"Niveau {level} (AP décroissante) :")
-        for r in table[table["level"] == level].to_dict("records"):
-            typer.echo(
-                f"  {r['baseline']:<14} canal {r['channel']}  AP {r['ap']:.3f} "
-                f"[{r['ap_lo']:.3f} ; {r['ap_hi']:.3f}]  "
-                f"rappel à P≥{r.get(f'floor@p{p}', p):.2f} "
-                f"{r.get(f'recall@p{p}', float('nan')):.2f} (oracle)"
-            )
-    typer.echo(f"rapport : {paths['markdown']}")
+
+    def one(cible: str) -> None:
+        table, scores = _learning(  # B22 : erreur attendue dite sans trace
+            run_baselines, con, cfg, config_path(cfg, "raw"), chosen, target=cible
+        )
+        _warn_intra_point(con)
+        paths = write_baseline_report(
+            table, scores, config_path(cfg, "reports"), f"baselines{target_part(cible, '_')}"
+        )
+        p = cfg["benchmark"]["precisions"][0]  # le premier plancher configuré (B31)
+        for level in ("window", "recording"):
+            typer.echo(f"Niveau {level} (AP décroissante) :")
+            for r in table[table["level"] == level].to_dict("records"):
+                typer.echo(
+                    f"  {r['baseline']:<14} canal {r['channel']}  AP {r['ap']:.3f} "
+                    f"[{r['ap_lo']:.3f} ; {r['ap_hi']:.3f}]  "
+                    f"rappel à P≥{r.get(f'floor@p{p}', p):.2f} "
+                    f"{r.get(f'recall@p{p}', float('nan')):.2f} (oracle)"
+                )
+        typer.echo(f"rapport : {paths['markdown']}")
+
+    _per_target(cible, one)  # X12 : sans --cible, chaque cible (avant : trace ValueError)
 
 
 @app.command()
@@ -2413,7 +2444,7 @@ def detector_bench(
     cible: Annotated[
         str | None,
         typer.Option(
-            help="Cible du détecteur (son cibles.yaml) ; facultative s'il n'y en a qu'une."
+            help="Cible du détecteur (son cibles.yaml). Sans : chaque cible, l'une après l'autre."
         ),
     ] = None,
 ) -> None:
@@ -2423,11 +2454,17 @@ def detector_bench(
 
     cfg = _cfg(ctx)
     con = _db(cfg)
-    cible = resolve_target(cible)
-    out = evaluate_detector(con, cfg, get_detector(detector, cfg, cible), target=cible)
-    for row in out["table"].itertuples():
-        typer.echo(f"  {row.level:<10} AP {row.ap:.3f} [{row.ap_lo:.3f} ; {row.ap_hi:.3f}]")
-    typer.echo(f"scores hors-fold : {out['source']}")
+
+    def one(cible: str) -> None:
+        out = evaluate_detector(con, cfg, get_detector(detector, cfg, cible), target=cible)
+        for row in out["table"].itertuples():
+            typer.echo(
+                f"  {row.level:<10} AP {row.ap:.3f} [{row.ap_lo:.3f} ; {row.ap_hi:.3f}] "
+                f"({row.n_units} unités tirées)"
+            )
+        typer.echo(f"scores hors-fold : {out['source']}")
+
+    _per_target(cible, one)  # X12 : sans --cible, chaque cible (avant : trace ValueError)
 
 
 @app.command("benchmark-all")

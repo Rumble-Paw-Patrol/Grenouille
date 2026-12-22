@@ -75,7 +75,10 @@ def evaluate_detector(
     """AP et rappel du détecteur pour une cible (`target`, facultative s'il n'y en a qu'une :
     ses positifs, un contre les autres), hors-fold s'il apprend ; scores rangés sous
     `detector/<nom>` (suivi de `:<cible>` s'il y a plusieurs cibles). `audio` : fenêtres déjà
-    lues (tests, plusieurs détecteurs)."""
+    lues (tests, plusieurs détecteurs). Intervalles par tirage avec remise des micros
+    (`point`, n° 139) ; un détecteur qui apprend a son seuil choisi sur les autres folds
+    (`recall_source` « folds »), un détecteur fixe sur ses propres scores (« oracle ») : X9 du
+    troisième tour de l'audit de portabilité (avant : enregistrements, et oracle pour tous)."""
     from kit.evaluation.evaluate import evaluate, grouped_folds, likelihood_ratio_of, listened_of
     from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
     from kit.inputs.dataset import folds_for, target_mask, target_y
@@ -90,10 +93,13 @@ def evaluate_detector(
     groups = windows["point"].to_numpy()
     assignment = folds_for(con, cfg)
     scores = np.full(len(windows), np.nan)
+    folds = None  # détecteur fixe : seuil choisi sur ses scores (oracle, `recall_source`)
     if isinstance(detector, TrainableDetector):
-        for train, test in grouped_folds(y, groups, assignment=assignment):
+        folds = np.full(len(windows), -1)
+        for f, (train, test) in enumerate(grouped_folds(y, groups, assignment=assignment)):
             fitted = detector.fit([waves[i] for i in train], sr, y[train])
             scores[test] = fitted.score([waves[i] for i in test], sr)
+            folds[test] = f
     else:
         scores = np.asarray(detector.score(waves, sr), dtype=float)
     source = f"detector/{detector.name}{target_part(cible)}"
@@ -113,6 +119,8 @@ def evaluate_detector(
                 tuple(bench["precisions"]),
                 bench["n_boot"],
                 seed,
+                folds=folds,  # X9 : seuil choisi sur les autres folds (n° 140)
+                clusters=groups,  # X9 : micros entiers tirés avec remise (n° 139)
                 listened=listened_of(windows),
                 min_likelihood_ratio=likelihood_ratio_of(cfg),  # S2
             ),

@@ -228,7 +228,7 @@ Les clés que ce code écrit dans `qc_flags` :
 
 #### `apply_annotation_flags(con, recording_ids=None)` — [qc.py:1290](qc.py#L1290)
 
-- Quand : après chaque annotation ([`service.append_span`](../service.py#L1251), `append_labels_bulk` (étiquetage en bloc d'un groupe), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `kit <détecteur> flag`.
+- Quand : après chaque annotation ([`service.append_span`](../service.py#L1252), `append_labels_bulk` (étiquetage en bloc d'un groupe), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `kit <détecteur> flag`.
 - Écrit : la clé `annotated` des enregistrements donnés (ou de tous). Renvoie : le nombre d'enregistrements annotés et, par drapeau, le nombre de signalés.
 - Fait : réécrit `annotated` d'après les derniers labels et les extraits encore valables ; un enregistrement qui n'est plus annoté perd la clé. Un label corrigé ou un extrait réécouté retire donc le drapeau qu'il avait posé.
 - `annotation_flags(con, recording_ids=None)` ([qc.py:1266](qc.py#L1266)) : le calcul : le label `artefact_muffled` (ou l'ancien `artefact_in_bag`) pose `muffled`, le label `rain` ou une mention de pluie dans le commentaire pose `rain`. Un enregistrement annoté sans rien de tel a une liste vide.
@@ -379,7 +379,7 @@ L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_optio
 
 #### `training_set(con, grid, exclude_recordings=None, gap_radius_s=GAP_RADIUS_S, detector_verdicts=False)` — [dataset.py:863](dataset.py#L863)
 
-- Quand : dans `embedded_training_set` ; directement dans [`service.evaluate_frozen`](../service.py#L2194) et `heads/baselines.evaluation_windows`.
+- Quand : dans `embedded_training_set` ; directement dans [`service.evaluate_frozen`](../service.py#L2195) et `heads/baselines.evaluation_windows`.
 - Reçoit : la connexion, la grille d'un stock, les enregistrements à exclure (le jeu gelé), le rayon des faux négatifs suspects, et `detector_verdicts` (prendre ou non comme labels les vérifications de BlanciNet importées, `DETECTOR_VERDICT_SOURCES`). Renvoie : un tableau de fenêtres étiquetées, toutes écoutées, avec `y`, `suspect_fn`, `row` (le rang dans la grille), `listened` (part écoutée de l'enregistrement), `point` (le groupe des folds) et `site`.
 - Fait : 1. retire le jeu gelé de la grille, des labels et des extraits ; 2. calcule les labels venus des intervalles et ceux venus des annotations par fenêtres, et les réunit ; 3. met de côté les fenêtres douteuses (`EXCLUDED_LABELS`) ; 4. marque les faux négatifs suspects (les verdicts de BlanciNet comptent ici comme positifs, même quand ils ne sont pas des labels). Aucune fenêtre non écoutée n'est ajoutée (n° 231).
 - `listened_share(grid, heard)` ([dataset.py:805](dataset.py#L805)) : la part écoutée de chaque enregistrement, ses fenêtres de la grille couvertes en entier par le temps écouté (`heard` : fenêtres étiquetées, doutes compris, et extraits, réunis par `_union_by_recording`) sur toutes ses fenêtres de la grille ; ≈ 0,25 pour un extrait de 30 s d'un enregistrement de 2 min. Le temps et non les labels de la grille : des labels sur des fenêtres de 3 s sans chevauchement couvrent aussi les fenêtres au pas de 1,5 s qui les chevauchent. Au niveau enregistrement, un négatif écouté à moins de 95 % n'est pas jugé (`evaluation/evaluate.to_recordings`, S4 de l'audit de portabilité).
@@ -389,7 +389,7 @@ L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_optio
 
 #### `embedded_training_set(con, store, window_s, filters=None, exclude_recordings=None, gap_radius_s=GAP_RADIUS_S, detector_verdicts=False)` — [dataset.py:935](dataset.py#L935)
 
-- Quand : avant tout entraînement ou toute évaluation sur un stock : [`service.train_and_register`](../service.py#L287), `evaluate_holdout`, `similarity_search`, `run_clustering`, `compute_tokens`, `upstream_bench`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.benchmark_data`, `combination/stacking.py`, `annotation/selection.py`, `explore.corpus_prototypes` (13 fonctions).
+- Quand : avant tout entraînement ou toute évaluation sur un stock : [`service.train_and_register`](../service.py#L288), `evaluate_holdout`, `similarity_search`, `run_clustering`, `compute_tokens`, `upstream_bench`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.benchmark_data`, `combination/stacking.py`, `annotation/selection.py`, `explore.corpus_prototypes` (13 fonctions).
 - Reçoit : la connexion, le stock d'embeddings, la durée de fenêtre. Renvoie : `(data, X)` : le tableau de `training_set` avec une colonne `gated`, et les embeddings alignés ligne à ligne.
 - Pourquoi (docstring) : c'est le point d'entrée commun du benchmark et de l'entraînement, pour que les deux voient exactement les mêmes labels.
 
@@ -423,7 +423,7 @@ L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_optio
 
 #### `annotated_spans(con)`, `add_versions(extracts)`, `reannotations(extracts)` — [dataset.py:309](dataset.py#L309)
 
-- Quand : dans [`service.annotation_tables`](../service.py#L1437), d'où `kit <détecteur> export-labels` (`export_annotations`), le fichier à envoyer du poste (`write_answers`) et sa fenêtre « Voir mes annotations » (`app.my_tables`) ; les deux premières aussi dans `annotation/verification.verification_sample`.
+- Quand : dans [`service.annotation_tables`](../service.py#L1438), d'où `kit <détecteur> export-labels` (`export_annotations`), le fichier à envoyer du poste (`write_answers`) et sa fenêtre « Voir mes annotations » (`app.my_tables`) ; les deux premières aussi dans `annotation/verification.verification_sample`.
 - `annotated_spans` renvoie deux tableaux lisibles (un extrait par ligne, un intervalle par ligne), avec le fichier, le site, le micro, l'heure, et `valable` faux pour un intervalle remplacé.
 - `add_versions` ([dataset.py:309](dataset.py#L309)) repère les versions successives d'un même extrait : même enregistrement, même annotateur (casse ignorée), recouvrement d'au moins la moitié du plus court (`SAME_EXTRACT_OVERLAP`). Ajoute `version`, `n_versions`, `remplace_par`. Versions ordonnées par date d'écoute puis `span_id` (`version_rank`, comme `current_intervals` ; lot 12b de l'audit de portabilité, S93, relecture du 21/12/2026) ; `reannotations` aussi.
 - `reannotations` ([dataset.py:346](dataset.py#L346)) met côte à côte la première et la dernière version de chaque extrait réécouté.
@@ -441,7 +441,7 @@ Le jeu de test : une liste d'enregistrements figée, versionnée, qui ne sert ja
 
 #### `freeze(con, cfg, source, version, by_point=False)` — [frozen.py:62](frozen.py#L62)
 
-- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2070), sous le nom `freeze_recordings`).
+- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2101), sous le nom `freeze_recordings`).
 - Reçoit : une file CSV qui a une colonne `recording_id`, un nom de version, et `by_point` (`--par-point`). Renvoie : le chemin du fichier écrit et un bilan.
 - Fait : 1. refuse d'écraser une version existante ; 2. refuse un enregistrement inconnu de l'inventaire ; 3. avec `by_point`, ajoute tous les enregistrements de l'inventaire des points (site/micro) déjà touchés ; 4. écrit la liste avec chemin, site, micro, heure et date du gel ; 5. met le fichier en lecture seule.
 - Le bilan compte ce qui sort de l'entraînement : labels, labels positifs, extraits, intervalles valables, intervalles positifs, et les enregistrements déjà gelés ailleurs ; et les points : `n_points`, `shared_points` (points gelés qui gardent des enregistrements annotés à l'entraînement), `shared_recordings` (ces enregistrements), `added_by_point`. Par cible (F28 du lot 3a, règle `n_<code>`) : `n_<code>_labels` et `n_<code>_intervals` (labels et intervalles positifs de la cible retirés), `n_<code>_recordings` (enregistrements gelés où elle est tracée), `n_<code>_left` (enregistrements où elle est tracée qui restent à l'entraînement, hors de tous les gels et hors verdicts d'un autre détecteur) ; `cli.freeze` en fait une ligne par cible (plusieurs cibles) et avertit quand le gel retire les derniers positifs d'une cible.

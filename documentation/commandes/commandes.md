@@ -60,13 +60,13 @@
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
 - Un seul point (hydrophone unique, AudioMoth seul, clips vidés à plat) : `train`, `heads`, `benchmark`, `baselines` et l'étape `tetes` jugent par enregistrement et disent « évaluation intra-point, pas hors site » ; `heads` y dit R19, R20, R21 et R37 sans objet (leur « micro » est alors l'enregistrement, ils effacent le signal), et un seul enregistrement annoté demande d'en annoter un autre
-- `heads-curve` : performance selon le nombre d'annotations du point ou site jugé (`--by point` ou `--by site` ; il faut au moins deux unités)
-- Plusieurs cibles : `benchmark`, `heads`, `heads-curve`, `evaluate`, `benchmark-all` et `ensemble --concat` jugent une cible à la fois (`--cible`, sinon chaque cible l'une après l'autre, rapports suffixés par la cible) ; `ensemble --sources` refuse des sources de cibles différentes ; `cluster --mode c1` prend `--cible`
-- `fusion-bench` : compare les fusions ; sans débuts de notes (`onsets` jamais lancé), saute upstream et parallel et le dit
+- `heads-curve` : performance selon le nombre d'annotations du point ou site jugé (`--by point` ou `--by site` ; il faut au moins deux unités) ; un écart n'est dit significatif (« * ») que par un test de permutation des signes corrigé de Holm sur têtes × k, donc jamais sous 6 unités (le rapport le dit quand il en faut davantage : 11 pour 48 comparaisons) ; la figure ne trace que les k atteints par toutes les unités, le rapport dit les autres
+- Plusieurs cibles : `benchmark`, `heads`, `heads-curve`, `evaluate`, `benchmark-all`, `baselines`, `upstream-bench`, `detector-bench` et `ensemble --concat` jugent une cible à la fois (`--cible`, sinon chaque cible l'une après l'autre, rapports suffixés par la cible) ; `ensemble --sources` refuse des sources de cibles différentes ; `cluster --mode c1` prend `--cible`
+- `fusion-bench` : compare les fusions (intervalles par micro, comme `fusion`) ; sans débuts de notes (`onsets` jamais lancé), saute upstream et parallel et le dit
 - `ensemble` : combine plusieurs modèles ; rapport `ensemble[_<cible>]_<empreinte des sources>` (deux ensembles ne s'écrasent plus)
 - `sources` : contenu du stock de scores hors-fold
-- `upstream-bench` : portes du traitement du signal en amont ; le rapport dit l'hypothèse « note brève » des portes en bande
-- `detector-bench` : détecteurs audio
+- `upstream-bench` : portes du traitement du signal en amont ; le rapport dit l'hypothèse « note brève » des portes en bande ; la comparaison réentraînée juge la porte du stock (à plusieurs cibles, une cible suffit) et tire des micros
+- `detector-bench` : détecteurs audio (intervalles par micro ; seuil choisi sur les autres folds pour un détecteur qui apprend)
 - `benchmark-all` : tout, sur les mêmes enregistrements
 - `evaluate` : évaluation par sites tenus à l'écart (`--holdout kaw`, ou `2026/kaw` pour le site d'un seul jeu) ou folds par point (site/micro, préfixé du jeu quand le même couple revient dans plusieurs jeux) ; `--frozen last --method <tête>` juge une autre tête que la logistique sur le jeu gelé
 - `activity` : courbes d'activité journalières et saisonnières (`--method` : celles d'une autre tête) ; les décisions sans heure de début sont comptées à part, et, s'il y en a, sous `activity.min_dated` décisions datées rien n'est tracé ; un fichier plus long que `activity.split_s` (1 h) compte par tranches d'une heure datées ; `--sans-annotes` écarte les enregistrements appris par la tête ; `--fusion` écrit `activite_<stock>_fusion_<v>`

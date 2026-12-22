@@ -306,12 +306,12 @@ head:
   # logistique, ou toute tête déployable demandée (`registre.deployable_methods`).
   reference: logistic              # tête contre laquelle toutes les autres sont comparées
   cascade_fraction: 0.2            # cascade : part des fenêtres reclassées par l'attentive
-  # Courbe selon le nombre d'annotations du site cible (`kit <détecteur> heads-curve`) : hypothèse du
-  # prototype différentiel meilleur sur les sites peu annotés.
+  # Courbe selon le nombre d'annotations de l'unité jugée (`kit <détecteur> heads-curve`) :
+  # hypothèse du prototype différentiel meilleur sur les points ou sites peu annotés.
   curve:
     by: point                      # point (point d'écoute) ; site si positifs sur plusieurs sites
-    k: [0, 1, 2, 5, 10, 20]        # enregistrements positifs du site cible à l'entraînement
-    repeats: 5                     # tirages de la moitié de test par cible
+    k: [0, 1, 2, 5, 10, 20]        # enregistrements positifs de l'unité jugée à l'entraînement
+    repeats: 5                     # tirages de la moitié de test par unité jugée
     # logistic_to_prototype (R30) et lda_shrunk (R31) : entre prototype et logistique, candidats
     # naturels des sites peu annotés (DECISIONS n° 108).
     # knn:k=3 et exemplar:k=3 (R39) : les baselines par similarité, pour amorcer un site (n° 115).

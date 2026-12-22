@@ -79,7 +79,7 @@ Des chaînes de caractères seulement : ne lit et n'écrit rien. Sert à `assemb
 
 #### `head_name(base, regs)` et `canonical(spec)` — [names.py:105](names.py#L105)
 
-- Quand : `head_name` dans [`regularizer_for`](assembly.py#L290) et `canonical`. `canonical` ([names.py:119](names.py#L119)) pour mettre en forme la tête de référence `head.reference` : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L292), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L603), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
+- Quand : `head_name` dans [`regularizer_for`](assembly.py#L290) et `canonical`. `canonical` ([names.py:119](names.py#L119)) pour mettre en forme la tête de référence `head.reference` : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L300), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L611), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
 - Renvoie : le nom canonique : la tête, puis les régularisations triées par numéro. `R13` sans valeur, `R42=ap` pour un mot, `R18=16` pour un nombre entier (sans décimale), `R28=0.25` sinon.
 - `canonical(spec)` = `head_name(*parse_head(spec))` : `logistic+R18=16+R13` devient `logistic+R13+R18=16`.
 
@@ -91,7 +91,7 @@ Des chaînes de caractères seulement : ne lit et n'écrit rien. Sert à `assemb
 
 #### `needs_domain(specs)` et `needs_pool(specs)` — [names.py:186](names.py#L186)
 
-- Quand : avant de construire le contexte des fenêtres, pour ne lire le stock que si une tête le demande : [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L187), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`.
+- Quand : avant de construire le contexte des fenêtres, pour ne lire le stock que si une tête le demande : [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L195), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`.
 - Renvoient : vrai si une des têtes de la liste porte R19 ou R20 (`needs_domain`), R81 (`needs_pool`, [names.py:190](names.py#L190)).
 
 #### `IMPLEMENTED` et les autres constantes — [names.py:8](names.py#L8)
@@ -108,14 +108,14 @@ Le fichier qui relie un nom de tête aux calculs. Ne lit et n'écrit rien : il r
 
 #### `regularizer_for(spec, cfg, context)` — [assembly.py:290](assembly.py#L290)
 
-- Quand : une fois par tête d'un benchmark : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L292) (`kit <détecteur> heads`), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L603) (`kit <détecteur> heads-curve`), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349) (`kit <détecteur> anuraset heads`, `kit <détecteur> anuraset campaign`), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`. Aucun appel dans `service.py` : `kit <détecteur> train` n'y passe pas.
+- Quand : une fois par tête d'un benchmark : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L300) (`kit <détecteur> heads`), [`head_benchmark.annotation_curve`](../../evaluation/head_benchmark.py#L611) (`kit <détecteur> heads-curve`), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349) (`kit <détecteur> anuraset heads`, `kit <détecteur> anuraset campaign`), `anuraset/calcul/global_bench.py`, `anuraset/benchmarks/2026-09-29_anuraset_birdmae_base/amorcage.py`. Aucun appel dans `service.py` : `kit <détecteur> train` n'y passe pas.
 - Reçoit : le nom de la tête, la configuration, le contexte des fenêtres. Renvoie : `(nom canonique, tête de base, Regularizer ou None)`.
 - Fait : 1. `parse_head` ; 2. `validate` ; 3. `head_name` ; 4. sans suffixe et pour une tête hors `CONTEXT_HEADS`, renvoie `None` à la place du `Regularizer` ; 5. sinon, sans contexte, `ValueError` « … : contexte des fenêtres manquant » ; 6. sinon construit `Regularizer(regs, cfg["regularization"], context)`.
 - Détail : les têtes `multiclass` et `dann` reçoivent toujours un `Regularizer`, même sans suffixe : la première y lit les classes des fenêtres, la seconde les micros.
 
 #### `Context` — [assembly.py:32](assembly.py#L32)
 
-- Quand : construit par [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L187), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349), `anuraset/calcul/global_bench.py`, `amorcage.py`.
+- Quand : construit par [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L195), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349), `anuraset/calcul/global_bench.py`, `amorcage.py`.
 - Contient, une valeur par fenêtre évaluée : `groups` (le groupe `regularization.by`, `point` par défaut : site/micro), `hard` (vrai pour un négatif nommé, de classe autre que « fond », R15 ; avant le n° 231 : tout négatif annoté face aux présumés), `domain` et `domain_rows` (statistiques du stock par groupe et indice du groupe de chaque fenêtre, R19 et R20), `classes` (classe du son, R67) ; et pour R81 le réservoir de fenêtres non annotées : `pool`, `pool_groups`, `pool_domain_rows`.
 - `subset(rows)` ([assembly.py:45](assembly.py#L45)) : le même contexte réduit aux lignes `rows` ; les statistiques et le réservoir sont gardés entiers. Appelée seulement par `anuraset/calcul/global_bench.py`, qui traite un site par paquets.
 
@@ -151,7 +151,7 @@ Les calculs de R19, R20, R21, R13, R15, R36 et les indicatrices de R37. Lit : se
 
 #### `store_domain_statistics(con, store, filters, by="point")` — [windows.py:68](windows.py#L68)
 
-- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L187), seulement si une tête demandée porte R19 ou R20 (`kit <détecteur> heads`, `kit <détecteur> heads-curve`).
+- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L195), seulement si une tête demandée porte R19 ou R20 (`kit <détecteur> heads`, `kit <détecteur> heads-curve`).
 - Reçoit : la connexion, le stock (`EmbeddingStore`), les filtres de partition, la colonne de regroupement. Renvoie : un `DomainStats`.
 - Fait : 1. lit dans `recordings` (`inputs/dataset.recordings_table`) le groupe de chaque enregistrement ; 2. parcourt le stock fichier par fichier (`store.fragments`, `store.read`) ; 3. écarte les fenêtres arrêtées par une porte (`gated_mask`) ; 4. cumule par groupe la somme et la somme des carrés des embeddings ; 5. un stock vide lève `ValueError` « stock vide pour … : pas de statistiques (R19/R20) ».
 - Pourquoi (docstring de `__init__.py`) : aucune étiquette n'est lue, ce que la chaîne aura aussi sur un nouveau site.
@@ -231,7 +231,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `fold_ids(n, folds)` — [selection.py:136](selection.py#L136)
 
-- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L287), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L292) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L80), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
+- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L288), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L300) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L80), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
 - Renvoie : un tableau de `n` entiers, le fold de test de chaque fenêtre, −1 pour une fenêtre jamais testée.
 
 #### `cross_fitted_threshold(y, scores, folds, min_precision)` — [selection.py:144](selection.py#L144)
@@ -242,14 +242,14 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `selection_estimate(scores, y, folds, recordings=None)` — [selection.py:157](selection.py#L157)
 
-- Quand : à la fin d'un benchmark de têtes qui en compare plusieurs : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L292), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
+- Quand : à la fin d'un benchmark de têtes qui en compare plusieurs : [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L300), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
 - Reçoit : les scores hors-fold de chaque tête, les labels, le fold de chaque fenêtre, et au besoin l'enregistrement de chaque fenêtre (l'AP se calcule alors par enregistrement). Renvoie : `winner` (la tête de meilleure AP sur tout), `winner_ap`, `chosen` (la tête choisie pour chaque fold), `fold_ap_winner` et `fold_ap_selection` ; un dictionnaire vide si aucune tête n'a d'AP.
 - Fait : pour chaque fold, choisit la meilleure tête sur les autres folds, puis mesure son AP sur ce fold ; compare à l'AP, sur les mêmes folds, de la gagnante du tableau.
 - Pourquoi (docstring, R74 et R80) : dit combien la gagnante doit à la chance, puisque le choix ne voit jamais les labels qu'on mesure.
 
 #### `sample_pool(con, store, filters, by, exclude, size, seed=0)` — [selection.py:12](selection.py#L12)
 
-- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L187), seulement si une tête porte R81.
+- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L195), seulement si une tête porte R81.
 - Renvoie : `(embeddings, groupe)` d'au plus `size` fenêtres non annotées du stock (`R81.pool`, 20 000).
 - Fait : dans chaque fichier du stock, tire au hasard sans remise au plus `size ÷ nombre de fichiers` fenêtres (arrondi au-dessus), hors fenêtres du benchmark (`exclude`) et fenêtres arrêtées par une porte ; coupe le tout à `size`. Un stock sans fenêtre utilisable lève `ValueError` « … : pas de réservoir (R81) ».
 
@@ -391,7 +391,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `operating_curve(y, scores)` — [decision.py:15](decision.py#L15)
 
-- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L568), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
+- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L569), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
 - Renvoie : pour chaque seuil possible (les scores distincts, du plus haut au plus bas) : `threshold`, `tpr` (rappel), `fpr` (taux de fausses alertes), `precision` dans cet échantillon.
 
 #### `precision_at_prevalence(tpr, fpr, prevalence)` — [decision.py:30](decision.py#L30)
@@ -421,7 +421,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `prevalence_for(decision, encoder_id, target=None)` — [decision.py:117](decision.py#L117)
 
-- Quand : dans [`service.decision_settings`](../../service.py#L173), pour chaque tête et chaque fusion.
+- Quand : dans [`service.decision_settings`](../../service.py#L174), pour chaque tête et chaque fusion.
 - Reçoit : la section `decision` de la configuration, l'identifiant du stock (`birdnet-bacpipe1.3.5`).
 - Renvoie : la prévalence du stock pour cet encodeur, ou None. Un nombre vaut pour tous ; un dictionnaire donne une valeur par nom d'encodeur (`birdnet` vaut pour `birdnet-…`, `birdnet+…`, pas pour `birdnet3-…`) ou par identifiant de stock ; un encodeur absent : None.
 - Pourquoi : la prévalence est une part de fenêtres, et une fenêtre de 5 s (Perch 2.0) contient plus souvent la cible qu'une de 3 s (BirdNET). La règle du seuil ne change pas avec l'encodeur ; son entrée, si.
@@ -429,7 +429,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `choose_threshold(y, scores, min_precision, prevalence=None, min_likelihood_ratio=2.0, folds=None, units=None, recordings=None, min_positives=30, n_boot=1000, seed=0)` — [decision.py:182](decision.py#L182)
 
-- Quand : dans [`service._train_target`](../../service.py#L381) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2314) sur ceux de la fusion.
+- Quand : dans [`service._train_target`](../../service.py#L382) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2315) sur ceux de la fusion.
 - Reçoit : labels et scores hors-fold des fenêtres, le plancher, la prévalence du stock (None : inconnue), le fold de test, le micro et l'enregistrement de chaque fenêtre.
 - Fait : (1) prévalence π, celle du stock ou la part de positifs du jeu annoté (`prevalence_source` « stock » ou « annotated ») ; (2) plancher effectif (`floor_at_prevalence`) ; (3) seuil au plus grand rappel dont la précision à π atteint ce plancher, à rappel égal le plus haut : `evaluate.recall_at_precision` à la part du jeu annoté (le seuil d'avant le n° 229 quand le plancher n'est pas relevé), `threshold_at_prevalence` à celle du stock ; (4) hors-fold, si `folds` : le même choix sur les autres folds, appliqué à chaque fold, rappel et précision à π des fenêtres signalées, intervalles à 95 % par bootstrap des micros (`n_boot` tirages, n° 139) ; (5) statut et raisons.
 - Renvoie : `threshold`, `recall`, `precision` (attendue à π), `likelihood_ratio`, `prevalence`, `prevalence_source`, `annotated_prevalence`, `min_precision`, `min_likelihood_ratio`, `floor`, `raised`, `configured_lr`, `required_lr`, effectifs (`n_pos_windows`, `n_neg_windows`, `n_pos_recordings`, `n_pos_units`), `crossfit_recall`, `crossfit_precision` et leurs bornes `_lo`, `_hi`, `crossfit_thresholds` (seuil de chaque fold), `status` et `notes`.
@@ -440,7 +440,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `platt(scores, y)` — [decision.py:333](decision.py#L333)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L287), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
+- Quand : dans [`service.train_and_register`](../../service.py#L288), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
 - Renvoie : `(a, b)` tels que σ(a·score + b) soit la probabilité d'être un positif, à la proportion de positifs de l'échantillon. Une logistique à une variable, presque sans pénalité (C = 1e6).
 - À savoir : aucune lecture de la clé `platt` n'a été trouvée dans `kit/` (écart n° 9).
 
@@ -463,7 +463,7 @@ Des calculs seulement. Tests : `tests/heads/test_new_heads.py`.
 #### `window_classes(labels, y)` — [classes.py:70](classes.py#L70)
 - Lot 9 de l'audit de portabilité (21/12/2026) : S97, `negative_class` : `custom_<nom>` prend la classe « <nom> », `custom_fond` le fond (avant : toutes « autre », la tête multiclasse de Gunshot, Rain, Kwata n'avait que deux classes) ; R15 ne surpondère plus `custom_fond` (`head_benchmark.regularization_context`) et `head_benchmark.hard_negatives_note` dit « R15 sans effet » quand tous les négatifs sont nommés, ou aucun. S100, `outside_class` : une classe hors cibles qui porte le nom d'une classe positive (« rain » → « pluie » pour la cible `pluie` de Rain, `custom_pluie`) est suffixée « (hors cible) » (avant : comptée positive par `MulticlassHead.decision`) ; `merge_rare_classes` suit (fond et autre suffixés s'ils sont des codes de cible).
 
-- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L187), à chaque `kit <détecteur> heads` et `kit <détecteur> heads-curve`, que la tête `multiclass` soit demandée ou non.
+- Quand : dans [`head_benchmark.regularization_context`](../../evaluation/head_benchmark.py#L195), à chaque `kit <détecteur> heads` et `kit <détecteur> heads-curve`, que la tête `multiclass` soit demandée ou non.
 - Renvoie : la classe de chaque fenêtre : sa cible pour un positif (`blanci`…, `labels.target_of`) ; `fond` pour un négatif sans label ; sinon la classe de son label d'après `CLASS_OF_LABEL` ; `autre` pour un label inconnu.
 - `CLASS_OF_LABEL` ([classes.py:13](classes.py#L13)) : `bird` → oiseau ; `amphibian`, `amphibian_contact_call` → amphibien ; `false_friend` → faux ami ; `orthoptera` → orthoptère ; `rain` → pluie ; `background` → fond ; `artefact_muffled`, `artefact_in_bag` → artefact ; `other` → autre. `POSITIVE_CLASSES` ([classes.py:28](classes.py#L28)) : une classe par cible du détecteur (`labels.TARGET_CODES`, `cibles.yaml` du détecteur), et `cible` (`ANY_TARGET`) pour un positif dont le label ne dit pas laquelle ; `Head.decision` somme les cibles contre le reste.
 - Pourquoi (commentaire) : une fenêtre négative sans label (extrait écouté où rien n'a été noté) rejoint le fond (n° 124) ; le paramètre `presumed` est retiré au n° 231 ; `artefact_in_bag` est l'ancien nom, d'avant le n° 203.

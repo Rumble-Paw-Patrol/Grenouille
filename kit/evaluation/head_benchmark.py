@@ -37,21 +37,29 @@ Deux mesures :
    comparaisons appariées contre la tête de référence (`head.reference`) ; diagnostic du fond
    capté (prototype différentiel contre prototype simple, §3) ; scores hors-fold enregistrés
    (`kit/evaluation/oof.py`).
-2. `annotation_curve` : AP sur un site jugé selon le nombre k d'enregistrements positifs de ce
-   site ajoutés à l'entraînement (k = 0 : transfert pur). Hypothèse à tester (notes.md) : le
-   prototype différentiel, qui retire la moyenne du site, ferait mieux que le linear probe
-   quand le site est peu annoté ; le linear probe reprendrait l'avantage avec k. Protocole :
-   - pour chaque unité jugée (point, c'est-à-dire micro, tant que tous les positifs viennent
-     de Mataroni, site ensuite ; colonne `unit`, jamais une cible de `cibles.yaml`), ses
-     enregistrements sont coupés en deux moitiés tirées au hasard (positifs et négatifs
-     séparément) : une moitié de test, fixe pour tous les k, et une réserve ;
+2. `annotation_curve` : AP sur une unité jugée (point ou site, `head.curve.by`) selon le nombre
+   k d'enregistrements positifs de cette unité ajoutés à l'entraînement (k = 0 : transfert
+   pur). Hypothèse à tester (notes.md) : le prototype différentiel, qui retire la moyenne du
+   site, ferait mieux que le linear probe quand l'unité est peu annotée ; le linear probe
+   reprendrait l'avantage avec k. Protocole :
+   - pour chaque unité jugée (le point, c'est-à-dire le micro, tant que les positifs viennent
+     d'un seul site ; le site quand ils en couvrent plusieurs ; colonne `unit`, jamais une
+     cible de `cibles.yaml`), ses enregistrements sont coupés en deux moitiés tirées au hasard
+     (positifs et négatifs séparément) : une moitié de test, fixe pour tous les k, et une
+     réserve ;
    - l'entraînement = toutes les autres unités + k enregistrements positifs de la réserve, et
      une part proportionnelle de ses négatifs (fenêtres écoutées, n° 231). Les k sont emboîtés
-     (k = 2 contient k = 1) ;
+     (k = 2 contient k = 1) ; une unité n'atteint que les k que sa réserve permet ;
    - `repeats` tirages par unité ; C des têtes logistiques choisi une fois par unité, sur les
      autres unités ;
-   - écart de chaque tête à la référence, apparié par (unité, tirage), avec intervalle
-     bootstrap : l'hypothèse tient si l'écart différentiel − logistique est > 0 aux petits k.
+   - écart de chaque tête à la référence, apparié par (unité, tirage) : intervalle par tirage
+     avec remise des unités, descriptif ; « significatif » d'après un test exact de
+     permutation des signes des écarts par unité, corrigé de Holm sur toutes les (tête, k),
+     donc jamais sous 6 unités (p minimale 2/2^n, X7 du troisième tour de l'audit de
+     portabilité) ; l'hypothèse tient si l'écart différentiel − logistique est > 0 aux petits k ;
+   - AP moyenne par (tête, k) : la figure ne trace que les k atteints par toutes les unités
+     jugées, pour que la courbe suive k et non l'unité qui reste (X10) ; le tableau garde les
+     autres k avec leur `n_units` (`all_units` faux).
    Plusieurs cibles : la courbe porte sur une cible (`target`, un contre les autres).
 """
 
@@ -613,10 +621,11 @@ def annotation_curve(
 ) -> dict[str, pd.DataFrame]:
     """Courbe d'apprentissage par unité jugée, point ou site (`by`, voir le module). Renvoie
     `runs` (une ligne par tête, unité `unit`, tirage et k), `summary` (moyenne par tête et k,
-    `n_units`) et `gaps` (écart apparié de chaque tête à la référence, par k, avec intervalle
-    bootstrap). `target` : la cible jugée, facultative s'il n'y en a qu'une (D20 et S43 de
-    l'audit de portabilité : « cible » désignait les points, et la courbe la réunion des
-    cibles)."""
+    `n_units`, `all_units` ; `attrs` : `by`, `k_grid`, `n_units_total`) et `gaps` (écart
+    apparié de chaque tête à la référence, par k, intervalle par tirage avec remise, `p`,
+    `p_holm`, `significant`). `target` : la cible jugée, facultative s'il n'y en a qu'une
+    (D20 et S43 de l'audit de portabilité : « cible » désignait les points, et la courbe la
+    réunion des cibles)."""
     head_cfg = cfg["head"]
     curve = head_cfg.get("curve", {}) or {}
     methods = expand_methods(methods) or list(curve.get("methods", ["prototype", "logistic"]))
@@ -737,9 +746,12 @@ def annotation_curve(
     if runs.empty:
         raise ValueError(f"aucune unité ({by}) jugée : {_curve_skipped(skipped, by)}")
     reference = canonical(head_cfg.get("reference", "logistic"))
+    summary = _curve_summary(runs)
+    # unité, grille et unités jugées, pour la figure et le rapport (X10, X14)
+    summary.attrs.update(by=by, k_grid=list(k_grid), n_units_total=int(runs["unit"].nunique()))
     return {
         "runs": runs,
-        "summary": _curve_summary(runs),
+        "summary": summary,
         "gaps": _curve_gaps(runs, reference, cfg["benchmark"]["n_boot"], seed),
     }
 
@@ -773,7 +785,11 @@ def _ap(
 
 
 def _curve_summary(runs: pd.DataFrame) -> pd.DataFrame:
-    return (
+    """AP moyenne par (tête, k), `n_units` unités ; `all_units` : toutes les unités jugées y
+    sont (X10 du troisième tour de l'audit de portabilité : sans quoi la moyenne d'un grand k
+    ne porte que sur les unités riches)."""
+    total = runs["unit"].nunique()
+    out = (
         runs.groupby(["head", "k"])
         .agg(
             ap_mean=("ap", "mean"),
@@ -783,15 +799,66 @@ def _curve_summary(runs: pd.DataFrame) -> pd.DataFrame:
         )
         .reset_index()
     )
+    return out.assign(all_units=out["n_units"] == total)
+
+
+def curve_k_note(summary: pd.DataFrame) -> str | None:
+    """Phrase du rapport de `heads-curve` sur les k demandés (`summary.attrs["k_grid"]`) qui
+    manquent, aucune unité n'ayant assez de positifs en réserve, ou qui ne portent que sur une
+    partie des unités jugées : ceux-là ne sont pas tracés, leur moyenne suit l'unité qui reste
+    et non k (X10 du troisième tour de l'audit de portabilité). None si tous sont complets."""
+    if summary.empty:
+        return None
+    by = summary.attrs.get("by", "point")
+    per_k = summary.groupby("k")["n_units"].max()
+    total = int(summary.attrs.get("n_units_total", per_k.max()))
+    missing = [k for k in summary.attrs.get("k_grid", []) if k not in per_k.index]
+    partial = [f"k={k} ({n} sur {total})" for k, n in per_k.items() if n < total]
+    parts = []
+    if missing:
+        parts.append(
+            "k sautés, aucune unité n'ayant assez d'enregistrements positifs en réserve : "
+            + ", ".join(str(k) for k in missing)
+        )
+    if partial:
+        parts.append(
+            f"k jugés sur une partie des unités ({by}) seulement, gardés dans le tableau mais "
+            "pas tracés (leur moyenne suit les unités qui restent) : " + ", ".join(partial)
+        )
+    return " ; ".join(parts) + "." if parts else None
+
+
+def _sign_flip_p(values: np.ndarray, n_draws: int, rng: np.random.Generator) -> float:
+    """p-valeur bilatérale du test de permutation des signes de la moyenne de `values` (un
+    écart par unité) : exacte jusqu'à 16 unités (2^n signes), sinon `n_draws` tirages au hasard
+    ((nombre + 1) / (n_draws + 1)). La plus petite p exacte est 2/2^n : 0,5 à 2 unités,
+    0,0625 à 5, 0,031 à 6 (X7 du troisième tour de l'audit de portabilité). NaN sous 2 unités."""
+    v = np.asarray(values, dtype=float)
+    n = len(v)
+    if n < 2:
+        return float("nan")
+    observed = abs(v.mean()) * (1 - 1e-9) - 1e-12  # égalités comptées malgré les arrondis
+    if n <= 16:
+        signs = 1 - 2 * ((np.arange(2**n)[:, None] >> np.arange(n)) & 1)
+        return float((np.abs((signs * v).mean(axis=1)) >= observed).mean())
+    signs = rng.choice([-1.0, 1.0], size=(max(1, n_draws), n))
+    hits = int((np.abs((signs * v).mean(axis=1)) >= observed).sum())
+    return (hits + 1) / (len(signs) + 1)
 
 
 def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> pd.DataFrame:
-    """Écart moyen AP(tête) − AP(référence) par k, apparié par (unité jugée, tirage) ; IC par
-    tirage avec remise des unités ; une seule unité, jamais significatif (T10, portabilité)."""
+    """Écart moyen AP(tête) − AP(référence) par k, apparié par (unité jugée, tirage). `lo`,
+    `hi` : intervalle par tirage avec remise des unités, descriptif (avec n unités, il tombe
+    vers [min ; max]). `p` : test de permutation des signes des écarts par unité
+    (`_sign_flip_p`) ; `p_holm` : corrigée de Holm sur toutes les (tête, k) du tableau ;
+    `significant` : p_holm < 0,05, donc jamais sous 6 unités (X7 du troisième tour de l'audit
+    de portabilité ; avant, l'intervalle seul, sans Holm : « significatif » une fois sur deux
+    à 2 unités sans écart réel) ; une seule unité, jamais significatif (T10)."""
     if reference not in set(runs["head"]):
         return pd.DataFrame()
     wide = runs.pivot_table(index=["unit", "repeat", "k"], columns="head", values="ap")
     rng = np.random.default_rng(seed)
+    signs = np.random.default_rng(seed)  # à part : les intervalles ne bougent pas avec le test
     rows = []
     for method in [m for m in wide.columns if m != reference]:
         diff = (wide[method] - wide[reference]).dropna().rename("gap").reset_index()
@@ -813,14 +880,40 @@ def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> p
                     "lo": float(lo),
                     "hi": float(hi),
                     "n_units": len(per_unit),
-                    "significant": bool(len(per_unit) > 1 and (lo > 0 or hi < 0)),
+                    "p": _sign_flip_p(per_unit, n_boot, signs),
                 }
             )
-    return pd.DataFrame(rows)
+    out = with_holm(pd.DataFrame(rows))
+    if out.empty:
+        return out
+    return out.assign(significant=out["significant_holm"].fillna(False).astype(bool)).drop(
+        columns="significant_holm"
+    )
+
+
+def curve_reach_note(gaps: pd.DataFrame, alpha: float = 0.05) -> str | None:
+    """Phrase du rapport de `heads-curve` quand aucun écart ne peut être dit significatif, faute
+    d'unités pour ce nombre de comparaisons : la plus petite p d'un test des signes sur n unités
+    est 2/2^n, que Holm multiplie par M (à M = 48, il faut 11 unités). « Aucun « * » » n'y dit
+    alors rien des têtes (X7 ; même souci que `evaluate.holm_reach`). None sinon."""
+    judged = gaps[gaps["p"].notna()] if "p" in gaps else gaps
+    if judged.empty:
+        return None
+    m, n = len(judged), int(judged["n_units"].max())
+    if 2 / 2**n * m < alpha:
+        return None
+    needed = next(k for k in range(2, 64) if 2 / 2**k * m < alpha)
+    return (
+        f"Holm sur {m} comparaisons, {n} unités au plus : aucun écart ne peut être dit "
+        f"significatif, quel que soit l'écart ; il faut au moins {needed} unités, ou moins de "
+        "têtes et de k (`--methods`, `--k`)."
+    )
 
 
 def plot_curve(summary: pd.DataFrame, path) -> bool:
-    """Courbe AP moyenne contre k, une ligne par tête (PNG). Faux si matplotlib manque."""
+    """Courbe AP moyenne contre k, une ligne par tête (PNG), sur les seuls k atteints par toutes
+    les unités jugées (`all_units`, X10) ; l'unité (`summary.attrs["by"]`, point par défaut) et
+    leur nombre dans les axes et la légende (X14). Faux si matplotlib manque."""
     try:
         import matplotlib
 
@@ -828,13 +921,16 @@ def plot_curve(summary: pd.DataFrame, path) -> bool:
         import matplotlib.pyplot as plt
     except ImportError:
         return False
+    by = summary.attrs.get("by", "point")
+    shown = summary[summary["all_units"]] if "all_units" in summary else summary
+    n_units = int(shown["n_units"].max()) if len(shown) else 0
     fig, ax = plt.subplots(figsize=(7, 4))
-    for head, part in summary.groupby("head"):
+    for head, part in shown.groupby("head"):
         ax.errorbar(
             part["k"], part["ap_mean"], yerr=part["ap_sd"], marker="o", capsize=3, label=head
         )
-    ax.set_xlabel("enregistrements positifs annotés du site jugé (k)")
-    ax.set_ylabel("AP moyenne (site jugé)")
+    ax.set_xlabel(f"enregistrements positifs annotés de l'unité jugée ({by}) : k")
+    ax.set_ylabel(f"AP moyenne sur {n_units} unités ({by})")
     ax.set_xscale("symlog", linthresh=1)
     ax.legend()
     fig.tight_layout()
