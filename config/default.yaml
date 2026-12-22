@@ -634,6 +634,10 @@ selection:
   # Tout ce qui est écouté sans intervalle devient négatif. null : toujours l'enregistrement
   # entier. 300 : un enregistrement de Blanci (120 s) reste écouté en entier.
   max_extract_s: 300
+  # Paquet d'écoute (`kit <détecteur> paquet`) : taille estimée du .zip, en Mo, au-delà de
+  # laquelle rien n'est écrit (environ 1 octet par échantillon et par piste : 120 s en stéréo à
+  # 48 kHz ≈ 11,5 Mo). `--taille-max` la remplace pour un paquet ; null : pas de plafond.
+  max_package_mb: 4000
 
 # Bases annotées reçues (`annotations_recues/` du détecteur ; `kit <détecteur> import-annotations`,
 # clic 1) : étiquette reçue → code de cible (positif), étiquette du poste (`false_friend`,

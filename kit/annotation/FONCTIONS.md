@@ -26,7 +26,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Les fichiers du poste
 
-#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:554](workbench.py#L554) ; `SEND_FOLDER` — [app.py:1060](app.py#L1060)
+#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:554](workbench.py#L554) ; `SEND_FOLDER` — [app.py:1064](app.py#L1064)
 
 - Quand : calculées à l'import de chaque module, donc pour le détecteur du processus ; les tests les remplacent par `monkeypatch`.
 - Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous. `SEND_FOLDER` est tiré de `projets.ANNOTATIONS_DIR` (même valeur), relu à chaque exécution du script du poste : un test qui remplace `projets.ANNOTATIONS_DIR` par un dossier temporaire y reçoit aussi les copies à envoyer. Avant le 07/12/2026, `SEND_FOLDER` était calculé à part, et les tests lents du poste (`test_app.py`) réécrivaient le vrai `annotations/a_envoyer/Léonard_reponses.json` (aujourd'hui sous `detecteurs/Blanci/`) avec un annotateur « léonard » et un extrait fictif (même fichier sous Windows, qui ne distingue pas la casse).
@@ -35,7 +35,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 #### `ensure_start_project()` — [projets.py:242](projets.py#L242)
 
-- Quand : au début de chaque passage de [`app.main`](app.py#L1788), avant `activate`.
+- Quand : au début de chaque passage de [`app.main`](app.py#L1792), avant `activate`.
 - Reçoit : rien (le détecteur du processus). Renvoie : le dossier d'annotations du détecteur.
 - Fait : pour tout détecteur, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Celui de Blanci est l'en-tête d'origine (A. blanci et sa grenouille, `bandeau.ORIGINAL_HEADER`), versionné dans `detecteurs/Blanci/annotations/entete/entete.json` : rien n'est écrit pour lui. Avant le n° 228 : rien pour Blanci (None), l'en-tête d'origine venant du code. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
 - Pourquoi : un nouveau détecteur ne doit hériter ni de l'en-tête d'A. blanci (chant et sprite de Molokoi) ni de ses étiquettes ; écrire d'avance `etiquettes.json` aurait figé la liste des cibles du premier lancement.
@@ -166,6 +166,19 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Pourquoi : lot 6 de l'audit de portabilité (S18, S19, S22). Un candidat de 3 s validé dans un fichier de 44 min (Kwata) rangeait tout le fichier comme écouté, donc négatif, et chargeait l'audio entier ; le paquet coupait l'audio et nos intervalles aux 3 s du candidat (proposition vide, `--intervalle` ne trouvait rien) alors que le poste range l'enregistrement entier ; un clip de 2 s donnait un extrait 0–3 s. Blanci (120 s) : rien ne change.
 - Limite : deux candidats d'un même long fichier dans deux tranches voisines donnent deux extraits qui ne se recouvrent que si l'un déborde de sa tranche.
 
+#### `max_package_mb(cfg)`, `estimated_size(con, queue)` — [paquet.py:123](paquet.py#L123), [paquet.py:135](paquet.py#L135)
+
+- Quand : `kit <détecteur> paquet`, entre le calcul des extraits et l'écriture.
+- Fait : `estimated_size` rend la durée d'audio et la taille attendue du .zip et du dossier, d'après la base seule (durée des extraits × `sample_rate` × `channels`, 1 octet par échantillon et par piste, dossier 1,32 fois le .zip), sans lire l'audio ; un extrait à fréquence ou pistes inconnues est compté à part (`unknown`). `max_package_mb` : le plafond, `selection.max_package_mb` (défaut `MAX_PACKAGE_MB`, 4 000 Mo ; null : aucun). La commande dit la taille, puis s'arrête au-delà du plafond, code 1, sans rien écrire ; `--taille-max` (Mo) le remplace.
+- Pourquoi : suite de l'audit de portabilité (S18, S19). Depuis que le paquet envoie l'extrait du poste, un candidat hors file « plan » pèse ≈ 40 fois plus (11,5 Mo pour 120 s en stéréo à 48 kHz), et la taille n'était dite qu'une fois le .zip écrit. 4 000 Mo : au-dessus de la plus grosse file de Blanci (`test_v1`, 2 880 Mo), qu'aucun défaut ne doit refuser.
+- Limite : une estimation. Mesuré : 0,995 octet par échantillon sur le paquet « doutes » (terrain) ; un bruit blanc fort peut en demander près de 2, un enregistrement presque muet bien moins.
+
+#### `discard_notice(con, recording_id, comment)` — [workbench.py:1201](workbench.py#L1201)
+
+- Quand : `app._save_extract`, après chaque extrait envoyé ; affiché une fois par `app.main` au passage suivant (`st.toast`, 10 s).
+- Fait : si le commentaire dit l'enregistrement inutilisable (`labels.CONDITION_TAGS["discard"]`), dit qu'il est écarté en entier et comment l'annuler (renvoyer l'extrait avec un autre commentaire) ; s'il porte `keep` (cible entendue), dit qu'il reste gardé. None sinon.
+- Pourquoi : S21 de l'audit de portabilité. `discard` écarte toujours, sans réglage pour le lever, et un commentaire mal lu (« intervalle à supprimer ») écartait tout l'enregistrement sans un mot. Le poste empaqueté (`web/poste.html`) ne le dit pas : le commentaire n'y est lu qu'à l'import.
+
 #### `register_base_labels(con, own)` — [workbench.py](workbench.py)
 
 - Quand : après `externes.import_external` (`kit <détecteur> import-annotations`, étape `inventaire` du clic 1).
@@ -203,12 +216,12 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Interface
 
-#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:218](app.py#L218), [app.py:921](app.py#L921), [app.py:1788](app.py#L1788)
+#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:219](app.py#L219), [app.py:922](app.py#L922), [app.py:1792](app.py#L1792)
 
 - `_setup` surveille toutes les couches de la config et ouvre `require_database(cfg)` ; `main` crée l'en-tête de départ (`ensure_start_project`), affiche le message et s'arrête si la base manque, lit les taxons du projet (`header_taxa`), en tire les cibles (`project_targets`), la bande d'écoute, les bandes par étiquette, le haut de la vue et le calage des couleurs, passés au visualiseur et à `_save_extract` (FME).
-- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2170](app.py#L2170)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
+- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2176](app.py#L2176)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
 
-#### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2850](viewer.py#L2850) ; `paquet.build_package` — [paquet.py:151](paquet.py#L151)
+#### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2850](viewer.py#L2850) ; `paquet.build_package` — [paquet.py:199](paquet.py#L199)
 
 - Quand : à chaque passage du poste (`app.main`) ; le paquet écrit les mêmes valeurs dans `paquet.js`, que `web/poste.html` transmet.
 - Fait : `viewer_args` passe `bands` (FME par étiquette, `fmeOf`), `fcolor` (bas du calage des couleurs, `reference`) et `detector` (défaut : `detecteurs.detector_name()`) au composant ; sans `bands` ni `fcolor`, le comportement d'avant (bande d'écoute, 500 Hz). Le paquet écrit `band`, `bands`, `fview`, `fcolor` tirés des cibles du détecteur (Blanci : 4,4–5,5 kHz, 10 kHz, 500 Hz, comme avant) et `detector`.
@@ -220,11 +233,11 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3540](../cli.py#L3540), [cli.py:755](../cli.py#L755), [cli.py:808](../cli.py#L808), [cli.py:929](../cli.py#L929), [cli.py:900](../cli.py#L900)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3579](../cli.py#L3579), [cli.py:756](../cli.py#L756), [cli.py:809](../cli.py#L809), [cli.py:930](../cli.py#L930), [cli.py:901](../cli.py#L901)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
 - `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.
 - `export-labels` et `import-labels` : dossier par défaut `detecteurs.annotations_dir()` (`detecteurs/<Nom>/annotations/`). `import-labels` : un nouvel annotateur et une étiquette ajoutée (`custom_…`) vont dans `annotateurs.txt` et `etiquettes.json` du dossier d'annotations du détecteur, même si `--dossier` lit ailleurs, pour tous les détecteurs (avant le n° 228 : Blanci gardait les fichiers par défaut du poste, ceux d'`annotations/` du dépôt). Depuis le 07/12/2026, ce travail est fait par `workbench.register_imported` (partagé avec le clic 1), et les étiquettes ajoutées se lisent aussi dans les fichiers de réponses (`service.imported_label_codes`), plus seulement dans les CSV ; `MY_NAMES` est passé de `cli.py` à `workbench.py`.
 - `paquet` (lot 6 de l'audit de portabilité) : chaque candidat part avec l'extrait que le poste aurait rangé (`paquet.listened_extracts`, `workbench.listened_extent` : enregistrement entier jusqu'à `selection.max_extract_s`, sa tranche au-delà, le candidat pour une file « plan » ; une file sans colonne `source` est lue « active », `workbench.DEFAULT_SOURCE`, comme au poste par `load_candidates`) ; l'audio, nos intervalles (proposition) et la clé de l'extrait suivent ses bornes, le candidat reste surligné (`candidate`). Avant (S19), le paquet coupait aux 3 s du candidat. `--projet P` lit les files du projet P du poste et part avec ses étiquettes ajoutées et ses qualités (F53 ; avant : celles du détecteur, qualités A, B, C en dur) ; projet inconnu : code 2. Chaque paquet a un identifiant tiré au hasard (`id`) : la mémoire du navigateur, la clé de la copie de sauvegarde des intervalles et le dossier de réponses en dépendent, et le fichier de réponses s'appelle `<annotateur>_<détecteur>_<paquet>_reponses.json` (S20, F54 : avant, deux paquets du même nom, même de deux détecteurs, mêlaient leurs réponses). Format des réponses : `kit-reponses-1` (D22 ; `blanci-reponses-1` relu). Un fichier mono n'a qu'une piste ; la piste 1 d'une réponse d'un ancien paquet est rangée en 0 (F51).
-- Import des réponses (`service._import_set`, lot 6) : un extrait ou un intervalle qui dépasse la fin du fichier est coupé (`beyond_file`, S22), une étiquette hors du schéma du détecteur est rangée et dite (`foreign_labels`, S20) ; `import-labels` et l'étape `inventaire` l'affichent (`import_warnings`).
+- Import des réponses (`service._import_set`, lot 6) : un extrait ou un intervalle qui dépasse la fin du fichier est coupé (`beyond_file`, S22), une étiquette inconnue du détecteur est rangée en `inconnu_<nom>`, écartée de l'apprentissage, et dite (`foreign_labels`, S20 ; S99 : comme dans une table reçue, par le même résolveur `externes.label_resolver`, `annotations.correspondances` comprises, `service._received_labels` ; avant, rangée telle quelle et comptée négative ; un extrait déjà importé n'est pas repris) ; `import-labels` et l'étape `inventaire` l'affichent (`import_warnings`).
 - Nom par défaut d'`export-labels` (`--annotateur`) et de `paquet` (`--de`) : `workbench.default_annotators` (liste du détecteur, sinon seul annotateur de la base), affiché avec son origine ; sinon l'option est obligatoire, code 2. `export-labels` refuse de réécrire vide un export qui a des lignes quand le nom n'a aucun extrait dans la base (code 1), sauf `--force`. Sans base, le message de `_annotation_db` vient avant toute question de nom.

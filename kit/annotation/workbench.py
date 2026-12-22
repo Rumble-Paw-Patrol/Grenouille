@@ -1198,6 +1198,34 @@ def save_span(
     )
 
 
+def discard_notice(con: sqlite3.Connection, recording_id: str, comment: str | None) -> str | None:
+    """Message du poste quand le commentaire d'un extrait qu'on vient d'envoyer dit
+    l'enregistrement inutilisable (« poubelle », « dans le sac », « à supprimer »… :
+    `labels.CONDITION_TAGS["discard"]`, S21 de l'audit de portabilité) : tout l'enregistrement
+    est écarté (`qc.excluding_flags`), ou gardé quand même s'il porte `keep`. None : rien à
+    dire."""
+    from kit.inputs.qc import DISCARD_FLAG, KEEP_FLAG, flag_raised, parse_flags
+
+    if DISCARD_FLAG not in comment_fields(comment).get("tags", ()):
+        return None
+    row = con.execute(
+        "SELECT path, qc_flags FROM recordings WHERE recording_id = ?", (recording_id,)
+    ).fetchone()
+    flags = parse_flags(row[1]) if row else {}
+    if not flag_raised(flags, DISCARD_FLAG):
+        return None
+    name = str(row[0]).replace("\\", "/").rsplit("/", 1)[-1]
+    if flags.get(KEEP_FLAG):
+        return (
+            f"{name} gardé malgré le commentaire (inutilisable) : une cible y a été entendue, "
+            "ou il a été gardé à la main."
+        )
+    return (
+        f"{name} écarté en entier (commentaire : inutilisable). Pour annuler, renvoyer l'extrait "
+        "avec un autre commentaire."
+    )
+
+
 # --- Extrait écouté d'un candidat --------------------------------------------------------------
 
 # Extrait le plus long écouté d'un coup, au poste comme dans le paquet d'écoute (S18 et S19 de

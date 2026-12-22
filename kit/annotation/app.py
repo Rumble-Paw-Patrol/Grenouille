@@ -124,6 +124,7 @@ from kit.annotation.workbench import (
     content_filter_names,
     default_label_of,
     default_track,
+    discard_notice,
     extract_comments,
     extract_history,
     extract_intervals,
@@ -959,6 +960,9 @@ def _save_extract(
         st.error(str(exc))
         return False
     st.session_state["validated"] = st.session_state.get("validated", 0) + 1
+    # Commentaire qui écarte l'enregistrement (S21) : dit au passage suivant (`main`), la page
+    # étant relancée juste après l'envoi.
+    st.session_state["discard_notice"] = discard_notice(con, candidate["recording_id"], comment)
     _send_copy(con, annotator.strip())
     return True
 
@@ -1810,6 +1814,8 @@ def main() -> None:
     except FileNotFoundError as exc:  # détecteur sans base : l'inventaire d'abord
         st.error(str(exc))
         return
+    if notice := st.session_state.pop("discard_notice", None):  # dernier envoi (`_save_extract`)
+        st.toast(notice, icon="⚠️", duration="long")
     if queues_dir is not None:  # les files d'écoute du projet, pas celles du projet de départ
         queues_dir.mkdir(parents=True, exist_ok=True)
         cfg = {**cfg, "paths": {**cfg["paths"], "queues": str(queues_dir)}}

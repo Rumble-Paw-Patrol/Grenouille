@@ -35,6 +35,16 @@ from kit.core.locate import locate
 
 PAGE = Path(__file__).with_name("web") / "poste.html"
 
+# Taille d'un paquet, estimée avant de l'écrire (`estimated_size`) : le .zip pèse environ 1 octet
+# par échantillon et par piste (FLAC 16 bits en base64, zippé ; mesuré : 0,995 sur le paquet
+# « doutes » du 29/10/2026, 0,993 sur du bruit), le dossier laissé à côté 1,32 fois le .zip.
+ZIP_BYTES_PER_SAMPLE = 1.0
+FOLDER_RATIO = 1.32
+# Plafond de cette estimation, en Mo (`selection.max_package_mb`, `paquet --taille-max`) : au-delà
+# de toutes les files de Blanci (test_v1, 1 000 extraits de 30 s : 2 880 Mo), sous les 4 Go d'un
+# .zip que tout ordinateur sait ouvrir.
+MAX_PACKAGE_MB = 4000.0
+
 README = """Paquet d'écoute « {name} »
 {line}
 
@@ -108,6 +118,44 @@ def listened_extracts(
     out = queue.assign(start_s=[a for a, _ in extents], end_s=[b for _, b in extents])
     out = out[out["end_s"] > out["start_s"]]
     return out.drop_duplicates(["recording_id", "start_s", "end_s"]).reset_index(drop=True)
+
+
+def max_package_mb(cfg: dict | None) -> float | None:
+    """`selection.max_package_mb` du détecteur (défaut `MAX_PACKAGE_MB`), en Mo ; None : pas de
+    plafond."""
+    value = ((cfg or {}).get("selection") or {}).get("max_package_mb", MAX_PACKAGE_MB)
+    if value is None:
+        return None
+    value = float(value)
+    if not value > 0:
+        raise ValueError(f"selection.max_package_mb : {value} (attendu : un nombre > 0 ou null)")
+    return value
+
+
+def estimated_size(con: sqlite3.Connection, queue: pd.DataFrame) -> dict[str, float]:
+    """Taille du paquet de `queue` (colonnes `start_s` et `end_s` de `listened_extracts`), d'après
+    la base seule, sans lire l'audio : `audio_s` (secondes écoutées), `zip_mb` et `folder_mb`
+    (Mo, `ZIP_BYTES_PER_SAMPLE` par échantillon et par piste, `FOLDER_RATIO`), `unknown`
+    (extraits sans fréquence d'échantillonnage ou nombre de pistes en base : comptés dans
+    `audio_s`, pas dans la taille)."""
+    ids = list(dict.fromkeys(queue["recording_id"]))
+    rates = {
+        rid: (sample_rate or 0) * (channels or 0)
+        for rid, sample_rate, channels in con.execute(
+            "SELECT recording_id, sample_rate, channels FROM recordings "
+            f"WHERE recording_id IN ({', '.join('?' * len(ids))})",
+            ids,
+        )
+    }
+    seconds = (queue["end_s"] - queue["start_s"]).astype(float)
+    per_second = queue["recording_id"].map(rates).fillna(0).astype(float)
+    zip_mb = float((seconds * per_second).sum()) * ZIP_BYTES_PER_SAMPLE / 1e6
+    return {
+        "audio_s": float(seconds.sum()),
+        "zip_mb": zip_mb,
+        "folder_mb": zip_mb * FOLDER_RATIO,
+        "unknown": int((per_second == 0).sum()),
+    }
 
 
 def extracts_with_label(

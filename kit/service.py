@@ -1614,9 +1614,11 @@ def import_warnings(report: dict[str, Any]) -> list[str]:
         )
     if report.get("foreign_labels"):
         lines.append(
-            "étiquettes hors du schéma de ce détecteur (ni cible, ni étiquette du poste, ni "
-            "custom_…), importées telles quelles : " + ", ".join(report["foreign_labels"])
-            + " ; réponses d'un paquet d'un autre détecteur ?"
+            "étiquettes inconnues de ce détecteur, rangées en inconnu_… et écartées de "
+            "l'apprentissage (ni positives, ni négatives) : " + ", ".join(report["foreign_labels"])
+            + " ; réponses d'un paquet d'un autre détecteur ? Un extrait déjà importé n'est pas "
+            "relu : pour rattacher une étiquette, réécouter l'extrait au poste (ou, avant "
+            "l'import, l'ajouter à annotations.correspondances)"
         )
     return lines
 
@@ -1624,8 +1626,8 @@ def import_warnings(report: dict[str, Any]) -> list[str]:
 def _import_report() -> dict[str, Any]:
     """Rapport vide d'un import : extraits et fenêtres importés, déjà en base, sur un
     enregistrement absent ; `beyond_file` : extraits et fenêtres coupés ou retirés à la fin du
-    fichier (S22) ; `foreign_labels` : étiquettes qui ne sont ni du schéma du détecteur, ni
-    ajoutées (`custom_…`), importées telles quelles mais dites (S20) ; `older` : extraits
+    fichier (S22) ; `foreign_labels` : étiquettes telles que reçues, inconnues du détecteur,
+    rangées en `inconnu_…` et écartées (S20, S99, `_received_labels`) ; `older` : extraits
     écoutés avant une écoute déjà en base qui les recouvre (S93 : ils ne la remplacent pas)."""
     return {
         "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
@@ -1643,6 +1645,23 @@ def imported_label_codes(folder: Path) -> set[str]:
             table = io.StringIO(data["intervalles_annotes"])
             frames.append(pd.read_csv(table, usecols=["label"]))
     return {str(code) for frame in frames for code in frame["label"].dropna()}
+
+
+def _received_labels(labels: pd.Series) -> dict[str, tuple[str, bool]]:
+    """{étiquette reçue : (étiquette rangée, reconnue ?)} des étiquettes d'une réponse que
+    `interval_label_allowed` refuse, par le résolveur des tables reçues (`externes.label_resolver`,
+    avec les `annotations.correspondances` du détecteur du processus) : une étiquette inconnue
+    devient `inconnu_<nom>`, écartée, au lieu d'être rangée telle quelle et comptée négative (S99
+    de l'audit de portabilité). Les autres étiquettes n'y sont pas ; une case vide est « »."""
+    foreign = {_text(label) or "" for label in labels}
+    foreign = {label for label in foreign if not interval_label_allowed(label)}
+    if not foreign:
+        return {}
+    from kit.core.config import default_user_config, load_config
+    from kit.inputs.externes import label_resolver
+
+    resolve = label_resolver(load_config(default_user_config()))
+    return {label: resolve(label) for label in foreign}
 
 
 def _import_set(
@@ -1670,6 +1689,7 @@ def _import_set(
         report["annotators"] += [a for a in map(_text, extracts["annotator"]) if a]
         intervals = pd.read_csv(intervals_csv) if intervals_csv is not None else pd.DataFrame()
         by_span = dict(tuple(intervals.groupby("span_id"))) if len(intervals) else {}
+        received = _received_labels(intervals["label"]) if len(intervals) else {}
         for row in extracts.itertuples(index=False):
             # L'identifiant s'il est écrit (un paquet d'écoute range l'audio à plat, sans le
             # chemin d'origine), sinon celui qui se déduit du chemin (exports d'avant).
@@ -1740,11 +1760,12 @@ def _import_set(
                 inside = clipped["end_s"] - clipped["start_s"].astype(float) >= 0.01
                 report["beyond_file"] += int((clipped["end_s"] < span["end_s"]).sum())
                 span = clipped[inside]
+            sent = [_text(label) or "" for label in span["label"]]
+            stored = [received.get(label, (label, True)) for label in sent]
             report["foreign_labels"] += [
-                str(c)
-                for c in span["label"]
-                if str(c) not in INTERVAL_LABELS and not str(c).startswith(CUSTOM_PREFIX)
+                label or "(vide)" for label, (_, ok) in zip(sent, stored, strict=True) if not ok
             ]
+            span = span.assign(label=[label for label, _ in stored])
             con.executemany(
                 f"INSERT INTO intervals ({INTERVAL_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [

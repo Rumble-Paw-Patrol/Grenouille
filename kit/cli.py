@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import inspect
+import math
 import re
 import sqlite3
 import sys
@@ -959,12 +960,27 @@ def package(
             "dans le paquet. Défaut : le projet de départ."
         ),
     ] = None,
+    taille_max: Annotated[
+        float | None,
+        typer.Option(
+            min=1,
+            help="Plafond de la taille estimée du .zip, en Mo : au-delà, rien n'est écrit. "
+            "Défaut : selection.max_package_mb.",
+        ),
+    ] = None,
 ) -> None:
     """Paquet d'écoute à envoyer à un encadrant sans GitHub ni disques : le poste, une file
     d'écoute, l'audio de ses extraits et nos intervalles, ouvert d'un double-clic
-    (`annotation/paquet.py`). Ses réponses reviennent par mail (`kit <détecteur> import-labels`)."""
+    (`annotation/paquet.py`). Ses réponses reviennent par mail (`kit <détecteur> import-labels`).
+    La taille estimée est dite avant l'écriture ; au-delà du plafond (`--taille-max`), code 1."""
     from kit.annotation import projets
-    from kit.annotation.paquet import build_package, extracts_with_label, listened_extracts
+    from kit.annotation.paquet import (
+        build_package,
+        estimated_size,
+        extracts_with_label,
+        listened_extracts,
+        max_package_mb,
+    )
     from kit.annotation.selection import queue_dir
 
     cfg = _cfg(ctx)
@@ -991,10 +1007,33 @@ def package(
         queue = extracts_with_label(con, queue, intervalle, authors, cfg)
     if queue.empty:
         raise typer.BadParameter("aucun extrait à envoyer")
+    # La taille avant d'écrire : un candidat hors file « plan » part avec son enregistrement
+    # entier, ≈ 40 fois l'audio du candidat seul à 120 s (S18, S19).
+    size = estimated_size(con, queue)
+    typer.echo(
+        f"{len(queue)} extraits, {size['audio_s'] / 60:.0f} min d'audio ; taille estimée : "
+        f".zip ≈ {size['zip_mb']:.0f} Mo, dossier à côté ≈ {size['folder_mb']:.0f} Mo"
+        + (
+            f" (sans {size['unknown']} extraits à fréquence ou pistes inconnues en base)"
+            if size["unknown"]
+            else ""
+        )
+    )
+    limit = max_package_mb(cfg) if taille_max is None else taille_max
+    if limit is not None and size["zip_mb"] > limit:
+        typer.echo(
+            f"Erreur : paquet estimé à {size['zip_mb']:.0f} Mo, au-delà du plafond de "
+            f"{limit:.0f} Mo ; rien n'est écrit. Réduire la file (moins de candidats, "
+            "--intervalle, plusieurs paquets), ou relever le plafond : --taille-max "
+            f"{math.ceil(size['zip_mb'])} (ou selection.max_package_mb du détecteur).",
+            err=True,
+        )
+        raise typer.Exit(1)
     out = dossier or config_path(cfg, "exports") / "paquets"
     archive = build_package(con, cfg, queue, nom, de, out, message, labels_file)
-    size = archive.stat().st_size / 1e6
-    typer.echo(f"{len(queue)} extraits ; paquet : {archive} ({size:.0f} Mo)")
+    typer.echo(
+        f"{len(queue)} extraits ; paquet : {archive} ({archive.stat().st_size / 1e6:.0f} Mo)"
+    )
 
 
 @app.command("check-grid")

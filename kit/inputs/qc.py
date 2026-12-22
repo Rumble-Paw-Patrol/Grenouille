@@ -113,11 +113,11 @@ def excluding_flags(cfg: dict[str, Any] | None) -> tuple[str, ...]:
     `annotated`) : une faute de frappe (« mufled ») n'écarterait plus rien sans le dire, comme
     dans `effective_checks`. `ValueError` aussi pour une ligne `exclude:` laissée vide (YAML
     null, `_vide`) : elle remplacerait la liste générique par le défaut d'A. blanci, `muffled`
-    compris, alors qu'on la vide d'ordinaire pour n'écarter rien (cible basse).
+    compris, alors qu'on la vide d'ordinaire pour ne garder que `discard` (cible basse).
     `discard` (inutilisable, dit à l'écoute) écarte toujours, qu'il soit dans la liste ou non
     (S21)."""
     qc = (cfg or {}).get("qc") or {}
-    _vide(qc, "exclude", "pour n'écarter rien")
+    _vide(qc, "exclude", "pour n'écarter que les enregistrements dits inutilisables à l'écoute")
     chosen = qc.get("exclude")
     if chosen is None:
         return EXCLUDING_FLAGS
