@@ -6,7 +6,8 @@ autre détecteur (F45 : un rapport privé n'atterrit plus dans le dépôt public
 Kwata n'écrase plus celui de Kwata), sur le modèle de `documentation/modeles/comparaison.md`.
 
 Plusieurs cibles : un rapport par cible (`<Détecteur>_<code>.md`), chacune jugée seule, ou celle
-de `--cible` ; une cible sans concurrent est dite, les autres sont faites, code 1 à la fin (T4).
+de `--cible` ; une cible en échec (sans concurrent, classe absente des logits, fichier illisible)
+est dite, les autres sont faites, code 1 à la fin, comme `kit … fusion` (T4).
 
 Vérité : les annotations des jeux importés dans la base du détecteur
 (`scripts/tirs_pluie_kwata/preparer_jeux.py`, puis le clic 1). Provenance de chaque jeu : celle
@@ -307,6 +308,7 @@ def main(argv: list[str] | None = None) -> list[Path]:
     os.environ[detecteurs.ENV_VAR] = str(dossier)  # avant d'importer kit : cibles du détecteur
     from kit.core.config import load_config
     from kit.inputs.labels import TARGET_CODES, resolve_target
+    from kit.pipeline import explain
 
     cfg = load_config(a.config, dossier)
     try:
@@ -324,6 +326,18 @@ def main(argv: list[str] | None = None) -> list[Path]:
         except SystemExit as error:  # cible sans concurrent, logits à un autre pas…
             print(error)
             echecs.append(code)
+        except ValueError as error:  # mêmes erreurs que `kit.cli._per_target` (F25)
+            print(f"Erreur (cible {code}) : {explain(error)}")
+            echecs.append(code)
+        except OSError as error:
+            print(
+                f"Erreur (cible {code}) : écriture ou lecture impossible ({error}) : fichier "
+                "ouvert ailleurs ?"
+            )
+            echecs.append(code)
+        except KeyError as error:
+            print(f"Erreur (cible {code}) : clé absente {error}")
+            echecs.append(code)
     if echecs:
         raise SystemExit(f"{cfg['detecteur']['nom']} : cibles en échec : {', '.join(echecs)}")
     return ecrits
@@ -333,7 +347,8 @@ def comparer(
     a: argparse.Namespace, cfg: dict, dossier: Path, code: str, sortie: Path | None
 ) -> Path:
     """Compare les concurrents de la cible `code` et rend le rapport écrit (`sortie`, sinon le
-    dossier par défaut du détecteur) ; SystemExit s'il n'y a aucun concurrent."""
+    dossier par défaut du détecteur) ; SystemExit s'il n'y a aucun concurrent, ou si les logits
+    ne vont pas avec le stock ou avec la cible."""
     from kit.core import detecteurs
     from kit.core.config import config_path
     from kit.evaluation.head_benchmark import benchmark_data
@@ -466,6 +481,15 @@ def comparer(
             if lots:
                 lg = pd.concat([pd.read_parquet(f) for f in lots], ignore_index=True)
                 logits_lus = len(lg)
+                voulues = [spec["classe"], *(spec.get("variante") or {}).get("classes", [])]
+                absentes = [c for c in dict.fromkeys(voulues) if c not in lg.columns]
+                if absentes:  # cible ou classe ajoutée à cibles.yaml après l'extraction (T4)
+                    raise SystemExit(
+                        f"{nom}, cible {code} : {', '.join(absentes)} absente des logits de "
+                        f"{dossier_logits} (classe de cibles.yaml ajoutée après l'extraction ?) ; "
+                        "déplacer ou renommer ce dossier, puis les recalculer (uv run python "
+                        f"scripts/lancer.py {appel} perch_v2 logit)"
+                    )
                 perdues = fenetres_sans_logit(base, lg)
                 if perdues:  # S116 : jointure partielle, AP publiée sur une partie des fenêtres
                     total = int(base["recording_id"].isin(set(lg["recording_id"])).sum())
