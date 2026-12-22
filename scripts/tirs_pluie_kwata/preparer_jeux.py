@@ -5,8 +5,8 @@ prépare pour chaque détecteur ce que le clic 1 (`kit <détecteur> pipeline inv
 
 - l'audio sous `<paths.root>/audio/<jeu>/<site>/<micro>/` (F:, `detecteurs/<Nom>/local.yaml`) :
   lien dur pour un WAV (même volume que data/external, aucune copie), FLAC décodé pour un MP3 (les
-  formats inventoriés sont WAV et FLAC). Un M4A (AAC) aussi si ffmpeg est sur la machine
-  (`kit.inputs.convertir.external_decoder`), sinon compté, sauté ;
+  formats inventoriés sont WAV et FLAC). Un M4A, un AAC ou un WMA aussi si ffmpeg est sur la
+  machine (`kit.inputs.convertir.external_decoder`), sinon compté, sauté ;
 - une table `detecteurs/<Nom>/annotations_recues/<jeu>.csv` (`fichier, debut, fin, label`),
   importée par le clic 1 comme fichier annoté en entier (`kit/inputs/externes.py`) ;
 - la provenance de chaque fichier (`<paths.root>/provenance/<jeu>.csv` : source, empreinte).
@@ -83,8 +83,6 @@ GRAINE = 20261207  # tirages (fond de Belize, orages de Savane) rejouables
 BELIZE_FONDS_PAR_TIR = 10
 # Orages de Savane : 21 204 extraits de 2 s décalés de 1 s, dans 6 enregistrements ; un sur 10.
 SAVANE_ORAGE_PAS = 10
-# Formats décodés et rangés en FLAC (les autres : lien dur) ; `.m4a` seulement avec ffmpeg.
-DECODES = (".mp3", ".m4a")
 BLOC_S = 0.05  # pas de la recherche du moment le plus fort d'un clip recoupé (`debut_recoupe`)
 # Sosies de la pluie dans ESC-50 (bruits d'eau, de crépitement, de souffle, d'insectes).
 ESC50_SOSIES = (
@@ -417,10 +415,23 @@ def nom_cible(f: Fichier) -> str:
     return slug(f"{f.jeu}-{rel.with_suffix('').as_posix()}")
 
 
+def par_ffmpeg(src: Path) -> bool:
+    """Vrai pour un format que seul ffmpeg décode : M4A, AAC, WMA… (ceux de `kit … convertir`)."""
+    from kit.inputs.convertir import UNREADABLE_SUFFIXES
+
+    return src.suffix.lower() in UNREADABLE_SUFFIXES
+
+
+def a_decoder(src: Path) -> bool:
+    """Vrai pour un format décodé et rangé en FLAC : MP3, ou `par_ffmpeg` ; les autres sont
+    rangés tels quels (lien dur)."""
+    return src.suffix.lower() == ".mp3" or par_ffmpeg(src)
+
+
 def lire_son(src: Path) -> tuple[np.ndarray, int]:
-    """(échantillons, f_e) d'une source entière ; un M4A est décodé par ffmpeg (`ValueError`
-    s'il échoue)."""
-    if src.suffix.lower() == ".m4a":
+    """(échantillons, f_e) d'une source entière ; un M4A, un AAC ou un WMA (`par_ffmpeg`) est
+    décodé par ffmpeg (`ValueError` s'il échoue)."""
+    if par_ffmpeg(src):
         from kit.inputs.convertir import decode_external
 
         return decode_external(src)
@@ -444,7 +455,7 @@ def a_recouper(f: Fichier, duree: float, bilan: Counter) -> bool:
     que la durée fixe ne peut pas égaliser : clip plus court, intervalles datés (gardé entier,
     leurs bornes ne vaudraient plus)."""
     try:
-        if f.src.suffix.lower() == ".m4a":
+        if par_ffmpeg(f.src):
             son, sr = lire_son(f.src)
             frames = len(son)
         else:
@@ -465,17 +476,17 @@ def a_recouper(f: Fichier, duree: float, bilan: Counter) -> bool:
 
 
 def poser(src: Path, dest: Path, recoupe: tuple[float, str] | None = None) -> float:
-    """Range `src` en `dest` (lien dur, copie à défaut ; `DECODES` et clip recoupé, `recoupe` =
-    (durée, graine) : FLAC) ; rend la durée."""
+    """Range `src` en `dest` (lien dur, copie à défaut ; `a_decoder` et clip recoupé, `recoupe`
+    = (durée, graine) : FLAC) ; rend la durée."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if recoupe is not None or src.suffix.lower() in DECODES:
+    if recoupe is not None or a_decoder(src):
         if not dest.exists():
             data, sr = lire_son(src)
             subtype = "PCM_16"
             if recoupe is not None:
                 debut = debut_recoupe(data, sr, *recoupe)
                 data = data[debut : debut + round(recoupe[0] * sr)]
-                if src.suffix.lower() not in DECODES and sf.info(src).subtype != "PCM_16":
+                if not a_decoder(src) and sf.info(src).subtype != "PCM_16":
                     subtype = "PCM_24"
             sf.write(dest, data, sr, format="FLAC", subtype=subtype)
     elif not dest.exists():
@@ -612,8 +623,8 @@ def preparer(
     contradictoires: set[str] = set()
     for f in fichiers:
         ext = f.src.suffix.lower()
-        if ext == ".m4a" and not ffmpeg:
-            bilan[f"{f.jeu} : m4a sauté (sans ffmpeg)"] += 1
+        if par_ffmpeg(f.src) and not ffmpeg:
+            bilan[f"{f.jeu} : {ext[1:]} sauté (sans ffmpeg)"] += 1
             continue
         if not f.src.exists() or f.src.stat().st_size == 0:
             bilan[f"{f.jeu} : introuvable ou vide"] += 1
@@ -645,7 +656,7 @@ def preparer(
     for f, h in retenus:
         fixe = (durees or {}).get(f.jeu)
         recoupe = (fixe, f"{GRAINE}:{h}") if fixe and a_recouper(f, fixe, bilan) else None
-        decode = recoupe is not None or f.src.suffix.lower() in DECODES
+        decode = recoupe is not None or a_decoder(f.src)
         suffixe = ".flac" if decode else ".wav"
         dossier_rel = f"{f.jeu}/{slug(f.site)}/{slug(f.micro)}"
         nom = nom_cible(f) + (f"-{slug(f'{fixe:g}')}s" if recoupe else "")
@@ -667,7 +678,7 @@ def preparer(
                 duree = poser(f.src, dest, recoupe)
             elif recoupe:
                 duree = recoupe[0]
-            elif f.src.suffix.lower() == ".m4a":
+            elif par_ffmpeg(f.src):
                 son, sr = lire_son(f.src)
                 duree = len(son) / sr
             else:

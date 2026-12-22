@@ -1969,14 +1969,20 @@ const PH = () => H() - M.t - M.b;
 // fichier à 384 kHz décodé à son taux monte à 192 kHz (B4). Taux du fichier inconnu (MP3…) :
 // la moitié du taux décodé, au plus 24 kHz, comme avant.
 const topHz = (rate, native) => native ? Math.min(rate / 2, native / 2) : Math.min(rate / 2, 24000);
-// Hauteur minimale de la vue et d'une boîte, proportionnelle au haut de la vue (F67 : un chant
-// de rorqual à 15–25 Hz dans un hydrophone à 2 kHz) ; 200 Hz et 50 Hz dès 4 kHz, comme avant.
-const minSpanHz = () => Math.min(200, fmax() / 20);
-const minBoxHz = () => Math.min(50, fmax() / 80);
-// Bande d'écoute d'une cible grave (F67) : 100 Hz de large au moins et des champs au pas de 0,1 kHz
-// effaçaient 15–25 Hz ; sous 10 kHz de haut, un centième du haut, au hertz près.
-const minBandHz = () => D ? Math.min(100, fmax() / 100) : 100;
-const fineHz = () => minBandHz() < 100;
+// Bandes des cibles, et la largeur de la plus étroite : les réglages en fréquence les suivent à
+// tout taux d'échantillonnage (F67 : un rorqual à 15–25 Hz, à 2 kHz comme à 48 kHz).
+const targetBands = () => D ? [D.band, ...Object.values(D.bands || {})].filter(Boolean) : [];
+const targetHz = () => Math.min(...targetBands().map(b => b[1] - b[0]).filter(w => w > 0));
+// Hauteur minimale de la vue (cinq fois la cible la plus étroite) et d'une boîte (sa moitié),
+// proportionnelle aussi au haut de la vue ; 200 Hz et 50 Hz dès 4 kHz de haut et 100 Hz de
+// cible, comme avant.
+const minSpanHz = () => Math.min(200, fmax() / 20, 5 * targetHz());
+const minBoxHz = () => Math.min(50, fmax() / 80, targetHz() / 2);
+// Bande d'écoute (F67) : 100 Hz de large au moins et des champs au pas de 0,1 kHz effaçaient
+// 15–25 Hz ; au plus un centième du haut de la vue et la moitié de la cible la plus étroite. Au
+// hertz près quand ce minimum descend, ou qu'une cible commence sous 100 Hz.
+const minBandHz = () => D ? Math.min(100, fmax() / 100, targetHz() / 2) : 100;
+const fineHz = () => minBandHz() < 100 || targetBands().some(b => b[0] > 0 && b[0] < 100);
 const digits = n => fineHz() ? 3 : n;  // décimales d'une fréquence en kHz, `n` d'ordinaire
 const fmax = () => buffers.rate ? topHz(buffers.rate, buffers.native) : D.fview;
 const xOf = t => M.l + (t - view.t0) / (view.t1 - view.t0) * W();
@@ -2703,7 +2709,7 @@ window.addEventListener("mouseup", e => {
   } else if (d.mode === "edge") {
     const iv = intervals[d.i];
     [iv.t0, iv.t1] = [Math.min(iv.t0, iv.t1), Math.max(iv.t0, iv.t1)];
-    if (isBox(iv)) {  // 50 Hz de hauteur au moins (moins sous 4 kHz de haut : `minBoxHz`)
+    if (isBox(iv)) {  // 50 Hz de hauteur au moins (moins pour une cible étroite : `minBoxHz`)
       [iv.f0, iv.f1] = [Math.min(iv.f0, iv.f1), Math.max(iv.f0, iv.f1)];
       if (iv.f1 - iv.f0 < minBoxHz()) iv.f1 = Math.min(fmax(), iv.f0 + minBoxHz());
     }
