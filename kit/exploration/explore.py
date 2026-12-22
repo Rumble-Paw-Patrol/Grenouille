@@ -393,6 +393,19 @@ def gate_report(values: pd.Series, cfg: dict, upstream: Upstream) -> pd.DataFram
     return pd.DataFrame(rows)
 
 
+# Fréquence commune minimale des segments comparés par le notebook 03 : celle d'A. blanci (et de
+# tout détecteur dont la bande tient sous 21,8 kHz), inchangée depuis le notebook d'origine.
+COMMON_RATE_FLOOR = 48_000
+
+
+def common_rate(band: tuple[float, float] | list[float], floor: int = COMMON_RATE_FLOOR) -> int:
+    """Fréquence commune des segments rééchantillonnés avant `onset_sweep` : au moins
+    2,2 × la borne haute de la bande de la cible (arrondie au kHz), et `floor` au moins
+    (X38 du troisième tour de l'audit de portabilité : 48 kHz fixes ramenaient une cible à
+    30–40 kHz au-dessus de Nyquist, 0 note partout et des AUC de 0,5 sans message)."""
+    return max(int(floor), int(np.ceil(2.2 * float(band[1]) / 1000)) * 1000)
+
+
 def onset_sweep(
     segments: list[np.ndarray],
     sr: int,
