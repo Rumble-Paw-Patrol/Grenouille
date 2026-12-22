@@ -4,10 +4,14 @@ La piste par défaut est `audio.channel` (0 : premier micro, réglé à 6 dB). D
 
 - une règle de `audio.channel_rules` : pour ces micros (sur ce site, ce jeu, cette période), lire
   telle piste. Micro sourd (Kaw D SMA14079 en 2024), gain inversé (piste 0 réglée à 18 dB) ;
-- le repli du son étouffé : la piste choisie est étouffée et l'autre est lue et saine (indices
-  rangés, non étouffée, au-dessus du seuil), on lit l'autre (`muffled_0` sans `muffled_1`,
-  DECISIONS n° 203 ; et l'inverse quand la règle choisit la piste 1). Une piste non lue ou
-  douteuse (sous le seuil sans épisode) ne sert pas de repli.
+- le repli du son étouffé : la piste choisie est étouffée et une autre est lue et saine (indices
+  rangés, non étouffée, au-dessus du seuil), on lit cette autre (`muffled_0` sans `muffled_1`,
+  DECISIONS n° 203 ; et l'inverse quand la règle choisit la piste 1 ; au-delà de deux pistes, la
+  première saine). Une piste non lue ou douteuse (sous le seuil sans épisode) ne sert pas de
+  repli.
+
+Prémisse de tout le kit (S70 de l'audit de portabilité) : les pistes d'un enregistreur entendent la
+même scène ; un label tracé sur l'une vaut pour les autres.
 
 Chaque stock range la piste lue de chaque enregistrement (table `stock_channels`, rangée par
 `embed`). Un enregistrement encodé avant cette table a la piste que donnent les réglages rangés
@@ -34,8 +38,8 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from kit.embedding.store import PART_MARK, WRITE_OPTIONS, EmbeddingStore
-from kit.inputs.labels import TARGET_INTERVAL_LABELS
-from kit.inputs.qc import parse_flags
+from kit.inputs.labels import POSITIVE_LABELS, TARGET_INTERVAL_LABELS
+from kit.inputs.qc import other_indices, parse_flags
 
 # Piste 0 étouffée et piste 1 valable (`muffled_0` sans `muffled_1`, DECISIONS n° 203) :
 # l'enregistrement est encodé sur la piste 1.
@@ -156,6 +160,23 @@ def _sound(indices: Mapping[str, Any] | None, thresholds: Mapping[str, float]) -
     )
 
 
+def _other_tracks(flags: Mapping[str, Any], track: int) -> list[int]:
+    """Pistes mesurées de l'enregistrement, sauf `track`, dans l'ordre du fichier."""
+    measured = [k for k in (0, 1) if track_indices(flags, k)] + list(other_indices(flags))
+    return [k for k in measured if k != track]
+
+
+def _sound_track(
+    flags: Mapping[str, Any], track: int, thresholds: Mapping[str, float]
+) -> int | None:
+    """Première autre piste lue, saine (`_sound`) et non retenue étouffée ; None s'il n'y en a
+    pas. Sur deux pistes : l'autre (n° 203)."""
+    for k in _other_tracks(flags, track):
+        if not flags.get(f"muffled_{k}") and _sound(track_indices(flags, k), thresholds):
+            return k
+    return None
+
+
 def recording_channel(
     flags: Mapping[str, Any],
     channel: int | str,
@@ -175,15 +196,17 @@ def recording_channel(
       écoutée ni le repli ne la changent (S61, S58 : l'identité du stock dit « mean »).
     - Annoté (`listened`, une piste : `annotation_channels`) : la piste écoutée, cassée ou non
       (son label n'est vrai que pour elle), quelle qu'elle soit (S63 : piste 2 d'un 4 pistes).
-    - Sinon, avec `fallback`, le repli entre les pistes 0 et 1 seulement (S58 : une piste 2 ou
-      3 réglée est lue telle quelle) : l'autre piste si celle-ci est étouffée (`muffled_<k>`)
-      et que l'autre est **lue et saine** (n° 203, précisé le 20/11/2026) : ses indices sont
-      rangés, elle n'est pas retenue étouffée, pas muette et son `hf_ratio` n'est pas sous le
-      seuil (`thresholds` : `qc` de la configuration, `DEFAULT_QC` à défaut). Une piste que
-      `kit … qc` n'a pas lue, ou sous le seuil sans épisode (douteuse), ne sert pas de repli à
-      une piste étouffée. Une piste réglée muette (sous `silent_dbfs`, S64) passe à l'autre dès
-      que celle-ci est mesurée et pas muette, même étouffée ou douteuse : une piste morte n'a
-      rien à entendre ; l'autre pas mesurée, l'enregistrement reste `silent` (`qc_flags`).
+    - Sinon, avec `fallback`, le repli, quand la piste réglée est **elle-même** cassée (S58 : une
+      piste 2 saine est lue telle quelle, quoi qu'il arrive à la 0) : une autre piste si
+      celle-ci est étouffée (`muffled_<k>`) et que l'autre est **lue et saine** (n° 203,
+      précisé le 20/11/2026) : ses indices sont rangés, elle n'est pas retenue étouffée, pas
+      muette et son `hf_ratio` n'est pas sous le seuil (`thresholds` : `qc` de la configuration,
+      `DEFAULT_QC` à défaut) ; au-delà de deux pistes, la première saine dans l'ordre du fichier.
+      Une piste que `kit … qc` n'a pas lue, ou sous le seuil sans épisode (douteuse), ne sert pas
+      de repli à une piste étouffée. Une piste réglée muette (sous `silent_dbfs`, S64) passe à
+      une autre dès que celle-ci est mesurée et pas muette (la saine d'abord), même étouffée ou
+      douteuse : une piste morte n'a rien à entendre ; aucune autre mesurée, l'enregistrement
+      reste `silent` (`qc_flags`).
 
     Un fichier mono est lu tel quel quel que soit le canal (`load_audio`)."""
     i = matching_rule(rec, rules) if rec is not None and rules else None
@@ -196,19 +219,21 @@ def recording_channel(
         return chosen
     if is_track(listened):
         return int(listened)
-    if not fallback or chosen not in (0, 1):
+    if not fallback or not is_track(chosen):
         return chosen
     th = thresholds or DEFAULT_QC
-    other = 1 - chosen
-    theirs = track_indices(flags, other)
-    if _quiet(track_indices(flags, chosen), th):
-        # piste morte (S64, reprise du lot 5) : l'autre dès qu'elle est mesurée et pas muette,
+    dead = _quiet(track_indices(flags, chosen), th)
+    if not dead and not flags.get(f"muffled_{chosen}"):
+        return chosen
+    sound = _sound_track(flags, chosen, th)
+    if sound is None and dead:
+        # piste morte (S64, reprise du lot 5) : une autre dès qu'elle est mesurée et pas muette,
         # même étouffée ou douteuse ; sinon l'enregistrement est `silent` et écarté
-        measured = bool(theirs) and "rms_dbfs" in theirs
-        return other if measured and not _quiet(theirs, th) else chosen
-    if flags.get(f"muffled_{chosen}") and not flags.get(f"muffled_{other}") and _sound(theirs, th):
-        return other
-    return chosen
+        for k in _other_tracks(flags, chosen):
+            theirs = track_indices(flags, k)
+            if "rms_dbfs" in theirs and not _quiet(theirs, th):
+                return k
+    return chosen if sound is None else sound
 
 
 def channel_key(channel: int | str, channels: Any = 2) -> str:
@@ -358,7 +383,7 @@ def listened_channels(
     - sinon (extraits « rien », faux amis seuls) : la piste du dernier envoi qui la dit
       (`spans.conditions.channel_listened`) : réécouter un extrait sur l'autre piste l'y fait
       passer ;
-    - une piste écoutée cassée (0 ou 1) cède la place à l'autre : étouffée, l'autre lue et
+    - une piste écoutée cassée cède la place à une autre : étouffée, l'autre lue et
       saine (`muffled_<piste>`, repli du n° 203 ; `thresholds` : `qc` du détecteur,
       `DEFAULT_QC` à défaut, S66) ; une casse que les filtres ne voient pas passe par une règle
       `broken` (`recording_channel`) ;
@@ -374,8 +399,9 @@ def listened_channels(
     1, ou une autre), `n_unknown` (sans piste), `last` (piste du dernier envoi), `comment`
     (« 0 », « 1 »… ou « rule » : `comment_channel`), `listened` (« 0 », « 1 »…, comme
     `stock_channels` ; vide sans piste connue ou pour « rule »), `source` (« commentaire »,
-    « piste cassée », « intervalles » ou « envoi »), `mixed` (cible tracée sur plusieurs pistes
-    du même enregistrement : ses fenêtres ne sont justes que sur la piste encodée, S70),
+    « piste cassée », « intervalles » ou « envoi »), `mixed` (un intervalle sûr d'une cible, donc
+    des fenêtres positives, tracé sur une autre piste que celle de la majorité ; un douteux n'y
+    compte pas, il est écarté de l'apprentissage : S70),
     `contradicts` (le commentaire dit une autre piste que la majorité des intervalles, S65) et
     `comment_beyond` (un commentaire dit une piste que le fichier n'a pas : ignoré).
     Les labels par fenêtres (import de Biophonia) ne disent pas de piste."""
@@ -408,7 +434,7 @@ def listened_channels(
     intervals = current_intervals(spans, intervals)
     heard = intervals[intervals["label"].isin(list(labels))] if len(intervals) else intervals
     majority_of: dict[str, str] = {}
-    n_tracks: dict[str, int] = {}
+    mixed: set[str] = set()
     if len(heard):
         channel = valid(heard["recording_id"], pd.to_numeric(heard["channel"], errors="coerce"))
         counts = (
@@ -436,7 +462,9 @@ def listened_channels(
         )
         majority_of = per.drop_duplicates("recording_id").set_index("recording_id")["track"]
         majority_of = majority_of.astype(str).to_dict()
-        n_tracks = per.groupby("recording_id")["track"].nunique().to_dict()
+        sure = heard["label"].isin(POSITIVE_LABELS) & channel.notna()
+        elsewhere = channel != pd.to_numeric(heard["recording_id"].map(majority_of))
+        mixed = set(heard.loc[sure & elsewhere, "recording_id"])
     for col in ("n_0", "n_1", "n_other", "n_unknown"):
         out[col] = out[col].fillna(0).astype(int) if col in out else 0
     # En objets : sans aucun envoi qui dise sa piste (annotations reçues), la colonne serait en
@@ -457,19 +485,18 @@ def listened_channels(
     listened = pd.Series(np.where(by_intervals, majority, out["last"]), index=out.index)
     by_send = np.where(out["last"].notna(), "envoi", None)
     source = pd.Series(np.where(by_intervals, "intervalles", by_send), index=out.index)
-    # Piste écoutée cassée (étouffée, l'autre lue et saine : le repli du n° 203) : la piste
+    # Piste écoutée cassée (étouffée, une autre lue et saine : le repli du n° 203) : la piste
     # valable, comme si on l'avait écoutée.
     qc = dict(con.execute("SELECT recording_id, qc_flags FROM recordings").fetchall())
     th = thresholds or DEFAULT_QC
     for i, (rid, track) in enumerate(zip(out["recording_id"], listened, strict=True)):
-        if track not in ("0", "1"):
+        if not isinstance(track, str) or not track.isdigit():
             continue
-        flags, other = parse_flags(qc.get(rid)), 1 - int(track)
-        if (
-            flags.get(f"muffled_{track}")
-            and not flags.get(f"muffled_{other}")
-            and _sound(track_indices(flags, other), th)
-        ):
+        flags = parse_flags(qc.get(rid))
+        if not flags.get(f"muffled_{track}"):
+            continue
+        other = _sound_track(flags, int(track), th)
+        if other is not None:
             listened.iloc[i], source.iloc[i] = str(other), "piste cassée"
     by_comment = out["comment"].notna()
     said_track = out["comment"].where(out["comment"] != "rule")
@@ -477,7 +504,7 @@ def listened_channels(
     listened = listened.where(~by_comment, said_track)
     out["listened"] = listened.where(listened.notna(), None)
     out["source"] = source.where(~by_comment, "commentaire")
-    out["mixed"] = out["recording_id"].map(n_tracks).fillna(0) > 1
+    out["mixed"] = out["recording_id"].isin(mixed)
     out["comment_beyond"] = out["recording_id"].isin(set(sent.loc[beyond, "recording_id"]))
     return out[columns]
 
@@ -498,9 +525,10 @@ def listening_warnings(
     """Avertissements sur les pistes écoutées (`listened_channels`), dits par `kit … pistes` et
     par l'étape d'encodage de la chaîne :
 
-    - S70 : une cible tracée sur plusieurs pistes du même enregistrement (`mixed`) : un seul
-      encodage par enregistrement, sur la piste de la majorité ; les fenêtres tracées sur une
-      autre piste y sont positives sans y avoir été entendues ;
+    - S70 : des intervalles sûrs tracés sur une autre piste que celle de la majorité (`mixed`,
+      toutes cibles confondues ; les douteux ne comptent pas) : un seul encodage par
+      enregistrement ; les fenêtres tracées sur une autre piste y sont positives sans y avoir
+      été entendues, ce qui est juste tant que les pistes entendent la même scène ;
     - S65 : un commentaire qui dit une autre piste que la majorité des intervalles
       (`contradicts`) : le commentaire l'emporte (« micro n » = piste n − 1 ; « piste 1 » = la
       seconde, à la façon de Blanci) ;
@@ -511,9 +539,10 @@ def listening_warnings(
     for column, text in (
         (
             "mixed",
-            "enregistrements où une cible est tracée sur plusieurs pistes (encodés sur la piste "
-            "de la majorité ; les fenêtres tracées sur une autre y sont positives sans y avoir "
-            "été entendues : retracer sur une seule piste, ou l'écrire en commentaire)",
+            "enregistrements dont les intervalles de cibles sont tracés sur plusieurs pistes (un "
+            "seul encodage, sur la piste de la majorité ou du commentaire ; les fenêtres tracées "
+            "sur une autre y sont positives sans y avoir été entendues : sans effet si les pistes "
+            "entendent la même scène, sinon retracer sur une seule)",
         ),
         (
             "contradicts",

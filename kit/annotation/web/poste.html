@@ -177,7 +177,7 @@ let custom = get("etiquettes", P.custom || {});
 let hidden = new Set(get("masques", [])), everyone = get("tout-masquer", false);
 let noComments = get("sans-commentaires", false);
 let pos = 0, version = 0, current = [], ready = false, dir = null, unsaved = false;
-let listened = null;
+let listened = null, opened = null;
 const fold = s => String(s || "").toLocaleLowerCase("fr");
 const sameName = (a, b) => fold(a) === fold(b);
 
@@ -295,7 +295,11 @@ function open() {
   const it = item();
   const mine = answers[it.key];
   const ownSaved = Object.entries(it.others).find(([n]) => sameName(n, me));
-  listened = mine?.channel ?? null;  // piste écoutée : dite par le visualiseur à chaque geste
+  // Piste écoutée : dite par le visualiseur à l'ouverture d'un extrait et à chaque geste. Le même
+  // extrait rouvert (nom choisi, relecture) ne la redit pas : on garde le micro montré, sinon un
+  // « rien » sur le premier extrait partait sans piste (S57).
+  listened = (opened === it.key ? listened : null) ?? mine?.channel ?? null;
+  opened = it.key;
   // rien de tracé = d'accord avec l'envoyeur (ses intervalles restent en pointillés)
   current = (mine ? (mine.accord ? [] : mine.intervals) : ownSaved ? ownSaved[1] : [])
     .map(i => [...i]);

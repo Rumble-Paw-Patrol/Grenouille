@@ -13,7 +13,10 @@
 #   recorder.filename_tz_h : heure de l'horloge de l'enregistreur − UTC, si elle diffère de
 #     celle du site (AudioMoth réglé en UTC : 0) ; absente, égale à la précédente ;
 #   recorder.dataset_utc_offset_h : {jeu : décalage du site} des jeux d'un autre fuseau ;
-#   audio.channel : piste lue (0, 1, 2… ou mean) d'un enregistreur à plusieurs pistes ;
+#   audio.channel : piste lue (0, 1, 2… ou mean) d'un enregistreur à plusieurs pistes. Le kit
+#     suppose que ses pistes entendent la même scène (un label tracé sur l'une vaut pour toutes,
+#     une piste cassée cède la place à une autre) : si ce n'est pas le cas (hydrophone et micro
+#     aérien sur un même enregistreur), en faire des fichiers mono, un micro par piste ;
 #   qc.checks et qc.exclude : contrôles de qualité calculés, et ceux qui écartent ;
 #   peak_hours_local : heures de pic d'activité des cibles ; avec activity.reference.high_months
 #     (mois forts), elles font aussi les strates de `select --method phenology`, à défaut de
@@ -22,7 +25,7 @@
 #   pipeline.encoders : encodeurs du clic 2 ;
 #   qc.muffled_hf_ratio et qc.muffled_cusum_h : seuils du son étouffé, calibrés sur les Song
 #     Meter de l'ONF (0,05 et 4,0) ; à vérifier sur les premiers enregistrements annotés
-#     (kit $nom_bas qc-calibrate) pour un autre enregistreur ;
+#     (kit $nom_bas qc-calibrate --grille) pour un autre enregistreur ;
 #   signal_processing.gap_radius_s : rayon des faux négatifs suspects (6 s, environ quatre notes
 #     d'A. blanci) ; une fenêtre négative encadrée de positives à moins de ce rayon est signalée.
 #     Pour une cible qui appelle toutes les 6 à 12 s (chouette, tirs en rafale), presque tous

@@ -44,7 +44,9 @@ audio:
   suffixes: [".wav", ".flac"]
   # Piste lue : 0 = première, 1 = seconde, 2, 3… (enregistreur à 4 pistes), mean = moyenne de
   # toutes. Un enregistreur à une piste n'a que la 0 ; sur deux micros à gains différents, ne pas
-  # moyenner (DECISIONS n° 50, Blanci). Le repli du son étouffé ne joue qu'entre 0 et 1.
+  # moyenner (DECISIONS n° 50, Blanci). Une piste étouffée ou muette cède la place à une autre
+  # saine du même fichier ; pas « mean ». Prémisse : les pistes d'un enregistreur entendent la
+  # même scène, et un label tracé sur l'une vaut pour toutes.
   channel: 0
   # Piste lue à la place de `channel`, par micro (et, s'ils sont dits, jeu, site, période) : la
   # première règle qui s'applique l'emporte (`embedding/channels.channel_rules`). Les règles
@@ -138,15 +140,17 @@ qc:
   # 4e enregistrement et jamais un enregistrement seul (au plus 2,7). Plus de
   # `muffled_max_missed_slots` créneaux du programme sans mesure coupent la série. Calibré sur
   # les écoutes d'A. blanci (detecteurs/Blanci/detecteur.yaml). Un enregistrement n'est
-  # écarté (`muffled`) que si les deux pistes le sont ; sinon il reste, avec `muffled_0` /
-  # `muffled_1` (n° 203). `muffled_hf_ratio` décide aussi de lire la piste 1 (candidat).
+  # écarté (`muffled`) que si toutes ses pistes le sont ; sinon il reste, avec `muffled_0` /
+  # `muffled_1`… (n° 203). `muffled_hf_ratio` décide aussi de lire la piste 1 (candidat).
+  # Autre enregistreur : `kit <détecteur> qc-calibrate --grille` essaie ces réglages sur ses
+  # écoutes.
   muffled_hf_ratio: 0.05
   muffled_cusum_h: 4.0
   muffled_max_missed_slots: 1
   # Coupure du rapport « étouffé » ci-dessus : énergie au-dessus de cette fréquence / énergie
   # totale (`qc.qc_indices` ; 2 kHz en dur avant le template). Seuils calibrés sur les Song Meter
-  # de l'ONF (A. blanci) : à revoir pour un autre enregistreur. Changer la coupure ne recalcule
-  # pas les indices déjà rangés. Une cible basse (coups de feu, pluie, Kwata) se juge mieux en
+  # de l'ONF (A. blanci) : à revoir pour un autre enregistreur. Changer la coupure fait
+  # remesurer tout le corpus par `kit … qc` (et l'inventaire). Une cible basse (coups de feu, pluie, Kwata) se juge mieux en
   # retirant `muffled` de `checks` et de `exclude`. Un fichier dont la moitié de la f_e ne
   # dépasse pas la coupure (AudioMoth à 4 kHz, hydrophone à 2 kHz) n'est jamais jugé étouffé, et
   # `kit … qc` avertit d'un micro retenu étouffé à plus de 90 % (S82 de l'audit de portabilité).

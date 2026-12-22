@@ -668,9 +668,9 @@ def qc_command(
     Sort du corpus les fichiers cassés ou sans rapport avec le projet : silencieux, son
     étouffé, selon les contrôles (`qc.checks` ou `--controles`) et les drapeaux qui écartent
     (`qc.exclude`) du détecteur. Lit chaque enregistrement, toutes ses pistes : un fichier à
-    plusieurs pistes n'est silencieux que si toutes le sont, étouffé que si ses deux premières
-    le sont. Fait une fois pour toutes : `kit <détecteur> embed` ne contrôle que ce qui ne
-    l'a pas été. Reprenable : ce qui est fait est sauté.
+    plusieurs pistes n'est silencieux, ou étouffé, que si toutes le sont. Fait une fois pour
+    toutes, et refait si la coupure `qc.muffled_hf_hz` change : `kit <détecteur> embed` ne
+    contrôle que ce qui ne l'a pas été. Reprenable : ce qui est fait est sauté.
     """
     cfg = _cfg(ctx)
     if controles is not None:
@@ -2827,13 +2827,27 @@ def clips_export(
 
 
 @app.command("qc-calibrate")
-def qc_calibrate(ctx: typer.Context) -> None:
+def qc_calibrate(
+    ctx: typer.Context,
+    grille: Annotated[
+        bool,
+        typer.Option(
+            "--grille",
+            help="Essaie aussi d'autres réglages du son étouffé (référence et h de la carte "
+            "CUSUM, coupure du rapport), jugés sur les écoutes du détecteur : à lancer pour un "
+            "autre enregistreur que les Song Meter de l'ONF.",
+        ),
+    ] = False,
+) -> None:
     """Seuils du contrôle qualité mesurés sur les fenêtres étiquetées (lit l'audio, n'écrit
     rien dans la config) : effet des seuils actuels et seuils proposés."""
     from kit.evaluation.qc_calibration import (
         calibration_indices,
         current_flags,
+        cutoff_table,
+        default_cutoffs,
         labelled_windows,
+        muffled_grid,
         suggest_thresholds,
     )
 
@@ -2859,6 +2873,7 @@ def qc_calibrate(ctx: typer.Context) -> None:
         tracks=recording_tracks(con, cfg, set(windows["recording_id"])),  # S60
         hf_hz=muffled_hf_hz(cfg["qc"]),  # F61 : la coupure du détecteur
         renamed=cfg["audio"].get("renamed"),  # X50
+        cutoffs=default_cutoffs(cfg["qc"]) if grille else (),  # F61
     )
     unread = indices.attrs["unread"]
     if unread:  # X50 : avant, sautés sans rien dire
@@ -2884,6 +2899,50 @@ def qc_calibrate(ctx: typer.Context) -> None:
     _write_csv(indices.drop(columns=["path"]), reports / "qc_indices.csv", "indices")
     _write_csv(table, reports / "qc_calibration.csv", "seuils")
     _write_csv(current_flags(indices, cfg["qc"]), reports / "qc_drapeaux_actuels.csv", "drapeaux")
+    if grille:
+        tried = muffled_grid(indices, cfg["qc"])
+        cuts = cutoff_table(indices, cfg["qc"], default_cutoffs(cfg["qc"]))
+        _echo_muffled_grid(tried, cuts)
+        _write_csv(tried, reports / "qc_grille_etouffe.csv", "réglages")
+        _write_csv(cuts, reports / "qc_grille_coupures.csv", "coupures")
+
+
+def _echo_muffled_grid(tried: pd.DataFrame, cuts: pd.DataFrame) -> None:
+    """Grille du son étouffé (`qc-calibrate --grille`, F61) : une ligne par réglage de la carte,
+    une par coupure, et ce qu'on peut en conclure."""
+    typer.echo("son étouffé, réglages de la carte (référence qc.muffled_hf_ratio, h "
+               "qc.muffled_cusum_h), enregistrements retenus :")  # fmt: skip
+    for r in tried.to_dict("records"):
+        mark = " <- actuel" if r["current"] else ""
+        mark += " <- le meilleur sur ces écoutes" if r["best"] else ""
+        typer.echo(
+            f"  référence {r['ref_ratio']:.3g}, h {r['h']:g} : étouffés à l'oreille "
+            f"{r['targets_flagged']}/{r['targets']}, à cibles {r['species_flagged']}/"
+            f"{r['species_recordings']}, autres écoutés {r['others_flagged']}/{r['others']}, "
+            f"corpus {r['corpus_flagged']}/{r['corpus']}{mark}"
+        )
+    if not tried["best"].any():
+        why = (
+            "aucun enregistrement étiqueté artefact_muffled : en annoter au poste"
+            if not tried["targets"].iloc[0]
+            else "chaque réglage qui retient un étouffé retient aussi un enregistrement à cibles, "
+            "ou aucun n'en retient"
+        )
+        typer.echo(f"  pas de réglage conseillé ({why})")
+    typer.echo("coupure du rapport (qc.muffled_hf_hz), séparation des étouffés à l'oreille :")
+    for r in cuts.to_dict("records"):
+        shown = (
+            f"AUC {r['auc']:.2f}, référence au milieu {r['reference']:.3g}"
+            if pd.notna(r["auc"])
+            else "non jugée"
+        )
+        typer.echo(
+            f"  {r['cutoff_hz']:g} Hz : {r['targets']} étouffés, {r['others']} autres, {shown}"
+            + (" <- actuelle" if r["current"] else "")
+        )
+    typer.echo("choisi et jugé sur les mêmes écoutes : à confirmer sur d'autres. Changer la "
+               "coupure : relancer kit <détecteur> qc (il remesure tout), puis cette "
+               "grille")  # fmt: skip
 
 
 @app.command()

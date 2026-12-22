@@ -62,6 +62,7 @@ from kit.inputs.qc import (
     expected_durations,
     flag_raised,
     is_excluded,
+    is_track_flag,
     metadata_flags,
     muffled_candidate,
     muffled_hf_hz,
@@ -69,6 +70,7 @@ from kit.inputs.qc import (
     position_in_survey,
     survey_of,
     survey_windows,
+    track_values,
 )
 
 # Un point d'écoute : le micro à un site, pour un jeu (en 2023, la station garde ses micros
@@ -1543,7 +1545,8 @@ def track_flags_summary(rec: pd.DataFrame, cfg_qc: dict[str, Any]) -> pd.DataFra
     indices rangés, aux seuils actuels (`silent_dbfs`, `muffled_hf_ratio`). Catégories :
     deux pistes retenues ; piste 0 retenue seule ; piste 1 retenue seule ; candidat isolé sur
     la piste 0 (aucune piste retenue) ; candidat isolé sur la piste 1 seule ; aucun candidat ;
-    sans indices (contrôle audio jamais fait).
+    sans indices (contrôle audio jamais fait). Au-delà de deux pistes : toutes les pistes
+    retenues ; plusieurs, pas toutes ; piste k retenue seule ; candidat isolé sur la piste k.
     Un fichier dont la f_e est trop basse pour juger le son étouffé (`qc.hf_measurable`, S82 :
     f_e de ses indices, sinon `sample_rate` de la base) n'est jamais candidat.
     Limite : la piste 1 d'un fichier mono est sa piste 0 ; « écarté » mêle le calcul et les
@@ -1556,18 +1559,20 @@ def track_flags_summary(rec: pd.DataFrame, cfg_qc: dict[str, Any]) -> pd.DataFra
     def category(f: dict[str, Any], rate: Any) -> str:
         if "indices" not in f:
             return "sans indices"
-        m0, m1 = bool(f.get("muffled_0")), bool(f.get("muffled_1"))
-        if m0 and m1:
-            return "deux pistes retenues"
-        if m0:
-            return "piste 0 retenue seule"
-        if m1:
-            return "piste 1 retenue seule"
+        others = track_values(f)
+        held = [k for k in sorted({0, 1, *others}) if f.get(f"muffled_{k}")]
+        if len(held) == len({0, 1, *others}):
+            return "deux pistes retenues" if len(held) == 2 else "toutes les pistes retenues"
+        if len(held) > 1:
+            return "plusieurs pistes retenues, pas toutes"
+        if held:
+            return f"piste {held[0]} retenue seule"
         known = {"sr": float(rate)} if pd.notna(rate) and rate else {}  # indices d'avant S82
         if muffled_candidate(known | f["indices"], th):
             return "candidat isolé, piste 0"
-        if "indices_1" in f and muffled_candidate(known | f["indices_1"], th):
-            return "candidat isolé, piste 1 seule"
+        for k, indices in others.items():
+            if muffled_candidate(known | indices, th):
+                return f"candidat isolé, piste {k} seule"
         return "aucun candidat"
 
     rates = rec["sample_rate"] if "sample_rate" in rec else pd.Series(np.nan, index=rec.index)
@@ -2707,7 +2712,8 @@ def flag_table(rec: pd.DataFrame, cfg: dict[str, Any],
     Question : quels drapeaux sont levés, lesquels écartent pour ce détecteur, et combien
     d'enregistrements chacun sort-il du corpus ? Entrée : `load_recordings`, configuration,
     enregistrements où une cible a été entendue (`qc.positive_recordings`). Sortie : une ligne
-    par drapeau de `REPORT_FLAGS` (plus ceux de `qc.exclude` qui n'y sont pas) : `flag`,
+    par drapeau de `REPORT_FLAGS` (plus ceux de `qc.exclude` qui n'y sont pas, et
+    `muffled_2`… d'un enregistreur à plus de deux pistes) : `flag`,
     `raised` (`qc.flag_raised` : calcul ou écoute), `excludes` (dans `qc.excluding_flags(cfg)`),
     `excluded` (écartés qui le portent : drapeau écartant levé, sans `keep`, hors positifs).
     Règle : la décision est celle de `embed.select_recordings` (`qc.is_excluded`, positifs
@@ -2717,8 +2723,9 @@ def flag_table(rec: pd.DataFrame, cfg: dict[str, Any],
     keys = excluding_flags(cfg)
     heard = rec["recording_id"].isin(set(positives))
     out_of_corpus = rec["excluded"] & ~heard
+    tracks = sorted({k for f in rec["fl"] for k in f if k[:8] == "muffled_" and is_track_flag(k)})
     rows = []
-    for flag in dict.fromkeys((*REPORT_FLAGS, *keys)):
+    for flag in dict.fromkeys((*REPORT_FLAGS, *tracks, *keys)):
         raised = rec["fl"].map(lambda f, k=flag: flag_raised(f, k))
         rows.append({"flag": flag, "raised": int(raised.sum()), "excludes": flag in keys,
                      "excluded": int((raised & out_of_corpus).sum()) if flag in keys else 0})

@@ -157,7 +157,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 #### `queue_track(candidate)`, `default_track(channel)`, `mic_name(track)`, `mic_names(path)` — [workbench.py:530](workbench.py#L530), [workbench.py:543](workbench.py#L543), [workbench.py:1104](workbench.py#L1104), [workbench.py:1110](workbench.py#L1110)
 
 - Renvoient : la piste qu'une file demande pour un extrait (toute piste entière ≥ 0, sinon None) ; la piste où s'ouvre le poste (`audio.channel` s'il est une piste, sinon 0 : « mean » n'est pas un micro) ; le nom d'une piste (« micro k+1 ») ; les noms de toutes les pistes d'un fichier (en-tête GUANO lu à part).
-- Pourquoi : B28 de l'audit de portabilité (20/12/2026) : le poste, le paquet d'écoute (`paquet._tracks`, page `poste.html`) et l'import des réponses (`service._channel`, `append_span`) s'arrêtaient à deux pistes ; un enregistreur à 4 pistes montre maintenant ses 4 micros, et une piste que le fichier n'a pas est refusée (`append_span` : « piste d'intervalle inconnue »). `read_clip` lit par `core/audio.pick_channel` (« mean » accepté). Le visualiseur (`viewer.py`) dit le micro montré dès l'ouverture d'un extrait, même sans geste, et le retient par (détecteur, piste réglée de l'extrait) (S57).
+- Pourquoi : B28 de l'audit de portabilité (20/12/2026) : le poste, le paquet d'écoute (`paquet._tracks`, page `poste.html`) et l'import des réponses (`service._channel`, `append_span`) s'arrêtaient à deux pistes ; un enregistreur à 4 pistes montre maintenant ses 4 micros, et une piste que le fichier n'a pas est refusée (`append_span` : « piste d'intervalle inconnue »). `read_clip` lit par `core/audio.pick_channel` (« mean » accepté). Le visualiseur (`viewer.py`) dit le micro montré dès l'ouverture d'un extrait, même sans geste, et le retient par (détecteur, piste réglée de l'extrait) (S57). Le même extrait rouvert ne le redit pas : le paquet garde alors le micro montré (`opened`, reste du lot 5 du 22/12/2026 ; avant, choisir son nom rouvrait le premier extrait et un « rien » partait sans piste, vu dans un navigateur).
 
 #### `listened_extent(source, offset_s, dur_s, duration_s, max_extract)`, `max_extract_s(cfg)`, `audio_duration(path)` — [workbench.py](workbench.py)
 
@@ -248,7 +248,7 @@ Lit : `spans` et `intervals` (par `dataset.annotated_spans`) et, au besoin, des 
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3630](../cli.py#L3630), [cli.py:756](../cli.py#L756), [cli.py:809](../cli.py#L809), [cli.py:930](../cli.py#L930), [cli.py:901](../cli.py#L901)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3689](../cli.py#L3689), [cli.py:756](../cli.py#L756), [cli.py:809](../cli.py#L809), [cli.py:930](../cli.py#L930), [cli.py:901](../cli.py#L901)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
 - `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.
