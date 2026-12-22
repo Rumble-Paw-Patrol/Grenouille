@@ -118,13 +118,15 @@ def main() -> None:
     lines += ["Gains :", "", table(inv.gain_settings(headers)), ""]
     no_guano = rec[rec["fl"].map(lambda f: not f)]  # garde-fou : drapeaux jamais calculés
     lines += [f"Enregistrements sans drapeaux : {len(no_guano)}", ""]
+    names_tz = cfg["recorder"].get("filename_tz_h")  # fuseau des noms, comme clock_off
     offsets = inv.clock_offsets(  # décalage du jeu d'abord (S53 de l'audit de portabilité)
-        headers, float(cfg["recorder"]["filename_utc_offset_h"]), dataset_offsets(cfg)
+        headers, float(cfg["recorder"]["filename_utc_offset_h"]), dataset_offsets(cfg),
+        filename_tz_h=names_tz,
     )
     clock = inv.clock_summary(offsets, float(qc.get("clock_tolerance_min", 5)))
     lines += ["Horloge (en-tête − nom) :", "", table(clock), ""]
-    starts = inv.clock_summary(inv.name_start_offsets(rec), float(qc.get("clock_tolerance_min",
-                                                                          5)))
+    starts = inv.clock_summary(inv.name_start_offsets(rec, names_tz),
+                               float(qc.get("clock_tolerance_min", 5)))
     lines += ["Horloge, tous les fichiers (heure de début en base − nom) :", "",
               table(starts[starts["off"]]), ""]
     pos = inv.mic_positions(headers)

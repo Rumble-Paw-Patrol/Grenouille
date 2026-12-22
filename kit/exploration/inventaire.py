@@ -982,24 +982,30 @@ def _name_stamp(paths: pd.Series) -> pd.Series:
     return pd.to_datetime(stamp, format="%Y%m%d_%H%M%S", errors="coerce")
 
 
-def name_start_offsets(rec: pd.DataFrame) -> pd.DataFrame:
+def name_start_offsets(rec: pd.DataFrame, filename_tz_h: float | None = None) -> pd.DataFrame:
     """L'heure du nom de fichier contre l'heure de début rangée en base, sans lire le disque.
 
     Question : pour quels enregistrements l'heure rangée (lue dans le GUANO à l'inventaire) ne
     tombe-t-elle pas sur l'heure du nom ? Entrée : `load_recordings`. Sortie : une ligne par
     enregistrement : `name_local` (heure du nom), `local` (heure rangée, en heure locale),
     `offset_min` (rangée − nom), `clock_corrected`.
-    Règle : même comparaison que `clock_off` (`qc.metadata_flags`), signée. Les enregistrements
+    Règle : même comparaison que `clock_off` (`qc.metadata_flags`), signée : l'heure rangée est
+    lue au fuseau des noms, `filename_tz_h` (`recorder.filename_tz_h`) ; vide, celui du site de
+    chaque jeu (`local`, enregistreur réglé à l'heure locale : Song Meter de l'ONF). Un AudioMoth
+    réglé en UTC sur un site qui ne l'est pas passe `filename_tz_h=0` ; sans lui, tout le parc
+    paraît décalé de l'écart au site, que `clock_off` ne lève pas. Les enregistrements
     `clock_corrected` ont pour heure celle du nom : leur écart est nul par construction, et
     l'heure de leur en-tête n'est plus en base (`clock_offsets` la relit sur le disque).
     Limite : un fichier sans horodatage dans le nom a `offset_min` vide ; une horloge fausse
     qui écrit la même fausse heure dans le nom et l'en-tête ne se voit pas.
     """
     named = _name_stamp(rec["path"])
+    at_names = rec["local"] if filename_tz_h is None \
+        else rec["t"] + pd.Timedelta(hours=float(filename_tz_h))
     return pd.DataFrame({
         **{c: rec[c] for c in ("recording_id", *POINT, "path")},
         "name_local": named, "local": rec["local"],
-        "offset_min": (rec["local"] - named).dt.total_seconds() / 60,
+        "offset_min": (at_names - named).dt.total_seconds() / 60,
         "clock_corrected": rec["fl"].map(lambda f: bool(f.get("clock_corrected"))),
     })
 
@@ -1008,6 +1014,7 @@ def clock_offsets(
     headers: pd.DataFrame,
     utc_offset_h: float,
     dataset_utc_offset_h: dict[str, float] | None = None,
+    filename_tz_h: float | None = None,
 ) -> pd.DataFrame:
     """L'heure du nom contre l'heure de l'en-tête GUANO, fichier par fichier, lue sur le disque.
 
@@ -1018,11 +1025,15 @@ def clock_offsets(
     Règle : le nom est en heure locale de l'enregistreur ; l'en-tête porte son fuseau.
     Limite : un en-tête sans fuseau est lu à `utc_offset_h` ; ne voit que les fichiers lus.
     `dataset_utc_offset_h` (`recorder.dataset_utc_offset_h`) remplace `utc_offset_h` pour les
-    jeux qu'il nomme, comme pour `clock_off` (`ingest.metadata_offsets`).
+    jeux qu'il nomme, comme pour `clock_off` (`ingest.metadata_offsets`). `filename_tz_h`
+    (`recorder.filename_tz_h`), s'il est donné, est le fuseau des noms et remplace les deux :
+    l'en-tête y est ramené, comme `clock_off` lit les noms (AudioMoth réglé en UTC : 0).
     """
     df = headers[headers["found"]].copy() if "found" in headers else headers.copy()
     named = _name_stamp(df["path"])
-    if "dataset" in df:
+    if filename_tz_h is not None:
+        hours = pd.Series(float(filename_tz_h), index=df.index)
+    elif "dataset" in df:
         hours = row_offsets(df["dataset"], float(utc_offset_h), dataset_utc_offset_h)
     else:
         hours = pd.Series(float(utc_offset_h), index=df.index)
@@ -1981,7 +1992,7 @@ def base_vs_disk(rec: pd.DataFrame, disk: pd.DataFrame,
     seul son chemin le dit.
     """
     on_disk = set(disk["path"])
-    surveys = {"/".join(p.split("/")[:2]) for p in on_disk}
+    surveys = {survey_of(p) for p in on_disk}  # dossiers seulement : un jeu à plat (X24)
     used: set[str] = set()
     rows = []
     for rid, path in zip(rec["recording_id"], rec["path"], strict=True):
@@ -1990,7 +2001,7 @@ def base_vs_disk(rec: pd.DataFrame, disk: pd.DataFrame,
         if hit is not None:
             used.add(hit)
             status = "sur le disque" if hit == path else "sur le disque, dossier renommé"
-        elif any("/".join(n.split("/")[:2]) in surveys for n in names):
+        elif any(survey_of(n) in surveys for n in names):
             status = "absent du disque"
         else:
             status = "relevé pas sur ce disque"
