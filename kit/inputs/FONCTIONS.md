@@ -443,7 +443,7 @@ Le jeu de test : une liste d'enregistrements figée, versionnée, qui ne sert ja
 
 #### `freeze(con, cfg, source, version, by_point=False)` — [frozen.py:62](frozen.py#L62)
 
-- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2161), sous le nom `freeze_recordings`).
+- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2168), sous le nom `freeze_recordings`).
 - Reçoit : une file CSV qui a une colonne `recording_id`, un nom de version, et `by_point` (`--par-point`). Renvoie : le chemin du fichier écrit et un bilan.
 - Fait : 1. refuse d'écraser une version existante ; 2. refuse un enregistrement inconnu de l'inventaire ; 3. avec `by_point`, ajoute tous les enregistrements de l'inventaire des points (site/micro) déjà touchés ; 4. écrit la liste avec chemin, site, micro, heure et date du gel ; 5. met le fichier en lecture seule.
 - Le bilan compte ce qui sort de l'entraînement : labels, labels positifs, extraits, intervalles valables, intervalles positifs, et les enregistrements déjà gelés ailleurs ; et les points : `n_points`, `shared_points` (points gelés qui gardent des enregistrements annotés à l'entraînement), `shared_recordings` (ces enregistrements), `added_by_point`. Par cible (F28 du lot 3a, règle `n_<code>`) : `n_<code>_labels` et `n_<code>_intervals` (labels et intervalles positifs de la cible retirés), `n_<code>_recordings` (enregistrements gelés où elle est tracée), `n_<code>_left` (enregistrements où elle est tracée qui restent à l'entraînement, hors de tous les gels et hors verdicts d'un autre détecteur) ; `cli.freeze` en fait une ligne par cible (plusieurs cibles) et avertit quand le gel retire les derniers positifs d'une cible.

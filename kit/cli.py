@@ -1489,6 +1489,7 @@ def heads_curve(
     cible à la fois."""
     from kit.evaluation.benchmark import to_markdown
     from kit.evaluation.head_benchmark import (
+        EXACT_UNITS,
         annotation_curve,
         curve_k_note,
         curve_reach_note,
@@ -1522,9 +1523,10 @@ def heads_curve(
             *([note, ""] if note else []),
             "## Écart à la référence (apparié par point ou site jugé et tirage)",
             "",
-            "Intervalle : tirage avec remise des unités, descriptif. « Significatif » : test "
-            "exact de permutation des signes des écarts par unité, corrigé de Holm sur toutes "
-            "les (tête, k) (`p_holm` < 0,05) ; jamais sous 6 unités.",
+            "Intervalle : tirage avec remise des unités, descriptif. « Significatif » : test de "
+            f"permutation des signes des écarts par unité (exact jusqu'à {EXACT_UNITS} unités, "
+            "signes tirés au hasard au-delà), corrigé de Holm sur toutes les (tête, k) "
+            "(`p_holm` < 0,05) ; jamais sous 6 unités.",
             "",
             *([reach, ""] if reach else []),
             to_markdown(out["gaps"]),
@@ -1580,6 +1582,7 @@ def upstream_bench_command(
     arrêtées contre positifs perdus, porte par porte et seuil par seuil, une cible à la fois.
     Lit l'audio (lecture seule)."""
     from kit.evaluation.benchmark import to_markdown
+    from kit.evaluation.evaluate import few_units_note
 
     cfg = _cfg(ctx)
     con = _db(cfg)
@@ -1606,6 +1609,10 @@ def upstream_bench_command(
         for name, table in out.items():
             table.to_csv(reports / f"{stem}_{name}.csv", index=False)
             text += [f"## {name}", "", to_markdown(table), ""]
+        few = few_units_note(out.get("comparison", pd.DataFrame()))  # X9
+        if few:
+            text += [few, ""]
+            typer.echo(few)
         (reports / f"{stem}.md").write_text("\n".join(text), encoding="utf-8")
         for row in sweep.itertuples():
             typer.echo(
@@ -2288,6 +2295,8 @@ def fusion(
 ) -> None:
     """Fusion (§3) de la tête d'une cible : évaluée hors-fold contre la tête seule, puis
     enregistrée pour `score`."""
+    from kit.evaluation.evaluate import MIN_PAIRED_UNITS
+
     cfg = _cfg(ctx)
     con = _db(cfg)
 
@@ -2307,9 +2316,13 @@ def fusion(
                 f" → {f.get(f'recall@p{p0}', float('nan')):.2f}"
             )
         p = result["paired"]
+        units = "enregistrements" if result["decision"].get("unit") else "micros"  # B22
+        verdict = "significatif" if p["significant"] else "non significatif"
+        if p["n_units"] < MIN_PAIRED_UNITS:  # X9
+            verdict = f"non jugé, il faut au moins {MIN_PAIRED_UNITS} {units}"
         typer.echo(
-            f"  écart d'AP par enregistrement {p['diff']:+.3f} [{p['lo']:+.3f} ; {p['hi']:+.3f}] : "
-            f"{'significatif' if p['significant'] else 'non significatif'}"
+            f"  écart d'AP par enregistrement {p['diff']:+.3f} [{p['lo']:+.3f} ; {p['hi']:+.3f}] "
+            f"(tirage avec remise de {p['n_units']} {units}) : {verdict}"
         )
         coefs = ", ".join(f"{k} {v:+.2f}" for k, v in result["coefficients"].items())
         typer.echo(f"  {result['method']}, traitement du signal : {result['position'] or 'absent'}")

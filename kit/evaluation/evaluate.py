@@ -225,6 +225,13 @@ def _unit_index(units: np.ndarray) -> list[np.ndarray]:
 # portabilité du 09/12, S101). Avec 5 unités, 5⁵ = 3 125 tirages distincts seulement.
 MIN_UNITS = 5
 
+# Unités tirées en dessous desquelles un écart apparié n'est pas jugé (ni p, ni « significatif ») :
+# le tirage avec remise de quelques micros tombe entre le plus petit et le plus grand de leurs
+# écarts, donc exclut zéro dès qu'ils ont le même signe (sans écart réel, « significatif » dans
+# 50 % des cas à 2 micros, 20 % à 3). À 6, le test de permutation des signes peut descendre sous
+# 5 % (2/2^6 = 0,031) : même minimum que `heads-curve` (relecture du lot N-bancs, X9).
+MIN_PAIRED_UNITS = 6
+
 
 def bootstrap_interval(
     y: np.ndarray,
@@ -300,8 +307,8 @@ def paired_bootstrap(
     strict minimum n_boot ≳ 2M/α pour qu'une différence puisse rester significative ; à ce
     minimum, un seul tirage contraire ou indéfini (métrique NaN, écarté) suffit à la perdre.
     `n_valid` : nombre de tirages valides (≤ n_boot), pour juger la p-valeur sur pièce.
-    `n_units` : unités tirées. Une seule unité : tous les tirages sont identiques, l'écart
-    observé paraîtrait certain ; ni p ni « significatif » alors (S101).
+    `n_units` : unités tirées. Sous `MIN_PAIRED_UNITS` (6), l'intervalle reste, descriptif, mais
+    ni p ni « significatif » (X9 ; avant, sous 2 seulement, S101) : `few_units_note` le dit.
     """
     y, a, b = np.asarray(y), np.asarray(scores_a), np.asarray(scores_b)
     blocks = _unit_index(units)
@@ -323,7 +330,7 @@ def paired_bootstrap(
             "n_units": len(blocks),
         }
     lo, hi = np.quantile(diffs, [alpha / 2, 1 - alpha / 2])
-    judged = len(blocks) >= 2
+    judged = len(blocks) >= MIN_PAIRED_UNITS
     return {
         "diff": metric(y, a) - metric(y, b),
         "lo": float(lo),
@@ -367,6 +374,20 @@ def with_holm(comparisons: pd.DataFrame, alpha: float = 0.05) -> pd.DataFrame:
     return comparisons.assign(p_holm=adjusted, significant_holm=adjusted < alpha)
 
 
+def few_units_note(comparisons: pd.DataFrame) -> str | None:
+    """Phrase des rapports quand aucun écart apparié d'un tableau n'est jugé, faute d'unités
+    (`MIN_PAIRED_UNITS`) : « non significatif » n'y dit rien des modèles. None sinon."""
+    if comparisons.empty or "n_units" not in comparisons:
+        return None
+    most = int(comparisons["n_units"].max())
+    if most >= MIN_PAIRED_UNITS:
+        return None
+    return (
+        f"Écarts appariés non jugés : {most} unités tirées (micros ou enregistrements), il en "
+        f"faut au moins {MIN_PAIRED_UNITS} ; ni p ni « significatif », l'intervalle est descriptif."
+    )
+
+
 def holm_reach(
     comparisons: pd.DataFrame, n_boot: int, alpha: float = 0.05
 ) -> tuple[str, bool] | None:
@@ -375,13 +396,15 @@ def holm_reach(
     n tirages valides ; la correction de Holm la multiplie par M, le nombre de comparaisons :
     il faut 2/(n + 1) < α/M, soit n_boot ≥ 2M/α au strict minimum (viser dix fois plus). Sous
     ce seuil, « aucune différence » ne dit rien des têtes (S1 de l'audit de portabilité : banc
-    AnuraSet, M = 39, 1 000 tirages). None sans comparaison chiffrée."""
+    AnuraSet, M = 39, 1 000 tirages). Trop peu d'unités pour juger : `few_units_note`. None sans
+    comparaison chiffrée."""
     if comparisons.empty or "p" not in comparisons:
         return None
     finite = comparisons[np.isfinite(comparisons["p"].to_numpy(dtype=float))]
     m = len(finite)
     if not m:
-        return None
+        few = few_units_note(comparisons)
+        return (few, False) if few else None
     n = int(finite["n_valid"].min()) if "n_valid" in finite else int(n_boot)
     p_min = 2 / (n + 1)
     needed = int(np.ceil(2 * m / alpha))

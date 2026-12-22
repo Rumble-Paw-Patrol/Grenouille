@@ -53,10 +53,11 @@ Deux mesures :
    - `repeats` tirages par unité ; C des têtes logistiques choisi une fois par unité, sur les
      autres unités ;
    - écart de chaque tête à la référence, apparié par (unité, tirage) : intervalle par tirage
-     avec remise des unités, descriptif ; « significatif » d'après un test exact de
-     permutation des signes des écarts par unité, corrigé de Holm sur toutes les (tête, k),
-     donc jamais sous 6 unités (p minimale 2/2^n, X7 du troisième tour de l'audit de
-     portabilité) ; l'hypothèse tient si l'écart différentiel − logistique est > 0 aux petits k ;
+     avec remise des unités, descriptif ; « significatif » d'après un test de permutation
+     des signes des écarts par unité (exact jusqu'à `EXACT_UNITS` unités, tirages au hasard
+     au-delà), corrigé de Holm sur toutes les (tête, k), donc jamais sous 6 unités (p minimale
+     2/2^n, X7 du troisième tour de l'audit de portabilité) ; l'hypothèse tient si l'écart
+     différentiel − logistique est > 0 aux petits k ;
    - AP moyenne par (tête, k) : la figure ne trace que les k atteints par toutes les unités
      jugées, pour que la courbe suive k et non l'unité qui reste (X10) ; le tableau garde les
      autres k avec leur `n_units` (`all_units` faux).
@@ -77,6 +78,7 @@ from kit.core.config import config_path
 from kit.core.db import encoder_params
 from kit.embedding.store import EmbeddingStore
 from kit.evaluation.evaluate import (
+    MIN_PAIRED_UNITS,
     average_precision,
     cluster_units,
     evaluate,
@@ -563,7 +565,9 @@ def background_diagnostic(
         n_boot=cfg["benchmark"]["n_boot"],
         seed=cfg["head"]["seed"],
     )
-    if result["significant"] and result["diff"] > 0:
+    if 0 < result["n_units"] < MIN_PAIRED_UNITS:  # X9 : pas jugé, donc rien à en dire
+        verdict = f"non jugé : {result['n_units']} unités, il en faut au moins {MIN_PAIRED_UNITS}"
+    elif result["significant"] and result["diff"] > 0:
         verdict = "le fond sonore pollue l'embedding : retrancher les négatifs annotés aide"
     elif result["significant"]:
         verdict = "le prototype simple fait mieux : le différentiel retire aussi du chant"
@@ -589,7 +593,7 @@ def _pair(
     )
 
 
-# --- 2. Courbe selon le nombre d'annotations du site cible ----------------------------------------
+# --- 2. Courbe selon le nombre d'annotations de l'unité jugée (point ou site) ---------------------
 
 
 CURVE_UNITS = ("point", "site")  # unités jugées par `annotation_curve` (`by`)
@@ -828,29 +832,55 @@ def curve_k_note(summary: pd.DataFrame) -> str | None:
     return " ; ".join(parts) + "." if parts else None
 
 
+# Test des signes de `heads-curve` : exact jusqu'à ce nombre d'unités (2^20 signes, 2^19 par
+# symétrie), au hasard au-delà.
+EXACT_UNITS = 20
+
+
+def _flip_draws(n_comparisons: int, alpha: float = 0.05) -> int:
+    """Tirages du test des signes au-delà de `EXACT_UNITS` unités : 100 × M/α pour M comparaisons
+    corrigées de Holm, au moins 10 000. La plus petite p, 1/(tirages + 1), reste ainsi cent fois
+    sous le seuil α/M. Sans rapport avec `benchmark.n_boot` : à 1 000 tirages, aucun « * »
+    n'était possible dès 51 comparaisons (relecture du lot N-bancs, X7)."""
+    return max(10_000, int(np.ceil(100 * n_comparisons / alpha)))
+
+
+def _flip_p_min(n_units: int, n_comparisons: int, alpha: float = 0.05) -> float:
+    """Plus petite p que `_sign_flip_p` peut rendre sur `n_units` unités."""
+    exact = 2 / 2**n_units
+    if n_units <= EXACT_UNITS:
+        return exact
+    return max(exact, 1 / (_flip_draws(n_comparisons, alpha) + 1))
+
+
 def _sign_flip_p(values: np.ndarray, n_draws: int, rng: np.random.Generator) -> float:
     """p-valeur bilatérale du test de permutation des signes de la moyenne de `values` (un
-    écart par unité) : exacte jusqu'à 16 unités (2^n signes), sinon `n_draws` tirages au hasard
-    ((nombre + 1) / (n_draws + 1)). La plus petite p exacte est 2/2^n : 0,5 à 2 unités,
+    écart par unité) : exacte jusqu'à `EXACT_UNITS` unités (2^n signes), sinon `n_draws` tirages
+    au hasard ((nombre + 1) / (n_draws + 1)). La plus petite p exacte est 2/2^n : 0,5 à 2 unités,
     0,0625 à 5, 0,031 à 6 (X7 du troisième tour de l'audit de portabilité). NaN sous 2 unités."""
     v = np.asarray(values, dtype=float)
     n = len(v)
     if n < 2:
         return float("nan")
-    observed = abs(v.mean()) * (1 - 1e-9) - 1e-12  # égalités comptées malgré les arrondis
-    if n <= 16:
-        signs = 1 - 2 * ((np.arange(2**n)[:, None] >> np.arange(n)) & 1)
-        return float((np.abs((signs * v).mean(axis=1)) >= observed).mean())
-    signs = rng.choice([-1.0, 1.0], size=(max(1, n_draws), n))
-    hits = int((np.abs((signs * v).mean(axis=1)) >= observed).sum())
-    return (hits + 1) / (len(signs) + 1)
+    observed = abs(v.sum()) * (1 - 1e-9) - 1e-12  # égalités comptées malgré les arrondis
+    if n <= EXACT_UNITS:
+        sums = v[:1]  # signe de la première unité fixé : l'autre moitié est symétrique
+        for x in v[1:]:
+            sums = np.concatenate([sums + x, sums - x])
+        return float((np.abs(sums) >= observed).mean())
+    sums = np.zeros(n_draws)
+    for x in v:  # unité par unité : la mémoire ne suit que le nombre de tirages
+        sums += x * (2.0 * rng.integers(0, 2, n_draws, dtype=np.int8) - 1.0)
+    hits = int((np.abs(sums) >= observed).sum())
+    return (hits + 1) / (n_draws + 1)
 
 
 def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> pd.DataFrame:
     """Écart moyen AP(tête) − AP(référence) par k, apparié par (unité jugée, tirage). `lo`,
     `hi` : intervalle par tirage avec remise des unités, descriptif (avec n unités, il tombe
     vers [min ; max]). `p` : test de permutation des signes des écarts par unité
-    (`_sign_flip_p`) ; `p_holm` : corrigée de Holm sur toutes les (tête, k) du tableau ;
+    (`_sign_flip_p`, `_flip_draws` tirages au-delà de `EXACT_UNITS` unités) ; `p_holm` :
+    corrigée de Holm sur toutes les (tête, k) du tableau ;
     `significant` : p_holm < 0,05, donc jamais sous 6 unités (X7 du troisième tour de l'audit
     de portabilité ; avant, l'intervalle seul, sans Holm : « significatif » une fois sur deux
     à 2 unités sans écart réel) ; une seule unité, jamais significatif (T10)."""
@@ -859,7 +889,7 @@ def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> p
     wide = runs.pivot_table(index=["unit", "repeat", "k"], columns="head", values="ap")
     rng = np.random.default_rng(seed)
     signs = np.random.default_rng(seed)  # à part : les intervalles ne bougent pas avec le test
-    rows = []
+    rows, gaps = [], []
     for method in [m for m in wide.columns if m != reference]:
         diff = (wide[method] - wide[reference]).dropna().rename("gap").reset_index()
         for k, part in diff.groupby("k"):
@@ -871,6 +901,7 @@ def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> p
                 for _ in range(max(1, n_boot))
             ]
             lo, hi = np.quantile(boots, [0.025, 0.975])
+            gaps.append(per_unit)
             rows.append(
                 {
                     "head": method,
@@ -880,10 +911,12 @@ def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> p
                     "lo": float(lo),
                     "hi": float(hi),
                     "n_units": len(per_unit),
-                    "p": _sign_flip_p(per_unit, n_boot, signs),
                 }
             )
-    out = with_holm(pd.DataFrame(rows))
+    # tirages réglés sur le nombre de comparaisons, connu seulement ici
+    draws = _flip_draws(sum(len(g) >= 2 for g in gaps))
+    p_values = [_sign_flip_p(g, draws, signs) for g in gaps]
+    out = with_holm(pd.DataFrame(rows).assign(p=p_values))
     if out.empty:
         return out
     return out.assign(significant=out["significant_holm"].fillna(False).astype(bool)).drop(
@@ -894,15 +927,16 @@ def _curve_gaps(runs: pd.DataFrame, reference: str, n_boot: int, seed: int) -> p
 def curve_reach_note(gaps: pd.DataFrame, alpha: float = 0.05) -> str | None:
     """Phrase du rapport de `heads-curve` quand aucun écart ne peut être dit significatif, faute
     d'unités pour ce nombre de comparaisons : la plus petite p d'un test des signes sur n unités
-    est 2/2^n, que Holm multiplie par M (à M = 48, il faut 11 unités). « Aucun « * » » n'y dit
-    alors rien des têtes (X7 ; même souci que `evaluate.holm_reach`). None sinon."""
+    est 2/2^n (`_flip_p_min`, tirages au hasard compris), que Holm multiplie par M (à M = 48, il
+    faut 11 unités). « Aucun « * » » n'y dit alors rien des têtes (X7 ; même souci que
+    `evaluate.holm_reach`). None sinon."""
     judged = gaps[gaps["p"].notna()] if "p" in gaps else gaps
     if judged.empty:
         return None
     m, n = len(judged), int(judged["n_units"].max())
-    if 2 / 2**n * m < alpha:
+    if _flip_p_min(n, m, alpha) * m < alpha:
         return None
-    needed = next(k for k in range(2, 64) if 2 / 2**k * m < alpha)
+    needed = next(k for k in range(2, 64) if _flip_p_min(k, m, alpha) * m < alpha)
     return (
         f"Holm sur {m} comparaisons, {n} unités au plus : aucun écart ne peut être dit "
         f"significatif, quel que soit l'écart ; il faut au moins {needed} unités, ou moins de "
