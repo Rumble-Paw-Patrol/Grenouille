@@ -11,10 +11,10 @@ Vocabulaire commun : `X` est le tableau des embeddings (une ligne par fenêtre),
 | [`head.py`](head.py) | 999 | les têtes historiques sur embeddings (prototypes, kNN, logistique, LDA, multi-classes, cascade), `fit_and_score` et l'ajustement + score de chaque tête, la validation croisée par micro `oof_scores` |
 | [`registre.py`](registre.py) | 476 | registre des têtes : nom → famille, ajustement + score du benchmark, fabrique d'une tête déployable, besoins ; toutes les listes de têtes en dérivent (lot 2-D, template) |
 | [`classiques.py`](classiques.py) | 825 | têtes scikit-learn (SVM, ridge, forêts, boosting, QDA, LDA, Bayes naïf, MLP, centroïdes, logistiques L1 et Elastic Net), fabriques des têtes déployables et leurs formats (`ArrayHead` en npz, dont le SVM à noyau, `JoblibHead` vérifiée par sha256) |
-| [`pooling.py`](pooling.py) | 106 | résumer les jetons d'une fenêtre en un vecteur |
+| [`pooling.py`](pooling.py) | 127 | résumer les jetons d'une fenêtre en un vecteur |
 | [`losses.py`](losses.py) | 146 | la même tête linéaire avec d'autres fonctions de perte |
 | [`attentive.py`](attentive.py) | 275 | sonde attentive sur les jetons d'un encodeur, et le stock de jetons `TokenStore` |
-| [`disk_tokens.py`](disk_tokens.py) | 118 | jetons laissés sur disque quand ils dépassent 1 Gio |
+| [`disk_tokens.py`](disk_tokens.py) | 136 | jetons laissés sur disque quand ils dépassent 1 Gio |
 | [`gated.py`](gated.py) | 179 | sonde à portes sur l'embedding (R85), sauvegardable depuis le lot 2-D |
 | [`proto_probe.py`](proto_probe.py) | 101 | sonde à prototypes sur les jetons |
 | [`dann.py`](dann.py) | 186 | tête R66 : petit réseau entraîné à ne pas reconnaître le micro |
@@ -423,7 +423,7 @@ Transforme les jetons d'une fenêtre (un tableau fenêtres × jetons × dimensio
 - `POOLINGS` : les 8 résumés connus : `mean`, `max`, `meanmax`, `meanstd`, `topk`, `gem`, `mean_f_max_t`, `max_f_mean_t`. `GRID_POOLINGS` ([pooling.py:34](pooling.py#L34)) : les deux derniers, qui demandent une grille temps × fréquence. `GEM_P` ([pooling.py:33](pooling.py#L33)) : 3, l'exposant par défaut de `gem`.
 - Pourquoi (docstring du fichier) : l'embedding par défaut est le plus souvent la moyenne des jetons ; une note de 0,09 s dans une fenêtre de 5 s ne tient que dans un ou deux jetons : la moyenne la dilue, le maximum la garde.
 
-#### `pool(tokens, how, k=2)` — [pooling.py:66](pooling.py#L66)
+#### `pool(tokens, how, k=2)` — [pooling.py:68](pooling.py#L68)
 
 - Quand : un seul appelant hors tests, [`head_benchmark._inputs`](../evaluation/head_benchmark.py#L239), pour une tête `logistic:<pooling>` : les jetons sont résumés, puis la tête `logistic` ordinaire est apprise sur ce résumé.
 - Reçoit : les jetons et le nom du résumé. Renvoie : un vecteur par fenêtre, en `float32`.
@@ -432,14 +432,14 @@ Transforme les jetons d'une fenêtre (un tableau fenêtres × jetons × dimensio
 - Erreurs : jetons ni en 3 ni en 4 dimensions (« jetons attendus en 3 ou 4 dimensions ») ; résumé de grille sur des jetons à plat (« demande une grille temps × fréquence (jetons 4-D) ») ; nom inconnu (« pooling inconnu »). Un nom comme `gemx` échoue avant, sur la conversion du texte en nombre, avec l'erreur de Python.
 - Détail : `_inputs` appelle `pool(tokens, how)` sans `k` : par le benchmark, `topk` vaut toujours k = 2.
 
-#### `gem(tokens, p=GEM_P)` — [pooling.py:115](pooling.py#L115)
+#### `gem(tokens, p=GEM_P)` — [pooling.py:117](pooling.py#L117)
 
 - Quand : appelée par `pool` seulement (hors tests).
 - Reçoit : des jetons à plat et l'exposant `p`. Renvoie : un vecteur par fenêtre.
 - Fait : `p ≤ 0` lève « GeM : p > 0 attendu » ; pour chaque fenêtre et chaque dimension : retranche la plus petite valeur parmi les jetons, divise par la plus grande (1 si tous les jetons sont égaux), élève à la puissance `p`, fait la moyenne, prend la racine `p`-ième, puis remet l'échelle et la valeur retranchée. Calcul en `float64`, résultat en `float32`.
 - Pourquoi (docstring du fichier, R22, DECISIONS n° 108) : moyenne généralisée entre la moyenne (p = 1) et le maximum (p très grand) ; comme les jetons ne sont pas positifs, elle est calculée sur l'écart au minimum puis recentrée, de sorte que p = 1 redonne exactement la moyenne. `p` n'est pas appris : `gem2`, `gem5`… se comparent au benchmark.
 
-#### `available_poolings(tokens)` — [pooling.py:54](pooling.py#L54)
+#### `available_poolings(tokens)` — [pooling.py:56](pooling.py#L56)
 
 - Quand : dans [`head_benchmark.head_methods`](../evaluation/head_benchmark.py#L151), pour ajouter les têtes `logistic:<pooling>` à la liste par défaut de `kit <détecteur> heads`.
 - Renvoie : une liste vide sans jetons ; les 8 noms pour des jetons en grille ; les 6 premiers sinon.
@@ -449,9 +449,9 @@ Transforme les jetons d'une fenêtre (un tableau fenêtres × jetons × dimensio
 
 - Quand : [`head_benchmark.load_tokens`](../evaluation/head_benchmark.py#L252), si la configuration de l'encodeur porte `token_grid` ; [`attention_map.attention_grid`](../exploration/attention_map.py#L69), que seul le notebook 04 appelle.
 - Reçoit : des jetons à plat et la taille de la grille. Renvoie : les mêmes en (fenêtres, temps, fréquence, dimensions).
-- Fait : refuse un nombre de jetons différent de `time × freq` ; `time_major` : les jetons d'un même instant se suivent ; `freq_major` : ceux d'une même bande se suivent (remise en forme puis échange des deux axes) ; un autre ordre lève « ordre inconnu ».
+- Fait : refuse un nombre de jetons différent de `time × freq` ; `time_major` : les jetons d'un même instant se suivent ; `freq_major` : ceux d'une même bande se suivent (remise en forme puis échange des deux axes) ; un autre ordre lève « ordre inconnu ». Des jetons laissés sur disque y restent (`DiskTokens.grid`, B6).
 
-#### `flat_tokens(tokens)` — [pooling.py:107](pooling.py#L107)
+#### `flat_tokens(tokens)` — [pooling.py:109](pooling.py#L109)
 
 - Quand : avant les têtes qui veulent des jetons à plat : `head.cascade_scores`, `head.fit_and_score` (têtes `attentive` et `proto_probe`), et le notebook 04.
 - Renvoie : une grille mise à plat en (fenêtres, temps × fréquence, dimensions) ; des jetons déjà à plat sont rendus tels quels.
@@ -507,9 +507,9 @@ Deux choses : une tête qui apprend à quels jetons d'une fenêtre (morceaux de 
 - Renvoie : les jetons en `float16`, comme sur disque, dans l'ordre de `window_ids` ; `None` si le fichier n'existe pas ou s'il manque une seule des fenêtres demandées. C'est ce `None` qui fait que le benchmark n'ajoute pas la sonde attentive.
 - Restes du lot 11a de l'audit de portabilité (22/12/2026), B6 : au-delà de `disk_tokens.DISK_TOKENS_BYTES` (1 Gio de jetons demandés), rend un `DiskTokens` au lieu d'un tableau, sans rien charger.
 
-#### `DiskTokens`, `mapped_member(path, name)`, `as_tokens(x)`, `block_rows(tokens)` — [disk_tokens.py:53](disk_tokens.py#L53), [disk_tokens.py:28](disk_tokens.py#L28), [disk_tokens.py:116](disk_tokens.py#L116), [disk_tokens.py:22](disk_tokens.py#L22)
+#### `DiskTokens`, `mapped_member(path, name)`, `as_tokens(x)`, `block_rows(tokens)` — [disk_tokens.py:53](disk_tokens.py#L53), [disk_tokens.py:28](disk_tokens.py#L28), [disk_tokens.py:134](disk_tokens.py#L134), [disk_tokens.py:22](disk_tokens.py#L22)
 
-- `DiskTokens` : les jetons d'un stock laissés dans ses lots `.npz`, projetés en mémoire (`mapped_member` : `np.memmap` sur le tableau non compressé du `.npz`). Une tranche `x[a:b]` lit ces fenêtres ; une sélection par indices ou masque rend un autre `DiskTokens` sans rien lire ; `np.asarray(x)` lit tout.
+- `DiskTokens` : les jetons d'un stock laissés dans ses lots `.npz`, projetés en mémoire (`mapped_member` : `np.memmap` sur le tableau non compressé du `.npz`). Une tranche `x[a:b]` lit ces fenêtres ; une sélection par indices ou masque rend un autre `DiskTokens` sans rien lire ; `grid(time, freq, freq_major)` et `flat()` non plus (des jetons rangés par bande sont remis dans l'ordre du temps à la lecture) ; `np.asarray(x)` lit tout.
 - `as_tokens` : `np.asarray`, sauf pour un `DiskTokens`. Les têtes à jetons (attentive, sonde à prototypes, cascade), les poolings, `oof_scores` et `fit_with_options` passent par elle.
 - `block_rows` : fenêtres converties à la fois, comptées en valeurs (`BLOCK_VALUES`, 2²⁴) et non en fenêtres : 4 096 fenêtres de perch_v2 faisaient 3,2 Go en float64, deux fois, au calcul de l'écart type.
 - Pourquoi : Rain (≈ 5,3 Go de jetons) demandait ≈ 18 Go pendant l'apprentissage, pour 15,7 Go de mémoire ; il en demande ≈ 9 (la copie float32 du fold d'apprentissage). Mesuré sur 1,57 Go de jetons synthétiques : pic de 11,2 Go avant, 3,1 Go après, mêmes scores.

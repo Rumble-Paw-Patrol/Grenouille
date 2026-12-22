@@ -42,8 +42,14 @@ WINDOW_S = {"perch_v2": 5.0, "audioprotopnet": 5.0, "birdnet": 3.0}
 # (`pipeline.band_warnings`, S86) : SAMPLE_RATE des modules de bacpipe et de birdnet3.py.
 SAMPLE_RATE = {"perch_v2": 32000, "audioprotopnet": 32000, "birdnet": 48000,
                "birdnet_v3": 32000, "birdnet_v3_0": 32000}  # fmt: skip
-# Modèles que bacpipe charge de Hugging Face (dépôt), et non de son dossier de poids.
-HF_REPOS = {"audioprotopnet": "DBD-research-group/AudioProtoPNet-5-BirdSet-XCL"}
+# Modèles que bacpipe charge de Hugging Face (dépôt de ses poids, écrit dans son module), et non
+# de son dossier de poids ; le `checkpoint` d'une entrée passe avant.
+HF_REPOS = {
+    "audioprotopnet": "DBD-research-group/AudioProtoPNet-5-BirdSet-XCL",
+    "birdmae": "DBD-research-group/Bird-MAE-Huge",
+    "convnext_birdset": "DBD-research-group/ConvNeXT-Base-BirdSet-XCL",
+    "biolingual": "davidrrobinson/BioLingual",
+}
 HF_WEIGHTS = ("*.safetensors", "*.bin")  # fichiers de poids d'un dépôt Hugging Face
 
 

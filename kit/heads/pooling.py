@@ -38,17 +38,19 @@ def as_grid(tokens: np.ndarray, time: int, freq: int, order: str = "time_major")
     """(n, temps × fréquence, dim) → (n, temps, fréquence, dim).
 
     `time_major` : les jetons d'un même instant se suivent (t0f0, t0f1, …) ; `freq_major` :
-    ceux d'une même bande (t0f0, t1f0, …).
+    ceux d'une même bande (t0f0, t1f0, …). Des jetons laissés sur disque y restent (B6).
     """
-    tokens = np.asarray(tokens)
+    tokens = as_tokens(tokens)
     n, count, dim = tokens.shape
     if count != time * freq:
         raise ValueError(f"{count} jetons ≠ {time} temps × {freq} fréquences")
+    if order not in ("time_major", "freq_major"):
+        raise ValueError(f"ordre inconnu : {order!r} (time_major ou freq_major)")
+    if isinstance(tokens, DiskTokens):
+        return tokens.grid(time, freq, order == "freq_major")
     if order == "time_major":
         return tokens.reshape(n, time, freq, dim)
-    if order == "freq_major":
-        return tokens.reshape(n, freq, time, dim).transpose(0, 2, 1, 3)
-    raise ValueError(f"ordre inconnu : {order!r} (time_major ou freq_major)")
+    return tokens.reshape(n, freq, time, dim).transpose(0, 2, 1, 3)
 
 
 def available_poolings(tokens: np.ndarray | None) -> list[str]:
