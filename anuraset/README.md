@@ -13,7 +13,7 @@ Le module est `kit/evaluation/anuraset.py`, les commandes `kit blanci anuraset �
 
 - `LISEZMOI.md` : l'index des rapports.
 - `MODELE_RAPPORT.md` : le modèle de rapport.
-- `generer_modele.py` : le modèle du `generer.py` d'un rapport (remplacer `__DOSSIER__`, `__ENCODEUR__`, `__FENETRE__`).
+- `generer_modele.py` : le modèle du `generer.py` d'un rapport (remplacer `__DOSSIER__`, `__ENCODEUR__`, `__FENETRE__`, `__TIRAGE__`) ; cibles et sites lus dans `donnees/`, pour tout détecteur.
 - `fiches/` : une fiche par encodeur.
 - `<date>_anuraset_<nom>/` : les 8 rapports, chacun avec `RAPPORT.md`, `donnees/`, `figures/` et `generer.py`.
 
@@ -26,8 +26,9 @@ Le module est `kit/evaluation/anuraset.py`, les commandes `kit blanci anuraset �
 
 ## `calcul/`
 
-- `bench.py <encoder_id> <ESPÈCE> <sorties>` : les 14 têtes de `anuraset.CAMPAIGN_HEADS` sur une espèce (un processus par espèce, 1 thread BLAS) ; garde aussi les scores hors-fold.
-- `rassembler.py <sorties> <dossier du rapport>` : `donnees/` (Holm sur toutes les espèces, `amorcage.csv` : seuil de précision 0,5 choisi sur les autres sites, appliqué au site).
+- `bench.py <encoder_id> <ESPÈCE> <sorties>` : les 14 têtes de `anuraset.CAMPAIGN_HEADS` sur une espèce (un processus par espèce, 1 thread BLAS) ; garde aussi les scores hors-fold et les négatives de chaque site avant tirage (`<ESPÈCE>_negatives.csv`).
+- `rassembler.py <sorties> <dossier du rapport>` : `donnees/` (Holm sur toutes les espèces, `amorcage.csv` : seuil de précision 0,5 choisi sur les autres sites, appliqué au site ; précision sur le tirage et `precision_site`, estimée sur toutes les fenêtres du site).
+- `prevalence.py <dossier du rapport> <durée des fenêtres, s>` : précision d'un tirage ramenée au site entier ; lancé seul, ajoute `n_neg_site` et `precision_site` à un `amorcage.csv` déjà écrit (rapports 02 à 05), base du banc ouverte en lecture seule.
 - `global_bench.py <encodeur> <ESPÈCE> <sorties> [--curve]` : benchmark global (07), sur les stocks des six encodeurs réunis dans une même base ; transfert vers un site neuf (un fold par site, toutes les fenêtres du site jugées, scores gardés). `--curve` : courbe d'amorçage (k enregistrements positifs du site cible ajoutés à l'entraînement). Vague d'encodage 2 : `--tokens` (attentive, logistic:max, proto_probe), `--native` (classifieur de l'encodeur, sans entraînement) ; stock trouvé sur le disque (bacpipe, avex).
 - `rassembler_global.py <sorties> <dossier du rapport>` : `donnees/` du benchmark global (niveaux fenêtre et minute, comparaisons appariées à perch_v2 + logistique, Holm ; seuil choisi ailleurs ; courbe).
 - `rassembler_08.py <sorties> <dossier du rapport>` : `donnees/` du rapport 08, sur les sorties de `global_bench.py` de tous les encodeurs réunis.

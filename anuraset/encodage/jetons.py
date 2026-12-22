@@ -44,7 +44,10 @@ def charger(stock: str, window_ids, root: Path | None = None) -> np.ndarray:
     """Jetons (fenêtres, temps, dim) alignés sur `window_ids` ; erreur s'il en manque. `root` :
     défaut `dossier_jetons()`."""
     root = dossier_jetons() if root is None else root
-    parts = sorted((Path(root) / stock).glob("paquet_*.npz"))
+    # Pas les `paquet_XXXX.tmp.npz` d'un jetons.py interrompu : tronqués (il les réécrira).
+    parts = sorted(
+        p for p in (Path(root) / stock).glob("paquet_*.npz") if not p.name.endswith(".tmp.npz")
+    )
     if not parts:
         raise FileNotFoundError(f"aucun jeton pour {stock} dans {root} (lancer jetons.py)")
     ids, values = [], []

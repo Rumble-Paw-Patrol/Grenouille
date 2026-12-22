@@ -44,14 +44,18 @@ from kit.heads.regularization import (
 )
 
 ICI = Path(__file__).resolve().parent
+sys.path.insert(0, str(ICI.parents[1] / "calcul"))
+from prevalence import precision_site  # noqa: E402
+
 ENCODEURS = {  # nom → (stock, base, dossier des embeddings)
     "birdmae_base": ("birdmae_base-bacpipe1.3.5@o0", None, None),
     # perch_v2 : stock et base du tag `donnees-anuraset` (benchmark 01), extraits sous
-    # data/perch_ref/ (git archive donnees-anuraset data/db data/embeddings_anuraset)
+    # data/perch_ref/ (git archive donnees-anuraset data/db data/embeddings_anuraset). Chemins
+    # relatifs à la racine du banc (paths.root d'anuraset.yaml, le data/ du dépôt).
     "perch_v2": (
         "perch_v2-bacpipe1.3.5@o0",
-        "data/perch_ref/data/db/anuraset.sqlite",
-        "data/perch_ref/data/embeddings_anuraset",
+        "perch_ref/data/db/anuraset.sqlite",
+        "perch_ref/data/embeddings_anuraset",
     ),
 }
 CAS = {"PITAZU": "INCT41", "LEPLAT": "INCT4"}  # site peu annoté de chaque espèce
@@ -70,7 +74,10 @@ def une_espece(nom: str, sp: str) -> list[dict]:
         cfg["paths"]["db"], cfg["paths"]["embeddings"] = db, stock
     cfg["regularization"]["R37"]["glmm_grid"] = [0.3, 1.0, 3.0]
     acfg, head_cfg = cfg["anuraset"], cfg["head"]
-    con = connect(config_path(cfg, "db"))
+    base = config_path(cfg, "db")
+    if not base.is_file():  # connect() en créerait une vide
+        raise SystemExit(f"base absente pour {nom} : {base} (tag donnees-anuraset à extraire)")
+    con = connect(base)
     calls = read_strong_labels(project_path(acfg["labels"]))
     weak = read_weak_labels(acfg.get("weak_labels"))
     rng = np.random.default_rng(head_cfg["seed"])
@@ -108,6 +115,9 @@ def une_espece(nom: str, sp: str) -> list[dict]:
             t = seuil(y[ailleurs], s[ailleurs])
             dessus = s[ici] >= t
             oracle, _ = recall_at_precision(y[ici], s[ici], PRECISION)
+            precision = float(y[ici][dessus].mean()) if dessus.any() else float("nan")
+            n_neg = int((1 - y[ici]).sum())
+            n_neg_site = int(((sites == site) & (y_all == 0)).sum())  # avant le tirage
             out.append(
                 {
                     "encoder": nom,
@@ -116,14 +126,14 @@ def une_espece(nom: str, sp: str) -> list[dict]:
                     "site": site,
                     "peu_annote": site == CAS[sp],
                     "n_pos": int(y[ici].sum()),
-                    "n_neg": int((1 - y[ici]).sum()),
+                    "n_neg": n_neg,
                     "ap": average_precision(y[ici], s[ici]),
                     "seuil_ailleurs": t,
                     "rappel_seuil_ailleurs": float(y[ici][dessus].sum() / max(y[ici].sum(), 1)),
-                    "precision_seuil_ailleurs": (
-                        float(y[ici][dessus].mean()) if dessus.any() else float("nan")
-                    ),
+                    "precision_seuil_ailleurs": precision,
                     "rappel_oracle": oracle,
+                    "n_neg_site": n_neg_site,
+                    "precision_site": precision_site(precision, n_neg, n_neg_site),
                 }
             )
         print(sp, name, flush=True)

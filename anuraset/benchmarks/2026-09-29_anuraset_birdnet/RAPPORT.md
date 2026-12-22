@@ -11,7 +11,7 @@
 - **birdnet égale perch_v2 sur DENMIN et PITAZU, décroche sur PHYCUV et LEPLAT** : logistique, AP poolée 0,92 / 0,68 / 0,58 / 0,34 / 0,96 (perch_v2 : 0,91 / 0,74 / 0,89 / 0,79 / 0,97). Les deux espèces qui décrochent ont les chants les plus longs (p90 3,6 et 2,7 s) pour une fenêtre de 3 s.
 - **Même haut de classement qu'avec les deux Perch** : R37=glmm et R37 en tête du rang moyen ; R37 +0,03 sur PITAZU (Holm), comme avec perch_v2 et perch_bird. kNN, prototype en bas.
 - **R19, R20** : même motif (AP poolée en baisse sur DENMIN, PITAZU, LEPLAT, AP par site stable ou meilleure) ; R20 +0,09 sur PHYCUV.
-- **Amorçage des sites presque vides : non** (PITAZU/INCT41, AP ≤ 0,36 ; LEPLAT/INCT4, ≤ 0,40) ; le seuil choisi ailleurs donne soit aucune alerte, soit une précision ≤ 0,27, à quelques exceptions sur une poignée d'alertes.
+- **Amorçage des sites presque vides : non** (PITAZU/INCT41, AP ≤ 0,36 ; LEPLAT/INCT4, ≤ 0,40) ; le seuil choisi ailleurs donne soit aucune alerte, soit une précision ≤ 0,27 sur le tirage (≤ 0,08 estimée sur toutes les fenêtres du site), à quelques exceptions sur une poignée d'alertes.
 - Encodage 23 min (31 938 fenêtres de 3 s), têtes 6 à 18 min par espèce.
 
 ## 1. Question
@@ -30,6 +30,8 @@ Mêmes enregistrements et espèces que le benchmark 01 (n° 141). **Fenêtres de
 
 Identiques au benchmark 01, sauf l'encodeur : birdnet (bacpipe 1.3.5, TensorFlow CPU), 1 024 dimensions, 48 kHz, 3 s. Amorçage : comme au benchmark 02 (`donnees/amorcage.csv`).
 
+**Précision du tirage et précision du site** (ajout du 21/12/2026) : l'AP du site, le seuil et la précision obtenue sont mesurés sur le tirage du benchmark (20 fenêtres négatives par positive et par site), pas sur toutes les fenêtres du site. Sur le site entier, chaque faux positif du tirage en vaut 4 à INCT4 pour LEPLAT (8 226 négatives, 2 040 tirées) et 10 à INCT41 pour PITAZU (7 180, 720 tirées). `precision_site` (`donnees/amorcage.csv`, calculée par `anuraset/calcul/prevalence.py`) estime la précision sur toutes les fenêtres du site : c'est elle que verrait un site neuf. Elle suppose les faux positifs du tirage représentatifs du site ; sans aucun faux positif au tirage (précision 1,00), elle reste à 1,00 et ne dit rien. Le rappel ne change pas.
+
 ## 4. Résultats
 
 ![Tableau des têtes](figures/4_tableau_tetes.png)
@@ -46,7 +48,7 @@ Identiques au benchmark 01, sauf l'encodeur : birdnet (bacpipe 1.3.5, TensorFlow
 
 ![Amorçage](figures/5_amorcage.png)
 
-*Figure 5 — Sites presque vides : AP du site · rappel / précision au seuil choisi ailleurs (rappel au seuil choisi sur place).*
+*Figure 5 — Sites presque vides : AP du site · rappel / précision au seuil choisi ailleurs, sur le tirage → estimée sur tout le site (rappel au seuil choisi sur place).*
 
 Rappel à précision 0,5, seuil choisi sur les autres sites (seuil sur place) :
 

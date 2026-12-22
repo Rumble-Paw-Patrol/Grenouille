@@ -9,10 +9,18 @@ from pathlib import Path
 import numpy as np
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
+from prevalence import negatives_par_site
+
 import kit.heads.head as head
 from kit.core.config import config_path, load_config, project_path
 from kit.core.db import connect
-from kit.evaluation.anuraset import CAMPAIGN_HEADS, read_strong_labels, run_anuraset_heads
+from kit.evaluation.anuraset import (
+    CAMPAIGN_HEADS,
+    _encoder_windows,
+    read_strong_labels,
+    read_weak_labels,
+    run_anuraset_heads,
+)
 
 enc, sp, out = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)
@@ -51,5 +59,9 @@ np.savez_compressed(
     heads=np.array(names),
     scores=np.stack([c[2] for c in captured]),
 )
+# Négatives du site entier, avant le tirage : la précision d'amorçage y est ramenée (X46).
+windows, _ = _encoder_windows(con, cfg, enc)
+weak = read_weak_labels(cfg["anuraset"].get("weak_labels"))
+negatives_par_site(windows, calls, weak, sp).to_csv(out / f"{sp}_negatives.csv", index=False)
 (out / f"{sp}_duree_s.txt").write_text(f"{time.time() - t:.0f}")
 print("FINI", sp, f"{time.time() - t:.0f} s")

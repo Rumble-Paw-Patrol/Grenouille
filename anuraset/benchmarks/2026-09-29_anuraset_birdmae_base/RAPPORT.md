@@ -34,7 +34,9 @@ Identiques au benchmark 01 (tableau §3 de `2026-09-28_anuraset_perch_v2/RAPPORT
 | Étape | Choix | Pourquoi |
 |---|---|---|
 | Encodeur | birdmae_base : `DBD-research-group/Bird-MAE-Base` via bacpipe 1.3.5, torch CPU, transformers 4.57 | variante Base retenue au n° 72 (Huge : 0,5 fenêtre/s) ; transformers 5 ne charge pas le code du modèle |
-| Amorçage | par site : AP, rappel **et précision obtenue** au seuil de précision 0,5 choisi sur les scores hors-fold des autres sites ; rappel au seuil choisi sur place (oracle) ; 5 têtes, perch_v2 refait à l'identique pour comparer | ce que verrait un site neuf sans annotation (`amorcage.py`, `donnees/amorcage.csv`) |
+| Amorçage | par site : AP, rappel **et précision obtenue** au seuil de précision 0,5 choisi sur les scores hors-fold des autres sites ; rappel au seuil choisi sur place (oracle) ; 5 têtes, perch_v2 refait à l'identique pour comparer | le rappel que verrait un site neuf sans annotation ; pour la précision, voir la note ci-dessous (`amorcage.py`, `donnees/amorcage.csv`) |
+
+**Précision du tirage et précision du site** (ajout du 21/12/2026) : l'AP du site, le seuil et la précision obtenue sont mesurés sur le tirage du benchmark (20 fenêtres négatives par positive et par site), pas sur toutes les fenêtres du site. Sur le site entier, chaque faux positif du tirage en vaut 3 à INCT4 pour LEPLAT (4 917 négatives, 1 640 tirées) et 7 à INCT41 pour PITAZU (4 301, 600 tirées). `precision_site` (`donnees/amorcage.csv`, calculée par `anuraset/calcul/prevalence.py`) estime la précision sur toutes les fenêtres du site : c'est elle que verrait un site neuf. Elle suppose les faux positifs du tirage représentatifs du site ; sans aucun faux positif au tirage (précision 1,00), elle reste à 1,00 et ne dit rien. Le rappel ne change pas.
 
 ## 4. Résultats
 
@@ -70,16 +72,16 @@ Un oracle à 0 : aucun seuil n'atteint la précision 0,5 sur l'ensemble des site
 
 Seuil de précision 0,5 choisi sur les autres sites, appliqué au site peu annoté :
 
-| Cas | Encodeur | Tête | AP du site | Rappel | Précision obtenue |
-|---|---|---|---|---|---|
-| PITAZU · INCT41 (30 pos.) | birdmae_base | logistic | 0,04 | 0,00 | — |
-| | perch_v2 | logistic | 0,19 | 0,67 | 0,11 |
-| | perch_v2 | logistic+R18=64 | 0,42 | 0,90 | 0,20 |
-| LEPLAT · INCT4 (82 pos.) | birdmae_base | logistic | 0,25 | 0,71 | 0,13 |
-| | perch_v2 | logistic | 0,78 | 0,84 | 0,40 |
-| | perch_v2 | logistic+R37 | 0,79 | 0,83 | 0,52 |
+| Cas | Encodeur | Tête | AP du site | Rappel | Précision obtenue (tirage) | Précision estimée (site entier) |
+|---|---|---|---|---|---|---|
+| PITAZU · INCT41 (30 pos.) | birdmae_base | logistic | 0,04 | 0,00 | — | — |
+| | perch_v2 | logistic | 0,19 | 0,67 | 0,11 | 0,02 |
+| | perch_v2 | logistic+R18=64 | 0,42 | 0,90 | 0,20 | 0,03 |
+| LEPLAT · INCT4 (82 pos.) | birdmae_base | logistic | 0,25 | 0,71 | 0,13 | 0,05 |
+| | perch_v2 | logistic | 0,78 | 0,84 | 0,40 | 0,18 |
+| | perch_v2 | logistic+R37 | 0,79 | 0,83 | 0,52 | 0,26 |
 
-La précision promise (0,5) n'est tenue qu'une fois sur ces six lignes. Toutes les têtes : `donnees/amorcage.csv`.
+La précision visée (0,5) n'est atteinte qu'une fois sur ces six lignes, et seulement sur le tirage ; estimée sur toutes les fenêtres du site, elle ne dépasse pas 0,26. Toutes les têtes : `donnees/amorcage.csv`.
 
 ## 5. Hypothèses
 
@@ -92,7 +94,7 @@ La précision promise (0,5) n'est tenue qu'une fois sur ces six lignes. Toutes l
 
 - birdmae_base gelé + tête linéaire n'est pas un candidat face à perch_v2 sur ces anoures ; à ne rejuger que si une tête sur jetons (hypothèse 1) le relève.
 - `lda_shrunk` : bonne tête sur des embeddings non supervisés (protoclr, birdmae_base), mauvaise sur perch_v2 (LEPLAT). Le choix de la tête dépend de l'encodeur ; ne pas le figer avant l'encodeur.
-- Le site neuf demande son propre seuil, quel que soit l'encodeur (confirmé : la précision obtenue au seuil venu d'ailleurs est de 0,11 à 0,52 contre 0,5 promis).
+- Le site neuf demande son propre seuil, quel que soit l'encodeur (confirmé : au seuil venu d'ailleurs, la précision est de 0,11 à 0,52 sur le tirage et de 0,02 à 0,26 estimée sur le site entier, contre 0,5 visé).
 
 ## 7. Limites
 

@@ -11,7 +11,7 @@
 - **protoclr sépare mal ces anoures** : logistique, AP poolée 0,14 à 0,57 sur 4 espèces sur 5 (perch_v2 : 0,74 à 0,91, benchmark 01) ; seule BOAFAB reste haute (0,85 contre 0,97).
 - **Le classement des têtes n'est pas celui de perch_v2** : la LDA régularisée (`lda_shrunk`) arrive en tête du rang moyen (+0,18 sur PITAZU et PHYCUV, Holm), mais perd 0,16 sur DENMIN et 0,10 sur LEPLAT. Aucune tête ne gagne partout.
 - **Le seuil ne voyage pas, et sur place non plus** : rappel à précision 0,5 de la logistique nul sur PITAZU et LEPLAT, même au seuil choisi sur place (0,00).
-- **Amorcer un site presque vide ne marche pas** : PITAZU à INCT41, AP ≤ 0,05 pour toutes les têtes (prévalence du site ≈ 0,05 : le hasard).
+- **Amorcer un site presque vide ne marche pas** : PITAZU à INCT41, AP ≤ 0,05 pour toutes les têtes (part de positives du tirage ≈ 0,05 : le hasard).
 - Encodage 25 min (fenêtres de 6 s), têtes 7 à 11 min par espèce.
 
 ## 1. Question
@@ -34,7 +34,9 @@ Identiques au benchmark 01 (tableau §3 de `2026-09-28_anuraset_perch_v2/RAPPORT
 |---|---|---|
 | Encodeur | protoclr (bacpipe 1.3.5, torch CPU), 384 dimensions, 16 kHz | encodeur léger du §2 |
 | Fenêtres | 6 s jointives | fenêtre imposée par le modèle |
-| Amorçage | par site : AP du site, rappel **et précision obtenue** au seuil de précision 0,5 choisi sur les scores hors-fold des autres sites | ce que verrait un site neuf sans annotation (`donnees/amorcage.csv`) |
+| Amorçage | par site : AP du site, rappel **et précision obtenue** au seuil de précision 0,5 choisi sur les scores hors-fold des autres sites | le rappel que verrait un site neuf sans annotation ; pour la précision, voir la note ci-dessous (`donnees/amorcage.csv`) |
+
+**Précision du tirage et précision du site** (ajout du 21/12/2026) : l'AP du site, le seuil et la précision obtenue sont mesurés sur le tirage du benchmark (20 fenêtres négatives par positive et par site), pas sur toutes les fenêtres du site. Sur le site entier, chaque faux positif du tirage en vaut 2,7 à INCT4 pour LEPLAT (4 090 négatives, 1 520 tirées) et 6,2 à INCT41 pour PITAZU (3 580, 580 tirées). `precision_site` (`donnees/amorcage.csv`, calculée par `anuraset/calcul/prevalence.py`) estime la précision sur toutes les fenêtres du site : c'est elle que verrait un site neuf. Elle suppose les faux positifs du tirage représentatifs du site ; sans aucun faux positif au tirage (précision 1,00), elle reste à 1,00 et ne dit rien. Le rappel ne change pas.
 
 ## 4. Résultats
 
@@ -52,7 +54,7 @@ Identiques au benchmark 01 (tableau §3 de `2026-09-28_anuraset_perch_v2/RAPPORT
 
 ![Amorçage](figures/5_amorcage.png)
 
-*Figure 5 — Sites presque vides : AP du site · rappel / précision au seuil choisi ailleurs (rappel au seuil choisi sur place).*
+*Figure 5 — Sites presque vides : AP du site · rappel / précision au seuil choisi ailleurs, sur le tirage → estimée sur tout le site (rappel au seuil choisi sur place).*
 
 Logistique, AP poolée, comparée au benchmark 01 :
 

@@ -1,11 +1,9 @@
 """Rendu des tableaux de benchmark en images PNG, pour les `generer.py` des rapports.
 
 Partie publique de `documentation/tableaux/generer.py` (dépôt interne), qui garde les données
-des tableaux du projet et importe d'ici le rendu. Les `generer.py` des rapports de
-`anuraset/benchmarks/` l'importent par son chemin, sous le nom `tableaux` :
-
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    import tableaux
+des tableaux du projet et importe d'ici le rendu. Les `generer.py` des rapports l'importent sous
+le nom `tableaux` : ceux d'`anuraset/benchmarks/` par le dossier parent, `generer_modele.py` en
+remontant jusqu'à la racine du dépôt (rapport d'un détecteur sous `detecteurs/<Nom>/benchmarks/`).
 
 Rendu avec Pillow et les polices DejaVu fournies par matplotlib (groupes `notebook` ou `app`) :
 rien à télécharger. Les tableaux Markdown s'affichent mal dans Xcode : chaque tableau lourd

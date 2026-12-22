@@ -257,7 +257,9 @@ def tableau_tetes(tetes: pd.DataFrame, comparaisons: pd.DataFrame, order: list[s
 
 def tableau_amorcage(amorcage: pd.DataFrame, order: list[str]) -> None:
     """Tableau PNG : amorcer un site presque vide. AP du site · rappel à précision 0,5 au seuil
-    choisi sur les autres sites (entre parenthèses : seuil choisi sur place, optimiste)."""
+    choisi sur les autres sites (entre parenthèses : seuil choisi sur place, optimiste). La
+    précision du tirage est suivie de celle estimée sur tout le site (`precision_site`,
+    anuraset/calcul/prevalence.py)."""
     rows = []
     for h in order:
         row: list = [tableaux.C(h, "ref") if h == REFERENCE else h]
@@ -266,6 +268,8 @@ def tableau_amorcage(amorcage: pd.DataFrame, order: list[str]) -> None:
             r = r[r["head"] == h].iloc[0]
             prec = r["precision_seuil_ailleurs"]
             prec = "–" if pd.isna(prec) else f"{prec:.2f}"
+            if pd.notna(r.get("precision_site")):
+                prec += f" → {r['precision_site']:.2f}"
             text = (
                 f"{r['ap_site']:.2f} · {r['recall_seuil_ailleurs']:.2f} / {prec} "
                 f"({r['recall_seuil_sur_place']:.2f})"
@@ -281,9 +285,10 @@ def tableau_amorcage(amorcage: pd.DataFrame, order: list[str]) -> None:
     table = tableaux.Tableau(
         "amorcage",
         "Amorcer un site presque vide",
-        f"{ENCODEUR}. AP du site · rappel / précision obtenus sur le site au seuil de précision"
-        " 0,5 choisi sur les autres sites (– : aucune alerte). Entre parenthèses : rappel au"
-        " seuil choisi sur place (oracle).",
+        f"{ENCODEUR}. AP du site · rappel / précision obtenus au seuil de précision 0,5 choisi sur"
+        " les autres sites (– : aucune alerte), sur le tirage (20 négatives par positive) →"
+        " précision estimée sur toutes les fenêtres du site. Entre parenthèses : rappel au seuil"
+        " choisi sur place (oracle).",
         [
             tableaux.Section(
                 [tableaux.Colonne("Tête", 1.3, code=True)]
@@ -295,7 +300,7 @@ def tableau_amorcage(amorcage: pd.DataFrame, order: list[str]) -> None:
             )
         ],
         ["Têtes par rang moyen de l'AP poolée (figure 2)."],
-        largeur=1100,
+        largeur=1300,
     )
     tableaux.verifier(table)
     image = tableaux.rendre(table).quantize(colors=48)

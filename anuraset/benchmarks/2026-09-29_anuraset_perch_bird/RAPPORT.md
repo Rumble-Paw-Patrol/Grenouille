@@ -12,7 +12,7 @@
 - **Même classement des têtes qu'avec perch_v2** : famille logistique en tête, R37=glmm au premier rang moyen ; kNN, prototype, R19, R20 en bas.
 - **R37 sur PITAZU** : +0,025 d'AP poolée (Holm), meilleure sur ses deux sites (0,57 contre 0,55 en moyenne) ; même sens qu'avec perch_v2, plus petit.
 - **R19, R20 cassent l'AP poolée là où l'espèce est partout** (DENMIN 0,34 à 0,63 contre 0,93 ; LEPLAT 0,30 contre 0,75) mais gardent l'AP par site : même mécanisme que dans le 01.
-- **Amorçage** : LEPLAT à INCT4, le seuil choisi ailleurs tient (logistique : rappel 0,79, précision 0,66) ; PITAZU à INCT41, non (rappel 0,60 à précision 0,07).
+- **Amorçage** : LEPLAT à INCT4, le seuil choisi ailleurs garde son rappel (logistique : 0,79, contre 0,82 au seuil choisi sur place), mais pas la précision visée de 0,5 : 0,66 sur le tirage, ≈ 0,39 estimée sur toutes les fenêtres du site. PITAZU à INCT41, il ne tient pas : rappel 0,60, mais précision 0,07 sur le tirage, ≈ 0,01 sur le site.
 
 ## 1. Question
 
@@ -30,6 +30,8 @@ Mêmes enregistrements, espèces, fenêtres (5 s jointives, 19 166) et positives
 
 Identiques au benchmark 01, sauf l'encodeur : perch_bird (bacpipe 1.3.5, TensorFlow CPU), 1 280 dimensions, 32 kHz. Amorçage : comme au benchmark 02 (`donnees/amorcage.csv`).
 
+**Précision du tirage et précision du site** (ajout du 21/12/2026) : l'AP du site, le seuil et la précision obtenue sont mesurés sur le tirage du benchmark (20 fenêtres négatives par positive et par site), pas sur toutes les fenêtres du site. Sur le site entier, chaque faux positif du tirage en vaut 3 à INCT4 pour LEPLAT (4 917 négatives, 1 640 tirées) et 7 à INCT41 pour PITAZU (4 301, 600 tirées). `precision_site` (`donnees/amorcage.csv`, calculée par `anuraset/calcul/prevalence.py`) estime la précision sur toutes les fenêtres du site : c'est elle que verrait un site neuf. Elle suppose les faux positifs du tirage représentatifs du site ; sans aucun faux positif au tirage (précision 1,00), elle reste à 1,00 et ne dit rien. Le rappel ne change pas.
+
 ## 4. Résultats
 
 ![Tableau des têtes](figures/4_tableau_tetes.png)
@@ -46,7 +48,7 @@ Identiques au benchmark 01, sauf l'encodeur : perch_bird (bacpipe 1.3.5, TensorF
 
 ![Amorçage](figures/5_amorcage.png)
 
-*Figure 5 — Sites presque vides : AP du site · rappel / précision au seuil choisi ailleurs (rappel au seuil choisi sur place).*
+*Figure 5 — Sites presque vides : AP du site · rappel / précision au seuil choisi ailleurs, sur le tirage → estimée sur tout le site (rappel au seuil choisi sur place).*
 
 Rappel à précision 0,5, seuil choisi sur les autres sites (seuil sur place) :
 
@@ -60,14 +62,14 @@ Rappel à précision 0,5, seuil choisi sur les autres sites (seuil sur place) :
 
 1. **Deux Perch, même représentation utile.** Les deux sont appris sur Xeno-Canto (v2 y ajoute d'autres taxons) : pour des chants brefs et tonals, l'écart d'architecture pèse peu. Test : écart apparié perch_bird − perch_v2 sur les mêmes négatifs (un seul tirage commun).
 2. **R19, R20** : comme au 01 (hypothèse 2) — le centrage par site retire le chant là où l'espèce occupe un quart à 40 % des fenêtres ; PHYCUV, rare, ne bouge pas (0,82 à 0,83).
-3. **Amorçage.** LEPLAT à INCT4 : l'AP du site (0,81) est haute et les scores sont sur la même échelle que les autres sites, le seuil voyage. PITAZU à INCT41 : AP 0,30 ; les scores du fond d'INCT41 montent au-dessus du seuil appris sur INCT17 (245 alertes pour 30 positives). Le seuil voyage quand le site ressemble aux autres, pas autrement ; la prévalence et la ressemblance du fond sont les deux suspects.
+3. **Amorçage.** LEPLAT à INCT4 : l'AP du site (0,81) est haute et les scores sont sur la même échelle que les autres sites : à tirage égal, le seuil voyage (rappel 0,79, précision 0,66). Mais le site entier est trois fois plus pauvre en positives que le tirage, et la précision estimée y tombe à 0,39 (0,46 avec R37). Le benchmark 07, qui choisit et juge le seuil sur toutes les fenêtres, n'y donne aucune alerte (rappel 0). PITAZU à INCT41 : AP 0,30 ; les scores du fond d'INCT41 montent au-dessus du seuil appris sur INCT17 (245 alertes pour 30 positives). Un site qui ressemble aux autres garde l'échelle des scores, donc le rappel ; la précision, elle, suit aussi la part de fenêtres positives du site, qu'un seuil choisi ailleurs ne connaît pas.
 4. **R18=64 et R20 sur PITAZU à INCT41** : AP du site 0,38 contre 0,30 ; même sens que l'ACP avec perch_v2 (0,42 contre 0,19) et protoclr sur LEPLAT/INCT4 : quand un site est presque vide, retirer des dimensions aide peut-être. Test : sur les données ONF, les sites hors Mataroni.
 
 ## 6. Ce qu'on en retient pour A. blanci
 
 - perch_bird est un candidat au même niveau que perch_v2 sur ces anoures ; à départager sur les données ONF (le §2 du projet), où il est aussi 2,4 fois plus lent à encoder ici (TF CPU).
 - Logistique et R37 restent les têtes à tester en premier, comme avec perch_v2.
-- Un site neuf demandera son propre seuil sauf s'il ressemble aux sites d'apprentissage.
+- Un site neuf demandera son propre seuil, même s'il ressemble aux sites d'apprentissage : la précision dépend aussi de la part de fenêtres positives du site.
 
 ## 7. Limites
 
