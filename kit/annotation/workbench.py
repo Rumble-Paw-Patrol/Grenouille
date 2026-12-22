@@ -1243,13 +1243,22 @@ DEFAULT_SOURCE = "active"
 def max_extract_s(cfg: dict | None) -> float | None:
     """`selection.max_extract_s` du détecteur (défaut `MAX_EXTRACT_S`) ; None : pas de limite,
     l'enregistrement entier quelle que soit sa durée (le poste d'avant)."""
-    value = ((cfg or {}).get("selection") or {}).get("max_extract_s", MAX_EXTRACT_S)
+    return selection_limit(cfg, "max_extract_s", MAX_EXTRACT_S)
+
+
+def selection_limit(cfg: dict | None, key: str, default: float) -> float | None:
+    """Limite `selection.<key>` du détecteur : un nombre > 0, ou None (null : pas de limite).
+    `ValueError` qui nomme la clé pour toute autre valeur (« beaucoup », 0, true)."""
+    value = ((cfg or {}).get("selection") or {}).get(key, default)
     if value is None:
         return None
-    value = float(value)
-    if not value > 0:
-        raise ValueError(f"selection.max_extract_s : {value} (attendu : un nombre > 0 ou null)")
-    return value
+    try:
+        number = 0.0 if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        number = 0.0
+    if not number > 0:
+        raise ValueError(f"selection.{key} : {value!r} (attendu : un nombre > 0 ou null)")
+    return number
 
 
 def audio_duration(path: str | Path) -> float | None:

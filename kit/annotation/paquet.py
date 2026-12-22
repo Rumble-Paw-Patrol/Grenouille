@@ -123,13 +123,9 @@ def listened_extracts(
 def max_package_mb(cfg: dict | None) -> float | None:
     """`selection.max_package_mb` du détecteur (défaut `MAX_PACKAGE_MB`), en Mo ; None : pas de
     plafond."""
-    value = ((cfg or {}).get("selection") or {}).get("max_package_mb", MAX_PACKAGE_MB)
-    if value is None:
-        return None
-    value = float(value)
-    if not value > 0:
-        raise ValueError(f"selection.max_package_mb : {value} (attendu : un nombre > 0 ou null)")
-    return value
+    from kit.annotation.workbench import selection_limit
+
+    return selection_limit(cfg, "max_package_mb", MAX_PACKAGE_MB)
 
 
 def estimated_size(con: sqlite3.Connection, queue: pd.DataFrame) -> dict[str, float]:

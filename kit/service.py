@@ -103,7 +103,7 @@ from kit.inputs.labels import (
     resolve_target,
     signal_of,
 )
-from kit.inputs.qc import apply_annotation_flags, excluding_flags, is_excluded
+from kit.inputs.qc import DISCARD_FLAG, apply_annotation_flags, excluding_flags, is_excluded
 from kit.results.activity import (
     MIN_DATED,
     SPLIT_S,
@@ -1588,7 +1588,22 @@ def _import_sources(con: sqlite3.Connection, sources: tuple[Path, ...]) -> dict[
                 report[key] += value
     report["annotators"] = list(dict.fromkeys(report["annotators"]))
     report["foreign_labels"] = sorted(set(report["foreign_labels"]))
+    report["discarded"] = _still_discarded(con, report["discarded"])
     return report
+
+
+def _still_discarded(con: sqlite3.Connection, recording_ids: list[str]) -> list[str]:
+    """Chemins de ceux de ces enregistrements que l'écoute écarte (`discard` sans `keep`), une
+    fois tout importé : un autre fichier du même import peut avoir réécouté l'extrait ou y avoir
+    entendu une cible."""
+    found = []
+    for rid in dict.fromkeys(recording_ids):
+        path, flags = con.execute(
+            "SELECT path, qc_flags FROM recordings WHERE recording_id = ?", (rid,)
+        ).fetchone()
+        if is_excluded(flags, (DISCARD_FLAG,)):
+            found.append(str(path or rid).replace("\\", "/"))
+    return sorted(found)
 
 
 def _later(a: str, b: str) -> bool:
@@ -1621,6 +1636,13 @@ def import_warnings(report: dict[str, Any]) -> list[str]:
             "relu : pour rattacher une étiquette, réécouter l'extrait au poste (ou, avant "
             "l'import, l'ajouter à annotations.correspondances)"
         )
+    if report.get("discarded"):  # S21
+        lines.append(
+            f"{len(report['discarded'])} enregistrements écartés en entier, un commentaire "
+            "importé les dit inutilisables : " + ", ".join(report["discarded"])
+            + " ; pour en reprendre un, réécouter l'extrait au poste et l'envoyer avec un autre "
+            "commentaire"
+        )
     return lines
 
 
@@ -1629,10 +1651,12 @@ def _import_report() -> dict[str, Any]:
     enregistrement absent ; `beyond_file` : extraits et fenêtres coupés ou retirés à la fin du
     fichier (S22) ; `foreign_labels` : étiquettes telles que reçues, inconnues du détecteur,
     rangées en `inconnu_…` et écartées (S20, S99, `_received_labels`) ; `older` : extraits
-    écoutés avant une écoute déjà en base qui les recouvre (S93 : ils ne la remplacent pas)."""
+    écoutés avant une écoute déjà en base qui les recouvre (S93 : ils ne la remplacent pas) ;
+    `discarded` : enregistrements qu'un commentaire importé écarte en entier (S21, chemins ;
+    identifiants dans le rapport d'un seul jeu, `_import_set`)."""
     return {
         "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
-        "beyond_file": 0, "foreign_labels": [], "older": 0,
+        "beyond_file": 0, "foreign_labels": [], "older": 0, "discarded": [],
     }  # fmt: skip
 
 
@@ -1731,6 +1755,8 @@ def _import_set(
             conditions: dict[str, Any] = {}
             if comment:
                 conditions |= comment_fields(comment) | {"comment": comment}
+            if DISCARD_FLAG in conditions.get("tags", ()):
+                report["discarded"].append(rid)
             if str(row.multiclass).strip().lower() == "false":
                 conditions["multiclass"] = False
             listened = _channel(getattr(row, "channel", None), widths.get(rid))

@@ -982,8 +982,14 @@ def package(
         max_package_mb,
     )
     from kit.annotation.selection import queue_dir
+    from kit.annotation.workbench import max_extract_s
 
     cfg = _cfg(ctx)
+    try:  # une limite mal écrite s'arrête ici, avant la lecture de la file
+        max_extract_s(cfg)
+        limit = max_package_mb(cfg) if taille_max is None else taille_max
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
     labels_file, queues = None, queue_dir(cfg)
     if projet is not None and projet != projets.DEFAULT_PROJECT:
         if projet not in projets.list_projects():
@@ -1019,7 +1025,6 @@ def package(
             else ""
         )
     )
-    limit = max_package_mb(cfg) if taille_max is None else taille_max
     if limit is not None and size["zip_mb"] > limit:
         typer.echo(
             f"Erreur : paquet estimé à {size['zip_mb']:.0f} Mo, au-delà du plafond de "
