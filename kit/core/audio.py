@@ -73,6 +73,29 @@ def load_audio(source: Path | BinaryIO, channel: int | str = "mean") -> tuple[np
     return (np.concatenate([wav, *extra]) if extra else wav), sr
 
 
+def load_slice(
+    source: Path | BinaryIO, start: int, stop: int, channel: int | str = "mean"
+) -> np.ndarray:
+    """Trames `start` à `stop` (exclue ; bornées au fichier) d'une piste, en float32 : mêmes
+    valeurs que `load_audio(source, channel)[0][start:stop]`, sans lire le reste. Pour
+    l'encodage par tranches des très longs fichiers (`embed.LONG_BYTES`, B9 de l'audit de
+    portabilité)."""
+    with sf.SoundFile(source) as f:
+        start, stop = max(start, 0), min(stop, int(f.frames))
+        out = np.empty(max(stop - start, 0), dtype=np.float32)
+        f.seek(min(start, int(f.frames)))
+        pos = 0
+        while pos < len(out):
+            block = f.read(min(BLOCK_FRAMES, len(out) - pos), dtype="float32", always_2d=True)
+            if not len(block):  # fichier plus court que son en-tête
+                raise sf.SoundFileRuntimeError(
+                    f"fin de fichier à la trame {start + pos}, {stop} attendue"
+                )
+            out[pos : pos + len(block)] = pick_channel(block, channel)
+            pos += len(block)
+    return out
+
+
 def resample(wav: np.ndarray, sr: int, target_sr: int) -> np.ndarray:
     """Rééchantillonnage polyphase avec filtre anti-repliement (scipy), le long du dernier
     axe : un signal, ou un lot de fenêtres (chacune comme si elle était seule)."""

@@ -21,6 +21,7 @@ import json
 import sqlite3
 import sys
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from time import perf_counter
@@ -28,9 +29,10 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import soundfile as sf
 
 from kit.core.ahead import ahead as read_ahead
-from kit.core.audio import MissingTrack, cut_windows, load_audio, resample
+from kit.core.audio import MissingTrack, cut_windows, load_audio, load_slice, resample
 from kit.core.db import utc_now, window_id_for
 from kit.core.heures import in_hours, local_hours, row_offsets, whole_day  # noqa: F401
 from kit.core.locate import mounted_disks, variants
@@ -62,6 +64,7 @@ from kit.inputs.qc import (
     positive_recordings,
     qc_flags,
     qc_indices,
+    stream_indices,
 )
 
 
@@ -94,6 +97,8 @@ class EmbedReport:
     # S112 : enregistrements déjà dans le stock sans les logits des `logit_classes` demandées
     # (classes ajoutées après leur encodage) : la reprise ne les réencode pas
     logits_missing: dict[str, int] = field(default_factory=dict)
+    # S112 : enregistrements du stock dont ce passage a rangé les logits seuls (`logits_only`)
+    logits_filled: int = 0
     qc_checked: int = 0  # contrôle audio fait pendant ce passage
     qc_excluded: int = 0  # écartés par ce contrôle (silencieux ; son étouffé : voir plus bas)
     # S92 : déjà encodés dans une autre partition du stock (mois ou site changé depuis, ex.
@@ -184,6 +189,8 @@ class _Audio:
     cut: np.ndarray | None = None  # ses fenêtres, prêtes pour l'encodeur...
     rate: int = 0  # ...et leur fréquence d'échantillonnage
     channel: int | str = 0  # piste lue (`recording_channel`)
+    path: Path | None = None  # très long fichier, lu et encodé par tranches (`LONG_BYTES`)
+    duration_s: float = 0.0  # sa durée (`wav` reste vide)
 
 
 RESAMPLE_MODES = ("recording", "window")
@@ -192,6 +199,55 @@ RESAMPLE_MODES = ("recording", "window")
 # (chevauchement de 50 %), soit environ 4 fois la piste.
 AHEAD_BUDGET = 3 * 1024**3
 AHEAD_BYTES_PER_SAMPLE = 16
+
+
+# B9 : au-delà (même coût par échantillon), l'enregistrement est lu, rééchantillonné et encodé
+# par tranches de `SLICE_SAMPLES` échantillons au plus (≈ 0,5 Gio) : 70 min à 48 kHz, 35 min à
+# 96 kHz. En dessous, lecture entière comme avant (tous les fichiers des détecteurs du dépôt).
+LONG_BYTES = AHEAD_BUDGET
+SLICE_SAMPLES = 1 << 25
+SLICE_MARGIN_S = 1  # de part et d'autre : le filtre du rééchantillonnage y tient largement
+
+
+def _is_long(rec: Any) -> bool:
+    """L'enregistrement (durée × f_e de l'inventaire) dépasse-t-il `LONG_BYTES` ?"""
+    try:
+        size = float(rec.duration_s) * float(rec.sample_rate) * AHEAD_BYTES_PER_SAMPLE
+    except (TypeError, ValueError, AttributeError):  # durée ou f_e inconnue : lecture entière
+        return False
+    return size > LONG_BYTES
+
+
+def sliced_windows(
+    path: Path, sr: int, channel: int | str, windows: list, target: int, mode: str
+) -> Iterator[tuple[slice, np.ndarray, int]]:
+    """(rangs des fenêtres, fenêtres découpées, leur f_e), tranche par tranche, d'un fichier trop
+    long pour tenir en mémoire (B9 de l'audit de portabilité). Mêmes valeurs que
+    `encoder_windows` sur l'enregistrement entier : chaque tranche commence à une seconde
+    entière (le rééchantillonnage polyphase y retombe sur les mêmes instants) et déborde de
+    `SLICE_MARGIN_S` de chaque côté."""
+    rate = target if mode == "recording" else sr
+    dur = windows[0][1]
+    n = round(dur * rate)
+    span = max(SLICE_SAMPLES / sr, dur)
+    first = 0
+    while first < len(windows):
+        last = first + 1
+        while last < len(windows) and windows[last][0] + dur - windows[first][0] <= span:
+            last += 1
+        begin = max(0, int(windows[first][0]) - SLICE_MARGIN_S)
+        end = int(np.ceil(windows[last - 1][0] + dur)) + SLICE_MARGIN_S
+        wav = load_slice(path, begin * sr, end * sr, channel)
+        if rate != sr:
+            wav = resample(wav, sr, rate)
+        cut = np.zeros((last - first, n), dtype=np.float32)
+        for i, (offset, _) in enumerate(windows[first:last]):
+            start = round(offset * rate) - begin * rate
+            chunk = wav[start : start + n]
+            cut[i, : len(chunk)] = chunk
+        del wav
+        yield slice(first, last), cut, rate
+        first = last
 
 
 def ahead_for(recordings: pd.DataFrame, ahead: int, budget: int = AHEAD_BUDGET) -> int:
@@ -269,6 +325,25 @@ def _store_logits(
     )
 
 
+_WITHOUT_LOGIT = (
+    "FROM stock_channels s WHERE s.encoder_id = ? AND NOT EXISTS (SELECT 1 FROM windows w "
+    "JOIN scores c ON c.window_id = w.window_id "
+    "WHERE w.recording_id = s.recording_id AND c.model_id = ?)"
+)
+
+
+def without_logits(con: sqlite3.Connection, encoder: Encoder, eid: str) -> set[str]:
+    """Enregistrements du stock à qui manque le logit d'au moins une classe de `logit_classes`
+    (S112) : ceux que complète `embed_recordings(logits_only=True)`."""
+    return {
+        rid
+        for name in getattr(encoder, "logit_names", None) or []
+        for (rid,) in con.execute(
+            "SELECT s.recording_id " + _WITHOUT_LOGIT, (eid, f"{eid}:logit:{name}")
+        )
+    }
+
+
 def missing_logits(con: sqlite3.Connection, encoder: Encoder, eid: str) -> dict[str, int]:
     """S112 de l'audit de portabilité : pour chaque classe de `logit_classes`, enregistrements
     déjà dans le stock (`stock_channels`) qui n'en ont aucun logit (`scores`, `<stock>:logit:
@@ -277,10 +352,7 @@ def missing_logits(con: sqlite3.Connection, encoder: Encoder, eid: str) -> dict[
     out = {}
     for name in getattr(encoder, "logit_names", None) or []:
         (n,) = con.execute(
-            "SELECT COUNT(*) FROM stock_channels s WHERE s.encoder_id = ? AND NOT EXISTS ("
-            "SELECT 1 FROM windows w JOIN scores c ON c.window_id = w.window_id "
-            "WHERE w.recording_id = s.recording_id AND c.model_id = ?)",
-            (eid, f"{eid}:logit:{name}"),
+            "SELECT COUNT(*) " + _WITHOUT_LOGIT, (eid, f"{eid}:logit:{name}")
         ).fetchone()
         if n:
             out[name] = int(n)
@@ -290,8 +362,6 @@ def missing_logits(con: sqlite3.Connection, encoder: Encoder, eid: str) -> dict[
 def _same_audio(path: Path, rec: Any) -> bool:
     """S95 : le fichier a-t-il la f_e et la durée (à 0,05 s près) rangées à l'inventaire ?
     Sans f_e ni durée en base, ou fichier illisible : non."""
-    import soundfile as sf
-
     try:
         info = sf.info(str(path))
         rate, duration = float(rec.sample_rate), float(rec.duration_s)
@@ -387,6 +457,7 @@ def embed_recordings(
     renamed: dict[str, str] | None = None,
     rules: list[dict[str, Any]] | None = None,
     channel_thresholds: dict | None = None,
+    logits_only: bool = False,
 ) -> EmbedReport:
     """Encode les enregistrements. Avec `qc_thresholds`, l'audio lu sert aussi au contrôle
     audio de chaque enregistrement qui ne l'a pas encore eu (`kit … qc` le fait d'avance) ;
@@ -429,7 +500,13 @@ def embed_recordings(
     `missing_track`. Contrôle au passage (S68) : seulement quand la piste lue est la 0 (les
     indices rangés sont ceux de la piste 0) ; sinon `kit … qc` le fera. Une piste 0 muette y
     écarte l'enregistrement (`silent`) jusqu'à ce que `kit … qc` ait mesuré ses autres pistes :
-    une piste morte n'est jamais encodée sans avoir regardé l'autre."""
+    une piste morte n'est jamais encodée sans avoir regardé l'autre.
+
+    `logits_only` (S112) : ne passe dans l'encodeur que les enregistrements déjà dans le stock à
+    qui manque le logit d'une classe de `logit_classes`, et ne range que ces logits ; ni le
+    stock, ni sa piste, ni son débit mesuré ne changent."""
+    if logits_only and not getattr(encoder, "logit_names", None):
+        raise ValueError(f"{encoder.name} n'a pas de logit_classes : aucun logit à compléter")
     eid = stock_id(encoder, overlap)
     if gates is not None and gates.gates:
         if not gates.signals:
@@ -455,7 +532,7 @@ def embed_recordings(
         return _embed(
             con, encoder, recordings, raw_root, store, eid, overlap, flush_every, progress_every,
             channel, qc_thresholds, gates, ahead, mode, renamed, rules, identity,
-            channel_thresholds,
+            channel_thresholds, logits_only,
         )
 
 
@@ -478,12 +555,17 @@ def _embed(
     rules: list[dict[str, Any]],
     identity: dict[str, Any],
     channel_thresholds: dict | None,
+    logits_only: bool = False,
 ) -> EmbedReport:
     """Corps d'`embed_recordings`, sous le verrou du stock."""
     # Piste écoutée des enregistrements annotés : elle passe avant la règle et le repli.
     track_th = channel_thresholds or qc_thresholds
     listened = annotation_channels(con, track_th)
     check_stock_channels(con, store, channel, rules, thresholds=track_th, listened=listened)
+    if logits_only:
+        qc_thresholds = None  # déjà jugés à leur encodage
+        incomplete = without_logits(con, encoder, eid)
+        recordings = recordings[recordings["recording_id"].isin(incomplete)]
     protected = (
         positive_recordings(con, heard_only=True) if qc_thresholds is not None else set()
     )
@@ -548,6 +630,8 @@ def _embed(
         if isinstance(read, int) and width > 1 and read >= width:  # parc mixte (S67)
             return _Audio(failed=True, missing=True, channel=read)
         try:
+            if gates is None and _is_long(rec):
+                return read_long(rec, find(rec), read, known)
             wav, sr = load_audio(find(rec), read)
         except MissingTrack:
             return _Audio(failed=True, missing=True, channel=read)
@@ -575,6 +659,47 @@ def _embed(
         audio.cut, audio.rate = encoder_windows(encoder, wav, sr, audio.windows, mode)
         return audio
 
+    def read_long(rec: Any, path: Path, track: Any, known: dict[str, Any]) -> _Audio:
+        """B9 : enregistrement trop long pour la mémoire. Rien n'est lu d'avance que ses indices
+        (contrôle audio, par blocs) ; ses fenêtres sont lues tranche par tranche à l'encodage
+        (`sliced_windows`). Avec des portes (`gates`), qui demandent les débuts de notes de tout
+        l'enregistrement, il est lu en entier comme avant."""
+        info = sf.info(str(path))
+        sr, width = info.samplerate, info.channels
+        if width > 1 and track != "mean" and not 0 <= int(track) < width:
+            raise MissingTrack(f"canal {track!r} absent : le fichier en a {width}")
+        upstream = getattr(encoder, "upstream", None)
+        if upstream is not None and upstream.beyond(sr):
+            return _Audio(failed=True, beyond=sr, channel=track)
+        audio = _Audio(None, sr, channel=track, path=path, duration_s=info.frames / sr)
+        if qc_thresholds is not None and "indices" not in known and (track == 0 or width == 1):
+            measured = stream_indices(str(path), muffled_hf_hz(qc_thresholds), tracks=[0])
+            fresh = qc_flags(measured[0], qc_thresholds)
+            audio.flags = {k: v for k, v in fresh.items() if k != "muffled_0"}
+        audio.windows = window_grid(audio.duration_s, window_s, hop_s)
+        return audio
+
+    def encode_long(audio: _Audio) -> np.ndarray:
+        """Embeddings d'un très long enregistrement, tranche par tranche (B9)."""
+        emb = np.zeros((len(audio.windows), encoder.dim), dtype=np.float32)
+        parts = sliced_windows(
+            audio.path, audio.sr, audio.channel, audio.windows, int(encoder.sample_rate), mode
+        )
+        for rows, cut, rate in parts:
+            start = perf_counter()
+            emb[rows] = encoder.embed(cut, rate)
+            report.encode_s += perf_counter() - start
+        return emb
+
+    def check_disk() -> None:
+        if last_root and not last_root[0].exists():  # disque débranché en route
+            raise RuntimeError(f"{last_root[0]} n'est plus accessible ; relancer")
+
+    def too_big(rec: Any) -> None:
+        report.memory += 1
+        if len(report.memory_examples) < 5:
+            report.memory_examples.append(f"{rec.path} ({rec.duration_s:g} s)")
+
     blank = recordings[["dataset", "site"]].isna().any(axis=1) | recordings["site"].eq("")
     report.no_site = int(blank.sum())
     report.no_site_examples = recordings.loc[blank, "path"].astype(str).head(5).tolist()
@@ -584,6 +709,8 @@ def _embed(
     for (dataset, site, month), group in recordings.groupby(["dataset", "site", "month"]):
         path = store.consolidate(dataset, site, month)  # morceaux d'un passage interrompu
         done = set(store.read_meta(path)["recording_id"]) if path.exists() else set()
+        if logits_only:  # ceux du stock, à leur place seulement
+            group, done = group[group["recording_id"].isin(done)], set()
         metas: list[pd.DataFrame] = []
         embs: list[np.ndarray] = []
         todo = [rec for rec in group.itertuples() if rec.recording_id not in done]
@@ -601,9 +728,7 @@ def _embed(
 
         for rec, audio in read_ahead(todo, prepare, report.ahead):
             if audio.memory:
-                report.memory += 1
-                if len(report.memory_examples) < 5:
-                    report.memory_examples.append(f"{rec.path} ({rec.duration_s:g} s)")
+                too_big(rec)
                 continue
             if audio.missing:
                 report.missing_track += 1
@@ -616,18 +741,18 @@ def _embed(
                     report.beyond_examples.append(f"{rec.path} ({audio.beyond} Hz)")
                 continue
             if audio.failed:
-                if last_root and not last_root[0].exists():  # disque débranché en route
-                    raise RuntimeError(f"{last_root[0]} n'est plus accessible ; relancer")
+                check_disk()
                 report.errors += 1
                 continue
             wav, sr = audio.wav, audio.sr
+            long = audio.path is not None
             if audio.flags is not None:
                 merged = merge_audio_flags(con, rec.recording_id, audio.flags)
                 report.qc_checked += 1
                 if is_excluded(merged, keys) and rec.recording_id not in protected:
                     report.qc_excluded += 1
                     continue
-            if audio.cut is None:  # contrôle audio prévu écartant, démenti par la base
+            if audio.cut is None and not long:  # contrôle audio prévu écartant, démenti par la base
                 audio.windows = window_grid(len(wav) / sr, window_s, hop_s)
                 audio.cut, audio.rate = encoder_windows(encoder, wav, sr, audio.windows, mode)
             windows, cut, rate = audio.windows, audio.cut, audio.rate
@@ -653,11 +778,23 @@ def _embed(
                     )
                     passed |= gates.passes(values)
                 report.gated += int((~passed).sum())
-            start = perf_counter()
-            emb = np.zeros((len(windows), encoder.dim), dtype=np.float32)
-            if passed.any():
-                emb[passed] = encoder.embed(cut[passed], rate)
-            report.encode_s += perf_counter() - start
+            if long:
+                try:
+                    emb = encode_long(audio)
+                except (MemoryError, sf.SoundFileError) as error:
+                    getattr(encoder, "pop_logits", lambda: None)()  # ceux des tranches faites
+                    if isinstance(error, MemoryError):
+                        too_big(rec)
+                    else:  # illisible au milieu, ou disque débranché
+                        check_disk()
+                        report.errors += 1
+                    continue
+            else:
+                start = perf_counter()
+                emb = np.zeros((len(windows), encoder.dim), dtype=np.float32)
+                if passed.any():
+                    emb[passed] = encoder.embed(cut[passed], rate)
+                report.encode_s += perf_counter() - start
             ids = [window_id_for(rec.recording_id, offset, dur) for offset, dur in windows]
             con.executemany(
                 "INSERT OR IGNORE INTO windows (window_id, recording_id, offset_s, dur_s) "
@@ -670,6 +807,10 @@ def _embed(
             _store_logits(
                 con, encoder, report.encoder_id, [i for i, p in zip(ids, passed, strict=True) if p]
             )
+            if logits_only:
+                con.commit()
+                report.logits_filled += 1
+                continue
             con.execute(  # piste lue, jugée à la reprise contre la règle (`check_stock_channels`)
                 "INSERT OR REPLACE INTO stock_channels (encoder_id, recording_id, channel) "
                 "VALUES (?, ?, ?)",
@@ -692,7 +833,7 @@ def _embed(
             embs.append(emb)
             report.recordings += 1
             report.windows += len(windows)
-            report.audio_s += len(wav) / sr
+            report.audio_s += audio.duration_s if long else len(wav) / sr
             if report.recordings % flush_every == 0:
                 _flush(store, con, metas, embs, dataset, site, month)
             if report.recordings % progress_every == 0:
@@ -706,6 +847,10 @@ def _embed(
     if report.qc_checked:  # son étouffé : candidats rangés, jugés par suites (n° 194, 203)
         apply_audio_flags(con, qc_thresholds)
     report.wall_s = perf_counter() - began
+    if logits_only:  # le débit et les cumuls restent ceux de l'encodage
+        _register_logit_classes(con, encoder, eid)
+        report.logits_missing = missing_logits(con, encoder, eid)  # ce qui manque encore
+        return report
     register_encoder(con, encoder, hop_s, report, channel, gates, mode, rules)
     return report
 
@@ -832,6 +977,17 @@ def _register_identity(
             json.dumps(_static_params(encoder, hop_s, identity, gates)),
             utc_now(),
         ),
+    )
+    con.commit()
+
+
+def _register_logit_classes(con: sqlite3.Connection, encoder: Encoder, eid: str) -> None:
+    """Après un passage `logits_only` : les classes complétées, ajoutées aux paramètres du stock."""
+    (text,) = con.execute("SELECT params_json FROM models WHERE model_id = ?", (eid,)).fetchone()
+    params = json.loads(text or "{}")
+    params["logit_classes"] = list(getattr(encoder, "logit_names", None) or [])
+    con.execute(
+        "UPDATE models SET params_json = ? WHERE model_id = ?", (json.dumps(params), eid)
     )
     con.commit()
 

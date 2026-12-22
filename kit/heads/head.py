@@ -685,14 +685,13 @@ def fit_and_score(
     tête viennent du registre (`kit/heads/registre.py`, champ `score`).
     """
     X, sw, fit_kw = _prepared(X, y, train, regularizer, seed)
-    Xtr, ytr = X[train], y[train]
     fitter = _fitter(method)
     if regularizer is not None:
         C_grid = regularizer.grid(C_grid)  # R76
     if fitter is not None and C is None:
         C = _choose_C(
-            Xtr,
-            ytr,
+            X[train],
+            y[train],
             groups[train],
             C_grid,
             n_splits,
@@ -896,7 +895,9 @@ def oof_scores(
     `calibration` = "platt" : scores de chaque fold recalibrés avant d'être mis bout à bout
     (`calibrated_fold_scores`, DECISIONS n° 135) ; `raw` garde les scores d'avant.
     """
-    X, y, groups = np.asarray(X), np.asarray(y).astype(int), np.asarray(groups)
+    from kit.heads.disk_tokens import as_tokens
+
+    X, y, groups = as_tokens(X), np.asarray(y).astype(int), np.asarray(groups)
     if not (X.ndim >= 3 and X.dtype == np.float16):  # B6 : jetons en float16 jusqu'au fold
         X = X.astype(np.float32, copy=False)
     gated = np.zeros(len(y), dtype=bool) if gated is None else np.asarray(gated, dtype=bool)

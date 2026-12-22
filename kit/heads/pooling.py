@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from kit.heads.disk_tokens import DiskTokens, as_tokens, block_rows
+
 POOLINGS = ("mean", "max", "meanmax", "meanstd", "topk", "gem", "mean_f_max_t", "max_f_mean_t")
 GEM_P = 3.0
 GRID_POOLINGS = ("mean_f_max_t", "max_f_mean_t")
@@ -58,18 +60,19 @@ def available_poolings(tokens: np.ndarray | None) -> list[str]:
     )
 
 
-POOL_BLOCK = 4096  # fenêtres converties en float32 à la fois (B6)
+POOL_BLOCK = 4096  # fenêtres converties en float32 à la fois, au plus (B6 ; `block_rows`)
 
 
 def pool(tokens: np.ndarray, how: str, k: int = 2) -> np.ndarray:
     """Un vecteur par fenêtre, selon `how` (voir le module). Par blocs de `POOL_BLOCK`
     fenêtres : des jetons float16 (stock, B6 de l'audit de portabilité) ne sont jamais
     convertis en float32 d'un seul tenant."""
-    tokens = np.asarray(tokens)
-    if len(tokens) <= POOL_BLOCK:
-        return _pool(tokens, how, k)
+    tokens = as_tokens(tokens)
+    step = min(POOL_BLOCK, block_rows(tokens))
+    if len(tokens) <= step:
+        return _pool(tokens[:], how, k)
     return np.concatenate(
-        [_pool(tokens[i : i + POOL_BLOCK], how, k) for i in range(0, len(tokens), POOL_BLOCK)]
+        [_pool(tokens[i : i + step], how, k) for i in range(0, len(tokens), step)]
     )
 
 
@@ -103,7 +106,9 @@ def _pool(tokens: np.ndarray, how: str, k: int = 2) -> np.ndarray:
 
 def flat_tokens(tokens: np.ndarray) -> np.ndarray:
     """(n, temps, fréquence, dim) → (n, temps × fréquence, dim) ; 3-D inchangé (attentive)."""
-    tokens = np.asarray(tokens)
+    tokens = as_tokens(tokens)
+    if isinstance(tokens, DiskTokens):
+        return tokens.flat() if tokens.ndim == 4 else tokens
     return tokens.reshape(len(tokens), -1, tokens.shape[-1]) if tokens.ndim == 4 else tokens
 
 

@@ -2668,8 +2668,8 @@ def compute_tokens(
             f"jetons de {eid} : {len(todo)} fenêtres à calculer ({len(data)} au total, "
             f"{' × '.join(map(str, probe.shape[1:]))} valeurs chacune) : ≈ "
             f"{report['disk_gb']:.2f} Go sur disque (float16) ; une tête à jetons de heads "
-            f"ou benchmark tiendra ≈ {report['memory_gb']:.2f} Go en mémoire (stock en "
-            f"float16, fold d'apprentissage en float32){beyond}"
+            f"ou benchmark tiendra ≈ {report['memory_gb']:.2f} Go en mémoire (fold "
+            f"d'apprentissage en float32){beyond}"
         )
     mode = model_params(con, eid).get("resample", "window")  # comme les embeddings du stock
     # S60 : la piste que le stock a encodée pour chaque enregistrement

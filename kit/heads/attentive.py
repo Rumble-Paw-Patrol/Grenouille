@@ -37,6 +37,8 @@ from typing import Any
 
 import numpy as np
 
+from kit.heads import disk_tokens
+from kit.heads.disk_tokens import DiskTokens, as_tokens, block_rows, mapped_member
 from kit.heads.regularization import (
     attention_entropy,
     balanced_bce,
@@ -49,30 +51,29 @@ from kit.heads.regularization import (
     validation_criterion,
 )
 
-TOKEN_BLOCK = 4096  # fenêtres converties ou réduites à la fois (B6)
-
 
 def standardised_tokens(tokens: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(jetons standardisés en float32, moyenne, écart type de chaque dimension, en float32).
 
     B6 de l'audit de portabilité : une seule copie float32 des jetons reçus (float16 du stock,
-    gardés tels quels jusqu'au fold), remplie, réduite et standardisée par blocs de
-    `TOKEN_BLOCK` fenêtres ; moyenne et écart type en float64. Avant : copie float32 de tout
+    gardés tels quels jusqu'au fold), remplie, réduite et standardisée par blocs
+    (`disk_tokens.block_rows`) ; moyenne et écart type en float64. Avant : copie float32 de tout
     le stock, écart type sur une copie de plus, puis `(jetons − moyenne) / écart` en deux
     tableaux de la taille des jetons. Écart nul → 1, comme `feature_scaling`."""
-    tokens = np.asarray(tokens)
+    tokens = as_tokens(tokens)
     x = np.empty(tokens.shape, dtype=np.float32)
     d = x.shape[-1]
+    step = block_rows(tokens)
     total = np.zeros(d, dtype=np.float64)
-    for start in range(0, len(x), TOKEN_BLOCK):
-        block = x[start : start + TOKEN_BLOCK]
-        block[...] = tokens[start : start + TOKEN_BLOCK]
+    for start in range(0, len(x), step):
+        block = x[start : start + step]
+        block[...] = tokens[start : start + step]
         total += block.reshape(-1, d).sum(axis=0, dtype=np.float64)
     count = max(x.size // d, 1)
     mean = total / count
     squares = np.zeros(d, dtype=np.float64)
-    for start in range(0, len(x), TOKEN_BLOCK):
-        block = x[start : start + TOKEN_BLOCK].reshape(-1, d)
+    for start in range(0, len(x), step):
+        block = x[start : start + step].reshape(-1, d)
         squares += ((block - mean) ** 2).sum(axis=0)
     std = np.sqrt(squares / count)
     mean32 = mean.astype(np.float32)
@@ -103,6 +104,11 @@ class AttentiveHead:
         return _softmax(x @ self.query / np.sqrt(x.shape[-1]), axis=1)
 
     def decision(self, tokens: np.ndarray) -> np.ndarray:
+        tokens = as_tokens(tokens)
+        step = block_rows(tokens)
+        if len(tokens) > step:  # B6 : jamais tout le fold testé en float32
+            blocks = range(0, len(tokens), step)
+            return np.concatenate([self.decision(tokens[i : i + step]) for i in blocks])
         x = (np.asarray(tokens, dtype=np.float32) - self.mean) / self.scale
         a = _softmax(x @ self.query / np.sqrt(x.shape[-1]), axis=1)
         return np.einsum("nt,ntd->nd", a, x) @ self.weight + self.bias
@@ -165,7 +171,7 @@ def fit_attentive(
     R59 ; `average`, `ema_decay`, `swa_start` : R64. Toute la mécanique de ces régularisations
     est dans `kit/heads/regularization/`."""
     torch = import_torch("l'attentive probing")
-    tokens = np.asarray(tokens)
+    tokens = as_tokens(tokens)
     if tokens.ndim != 3:
         raise ValueError(f"jetons attendus en (fenêtres, jetons, dim), reçu {tokens.shape}")
     y = np.asarray(y).astype(np.float32)
@@ -332,15 +338,34 @@ class TokenStore:
         tokens = self.load(ids)
         return ids, tokens if tokens is not None else np.zeros((0,), np.float32)
 
-    def load(self, window_ids: list[str]) -> np.ndarray | None:
+    @staticmethod
+    def _on_disk(parts: list[Path], where: list[tuple[int, int]]) -> DiskTokens | None:
+        """Jetons des lignes `where` (lot, ligne) laissés dans leurs lots, si leur taille dépasse
+        `disk_tokens.DISK_TOKENS_BYTES` ; None sinon."""
+        if not where:
+            return None
+        first = mapped_member(parts[where[0][0]], "tokens")
+        tail = first.shape[1:]
+        if len(where) * int(np.prod(tail)) * 2 <= disk_tokens.DISK_TOKENS_BYTES:
+            return None
+        part, row = np.array(where, dtype=np.int64).T
+        maps = [mapped_member(p, "tokens") for p in parts]
+        return DiskTokens(maps, part, row, tail)
+
+    def load(self, window_ids: list[str]) -> np.ndarray | DiskTokens | None:
         """Jetons alignés sur `window_ids`, en float16 comme sur disque, ou None s'il en manque
         (stock absent ou partiel). Rempli lot par lot (B6 de l'audit de portabilité : avant,
         le stock entier en float16, sa sélection puis sa conversion en float32, environ 4 fois
         le fichier en mémoire). Les têtes ne convertissent en float32 que les fenêtres d'un
-        fold (`standardised_tokens`, `pooling.pool` par blocs) : voir `tokens_memory_gb`."""
+        fold (`standardised_tokens`, `pooling.pool` par blocs) : voir `tokens_memory_gb`.
+        Au-delà de `disk_tokens.DISK_TOKENS_BYTES`, rien n'est chargé : `DiskTokens`, lus sur
+        disque à la demande (Rain)."""
         parts, index = self._index()
         if not parts or any(w not in index for w in window_ids):
             return None
+        lazy = self._on_disk(parts, [index[w] for w in window_ids])
+        if lazy is not None:
+            return lazy
         out: np.ndarray | None = None
         for i, part in enumerate(parts):
             rows = [(k, index[w][1]) for k, w in enumerate(window_ids) if index[w][0] == i]
@@ -357,10 +382,14 @@ class TokenStore:
 
 
 def tokens_memory_gb(n_windows: int, values: int) -> float:
-    """Mémoire tenue par une tête à jetons sur `n_windows` fenêtres de `values` valeurs (B6) :
+    """Mémoire tenue par une tête à jetons sur `n_windows` fenêtres de `values` valeurs (B6).
+    Jetons laissés sur disque (plus de `disk_tokens.DISK_TOKENS_BYTES`) : la seule copie float32
+    du fold d'apprentissage (≈ 80 % des fenêtres), soit ≈ 1,6 fois leur taille. Sinon :
     le stock chargé en float16 (2 octets), plus, pour le fold d'apprentissage (≈ 80 % des
     fenêtres à 5 folds), sa sélection en float16 et sa copie float32 standardisée (6 octets) ;
     soit ≈ 3,4 fois la taille des jetons sur disque. Sans le réservoir de torch ni Python."""
+    if n_windows * values * 2 > disk_tokens.DISK_TOKENS_BYTES:
+        return n_windows * values * 0.8 * 4 / 1e9
     return n_windows * values * (2 + 0.8 * 6) / 1e9
 
 

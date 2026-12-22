@@ -12,6 +12,10 @@ machine (ligne `models` du stock) l'emporte toujours (`pipeline.encoding_plan`).
 
 from __future__ import annotations
 
+import os
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +44,7 @@ SAMPLE_RATE = {"perch_v2": 32000, "audioprotopnet": 32000, "birdnet": 48000,
                "birdnet_v3": 32000, "birdnet_v3_0": 32000}  # fmt: skip
 # Modèles que bacpipe charge de Hugging Face (dépôt), et non de son dossier de poids.
 HF_REPOS = {"audioprotopnet": "DBD-research-group/AudioProtoPNet-5-BirdSet-XCL"}
+HF_WEIGHTS = ("*.safetensors", "*.bin")  # fichiers de poids d'un dépôt Hugging Face
 
 
 def model_of(cfg: dict[str, Any], name: str) -> str:
@@ -69,9 +74,6 @@ def use_weights_hf_cache(cfg: dict[str, Any]) -> Path | None:
     ici (choix du lot 11a : sur ce PC, le cache reste ~/.cache/huggingface tant qu'on n'y a rien
     copié, rien n'est retéléchargé) ; un `HF_HOME` déjà posé l'emporte. Rend le dossier pris, ou
     None."""
-    import os
-    import sys
-
     folder = hf_home(cfg)
     if not folder.is_dir() or os.environ.get("HF_HOME"):
         return None
@@ -88,6 +90,56 @@ def _hf_cache() -> Path:
     from huggingface_hub.constants import HF_HUB_CACHE
 
     return Path(HF_HUB_CACHE)
+
+
+def cached_revision(model: str, checkpoint: str | None = None) -> str | None:
+    """Révision des poids d'un modèle de Hugging Face que le cache tient pour `main` ; None pour
+    un modèle d'une autre source, ou si le dépôt n'y est pas en entier (téléchargement
+    interrompu : la fiche de configuration sans les poids)."""
+    repo = checkpoint or HF_REPOS.get(model)
+    if not repo:
+        return None
+    folder = _hf_cache() / f"models--{repo.replace('/', '--')}"
+    try:
+        revision = (folder / "refs" / "main").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    snapshot = folder / "snapshots" / revision
+    found = revision and any(p.exists() for pat in HF_WEIGHTS for p in snapshot.glob(pat))
+    return revision if found else None
+
+
+@contextmanager
+def hf_offline(model: str, checkpoint: str | None = None) -> Iterator[str | None]:
+    """S111 de l'audit de portabilité : charge les poids d'un modèle de Hugging Face depuis le
+    cache, sans interroger le site, quand ils y sont (`HF_HUB_OFFLINE`, le temps du chargement).
+    Un encodage de plusieurs jours repris garde ainsi la révision de ses débuts, au lieu de
+    télécharger celle publiée entre-temps, que `check_stock_identity` refuserait. Rend la
+    révision prise, ou None (modèle d'une autre source, poids absents du cache : le réseau sert
+    comme avant). `HF_HUB_OFFLINE` déjà posée, à 0 comme à 1, est respectée : à 0, une nouvelle
+    révision est cherchée."""
+    revision = cached_revision(model, checkpoint)
+    if revision is None or os.environ.get("HF_HUB_OFFLINE"):
+        yield None
+        return
+    # Lue à l'import par huggingface_hub, recopiée par transformers : posée aux trois endroits.
+    held = [
+        (module, name, getattr(module, name))
+        for module, name in (
+            (sys.modules.get("huggingface_hub.constants"), "HF_HUB_OFFLINE"),
+            (sys.modules.get("transformers.utils.hub"), "_is_offline_mode"),
+        )
+        if module is not None and hasattr(module, name)
+    ]
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    for module, name, _ in held:
+        setattr(module, name, True)
+    try:
+        yield revision
+    finally:
+        os.environ.pop("HF_HUB_OFFLINE", None)
+        for module, name, value in held:
+            setattr(module, name, value)
 
 
 def weights_status(cfg: dict[str, Any], name: str) -> dict[str, Any]:

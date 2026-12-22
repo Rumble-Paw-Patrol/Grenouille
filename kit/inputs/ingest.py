@@ -657,6 +657,17 @@ def apply_clock_corrections(con: sqlite3.Connection, recorder: dict[str, Any]) -
     return concerned
 
 
+LONG_FILE_BYTES = 512 * 1024**2  # fichier lu par blocs, jamais entier en mémoire (B9)
+
+
+def _sha256(path: Path, data: bytes | None) -> str:
+    """Empreinte du fichier : de `data` s'il est déjà lu, sinon par blocs."""
+    if data is not None:
+        return hashlib.sha256(data).hexdigest()
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def describe_recording(
     path: Path,
     root: Path,
@@ -693,7 +704,9 @@ def describe_recording(
         parts, outside = (), True
     # Contrôle qualité et empreinte demandent tout le fichier (23 Mo en 48 kHz stéréo) ;
     # sans eux, l'en-tête suffit et l'inventaire d'un disque entier prend des minutes.
-    data = path.read_bytes() if run_qc or hash_file else None
+    # Au-delà de `LONG_FILE_BYTES`, l'empreinte et le contrôle lisent par blocs (B9).
+    whole = (run_qc or hash_file) and path.stat().st_size <= LONG_FILE_BYTES
+    data = path.read_bytes() if whole else None
     if (len(data) if data is not None else path.stat().st_size) == 0:
         raise ValueError("fichier vide (0 octet) : copie interrompue ? le recopier")
     source: Path | BinaryIO = io.BytesIO(data) if data is not None else path
@@ -723,7 +736,8 @@ def describe_recording(
     source_flags = {"lossy_source": True} if is_lossy_conversion(comment) else {}
     qc = json.dumps(source_flags) if source_flags else None
     if run_qc:
-        qc = json.dumps(audio_qc(io.BytesIO(data), cfg["qc"]) | source_flags)
+        checked = audio_qc(io.BytesIO(data) if data is not None else path, cfg["qc"])
+        qc = json.dumps(checked | source_flags)
     # Horloge corrigée : l'heure du nom de fichier fait foi (`apply_clock_corrections`).
     if clock_corrected(path.stem, mic_id, cfg["recorder"].get("clock_corrections"), patterns):
         guano = {k: v for k, v in guano.items() if k != "Timestamp"}
@@ -743,7 +757,7 @@ def describe_recording(
         "duration_s": info.frames / info.samplerate,
         "sample_rate": info.samplerate,
         "channels": info.channels,
-        "sha256": hashlib.sha256(data).hexdigest() if hash_file else None,
+        "sha256": _sha256(path, data) if hash_file else None,
         "qc_flags": qc,
         "_serial": guano.get("Serial"),  # retiré avant l'écriture (S76)
     }

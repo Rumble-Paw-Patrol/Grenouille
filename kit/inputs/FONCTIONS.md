@@ -35,7 +35,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 
 Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `recordings`. Lit : les fichiers audio sous `paths.raw` (en-tête, bloc GUANO, et tout le fichier si le contrôle qualité ou l'empreinte sont demandés). Écrit : la table `recordings` seulement ; la docstring du fichier le dit, la racine audio n'est jamais modifiée. Utilisé par `kit <détecteur> ingest`, `kit <détecteur> flag`, `evaluation/anuraset.prepare` et `scripts/controle_qualite/verifier_doublons.py`.
 
-#### `ingest(con, root, dataset, cfg, run_qc=True, hash_file=True, force=False, progress_every=500, scan=None, site=None, tree_layout=False)` — [ingest.py:802](ingest.py#L802)
+#### `ingest(con, root, dataset, cfg, run_qc=True, hash_file=True, force=False, progress_every=500, scan=None, site=None, tree_layout=False)` — [ingest.py:816](ingest.py#L816)
 
 - Quand : c'est la commande `kit <détecteur> ingest` ([`cli.ingest`](../cli.py#L498), sous le nom `run_ingest`) ; aussi `evaluation/anuraset.prepare` pour AnuraSet.
 - Reçoit : la connexion, `paths.raw`, le nom du jeu (`2023`, `2026`), la configuration, et au besoin le dossier à parcourir (`scan`, par défaut `<racine>/<jeu>`) et le site. Renvoie : un `IngestReport` (ajoutés, sautés, déplacés, doublons, conflits, erreurs, drapeaux).
@@ -49,7 +49,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - Lot 12a de l'audit de portabilité (21/12/2026) (F36) : `ingest_notes` dit aussi, au conflit de noms en `recorder.recording_id: name`, de passer à `path` (deux cartes AudioMoth aux mêmes noms).
 - Reprise du lot 8 après relecture (21/12/2026) : un fichier pris hors de `<racine>/<jeu>` (`kit … ingest --site` sur un autre dossier, jeu `reference` de Blanci) n'est pas rempli par `fill_missing` : son micro reste vide, comme avant le lot ; `kit … ingest` dit à part, parmi les enregistrements sans site ou sans micro (hors du classement des points), ceux sans site (qu'`embed` n'encode pas), et les couples site/micro de son jeu présents dans un autre jeu (S81 : leurs points changent de nom, folds et jeux gelés à refaire).
 
-#### `ingest_tree(con, cfg, *, run_qc=False, hash_file=True, force=False)` — [ingest.py:972](ingest.py#L972)
+#### `ingest_tree(con, cfg, *, run_qc=False, hash_file=True, force=False)` — [ingest.py:986](ingest.py#L986)
 
 - Quand : l'inventaire en un clic d'un détecteur du template (lanceur `1_inventaire_qc`, `pipeline.step_inventaire` avec `pipeline.ingest: auto`).
 - Reçoit : la connexion et la configuration (`paths.raw` = le dossier `audio/` du détecteur). Renvoie : un `IngestReport` par jeu, dans l'ordre naturel des dossiers ; d'abord un rapport « (racine) » si des fichiers audio sont posés directement dans `paths.raw` (non inventoriés, listés dans ses erreurs).
@@ -66,7 +66,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - `natural_key(path)` ([ingest.py:316](ingest.py#L316)) : la clé de tri ; découpe le chemin en morceaux de texte et de chiffres, et compare les chiffres comme des nombres.
 - Lot 12b de l'audit de portabilité (21/12/2026) : parcours par `os.walk` (`_walk_audio`) ; un dossier qui ne s'ouvre pas (« Site B. » venu d'un Mac, chemin trop long) va dans `errors` avec sa raison et le parcours continue (B34) ; le type d'une entrée est celui de la liste du dossier, sans nouvel accès : un fichier au chemin trop long est rendu, échoue à la lecture et compte en erreur avec le conseil `LongPathsEnabled` (`long_path_note`, S105). `ingest` refuse un jeu ou un site impossible comme nom de dossier (`folder_name_problem`, `check_folder_name`, B32), range jeu, site et micro en NFC (`describe_recording`, S106), et compte les enregistrements du jeu introuvables sous la racine, avec ceux de même sha256 inventoriés ailleurs (`IngestReport.missing`, `moved_like`, `_vanished` ; `ingest_tree` ajoute un rapport pour un jeu dont le dossier a disparu ; S94). Rien n'est migré ni effacé.
 
-#### `describe_recording(path, root, dataset, cfg, run_qc, hash_file, site=None, fill_missing=False)` — [ingest.py:660](ingest.py#L660)
+#### `describe_recording(path, root, dataset, cfg, run_qc, hash_file, site=None, fill_missing=False)` — [ingest.py:671](ingest.py#L671)
 
 - Quand : pour chaque fichier nouveau ou déplacé ; un seul appelant, `ingest`.
 - Reçoit : le fichier, la racine, le jeu, la configuration, deux interrupteurs. Renvoie : un dictionnaire, la ligne de `recordings` (identifiant, chemin relatif, jeu, site, micro, heure UTC, durée, fréquence, canaux, SHA-256, drapeaux).
@@ -74,6 +74,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - Pourquoi : sans contrôle qualité ni empreinte, l'en-tête suffit et l'inventaire d'un disque entier prend des minutes (commentaire : un fichier pèse 23 Mo). Le numéro de série est préféré parce que le même enregistreur s'appelle « SM4 A », « SM A_SMA13417 » ou « SMA13417 » selon le relevé (docstring).
 - Template (02/12/2026) : l'identifiant suit `recorder.recording_id` (`core.db.recording_id_for(rel, mode)`) ; le nom se lit aussi au format AudioMoth (`parse_recording_name`) ; sans horodatage GUANO, le commentaire WAV d'un AudioMoth est lu (`read_wav_comment`) ; l'heure du nom est au décalage `filename_tz`. `fill_missing` : repli <jeu>/<site>/fichier → micro = site, <jeu>/fichier → site = micro = jeu (le numéro GUANO ou le préfixe du nom passent toujours devant).
 - Lot 8 de l'audit de portabilité (21/12/2026) (S76) : micro selon `recorder.mic_from` (`mic_from(cfg)`, `MIC_FROM`) : `dossier` (défaut du template) prend le dossier <micro> dès que le fichier est à <jeu>/<site>/<micro>/ ; `serie` (Blanci) garde série GUANO, préfixe du nom, puis dossier. Rend la série GUANO sous `_serial`, retirée par `ingest`. (S75) : un fichier de 0 octet lève « fichier vide (0 octet) » au lieu de l'erreur de libsndfile.
+- Restes du lot 11a de l'audit de portabilité (22/12/2026), B9 : au-delà de `LONG_FILE_BYTES` (512 Mio), le fichier n'est plus lu en mémoire : empreinte par blocs (`_sha256`), contrôle audio par `audio_qc` sur le chemin.
 
 #### `read_guano(source)` — [ingest.py:321](ingest.py#L321)
 
@@ -102,7 +103,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - Pourquoi : un doublon se reconnaît au contenu, pas au seul nom. Le son est comparé décodé, pas en octets : un WAV et le FLAC tiré du même enregistrement donnent le même son à un pas d'arrondi près (docstring de `audio_signature`).
 - `audio_signature(path)` ([ingest.py:546](ingest.py#L546)) : ce qui est comparé, pour un fichier.
 - `same_signature(sa, sb)` ([ingest.py:588](ingest.py#L588)) : la comparaison sur deux signatures déjà lues (ajoutée le 02/12/2026 : `ingest` en mode `path` lit une fois la signature du nouveau fichier et la compare à chaque homonyme).
-- `_identical_homonym(path, root, homonyms)` ([ingest.py:781](ingest.py#L781)) : mode `path`, le premier homonyme encore présent de même contenu, sinon None (un fichier illisible n'est le double de rien).
+- `_identical_homonym(path, root, homonyms)` ([ingest.py:795](ingest.py#L795)) : mode `path`, le premier homonyme encore présent de même contenu, sinon None (un fichier illisible n'est le double de rien).
 - Lot 8 de l'audit de portabilité (21/12/2026) (S79) : `audio_signature` décode trois secondes (la première, celle du milieu, la dernière : `head`, `middle`, `tail`) et `same_signature` les compare toutes ; deux clips de même nom et de même durée qui commencent par du silence ne sont plus un doublon. Une seconde de plus à lire par homonyme : deux lectures de plus par comparaison.
 
 #### `apply_clock_corrections(con, recorder)` — [ingest.py:621](ingest.py#L621)
@@ -133,73 +134,74 @@ Les clés que ce code écrit dans `qc_flags` :
 | `confirmed_muffled`, `confirmed_duration_off`, `confirmed_off_campaign` | `confirm_flags` | oui |
 | `keep` | `keep_flags` | non : annule tous les autres |
 
-#### `parse_flags(qc)` — [qc.py:67](qc.py#L67)
+#### `parse_flags(qc)` — [qc.py:68](qc.py#L68)
 
 - Quand : partout où `qc_flags` est lu : `is_excluded`, `apply_audio_flags`, `embed.embed_recordings`, `cli.status`, `workbench.flagged_candidates`, quatre scripts.
 - Reçoit : le texte JSON de la base, un dictionnaire déjà lu, ou rien. Renvoie : un dictionnaire.
-- Détail : l'ancien nom `in_bag` est lu comme `muffled`, dans les clés et dans la liste `annotated` (`LEGACY_FLAGS`, [qc.py:64](qc.py#L64)). Pourquoi (commentaire) : tant que `kit <détecteur> qc` n'a pas recalculé la base, l'enregistrement reste écarté.
+- Détail : l'ancien nom `in_bag` est lu comme `muffled`, dans les clés et dans la liste `annotated` (`LEGACY_FLAGS`, [qc.py:65](qc.py#L65)). Pourquoi (commentaire) : tant que `kit <détecteur> qc` n'a pas recalculé la base, l'enregistrement reste écarté.
 
-#### `excluding_flags(cfg)`, `enabled_checks(cfg)`, `effective_checks(cfg)` — [qc.py:157](qc.py#L157)
+#### `excluding_flags(cfg)`, `enabled_checks(cfg)`, `effective_checks(cfg)` — [qc.py:158](qc.py#L158)
 
 - Quand : partout où un détecteur choisit ses contrôles : `select_recordings` (commandes `qc` et `embed`), `embed_recordings`, `check_recordings`, `apply_audio_flags`, `apply_metadata_flags`, `benchmark_subset`, `plan.eligible_recordings`, `explore.py`, `exploration/inventaire.py`.
 - Reçoit : la configuration (ou `{"qc": thresholds}` dans ce module, qui ne reçoit que la section `qc`). Renvoie : `excluding_flags` : les drapeaux de `qc.exclude`, chacun suivi de sa version confirmée à l'écoute s'il en a une (défaut `EXCLUDING_FLAGS`, même ordre) ; `enabled_checks` : `qc.checks` (défaut `CHECKS` : `silent`, `muffled`, `duration_off`, `off_campaign`, `clock_off`) ; `effective_checks` : les mêmes, sans `duration_off` si `qc.expected_duration_s` est vide. `ValueError` pour un nom inconnu, dans `qc.checks` comme dans `qc.exclude` (hors `labels.FLAG_NAMES`, ou `keep`, `annotated`) : une faute de frappe (« mufled ») n'écarterait plus rien sans le dire. `ValueError` aussi pour une ligne `exclude:` ou `checks:` laissée vide dans un detecteur.yaml (`_vide`) : lue None, elle remplace la liste générique (`config._merge`), et passait pour le défaut ; le message dit d'écrire `[]` (`exclude` : n'écarter que les enregistrements dits inutilisables à l'écoute, `discard` ; `checks` : ne rien contrôler) ou de retirer la ligne.
 - Pourquoi : une cible basse (coups de feu, pluie, kwata) ne doit pas perdre les micros « étouffés » (peu d'énergie au-dessus de 2 kHz : c'est là qu'elle est) ; un détecteur sans programme connu n'a pas de durée attendue. Pour Blanci, la configuration donne exactement l'ancien comportement (test `test_blanci_keeps_every_check_and_the_flags_of_before`).
 - `discard` (S21 du lot 6 de l'audit de portabilité, `DISCARD_FLAG`) : un enregistrement dit inutilisable à l'écoute (micro dans le sac, en cours de pose) écarte toujours, même absent de `qc.exclude` (`excluding_flags` l'ajoute) ; avant, il passait pour `muffled`, et un détecteur qui garde les sons étouffés (coups de feu, cibles basses) encodait ces enregistrements. Compté à part (« inutilisables (jamais encodés) », étape `inventaire`) ; l'inventaire dit « inutilisable (noté à l'écoute) ». Blanci, qui écarte `muffled` : mêmes enregistrements écartés.
-- `CHECK_FLAGS` ([qc.py:95](qc.py#L95)) : les drapeaux de chaque contrôle (`muffled` → `muffled`, `muffled_0`, `muffled_1` ; `off_campaign` → `off_campaign`, `survey_edge`). Un contrôle absent ne pose aucun d'eux et retire ceux d'un calcul d'avant (`_off_flags`) ; sans `muffled_0`/`muffled_1`, pas de repli de piste (`embedding.channels.recording_channel`).
-- `muffled_hf_hz(thresholds)` ([qc.py:212](qc.py#L212)) : la coupure du rapport « étouffé », `qc.muffled_hf_hz`, défaut `MUFFLED_HF_HZ` = 2 000 Hz (valeur d'avant, en dur ; mêmes indices au bit près, testé).
+- `CHECK_FLAGS` ([qc.py:96](qc.py#L96)) : les drapeaux de chaque contrôle (`muffled` → `muffled`, `muffled_0`, `muffled_1` ; `off_campaign` → `off_campaign`, `survey_edge`). Un contrôle absent ne pose aucun d'eux et retire ceux d'un calcul d'avant (`_off_flags`) ; sans `muffled_0`/`muffled_1`, pas de repli de piste (`embedding.channels.recording_channel`).
+- `muffled_hf_hz(thresholds)` ([qc.py:213](qc.py#L213)) : la coupure du rapport « étouffé », `qc.muffled_hf_hz`, défaut `MUFFLED_HF_HZ` = 2 000 Hz (valeur d'avant, en dur ; mêmes indices au bit près, testé).
 
-#### `is_excluded(qc, keys=EXCLUDING_FLAGS)` — [qc.py:244](qc.py#L244)
+#### `is_excluded(qc, keys=EXCLUDING_FLAGS)` — [qc.py:245](qc.py#L245)
 
-- Quand : chaque fois qu'on décide si un enregistrement est dans le corpus : [`embed.select_recordings`](../embedding/embed.py#L117) (ce qui sera encodé), `embed.embed_recordings`, `_read_tracks`, `benchmark_recordings`, `annotation/plan.eligible_recordings`, `workbench.flagged_candidates`, `service._qc_flagged`, `explore.py`.
+- Quand : chaque fois qu'on décide si un enregistrement est dans le corpus : [`embed.select_recordings`](../embedding/embed.py#L122) (ce qui sera encodé), `embed.embed_recordings`, `_read_tracks`, `benchmark_recordings`, `annotation/plan.eligible_recordings`, `workbench.flagged_candidates`, `service._qc_flagged`, `explore.py`.
 - Reçoit : les drapeaux, et la liste des clés qui écartent (`excluding_flags(cfg)` du détecteur ; le défaut, `EXCLUDING_FLAGS`, est celui d'A. blanci). Renvoie : vrai si l'enregistrement est écarté.
 - Fait : si `keep` est posé, rend faux ; sinon vrai dès qu'une des clés est levée.
-- `flag_raised(flags, key)` ([qc.py:85](qc.py#L85)) : un drapeau est levé s'il est vrai, ou s'il figure dans la liste `annotated` (posé à l'écoute).
-- `EXCLUDING_FLAGS` ([qc.py:58](qc.py#L58)) : `muffled`, `silent`, `duration_off`, `off_campaign` et les trois `confirmed_…`. Le commentaire donne la conséquence : jamais encodé, donc ni candidat à écouter, ni score.
+- `flag_raised(flags, key)` ([qc.py:86](qc.py#L86)) : un drapeau est levé s'il est vrai, ou s'il figure dans la liste `annotated` (posé à l'écoute).
+- `EXCLUDING_FLAGS` ([qc.py:59](qc.py#L59)) : `muffled`, `silent`, `duration_off`, `off_campaign` et les trois `confirmed_…`. Le commentaire donne la conséquence : jamais encodé, donc ni candidat à écouter, ni score.
 
-#### `positive_recordings(con)` — [qc.py:293](qc.py#L293)
+#### `positive_recordings(con)` — [qc.py:294](qc.py#L294)
 
 - Quand : avant tout tri par drapeaux : `embed.select_recordings`, `embed.embed_recordings`, `check_recordings`, deux scripts de `scripts/son_etouffe/`.
 - Renvoie : l'ensemble des enregistrements où A. blanci a été entendu : le dernier label d'une de leurs fenêtres est positif, ou un intervalle positif y est encore valable.
 - Pourquoi (docstring du fichier) : un enregistrement où A. blanci a été entendu n'est jamais écarté, l'écoute prime sur le calcul.
 - Lot 8 de l'audit de portabilité (21/12/2026) (S78) : `positive_recordings(con, heard_only=False)` ; avec `heard_only`, sans les intervalles d'un extrait `source = 'external'` (table d'un autre outil, personne ne les a écoutés ici). La protection des positifs (`apply_annotation_flags` et son `keep`, `embed`, `select_recordings`, `check_recordings`, `excluded_counts`, le rapport d'inventaire) passe `heard_only=True`. Un `keep` déjà posé n'est jamais retiré.
 
-#### `audio_qc(source, thresholds)` — [qc.py:427](qc.py#L427)
+#### `audio_qc(source, thresholds)` — [qc.py:507](qc.py#L507)
 
 - Quand : à l'inventaire (`ingest.describe_recording`) et dans `kit <détecteur> qc` (`prepare` de `check_recordings`).
 - Reçoit : un chemin ou un fichier en mémoire, et la section `qc` de la configuration. Renvoie : les drapeaux audio et les indices de toutes les pistes (`indices`, `indices_1`, `indices_2`… : S64).
 - Fait : lit tout le fichier, toutes ses pistes en une fois, mesure chaque piste avec `qc_indices` à la coupure `qc.muffled_hf_hz` (`muffled_hf_hz`), puis `qc_flags`.
+- Restes du lot 11a de l'audit de portabilité (22/12/2026), B9 : un fichier dont les pistes décodées dépassent `LONG_QC_BYTES` (512 Mio ; `is_long_file`) est mesuré par `stream_indices(source, hf_hz, tracks=None)` ([qc.py:400](qc.py#L400)), par blocs, toutes pistes à la fois : mêmes segments que `_welch`, écart relatif sous 1e-5. Aucun fichier des détecteurs du dépôt n'y passe (au plus 323 Mio).
 
-#### `qc_indices(wav, sr, hf_hz=MUFFLED_HF_HZ)` — [qc.py:342](qc.py#L342)
+#### `qc_indices(wav, sr, hf_hz=MUFFLED_HF_HZ)` — [qc.py:354](qc.py#L354)
 
 - Quand : dans `audio_qc` ; pendant l'encodage sur la piste lue (`embed.embed_recordings`) ; dans `evaluation/qc_calibration.py` et deux scripts.
 - Reçoit : une piste, sa fréquence, la coupure (`qc.muffled_hf_hz`, 2 000 Hz par défaut). Renvoie : cinq mesures : `rms_dbfs` (niveau moyen), `peak`, `clip_fraction` (part d'échantillons au maximum), `hf_ratio` (part de l'énergie au-dessus de la coupure, sur l'énergie au-dessus de 100 Hz), `flatness_1_10k` (platitude du spectre entre 1 et 10 kHz). Limite : changer la coupure ne recalcule pas les indices déjà rangés.
-- `_welch(x, sr, nperseg=2048)` ([qc.py:322](qc.py#L322)) : le spectre moyen, comme `scipy.signal.welch` mais calculé par paquets de 256 segments. Pourquoi (docstring) : trois à quatre fois plus vite sur un enregistrement de 2 min, pour un écart relatif de 1e-7.
+- `_welch(x, sr, nperseg=2048)` ([qc.py:323](qc.py#L323)) : le spectre moyen, comme `scipy.signal.welch` mais calculé par paquets de 256 segments. Pourquoi (docstring) : trois à quatre fois plus vite sur un enregistrement de 2 min, pour un écart relatif de 1e-7.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S82) : range aussi la f_e lue (`sr`). `hf_measurable(indices, thresholds)` est faux quand f_e / 2 ≤ `qc.muffled_hf_hz` (AudioMoth à 4 kHz, hydrophone à 2 kHz : `hf_ratio` ≈ 0 par construction) ; `muffled_candidate` et `_track_hf` ne jugent alors pas la piste (NaN).
 
-#### `qc_flags(indices, thresholds, indices_1=None, others=None)` — [qc.py:388](qc.py#L388)
+#### `qc_flags(indices, thresholds, indices_1=None, others=None)` — [qc.py:468](qc.py#L468)
 
 - Quand : dans `audio_qc`, dans `apply_audio_flags` (sur les indices déjà rangés), pendant l'encodage, dans `evaluation/qc_calibration.current_flags`.
 - Reçoit : les indices de la piste 0, les seuils, les indices de la piste 1 d'un fichier stéréo et ceux des pistes 2 et au-delà (`others`, {2: …}). Renvoie : `silent` (**toutes** les pistes mesurées muettes : S64 de l'audit de portabilité, une piste 0 morte n'écarte plus un enregistrement dont une autre piste est saine, lue alors par le repli de `channels.recording_channel`), `muffled_0`, `indices`, et `muffled_1`, `indices_1` s'il y a une seconde piste, `indices_<k>` des autres ; `other_indices(flags)` relit ces dernières ; sans `silent` dans `qc.checks`, pas de clé `silent`, sans `muffled`, ni `muffled_0` ni `muffled_1` (les indices restent).
 - Détail : les indices sont gardés avec les drapeaux ; un seuil changé se réapplique sans relire l'audio. Tous les indices mesurés sont rangés, y compris ceux qu'aucun drapeau ne lit (saturation, platitude). `muffled_0` et `muffled_1` ne sont ici que des candidats.
-- `muffled_candidate(indices, thresholds)` ([qc.py:366](qc.py#L366)) : une piste est candidate si elle n'est pas silencieuse et si `hf_ratio` est sous `muffled_hf_ratio` (0,05 dans `default.yaml`).
+- `muffled_candidate(indices, thresholds)` ([qc.py:446](qc.py#L446)) : une piste est candidate si elle n'est pas silencieuse et si `hf_ratio` est sous `muffled_hf_ratio` (0,05 dans `default.yaml`).
 
-#### `check_recordings(con, recordings, raw_root, thresholds, workers=4, commit_every=100, progress_every=1000, renamed=None)` — [qc.py:736](qc.py#L736)
+#### `check_recordings(con, recordings, raw_root, thresholds, workers=4, commit_every=100, progress_every=1000, renamed=None)` — [qc.py:819](qc.py#L819)
 
 - Quand : c'est `kit <détecteur> qc` ([`cli.qc_command`](../cli.py#L650)), à lancer avant le premier encodage.
 - Reçoit : les enregistrements retenus, `paths.raw`, les seuils, le nombre de fils, `audio.renamed`. Renvoie : un bilan (contrôlés, écartés, déjà faits, illisibles). Écrit : `qc_flags`.
 - Fait : 1. saute ce qui est déjà mesuré (un stéréo dont la piste 0 est muette et la piste 1 jamais lue est relu : S64) ; 2. lit le reste dans `workers` fils (`_read_tracks`) ; 3. recommence avec les pistes 1 non lues qu'il faut lire (`_unread_neighbours` : piste 0 retenue par la carte CUSUM, voisins au programme d'un candidat piste 1), de proche en proche, jusqu'à ce qu'il n'y en ait plus.
 - Contrôles au choix (02/12/2026) : sans `silent` ni `muffled` dans `qc.checks`, rien n'est lu (tout compte `skipped`) ; sans `muffled`, la piste 1 n'est jamais lue (`_unread_neighbours` rend une liste vide). « Écartés » se compte avec `excluding_flags`.
 - Détail : « déjà mesuré » veut dire que les indices de la piste 0 sont rangés, et que la piste 1 l'est aussi, ou que le fichier est mono, ou que la piste 0 n'est pas candidate. Le commentaire donne la raison : sans piste 0 candidate, l'enregistrement ne peut pas être `muffled`. Le fichier est cherché sous `paths.raw` seulement, sous son nom d'origine puis sous les noms renommés.
-- `_read_tracks(…)` ([qc.py:870](qc.py#L870)) : la boucle de lecture : range les drapeaux avec `merge_audio_flags`, valide tous les 100, affiche l'avancement tous les 1 000 ; si un fichier est illisible et que `paths.raw` n'existe plus, s'arrête avec « n'est plus accessible ; relancer » au lieu de compter tout le disque en erreur.
-- `_unread_neighbours(con, known, thresholds)` ([qc.py:820](qc.py#L820)) : les enregistrements stéréo dont la piste 1 n'est pas lue et dont la piste 0 est retenue par la carte CUSUM (sans être candidate : au milieu d'un épisode), ou qui précèdent ou suivent au programme (créneau voisin, nuit sautée, `_programme_ranks`) un candidat piste 1 du même micro. La série est lue dans toute la base, comme dans `apply_audio_flags`.
+- `_read_tracks(…)` ([qc.py:953](qc.py#L953)) : la boucle de lecture : range les drapeaux avec `merge_audio_flags`, valide tous les 100, affiche l'avancement tous les 1 000 ; si un fichier est illisible et que `paths.raw` n'existe plus, s'arrête avec « n'est plus accessible ; relancer » au lieu de compter tout le disque en erreur.
+- `_unread_neighbours(con, known, thresholds)` ([qc.py:903](qc.py#L903)) : les enregistrements stéréo dont la piste 1 n'est pas lue et dont la piste 0 est retenue par la carte CUSUM (sans être candidate : au milieu d'un épisode), ou qui précèdent ou suivent au programme (créneau voisin, nuit sautée, `_programme_ranks`) un candidat piste 1 du même micro. La série est lue dans toute la base, comme dans `apply_audio_flags`.
 
-#### `merge_audio_flags(con, recording_id, audio)` — [qc.py:724](qc.py#L724)
+#### `merge_audio_flags(con, recording_id, audio)` — [qc.py:807](qc.py#L807)
 
 - Quand : pour chaque enregistrement contrôlé, dans `_read_tracks` et dans `embed.embed_recordings`.
 - Fait : relit les drapeaux de la ligne, pose les drapeaux audio par-dessus sans effacer les autres, écrit, renvoie le tout.
-- `_write_flags(con, updates)` ([qc.py:718](qc.py#L718)) : l'écriture groupée de `qc_flags`, dans une transaction ; ne fait rien si la liste est vide.
+- `_write_flags(con, updates)` ([qc.py:801](qc.py#L801)) : l'écriture groupée de `qc_flags`, dans une transaction ; ne fait rien si la liste est vide.
 
-#### `apply_audio_flags(con, thresholds)` — [qc.py:1084](qc.py#L1084)
+#### `apply_audio_flags(con, thresholds)` — [qc.py:1167](qc.py#L1167)
 
 - Quand : à la fin de `kit <détecteur> qc`, de `kit <détecteur> ingest` et d'un encodage qui a contrôlé des fichiers ; dans `kit <détecteur> flag`.
 - Reçoit : les seuils. Écrit : `silent`, `muffled_0`, `muffled_1`, `muffled`. Renvoie : le nombre d'enregistrements par drapeau.
@@ -207,10 +209,10 @@ Les clés que ce code écrit dans `qc_flags` :
 - Contrôles au choix (02/12/2026) : sans `muffled` dans `qc.checks`, pas de carte et `muffled`, `muffled_0`, `muffled_1` sont retirés s'ils étaient rangés ; sans `silent`, la clé `silent` est retirée. Les indices restent : remettre le contrôle les réutilise sans relire l'audio.
 - Détails : un enregistrement sans indices ne change pas. Un fichier stéréo dont la piste 1 n'a pas été lue et dont la piste 0 est candidate ou retenue garde son `muffled` d'avant, sans `muffled_1` (un `False` rangé avant est retiré : la piste n'a pas été lue). Une ligne n'est réécrite que si un drapeau a changé.
 - Pourquoi : la carte CUSUM remplace le 19/11/2026 la règle des suites (n° 194), que la nuit coupait ; la règle des deux pistes est le n° 203 (docstrings). Réglage et effet : `data/reports/son_etouffe/cusum.md`.
-- `muffled_cusum(series, ref_ratio=0.05, h=4.0, max_missed=1)` ([qc.py:1018](qc.py#L1018)) : carte CUSUM de Page (1954) sur la série d'une piste, micro par micro, dans l'ordre du programme. Chaque enregistrement apporte log10(`ref_ratio` / `hf_ratio`) décades (plancher `HF_FLOOR` = 1e-4) ; la statistique S = max(0, S + apport) alarme à `h`. Pourquoi (docstring) : la référence 0,05 est le milieu, en log, entre une piste saine (0,75) et une piste dans un sac (0,0035) ; à h = 4 un sac typique est retenu au 4e enregistrement, un enregistrement seul jamais (au plus 2,7). Aussi appelée par `evaluation/qc_calibration.py` et `scripts/son_etouffe/qc_deux_pistes.py`.
-- `cusum_settings(thresholds)` ([qc.py:926](qc.py#L926)) : le réglage lu dans `qc` : `muffled_hf_ratio` (référence), `muffled_cusum_h`, `muffled_max_missed_slots`. `_track_hf` ([qc.py:937](qc.py#L937)) : `hf_ratio` d'une piste, NaN si elle n'est pas lue ou muette.
-- `_programme_ranks(t)` ([qc.py:948](qc.py#L948)) : le rang de chaque enregistrement d'un micro dans son programme, lu dans les données (créneaux présents au moins un jour sur deux, grille au pas médian, jour commencé après le plus grand écart : la nuit) ; le dernier créneau du soir et le premier du lendemain ont des rangs voisins. `_segments` ([qc.py:978](qc.py#L978)) coupe la série après plus de `max_missed` créneaux manqués.
-- `_cusum`, `_alarmed`, `_cusum_episodes` ([qc.py:1008](qc.py#L1008), [845](qc.py#L845), [855](qc.py#L855)) : la statistique, les excursions qui atteignent `h`, et les points retenus : le cœur de l'épisode (excursion qui alarme lue dans le sens du temps et à l'envers) en entier, la traîne d'un seul sens seulement sous la référence.
+- `muffled_cusum(series, ref_ratio=0.05, h=4.0, max_missed=1)` ([qc.py:1101](qc.py#L1101)) : carte CUSUM de Page (1954) sur la série d'une piste, micro par micro, dans l'ordre du programme. Chaque enregistrement apporte log10(`ref_ratio` / `hf_ratio`) décades (plancher `HF_FLOOR` = 1e-4) ; la statistique S = max(0, S + apport) alarme à `h`. Pourquoi (docstring) : la référence 0,05 est le milieu, en log, entre une piste saine (0,75) et une piste dans un sac (0,0035) ; à h = 4 un sac typique est retenu au 4e enregistrement, un enregistrement seul jamais (au plus 2,7). Aussi appelée par `evaluation/qc_calibration.py` et `scripts/son_etouffe/qc_deux_pistes.py`.
+- `cusum_settings(thresholds)` ([qc.py:1009](qc.py#L1009)) : le réglage lu dans `qc` : `muffled_hf_ratio` (référence), `muffled_cusum_h`, `muffled_max_missed_slots`. `_track_hf` ([qc.py:1020](qc.py#L1020)) : `hf_ratio` d'une piste, NaN si elle n'est pas lue ou muette.
+- `_programme_ranks(t)` ([qc.py:1031](qc.py#L1031)) : le rang de chaque enregistrement d'un micro dans son programme, lu dans les données (créneaux présents au moins un jour sur deux, grille au pas médian, jour commencé après le plus grand écart : la nuit) ; le dernier créneau du soir et le premier du lendemain ont des rangs voisins. `_segments` ([qc.py:1061](qc.py#L1061)) coupe la série après plus de `max_missed` créneaux manqués.
+- `_cusum`, `_alarmed`, `_cusum_episodes` ([qc.py:1068](qc.py#L1068), [1081](qc.py#L1081), [1091](qc.py#L1091)) : la statistique, les excursions qui atteignent `h`, et les points retenus : le cœur de l'épisode (excursion qui alarme lue dans le sens du temps et à l'envers) en entier, la traîne d'un seul sens seulement sous la référence.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S49) : `muffled_cusum` suit aussi les enregistrements sans heure de début : micro par micro, une série à part, d'un seul tenant, dans l'ordre naturel de leur identifiant (le chemin en mode `path`) ; avant, un micro dans un sac aux noms sans heure n'était jamais retenu. Reprise après relecture du lot 4 (20/12/2026) : l'identifiant est un hachage dans les deux modes (`core.db.recording_id_for`), l'ordre était donc arbitraire et un micro aux fichiers sains puis étouffés était retenu en entier ; la série suit maintenant le chemin (colonne facultative `path` de la série, que `apply_audio_flags` lit), l'identifiant seulement à défaut. Vérifié en lecture seule sur Blanci : drapeaux `muffled` inchangés.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S82) : lit `sample_rate` et l'injecte (`sr`) dans les indices rangés avant ce lot ; un fichier dont la f_e ne permet pas de mesurer la coupure n'est jamais retenu étouffé. `muffled_mics(con, share=0.9, min_recordings=5)` liste les micros retenus étouffés à plus de 90 % (`MUFFLED_MIC_WARNING`), dits par `kit … qc` ; `excluded_counts(con, keys)` compte les enregistrements écartés par drapeau, dits par `kit … embed`.
 
@@ -226,18 +228,18 @@ Les clés que ce code écrit dans `qc_flags` :
 - Lot 7 de l'audit de portabilité (20/12/2026) (F69) : `qc.expected_duration_s` accepte un nombre, une liste de durées admises (la plus proche compte) ou un dictionnaire {jeu : nombre ou liste} ; un jeu absent du dictionnaire n'est pas contrôlé. `expected_durations(datasets, durations, expected)` rend la durée attendue de chaque enregistrement (NaN = pas de contrôle), `duration_off_mask(datasets, durations, thresholds)` le drapeau ; `metadata_flags` et l'inventaire (`load_recordings`, `duration_classes`, dernier jour) les utilisent.
 - Lot 8 de l'audit de portabilité (21/12/2026) (S77) : un relevé déclaré (`qc.surveys`) est un préfixe de dossiers du chemin en base (`_survey_rows` : « 2025 » couvre 2025/<site>/<micro>/…, le plus profond l'emporte ; avant : égal aux deux premiers dossiers) ; `site` se compare en texte (`site: 12`). `empty_surveys(recordings, thresholds)` : relevés déclarés qui ne couvrent aucun enregistrement, dits par `pipeline.survey_rule_lines` (clic 1, `kit … ingest`, `kit … flag`). Blanci : mêmes enregistrements couverts.
 
-#### `apply_annotation_flags(con, recording_ids=None)` — [qc.py:1290](qc.py#L1290)
+#### `apply_annotation_flags(con, recording_ids=None)` — [qc.py:1373](qc.py#L1373)
 
 - Quand : après chaque annotation ([`service.append_span`](../service.py#L1252), `append_labels_bulk` (étiquetage en bloc d'un groupe), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `kit <détecteur> flag`.
 - Écrit : la clé `annotated` des enregistrements donnés (ou de tous). Renvoie : le nombre d'enregistrements annotés et, par drapeau, le nombre de signalés.
 - Fait : réécrit `annotated` d'après les derniers labels et les extraits encore valables ; un enregistrement qui n'est plus annoté perd la clé. Un label corrigé ou un extrait réécouté retire donc le drapeau qu'il avait posé.
-- `annotation_flags(con, recording_ids=None)` ([qc.py:1266](qc.py#L1266)) : le calcul : le label `artefact_muffled` (ou l'ancien `artefact_in_bag`) pose `muffled`, le label `rain` ou une mention de pluie dans le commentaire pose `rain`. Un enregistrement annoté sans rien de tel a une liste vide.
-- `_current_spans(con)` ([qc.py:1233](qc.py#L1233)) : les extraits encore valables, c'est-à-dire non recouverts en entier par un extrait plus récent.
+- `annotation_flags(con, recording_ids=None)` ([qc.py:1349](qc.py#L1349)) : le calcul : le label `artefact_muffled` (ou l'ancien `artefact_in_bag`) pose `muffled`, le label `rain` ou une mention de pluie dans le commentaire pose `rain`. Un enregistrement annoté sans rien de tel a une liste vide.
+- `_current_spans(con)` ([qc.py:1316](qc.py#L1316)) : les extraits encore valables, c'est-à-dire non recouverts en entier par un extrait plus récent.
 
-#### `confirm_flags(con, recording_ids, flags)` et `keep_flags(con, recording_ids)` — [qc.py:252](qc.py#L252)
+#### `confirm_flags(con, recording_ids, flags)` et `keep_flags(con, recording_ids)` — [qc.py:253](qc.py#L253)
 
 - Quand : aucune commande `kit` ne les appelle ; seul `scripts/son_etouffe/confirmer_drapeaux.py` le fait, après écoute.
-- `confirm_flags` pose `confirmed_<drapeau>` (un des trois de `CONFIRMED_FLAGS`, sinon `ValueError`). `keep_flags` ([qc.py:276](qc.py#L276)) pose `keep`. Les deux renvoient le nombre d'enregistrements modifiés et lèvent `KeyError` pour un enregistrement absent de la base.
+- `confirm_flags` pose `confirmed_<drapeau>` (un des trois de `CONFIRMED_FLAGS`, sinon `ValueError`). `keep_flags` ([qc.py:277](qc.py#L277)) pose `keep`. Les deux renvoient le nombre d'enregistrements modifiés et lèvent `KeyError` pour un enregistrement absent de la base.
 - Pourquoi (commentaires) : ce sont des clés propres, que ni l'inventaire ni le contrôle audio ne réécrivent. `keep` veut dire « écouté et gardé malgré un drapeau » et l'emporte sur tous les autres.
 
 ## `externes.py` : les bases annotées reçues
@@ -441,7 +443,7 @@ Le jeu de test : une liste d'enregistrements figée, versionnée, qui ne sert ja
 
 #### `freeze(con, cfg, source, version, by_point=False)` — [frozen.py:62](frozen.py#L62)
 
-- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2140), sous le nom `freeze_recordings`).
+- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2161), sous le nom `freeze_recordings`).
 - Reçoit : une file CSV qui a une colonne `recording_id`, un nom de version, et `by_point` (`--par-point`). Renvoie : le chemin du fichier écrit et un bilan.
 - Fait : 1. refuse d'écraser une version existante ; 2. refuse un enregistrement inconnu de l'inventaire ; 3. avec `by_point`, ajoute tous les enregistrements de l'inventaire des points (site/micro) déjà touchés ; 4. écrit la liste avec chemin, site, micro, heure et date du gel ; 5. met le fichier en lecture seule.
 - Le bilan compte ce qui sort de l'entraînement : labels, labels positifs, extraits, intervalles valables, intervalles positifs, et les enregistrements déjà gelés ailleurs ; et les points : `n_points`, `shared_points` (points gelés qui gardent des enregistrements annotés à l'entraînement), `shared_recordings` (ces enregistrements), `added_by_point`. Par cible (F28 du lot 3a, règle `n_<code>`) : `n_<code>_labels` et `n_<code>_intervals` (labels et intervalles positifs de la cible retirés), `n_<code>_recordings` (enregistrements gelés où elle est tracée), `n_<code>_left` (enregistrements où elle est tracée qui restent à l'entraînement, hors de tous les gels et hors verdicts d'un autre détecteur) ; `cli.freeze` en fait une ligne par cible (plusieurs cibles) et avertit quand le gel retire les derniers positifs d'une cible.

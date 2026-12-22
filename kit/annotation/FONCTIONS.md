@@ -214,6 +214,21 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Quand : méthode « suspects » du sélecteur (détections isolées, `status = 'suspect'` de la table `decisions`).
 - Changé (correctif du lot 2-D, resserré à l'intégration du lot 2) : seules les décisions dont le `threshold_id` commence exactement par celui de la logistique de la cible (`<enc>:head:<v>[:<cible>]:p`) ou de sa fusion (`<enc>:fusion:<v>[:<cible>]:p`) sont prises, par préfixe exact (`substr`, pas `LIKE`, dont le `_` des noms d'encodeurs serait un joker). Les décisions d'une autre tête de la même version (`<enc>:head-<méthode>:…`, écrites par `service.score_and_decide(..., method=<méthode>)`), d'une autre cible ou sous tout autre identifiant sont écartées, même avec une seule cible (l'ancien motif `%` prenait toute la version). Pourquoi : le noyau de la file (`_head_model`) est la logistique ; avant le registre des têtes, seules la logistique et la fusion écrivaient des décisions, donc rien ne change pour Blanci (sa base réelle n'a d'ailleurs aucune décision au 03/12/2026, relu en lecture seule). Testé par `test_suspects_ignore_the_decisions_of_another_head` et `test_suspects_keep_the_fusion_and_only_the_logistic_thresholds` (`tests/annotation/test_selection.py`).
 
+## `verification.py` : extraits à faire vérifier par un encadrant
+
+Lit : `spans` et `intervals` (par `dataset.annotated_spans`) et, au besoin, des files déjà envoyées. N'écrit rien : `scripts/verification/tirage_verification.py` écrit la file. Tests : `tests/annotation/test_verification.py`, `test_scripts_detecteurs.py` (F50).
+
+#### `verification_sample(con, annotators, n, seed=0, sources=DEFAULT_SOURCES, exclude=())` — [verification.py:45](verification.py#L45)
+
+- Quand : par `scripts/verification/tirage_verification.py`, avant `kit <détecteur> paquet <nom> --file <file>`.
+- Reçoit : les noms de l'annotateur (casse ignorée, pris pour une seule personne ; `None` : tous, chacun ses versions), le nombre d'extraits, les `source` tirables (`None` : toutes sauf `QUICK_SOURCES`, le contrôle rapide « flag »), les files déjà envoyées. Renvoie : la file (`CANDIDATE_COLUMNS`, `source` = « audit », `reason` = `REASON`) et le décompte (extraits écoutés, versions remplacées, déjà envoyés, tirables, tirés).
+- Fait : 1. garde la dernière version de chaque extrait (`dataset.add_versions`, `remplace_par` vide) ; 2. retire ceux d'une file déjà envoyée (même enregistrement, mêmes bornes au centième, `_key`) ; 3. tire `n` extraits sans remise parmi ceux qui restent, puis mélange la file.
+- Détails : `DEFAULT_SOURCES` = « plan », la méthode de Blanci ; un détecteur sans plan passe `None` (F50 de l'audit de portabilité ; le script le fait hors Blanci). Moins de `n` extraits tirables : tous sont pris.
+
+#### `read_sent(paths)` — [verification.py:111](verification.py#L111)
+
+- Lit les `candidats.csv` déjà envoyés, pour `exclude`.
+
 ## Interface
 
 #### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:219](app.py#L219), [app.py:922](app.py#L922), [app.py:1792](app.py#L1792)
@@ -233,7 +248,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3579](../cli.py#L3579), [cli.py:756](../cli.py#L756), [cli.py:809](../cli.py#L809), [cli.py:930](../cli.py#L930), [cli.py:901](../cli.py#L901)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3600](../cli.py#L3600), [cli.py:756](../cli.py#L756), [cli.py:809](../cli.py#L809), [cli.py:930](../cli.py#L930), [cli.py:901](../cli.py#L901)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
 - `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.

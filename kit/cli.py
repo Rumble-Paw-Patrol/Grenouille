@@ -1143,6 +1143,15 @@ def embed(
         Path | None,
         typer.Option(help="Dossier des stocks (défaut : paths.embeddings)."),
     ] = None,
+    logits_only: Annotated[
+        bool,
+        typer.Option(
+            "--logits-only",
+            help="Compléter les logits des logit_classes (encoders.models) pour les "
+            "enregistrements déjà dans le stock qui ne les ont pas ; les embeddings ne sont ni "
+            "refaits ni réécrits. Coûte un encodage de ces enregistrements.",
+        ),
+    ] = False,
 ) -> None:
     """Extraction des embeddings → stock Parquet. Reprenable : ce qui est fait est sauté.
 
@@ -1150,7 +1159,8 @@ def embed(
     lu ; silencieux ou au son étouffé, il n'est pas encodé (sauf s'il contient un positif).
     La piste lue suit `audio.channel` et `audio.channel_rules` ; un stock qui contient des
     enregistrements encodés sur une autre piste que celle de la règle est refusé
-    (`kit <détecteur> pistes`).
+    (`kit <détecteur> pistes`). `--logits-only` : une classe ajoutée à logit_classes après
+    l'encodage est complétée pour les enregistrements déjà faits.
     """
     cfg = _cfg(ctx)
     if batch:  # l'option l'emporte sur le lot de la config, global ou propre au modèle
@@ -1194,6 +1204,10 @@ def embed(
         )
     chain = upstream_chain(cfg, upstream)
     model = get_encoder(encoder, cfg, chain)
+    if logits_only and not getattr(model, "logit_names", None):
+        raise typer.BadParameter(
+            f"encoders.models.{encoder} n'a pas de logit_classes", param_hint="--logits-only"
+        )
     durations = pd.to_numeric(recordings["duration_s"], errors="coerce").dropna()
     if len(durations):  # D18 : durée médiane des enregistrements à traiter
         _echo_grid(model.window_s, overlap, round(float(durations.median()), 2), median=True)
@@ -1223,6 +1237,7 @@ def embed(
             resample=cfg["encoders"].get("resample", "recording"),
             renamed=cfg["audio"].get("renamed"),
             rules=cfg["audio"].get("channel_rules"),
+            logits_only=logits_only,
         )
     except (StockBusy, PartitionPathError) as error:  # S96, B32, B33 : un message, code 1
         typer.echo(f"ÉCHEC : {error}", err=True)
@@ -1260,11 +1275,17 @@ def embed(
             f"{report.outside_raw} enregistrements lus hors de paths.raw (copie sur un autre "
             "disque, même f_e et même durée qu'à l'inventaire)"
         )
-    typer.echo(
-        f"{report.encoder_id} : {report.recordings} encodés, {report.skipped} déjà faits, "
-        f"{report.errors} illisibles ; {report.windows} fenêtres, "
-        f"{report.windows_per_s:.1f} fenêtres/s (×{report.realtime_factor:.0f} temps réel)"
-    )
+    if logits_only:
+        typer.echo(
+            f"{report.encoder_id} : logits complétés pour {report.logits_filled} enregistrements "
+            f"du stock ({report.errors} illisibles) ; embeddings inchangés"
+        )
+    else:
+        typer.echo(
+            f"{report.encoder_id} : {report.recordings} encodés, {report.skipped} déjà faits, "
+            f"{report.errors} illisibles ; {report.windows} fenêtres, "
+            f"{report.windows_per_s:.1f} fenêtres/s (×{report.realtime_factor:.0f} temps réel)"
+        )
     if report.ahead < 2 and report.recordings + report.memory:  # B9 : longs fichiers
         typer.echo(
             f"lecture d'avance réduite à {report.ahead} enregistrement(s) : fichiers longs "
@@ -1274,8 +1295,8 @@ def embed(
         typer.echo(
             f"attention : logit {name} absent de {n} enregistrements déjà dans le stock "
             f"{report.encoder_id} (encodés avant l'ajout de la classe à logit_classes) : la "
-            "reprise ne les réencode pas ; seuls les nouveaux en ont. Pour l'avoir partout, "
-            "encoder sous un autre nom d'entrée (encoders.models) avec ces logit_classes"
+            "reprise ne les réencode pas ; seuls les nouveaux en ont. Pour l'avoir partout : "
+            "la même commande avec --logits-only (le coût d'un encodage de ces enregistrements)"
         )
     if report.memory:  # B9 : pas « illisible », et pas sauté sans le dire
         typer.echo(

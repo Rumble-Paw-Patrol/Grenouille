@@ -383,8 +383,9 @@ def fit_with_options(
     micros, ou d'une classe dans un fold, R40/R42 sont sautées.
     """
     from kit.evaluation.evaluate import average_precision
+    from kit.heads.disk_tokens import as_tokens
 
-    X, y, groups = np.asarray(X), np.asarray(y).astype(int), np.asarray(groups)
+    X, y, groups = as_tokens(X), np.asarray(y).astype(int), np.asarray(groups)
     extra: dict[str, Any] = {}
     if weight_decays and len(weight_decays) > 1:
 

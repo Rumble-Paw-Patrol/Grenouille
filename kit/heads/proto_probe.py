@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from kit.heads.attentive import standardised_tokens
+from kit.heads.disk_tokens import as_tokens, block_rows
 from kit.heads.regularization.torch_training import (
     balanced_bce,
     import_torch,
@@ -39,6 +40,11 @@ class ProtoProbeHead:
 
     def activations(self, tokens: np.ndarray) -> np.ndarray:
         """(fenêtres, K) : ressemblance maximale de la fenêtre à chaque prototype."""
+        tokens = as_tokens(tokens)
+        step = block_rows(tokens)
+        if len(tokens) > step:  # B6 : jamais tout le fold testé en float32
+            blocks = range(0, len(tokens), step)
+            return np.concatenate([self.activations(tokens[i : i + step]) for i in blocks])
         x = _normalise((np.asarray(tokens, dtype=np.float32) - self.mean) / self.scale)
         return np.einsum("ntd,kd->ntk", x, self.prototypes).max(axis=1)
 
@@ -58,12 +64,15 @@ def fit_proto_probe(
 ) -> ProtoProbeHead:
     """Entraîne la sonde (lot entier, Adam, entropie croisée à classes équilibrées)."""
     torch = import_torch("la sonde à prototypes")
-    tokens = np.asarray(tokens)
+    tokens = as_tokens(tokens)
     if tokens.ndim != 3:
         raise ValueError(f"jetons attendus en (fenêtres, jetons, dim), reçu {tokens.shape}")
     y = np.asarray(y).astype(np.float32)
     standardised, mean, scale = standardised_tokens(tokens)  # B6 : une copie float32
-    standardised /= np.maximum(np.linalg.norm(standardised, axis=-1, keepdims=True), 1e-8)
+    step = block_rows(standardised)
+    for i in range(0, len(standardised), step):  # la norme en fait une copie
+        block = standardised[i : i + step]
+        block /= np.maximum(np.linalg.norm(block, axis=-1, keepdims=True), 1e-8)
     x = torch.from_numpy(standardised)
     target = torch.from_numpy(y)
 

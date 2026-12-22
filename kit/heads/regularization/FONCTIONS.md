@@ -104,7 +104,7 @@ Des chaînes de caractères seulement : ne lit et n'écrit rien. Sert à `assemb
 
 ## `assembly.py` : appliquer les régularisations dans l'ordre
 
-Le fichier qui relie un nom de tête aux calculs. Ne lit et n'écrit rien : il reçoit les embeddings et le contexte déjà chargés. Utilisé par les benchmarks des têtes, qui passent le `Regularizer` à [`head.oof_scores`](../head.py#L868), [`head.fit_and_score`](../head.py#L663) et [`head.choose_C`](../head.py#L581). Tests : `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`, `tests/heads/test_attentive.py`, `tests/heads/test_losses.py`.
+Le fichier qui relie un nom de tête aux calculs. Ne lit et n'écrit rien : il reçoit les embeddings et le contexte déjà chargés. Utilisé par les benchmarks des têtes, qui passent le `Regularizer` à [`head.oof_scores`](../head.py#L867), [`head.fit_and_score`](../head.py#L663) et [`head.choose_C`](../head.py#L581). Tests : `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`, `tests/heads/test_attentive.py`, `tests/heads/test_losses.py`.
 
 #### `regularizer_for(spec, cfg, context)` — [assembly.py:290](assembly.py#L290)
 
@@ -209,7 +209,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `usable_folds(y, groups, n_splits, seed)` — [selection.py:42](selection.py#L42)
 
-- Quand : `grouped_search`, [`fit_with_options`](torch_training.py#L361) (R42), [`choose_fusion_C`](fusion_logistic.py#L15), [`head.calibrated_fold_scores`](../head.py#L945) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)) pour les folds internes de la recalibration.
+- Quand : `grouped_search`, [`fit_with_options`](torch_training.py#L361) (R42), [`choose_fusion_C`](fusion_logistic.py#L15), [`head.calibrated_fold_scores`](../head.py#L946) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)) pour les folds internes de la recalibration.
 - Renvoie : les folds groupés (micros entiers, `evaluation/evaluate.grouped_folds`) dont l'entraînement et le test ont chacun les deux classes ; une liste vide s'il n'y a qu'un groupe.
 
 #### `pick(means, ses, rule=None, more_regularized="low")` — [selection.py:74](selection.py#L74)
@@ -293,7 +293,7 @@ Des calculs seulement. Appelé par [`head.fit_logistic`](../head.py#L254) et [`l
 
 ## `torch_training.py` : la mécanique des têtes torch
 
-Ne lit et n'écrit rien. `torch` n'est importé qu'à l'intérieur des fonctions. Appelé par [`attentive.fit_attentive`](../attentive.py#L133), [`gated.fit_gated`](../gated.py#L72), [`dann.fit_dann`](../dann.py#L53), [`proto_probe.fit_proto_probe`](../proto_probe.py#L49) et [`head.fit_and_score`](../head.py#L663). Tests : `tests/heads/test_attentive.py`, `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`.
+Ne lit et n'écrit rien. `torch` n'est importé qu'à l'intérieur des fonctions. Appelé par [`attentive.fit_attentive`](../attentive.py#L139), [`gated.fit_gated`](../gated.py#L72), [`dann.fit_dann`](../dann.py#L53), [`proto_probe.fit_proto_probe`](../proto_probe.py#L55) et [`head.fit_and_score`](../head.py#L663). Tests : `tests/heads/test_attentive.py`, `tests/heads/test_regularization.py`, `tests/heads/test_new_heads.py`.
 
 #### `fit_with_options(fit, X, y, groups, seed=0, *, weight_decays=None, early_stopping=False, monitor="ap", n_splits=3, **options)` — [torch_training.py:361](torch_training.py#L361)
 
@@ -451,7 +451,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `fold_platt(scores, y)` — [decision.py:359](decision.py#L359)
 
-- Quand : dans [`head.calibrated_fold_scores`](../head.py#L945) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)), donc seulement si `benchmark.fold_calibration: platt`.
+- Quand : dans [`head.calibrated_fold_scores`](../head.py#L946) et `fusion._fold_calibration` ([fusion.py:474](../../combination/fusion.py#L474)), donc seulement si `benchmark.fold_calibration: platt`.
 - Renvoie : `(a, b)` : a·score + b est la cote « A. blanci contre fond » à classes équilibrées, apprise sur des scores hors-fold.
 - Fait : centre et réduit les scores, puis ajuste une logistique à une variable faiblement pénalisée (C = 100, classes équilibrées). Sans les deux classes, ou si la pente n'est pas un nombre strictement positif, se replie sur le seul centrage-réduction.
 - Pourquoi (docstring, DECISIONS n° 133 et 135) : mettre les folds sur une même échelle avant de les mettre bout à bout ; le classement d'un fold n'est jamais retourné.

@@ -22,8 +22,10 @@ Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sourc
   les sosies (négatifs : `dataset.interval_labels` leur donne y = 0) ;
 - doublons de contenu retirés (empreinte BLAKE2 des octets), le premier rencontré gardé ; deux
   copies aux étiquettes différentes (même clip dans pos/ et neg/) sont écartées toutes deux et
-  comptées « doublon contradictoire » (S31). Un même son réencodé (WAV et FLAC, MP3 republié)
-  n'a pas les mêmes octets : il n'est pas détecté (S32) ;
+  comptées « doublon contradictoire » (S31). De même pour un même son sous deux formes sans perte
+  (WAV et FLAC, WAV aux métadonnées réécrites) : mêmes échantillons une fois décodés
+  (`doublons_de_son`, S32). Un son réencodé avec perte (MP3 republié à un autre débit), recoupé
+  ou rééchantillonné n'a pas les mêmes échantillons : il n'est pas détecté ;
 - deux sources au même nom refait (noms qui ne diffèrent que par _, -, espace, point ou accent)
   : la seconde prend un suffixe `-2`, comptée « collision de nom » (S27). Une destination déjà
   rangée par un passage précédent n'est reprise que si elle tient le même contenu (octets ;
@@ -349,6 +351,56 @@ def empreinte(path: Path) -> str:
     return h.hexdigest()
 
 
+def empreinte_signal(path: Path) -> str:
+    """Empreinte du son décodé, sans son format ni ses métadonnées : échantillons en 32 bits
+    entiers (un WAV 16 bits et le FLAC qu'on en tire donnent les mêmes)."""
+    h = hashlib.blake2b(digest_size=16)
+    with sf.SoundFile(path) as f:
+        for bloc in f.blocks(blocksize=1 << 16, dtype="int32", always_2d=True):
+            h.update(bloc.tobytes())
+    return h.hexdigest()
+
+
+def doublons_de_son(
+    retenus: list[tuple[Fichier, str]], bilan: Counter
+) -> list[tuple[Fichier, str]]:
+    """S32 : retire de `retenus` (fichier, empreinte des octets) les mêmes sons sous d'autres
+    octets : l'un appris dans un jeu, l'autre noté dans un autre, la mesure « jeu tenu à l'écart »
+    serait faussée. Le premier rencontré est gardé ; étiquettes différentes : les deux écartés
+    (S31). Seuls les fichiers de mêmes durée, f_e et nombre de pistes sont décodés."""
+    pareils: dict[tuple[int, int, int], list[int]] = {}
+    for i, (f, _) in enumerate(retenus):
+        try:
+            info = sf.info(f.src)
+        except sf.LibsndfileError:  # compté « illisible » au rangement
+            continue
+        pareils.setdefault((info.frames, info.samplerate, info.channels), []).append(i)
+    ecartes: set[int] = set()
+    for rangs in pareils.values():
+        if len(rangs) < 2:
+            continue
+        premier: dict[str, int] = {}
+        for i in rangs:
+            f = retenus[i][0]
+            try:
+                son = empreinte_signal(f.src)
+            except sf.LibsndfileError:
+                continue
+            j = premier.setdefault(son, i)
+            if j == i:
+                continue
+            autre = retenus[j][0]
+            ecartes.add(i)
+            if {lab for *_, lab in f.lignes} == {lab for *_, lab in autre.lignes}:
+                bilan[f"{f.jeu} : même son que {autre.jeu}, autres octets"] += 1
+                continue
+            bilan[f"{f.jeu} : même son que {autre.jeu}, étiquettes contradictoires (écartés)"] += 1
+            if j not in ecartes:
+                ecartes.add(j)
+                bilan[f"{autre.jeu} : doublon contradictoire (premier rencontré, écarté)"] += 1
+    return [r for i, r in enumerate(retenus) if i not in ecartes]
+
+
 def nom_cible(f: Fichier) -> str:
     rel = f.src.relative_to(f.base) if f.base else Path(f.src.name)
     return slug(f"{f.jeu}-{rel.with_suffix('').as_posix()}")
@@ -477,7 +529,8 @@ def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = 
         fichiers = (f for source in PROJETS[projet] for f in source())
     bilan: Counter = Counter()
     # 1. Empreintes : doublons de contenu retirés, le premier gardé ; deux copies aux
-    # étiquettes différentes (pos/ et neg/, classe corrigée) écartées toutes deux (S31).
+    # étiquettes différentes (pos/ et neg/, classe corrigée) écartées toutes deux (S31). Puis
+    # les mêmes sons sous d'autres octets (S32).
     retenus: list[tuple[Fichier, str]] = []
     premier: dict[str, tuple[Fichier, frozenset[str]]] = {}
     contradictoires: set[str] = set()
@@ -504,6 +557,7 @@ def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = 
     for h in contradictoires:
         bilan[f"{premier[h][0].jeu} : doublon contradictoire (premier rencontré, écarté)"] += 1
     retenus = [(f, h) for f, h in retenus if h not in contradictoires]
+    retenus = doublons_de_son(retenus, bilan)
 
     # 2. Rangement. Une destination déjà prise par une autre source (noms qui ne diffèrent
     # que par _, -, espace, point, accent) reçoit un suffixe (S27) : prise dans ce passage, ou

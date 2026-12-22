@@ -625,7 +625,7 @@ def main(argv: list[str] | None = None) -> Path:
         ),
         "- Le seuil des fausses alarmes est lu sur les données évaluées : il compare les concurrents, il ne se déploie pas.",
         "- Perch 2.0 a appris sur xeno-canto, iNaturalist, le Tierstimmenarchiv et FSD50K (`protocole.md`) : " + perch,
-        "- Doublons entre jeux : ceux aux mêmes octets sont retirés à la préparation (`preparer_jeux.py`, voir `documentation/tirs-pluie-kwata/jeux-importes.md`), comme les fuites connues ; un même son réencodé (WAV et FLAC, MP3 republié d'un site à l'autre) n'est pas détecté, et peut être appris dans un jeu et noté dans un autre.",
+        "- Doublons entre jeux : ceux aux mêmes octets, ou aux mêmes échantillons une fois décodés (WAV et FLAC), sont retirés à la préparation (`preparer_jeux.py`, voir `documentation/tirs-pluie-kwata/jeux-importes.md`), comme les fuites connues ; un même son réencodé avec perte (MP3 republié d'un site à l'autre) n'est pas détecté, et peut être appris dans un jeu et noté dans un autre.",
     ]
     if non_montrees:
         lignes.append(

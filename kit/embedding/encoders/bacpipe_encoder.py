@@ -104,6 +104,23 @@ def _load_bacpipe_model(
     return module, model
 
 
+def _load_cached_first(
+    model_name: str, device: str, model_base_path: Path, checkpoint: str | None = None
+):
+    """`_load_bacpipe_model`, sans interroger Hugging Face quand ses poids sont dans le cache
+    (`poids.hf_offline`, S111) ; s'il y manque un fichier annexe, chargé avec le réseau."""
+    from kit.embedding.poids import hf_offline
+
+    try:
+        with hf_offline(model_name, checkpoint) as revision:
+            return _load_bacpipe_model(model_name, device, model_base_path, checkpoint)
+    except OSError as error:
+        if revision is None:
+            raise
+        print(f"{model_name} : cache Hugging Face incomplet ({error}) ; réseau", flush=True)
+    return _load_bacpipe_model(model_name, device, model_base_path, checkpoint)
+
+
 # Modèles dont on sait lire les jetons, et leur nombre de bandes de fréquence (grille temps
 # d'abord : jeton t·F + f) ; audioprotopnet rend une carte (lot, canaux, fréquence, temps).
 TOKEN_FREQ_BANDS = {"birdmae": 8, "beats": 8, "naturebeats": 8, "audioprotopnet": None}
@@ -122,9 +139,17 @@ def _default_device() -> str:
         return "cpu"
 
 
-def _weights_revision(model) -> str | None:
-    """Révision (commit) des poids d'un réseau chargé de Hugging Face (`config._commit_hash`
-    de transformers), ou None (poids d'un fichier : perch_v2, birdnet…)."""
+def _weights_revision(model, model_name: str = "", checkpoint: str | None = None) -> str | None:
+    """Révision (commit) des poids d'un réseau chargé de Hugging Face, ou None (poids d'un
+    fichier : perch_v2, birdnet…) : celle du cache pour un dépôt connu (`poids.cached_revision`),
+    sinon `config._commit_hash` de transformers. Celui-ci ne suffit pas à AudioProtoPNet : le
+    réseau que bacpipe garde porte la configuration du ConvNeXt de base
+    (facebook/convnext-base-224-22k), dont la révision ne suit pas celle des poids chargés."""
+    from kit.embedding.poids import cached_revision
+
+    known = cached_revision(model_name, checkpoint)
+    if known:
+        return known
     for holder in (getattr(model, "model", None), model):
         commit = getattr(getattr(holder, "config", None), "_commit_hash", None)
         if commit:
@@ -167,14 +192,14 @@ class BacpipeEncoder(BaseEncoder):
         self.version = f"bacpipe{version('bacpipe')}"
         self.device = device or _default_device()
         self.batch_size = batch_size
-        module, self._model = _load_bacpipe_model(
+        module, self._model = _load_cached_first(
             model_name, self.device, Path(model_base_path), checkpoint
         )
         self.model_name = model_name
         # S111 : révision des poids chargés de Hugging Face (AudioProtoPNet, checkpoints de
         # Bird-MAE), rangée avec le stock : une révision publiée depuis et téléchargée à la
         # reprise est refusée au lieu de mêler deux poids dans un stock. None hors Hugging Face.
-        self.weights_revision = _weights_revision(self._model)
+        self.weights_revision = _weights_revision(self._model, model_name, checkpoint)
         self.openvino = openvino  # sa précision entre dans l'identité du stock (f16 ≠ f32)
         self._light_session(
             openvino,

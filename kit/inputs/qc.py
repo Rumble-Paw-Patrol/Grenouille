@@ -41,6 +41,7 @@ import soundfile as sf
 from scipy import fft
 from scipy.signal import get_window, welch
 
+from kit.core.audio import BLOCK_FRAMES
 from kit.core.heures import local_datetimes, row_offsets
 from kit.inputs.labels import FLAG_NAMES, POSITIVE_LABELS
 
@@ -326,17 +327,28 @@ def _welch(x: np.ndarray, sr: int, nperseg: int = 2048) -> tuple[np.ndarray, np.
     Un signal de moins de deux segments passe par scipy."""
     if len(x) < 2 * nperseg:
         return welch(x, fs=sr, nperseg=min(nperseg, len(x)))
-    step = nperseg // 2
     window = get_window("hann", nperseg).astype(x.dtype)
-    segments = np.lib.stride_tricks.sliding_window_view(x, nperseg)[::step]
-    power = np.zeros(nperseg // 2 + 1)
+    segments = np.lib.stride_tricks.sliding_window_view(x, nperseg)[:: nperseg // 2]
+    return fft.rfftfreq(nperseg, 1 / sr), _psd(
+        _segments_power(segments, window), len(segments), sr, window
+    )
+
+
+def _segments_power(segments: np.ndarray, window: np.ndarray) -> np.ndarray:
+    """Somme des |spectre|² des segments (moyenne de chacun retirée), par paquets de 256."""
+    power = np.zeros(len(window) // 2 + 1)
     for i in range(0, len(segments), 256):
         chunk = segments[i : i + 256]
         spectrum = fft.rfft((chunk - chunk.mean(axis=-1, keepdims=True)) * window, axis=-1)
         power += (spectrum.real**2 + spectrum.imag**2).sum(axis=0, dtype=np.float64)
-    psd = power / (len(segments) * sr * float((window * window).sum()))
+    return power
+
+
+def _psd(power: np.ndarray, count: int, sr: int, window: np.ndarray) -> np.ndarray:
+    """Densité spectrale de `count` segments sommés par `_segments_power`."""
+    psd = power / (count * sr * float((window * window).sum()))
     psd[1:-1] *= 2  # spectre d'un seul côté : tout sauf le continu et Nyquist compte double
-    return fft.rfftfreq(nperseg, 1 / sr), psd
+    return psd
 
 
 def qc_indices(wav: np.ndarray, sr: int, hf_hz: float = MUFFLED_HF_HZ) -> dict[str, float]:
@@ -347,6 +359,16 @@ def qc_indices(wav: np.ndarray, sr: int, hf_hz: float = MUFFLED_HF_HZ) -> dict[s
     x = wav - wav.mean()
     rms = float(np.sqrt(np.mean(x**2))) if len(x) else 0.0
     freqs, psd = _welch(x, sr)
+    peak = float(np.abs(wav).max()) if len(wav) else 0.0
+    clip = float(np.mean(np.abs(wav) >= 0.999)) if len(wav) else 0.0
+    return _indices(freqs, psd, sr, hf_hz, rms=rms, peak=peak, clip=clip)
+
+
+def _indices(
+    freqs: np.ndarray, psd: np.ndarray, sr: int, hf_hz: float, *, rms: float, peak: float,
+    clip: float,
+) -> dict[str, float]:  # fmt: skip
+    """Indices de `qc_indices` d'après la densité spectrale et les sommes d'une piste."""
     total = psd[freqs >= 100].sum()
     hf = psd[freqs >= hf_hz].sum()
     mid = psd[(freqs >= 1000) & (freqs <= min(10000, sr / 2))]
@@ -355,12 +377,70 @@ def qc_indices(wav: np.ndarray, sr: int, hf_hz: float = MUFFLED_HF_HZ) -> dict[s
     )
     return {
         "rms_dbfs": 20 * float(np.log10(max(rms, 1e-10))),
-        "peak": float(np.abs(wav).max()) if len(wav) else 0.0,
-        "clip_fraction": float(np.mean(np.abs(wav) >= 0.999)) if len(wav) else 0.0,
+        "peak": peak,
+        "clip_fraction": clip,
         "hf_ratio": float(hf / total) if total > 0 else 0.0,
         "flatness_1_10k": flatness,
         "sr": float(sr),  # S82 : f_e de la piste mesurée (`hf_measurable`)
     }
+
+
+LONG_QC_BYTES = 512 * 1024**2  # au-delà (pistes décodées en float32), lecture par blocs (B9)
+
+
+def is_long_file(source: Any) -> bool:
+    """Les pistes décodées de ce fichier dépassent-elles `LONG_QC_BYTES` ? (1 h de mono à
+    48 kHz : 691 Mo ; les 2 min stéréo d'A. blanci : 46 Mo.)"""
+    info = sf.info(source)
+    if hasattr(source, "seek"):
+        source.seek(0)
+    return info.frames * info.channels * 4 > LONG_QC_BYTES
+
+
+def stream_indices(
+    source: Any, hf_hz: float = MUFFLED_HF_HZ, tracks: Iterable[int] | None = None
+) -> list[dict[str, float]]:
+    """`qc_indices` de chaque piste d'un fichier (ou des seules `tracks`), lu par blocs : un
+    continu de 24 h ne tient pas en mémoire (B9 de l'audit de portabilité). Mêmes segments que
+    `_welch` ; moyenne et RMS par sommes en double précision : écart relatif sous 1e-5 avec la
+    lecture entière. Un fichier de moins de deux segments est lu en entier."""
+    nperseg, step = 2048, 1024
+    with sf.SoundFile(source) as f:
+        sr = f.samplerate
+        kept = list(range(f.channels)) if tracks is None else list(tracks)
+        if f.frames < 2 * nperseg:
+            wav = f.read(dtype="float32", always_2d=True)
+            return [qc_indices(wav[:, k], sr, hf_hz) for k in kept]
+        window = get_window("hann", nperseg).astype(np.float32)
+        power = np.zeros((len(kept), nperseg // 2 + 1))
+        total, squares = np.zeros(len(kept)), np.zeros(len(kept))
+        peak, clipped = np.zeros(len(kept)), np.zeros(len(kept))
+        carry = np.zeros((0, len(kept)), dtype=np.float32)
+        count = n = 0
+        for block in f.blocks(blocksize=BLOCK_FRAMES, dtype="float32", always_2d=True):
+            block = block[:, kept]
+            n += len(block)
+            total += block.sum(axis=0, dtype=np.float64)
+            squares += np.square(block, dtype=np.float64).sum(axis=0)
+            level = np.abs(block)
+            peak = np.maximum(peak, level.max(axis=0, initial=0.0))
+            clipped += (level >= 0.999).sum(axis=0)
+            carry = np.concatenate([carry, block])
+            done = max(0, (len(carry) - nperseg) // step + 1)
+            if done:
+                for j in range(len(kept)):
+                    track = np.ascontiguousarray(carry[:, j])
+                    view = np.lib.stride_tricks.sliding_window_view(track, nperseg)[::step]
+                    power[j] += _segments_power(view, window)
+                count += done
+                carry = carry[done * step :].copy()
+    freqs = fft.rfftfreq(nperseg, 1 / sr)
+    rms = np.sqrt(np.maximum(squares / n - (total / n) ** 2, 0.0))
+    return [
+        _indices(freqs, _psd(power[j], count, sr, window), sr, hf_hz, rms=float(rms[j]),
+                 peak=float(peak[j]), clip=float(clipped[j] / n))
+        for j in range(len(kept))
+    ]  # fmt: skip
 
 
 def muffled_candidate(indices: dict[str, float], thresholds: dict[str, float]) -> bool:
@@ -427,9 +507,12 @@ def qc_flags(
 def audio_qc(source: Any, thresholds: dict[str, float]) -> dict[str, Any]:
     """`qc_flags` d'un fichier audio (chemin ou tampon), toutes ses pistes lues en une fois (les
     pistes 2 et au-delà d'un enregistreur multipiste comprises, S64), à la coupure
-    `qc.muffled_hf_hz`."""
-    wav, sr = sf.read(source, dtype="float32", always_2d=True)
+    `qc.muffled_hf_hz`. Un fichier de plus de `LONG_QC_BYTES` est lu par blocs (B9)."""
     hf_hz = muffled_hf_hz(thresholds)
+    if is_long_file(source):
+        first, *rest = stream_indices(source, hf_hz)
+        return qc_flags(first, thresholds, rest[0] if rest else None, dict(enumerate(rest[1:], 2)))
+    wav, sr = sf.read(source, dtype="float32", always_2d=True)
     second = qc_indices(wav[:, 1], sr, hf_hz) if wav.shape[1] > 1 else None
     others = {k: qc_indices(wav[:, k], sr, hf_hz) for k in range(2, wav.shape[1])}
     return qc_flags(qc_indices(wav[:, 0], sr, hf_hz), thresholds, second, others)
