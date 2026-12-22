@@ -22,6 +22,7 @@ from kit.core.audio import load_audio, pick_channel
 from kit.core.config import config_path
 from kit.core.db import encoder_params, window_id_for
 from kit.core.heures import local_datetimes, utc_offsets
+from kit.embedding.channels import recording_tracks, track_value
 from kit.embedding.embed import month_of
 from kit.embedding.grid import hop_for_overlap, window_grid
 from kit.embedding.index import l2_normalize
@@ -38,12 +39,15 @@ from kit.heads.signal_processing import (
 )
 from kit.inputs.dataset import (
     EXCLUDED_LABELS,
+    _merge_labelled,
     current_intervals,
     current_labels,
     embedded_training_set,
     gap_radius_of,
+    interval_labels,
     load_spans,
     positive_annotations,
+    recording_durations,
     recordings_table,
     select_target,
     transfer_labels,
@@ -170,8 +174,25 @@ def recordings_overview(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     return rec.sort_values(["n_positive", "path"], ascending=[False, True]).reset_index(drop=True)
 
 
+def audio_tracks(
+    con: sqlite3.Connection,
+    cfg: dict,
+    recording_ids,
+    encoder_id: str | None = None,
+) -> dict[str, int | str]:
+    """{recording_id : piste} à passer en `channel` à `read_recording` et `read_segment` : la
+    piste que lisent l'encodage, les portes et les débuts de notes rangés
+    (`channels.recording_tracks`, S60 de l'audit de portabilité) : celle rangée pour le stock
+    `encoder_id` s'il a encodé l'enregistrement, sinon règles de `audio.channel_rules`, repli
+    d'une piste étouffée, `audio.channel`. X35 du troisième tour : les notebooks relisaient
+    tout sur `audio.channel` (Kaw D de Blanci sur sa piste sourde, replis d'étouffé)."""
+    tracks = recording_tracks(con, cfg, list(recording_ids), encoder_id)
+    return {rid: track_value(track) for rid, track in tracks.items()}
+
+
 def read_recording(cfg: dict, path: str, channel: int | str | None = None):
-    """Enregistrement entier, mono (canal de la config par défaut) : (forme d'onde, f_e)."""
+    """Enregistrement entier, mono : (forme d'onde, f_e). `channel` vide : `audio.channel` de
+    la config, pas la piste de l'enregistrement ; celle-ci : `audio_tracks` (X35)."""
     channel = cfg["audio"]["channel"] if channel is None else channel
     return load_audio(config_path(cfg, "raw") / path, channel)
 
@@ -182,7 +203,8 @@ def read_segment(
     """Lecture partielle (seek) d'un segment, complété par des zéros après la fin du fichier.
     La piste est prise par `core.audio.pick_channel`, comme `read_recording` et l'encodage :
     `MissingTrack` pour une piste que le fichier n'a pas (X30 du troisième tour de l'audit de
-    portabilité : avant, la dernière piste était lue à la place, sans rien dire)."""
+    portabilité : avant, la dernière piste était lue à la place, sans rien dire). `channel`
+    vide : `audio.channel` ; la piste de l'enregistrement : `audio_tracks` (X35)."""
     channel = cfg["audio"]["channel"] if channel is None else channel
     with sf.SoundFile(config_path(cfg, "raw") / path) as f:
         sr = f.samplerate
@@ -237,6 +259,13 @@ def recording_windows(
     l'annotation positive la plus proche, 0 si chevauchement) ; suspect_fn (encadrée de
     positives, DECISIONS n° 102).
     `overlap` (0–0,99) remplace le pas de la grille de la config.
+
+    Labels comme ceux du jeu d'entraînement (`dataset.training_set`) : fenêtres annotées
+    (`current_labels`, vérifications de BlanciNet comprises, comme avant) et intervalles
+    valables des extraits (`interval_labels`, reste écouté compris), une fenêtre en désaccord
+    écartée ; annotations positives des deux sortes (`current_annotations`). X34 du troisième
+    tour de l'audit de portabilité : seuls les labels de fenêtre étaient lus, et un détecteur
+    annoté au poste ou par import n'avait aucune fenêtre positive.
     """
     rec = recordings_table(con).drop_duplicates("recording_id").set_index("recording_id")
     window_s = float(cfg["grids"][grid]["window_s"])
@@ -253,10 +282,16 @@ def recording_windows(
     out["center_s"] = out["offset_s"] + window_s / 2
     labels = current_labels(con)
     labels = labels[labels["recording_id"] == recording_id]
-    labelled = transfer_labels(labels, out)
+    spans, intervals = load_spans(con)
+    spans = spans[spans["recording_id"] == recording_id]
+    intervals = intervals[intervals["span_id"].isin(spans["span_id"])]
+    from_intervals = interval_labels(spans, intervals, out, durations=recording_durations(con))
+    from_intervals = from_intervals[~from_intervals["label"].isin(EXCLUDED_LABELS)]
+    labelled = _merge_labelled(transfer_labels(labels, out), from_intervals)
     out = out.merge(labelled[["window_id", "label", "y"]], on="window_id", how="left")
 
-    positives = positive_annotations(labels)
+    annotations = current_annotations(con)
+    positives = positive_annotations(annotations[annotations["recording_id"] == recording_id])
     p0 = positives["offset_s"].to_numpy(dtype=float)
     p1 = p0 + positives["dur_s"].to_numpy(dtype=float)
     w0 = out["offset_s"].to_numpy(dtype=float)
@@ -414,20 +449,33 @@ def subtract_background(
 
 
 def annotated_negatives(
-    con: sqlite3.Connection, cfg: dict, recording_id: str, offset_s: float
+    con: sqlite3.Connection,
+    cfg: dict,
+    recording_id: str,
+    offset_s: float,
+    min_dur_s: float | None = None,
 ) -> pd.DataFrame:
     """Fenêtres annotées négatives du même micro que `recording_id` (écoutées, jamais tirées
     au hasard : n° 231), rangées pour la fenêtre à `offset_s` : celles du même enregistrement
     d'abord, de la plus proche à la plus lointaine, puis les autres enregistrements du micro,
     du plus proche au plus lointain dans le temps. Colonnes : recording_id, offset_s, dur_s,
-    label, path, local, where (« même enregistrement » ou « même micro »)."""
+    label, path, local, where (« même enregistrement » ou « même micro »).
+
+    Les négatifs sont de longueur quelconque (`dur_s`) : fenêtres annotées, intervalles et
+    restes écoutés des extraits (S80). `min_dur_s` (la durée d'une fenêtre) ne garde que ceux
+    qui la contiennent : couper `min_dur_s` secondes en leur milieu reste dans le temps écouté
+    sans la cible (X36 du troisième tour de l'audit de portabilité : le notebook 01 coupait
+    une fenêtre entière depuis le début d'un reste plus court, et l'appel voisin y entrait)."""
     rec = recordings_overview(con, cfg).set_index("recording_id")
     point = rec.at[recording_id, "point"]
     labels = current_annotations(con)  # S80 : intervalles négatifs compris
     labels = labels[~labels["label"].isin([*EXCLUDED_LABELS, *POSITIVE_LABELS])]
     labels = labels[labels["recording_id"].map(rec["point"]) == point].copy()
+    if min_dur_s is not None:
+        labels = labels[labels["dur_s"].astype(float) >= float(min_dur_s) - 1e-6]
     if labels.empty:
-        raise ValueError(f"aucun négatif annoté sur le micro {point}")
+        longer = "" if min_dur_s is None else f" d'au moins {float(min_dur_s):g} s"
+        raise ValueError(f"aucun négatif annoté{longer} sur le micro {point}")
     labels["path"] = labels["recording_id"].map(rec["path"])
     labels["local"] = labels["recording_id"].map(rec["local"])
     same = labels["recording_id"] == recording_id
