@@ -549,12 +549,30 @@ def stock_window_s(con: sqlite3.Connection, encoder_id: str, default: float = 3.
 
 
 def nearest_embedding(
-    meta: pd.DataFrame, emb: np.ndarray, center_s: float, window_s: float
+    meta: pd.DataFrame,
+    emb: np.ndarray,
+    center_s: float,
+    window_s: float,
+    within: tuple[float, float] | None = None,
 ) -> tuple[pd.Series, np.ndarray]:
-    """La fenêtre du stock dont le centre est le plus proche de `center_s`, et son embedding."""
+    """La fenêtre du stock dont le centre est le plus proche de `center_s`, et son embedding.
+
+    `within` (début, fin) : l'intervalle d'un négatif annoté, centré sur `center_s` ;
+    ValueError si cette fenêtre en sort. La plus proche de son milieu est la seule candidate :
+    si aucune n'y tient, aucune ne tient. X36 du troisième tour de l'audit de portabilité,
+    reprise après relecture : une fenêtre de stock plus longue que le négatif (perch_v2 : 5 s)
+    ou décalée par la grille du stock entendait l'appel voisin."""
     if not len(meta):
         raise ValueError("aucune fenêtre encodée pour cet enregistrement")
     i = int(np.argmin(np.abs(meta["offset_s"].to_numpy(dtype=float) + window_s / 2 - center_s)))
+    if within is not None:
+        start, end = (float(v) for v in within)
+        offset = float(meta["offset_s"].iloc[i])
+        if offset < start - 1e-6 or offset + window_s > end + 1e-6:
+            raise ValueError(
+                f"la fenêtre de {window_s:g} s la plus proche ({offset:g}–{offset + window_s:g} s)"
+                f" sort du négatif {start:g}–{end:g} s : elle entendrait le son voisin"
+            )
     return meta.iloc[i], emb[i]
 
 
