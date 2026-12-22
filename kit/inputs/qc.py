@@ -14,7 +14,8 @@ fichier n'est jamais touché). Trois origines :
 Son étouffé (micro dans un sac, bonnette contre le sol…) : un enregistrement n'est écarté que si
 **toutes ses pistes** le sont (`muffled_0` et `muffled_1`, et `muffled_2`… au-delà de deux
 pistes, chacune par la carte CUSUM, `muffled_cusum`) ; si une piste est valable il reste dans le
-corpus avec son drapeau (DECISIONS n° 203).
+corpus avec son drapeau (DECISIONS n° 203). Une piste muette (entrée sans micro) ne compte pas :
+elle n'est ni étouffée ni valable.
 
 Le contrôle audio ne sert qu'à sortir du projet les fichiers cassés ou sans rapport avec lui
 (DECISIONS n° 174) : il ne signale ni la pluie ni la saturation, qui font partie du milieu
@@ -515,8 +516,8 @@ def qc_flags(
 
     `muffled_0`, `muffled_1` (et `muffled_<k>` des pistes au-delà) ne sont ici que des candidats,
     jugés sur un seul enregistrement : `apply_audio_flags` les remplace par la carte CUSUM de la
-    série du micro (`muffled_cusum`), et ne lève `muffled` que si toutes les pistes sont
-    retenues (n° 203).
+    série du micro (`muffled_cusum`), et ne lève `muffled` que si toutes les pistes, hors
+    pistes muettes, sont retenues (n° 203).
 
     `silent` : **toutes** les pistes mesurées sont muettes (S64 de l'audit de portabilité : une
     piste 0 morte n'écarte plus un enregistrement dont une autre piste est saine ; la piste lue
@@ -856,6 +857,36 @@ def merge_audio_flags(
     return merged
 
 
+def _is_measured(flags: Mapping[str, Any], channels: Any, thresholds: dict[str, Any]) -> bool:
+    """Indices rangés, à la coupure du détecteur. Les autres pistes ne sont relues que si la
+    piste 0 est candidate (sans elles, on ne sait pas si toutes les pistes sont étouffées) ou
+    muette (sans elles, ni `silent` ni `muffled` ne se jugent, S64)."""
+    if "indices" not in flags:
+        return False
+    muffled = "muffled" in _checks_of(thresholds)
+    first = flags["indices"]
+    if muffled and first.get("hf_hz", MUFFLED_HF_HZ) != muffled_hf_hz(thresholds):
+        return False  # F61 : mesuré à une autre coupure
+    if not _missing_track(flags, channels):
+        return True
+    if first["rms_dbfs"] < thresholds["silent_dbfs"]:
+        return False
+    return not (muffled and muffled_candidate(first, thresholds))
+
+
+def recordings_to_check(recordings: pd.DataFrame, thresholds: dict[str, Any]) -> list[Any]:
+    """Lignes de `recordings` que `check_recordings` lirait d'abord : pas encore mesurées, ou à
+    une autre coupure (`_is_measured`) ; aucune sans contrôle audio (`qc.checks`). Lue aussi par
+    `pipeline --dry-run`. Les voisins d'un épisode (`_unread_neighbours`) viennent en plus."""
+    if not {"silent", "muffled"} & _checks_of(thresholds):
+        return []
+    return [
+        rec
+        for rec in recordings.itertuples()
+        if not _is_measured(parse_flags(rec.qc_flags), getattr(rec, "channels", 2), thresholds)
+    ]
+
+
 def check_recordings(
     con: sqlite3.Connection,
     recordings: pd.DataFrame,
@@ -891,24 +922,7 @@ def check_recordings(
         return report
     protected = positive_recordings(con, heard_only=True)
 
-    hf_hz = muffled_hf_hz(thresholds)
-
-    def measured(rec: Any) -> bool:
-        """Indices rangés. Les autres pistes ne sont relues que si la piste 0 est candidate (sans
-        elles, l'enregistrement ne peut pas être `muffled` : toutes les pistes le sont ou aucune)
-        ou muette (sans elles, `silent` ne peut pas dire si toutes le sont, S64)."""
-        flags = parse_flags(rec.qc_flags)
-        if "indices" not in flags:
-            return False
-        if "muffled" in checks and flags["indices"].get("hf_hz", MUFFLED_HF_HZ) != hf_hz:
-            return False  # F61 : mesuré à une autre coupure
-        if not _missing_track(flags, getattr(rec, "channels", 2)):
-            return True
-        if "silent" in checks and flags["indices"]["rms_dbfs"] < thresholds["silent_dbfs"]:
-            return False
-        return "muffled" not in checks or not muffled_candidate(flags["indices"], thresholds)
-
-    todo = [rec for rec in recordings.itertuples() if not measured(rec)]
+    todo = recordings_to_check(recordings, thresholds)
     report["skipped"] = len(recordings) - len(todo)
 
     def prepare(rec: Any) -> dict[str, Any] | None:
@@ -1217,9 +1231,10 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
     (`muffled_cusum`, réglage `cusum_settings`). `muffled` : toutes les pistes à la fois (un
     fichier mono n'a que la piste 0, qui compte pour les deux ; n° 203 ; restes du lot 5 de
     l'audit de portabilité : sur 4 pistes, les 0 et 1 étouffées n'écartent plus un
-    enregistrement dont la 2 est saine). Un fichier dont une piste n'a pas été lue et dont la
-    piste 0 est candidate ou retenue garde son `muffled` d'avant (relancer `kit … qc` pour la
-    lire).
+    enregistrement dont la 2 est saine), hors pistes muettes : deux micros dans un sac et deux
+    entrées vides, l'enregistrement est écarté. Un fichier dont une piste n'a pas été lue et
+    dont la piste 0 est candidate, retenue ou muette garde son `muffled` d'avant (relancer
+    `kit … qc` pour la lire).
 
     Contrôles au choix (`qc.checks`, lu dans `thresholds`) : sans `silent`, la clé `silent`
     est retirée ; sans `muffled`, ni carte ni `muffled`, ni `muffled_<k>` (retirés s'ils
@@ -1234,6 +1249,7 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
     ).fetchall()
     audio_by_id, items = {}, []
     tracks_of: dict[str, tuple[int, ...]] = {}
+    mute_of: dict[str, set[int]] = {}
     for rid, dataset, site, mic, start, channels, qc, path, rate in rows:
         flags = parse_flags(qc)
         if "indices" not in flags:
@@ -1244,12 +1260,15 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
         ind_1 = None if flags.get("indices_1") is None else known | flags["indices_1"]
         others = {k: known | i for k, i in other_indices(flags).items()}
         audio = qc_flags(ind_0, thresholds, ind_1, others)
-        hf = {k: _track_hf(i, thresholds) for k, i in {0: ind_0, 1: ind_1, **others}.items()}
+        each = {0: ind_0, 1: ind_1, **others}
+        hf = {k: _track_hf(i, thresholds) for k, i in each.items()}
+        mute = {k for k, i in each.items() if i and i["rms_dbfs"] < thresholds["silent_dbfs"]}
         if channels == 1 and "muffled" in checks:  # une seule piste : la 1 est la 0
             audio["muffled_1"] = audio["muffled_0"]
             hf[1] = hf[0]
+            mute = {0, 1} if 0 in mute else set()
         audio_by_id[rid] = audio
-        tracks_of[rid] = (0, 1, *others)
+        tracks_of[rid], mute_of[rid] = (0, 1, *others), mute
         items.append(
             {"recording_id": rid, "dataset": dataset, "site": site, "mic_id": mic,
              "start_utc": start, "path": path, **{f"hf_{k}": v for k, v in hf.items()}}
@@ -1275,10 +1294,13 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
         unread = False
         if "muffled" in checks:
             # piste à lire : sans elle, on ne sait pas si toutes les pistes sont étouffées
-            unread = _missing_track(flags, channels) and (audio["muffled_0"] or rid in kept[0])
+            unread = _missing_track(flags, channels) and (
+                audio["muffled_0"] or rid in kept[0] or 0 in mute_of[rid]
+            )
             for k in tracks_of[rid]:
                 new[f"muffled_{k}"] = rid in kept[k] if f"muffled_{k}" in audio else False
-            every = all(new[f"muffled_{k}"] for k in tracks_of[rid])
+            heard = [k for k in tracks_of[rid] if k not in mute_of[rid]]
+            every = bool(heard) and all(new[f"muffled_{k}"] for k in heard)
             new["muffled"] = bool(flags.get("muffled")) if unread else every
         merged = flags | new
         if unread and "muffled_1" not in audio:

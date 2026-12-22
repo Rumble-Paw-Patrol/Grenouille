@@ -32,7 +32,7 @@ import soundfile as sf
 from kit.core.audio import MissingTrack, pick_channel
 from kit.core.db import window_id_for
 from kit.core.locate import RecordingFinder
-from kit.embedding.channels import track_value
+from kit.embedding.channels import DEFAULT_QC, track_value
 from kit.embedding.grid import window_grid
 from kit.inputs.dataset import EXCLUDED_LABELS, interval_labels, load_spans, recording_durations
 from kit.inputs.labels import POSITIVE_LABELS
@@ -200,13 +200,15 @@ def calibration_indices(
     renamed: dict[str, str] | None = None,
     cutoffs: Iterable[float] = (),
     known: Mapping[str, tuple[Any, Any]] | None = None,
+    silent_dbfs: float = DEFAULT_QC["silent_dbfs"],
 ) -> pd.DataFrame:
     """Indices QC de chaque fenêtre (`w_*`, sur la piste lue de son enregistrement : `tracks`,
     `channels.recording_tracks`, à défaut `channel`) et de son enregistrement entier, piste par
     piste comme le contrôle audio (S62 de l'audit de portabilité) : `r0_*` (piste 0), `r1_*`
     (piste 1, vide pour un mono), `r2_*`… au-delà, et `r_*`, ce que la règle du drapeau juge :
     `r_rms_dbfs` la piste la plus forte (`silent` : toutes les pistes muettes), `r_hf_ratio` la
-    plus aiguë (`muffled` : toutes étouffées), `r_sr` sa f_e (S82). Coupure du son étouffé :
+    plus aiguë (`muffled` : toutes étouffées ; hors pistes muettes, sous `silent_dbfs`, dont le
+    souffle est aigu, sauf si toutes le sont), `r_sr` sa f_e (S82). Coupure du son étouffé :
     `hf_hz` (`qc.muffled_hf_hz`, F61). `cutoffs` : autres coupures essayées, une colonne
     `hf_<Hz>` chacune, le rapport de la piste la plus aiguë (`cutoff_table`).
 
@@ -239,10 +241,13 @@ def calibration_indices(
         for t, values in enumerate(each[2:], 2):
             whole |= {f"r{t}_{k}": v for k, v in values.items()}
         whole["r_rms_dbfs"] = max(i["rms_dbfs"] for i in each)
-        whole["r_hf_ratio"] = max(i["hf_ratio"] for i in each)
+        # une entrée sans micro ne dit rien du son étouffé, comme pour `bagged_recordings`
+        heard = [k for k, i in enumerate(each) if i["rms_dbfs"] >= silent_dbfs]
+        heard = heard or list(range(len(each)))
+        whole["r_hf_ratio"] = max(each[k]["hf_ratio"] for k in heard)
         whole[RATE_COLUMN] = float(sr)
         if cutoffs:
-            ratios = np.array([hf_ratios(wav[:, k], sr, cutoffs) for k in range(wav.shape[1])])
+            ratios = np.array([hf_ratios(wav[:, k], sr, cutoffs) for k in heard])
             whole |= {f"hf_{hz:g}": v for hz, v in zip(cutoffs, ratios.max(axis=0), strict=True)}
         for _, row in group.iterrows():
             start = round(row["offset_s"] * sr)
@@ -282,14 +287,14 @@ def _raised(values: pd.Series, threshold: float, direction: str) -> int:
 
 def bagged_recordings(indices: pd.DataFrame, thresholds: dict[str, Any]) -> set[str]:
     """Enregistrements que le drapeau `muffled` retient vraiment au réglage actuel, par la règle
-    d'`apply_audio_flags` (S62) : toutes ses pistes retenues chacune par la carte CUSUM de la
-    série de son micro (`muffled_cusum`, hors pistes muettes) ; un mono n'a que la piste 0, qui
-    vaut pour les deux. Les voisins viennent de `indices.attrs["series"]` quand il existe (piste
-    par piste), et l'ensemble rendu compte ceux qui sont retenus ; sans lui, la carte se réduit
-    aux enregistrements présents, et à un seuil par enregistrement et par piste s'ils n'ont ni
-    micro ni date. Un enregistrement dont la f_e
-    est trop basse pour juger le son étouffé (`r_sr`, `hf_measurable_mask`, S82) n'est jamais
-    retenu et sort de la série, comme pour `apply_audio_flags`."""
+    d'`apply_audio_flags` (S62) : toutes ses pistes, hors pistes muettes, retenues chacune par la
+    carte CUSUM de la série de son micro (`muffled_cusum`), et au moins une ; un mono n'a que la
+    piste 0, qui vaut pour les deux. Les voisins viennent de `indices.attrs["series"]` quand il
+    existe (piste par piste), et l'ensemble rendu compte ceux qui sont retenus ; sans lui, la
+    carte se réduit aux enregistrements présents, et à un seuil par enregistrement et par piste
+    s'ils n'ont ni micro ni date. Un enregistrement dont la f_e est trop basse pour juger le son
+    étouffé (`r_sr`, `hf_measurable_mask`, S82) n'est jamais retenu et sort de la série, comme
+    pour `apply_audio_flags`."""
     one = indices.groupby("recording_id").first()
     if "r0_hf_ratio" not in one:  # indices d'une seule piste (tableau d'avant) : la piste 0
         one["r0_hf_ratio"], one["r0_rms_dbfs"] = one["r_hf_ratio"], one["r_rms_dbfs"]
@@ -300,11 +305,14 @@ def bagged_recordings(indices: pd.DataFrame, thresholds: dict[str, Any]) -> set[
     context = [c for c in CONTEXT if c in one]
     if len(context) < 4:  # pas de micro ni d'heure : pas de suite à juger
         kept = hf_measurable_mask(one[RATE_COLUMN], thresholds)
+        some = pd.Series(False, index=one.index)
         for track in _track_numbers(one):
             hf, rms = one[f"r{track}_hf_ratio"], one[f"r{track}_rms_dbfs"]
             low = (rms >= thresholds["silent_dbfs"]) & (hf < thresholds["muffled_hf_ratio"])
-            kept &= low | (mono if track == 1 else rms.isna() & (track > 1))
-        return set(one.index[kept])
+            mute = rms < thresholds["silent_dbfs"]
+            kept &= low | mute | (mono if track == 1 else rms.isna() & (track > 1))
+            some |= low
+        return set(one.index[kept & some])
     tracks = [c for k in _track_numbers(one) for c in (f"r{k}_hf_ratio", f"r{k}_rms_dbfs")]
     series = one.reset_index()[["recording_id", *context, *tracks, RATE_COLUMN]]
     stored = indices.attrs.get("series")
@@ -313,6 +321,7 @@ def bagged_recordings(indices: pd.DataFrame, thresholds: dict[str, Any]) -> set[
     measurable = hf_measurable_mask(series[RATE_COLUMN], thresholds)
     mono_ids = set(one.index[mono])
     retained = pd.Series(True, index=series["recording_id"].to_numpy())
+    some = pd.Series(False, index=retained.index)
     for track in _track_numbers(series):
         rms = series[f"r{track}_rms_dbfs"]
         loud = (rms >= thresholds["silent_dbfs"]) & measurable
@@ -322,8 +331,10 @@ def bagged_recordings(indices: pd.DataFrame, thresholds: dict[str, Any]) -> set[
         )
         # piste que ce fichier n'a pas : un mono n'est jugé que sur la 0
         absent = series["recording_id"].isin(mono_ids) if track == 1 else rms.isna() & (track > 1)
-        retained &= retained.index.isin(found) | absent.to_numpy()
-    return set(retained.index[retained])
+        mute = rms < thresholds["silent_dbfs"]
+        retained &= retained.index.isin(found) | (absent | mute).to_numpy()
+        some |= retained.index.isin(found)
+    return set(retained.index[retained & some])
 
 
 def _flagged_now(

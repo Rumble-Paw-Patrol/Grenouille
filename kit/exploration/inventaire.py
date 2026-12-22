@@ -1547,6 +1547,7 @@ def track_flags_summary(rec: pd.DataFrame, cfg_qc: dict[str, Any]) -> pd.DataFra
     la piste 0 (aucune piste retenue) ; candidat isolé sur la piste 1 seule ; aucun candidat ;
     sans indices (contrôle audio jamais fait). Au-delà de deux pistes : toutes les pistes
     retenues ; plusieurs, pas toutes ; piste k retenue seule ; candidat isolé sur la piste k.
+    Pistes retenues et autres muettes (entrées sans micro) : écarté, catégorie à part.
     Un fichier dont la f_e est trop basse pour juger le son étouffé (`qc.hf_measurable`, S82 :
     f_e de ses indices, sinon `sample_rate` de la base) n'est jamais candidat.
     Limite : la piste 1 d'un fichier mono est sa piste 0 ; « écarté » mêle le calcul et les
@@ -1563,6 +1564,9 @@ def track_flags_summary(rec: pd.DataFrame, cfg_qc: dict[str, Any]) -> pd.DataFra
         held = [k for k in sorted({0, 1, *others}) if f.get(f"muffled_{k}")]
         if len(held) == len({0, 1, *others}):
             return "deux pistes retenues" if len(held) == 2 else "toutes les pistes retenues"
+        rest = [others.get(k) if k else f["indices"] for k in {0, 1, *others} - set(held)]
+        if held and all(i and i["rms_dbfs"] < th["silent_dbfs"] for i in rest):
+            return "pistes retenues, les autres muettes"
         if len(held) > 1:
             return "plusieurs pistes retenues, pas toutes"
         if held:

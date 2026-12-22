@@ -140,8 +140,9 @@ qc:
   # 4e enregistrement et jamais un enregistrement seul (au plus 2,7). Plus de
   # `muffled_max_missed_slots` créneaux du programme sans mesure coupent la série. Calibré sur
   # les écoutes d'A. blanci (detecteurs/Blanci/detecteur.yaml). Un enregistrement n'est
-  # écarté (`muffled`) que si toutes ses pistes le sont ; sinon il reste, avec `muffled_0` /
-  # `muffled_1`… (n° 203). `muffled_hf_ratio` décide aussi de lire la piste 1 (candidat).
+  # écarté (`muffled`) que si toutes ses pistes le sont, hors pistes muettes (entrée sans
+  # micro) ; sinon il reste, avec `muffled_0` / `muffled_1`… (n° 203). `muffled_hf_ratio`
+  # décide aussi de lire la piste 1 (candidat).
   # Autre enregistreur : `kit <détecteur> qc-calibrate --grille` essaie ces réglages sur ses
   # écoutes.
   muffled_hf_ratio: 0.05
@@ -150,10 +151,11 @@ qc:
   # Coupure du rapport « étouffé » ci-dessus : énergie au-dessus de cette fréquence / énergie
   # totale (`qc.qc_indices` ; 2 kHz en dur avant le template). Seuils calibrés sur les Song Meter
   # de l'ONF (A. blanci) : à revoir pour un autre enregistreur. Changer la coupure fait
-  # remesurer tout le corpus par `kit … qc` (et l'inventaire). Une cible basse (coups de feu, pluie, Kwata) se juge mieux en
-  # retirant `muffled` de `checks` et de `exclude`. Un fichier dont la moitié de la f_e ne
-  # dépasse pas la coupure (AudioMoth à 4 kHz, hydrophone à 2 kHz) n'est jamais jugé étouffé, et
-  # `kit … qc` avertit d'un micro retenu étouffé à plus de 90 % (S82 de l'audit de portabilité).
+  # remesurer tout le corpus par `kit … qc` (et l'inventaire). Une cible basse (coups de feu,
+  # pluie, Kwata) se juge mieux en retirant `muffled` de `checks` et de `exclude`. Un fichier
+  # dont la moitié de la f_e ne dépasse pas la coupure (AudioMoth à 4 kHz, hydrophone à 2 kHz)
+  # n'est jamais jugé étouffé, et `kit … qc` avertit d'un micro retenu étouffé à plus de 90 %
+  # (S82 de l'audit de portabilité).
   muffled_hf_hz: 2000
   # Contrôles calculés par `kit <détecteur> qc`, `kit <détecteur> flag`, l'inventaire et `embed` : un contrôle
   # absent ne pose pas son drapeau et retire celui d'un calcul d'avant (silent ; muffled, avec

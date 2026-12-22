@@ -2883,6 +2883,7 @@ def qc_calibrate(
         renamed=cfg["audio"].get("renamed"),  # X50
         cutoffs=default_cutoffs(cfg["qc"]) if grille else (),  # F61
         known=inventory_audio(con),  # X50 : les autres disques, comme l'encodage
+        silent_dbfs=cfg["qc"]["silent_dbfs"],
     )
     _say_outside_raw(indices.attrs["outside_raw"])
     unread = indices.attrs["unread"]

@@ -1895,14 +1895,16 @@ STEP_FUNCTIONS: dict[str, Callable[[Chain], StepResult]] = {
 
 def _unchecked(con: sqlite3.Connection, cfg: dict[str, Any]) -> int:
     """Enregistrements que l'étape `inventaire` contrôlerait : ceux que `select_recordings`
-    garde avec ses exclusions (`qc.excluding_flags` sans `muffled`), pas encore contrôlés (pas
-    d'`indices` dans leurs drapeaux, comme `qc.check_recordings`)."""
+    garde avec ses exclusions (`qc.excluding_flags` sans `muffled`), pas encore contrôlés ou à
+    remesurer (coupure changée, F61 ; piste à lire) : ceux de `qc.recordings_to_check`, comme
+    `qc.check_recordings`."""
     from kit.embedding.embed import select_recordings
+    from kit.inputs.qc import recordings_to_check
 
     kept = select_recordings(
         con, exclude_flags=tuple(f for f in excluding_flags(cfg) if f != "muffled")
     )
-    return int(sum("indices" not in str(q or "") for q in kept["qc_flags"]))
+    return len(recordings_to_check(kept, cfg["qc"]))
 
 
 def _plan_line(con: sqlite3.Connection | None, cfg: dict[str, Any], name: str, subset: bool) -> str:
