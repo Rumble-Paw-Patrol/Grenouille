@@ -560,6 +560,7 @@ def _embed(
     # Disques listés une fois pour toutes : `locate` les reparcourt à chaque fichier absent
     # (disque non branché), ce qui arrête l'encodage.
     finder = RecordingFinder(raw_root, renamed)
+    upstream = getattr(encoder, "upstream", None)
 
     def find(rec: Any) -> Path:
         """S95 : `paths.raw` d'abord, puis une copie de même f_e et de même durée sur un autre
@@ -593,6 +594,9 @@ def _embed(
             width = 0
         if isinstance(read, int) and width > 1 and read >= width:  # parc mixte (S67)
             return _Audio(failed=True, missing=True, channel=read)
+        rate = getattr(rec, "sample_rate", None)
+        if upstream is not None and pd.notna(rate) and upstream.beyond(int(rate)):
+            return _Audio(failed=True, beyond=int(rate), channel=read)  # B37 : fichier pas relu
         try:
             if gates is None and _is_long(rec):
                 return read_long(rec, find(rec), read, known)
@@ -603,7 +607,6 @@ def _embed(
             raise
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return _Audio(failed=True)
-        upstream = getattr(encoder, "upstream", None)
         if upstream is not None and upstream.beyond(sr):  # B37 : la bande n'y tient pas
             return _Audio(failed=True, beyond=sr, channel=read)
         audio = _Audio(wav, sr, channel=read)
@@ -632,7 +635,6 @@ def _embed(
         sr, width = info.samplerate, info.channels
         if width > 1 and track != "mean" and not 0 <= int(track) < width:
             raise MissingTrack(f"canal {track!r} absent : le fichier en a {width}")
-        upstream = getattr(encoder, "upstream", None)
         if upstream is not None and upstream.beyond(sr):
             return _Audio(failed=True, beyond=sr, channel=track)
         audio = _Audio(None, sr, channel=track, path=path, duration_s=info.frames / sr)

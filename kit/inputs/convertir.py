@@ -16,8 +16,10 @@ format avec perte : la compression ne s'annule pas en convertissant, et entraîn
 doivent pouvoir séparer ces sons des enregistrements de terrain. `conversions.csv`, à la racine
 de la destination, récapitule les conversions (réécrit d'après les commentaires des WAV).
 
-Formats que libsndfile ne lit pas (M4A, AAC, WMA… des téléphones) : signalés, pas convertis ;
-les passer d'abord en WAV ou en FLAC avec un autre outil.
+Formats que libsndfile ne lit pas (M4A, AAC, WMA… des téléphones) : décodés par ffmpeg s'il est
+sur la machine (`external_decoder` : le PATH, ou le paquet Python imageio-ffmpeg ; rien n'est
+téléchargé ici), sinon signalés, pas convertis. Leur WAV est toujours dit avec perte : le rare
+M4A sans perte (ALAC) l'est aussi, une remarque de trop plutôt qu'une de moins.
 """
 
 from __future__ import annotations
@@ -26,9 +28,13 @@ import csv
 import hashlib
 import io
 import re
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import soundfile as sf
 
 from kit.inputs.ingest import AUDIO_SUFFIXES, natural_key, read_wav_comment
@@ -38,7 +44,7 @@ LOSSY_SUFFIXES = (".mp3", ".ogg", ".oga", ".opus")
 # Formats sans perte lus par libsndfile mais pas par l'inventaire.
 LOSSLESS_SUFFIXES = (".aif", ".aiff", ".aifc", ".caf", ".w64", ".rf64")
 CONVERTIBLE_SUFFIXES = LOSSY_SUFFIXES + LOSSLESS_SUFFIXES
-# Formats audio courants que libsndfile ne lit pas.
+# Formats audio courants que libsndfile ne lit pas : décodés par ffmpeg s'il est là.
 UNREADABLE_SUFFIXES = (".m4a", ".aac", ".wma", ".mp4", ".amr", ".3gp", ".webm")
 MANIFEST = "conversions.csv"
 MARKER = "kit:converti"
@@ -52,17 +58,52 @@ class ConversionReport:
     converted: list[tuple[str, str]] = field(default_factory=list)  # (original, WAV)
     skipped: list[str] = field(default_factory=list)  # WAV déjà là (sans --force)
     native: list[str] = field(default_factory=list)  # WAV, FLAC : déjà lus par l'inventaire
-    unreadable: list[str] = field(default_factory=list)  # M4A, AAC… : autre outil
+    unreadable: list[str] = field(default_factory=list)  # M4A, AAC… sans ffmpeg
     errors: list[tuple[str, str]] = field(default_factory=list)
 
 
-def conversion_comment(source: Path, info: sf._SoundFileInfo, sha256: str) -> str:
+def external_decoder() -> list[str] | None:
+    """Commande de ffmpeg : celui du PATH, sinon celui du paquet Python imageio-ffmpeg s'il est
+    dans l'environnement ; None sans l'un ni l'autre."""
+    found = shutil.which("ffmpeg")
+    if found is None:
+        try:
+            import imageio_ffmpeg
+
+            found = imageio_ffmpeg.get_ffmpeg_exe()
+        except (ImportError, RuntimeError):  # paquet absent, ou sans binaire pour ce système
+            return None
+    return [str(found)]
+
+
+def decode_external(source: Path, decoder: list[str] | None = None) -> tuple[np.ndarray, int]:
+    """(échantillons, f_e) de la première piste sonore d'un fichier que libsndfile ne lit pas,
+    décodée en 16 bits par ffmpeg (`external_decoder` par défaut) à sa f_e et avec ses pistes.
+    `ValueError` sans ffmpeg, ou avec son message si le fichier n'est pas lisible."""
+    decoder = decoder or external_decoder()
+    if decoder is None:
+        raise ValueError("ffmpeg introuvable (PATH ou paquet Python imageio-ffmpeg)")
+    with tempfile.TemporaryDirectory() as folder:
+        wav = Path(folder) / "son.wav"
+        done = subprocess.run(
+            [*decoder, "-v", "error", "-nostdin", "-y", "-i", str(Path(source).resolve()),
+             "-map", "0:a:0", "-c:a", "pcm_s16le", str(wav)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )  # fmt: skip
+        if done.returncode or not wav.is_file():
+            lines = done.stderr.strip().splitlines()
+            raise ValueError(f"ffmpeg : {lines[-1] if lines else 'rien décodé'}")
+        return sf.read(wav, dtype="float32", always_2d=True)
+
+
+def conversion_comment(source: Path, kind: str, subtype: str, sha256: str) -> str:
     """Commentaire du WAV : « kit:converti format=MP3 sous_type=MPEG_LAYER_III perte=oui
     sha256=… original=<nom> ». Le nom de l'original vient en dernier : il peut avoir des
     espaces."""
-    lossy = "oui" if source.suffix.lower() in LOSSY_SUFFIXES else "non"
+    suffix = source.suffix.lower()
+    lossy = "oui" if suffix in LOSSY_SUFFIXES + UNREADABLE_SUFFIXES else "non"
     return (
-        f"{MARKER} format={info.format} sous_type={info.subtype} perte={lossy} "
+        f"{MARKER} format={kind} sous_type={subtype} perte={lossy} "
         f"sha256={sha256} original={source.name}"
     )
 
@@ -82,21 +123,30 @@ def is_lossy_conversion(comment: str | None) -> bool:
     return fields is not None and fields.get("perte") == "oui"
 
 
-def convert_file(source: Path, target: Path) -> None:
+def convert_file(source: Path, target: Path, decoder: list[str] | None = None) -> None:
     """Décode tout `source` et écrit `target` (WAV) : 16 bits depuis un format avec perte,
-    le sous-type d'origine sinon (24 bits s'il n'existe pas en WAV). Écrit d'abord un fichier
+    le sous-type d'origine sinon (24 bits s'il n'existe pas en WAV). Un format que libsndfile ne
+    lit pas (M4A…) passe par ffmpeg (`decode_external`). Écrit d'abord un fichier
     temporaire, renommé à la fin : une conversion interrompue ne laisse pas de WAV tronqué."""
     # Tout est lu depuis les octets : par son chemin, libsndfile prend le « ._a.mp3 » qu'un Mac
     # laisse à côté de « a.mp3 » pour le son lui-même (« bad data offset », 14/12/2026).
     data = source.read_bytes()
-    info = sf.info(io.BytesIO(data))
-    lossy = source.suffix.lower() in LOSSY_SUFFIXES
-    subtype = "PCM_16" if lossy else (info.subtype if info.subtype in _KEPT_SUBTYPES else "PCM_24")
-    audio, rate = sf.read(io.BytesIO(data), dtype="float32" if lossy else "float64", always_2d=True)
+    suffix = source.suffix.lower()
+    if suffix in UNREADABLE_SUFFIXES:
+        kind, coding, subtype = suffix[1:].upper(), "ffmpeg", "PCM_16"
+        audio, rate = decode_external(source, decoder)
+    else:
+        info = sf.info(io.BytesIO(data))
+        kind, coding = info.format, info.subtype
+        lossy = suffix in LOSSY_SUFFIXES
+        subtype = "PCM_16" if lossy else (coding if coding in _KEPT_SUBTYPES else "PCM_24")
+        dtype = "float32" if lossy else "float64"
+        audio, rate = sf.read(io.BytesIO(data), dtype=dtype, always_2d=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".partiel")
     with sf.SoundFile(partial, "w", rate, audio.shape[1], subtype, format="WAV") as out:
-        out.comment = conversion_comment(source, info, hashlib.sha256(data).hexdigest())
+        sha256 = hashlib.sha256(data).hexdigest()
+        out.comment = conversion_comment(source, kind, coding, sha256)
         out.write(audio)
     partial.replace(target)
 
@@ -110,6 +160,7 @@ def convert_folder(source: Path, target: Path, force: bool = False) -> Conversio
     if not source.is_dir():
         raise FileNotFoundError(f"dossier introuvable : {source}")
     report = ConversionReport()
+    decoder = external_decoder()
     written: dict[Path, str] = {}
     for path in sorted(source.rglob("*"), key=natural_key):
         if not path.is_file() or path.name.startswith("."):
@@ -119,10 +170,10 @@ def convert_folder(source: Path, target: Path, force: bool = False) -> Conversio
         if suffix in AUDIO_SUFFIXES:
             report.native.append(rel.as_posix())
             continue
-        if suffix in UNREADABLE_SUFFIXES:
+        if suffix in UNREADABLE_SUFFIXES and decoder is None:
             report.unreadable.append(rel.as_posix())
             continue
-        if suffix not in CONVERTIBLE_SUFFIXES:
+        if suffix not in CONVERTIBLE_SUFFIXES + UNREADABLE_SUFFIXES:
             continue
         wav = target / rel.with_suffix(".wav")
         if wav in written:
@@ -133,7 +184,7 @@ def convert_folder(source: Path, target: Path, force: bool = False) -> Conversio
             report.skipped.append(rel.as_posix())
             continue
         try:
-            convert_file(path, wav)
+            convert_file(path, wav, decoder)
         except Exception as exc:  # fichier tronqué ou illisible : signalé, pas bloquant
             report.errors.append((rel.as_posix(), f"{type(exc).__name__}: {exc}"))
             continue

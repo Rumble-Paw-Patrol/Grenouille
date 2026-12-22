@@ -843,7 +843,11 @@ function showPending() {
   if (shown) toolboxChanged();
 }
 function showSettings() {
-  $("lo").value = (S.band[0] / 1000).toFixed(1); $("hi").value = (S.band[1] / 1000).toFixed(1);
+  ["lo", "hi"].forEach((id, k) => {
+    $(id).value = (S.band[k] / 1000).toFixed(digits(1));
+    $(id).step = fineHz() ? "0.001" : "0.1";
+    $(id).max = String(Math.max(24, D ? fmax() / 1000 : 0));  // au-delà de 48 kHz : ultrasons
+  });
   $("bandonly").classList.toggle("on", !!S.bandOnly);
   $("bandonly").setAttribute("aria-pressed", String(!!S.bandOnly));
   $("edges").classList.toggle("on", S.edges !== false);  // allumé tant qu'on ne l'a pas éteint
@@ -1019,7 +1023,26 @@ function brickwall(x, rate, lo, hi, long = LONG) {
   }
   return out;
 }
+// Chromium ne décode ni ne lit un son sous 3 kHz (hydrophone à 2 kHz, F67 ; essayé dans Edge) : la
+// page restait vide et muette. Ses échantillons sont lus dans le WAV (`pcm16`, `decodeTrack`), et
+// le lecteur reçoit le même son à un multiple de son taux, au moins 8 kHz, points intermédiaires
+// en ligne droite (reflets au-dessus de la moitié du taux, à l'écoute seulement).
+const LOW_RATE = 3000;
+function playable(x, rate) {
+  if (rate >= LOW_RATE) return [x, rate];
+  const k = Math.ceil(8000 / rate), out = new x.constructor(x.length * k);
+  for (let i = 0; i < x.length; i++) {
+    const a = x[i], b = x[Math.min(i + 1, x.length - 1)];
+    for (let j = 0; j < k; j++) out[i * k + j] = a + (b - a) * j / k;
+  }
+  return [out, rate * k];
+}
+function sourceURL(data, type) {  // ce que lit un lecteur : le fichier tel quel, sauf sous 3 kHz
+  const rate = nativeRate(data), x = rate && rate < LOW_RATE ? pcm16(data) : null;
+  return x ? wavURL(x, rate) : URL.createObjectURL(new Blob([data], {type}));
+}
 function wavURL(x, rate) {  // WAV 16 bits mono
+  [x, rate] = playable(x, rate);
   const v = new DataView(new ArrayBuffer(44 + 2 * x.length));
   const txt = (o, t) => [...t].forEach((ch, k) => v.setUint8(o + k, ch.charCodeAt(0)));
   txt(0, "RIFF"); v.setUint32(4, 36 + 2 * x.length, true); txt(8, "WAVEfmt ");
@@ -1199,8 +1222,9 @@ function filtered(x, rate, lo, hi) {
   });
 }
 function setBand(lo, hi) {
-  lo = Math.max(0, Math.min(lo, hi - 100)); hi = Math.max(hi, lo + 100);
-  S.band = [Math.round(lo / 10) * 10, Math.round(hi / 10) * 10];
+  const least = minBandHz(), step = fineHz() ? 1 : 10;
+  lo = Math.max(0, Math.min(lo, hi - least)); hi = Math.max(hi, lo + least);
+  S.band = [Math.round(lo / step) * step, Math.round(hi / step) * step];
   S.bandBy = Object.assign({}, S.bandBy, {[S.bandFor || "Blanci"]: S.band});
   showSettings(); applyAudio(); saveSettings();
   if (S.bandOnly) moved(); else draw();  // spectrogramme filtré : recalculé une fois au repos
@@ -1635,7 +1659,7 @@ async function load() {
     const el = document.createElement("audio");
     el.controls = true; el.preload = "auto";
     // `a.type` : FLAC dans le paquet d'écoute en page web (`annotation/web/poste.html`).
-    el.src = el._orig = URL.createObjectURL(new Blob([data[i]], {type: a.type || "audio/wav"}));
+    el.src = el._orig = sourceURL(data[i], a.type || "audio/wav");
     el._key = ""; el._fft = given[a.src]?.fft; setRate(el);
     const source = actx.createMediaElementSource(el);
     const g = {source, hp: [], lp: [], gain: new GainNode(actx)};
@@ -1684,6 +1708,7 @@ function decode(i) {
       // Vue d'ouverture (`D.fview`) plus haute que la moitié de la fréquence d'échantillonnage
       // (cible haute, enregistrement à 32 kHz) : ramenée sous elle, comme le double-clic.
       if (view && view.f1 > fmax()) clampView();
+      if (fineHz()) showSettings();  // bande d'écoute lue au hertz (F67)
       if (fmeOn() || $("bubble").hidden === false) list();  // FME mesurables
       // Paquet d'écoute (pas de poste pour la remesurer) : la FME des fenêtres de cette piste,
       // mesurable maintenant, repart avec elles.
@@ -1695,7 +1720,7 @@ function decode(i) {
 }
 async function decodeTrack(data) {
   const native = nativeRate(data), fast = !!native && native > actx.sampleRate;
-  let rate = native, x = fast ? pcm16(data) : null, buf = null;
+  let rate = native, x = fast || (native && native < LOW_RATE) ? pcm16(data) : null, buf = null;
   if (fast && !x) {  // ultrasons en FLAC (paquet d'écoute) : décodés à leur taux (B4)
     try { buf = await new OfflineAudioContext(1, 1, native).decodeAudioData(data.slice(0)); }
     catch (e) { buf = null; }  // taux refusé par ce navigateur : celui de la sortie, comme avant
@@ -1831,6 +1856,7 @@ function reference(x, rate) {
 }
 function fftSize(v, rate) {
   const tspan = v.t1 - v.t0, fspan = v.f1 - v.f0;
+  if (rate < LOW_RATE) return fspan <= rate / 16 ? 2048 : 512;  // 4 096 points : 2 s à 2 kHz
   if (fspan <= 1200) return rate > 30000 ? 8192 : 4096;
   if (fspan <= 3000) return rate > 30000 ? 4096 : 2048;
   if (tspan <= 2) return rate > 30000 ? 1024 : 512;
@@ -1947,6 +1973,11 @@ const topHz = (rate, native) => native ? Math.min(rate / 2, native / 2) : Math.m
 // de rorqual à 15–25 Hz dans un hydrophone à 2 kHz) ; 200 Hz et 50 Hz dès 4 kHz, comme avant.
 const minSpanHz = () => Math.min(200, fmax() / 20);
 const minBoxHz = () => Math.min(50, fmax() / 80);
+// Bande d'écoute d'une cible grave (F67) : 100 Hz de large au moins et des champs au pas de 0,1 kHz
+// effaçaient 15–25 Hz ; sous 10 kHz de haut, un centième du haut, au hertz près.
+const minBandHz = () => D ? Math.min(100, fmax() / 100) : 100;
+const fineHz = () => minBandHz() < 100;
+const digits = n => fineHz() ? 3 : n;  // décimales d'une fréquence en kHz, `n` d'ordinaire
 const fmax = () => buffers.rate ? topHz(buffers.rate, buffers.native) : D.fview;
 const xOf = t => M.l + (t - view.t0) / (view.t1 - view.t0) * W();
 const yOf = f => M.t + (1 - (f - view.f0) / (view.f1 - view.f0)) * PH();
@@ -2136,7 +2167,7 @@ function axes() {
   for (let v = Math.ceil(view.f0 / fm) * fm; v <= view.f1 + 1e-9; v += fm) {
     const y = Math.round(yOf(v)) + 0.5, major = Math.abs(v / fs - Math.round(v / fs)) < 1e-6;
     ctx.beginPath(); ctx.moveTo(M.l - (major ? 6 : 3), y); ctx.lineTo(M.l, y); ctx.stroke();
-    if (major) ctx.fillText(+(v / 1000).toFixed(2) + "", 4, y + 4);
+    if (major) ctx.fillText(+(v / 1000).toFixed(4) + "", 4, y + 4);
   }
   ctx.fillText("kHz", 4, H() - 5);
 }
@@ -2173,7 +2204,7 @@ const boxKind = () => !tool("boxbar") || S.box !== "t" ? "tf" : "t";
 const isBox = iv => iv.f0 != null && iv.f1 != null;
 const ivTop = iv => isBox(iv) ? yOf(iv.f1) : M.t;
 const ivBot = iv => isBox(iv) ? yOf(iv.f0) : M.t + PH();
-const khz = f => (f / 1000).toFixed(f < 10000 ? 2 : 1).replace(".", ",");
+const khz = f => (f / 1000).toFixed(digits(f < 10000 ? 2 : 1)).replace(".", ",");
 // FME : sommet du spectre de puissance moyen de la fenêtre (trames de Hann de 2048 points,
 // recouvrement de moitié, 400 au plus), dans sa bande, ou, pour une fenêtre en temps
 // seulement, dans la bande de la cible de son étiquette (`D.bands`), sinon dans la bande
@@ -2444,13 +2475,13 @@ function list() {
 }
 // Texte d'une pastille : le temps, et la bande d'une fenêtre temps-fréquence.
 const chipText = iv => `${iv.t0.toFixed(1)}–${iv.t1.toFixed(1)} s`
-  + (isBox(iv) ? ` · ${(iv.f0 / 1000).toFixed(1)}–${(iv.f1 / 1000).toFixed(1)} kHz` : "");
+  + (isBox(iv) ? ` · ${[iv.f0, iv.f1].map(f => (f / 1000).toFixed(digits(1))).join("–")} kHz` : "");
 // FME (bouton « FME » allumé) et bulle 💬 d'une fenêtre commentée, au bout de la pastille.
 function chipExtras(chip, iv) {
   const f = fmeOn() ? fmeOf(iv) : null;
   if (f != null) {
     const s = document.createElement("span");
-    s.className = "fme"; s.textContent = `FME ${(f / 1000).toFixed(2)}`;
+    s.className = "fme"; s.textContent = `FME ${(f / 1000).toFixed(digits(2))}`;
     s.title = `Fréquence du maximum d'énergie : ${khz(f)} kHz`;
     chip.append(" · ", s);
   }
@@ -2630,8 +2661,8 @@ window.addEventListener("mousemove", e => {
     clampView(); moved(); return;
   } else if (drag.mode === "band") {
     const f = Math.max(0, fOf(localY(e)));
-    if (drag.line === 0) setBand(Math.min(f, S.band[1] - 100), S.band[1]);
-    else setBand(S.band[0], Math.max(f, S.band[0] + 100));
+    if (drag.line === 0) setBand(Math.min(f, S.band[1] - minBandHz()), S.band[1]);
+    else setBand(S.band[0], Math.max(f, S.band[0] + minBandHz()));
   } else if (drag.mode === "edge") {
     intervals[drag.i][drag.edge] = drag.edge[0] === "f" ? clampF(fOf(localY(e))) : t;
   } else {

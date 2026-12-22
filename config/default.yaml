@@ -40,7 +40,7 @@ audio:
   # Formats inventoriés (lus par libsndfile). Les Song Meter écrivent en WAV ou en FLAC. Un MP3,
   # un OGG, un AIFF… se convertissent d'abord en WAV (`kit <détecteur> convertir`, décodage
   # entier : vraie durée, sauts exacts ; drapeau lossy_source) ; l'inventaire compte, par
-  # extension, les fichiers audio qu'il n'a pas lus. M4A, AAC : un autre outil (pas de décodeur).
+  # extension, les fichiers audio qu'il n'a pas lus. M4A, AAC : convertis si ffmpeg est là.
   suffixes: [".wav", ".flac"]
   # Piste lue : 0 = première, 1 = seconde, 2, 3… (enregistreur à 4 pistes), mean = moyenne de
   # toutes. Un enregistreur à une piste n'a que la 0 ; sur deux micros à gains différents, ne pas
@@ -93,7 +93,7 @@ recorder:
   recording_id: path
   # Micro d'un enregistrement (S76 de l'audit de portabilité) : `dossier` = le dossier <micro> de
   # audio/<jeu>/<site>/<micro>/ (une carte par dossier ; l'inventaire dit un dossier dont les
-  # fichiers portent plusieurs numéros de série GUANO) ; `serie` = le numéro de série GUANO,
+  # fichiers portent plusieurs numéros de série) ; `serie` = le numéro de série GUANO,
   # sinon le préfixe du nom (Song Meter), sinon le dossier (Blanci : le même enregistreur porte
   # des noms de dossier différents d'un relevé à l'autre). Un fichier rangé moins profond
   # (<jeu>/<site>/fichier) prend la série dans les deux cas. Lu à l'inventaire seulement : un

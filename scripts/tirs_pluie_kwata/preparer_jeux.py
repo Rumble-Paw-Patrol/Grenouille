@@ -5,7 +5,8 @@ prépare pour chaque détecteur ce que le clic 1 (`kit <détecteur> pipeline inv
 
 - l'audio sous `<paths.root>/audio/<jeu>/<site>/<micro>/` (F:, `detecteurs/<Nom>/local.yaml`) :
   lien dur pour un WAV (même volume que data/external, aucune copie), FLAC décodé pour un MP3 (les
-  formats inventoriés sont WAV et FLAC). Le M4A (AAC) ne se décode pas sur ce PC : compté, sauté ;
+  formats inventoriés sont WAV et FLAC). Un M4A (AAC) aussi si ffmpeg est sur la machine
+  (`kit.inputs.convertir.external_decoder`), sinon compté, sauté ;
 - une table `detecteurs/<Nom>/annotations_recues/<jeu>.csv` (`fichier, debut, fin, label`),
   importée par le clic 1 comme fichier annoté en entier (`kit/inputs/externes.py`) ;
 - la provenance de chaque fichier (`<paths.root>/provenance/<jeu>.csv` : source, empreinte).
@@ -33,7 +34,12 @@ Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sourc
   ordre de lecture changé ne met pas l'étiquette d'une source sur l'audio de l'autre ;
 - un fichier déjà rangé n'est jamais effacé par un passage à blanc, ni par un passage qui ne
   l'a pas posé (S30) ; ceux qu'un passage précédent a rangés et que celui-ci ne range plus
-  (point renommé) sont comptés, à retirer à la main.
+  (point renommé) sont comptés, à retirer à la main ;
+- sur demande (`--duree-fixe vietnam=3`), les clips plus longs d'un jeu sont recoupés à cette
+  durée, quelle que soit leur étiquette (S87 : la durée seule séparait tirs et bruits du
+  Vietnam). La fenêtre gardée tient le moment le plus fort du clip et au moins un tiers de sa
+  durée après lui ; sa place est tirée au hasard, rejouable, pour que la position du son ne
+  remplace pas la durée comme indice.
 
 Sans `--appliquer`, rien n'est écrit : le script compte ce qu'il ferait.
 
@@ -44,6 +50,7 @@ façon (lien dur, empreinte, nom refait, tables, provenance) les fichiers d'un m
 
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Rain
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Tous --appliquer
+    uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Gunshot --duree-fixe vietnam=3
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --manifeste jeux.csv --detecteur Strix
 """
 
@@ -64,6 +71,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import soundfile as sf
 
@@ -75,6 +83,9 @@ GRAINE = 20261207  # tirages (fond de Belize, orages de Savane) rejouables
 BELIZE_FONDS_PAR_TIR = 10
 # Orages de Savane : 21 204 extraits de 2 s décalés de 1 s, dans 6 enregistrements ; un sur 10.
 SAVANE_ORAGE_PAS = 10
+# Formats décodés et rangés en FLAC (les autres : lien dur) ; `.m4a` seulement avec ffmpeg.
+DECODES = (".mp3", ".m4a")
+BLOC_S = 0.05  # pas de la recherche du moment le plus fort d'un clip recoupé (`debut_recoupe`)
 # Sosies de la pluie dans ESC-50 (bruits d'eau, de crépitement, de souffle, d'insectes).
 ESC50_SOSIES = (
     "water_drops",
@@ -406,13 +417,67 @@ def nom_cible(f: Fichier) -> str:
     return slug(f"{f.jeu}-{rel.with_suffix('').as_posix()}")
 
 
-def poser(src: Path, dest: Path) -> float:
-    """Range `src` en `dest` (lien dur, copie à défaut ; MP3 décodé en FLAC) ; rend la durée."""
+def lire_son(src: Path) -> tuple[np.ndarray, int]:
+    """(échantillons, f_e) d'une source entière ; un M4A est décodé par ffmpeg (`ValueError`
+    s'il échoue)."""
+    if src.suffix.lower() == ".m4a":
+        from kit.inputs.convertir import decode_external
+
+        return decode_external(src)
+    return sf.read(src, always_2d=True)
+
+
+def debut_recoupe(son: np.ndarray, sr: int, duree: float, graine: str) -> int:
+    """Premier échantillon d'une fenêtre de `duree` secondes d'un clip plus long (S87) : elle
+    tient le bloc de `BLOC_S` le plus fort et, si le clip le permet, un tiers de sa durée après
+    lui (la queue d'un tir) ; tirée au hasard parmi celles-là, la même pour une même `graine`."""
+    n, pas = round(duree * sr), max(1, round(BLOC_S * sr))
+    energie = np.add.reduceat((son**2).mean(axis=1), np.arange(0, len(son), pas))
+    fort = int(energie.argmax()) * pas
+    haut = min(fort, len(son) - n)
+    bas = min(max(0, fort + pas + n // 3 - n), haut)
+    return random.Random(graine).randint(bas, haut)
+
+
+def a_recouper(f: Fichier, duree: float, bilan: Counter) -> bool:
+    """Vrai si le clip dépasse `duree` et porte son étiquette d'un bout à l'autre ; compte ce
+    que la durée fixe ne peut pas égaliser : clip plus court, intervalles datés (gardé entier,
+    leurs bornes ne vaudraient plus)."""
+    try:
+        if f.src.suffix.lower() == ".m4a":
+            son, sr = lire_son(f.src)
+            frames = len(son)
+        else:
+            info = sf.info(f.src)
+            frames, sr = info.frames, info.samplerate
+    except (sf.LibsndfileError, ValueError):  # compté « illisible » au rangement
+        return False
+    ecart = frames - round(duree * sr)
+    if ecart < 0:
+        bilan[f"{f.jeu} : plus courts que {duree:g} s (gardés tels quels)"] += 1
+    if ecart <= 0:
+        return False
+    if any(debut > 0 or fin is not None for debut, fin, _ in f.lignes):
+        bilan[f"{f.jeu} : intervalles datés, pas recoupés à {duree:g} s"] += 1
+        return False
+    bilan[f"{f.jeu} : recoupés à {duree:g} s"] += 1
+    return True
+
+
+def poser(src: Path, dest: Path, recoupe: tuple[float, str] | None = None) -> float:
+    """Range `src` en `dest` (lien dur, copie à défaut ; `DECODES` et clip recoupé, `recoupe` =
+    (durée, graine) : FLAC) ; rend la durée."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if src.suffix.lower() == ".mp3":
+    if recoupe is not None or src.suffix.lower() in DECODES:
         if not dest.exists():
-            data, sr = sf.read(src, always_2d=True)
-            sf.write(dest, data, sr, format="FLAC", subtype="PCM_16")
+            data, sr = lire_son(src)
+            subtype = "PCM_16"
+            if recoupe is not None:
+                debut = debut_recoupe(data, sr, *recoupe)
+                data = data[debut : debut + round(recoupe[0] * sr)]
+                if src.suffix.lower() not in DECODES and sf.info(src).subtype != "PCM_16":
+                    subtype = "PCM_24"
+            sf.write(dest, data, sr, format="FLAC", subtype=subtype)
     elif not dest.exists():
         try:
             os.link(src.resolve(), dest)
@@ -431,15 +496,18 @@ def provenance_rangee(chemin: Path) -> dict[str, str]:
         return {row["fichier"].lower(): row["blake2b"] for row in csv.DictReader(fh)}
 
 
-def destination_libre(src: Path, h: str, dest: Path, h_rangee: str | None) -> bool:
+def destination_libre(
+    src: Path, h: str, dest: Path, h_rangee: str | None, decode: bool = False
+) -> bool:
     """Vrai si `dest` est libre pour la source `src` (empreinte `h`) : absente, ou déjà rangée
     avec le même contenu. S27 entre deux passages : `poser()` ne réécrit pas une destination
     qui existe ; si l'ordre de lecture change, elle peut tenir l'audio d'une autre source au
-    même nom refait. Lien dur ou copie : octets comparés. FLAC décodé d'un MP3 : empreinte de
-    sa source à la provenance (`h_rangee`) ; sans provenance, contenu invérifiable : pas libre."""
+    même nom refait. Lien dur ou copie : octets comparés. FLAC décodé (`decode` : MP3, M4A, clip
+    recoupé) : empreinte de sa source à la provenance (`h_rangee`) ; sans provenance, contenu
+    invérifiable : pas libre."""
     if not dest.exists():
         return True
-    if src.suffix.lower() == ".mp3":
+    if decode:
         return h_rangee == h
     try:
         if dest.samefile(src):
@@ -511,16 +579,24 @@ def ecrire_manifeste(fichiers: Iterable[Fichier], chemin: Path) -> int:
     return n
 
 
-def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = None) -> Counter:
+def preparer(
+    projet: str,
+    appliquer: bool,
+    fichiers: Iterable[Fichier] | None = None,
+    durees: dict[str, float] | None = None,
+) -> Counter:
     """Range les fichiers de la recette du détecteur `projet` (`PROJETS`), ou `fichiers` (un
-    manifeste, F46), et écrit ses tables. Rend le bilan (compteur)."""
+    manifeste, F46), et écrit ses tables. `durees` : {jeu: durée fixe en s} (`--duree-fixe`,
+    S87). Rend le bilan (compteur)."""
     sys.path.insert(0, str(REPO))
     from kit.core import detecteurs
 
     dossier = detecteurs.detector_dir(projet)
     os.environ["KIT_DETECTEUR"] = str(dossier)
     from kit.core.config import config_path, load_config, paths_root
+    from kit.inputs.convertir import external_decoder
 
+    ffmpeg = external_decoder() is not None
     cfg = load_config(None, dossier)
     audio = config_path(cfg, "raw")
     prov_dir = paths_root(cfg) / "provenance"
@@ -536,8 +612,8 @@ def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = 
     contradictoires: set[str] = set()
     for f in fichiers:
         ext = f.src.suffix.lower()
-        if ext == ".m4a":
-            bilan[f"{f.jeu} : m4a sauté"] += 1
+        if ext == ".m4a" and not ffmpeg:
+            bilan[f"{f.jeu} : m4a sauté (sans ffmpeg)"] += 1
             continue
         if not f.src.exists() or f.src.stat().st_size == 0:
             bilan[f"{f.jeu} : introuvable ou vide"] += 1
@@ -567,14 +643,17 @@ def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = 
     par_jeu: dict[str, list[tuple[str, float, float, str]]] = {}
     prov: dict[str, list[tuple[str, str, str]]] = {}
     for f, h in retenus:
-        suffixe = ".flac" if f.src.suffix.lower() == ".mp3" else ".wav"
+        fixe = (durees or {}).get(f.jeu)
+        recoupe = (fixe, f"{GRAINE}:{h}") if fixe and a_recouper(f, fixe, bilan) else None
+        decode = recoupe is not None or f.src.suffix.lower() in DECODES
+        suffixe = ".flac" if decode else ".wav"
         dossier_rel = f"{f.jeu}/{slug(f.site)}/{slug(f.micro)}"
-        nom = nom_cible(f)
+        nom = nom_cible(f) + (f"-{slug(f'{fixe:g}')}s" if recoupe else "")
         if f.jeu not in anciennes:
             anciennes[f.jeu] = provenance_rangee(prov_dir / f"{f.jeu}.csv")
         rel, k = f"{dossier_rel}/{nom}{suffixe}", 1
         while rel.lower() in prises or not destination_libre(
-            f.src, h, audio / rel, anciennes[f.jeu].get(rel.lower())
+            f.src, h, audio / rel, anciennes[f.jeu].get(rel.lower()), decode
         ):  # Windows : casse ignorée
             k += 1
             rel = f"{dossier_rel}/{nom}-{k}{suffixe}"
@@ -585,11 +664,16 @@ def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = 
         existait = dest.exists()
         try:
             if appliquer:
-                duree = poser(f.src, dest)
+                duree = poser(f.src, dest, recoupe)
+            elif recoupe:
+                duree = recoupe[0]
+            elif f.src.suffix.lower() == ".m4a":
+                son, sr = lire_son(f.src)
+                duree = len(son) / sr
             else:
                 info = sf.info(f.src)
                 duree = info.frames / info.samplerate
-        except sf.LibsndfileError:  # ex. de l'AAC sous l'extension .mp3
+        except (sf.LibsndfileError, ValueError):  # ex. de l'AAC sous l'extension .mp3
             bilan[f"{f.jeu} : illisible"] += 1
             if appliquer and not existait:  # S30 : seulement ce que ce passage a posé
                 dest.unlink(missing_ok=True)
@@ -628,6 +712,21 @@ def preparer(projet: str, appliquer: bool, fichiers: Iterable[Fichier] | None = 
     return bilan
 
 
+def lire_durees(valeurs: Iterable[str]) -> dict[str, float]:
+    """{jeu: durée en s} des options `--duree-fixe <jeu>=<s>` ; `ValueError` si l'une est mal
+    écrite (moins de 0,5 s compris)."""
+    durees = {}
+    for valeur in valeurs:
+        jeu, _, duree = valeur.partition("=")
+        try:
+            durees[jeu] = float(duree.replace(",", "."))
+        except ValueError:
+            durees[jeu] = 0.0
+        if not jeu or not 0.5 <= durees[jeu] < float("inf"):
+            raise ValueError(f"{valeur!r} : attendu <jeu>=<secondes>, 0,5 s au moins")
+    return durees
+
+
 def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -644,8 +743,17 @@ def main(argv: list[str] | None = None) -> None:
         help="avec --projet : écrire le manifeste de la recette dans ce dossier "
         "(<projet>.csv), sans rien ranger",
     )  # fmt: skip
+    ap.add_argument(
+        "--duree-fixe", action="append", default=[], metavar="JEU=SECONDES",
+        help="recouper à cette durée les clips plus longs du jeu (répétable), quand la durée "
+        "seule sépare la cible du fond",
+    )  # fmt: skip
     ap.add_argument("--appliquer", action="store_true", help="écrire (sinon : compter)")
     args = ap.parse_args(argv)
+    try:
+        durees = lire_durees(args.duree_fixe)
+    except ValueError as exc:
+        ap.error(f"--duree-fixe {exc}")
     if args.manifeste:
         if not args.detecteur:
             ap.error("--manifeste demande --detecteur")
@@ -660,7 +768,10 @@ def main(argv: list[str] | None = None) -> None:
             return
         travaux = [(projet, None) for projet in projets]
     for projet, fichiers in travaux:
-        bilan = preparer(projet, args.appliquer, fichiers)
+        bilan = preparer(projet, args.appliquer, fichiers, durees)
+        connus = {cle.split(" : ")[0] for cle in bilan}
+        for jeu in sorted(set(durees) - connus):
+            print(f"--duree-fixe : aucun fichier du jeu {jeu} dans {projet}", file=sys.stderr)
         print(f"\n## {projet}{'' if args.appliquer else ' (à blanc)'}")
         for cle in sorted(bilan):
             print(f"{cle} : {bilan[cle]}")

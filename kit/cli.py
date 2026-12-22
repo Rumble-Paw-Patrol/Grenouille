@@ -605,7 +605,8 @@ def convert(
     ] = None,
     force: Annotated[bool, typer.Option(help="Refaire les WAV déjà écrits.")] = False,
 ) -> None:
-    """Convertit en WAV les MP3, OGG, AIFF… que l'inventaire ne lit pas.
+    """Convertit en WAV les MP3, OGG, AIFF… que l'inventaire ne lit pas ; M4A, AAC et WMA
+    aussi, si ffmpeg est installé.
 
     L'original n'est jamais touché. Chaque WAV garde son origine dans son en-tête ;
     l'inventaire pose le drapeau lossy_source sur ceux issus d'un format avec perte.
@@ -628,8 +629,9 @@ def convert(
         typer.echo(f"  erreur : {rel} : {why}", err=True)
     if report.unreadable:
         typer.echo(
-            f"{len(report.unreadable)} d'un format illisible ici (M4A, AAC…) : les passer en WAV "
-            f"ou en FLAC avec un autre outil, dont {report.unreadable[0]}"
+            f"{len(report.unreadable)} d'un format illisible ici sans ffmpeg (M4A, AAC…) : "
+            "l'installer et relancer, ou les passer en WAV ou en FLAC avec un autre outil, dont "
+            f"{report.unreadable[0]}"
         )
     if report.converted or report.skipped:
         name = detecteurs.cli_name(cfg["detecteur"]["dossier"])

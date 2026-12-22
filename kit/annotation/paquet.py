@@ -176,8 +176,12 @@ def extracts_with_label(
 
 
 def _flac(wav, sr: int) -> str:
-    """Une piste en FLAC, en data: URL."""
+    """Une piste en FLAC, en data: URL ; en WAV sous 3 kHz, que les navigateurs ne décodent pas
+    et que la page lit elle-même (`viewer.py`, `LOW_RATE`, F67)."""
     out = io.BytesIO()
+    if sr < 3000:
+        sf.write(out, wav, sr, format="WAV", subtype="PCM_16")
+        return "data:audio/wav;base64," + base64.b64encode(out.getvalue()).decode("ascii")
     sf.write(out, wav, sr, format="FLAC", subtype="PCM_16")
     return "data:audio/flac;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 

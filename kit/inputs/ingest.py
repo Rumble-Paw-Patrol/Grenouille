@@ -12,6 +12,7 @@ La racine audio n'est jamais modifiée.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import io
@@ -67,6 +68,8 @@ AUDIOMOTH_COMMENT = re.compile(
     r"Recorded at (?P<time>\d{2}:\d{2}:\d{2}) (?P<date>\d{2}/\d{2}/\d{4}) "
     r"\(UTC(?:(?P<sign>[+-])(?P<hours>\d{1,2})(?::(?P<minutes>\d{2}))?)?\)"
 )
+# Numéro de série de la carte dans ce commentaire (firmwares sans GUANO).
+AUDIOMOTH_SERIAL = re.compile(r"by AudioMoth ([0-9A-Fa-f]{16})\b")
 
 # Formats lus par libsndfile et utilisés sur le terrain. Les Song Meter Mini 2 écrivent en
 # WAV ou en FLAC selon leur réglage de compression ; les deux se lisent de la même façon.
@@ -88,7 +91,7 @@ class IngestReport:
     other_formats: dict[str, int] = field(default_factory=dict)
     lossy: int = 0  # ajoutés ou réinventoriés, issus d'un format avec perte (`lossy_source`)
     # S76 : dossier <micro> (micro lu dans le dossier, `recorder.mic_from: dossier`) dont les
-    # fichiers portent plusieurs numéros de série GUANO : {« site/micro » : [séries]}.
+    # fichiers portent plusieurs numéros de série : {« site/micro » : [séries]}.
     mixed_series: dict[str, list[str]] = field(default_factory=dict)
     # S94 : enregistrements du jeu en base dont le fichier n'est plus sous la racine, et, parmi
     # eux, ceux dont l'empreinte (sha256) est celle d'un fichier du jeu sous un autre chemin
@@ -134,7 +137,7 @@ def nfc(value: Any) -> Any:
 def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
     """Ce qu'un inventaire a laissé de côté ou trouvé de douteux, en lignes à afficher (CLI et
     clic 1) : sons issus d'un format avec perte, fichiers d'un format que l'inventaire ne lit pas
-    (à convertir : S75), dossiers <micro> aux séries GUANO mêlées (S76). Vide : rien à dire."""
+    (à convertir : S75), dossiers <micro> aux séries mêlées (S76). Vide : rien à dire."""
     from kit.core import detecteurs
 
     lines = []
@@ -166,7 +169,7 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
         )
     for where, serials in report.mixed_series.items():
         lines.append(
-            f"dossier {where} : plusieurs numéros de série GUANO ({', '.join(serials)}) ; un "
+            f"dossier {where} : plusieurs numéros de série ({', '.join(serials)}) ; un "
             "seul micro pour le kit (recorder.mic_from: dossier) : deux cartes mêlées ?"
         )
     if report.conflicts and (cfg.get("recorder") or {}).get("recording_id") == "name":
@@ -539,6 +542,27 @@ def start_utc(
     return stamp.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def recorder_serial(guano: dict[str, str], comment: str | None) -> str | None:
+    """Numéro de série de l'enregistreur écrit dans le fichier : GUANO, sinon commentaire
+    d'un AudioMoth (`AUDIOMOTH_SERIAL`) ; None s'il n'y est pas. Sert à voir deux cartes
+    mêlées dans un dossier (S76) ; celui du commentaire ne nomme jamais le micro."""
+    found = AUDIOMOTH_SERIAL.search(comment or "")
+    return guano.get("Serial") or (found.group(1).upper() if found else None)
+
+
+def _known_serials(root: Path, paths: Sequence[str]) -> set[str]:
+    """Numéros de série du premier et du dernier de ces enregistrements déjà en base encore
+    présents sous `root` (en-têtes seuls) : la carte posée là avant celle qu'on inventorie."""
+    wavs = [root / p for p in paths if p.lower().endswith(".wav")]
+    ends = (next((p for p in side if p.is_file()), None) for side in (wavs, reversed(wavs)))
+    found = set()
+    for path in {p for p in ends if p is not None}:
+        with contextlib.suppress(Exception):  # illisible : rien à comparer
+            guano = read_guano(path)
+            found.add(recorder_serial(guano, read_wav_comment(path)))
+    return {str(s) for s in found if s}
+
+
 SIGNATURE_S = 1.0  # secondes d'audio décodé comparées entre deux copies
 SIGNATURE_TOLERANCE = 4 / 32768  # écart d'échantillon toléré : quelques pas de quantification
 
@@ -684,9 +708,10 @@ def describe_recording(
     <jeu>/<site>/<micro>/ quand le fichier est au moins à ce niveau ; sinon, et toujours avec
     `serie`, numéro de série GUANO, sinon préfixe du nom de fichier, sinon dossier. Blanci garde
     `serie` : sur le terrain, le même enregistreur s'appelle « SM4 A », « SM A_SMA13417 » ou
-    « SMA13417 » selon le relevé, seul le numéro de série est stable. La série GUANO lue est
-    rendue sous la clé `_serial` (retirée avant l'écriture : `ingest` y cherche les dossiers
-    aux séries mêlées). Fichier de 0 octet : `ValueError` « fichier vide » (S75).
+    « SMA13417 » selon le relevé, seul le numéro de série est stable. La série lue
+    (`recorder_serial`, AudioMoth sans GUANO compris) est rendue sous la clé `_serial` (retirée
+    avant l'écriture : `ingest` y cherche les dossiers aux séries mêlées). Fichier de 0 octet :
+    `ValueError` « fichier vide » (S75).
     Site : `site` s'il est donné, sinon le dossier sous <racine>/<jeu> (<jeu>/<site>/<micro>/).
     Identifiant : `recorder.recording_id` (`core.db.recording_key`, nom ou chemin).
 
@@ -739,6 +764,7 @@ def describe_recording(
         checked = audio_qc(io.BytesIO(data) if data is not None else path, cfg["qc"])
         qc = json.dumps(checked | source_flags)
     # Horloge corrigée : l'heure du nom de fichier fait foi (`apply_clock_corrections`).
+    serial = recorder_serial(guano, comment)
     if clock_corrected(path.stem, mic_id, cfg["recorder"].get("clock_corrections"), patterns):
         guano = {k: v for k, v in guano.items() if k != "Timestamp"}
         comment = None
@@ -759,7 +785,7 @@ def describe_recording(
         "channels": info.channels,
         "sha256": _sha256(path, data) if hash_file else None,
         "qc_flags": qc,
-        "_serial": guano.get("Serial"),  # retiré avant l'écriture (S76)
+        "_serial": serial,  # retiré avant l'écriture (S76)
     }
 
 
@@ -859,7 +885,8 @@ def ingest(
     `tree_layout` (`ingest_tree`, et `kit … ingest` depuis le lot 8 de l'audit de portabilité,
     S71) : dossiers cachés ignorés, site et micro jamais vides
     (`describe_recording(fill_missing=True)`). `report.mixed_series` : dossiers <micro> aux
-    séries GUANO mêlées (`recorder.mic_from: dossier`, S76).
+    séries mêlées (`recorder.mic_from: dossier`, S76), y compris une carte ajoutée à un dossier
+    déjà inventorié (`_known_serials` : en-têtes de deux de ses fichiers).
     """
     root = Path(root)
     directory = Path(scan) if scan is not None else root / dataset
@@ -878,6 +905,11 @@ def ingest(
     mode = recording_id_mode(cfg)
     inventory = con.execute("SELECT path, site FROM recordings").fetchall()
     known = {row[0] for row in inventory}
+    folders: dict[str, list[str]] = {}  # S76 : fichiers déjà en base de chaque « site/micro »
+    for p, *where in con.execute(
+        "SELECT path, site, mic_id FROM recordings WHERE dataset = ? ORDER BY path", (nfc(dataset),)
+    ):
+        folders.setdefault("/".join(map(str, where)), []).append(p)
     by_stem = {recording_key(p, mode): p for p in known}
     site_of = {recording_key(p, mode): str(s or "").lower() for p, s in inventory}
     # Mode `path` : les chemins de chaque nom, pour reconnaître une copie dans un autre dossier.
@@ -905,7 +937,7 @@ def ingest(
     files = iter_audio_files(
         directory, suffixes, skip_hidden_dirs=tree_layout, errors=report.errors
     )
-    series: dict[str, set[str]] = {}  # S76 : séries GUANO de chaque « site/micro »
+    series: dict[str, set[str]] = {}  # S76 : séries lues de chaque « site/micro »
     for n, path in enumerate(files, start=1):
         rel = path.relative_to(root).as_posix()
         if rel in known and not force:
@@ -971,6 +1003,8 @@ def ingest(
     renamed = (cfg.get("audio") or {}).get("renamed")
     report.missing, report.moved_like = _vanished(con, root, dataset, scan is None, renamed)
     if mic_from(cfg) == "dossier":  # un dossier <micro> à plusieurs séries : cartes mêlées ?
+        for where, found in series.items():
+            found |= _known_serials(root, folders.get(where, []))
         report.mixed_series = {k: sorted(v) for k, v in sorted(series.items()) if len(v) > 1}
     report.other_formats = other_audio_formats(directory, suffixes)
     apply_clock_corrections(con, cfg["recorder"])
