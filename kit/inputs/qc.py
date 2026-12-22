@@ -42,7 +42,7 @@ from scipy import fft
 from scipy.signal import get_window, welch
 
 from kit.core.audio import BLOCK_FRAMES
-from kit.core.heures import local_datetimes, row_offsets
+from kit.core.heures import local_datetimes, nfc_name, row_offsets
 from kit.inputs.labels import FLAG_NAMES, POSITIVE_LABELS
 
 # Drapeaux qui écartent un enregistrement du corpus : jamais encodé, donc ni candidat à écouter,
@@ -181,9 +181,12 @@ def expected_durations(datasets: pd.Series, durations: pd.Series, expected: Any)
         return pd.Series(np.nan, index=index, dtype=float)
     if not isinstance(expected, Mapping | list | tuple):
         return pd.Series(float(expected), index=index, dtype=float)
+    by_dataset = {}  # noms de jeu en NFC des deux côtés, comme les décalages (X52)
+    if isinstance(expected, Mapping):
+        by_dataset = {nfc_name(k): v for k, v in expected.items()}
 
     def admitted(dataset: Any) -> list[float]:
-        value = expected.get(dataset) if isinstance(expected, Mapping) else expected
+        value = by_dataset.get(nfc_name(dataset)) if isinstance(expected, Mapping) else expected
         if value is None:
             return []
         return [float(v) for v in (value if isinstance(value, list | tuple) else [value])]
@@ -839,9 +842,8 @@ def check_recordings(
     compté `skipped`) ; sans `muffled`, la piste 1 n'est jamais lue. « Écartés » : selon
     `qc.exclude` (`excluding_flags`).
     """
-    from pathlib import Path
 
-    from kit.core.locate import variants
+    from kit.core.locate import stored_file
 
     report = {"checked": 0, "excluded": 0, "skipped": 0, "errors": 0}
     checks = _checks_of(thresholds)
@@ -868,9 +870,7 @@ def check_recordings(
 
     def prepare(rec: Any) -> dict[str, Any] | None:
         try:
-            names = variants(rec.path, renamed)
-            found = next((n for n in names if (Path(raw_root) / n).is_file()), rec.path)
-            return audio_qc(Path(raw_root) / found, thresholds)
+            return audio_qc(stored_file(raw_root, rec.path, renamed), thresholds)
         except Exception:  # fichier illisible : déjà signalé à l'inventaire
             return None
 

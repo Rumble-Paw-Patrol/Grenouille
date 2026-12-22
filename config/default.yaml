@@ -50,7 +50,8 @@ audio:
   # première règle qui s'applique l'emporte (`embedding/channels.channel_rules`). Les règles
   # entrent dans l'identité du stock. Aucune par défaut : exemple dans detecteurs/Blanci.
   channel_rules: []
-  # Dossiers renommés à la copie : {chemin d'origine en base : nouveau nom}. Aucun par défaut.
+  # Dossiers renommés à la copie : {chemin d'origine en base : nouveau nom}, suivis par toutes
+  # les commandes qui lisent l'audio. Aucun par défaut.
   renamed: {}
 
 recorder:

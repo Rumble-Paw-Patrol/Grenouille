@@ -95,7 +95,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `recall_at_precision(y, scores, min_precision)` — [evaluate.py:151](evaluate.py#L151)
 
-- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L288), [`service.train_fusion`](../service.py#L2336), [`service.evaluate_holdout`](../service.py#L1859)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
+- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L289), [`service.train_fusion`](../service.py#L2337), [`service.evaluate_holdout`](../service.py#L1860)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
 - Renvoie : `(rappel, seuil)` : le plus grand rappel parmi les seuils qui gardent la précision au-dessus du plancher. `(nan, nan)` sans positif ; `(0, +inf)` si aucun seuil n'atteint le plancher.
 - Détail (docstring) : à rappel égal, le seuil le plus élevé est retenu : même rappel, moins de candidats à vérifier.
 
@@ -144,17 +144,17 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `wilson_interval(k, n, z=1.96)` — [evaluate.py:205](evaluate.py#L205)
 
-- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L629), `heads/signal_processing.gate_sweep`, `results/activity.py`.
+- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L630), `heads/signal_processing.gate_sweep`, `results/activity.py`.
 - Renvoie : les bornes de l'intervalle de Wilson de `k/n` ; `(nan, nan)` si `n` vaut 0.
 
 #### `recall_by_group(scores, labels, strata, threshold)` — [evaluate.py:664](evaluate.py#L664)
 
-- Quand : dans [`service.evaluate_holdout`](../service.py#L1859) et [`service.evaluate_frozen`](../service.py#L2216), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
+- Quand : dans [`service.evaluate_holdout`](../service.py#L1860) et [`service.evaluate_frozen`](../service.py#L2217), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
 - Renvoie : un tableau par strate : nombre de positifs, rappel au seuil, intervalle de Wilson. Les négatifs sont ignorés ; une strate non renseignée apparaît comme `?`.
 
 #### `false_alarms_per_hour(scores, labels, threshold, audio_hours)` — [evaluate.py:693](evaluate.py#L693)
 
-- Quand : dans [`service.evaluate_frozen`](../service.py#L2216) seulement.
+- Quand : dans [`service.evaluate_frozen`](../service.py#L2217) seulement.
 - Renvoie : le nombre de négatifs au-dessus du seuil par heure d'audio ; `nan` si la durée est nulle.
 - Pourquoi (docstring) : n'a de sens que sur des enregistrements écoutés en entier (jeu gelé) ; sur des négatifs tirés, le dénominateur ne représente pas l'audio réel.
 
@@ -190,7 +190,7 @@ Colonnes (`OOF_COLUMNS`, [oof.py:34](oof.py#L34)) : `source`, `kind`, `window_id
 
 #### `list_sources(cfg)` — [oof.py:223](oof.py#L223)
 
-- Quand : c'est la commande `kit <détecteur> sources` ([`cli.sources`](../cli.py#L2495)).
+- Quand : c'est la commande `kit <détecteur> sources` ([`cli.sources`](../cli.py#L2496)).
 - Renvoie : une ligne par source : sorte, nombre de fenêtres, d'enregistrements, de positifs, empreinte.
 
 #### `recording_scores(table, drop_partial=True)` — [oof.py:243](oof.py#L243)
@@ -330,7 +330,7 @@ Classe tout ce que le stock hors-fold contient. Lit : `paths.reports/oof/`, la b
 
 #### `run_full_benchmark(con, cfg, sources=None, reference=None, common=True, target=None)` — [full_benchmark.py:80](full_benchmark.py#L80)
 
-- Quand : c'est la commande `kit <détecteur> benchmark-all` ([`cli.benchmark_all`](../cli.py#L2544)).
+- Quand : c'est la commande `kit <détecteur> benchmark-all` ([`cli.benchmark_all`](../cli.py#L2545)).
 - Renvoie : `table` (une ligne par source), `comparisons` (chaque source contre la référence), `by_site` (rappel par site), `reference`, `reference_post_hoc`, `n_common_recordings`.
 - Fait : 1. charge les sources, les ramène à un score par enregistrement ; 2. par défaut (`common`), ne garde que les enregistrements évalués par toutes les sources ; s'il n'y en a aucun, `ValueError` ; 3. pour chaque source : AP et intervalle (bootstrap par micro), AP moyenne par fold, rappel aux précisions plancher avec un seuil choisi sur les autres folds, rappel par site à la précision la plus basse, coût de l'encodeur (`_encoder_costs`), et `up_to_date` (son empreinte est celle des labels d'aujourd'hui) ; 4. référence : celle donnée, sinon `benchmark.reference`, sinon la meilleure AP, alors marquée `reference_post_hoc` ; 5. comparaison appariée de chaque source à la référence, p-valeurs corrigées de Holm.
 - Pourquoi (docstring du fichier) : une référence choisie après coup doit une part de sa place à la chance ; « meilleur » seulement si la p-valeur corrigée de Holm est sous 5 %.
@@ -343,7 +343,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `prepare(con, cfg)` — [anuraset.py:80](anuraset.py#L80)
 
-- Quand : `kit <détecteur> anuraset prepare` ([`cli.anuraset_prepare`](../cli.py#L2915)) et au début de `kit <détecteur> anuraset campaign`.
+- Quand : `kit <détecteur> anuraset prepare` ([`cli.anuraset_prepare`](../cli.py#L2927)) et au début de `kit <détecteur> anuraset campaign`.
 - Fait : extrait l'audio de l'archive (`anuraset.archive`) puis lance l'inventaire sans contrôle qualité ni empreinte de fichier. Renvoie : fichiers extraits, enregistrements ajoutés, erreurs.
 - `extract_raw(archive, root)` ([anuraset.py:53](anuraset.py#L53)) : copie les `.wav` et `.flac` de l'archive sous `<racine>/anuraset/<site>/` ; un fichier déjà extrait et de même taille est sauté. `file_key(name)` ([anuraset.py:46](anuraset.py#L46)) : le nom du fichier sans dossier ni extension, en minuscules ; c'est la clé qui relie audio, chants datés et labels faibles.
 
@@ -376,7 +376,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_benchmark(con, cfg, encoder_ids, species, calls)` — [anuraset.py:555](anuraset.py#L555)
 
-- Quand : `kit <détecteur> anuraset benchmark` ([`cli.anuraset_benchmark`](../cli.py#L3215)) et `run_anuraset_campaign`.
+- Quand : `kit <détecteur> anuraset benchmark` ([`cli.anuraset_benchmark`](../cli.py#L3227)) et `run_anuraset_campaign`.
 - Renvoie : `(tableau encodeur × espèce × sonde × niveau, comparaisons appariées par espèce)`.
 - Fait : pour chaque espèce et chaque encodeur : labels des fenêtres, tirage des fenêtres jugées (`species_rows`), puis `probe_table` avec le site comme groupe ; ensuite `compare_encoders` par espèce et correction de Holm sur toutes les paires de toutes les espèces.
 - `_encoder_windows(con, cfg, encoder_id)` ([anuraset.py:291](anuraset.py#L291)) : tout le stock de l'encodeur, avec la clé de fichier, le site et la durée de fenêtre. `species_rows(meta, y, species, negatives_per_positive, rng, encoder_id="")` ([anuraset.py:308](anuraset.py#L308)) : tous les positifs de l'espèce, et dans chaque site `negatives_per_positive` négatifs par positif du site ; moins de 10 fenêtres positives lève `ValueError`.
@@ -384,7 +384,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_heads(con, cfg, encoder_id, species, calls, methods=None)` — [anuraset.py:349](anuraset.py#L349)
 
-- Quand : `kit <détecteur> anuraset heads` ([`cli.anuraset_heads`](../cli.py#L3021)), `run_anuraset_campaign`, `anuraset/calcul/bench.py`.
+- Quand : `kit <détecteur> anuraset heads` ([`cli.anuraset_heads`](../cli.py#L3033)), `run_anuraset_campaign`, `anuraset/calcul/bench.py`.
 - Renvoie : `table` (espèce × tête × niveau), `sites` (AP de chaque tête sur chaque site tenu à l'écart), `comparisons` (contre la référence, aux niveaux enregistrement et fenêtre), `selection`.
 - Fait : têtes par défaut `anuraset.heads`, sinon `HEADS` ([anuraset.py:333](anuraset.py#L333), 12 têtes), sans `dann` ni `gated` si torch manque ; pour chaque espèce, chaque tête est évaluée avec un fold par site (`n_splits` = nombre de sites) ; le groupe des régularisations est le site.
 - Pourquoi (docstring, R78) : en attendant des positifs hors de Mataroni, c'est là qu'on juge ce qui généralise d'un site à l'autre.
@@ -394,7 +394,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_campaign(con, cfg, encoder_ids, calls, species, methods=None)` — [anuraset.py:801](anuraset.py#L801)
 
-- Quand : `kit <détecteur> anuraset campaign` ([`cli.anuraset_campaign`](../cli.py#L3123)).
+- Quand : `kit <détecteur> anuraset campaign` ([`cli.anuraset_campaign`](../cli.py#L3135)).
 - Fait : benchmark des encodeurs sur les espèces choisies, classement (`rank_encoders`), puis toutes les têtes de `CAMPAIGN_HEADS` ([anuraset.py:662](anuraset.py#L662), 14 têtes) sur le meilleur encodeur, et leur classement (`rank_heads`).
 - `rank_encoders(results, level="window")` ([anuraset.py:757](anuraset.py#L757)) : encodeurs classés par l'AP moyenne de la sonde logistique sur les espèces, au niveau fenêtre. `rank_heads(table, level="window")` ([anuraset.py:768](anuraset.py#L768)) : têtes classées par leur rang moyen sur les espèces, puis par leur AP moyenne.
 - `campaign_recordings(recordings, calls, weak_labels=None)` ([anuraset.py:780](anuraset.py#L780)) : les enregistrements à encoder : ceux qui ont au moins un chant daté, et ceux que les labels faibles disent sans aucune espèce (vrais négatifs) ; d'après la docstring, 13 enregistrements sur 1 612 sont écartés. Appelée par `cli.anuraset_campaign` et `anuraset/encodage/encoder.py`.
@@ -404,28 +404,28 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_dbfs`) feraient aux enregistrements déjà étiquetés, et propose un seuil. Lit : les tables `labels`, `windows`, `recordings`, `spans`, `intervals` ; l'audio des enregistrements étiquetés, sous `paths.raw`. N'écrit rien, ni dans la base ni dans la configuration (le seuil proposé se reporte à la main dans le `local.yaml` du détecteur) : `cli.qc_calibrate` écrit `qc_indices.csv`, `qc_calibration.csv` et `qc_drapeaux_actuels.csv` sous `paths.reports`. Tests : [`tests/evaluation/test_qc_calibration.py`](../../tests/evaluation/test_qc_calibration.py).
 
-#### `labelled_windows(con)` — [qc_calibration.py:72](qc_calibration.py#L72)
+#### `labelled_windows(con)` — [qc_calibration.py:73](qc_calibration.py#L73)
 
-- Quand : première étape de `kit <détecteur> qc-calibrate` ([`cli.qc_calibrate`](../cli.py#L2824)).
+- Quand : première étape de `kit <détecteur> qc-calibrate` ([`cli.qc_calibrate`](../cli.py#L2825)).
 - Renvoie : une ligne par fenêtre étiquetée (son dernier label), avec le chemin, le jeu, le site, le micro, l'heure, et un groupe : `muffled` (label `artefact_muffled` ou l'ancien `artefact_in_bag`), `rain` (label `rain`, ou mention de pluie dans les conditions), `blanci` (label positif), `other`.
 - Fait : ajoute les fenêtres de la grille de 3 s couvertes par un extrait écouté (annotation par intervalles), étiquetées par `inputs/dataset.interval_labels` ; une fenêtre que son label et un intervalle étiquettent en désaccord est écartée ; d'accord, le label de fenêtre prime. Attache au tableau (`attrs["series"]`) les indices déjà rangés par le contrôle audio pour tous les enregistrements.
-- `_group(label, tags)` ([qc_calibration.py:60](qc_calibration.py#L60)) : le groupe ci-dessus. `_span_grid(con, window_s=3.0, hop_s=1.5)` ([qc_calibration.py:117](qc_calibration.py#L117)) : la grille des enregistrements qui ont un extrait écouté, calculée sans la table `windows`, qu'un extrait ne remplit pas. `_stored_indices(con)` ([qc_calibration.py:140](qc_calibration.py#L140)) : `hf_ratio` et `rms_dbfs` rangés dans `recordings.qc_flags`.
+- `_group(label, tags)` ([qc_calibration.py:61](qc_calibration.py#L61)) : le groupe ci-dessus. `_span_grid(con, window_s=3.0, hop_s=1.5)` ([qc_calibration.py:118](qc_calibration.py#L118)) : la grille des enregistrements qui ont un extrait écouté, calculée sans la table `windows`, qu'un extrait ne remplit pas. `_stored_indices(con)` ([qc_calibration.py:141](qc_calibration.py#L141)) : `hf_ratio` et `rms_dbfs` rangés dans `recordings.qc_flags`.
 
-#### `calibration_indices(windows, raw_root, channel=0, tracks=None, hf_hz=MUFFLED_HF_HZ)` — [qc_calibration.py:166](qc_calibration.py#L166)
+#### `calibration_indices(windows, raw_root, channel=0, tracks=None, hf_hz=MUFFLED_HF_HZ, renamed=None)` — [qc_calibration.py:167](qc_calibration.py#L167)
 
-- Fait : lit chaque enregistrement une fois, en entier ; calcule les indices du contrôle audio à la coupure `hf_hz` (`qc.muffled_hf_hz` du détecteur, passée par `kit … qc-calibrate` : F61 de l'audit de portabilité) sur chaque fenêtre étiquetée, sur la piste de son enregistrement (colonnes `w_…` ; `tracks`, `embedding/channels.recording_tracks`, sinon `channel`), et sur l'enregistrement, piste 0 et piste 1 (colonnes `r0_…`, `r1_…`), `r_…` gardant la plus forte (`rms_dbfs`) et la plus aiguë (`hf_ratio`), et `r_sr` sa f_e. Un fichier illisible est sauté sans message.
-- `bagged_recordings` ([qc_calibration.py:236](qc_calibration.py#L236)) juge `muffled` comme `inputs/qc.apply_audio_flags` : un stéréo n'est retenu que si ses deux pistes le sont par la carte CUSUM (S62 : il comptait signalés des stéréo à une seule piste étouffée, que la base garde). Limite : la grille de calibration de `muffled` (référence, `h`, coupure) n'est pas proposée, seul le seuil `muffled_hf_ratio`.
+- Fait : lit chaque enregistrement une fois, en entier ; calcule les indices du contrôle audio à la coupure `hf_hz` (`qc.muffled_hf_hz` du détecteur, passée par `kit … qc-calibrate` : F61 de l'audit de portabilité) sur chaque fenêtre étiquetée, sur la piste de son enregistrement (colonnes `w_…` ; `tracks`, `embedding/channels.recording_tracks`, sinon `channel`), et sur l'enregistrement, piste 0 et piste 1 (colonnes `r0_…`, `r1_…`), `r_…` gardant la plus forte (`rms_dbfs`) et la plus aiguë (`hf_ratio`), et `r_sr` sa f_e. Fichier lu par `core/locate.stored_file` (nom en base, puis dossiers de `renamed`, `audio.renamed`) ; absent ou illisible, il est sauté et son chemin rangé dans `attrs["unread"]`, que `kit … qc-calibrate` compte et nomme (code 1 si rien n'a pu être lu ; X50 du troisième tour de l'audit de portabilité).
+- `bagged_recordings` ([qc_calibration.py:244](qc_calibration.py#L244)) juge `muffled` comme `inputs/qc.apply_audio_flags` : un stéréo n'est retenu que si ses deux pistes le sont par la carte CUSUM (S62 : il comptait signalés des stéréo à une seule piste étouffée, que la base garde). Limite : la grille de calibration de `muffled` (référence, `h`, coupure) n'est pas proposée, seul le seuil `muffled_hf_ratio`.
 
-#### `suggest_thresholds(indices, thresholds)` — [qc_calibration.py:307](qc_calibration.py#L307)
+#### `suggest_thresholds(indices, thresholds)` — [qc_calibration.py:315](qc_calibration.py#L315)
 
-- Renvoie : une ligne par drapeau de `FLAGS` ([qc_calibration.py:54](qc_calibration.py#L54) : `muffled` sur `hf_ratio`, `silent` sur `rms_dbfs`, tous deux levés quand l'indice est sous le seuil) : le seuil actuel, le nombre de cibles et d'enregistrements à A. blanci, combien sont signalés au seuil actuel, le seuil proposé, combien de cibles il signalerait, et la raison.
+- Renvoie : une ligne par drapeau de `FLAGS` ([qc_calibration.py:55](qc_calibration.py#L55) : `muffled` sur `hf_ratio`, `silent` sur `rms_dbfs`, tous deux levés quand l'indice est sous le seuil) : le seuil actuel, le nombre de cibles et d'enregistrements à A. blanci, combien sont signalés au seuil actuel, le seuil proposé, combien de cibles il signalerait, et la raison.
 - Fait : tout se juge au niveau de l'enregistrement. Un enregistrement est « à protéger » s'il contient une fenêtre A. blanci ; « cible » de `muffled` s'il contient une fenêtre de ce groupe et aucun chant. Le seuil proposé est celui qui signale le plus de cibles sans toucher aucun enregistrement protégé.
-- `_suggest(targets, protected, direction)` ([qc_calibration.py:212](qc_calibration.py#L212)) : si cibles et protégés sont séparés, le milieu entre les deux ; s'ils se chevauchent, juste sous le protégé le plus bas ; sans cible ou sans protégé, `nan` et la raison.
-- `bagged_recordings(indices, thresholds)` ([qc_calibration.py:236](qc_calibration.py#L236)) : les enregistrements que `muffled` retient vraiment : piste hors silencieux retenue par la carte CUSUM de son micro (`inputs/qc.muffled_cusum`, réglage `cusum_settings`), voisins non étiquetés compris. Un enregistrement dont la f_e est trop basse pour juger le son étouffé n'est jamais retenu et sort de la série (`hf_measurable_mask`, règle de `inputs/qc.hf_measurable`, S82 de l'audit de portabilité : f_e `r_sr`, celle des indices rangés, sinon `recordings.sample_rate` pour les voisins), comme pour `apply_audio_flags`.
+- `_suggest(targets, protected, direction)` ([qc_calibration.py:220](qc_calibration.py#L220)) : si cibles et protégés sont séparés, le milieu entre les deux ; s'ils se chevauchent, juste sous le protégé le plus bas ; sans cible ou sans protégé, `nan` et la raison.
+- `bagged_recordings(indices, thresholds)` ([qc_calibration.py:244](qc_calibration.py#L244)) : les enregistrements que `muffled` retient vraiment : piste hors silencieux retenue par la carte CUSUM de son micro (`inputs/qc.muffled_cusum`, réglage `cusum_settings`), voisins non étiquetés compris. Un enregistrement dont la f_e est trop basse pour juger le son étouffé n'est jamais retenu et sort de la série (`hf_measurable_mask`, règle de `inputs/qc.hf_measurable`, S82 de l'audit de portabilité : f_e `r_sr`, celle des indices rangés, sinon `recordings.sample_rate` pour les voisins), comme pour `apply_audio_flags`.
 - `hf_measurable_mask(rates, thresholds)` : par enregistrement, vrai si f_e / 2 dépasse `qc.muffled_hf_hz` ou si la f_e est inconnue. `suggest_thresholds` ne lit, pour `muffled`, que les cibles et protégés qu'il peut juger : un `hf_ratio` ≈ 0 par construction (AudioMoth à 4 kHz) tirerait le seuil proposé.
-- `_flagged_now` ([qc_calibration.py:279](qc_calibration.py#L279)), `_flagged_suggested` ([qc_calibration.py:288](qc_calibration.py#L288)), `_raised` ([qc_calibration.py:229](qc_calibration.py#L229)) : comptent les enregistrements signalés au seuil actuel et au seuil proposé, par la carte CUSUM pour `muffled` (le seuil proposé sert de référence).
+- `_flagged_now` ([qc_calibration.py:287](qc_calibration.py#L287)), `_flagged_suggested` ([qc_calibration.py:296](qc_calibration.py#L296)), `_raised` ([qc_calibration.py:237](qc_calibration.py#L237)) : comptent les enregistrements signalés au seuil actuel et au seuil proposé, par la carte CUSUM pour `muffled` (le seuil proposé sert de référence).
 
-#### `current_flags(indices, thresholds)` — [qc_calibration.py:355](qc_calibration.py#L355)
+#### `current_flags(indices, thresholds)` — [qc_calibration.py:363](qc_calibration.py#L363)
 
 - Renvoie : par enregistrement étiqueté : ses groupes, et les drapeaux `silent` et `muffled` que lèveraient les seuils actuels.
 
@@ -435,7 +435,7 @@ Mesure la vitesse d'un encodeur sur du bruit synthétique à 48 kHz : aucun enre
 
 #### `measure_in_subprocess(name, config, n_windows=64, timeout_s=3600)` — [throughput.py:185](throughput.py#L185)
 
-- Quand : une fois par encodeur dans `kit <détecteur> throughput` ([`cli.throughput`](../cli.py#L3377)).
+- Quand : une fois par encodeur dans `kit <détecteur> throughput` ([`cli.throughput`](../cli.py#L3389)).
 - Fait : lance `python -m kit.evaluation.throughput <nom>` dans un processus neuf et relit la dernière ligne JSON de sa sortie ; en cas d'échec ou au-delà d'une heure, rend une ligne avec l'erreur.
 - Pourquoi (docstring du fichier) : le pic de mémoire est alors celui de cet encodeur seul, et un modèle qui échoue n'arrête pas les autres.
 - `main(argv=None)` ([throughput.py:296](throughput.py#L296)) : le point d'entrée du sous-processus ; charge la configuration (`--config`, sinon le fichier local du détecteur, `detecteurs/<Nom>/local.yaml`, par `default_user_config` ; `config/local.yaml` pour Blanci avant le n° 228) et imprime le résultat de `measure_by_name`. `measure_by_name(name, cfg, n_windows=64)` ([throughput.py:162](throughput.py#L162)) : charge l'encodeur par `get_encoder`, chronomètre le chargement, puis `measure_encoder` avec le pas de `encoders.overlap`.
@@ -468,7 +468,7 @@ Signalés, pas corrigés.
 4. **`head_benchmark.py` renvoie à `notes.md`.** Deux docstrings (« Hypothèse à tester (notes.md) », « §3, notes.md ») citent un fichier qui n'existe ni à la racine ni dans `documentation/`.
 5. **(Lot 2-D : la docstring renvoie désormais au registre, `heads/registre.py`, pour la liste complète.)** **Le tableau des têtes de la docstring de `head_benchmark.py` est incomplet.** Il ne cite ni `dann` ni `proto_probe`, que `head_methods` et `TOKEN_METHODS` connaissent. À recouper avec la fiche de `heads/`.
 6. **`qc_calibration.py` : le groupe `rain` ne sert à aucun seuil.** La docstring annonce des cibles « `artefact_muffled`, `rain` ou mention de pluie » ; `FLAGS` n'a que `muffled` et `silent`, et pour `silent` la liste des cibles est toujours vide : sa ligne dit toujours « aucune cible étiquetée ». Le nom `bagged_recordings` garde l'ancien nom du drapeau (« micro dans sac »).
-7. **`calibration_indices` lit l'audio sous `paths.raw/<chemin d'origine>`.** Comme `compute_onsets` et `compute_tokens` (fiche de `core/`, n° 4), sans `variants` ni recherche sur les disques : un enregistrement sous un dossier renommé est sauté sans message, comme un fichier illisible.
+7. **`calibration_indices` lit l'audio sous `paths.raw` seulement.** Comme `compute_onsets` et `compute_tokens` (fiche de `core/`, n° 4) : dossiers renommés compris (`stored_file`), sans recherche sur les autres disques ; ce qui n'est pas lu est compté.
 8. **Texte figé dans le rapport de débit.** `write_throughput_report` écrit « CPU seul » et « grille au pas d'une demi-fenêtre » ; le pas mesuré vient de `encoders.overlap`, et un encodeur réglé avec `openvino` calcule sur le processeur graphique.
 9. **`anuraset.py` : « un fold par site » dépend de `head.n_splits`.** `run_anuraset_heads` impose un fold par site ; `run_anuraset_benchmark` passe `head.n_splits` (5 par défaut), qui ne donne un fold par site que parce qu'AnuraSet a 4 sites, moins que 5. Les rapports de campagne écrivent « un fold par site » pour les deux.
 10. **`anuraset.py` : chiffres et titres.** La docstring de `_holm_by_level` parle de « 13 têtes × 4 espèces » ; `HEADS` en a 12 et `CAMPAIGN_HEADS` 14. Le rapport des têtes titre « Contre la référence (enregistrements) » un tableau qui contient aussi les comparaisons au niveau fenêtre.

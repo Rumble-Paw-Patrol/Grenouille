@@ -671,6 +671,15 @@ def embed_command(
     return argv + (["--subset", "benchmark"] if subset else [])
 
 
+def shown_command(argv: list[str]) -> str:
+    """`argv` (`embed_command`) telle qu'on la colle dans un terminal ouvert à la racine du
+    dépôt : `uv run kit <dossier> …`, la forme de l'aide, un chemin entre guillemets s'il a une
+    espace ou un « \\ » (cmd, PowerShell, bash et zsh l'acceptent). X53 du troisième tour de
+    l'audit de portabilité : le plan à blanc affichait « -m kit … », qui ne lance rien."""
+    quoted = [f'"{a}"' if " " in a or "\\" in a else a for a in argv[argv.index("kit") + 1 :]]
+    return " ".join(["uv run kit", *quoted])
+
+
 def tokens_command(cfg: dict[str, Any], name: str, config_file: Path | None = None) -> list[str]:
     """`python -m kit <dossier> [--config <fichier>] tokens --encoder <nom>` : les jetons des
     fenêtres du benchmark, dans leur propre processus (F5 de l'audit de portabilité)."""
@@ -1897,12 +1906,15 @@ def _plan_line(con: sqlite3.Connection | None, cfg: dict[str, Any], name: str, s
     return plan_text(encoding_plan(con, cfg, name, subset), subset)
 
 
-def plan(cfg: dict[str, Any], steps: list[str] | None = None) -> list[str]:
+def plan(
+    cfg: dict[str, Any], steps: list[str] | None = None, config_file: Path | None = None
+) -> list[str]:
     """Ce que la chaîne ferait, étape par étape, sans rien écrire ni lancer (`--dry-run`) :
     base en lecture seule, aucun sous-processus, aucun journal. Dit pour quels encodeurs,
     combien d'enregistrements chacun aurait à encoder (`encoding_plan`), quelles têtes seraient
     comparées et entraînées (avec le coût annoncé des têtes chères), quels fichiers seraient
-    écrits."""
+    écrits. La commande de chaque encodeur est à copier telle quelle (`shown_command`), avec
+    `config_file` (`--config`) s'il est donné."""
     from kit.evaluation.head_benchmark import expand_methods
     from kit.inputs.externes import received_dir, received_tables
 
@@ -1954,7 +1966,7 @@ def plan(cfg: dict[str, Any], steps: list[str] | None = None) -> list[str]:
         for enc in settings["encoders"]:
             lines.append("  " + _plan_line(con, cfg, enc, subset))
             lines.append("    " + weights_text(cfg, enc))
-            lines.append("    " + " ".join(embed_command(cfg, enc, subset)[1:]))
+            lines.append("    " + shown_command(embed_command(cfg, enc, subset, config_file)))
     if "tetes" in steps:
         methods = expand_methods(settings["heads"]) if settings["heads"] else None
         shown = f"({len(methods)}) {', '.join(methods)}" if methods else (
@@ -2016,7 +2028,7 @@ def run_pipeline(
     steps = ordered_steps(steps)
     pipeline_settings(cfg)  # erreur de config avant toute étape
     if dry_run:
-        for line in plan(cfg, steps):
+        for line in plan(cfg, steps, config_file):
             echo(line)
         return 0
     chain = Chain(cfg, echo, runner, config_file, awake, pause_s)

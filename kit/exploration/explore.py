@@ -22,6 +22,7 @@ from kit.core.audio import load_audio, pick_channel
 from kit.core.config import config_path
 from kit.core.db import encoder_params, window_id_for
 from kit.core.heures import local_datetimes, utc_offsets
+from kit.core.locate import stored_file
 from kit.embedding.channels import recording_tracks, track_value
 from kit.embedding.embed import month_of
 from kit.embedding.grid import hop_for_overlap, window_grid
@@ -51,6 +52,7 @@ from kit.inputs.dataset import (
     recordings_table,
     select_target,
     transfer_labels,
+    version_rank,
 )
 from kit.inputs.frozen import frozen_recordings
 from kit.inputs.labels import POSITIVE_LABELS, resolve_target, signal_of
@@ -105,7 +107,8 @@ def current_annotations(con: sqlite3.Connection) -> pd.DataFrame:
 def extract_background(spans: pd.DataFrame, valid: pd.DataFrame) -> pd.DataFrame:
     """Le reste écouté des extraits : pour chaque extrait, ses plages que ne couvre ni un de
     ses intervalles encore valables (`valid`, colonnes de `current_annotations`, avec
-    `span_id` s'il y en a) ni un extrait plus récent du même enregistrement, sous son
+    `span_id` s'il y en a) ni un extrait plus récent du même enregistrement (par date d'écoute,
+    `dataset.version_rank`, comme `current_intervals` : X51 du troisième tour), sous son
     `other_label` (le fond, ou l'étiquette du reste choisie au poste). Un extrait écouté sans
     intervalle est la forme ordinaire d'un négatif au poste (S80). Un `other_label` positif
     n'est pas repris (le reste d'un extrait est toujours un négatif pour l'apprentissage,
@@ -117,14 +120,16 @@ def extract_background(spans: pd.DataFrame, valid: pd.DataFrame) -> pd.DataFrame
     own = {}
     if len(valid) and "span_id" in valid:
         own = {sid: g for sid, g in valid.groupby("span_id")}
+    rank = version_rank(spans)
     for rid, group in spans.groupby("recording_id", sort=False):
         ids = group["span_id"].to_numpy()
+        ranks = np.array([rank[sid] for sid in ids])
         a0 = group["start_s"].to_numpy(dtype=float)
         a1 = group["end_s"].to_numpy(dtype=float)
         for k, (sid, label) in enumerate(zip(ids, group["other_label"], strict=True)):
             if not isinstance(label, str) or label in POSITIVE_LABELS:
                 continue
-            later = ids > sid
+            later = ranks > rank[sid]
             cut = list(zip(a0[later], a1[later], strict=True))
             mine = own.get(sid)
             if mine is not None:
@@ -190,11 +195,16 @@ def audio_tracks(
     return {rid: track_value(track) for rid, track in tracks.items()}
 
 
+def _file(cfg: dict, path: str) -> Path:
+    """Fichier d'un enregistrement sous `paths.raw`, dossiers de `audio.renamed` compris (X50)."""
+    return stored_file(config_path(cfg, "raw"), path, cfg["audio"].get("renamed"))
+
+
 def read_recording(cfg: dict, path: str, channel: int | str | None = None):
     """Enregistrement entier, mono : (forme d'onde, f_e). `channel` vide : `audio.channel` de
     la config, pas la piste de l'enregistrement ; celle-ci : `audio_tracks` (X35)."""
     channel = cfg["audio"]["channel"] if channel is None else channel
-    return load_audio(config_path(cfg, "raw") / path, channel)
+    return load_audio(_file(cfg, path), channel)
 
 
 def read_segment(
@@ -206,7 +216,7 @@ def read_segment(
     portabilité : avant, la dernière piste était lue à la place, sans rien dire). `channel`
     vide : `audio.channel` ; la piste de l'enregistrement : `audio_tracks` (X35)."""
     channel = cfg["audio"]["channel"] if channel is None else channel
-    with sf.SoundFile(config_path(cfg, "raw") / path) as f:
+    with sf.SoundFile(_file(cfg, path)) as f:
         sr = f.samplerate
         f.seek(min(max(0, round(offset_s * sr)), f.frames))
         data = f.read(round(dur_s * sr), dtype="float32", always_2d=True)

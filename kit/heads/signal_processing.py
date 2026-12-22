@@ -409,21 +409,22 @@ def compute_onsets(
     commit_every: int = 50,
     workers: int = 1,
     tracks: Mapping[str, Any] | None = None,
+    renamed: dict[str, str] | None = None,
 ) -> dict[str, int]:
     """Débuts de notes des enregistrements qui n'en ont pas encore, pour chaque cible de
     `signals` ({code : réglages du signal}, `labels.signals_of`) : l'audio est lu une fois
     (lecture seule), dans `workers` fils, et seules les cibles qui manquent sont calculées.
     Piste : `tracks` ({recording_id : piste}, `channels.recording_tracks`, S60), à défaut
-    `channel` ; des débuts rangés sur une autre piste sont recalculés.
+    `channel` ; des débuts rangés sur une autre piste sont recalculés. `renamed`
+    (`audio.renamed`) : dossiers renommés à la copie (`locate.stored_file`, X50).
 
     Rapport : `computed`, `skipped`, `errors` (fichier illisible, ou calcul en erreur : compté,
     les suivants continuent, B38), `onsets`, et `beyond_band` : enregistrements dont la f_e
     est trop basse pour la bande d'une cible (`band_beyond`) ; ils reçoivent 0 début de note
     pour elle, rangé (une relance ne les reprend pas)."""
-    from pathlib import Path
-
     from kit.core.ahead import ahead
     from kit.core.audio import load_audio
+    from kit.core.locate import stored_file
     from kit.embedding.channels import track_value
 
     tracks = {} if tracks is None else tracks
@@ -450,7 +451,8 @@ def compute_onsets(
 
     def prepare(rec) -> tuple[dict[str, np.ndarray], bool] | None:
         try:
-            wav, sr = load_audio(Path(raw_root) / rec.path, track_value(track_of(rec.recording_id)))
+            file = stored_file(raw_root, rec.path, renamed)
+            wav, sr = load_audio(file, track_value(track_of(rec.recording_id)))
             targets = missing[rec.recording_id]
             beyond = any(band_beyond(signals[t]["band_hz"], sr) for t in targets)
             return {t: recording_onsets(wav, sr, signals[t]) for t in targets}, beyond

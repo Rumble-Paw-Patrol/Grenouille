@@ -23,7 +23,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 
 - **Toute commande `kit <détecteur> <commande>`** : `lanceur.main` → `check_first`, puis `detecteurs.detector_dir` → `_find`, `check_name` (le détecteur, premier argument, posé dans `KIT_DETECTEUR` ; `kit <nom> nouveau` passe avant, à `nouveau.main`, voir [`kit/FONCTIONS.md`](../FONCTIONS.md)) ; `cli.main` → `default_user_config` → `detecteurs.local_file` ; `load_config` → `detecteurs.detector_dir`, `_load` → `config_layers`, `_read_layer`, `_merge` ; `_check_own_data` → `paths_root`, `detecteurs.list_detectors`, `_written_paths` → `_load`. Puis la commande elle-même : `config_path` → `paths_root` ; `connect` → `migrate` → `_user_version`. 44 commandes de `cli.py` ouvrent la base ainsi ; `service.py` n'ouvre jamais la base, il reçoit la connexion.
 - **`kit <détecteur> ingest`** : `cli.ingest` → `inputs/ingest.ingest` → `recording_id_mode`, `recording_key` ; `describe_recording` → `recording_id_for` → `recording_key`.
-- **`kit <détecteur> qc`** : `cli.qc_command` → `inputs/qc.check_recordings` → `_read_tracks` → `ahead` → `prepare` (dans les fils) → `variants`.
+- **`kit <détecteur> qc`** : `cli.qc_command` → `inputs/qc.check_recordings` → `_read_tracks` → `ahead` → `prepare` (dans les fils) → `stored_file` → `variants`.
 - **`kit <détecteur> embed`** : `cli.embed` → `embedding/embed.embed_recordings` → `_register_identity` → `utc_now` ; `_local_disks` → `mounted_disks` → `_local_drive_letters` ; `ahead` → `prepare` (dans le fil de lecture) → `find` → `variants` ; `load_audio` ; `encoder_windows` → `resample` ; `cut_windows`. Puis, dans le fil principal : `encoder.embed` (pour un encodeur bâti sur `BaseEncoder` : `BaseEncoder.embed` → `_prepare` → `resample`) ; `window_id_for` ; `register_encoder` → `utc_now`.
 - **`kit <détecteur> onsets`** : `cli.onsets` → `heads/signal_processing.compute_onsets` → `ahead` → `prepare` → `load_audio` ; `store_onsets` → `utc_now`.
 - **`kit <détecteur> tokens`** : `cli.tokens` → `service.compute_tokens` → `model_params` ; `load_audio` ; `encoder_windows` → `resample` ; `cut_windows`.
@@ -146,7 +146,7 @@ Une seule source pour les heures locales : plages qui passent minuit, heure inco
 
 #### `dataset_offsets(cfg)`, `utc_offsets(cfg, datasets)`, `row_offsets(datasets, default, by_dataset)`, `local_datetimes(start_utc, offsets)`, `local_hours(start_utc, offsets)` — [heures.py](heures.py)
 
-- `utc_offsets` : décalage de l'heure locale du site de chaque ligne, `recorder.dataset_utc_offset_h[jeu]`, sinon `recorder.filename_utc_offset_h` (un détecteur à UTC−3 qui reçoit un jeu du Belize : `{belize: -6}`).
+- `utc_offsets` : décalage de l'heure locale du site de chaque ligne, `recorder.dataset_utc_offset_h[jeu]`, sinon `recorder.filename_utc_offset_h` (un détecteur à UTC−3 qui reçoit un jeu du Belize : `{belize: -6}`). Noms de jeu comparés en Unicode NFC des deux côtés (`nfc_name`, aussi pour `ingest.filename_tz` et `qc.expected_durations` : X52, lot N-transversal du troisième tour de l'audit de portabilité (22/12/2026)) : une clé collée du Finder de macOS est en NFD.
 - `local_datetimes` : heures locales naïves au décalage donné (un nombre, ou une série alignée) ; NaT sans `start_utc`. Lues par `inputs/dataset.local_minutes` et `local_days`, `results/activity.detections_table`, `results/aggregate.rank_points`, `exploration/inventaire.load_recordings`, l'onglet Logits du tableau, `scripts/tirs_pluie_kwata/explorer_logits.py`.
 - Limite : `annotation/plan.py`, l'heure affichée par le poste et le paquet, `exploration/explore.py` lisent encore le seul `recorder.filename_utc_offset_h`. `qc.metadata_flags` (`off_campaign`, `clock_off`) et `inventaire.clock_offsets` lisent le décalage par jeu depuis la reprise après relecture du lot 4 (20/12/2026).
 
@@ -191,7 +191,7 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 #### `model_params(con, model_id, kind=None)` — [db.py:259](db.py#L259)
 
-- Quand : pour relire ce qu'on a rangé sur un modèle ; appelée par `encoder_params` et par quatre fonctions de `service.py` : [`load_head`](../service.py#L737) (paramètres de la tête, dont le dossier où elle est sauvée), [`score_and_decide`](../service.py#L921) (paramètres de la fusion), [`compute_tokens`](../service.py#L2596) (réglage `resample` du stock), `activity_curves`.
+- Quand : pour relire ce qu'on a rangé sur un modèle ; appelée par `encoder_params` et par quatre fonctions de `service.py` : [`load_head`](../service.py#L738) (paramètres de la tête, dont le dossier où elle est sauvée), [`score_and_decide`](../service.py#L922) (paramètres de la fusion), [`compute_tokens`](../service.py#L2597) (réglage `resample` du stock), `activity_curves`.
 - Reçoit : l'identifiant du modèle, et au besoin sa sorte (`kind`). Renvoie : le dictionnaire relu de `params_json`.
 - Fait : une requête sur `models` ; aucune ligne lève `ValueError` (« inconnu dans la table models »).
 
@@ -204,13 +204,13 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 #### `register_model(con, model_id, kind, name, version, params, sha256=None)` — [db.py:283](db.py#L283)
 
-- Quand : à la fin d'un entraînement ou d'une adoption ; appelée par [`service.train_and_register`](../service.py#L288) (sortes `head` puis `threshold`), [`service.train_fusion`](../service.py#L2336) (`fusion`) et [`service.adopt_head`](../service.py#L2735) (`adoption`).
+- Quand : à la fin d'un entraînement ou d'une adoption ; appelée par [`service.train_and_register`](../service.py#L289) (sortes `head` puis `threshold`), [`service.train_fusion`](../service.py#L2337) (`fusion`) et [`service.adopt_head`](../service.py#L2747) (`adoption`).
 - Reçoit : l'identifiant, la sorte, le nom, la version, les paramètres. Écrit : une ligne de `models`, puis valide (`commit`).
 - Détail : si l'identifiant existe déjà, seuls `params_json` et `sha256` sont remplacés ; la sorte, le nom, la version et la date de création restent ceux de la première écriture.
 
 #### `next_version(con, kind, name)` — [db.py:302](db.py#L302)
 
-- Quand : juste avant d'enregistrer une nouvelle tête ; un seul appelant, [`service.train_and_register`](../service.py#L288), avec `kind="head"` et `name` = l'identifiant de l'encodeur. Les têtes sont donc numérotées par encodeur.
+- Quand : juste avant d'enregistrer une nouvelle tête ; un seul appelant, [`service.train_and_register`](../service.py#L289), avec `kind="head"` et `name` = l'identifiant de l'encodeur. Les têtes sont donc numérotées par encodeur.
 - Reçoit : la sorte et le nom. Renvoie : `v1`, `v2`…
 - Fait : lit les versions déjà en base pour ce couple, garde celles de la forme `v<nombre>`, renvoie le plus grand numéro plus un. Rien n'est effacé : les versions précédentes restent en base (docstring).
 
@@ -238,7 +238,7 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 La base garde le chemin de chaque enregistrement relatif à la racine du disque utilisée à l'inventaire. Ce fichier essaie ce chemin sous plusieurs racines jusqu'à trouver le fichier (DECISIONS n° 195). Lit : l'existence de fichiers sur les disques, la liste des disques, `racines_audio.txt`. Écrit : seulement `racines_audio.txt`, à côté de la base (`remember_root`) ; jamais sur les disques des enregistrements. Utilisé par le poste d'annotation, le paquet d'écoute, trois scripts et `documentation/tableau-de-bord/poste.py`. Tests : [`tests/core/test_locate.py`](../../tests/core/test_locate.py).
 
-#### `locate(rel, raw, extra=(), renamed=None)` — [locate.py:121](locate.py#L121)
+#### `locate(rel, raw, extra=(), renamed=None)` — [locate.py:134](locate.py#L134)
 
 - Quand : au poste, pour le candidat affiché et pour le suivant, chargé d'avance ([`app.main`](../annotation/app.py#L1792)) ; en fabriquant un paquet d'écoute ([`paquet.build_package`](../annotation/paquet.py#L199)) ; dans les scripts de contrôle qualité.
 - Reçoit : le chemin relatif de la base, `paths.raw`, les racines collées à la main (`extra`), la table des dossiers renommés (`audio.renamed`). Renvoie : le chemin complet du fichier, ou `None` s'il n'est nulle part.
@@ -248,9 +248,14 @@ La base garde le chemin de chaque enregistrement relatif à la racine du disque 
 - `_children(root)` ([locate.py:83](locate.py#L83)) : les sous-dossiers d'un disque, triés, sans ceux qui commencent par un point ; une liste vide si le disque est illisible.
 - Lot 12b de l'audit de portabilité (21/12/2026) (S95) : `candidate_roots` donne toujours `raw` en premier, puis les secours dans l'ordre du dernier qui a servi ; `paths.raw` n'entre plus dans `_FOUND` (avant : un seul fichier lu sur une copie la mettait en tête pour tous les suivants).
 
+#### `stored_file(raw, rel, renamed=None)` — [locate.py:121](locate.py#L121)
+
+- Quand : pour relire l'audio d'un enregistrement déjà inventorié sous `paths.raw`, sans parcourir les disques : `service.compute_tokens`, `heads/signal_processing.compute_onsets`, `heads/baselines.read_windows` (baselines, portes, détecteurs), `evaluation/qc_calibration.calibration_indices`, `inputs/qc.check_recordings`, `annotation/selection.export_clips`, `exploration/explore.read_recording` et `read_segment`.
+- Fait : essaie sous `raw` le nom en base, puis ceux de `variants` ; rien de présent (ou aucun dossier renommé) : `raw/<nom en base>`, sans test d'existence. Une seule règle depuis le lot N-transversal du troisième tour de l'audit de portabilité (22/12/2026), X50 : ces relectures ouvraient `raw/<nom en base>` et échouaient sur un dossier de `audio.renamed` que l'encodage trouvait.
+
 #### `variants(rel, renamed=None)` — [locate.py:109](locate.py#L109)
 
-- Quand : chaque fois qu'un fichier audio est cherché ; appelée par `locate`, par [`app._missing_recording`](../annotation/app.py#L1316), et par deux étapes qui cherchent sans `locate` : `prepare` dans [`inputs/qc.check_recordings`](../inputs/qc.py#L819) et `find` dans [`embed.embed_recordings`](../embedding/embed.py#L443).
+- Quand : chaque fois qu'un fichier audio est cherché ; appelée par `locate`, par [`app._missing_recording`](../annotation/app.py#L1316), et par deux étapes qui cherchent sans `locate` : `prepare` dans [`inputs/qc.check_recordings`](../inputs/qc.py#L822) et `find` dans [`embed.embed_recordings`](../embedding/embed.py#L443).
 - Reçoit : le chemin relatif et `audio.renamed` (ancien dossier → nouveau dossier). Renvoie : une liste, le chemin d'origine d'abord, puis le même chemin sous chaque nouveau nom dont l'ancien est le début du chemin.
 - Pourquoi : les dossiers ont été renommés à la copie sur les disques du stage, et la base garde le chemin d'origine (commentaire de `detecteurs/Blanci/detecteur.yaml`, section `audio.renamed`). Les `\` sont remplacés par des `/` avant la comparaison.
 
@@ -272,7 +277,7 @@ Lit des fichiers audio avec `soundfile`. N'écrit rien et ne calcule jamais de s
 
 #### `load_audio(source, channel="mean")` et `pick_channel(wav, channel)` — [audio.py:44](audio.py#L44), [audio.py:21](audio.py#L21)
 
-- Quand : pour lire un enregistrement entier avant un calcul : `prepare` dans [`embed.embed_recordings`](../embedding/embed.py#L443) (encodage), `prepare` dans [`signal_processing.compute_onsets`](../heads/signal_processing.py#L403) (débuts de notes), [`service.compute_tokens`](../service.py#L2596), `exploration/explore.read_recording`, `anuraset/encodage/jetons.py`.
+- Quand : pour lire un enregistrement entier avant un calcul : `prepare` dans [`embed.embed_recordings`](../embedding/embed.py#L443) (encodage), `prepare` dans [`signal_processing.compute_onsets`](../heads/signal_processing.py#L403) (débuts de notes), [`service.compute_tokens`](../service.py#L2597), `exploration/explore.read_recording`, `anuraset/encodage/jetons.py`.
 - Reçoit : un chemin ou un fichier déjà en mémoire, et le canal : `0`, `1`… ou `"mean"`. Renvoie : `(signal, fréquence d'échantillonnage)`, le signal en `float32` à une dimension, à la fréquence du fichier.
 - Fait : lit tout le fichier, puis `pick_channel` : `"mean"` renvoie la moyenne de **toutes** les pistes ; un fichier mono est renvoyé tel quel, quel que soit `channel` ; sinon la piste demandée (0, 1, 2…, aussi en texte « 2 »), ou `MissingTrack` (une `ValueError`) si le fichier ne l'a pas : `embed` la compte « piste absente », pas illisible (S67 de l'audit de portabilité).
 - `pick_channel` est la lecture partagée d'une piste (F60) : l'encodage, les baselines, les détecteurs sans encodeur et les portes (`heads/baselines.read_windows`), `qc-calibrate`, les extraits exportés (`annotation/workbench.read_clip`) la lisent tous ; avant, la moyenne était celle des pistes 0 et 1 hors de l'encodage, et les baselines sans `--channels` lisaient la piste 0.
@@ -318,7 +323,7 @@ Signalés, pas corrigés.
 1. **`__init__.py` ne cite pas `locate`.** Sa docstring liste `config`, `db`, `audio`, `ahead` ; `locate.py` manque. À l'inverse, ni `README.md` ni `kit/README.md` ne citent `ahead.py` (ils parlent de réglages, base, lecture de l'audio, recherche sur les disques).
 2. **Sortes de modèles.** Le commentaire de la colonne `models.kind` ([db.py:65](db.py#L65)) dit « encoder, head, fusion, threshold ». `service.adopt_head` y range aussi la sorte `adoption`.
 3. **Drapeaux de `recordings.qc_flags`.** Le commentaire du schéma ([db.py:32](db.py#L32)) dit « rain, saturation, muffled, silent, indices ». La docstring de `inputs/qc.py` dit que le contrôle ne signale ni la pluie ni la saturation (DECISIONS n° 174). Confirmé dans la [fiche de `inputs/`](../inputs/FONCTIONS.md) : le code n'écrit jamais de clé `saturation`, et `rain` n'existe que dans la liste `annotated` posée à l'écoute ; cette fiche donne le tableau des clés réellement écrites.
-4. **`locate` n'est pas utilisée par toutes les étapes qui lisent l'audio.** La docstring de `locate.py` parle de retrouver un enregistrement « sans configuration ». C'est vrai du poste, du paquet d'écoute et des scripts. `kit <détecteur> qc` essaie les noms de `variants` mais seulement sous `paths.raw`. `kit <détecteur> embed` a sa propre recherche (`find`, racines listées une fois : son commentaire dit que `locate` reparcourt les disques à chaque fichier absent). `kit <détecteur> onsets` (`compute_onsets`) et `kit <détecteur> tokens` (`compute_tokens`) lisent `paths.raw/<chemin d'origine>` sans `variants` ni `locate` : ils ne voient ni les dossiers renommés ni un autre disque.
+4. **`locate` n'est pas utilisée par toutes les étapes qui lisent l'audio.** La docstring de `locate.py` parle de retrouver un enregistrement « sans configuration ». C'est vrai du poste, du paquet d'écoute et des scripts. `kit <détecteur> qc`, `onsets` (`compute_onsets`), `tokens` (`compute_tokens`), `baselines`, `detector-bench`, `upstream-bench`, `qc-calibrate`, `clips-export` et l'exploration essaient les noms de `variants` mais seulement sous `paths.raw` (`stored_file`, X50) : ils ne voient pas une copie sur un autre disque ; `tokens` nomme alors les fichiers introuvables et s'arrête avant tout calcul. `kit <détecteur> embed` a sa propre recherche (`find`, racines listées une fois : son commentaire dit que `locate` reparcourt les disques à chaque fichier absent).
 5. **Lecteurs réseau filtrés deux fois.** `mounted_disks` écarte déjà les lecteurs réseau sous Windows (`_LOCAL_DRIVE_TYPES`). `embed._local_disks` refiltre son résultat pour écarter le type 4 (réseau), ce qui ne retire plus rien.
 6. **Docstring de `locate.py` et Linux.** Elle cite `/media/<moi>/*` et `/mnt/*` ; le code essaie aussi `/run/media/<moi>/*`, et essaie ces trois dossiers sur Mac également, après `/Volumes`.
 7. **`db.py` renvoie à « §13.3 » et « §13.7 ».** Ces numéros sont ceux de `documentation/old/feuille-de-route-V4.md` (« 13.3 Schéma SQLite », « 13.7 Règles pour l'agent »), un document rangé dans `old/`.

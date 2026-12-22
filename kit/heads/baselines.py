@@ -154,7 +154,10 @@ def with_tracks(con: Any, cfg: dict, windows: pd.DataFrame) -> pd.DataFrame:
 
 
 def read_windows(
-    windows: pd.DataFrame, raw_root: Path, channels: tuple[int | str, ...]
+    windows: pd.DataFrame,
+    raw_root: Path,
+    channels: tuple[int | str, ...],
+    renamed: dict[str, str] | None = None,
 ) -> Iterator[tuple[int, dict[int | str, np.ndarray], int]]:
     """(indice de ligne, {canal: forme d'onde}, f_e) pour chaque fenêtre, fichier par fichier.
 
@@ -162,12 +165,14 @@ def read_windows(
     de l'enregistrement, colonne `track` des fenêtres) ; tous lus par `audio.pick_channel`, la
     lecture de l'encodage. Lecture partielle (seek) : seules les secondes utiles sont lues,
     jamais écrites. Un fichier mono donne son unique canal pour chaque canal demandé.
+    `renamed` (`audio.renamed`) : dossiers renommés à la copie (`locate.stored_file`, X50).
     """
     from kit.core.audio import pick_channel
+    from kit.core.locate import stored_file
     from kit.embedding.channels import track_value
 
     for path, group in windows.groupby("path", sort=True):
-        with sf.SoundFile(Path(raw_root) / path) as f:
+        with sf.SoundFile(stored_file(raw_root, path, renamed)) as f:
             for i, row in group.iterrows():
                 f.seek(min(round(row["offset_s"] * f.samplerate), f.frames))
                 wav = f.read(round(row["dur_s"] * f.samplerate), dtype="float32", always_2d=True)
@@ -394,7 +399,8 @@ def run_baselines(
     if TRACK in channels:  # piste de l'encodage de chaque enregistrement (S60, F60)
         windows = with_tracks(con, cfg, windows)
     features: dict[Any, list[WindowFeatures | None]] = {c: [None] * len(windows) for c in channels}
-    for n, (i, waves, sr) in enumerate(read_windows(windows, raw_root, channels), start=1):
+    read = read_windows(windows, raw_root, channels, cfg["audio"].get("renamed"))
+    for n, (i, waves, sr) in enumerate(read, start=1):
         for c, wav in waves.items():
             features[c][i] = window_features(wav, sr, signal)
         if progress_every and n % progress_every == 0:

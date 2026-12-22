@@ -36,6 +36,7 @@ from kit.core.db import (
     utc_now,
 )
 from kit.core.heures import dataset_offsets, utc_offsets
+from kit.core.locate import stored_file
 from kit.embedding.channels import recording_tracks, track_value
 from kit.embedding.index import search
 from kit.embedding.store import EmbeddingStore, gated_mask
@@ -2671,13 +2672,24 @@ def compute_tokens(
             f"ou benchmark tiendra ≈ {report['memory_gb']:.2f} Go en mémoire (fold "
             f"d'apprentissage en float32){beyond}"
         )
+    # X50 : sous leur nom ou celui de `audio.renamed`, comme `embed` ; tous vérifiés avant le
+    # calcul, les têtes à jetons demandant toutes les fenêtres.
+    raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
+    files = {rid: stored_file(raw, paths[rid], renamed) for rid in todo["recording_id"].unique()}
+    absent = sorted(str(f) for f in files.values() if not f.is_file())
+    if absent:
+        raise ValueError(
+            f"{len(absent)} enregistrements sur {len(files)} introuvables sous {raw} (premier : "
+            f"{absent[0]}) : disque branché ? dossier renommé depuis l'inventaire : le déclarer "
+            "dans audio.renamed. Aucun jeton calculé"
+        )
     mode = model_params(con, eid).get("resample", "window")  # comme les embeddings du stock
     # S60 : la piste que le stock a encodée pour chaque enregistrement
     tracks = recording_tracks(con, cfg, set(todo["recording_id"]), eid)
     ids: list[str] = []
     batch: list[np.ndarray] = []
     for rid, group in todo.groupby("recording_id"):
-        wav, sr = load_audio(config_path(cfg, "raw") / paths[rid], track_value(tracks[rid]))
+        wav, sr = load_audio(files[rid], track_value(tracks[rid]))
         windows = [(o, encoder.window_s) for o in group["offset_s"]]
         batch.append(encoder.embed_tokens(*encoder_windows(encoder, wav, sr, windows, mode)))
         ids += group["window_id"].tolist()
@@ -3221,7 +3233,8 @@ def window_gate_values(
             .assign(track=lambda t: t["recording_id"].map(tracks))
         )
         values = np.full((len(todo), len(GATES)), np.nan)
-        for i, wavs, sr in read_windows(todo, config_path(cfg, "raw"), (TRACK,)):
+        raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
+        for i, wavs, sr in read_windows(todo, raw, (TRACK,), renamed):
             values[i] = gate_values(wavs[TRACK][None, :], sr, signal).iloc[0].to_numpy()
         fresh = pd.DataFrame(values, columns=list(GATES)).assign(
             window_id=todo["window_id"], track=todo["track"], signal=signature

@@ -2263,6 +2263,7 @@ def onsets(
         cfg["audio"]["channel"],
         workers=workers,
         tracks=recording_tracks(con, cfg, set(recordings["recording_id"])),  # S60
+        renamed=cfg["audio"].get("renamed"),  # X50
     )
     typer.echo(
         f"{report['computed']} enregistrements traités, {report['skipped']} déjà faits, "
@@ -2852,7 +2853,18 @@ def qc_calibrate(ctx: typer.Context) -> None:
         cfg["audio"]["channel"],
         tracks=recording_tracks(con, cfg, set(windows["recording_id"])),  # S60
         hf_hz=muffled_hf_hz(cfg["qc"]),  # F61 : la coupure du détecteur
+        renamed=cfg["audio"].get("renamed"),  # X50
     )
+    unread = indices.attrs["unread"]
+    if unread:  # X50 : avant, sautés sans rien dire
+        typer.echo(
+            f"{len(unread)} enregistrements introuvables sous {config_path(cfg, 'raw')} ou "
+            f"illisibles, hors de la calibration (premier : {unread[0]})"
+        )
+    if indices.empty:
+        typer.echo("Erreur : aucun enregistrement étiqueté n'a pu être lu : disque branché ?",
+                   err=True)  # fmt: skip
+        raise typer.Exit(1)
     table = suggest_thresholds(indices, cfg["qc"])
     for r in table.to_dict("records"):
         typer.echo(

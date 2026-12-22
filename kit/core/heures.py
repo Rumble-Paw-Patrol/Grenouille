@@ -14,6 +14,7 @@ portabilité du 09/12/2026, lot 4) :
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -102,12 +103,20 @@ def whole_day(ranges: Iterable[Iterable[float]] | None) -> bool:
     return covered >= 24
 
 
+def nfc_name(value: Any) -> str:
+    """Nom d'un jeu en Unicode NFC : un réglage par jeu se compare ainsi des deux côtés (X52 du
+    troisième tour de l'audit de portabilité : une clé collée du Finder de macOS est en NFD, la
+    base en NFC, et le réglage du jeu était ignoré sans rien dire), comme les règles de piste."""
+    return unicodedata.normalize("NFC", str(value))
+
+
 def dataset_offsets(cfg: Mapping[str, Any]) -> dict[str, float]:
     """`recorder.dataset_utc_offset_h` : {jeu : heure locale du site − UTC}, pour les jeux d'un
     détecteur qui ne sont pas dans le fuseau de `recorder.filename_utc_offset_h` (Gunshot : le
-    jeu du Belize à UTC−6 parmi des jeux à UTC−3). Vide par défaut."""
+    jeu du Belize à UTC−6 parmi des jeux à UTC−3). Vide par défaut. Noms en NFC (`nfc_name`)."""
     recorder = cfg.get("recorder") or {}
-    return {str(k): float(v) for k, v in (recorder.get("dataset_utc_offset_h") or {}).items()}
+    offsets = recorder.get("dataset_utc_offset_h") or {}
+    return {nfc_name(k): float(v) for k, v in offsets.items()}
 
 
 def utc_offsets(cfg: Mapping[str, Any], datasets: pd.Series) -> pd.Series:
@@ -121,11 +130,12 @@ def utc_offsets(cfg: Mapping[str, Any], datasets: pd.Series) -> pd.Series:
 def row_offsets(
     datasets: pd.Series, default: float, by_dataset: Mapping[str, float] | None = None
 ) -> pd.Series:
-    """`utc_offsets` sans la configuration : `by_dataset[jeu]`, sinon `default`."""
+    """`utc_offsets` sans la configuration : `by_dataset[jeu]`, sinon `default`. Noms comparés
+    en NFC (`nfc_name`)."""
     if not by_dataset:
         return pd.Series(float(default), index=datasets.index, dtype=float)
-    mapping = {str(k): float(v) for k, v in by_dataset.items()}
-    return datasets.astype(str).map(mapping).fillna(float(default)).astype(float)
+    mapping = {nfc_name(k): float(v) for k, v in by_dataset.items()}
+    return datasets.map(nfc_name).map(mapping).fillna(float(default)).astype(float)
 
 
 def local_datetimes(start_utc: pd.Series, offsets: float | pd.Series) -> pd.Series:

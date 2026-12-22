@@ -55,7 +55,8 @@ def read_evaluation_audio(
     windows = with_tracks(con, cfg, evaluation_windows(con, cfg).reset_index(drop=True))
     waves: list[np.ndarray | None] = [None] * len(windows)
     rates = np.zeros(len(windows), dtype=int)
-    for i, parts, sr in read_windows(windows, config_path(cfg, "raw"), (TRACK,)):
+    raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
+    for i, parts, sr in read_windows(windows, raw, (TRACK,), renamed):
         waves[i] = np.asarray(parts[TRACK], dtype=np.float32)
         rates[i] = sr
     target = int(pd.Series(rates).mode().iloc[0]) if len(rates) else 0

@@ -31,6 +31,7 @@ import numpy as np
 import soundfile as sf
 
 from kit.core.db import recording_id_for, recording_id_mode, recording_key
+from kit.core.heures import dataset_offsets, nfc_name
 from kit.inputs.qc import (
     apply_annotation_flags,
     apply_audio_flags,
@@ -477,9 +478,9 @@ def filename_tz(recorder: dict[str, Any], dataset: str | None = None) -> float:
     value = recorder.get("filename_tz_h")
     if value is not None:
         return float(value)
-    by_dataset = recorder.get("dataset_utc_offset_h") or {}
-    if dataset is not None and str(dataset) in {str(k) for k in by_dataset}:
-        return float({str(k): v for k, v in by_dataset.items()}[str(dataset)])
+    by_dataset = dataset_offsets({"recorder": recorder})  # noms en NFC (X52)
+    if dataset is not None and nfc_name(dataset) in by_dataset:
+        return by_dataset[nfc_name(dataset)]
     return float(recorder["filename_utc_offset_h"])
 
 
@@ -488,12 +489,11 @@ def metadata_offsets(recorder: dict[str, Any]) -> dict[str, Any]:
     `utc_offset_h` (`filename_utc_offset_h`), `filename_tz_h` (vide : celui du site de chaque
     jeu) et `dataset_utc_offset_h`. Le contrôle `clock_off` lit ainsi les noms au décalage même
     de l'ingestion (`filename_tz`, jeu par jeu)."""
-    by_dataset = recorder.get("dataset_utc_offset_h") or {}
     tz = recorder.get("filename_tz_h")
     return {
         "utc_offset_h": float(recorder["filename_utc_offset_h"]),
         "filename_tz_h": None if tz is None else float(tz),
-        "dataset_utc_offset_h": {str(k): float(v) for k, v in by_dataset.items()},
+        "dataset_utc_offset_h": dataset_offsets({"recorder": recorder}),
     }
 
 

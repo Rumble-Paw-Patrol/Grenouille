@@ -118,6 +118,19 @@ def variants(rel: str, renamed: dict[str, str] | None = None) -> list[str]:
     return out
 
 
+def stored_file(raw: Path, rel: str, renamed: dict[str, str] | None = None) -> Path:
+    """Fichier de l'enregistrement `rel` (chemin en base) sous `raw` (`paths.raw`) seulement :
+    son nom d'origine, puis celui de chaque dossier renommé à la copie (`variants`). Aucun de
+    présent : `raw/rel`, dont l'ouverture échouera. X50 du troisième tour de l'audit de
+    portabilité : une seule règle pour les relectures (jetons, débuts de notes, baselines,
+    portes, calibration du contrôle, extraits, exploration), qui ouvraient `raw/rel` alors que
+    l'encodage trouvait le fichier renommé. Les autres disques ne sont pas cherchés (`locate`)."""
+    files = [Path(raw) / name for name in variants(rel, renamed)]
+    if len(files) == 1:
+        return files[0]
+    return next((f for f in files if f.is_file()), files[0])
+
+
 def locate(
     rel: str, raw: Path | None, extra: list[Path] = (), renamed: dict[str, str] | None = None
 ) -> Path | None:

@@ -26,6 +26,7 @@ import soundfile as sf
 
 from kit.core.audio import MissingTrack, pick_channel
 from kit.core.db import window_id_for
+from kit.core.locate import stored_file
 from kit.embedding.channels import track_value
 from kit.embedding.grid import window_grid
 from kit.inputs.dataset import EXCLUDED_LABELS, interval_labels, load_spans, recording_durations
@@ -169,6 +170,7 @@ def calibration_indices(
     channel: int | str = 0,
     tracks: Mapping[str, Any] | None = None,
     hf_hz: float = MUFFLED_HF_HZ,
+    renamed: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Indices QC de chaque fenêtre (`w_*`, sur la piste lue de son enregistrement : `tracks`,
     `channels.recording_tracks`, à défaut `channel`) et de son enregistrement entier, piste par
@@ -178,14 +180,19 @@ def calibration_indices(
     pistes 0 et 1 (`muffled` : les deux étouffées), `r_sr` sa f_e (S82). Coupure du son
     étouffé : `hf_hz` (`qc.muffled_hf_hz`, F61).
 
-    Chaque enregistrement est lu une fois, en entier (lecture seule).
+    Chaque enregistrement est lu une fois, en entier (lecture seule), sous son nom ou celui de
+    `renamed` (`audio.renamed`, `locate.stored_file`, X50). Ceux qui n'ont pas pu être lus sont
+    sautés, leurs chemins rangés dans `attrs["unread"]`.
     """
+    unread: list[str] = []
     tracks = {} if tracks is None else tracks
     rows = []
     for path, group in windows.groupby("path"):
         try:
-            wav, sr = sf.read(Path(raw_root) / path, dtype="float32", always_2d=True)
-        except Exception:  # fichier illisible : déjà signalé à l'inventaire
+            file = stored_file(raw_root, path, renamed)
+            wav, sr = sf.read(file, dtype="float32", always_2d=True)
+        except Exception:  # absent ou illisible : compté, dit par `kit … qc-calibrate`
+            unread.append(str(path))
             continue
         rid = group["recording_id"].iloc[0] if "recording_id" in group else None
         try:
@@ -206,6 +213,7 @@ def calibration_indices(
             rows.append({**row.to_dict(), **whole, **part})
     out = pd.DataFrame(rows)
     out.attrs["series"] = windows.attrs.get("series")
+    out.attrs["unread"] = unread
     return out
 
 

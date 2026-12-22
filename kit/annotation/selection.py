@@ -945,7 +945,9 @@ def export_clips(
     """Extraits WAV des candidats (fenêtre ± `context_s`) dans `paths.exports/<nom>/`, avec
     `manifest.csv` (extrait → enregistrement, décalage, durée, piste) : de quoi les ouvrir dans
     Raven, Audacity, YAPAT ou tout autre outil. L'audio d'origine n'est que lu. Piste : celle de
-    chaque enregistrement (`tracks`, `channels.recording_tracks` : S60), à défaut `channel`."""
+    chaque enregistrement (`tracks`, `channels.recording_tracks` : S60), à défaut `channel`.
+    Un dossier de `audio.renamed` est lu sous son nom sur le disque (`locate.stored_file`)."""
+    from kit.core.locate import stored_file
     from kit.embedding.channels import track_value
 
     tracks = tracks if tracks is not None else {}
@@ -958,9 +960,8 @@ def export_clips(
     rows = []
     for i, c in enumerate(candidates.itertuples()):
         track = track_value(tracks.get(c.recording_id, channel))
-        wav, sr, start = read_clip(
-            config_path(cfg, "raw"), c.path, c.offset_s, c.dur_s, context_s, track
-        )
+        file = stored_file(config_path(cfg, "raw"), c.path, cfg["audio"].get("renamed"))
+        wav, sr, start = read_clip(file.parent, file.name, c.offset_s, c.dur_s, context_s, track)
         clip = f"{i:05d}_{Path(str(c.path)).stem}_{c.offset_s:.2f}.wav"
         sf.write(directory / clip, wav, sr, subtype="PCM_16")
         rows.append(
