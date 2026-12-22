@@ -592,8 +592,9 @@ def filename_conformity(
     détecteur (`recorder.filename_patterns`). Sortie : une ligne par enregistrement : `stem`,
     `extension`, `name_ok` (nom daté, date valide), `name_format` (« songmeter »,
     « audiomoth », « motif » : un motif du détecteur ou du kit, BAR-LT, SoundTrap, date ISO ;
-    vide si le nom n'est pas lu), `prefix`, `prefix_is_mic` (vide pour un nom sans préfixe :
-    AudioMoth, BAR-LT), `suffix` (texte après l'heure d'un nom Song Meter, vide d'ordinaire),
+    vide si le nom n'est pas lu), `prefix`, `prefix_is_mic` (vides pour un nom sans préfixe :
+    AudioMoth, BAR-LT, et pour un nom que l'inventaire ne lit pas, même de forme Song Meter
+    à date invalide), `suffix` (texte après l'heure d'un nom Song Meter, vide d'ordinaire),
     `extension_ok` (`.wav` ou `.flac`, sans égard à la casse, comme `ingest.iter_audio_files`).
     Règle : le nom est jugé par `ingest.parse_recording_name`, la lecture de l'inventaire
     (Song Meter `<série>_<AAAAMMJJ>_<HHMMSS>`, AudioMoth `AAAAMMJJ_HHMMSS`, puis les motifs) ;
@@ -798,7 +799,7 @@ def read_headers(
     `make`, `model`, `serial`, l'heure et le fuseau, `gain_0` (réglage nommé, « medium »),
     `battery_v` et `temperature_c` (X31 du troisième tour de l'audit de portabilité : avant,
     seuls l'heure et le fuseau en étaient tirés, X23, et un AudioMoth n'avait aucun autre
-    champ). Un fichier GUANO sans heure prend aussi l'heure du commentaire.
+    champ). Un fichier GUANO sans heure prend aussi l'heure du commentaire, s'il en donne une.
     Limite : exige le disque. Si aucun fichier de l'échantillon n'est trouvé, lève
     `FileNotFoundError` (disque débranché) ; un fichier absent seul a `found` faux. `locate`
     retient les racines où il a déjà trouvé un fichier dans la session : il cherche aussi là.
@@ -815,7 +816,7 @@ def read_headers(
                 comment = _comment_fields(path)
                 if comment and kind == "aucun":
                     fields, kind = {**fields, **comment}, "icmt"
-                elif comment:
+                elif comment.get("header_start") is not None:
                     fields.update({k: comment[k] for k in ("header_start", "tz", "tz_hours")})
         rows.append({**rec, "found": path is not None, "header_kind": kind, **fields})
     out = pd.DataFrame(rows)
