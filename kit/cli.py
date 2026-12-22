@@ -23,6 +23,7 @@ from kit.annotation.workbench import (
     MY_NAMES,
     base_annotators,
     default_annotators,
+    duplicate_label_notes,
     flagged_candidates,
     random_candidates,
     read_annotators,
@@ -420,17 +421,27 @@ def import_annotations_command(
             "fond (défaut : chaque fichier annoté l'est en entier, le reste est du fond).",
         ),
     ] = False,
+    relire: Annotated[
+        bool,
+        typer.Option(
+            "--relire",
+            help="Reprend les tables déjà importées qui se lisent autrement maintenant "
+            "(correspondance ou synonyme ajouté, table corrigée) : nouvelle version des extraits "
+            "touchés, l'ancienne reste en base. Jamais un enregistrement réécouté au poste.",
+        ),
+    ] = False,
 ) -> None:
     """Importe les bases annotées reçues (tables de sélection Raven, CSV ;
     `inputs/externes.py`) : étiquettes lues par les cibles du détecteur et
-    `annotations.correspondances`. Idempotent : une table déjà lue n'est pas réimportée."""
+    `annotations.correspondances`. Idempotent : une table déjà lue n'est pas réimportée, sauf
+    `--relire` si elle se lit autrement depuis."""
     from kit.inputs.externes import format_import_report, import_external
 
     cfg = _cfg(ctx)
     con = connect(_annotation_db(cfg))  # base absente (détecteur neuf) : l'inventaire d'abord
     try:
         report = import_external(
-            con, cfg, dossier, annotator=annotateur, complete_files=not partiel
+            con, cfg, dossier, annotator=annotateur, complete_files=not partiel, reread=relire
         )
     except FileNotFoundError as error:
         raise typer.BadParameter(str(error), param_hint="--dossier") from error
@@ -443,6 +454,8 @@ def import_annotations_command(
     # que le poste les nomme (F55).
     for line in register_base_labels(con, detecteurs.annotations_dir()):
         typer.echo(line)
+    for line in duplicate_label_notes(con):  # S100
+        typer.echo(f"attention : {line}")
     apply_annotation_flags(con)
     if report["erreurs"]:
         raise typer.Exit(1)
@@ -3068,6 +3081,18 @@ def prevalence(
         target=targets[0] if cible else None,
     )
     typer.echo(f"grille : fenêtres de {grid['window_s']:g} s au pas de {grid['hop_s']:g} s")
+    if encoder is None:  # F19 : la prévalence d'une fenêtre de 3 s n'est pas celle d'une de 5 s
+        stocks = [
+            r[0] for r in con.execute("SELECT model_id FROM models WHERE kind = 'encoder'")
+        ]
+        others = {s: float(encoder_params(con, s)["window_s"]) for s in sorted(stocks)}
+        others = {s: w for s, w in others.items() if w != float(grid["window_s"])}
+        if others:
+            typer.echo(
+                "autre fenêtre pour "
+                + ", ".join(f"{s} ({w:g} s)" for s, w in others.items())
+                + " : y mesurer la prévalence avec --encoder <stock>, à reporter par encodeur"
+            )
     chosen_text = ", ".join(chosen)
     if not out["n_windows"]:
         typer.echo(

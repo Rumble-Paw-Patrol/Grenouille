@@ -1098,10 +1098,13 @@ def ranked_points(
     Audit de portabilité : un enregistrement où l'écoute a entendu la cible (`target`,
     facultative s'il n'y en a qu'une ; `dataset.heard_recordings`) passe « verified_positive »,
     et son point « présence confirmée » (S107 ; un enregistrement écouté sans elle garde sa
-    décision : une écoute partielle ne prouve pas l'absence). Avec `cfg`, `n_annotated` compte
+    décision : une écoute partielle ne prouve pas l'absence). Avec `points.verified_negative`
+    (coupé par défaut), un enregistrement écouté en entier sans elle
+    (`dataset.silent_recordings`) passe « verified_negative » : un faux positif vérifié ne laisse
+    plus son point « à vérifier ». Avec `cfg`, `n_annotated` compte
     les enregistrements annotés hors jeu gelé, appris par la tête (`learned_recordings`, S108).
     """
-    from kit.inputs.dataset import heard_recordings
+    from kit.inputs.dataset import heard_recordings, silent_recordings
 
     if version == "latest":
         row = con.execute(
@@ -1121,12 +1124,17 @@ def ranked_points(
     )
     if decisions.empty:
         raise ValueError(f"aucune décision pour {encoder_id} {version}")
+    silent = bool(((cfg or {}).get("points") or {}).get("verified_negative", False))
     if target is not None or len(TARGET_CODES) == 1:  # S107 (plusieurs cibles : `target` dite)
+        if silent:
+            quiet = decisions["recording_id"].isin(silent_recordings(con, resolve_target(target)))
+            decisions.loc[quiet, "status"] = "verified_negative"
         heard = decisions["recording_id"].isin(heard_recordings(con, resolve_target(target)))
         decisions.loc[heard, "status"] = "verified_positive"
     if cfg is not None:  # S108
         decisions["annotated"] = decisions["recording_id"].isin(learned_recordings(con, cfg))
-    return rank_points(decisions, utc_offsets(cfg, decisions["dataset"]) if cfg else 0.0)
+    offsets = utc_offsets(cfg, decisions["dataset"]) if cfg else 0.0
+    return rank_points(decisions, offsets, count_verified_negative=silent)
 
 
 # --- File de vérification ---------------------------------------------------------------------
@@ -2522,7 +2530,9 @@ def fused_scores(
     Une fusion enregistrée avant la fusion à N entrées (clé `weights`) est relue telle quelle.
     Audit de portabilité : la persistance compte les trous au rayon rangé par la fusion (S7 ;
     6 s pour une fusion d'avant) ; une fusion d'une cible qui n'est plus celle du détecteur est
-    refusée (S10), comme une autre source dont la tête en service a changé depuis (S11) ; une
+    refusée (S10), comme une autre source dont la tête en service a changé depuis (S11 ; une
+    fusion d'avant ce contrôle n'a pas rangé ses têtes : `notes` le dit, comme un rayon des trous
+    qui n'est plus celui du détecteur quand la fusion lit `n_gaps`) ; une
     fusion qui lit le rythme (parallel, upstream) dit dans `notes` combien d'enregistrements
     scorés n'ont pas de débuts de notes (S9 : leurs descripteurs sont remplacés par la moyenne
     d'entraînement, et la porte amont les laisse passer)."""
@@ -2537,11 +2547,15 @@ def fused_scores(
             f"({', '.join(TARGET_CODES)}) : relancer `kit <détecteur> train` puis `fusion`"
         )
     target = resolve_target(stored)
-    persistence = recording_persistence(
-        scored,
-        fusion_params["persistence_threshold"],
-        float(fusion_params.get("gap_radius_s", GAP_RADIUS_S)),  # S7
-    )
+    radius = float(fusion_params.get("gap_radius_s", GAP_RADIUS_S))  # S7
+    persistence = recording_persistence(scored, fusion_params["persistence_threshold"], radius)
+    learned = (fusion_params.get("model") or {}).get("columns") or []
+    if notes is not None and "n_gaps" in learned and radius != float(gap_radius_of(cfg)):
+        notes.append(
+            f"la fusion compte les trous (n_gaps) à {radius:g} s, le rayon de son apprentissage ; "
+            f"signal_processing.gap_radius_s vaut maintenant {gap_radius_of(cfg):g} s : relancer "
+            "`kit <détecteur> fusion` pour qu'il serve"
+        )
     ids = set(scored["recording_id"])
     onsets = load_onsets(con, ids, target, recording_tracks(con, cfg, ids))  # S60
     if notes is not None and set(fusion_params.get("position", [])) & {"upstream", "parallel"}:
@@ -2579,6 +2593,12 @@ def fused_scores(
                     f"la fusion {fusion_params.get('head_model_id', '')} a appris la source "
                     f"{other} avec {recorded or 'aucune tête'}, la tête en service est "
                     f"maintenant {current} : relancer `kit <détecteur> fusion`"
+                )
+            if "source_heads" not in fusion_params and notes is not None:
+                notes.append(
+                    f"la fusion n'a pas rangé la tête de sa source {other} (apprise avant ce "
+                    f"contrôle) : {current} sert, sans savoir si c'est celle de son "
+                    "apprentissage ; relancer `kit <détecteur> fusion`"
                 )
             meta, emb = store_rows(store_for(cfg, other), set(scored["recording_id"]))
             source = meta.assign(

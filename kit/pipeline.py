@@ -1290,7 +1290,7 @@ def step_inventaire(chain: Chain) -> StepResult:
     Base absente : créée, sauf si `paths.db` est hors du dossier du détecteur dans un dossier
     absent (disque débranché : `_unplugged`)."""
 
-    from kit.annotation.workbench import register_base_labels
+    from kit.annotation.workbench import duplicate_label_notes, register_base_labels
     from kit.inputs.externes import (
         format_import_report,
         import_external,
@@ -1412,6 +1412,8 @@ def step_inventaire(chain: Chain) -> StepResult:
     audio = apply_audio_flags(con, cfg["qc"])
     chain.say(result, "drapeaux audio : " + ", ".join(f"{k} {audio[k]}" for k in AUDIO_FLAGS))
     chain.say(result, annotated_text(apply_annotation_flags(con), cfg))
+    for warning in duplicate_label_notes(con):  # S100
+        chain.say(result, f"attention : {warning}")
     line = undated_text(con)
     if line:
         chain.say(result, line)

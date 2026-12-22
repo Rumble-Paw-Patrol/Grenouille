@@ -21,6 +21,9 @@ Scores (plus haut = plus probablement la cible) :
   monte partout et ne compte pas. NaN pour une cible sans bande voisine utilisable.
 - `notes` : nombre d'onsets en bande de durée compatible avec une note (`detect_onsets`).
 - `rhythm` : nombre d'intervalles entre notes dans la plage de la cible, départagés par `notes`.
+- `band_level` : niveau médian en bande de la fenêtre (dB, pleine échelle), sans référence à la
+  fenêtre : ajouté seulement quand l'hypothèse « note brève » des deux premiers ne tient pas
+  (son continu : pluie, cours d'eau), S6 de l'audit de portabilité.
 - `template_mean`, `template_max` : corrélation normalisée maximale du spectrogramme avec le
   template moyen des notes des positifs d'entraînement, ou avec le meilleur de `n_exemplars`
   notes prises une à une. Templates appris dans chaque fold, sans le micro testé : scores hors-fold.
@@ -66,9 +69,22 @@ BASELINES = FIXED + LEARNED
 # contre la médiane de sa propre fenêtre. Un son continu (pluie) ou une note qui remplit la
 # fenêtre monte aussi la médiane : le pic ne dit plus rien, l'AP tombe sous le hasard (Rain :
 # 0,38 et 0,36 pour une part de positifs de 0,50). Le rapport écrit l'hypothèse et marque une
-# AP sous la part de positifs (référence hors fenêtre écartée : il faudrait lire tout
-# l'enregistrement, et un enregistrement tout de pluie n'en aurait pas).
+# AP sous la part de positifs.
 BRIEF = ("band_energy", "band_contrast")
+# Baseline d'un son continu, jugée seulement quand cette hypothèse ne tient pas (AP d'une de
+# BRIEF sous la part de positifs, ou note d'au moins une demi-fenêtre) : les autres détecteurs,
+# Blanci compris, gardent les mêmes lignes. Niveau absolu, pas rapporté à la médiane de
+# l'enregistrement (proposition de l'audit) : un clip tout de pluie n'a pas de fond. Mesuré le
+# 22/12/2026, une fenêtre par enregistrement : Rain (200 positifs, 200 négatifs) 0,79, contre
+# 0,44 (`band_energy`), 0,50 (niveau rapporté à l'enregistrement) et 0,50 au hasard ; Kwata (43
+# et 60) 0,60 contre 0,47 et 0,42 au hasard. Limite : dépend du gain de l'enregistreur, donc du
+# jeu ; pour la même raison, pas de porte en amont tirée de ce niveau (un seuil en dB ne passe
+# pas d'un enregistreur à l'autre).
+LEVEL = "band_level"
+LEVEL_NOTE = (
+    "niveau absolu, ajouté parce que l'hypothèse « note brève » ne tient pas ; dépend du gain "
+    "de l'enregistreur"
+)
 BELOW_CHANCE = (
     "AP sous la part de positifs (hasard) : l'hypothèse « note brève » ne tient pas (son continu, "
     "ou note qui remplit la fenêtre)"
@@ -288,6 +304,7 @@ def window_features(wav: np.ndarray, sr: int, signal_cfg: dict) -> WindowFeature
         "band_contrast": band_contrast,
         "notes": float(len(onsets)),
         "rhythm": n_rhythm + len(onsets) / 100,
+        LEVEL: float(np.median(10 * np.log10(in_band))),
     }
     spec = 10 * np.log10(power[_band_rows(freqs, spec_band)]).astype(np.float32)
     return WindowFeatures(fixed, spec)
@@ -396,7 +413,8 @@ def run_baselines(
     du signal ; ses scores hors-fold portent son code s'il y a plusieurs cibles. Une baseline
     sans aucun score fini (contraste d'une cible dont la note couvre la bande générique, sans
     bande voisine) a des métriques NaN et une `note` qui dit pourquoi, au lieu d'arrêter les
-    autres (énergie, notes, rythme, templates)."""
+    autres (énergie, notes, rythme, templates). `band_level` (`LEVEL`) n'est jugée que si
+    l'hypothèse « note brève » de `BRIEF` ne tient pas sur ce canal (S6)."""
     cible = resolve_target(target)
     signal = signal_of(cfg, cible)
     windows = evaluation_windows(con, cfg)
@@ -443,7 +461,11 @@ def run_baselines(
             band=tuple(float(f) for f in signal["band_hz"]),
             spec_band=contrast_bands(signal)[0],
         )
+        scores[LEVEL] = np.array([f.fixed[LEVEL] for f in feats])  # en dernier : jugée ou non
+        continuous = float(signal["note_max_s"]) >= float(windows["dur_s"].median()) / 2
         for name, values in scores.items():
+            if name == LEVEL and not continuous:
+                continue
             scored.append(
                 windows[["window_id", "recording_id", "y"]].assign(
                     baseline=name, channel=c, score=values
@@ -498,6 +520,9 @@ def run_baselines(
                 share = metrics["n_pos"] / max(1, metrics["n_pos"] + metrics["n_neg"])
                 if name in BRIEF and metrics["ap"] < share:  # S6 : sous le hasard
                     row["note"] = BELOW_CHANCE
+                    continuous = True
+                if name == LEVEL:
+                    row["note"] = LEVEL_NOTE
                 rows.append(row)
     table = pd.DataFrame(rows).sort_values(["level", "ap"], ascending=[True, False], kind="stable")
     table = table.reset_index(drop=True)
@@ -606,6 +631,13 @@ def write_baseline_report(
             "",
         ]
     text += brief_note_lines(table.attrs.get("note_max_s"), table.attrs.get("window_s"))
+    if (table["baseline"] == LEVEL).any():  # S6
+        text += [
+            f"`{LEVEL}` : niveau médian en bande de la fenêtre (dB, pleine échelle), la référence "
+            "d'un son continu. Niveau absolu : il dépend du gain de l'enregistreur, une AP sur "
+            "plusieurs jeux mêle la cible et l'enregistreur.",
+            "",
+        ]
     for level in ("window", "recording"):
         part = table[table["level"] == level]
         if not part.empty:

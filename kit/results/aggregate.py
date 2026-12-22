@@ -56,7 +56,11 @@ def aggregate_recording(
     return fraction, "positive"
 
 
-def rank_points(decisions: pd.DataFrame, utc_offset_h: float | pd.Series = 0.0) -> pd.DataFrame:
+def rank_points(
+    decisions: pd.DataFrame,
+    utc_offset_h: float | pd.Series = 0.0,
+    count_verified_negative: bool = False,
+) -> pd.DataFrame:
     """Classement des points (dataset, site, mic_id) à partir des décisions par enregistrement.
 
     Colonnes attendues : dataset, site, mic_id, recording_id, start_utc, fraction, status.
@@ -67,6 +71,8 @@ def rank_points(decisions: pd.DataFrame, utc_offset_h: float | pd.Series = 0.0) 
     n'a d'heure de début (clips), plutôt qu'un jour « None ».
     Colonne facultative `annotated` (booléen : enregistrement annoté, appris par la tête) :
     comptée dans `n_annotated` (S108 de l'audit de portabilité).
+    Statut « verified_negative » (écouté en entier sans la cible, `points.verified_negative`) :
+    ni positif ni à vérifier ; `count_verified_negative` les compte (`n_verified_negative`).
     """
     df = decisions.copy()
     annotated = "annotated" in df
@@ -74,6 +80,7 @@ def rank_points(decisions: pd.DataFrame, utc_offset_h: float | pd.Series = 0.0) 
     df["is_pos"] = df["status"].isin(["positive", "verified_positive"])
     df["is_flag"] = df["status"].isin(["positive", "suspect"])
     df["is_verified"] = df["status"] == "verified_positive"
+    df["is_silent"] = df["status"] == "verified_negative"
     points = (
         df.groupby(["dataset", "site", "mic_id"])
         .agg(
@@ -85,6 +92,7 @@ def rank_points(decisions: pd.DataFrame, utc_offset_h: float | pd.Series = 0.0) 
             n_days_positive=("day", lambda d: _positive_days(d, df.loc[d.index, "is_pos"])),
             max_fraction=("fraction", "max"),
             **({"n_annotated": ("annotated", "sum")} if annotated else {}),
+            **({"n_verified_negative": ("is_silent", "sum")} if count_verified_negative else {}),
         )
         .reset_index()
     )

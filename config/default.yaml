@@ -496,6 +496,14 @@ aggregate:
   min_positive_windows: 1
   min_span_s: 0.0
 
+points:
+  # Points classés (S107 de l'audit de portabilité) : true = un enregistrement écouté en entier
+  # (95 % de sa durée) sans la cible, ni doute, ni son étouffé est « vérifié négatif », quoi
+  # qu'en dise la tête ; un point dont toutes les détections sont ainsi démenties passe de « à
+  # vérifier » à « non détecté » (jamais « absent »). Utile à un corpus de clips écoutés en
+  # entier. false : la décision de la tête reste affichée.
+  verified_negative: false
+
 fusion:
   # Fusion à N entrées (DECISIONS n° 94), `kit <détecteur> fusion` (production) et `kit <détecteur> fusion-bench`.
   # logistic (poids appris, C fixé) | logistic+R50 (poids appris, C par validation groupée) |

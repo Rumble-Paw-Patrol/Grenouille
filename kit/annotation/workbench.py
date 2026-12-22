@@ -47,7 +47,7 @@ from kit.inputs.labels import (
     signals_of,
     target_of,
 )
-from kit.service import INTERVAL_LABELS, append_span
+from kit.service import CUSTOM_PREFIX, INTERVAL_LABELS, append_span
 
 CANDIDATE_COLUMNS = [
     "recording_id",
@@ -112,6 +112,37 @@ def meaning_duplicates(
 # en premier (ses boutons sont devant, et `ordered_classes` la retient d'abord) ; la classe reste
 # connue (labels de la base, `LABELS` inchangé), sous un nom qui la distingue de la cible.
 DUPLICATES = meaning_duplicates()
+
+def duplicate_label_notes(con: sqlite3.Connection) -> list[str]:
+    """Une ligne par étiquette hors cibles de la base qui dit la même chose qu'une cible (classe
+    en double, `meaning_duplicates` : « rain » pour la cible `pluie` ; étiquette ajoutée du nom
+    de la cible : `custom_pluie`), avec le nombre de fenêtres et d'intervalles courants qui la
+    portent : ils comptent comme des négatifs de la cible, donc sans doute à tort (S100 de
+    l'audit de portabilité ; rien n'est changé en base). Vide pour A. blanci."""
+    from kit.inputs.dataset import current_intervals, current_labels, load_spans
+
+    spans, intervals = load_spans(con)
+    valid = current_intervals(spans, intervals[intervals["span_id"].isin(spans["span_id"])])
+    counts = pd.concat([current_labels(con)["label"], valid["label"]]).value_counts()
+    names = {
+        _plain(t[key]): t["code"]
+        for t in TARGETS
+        for key in ("code", "espece", "nom_court")
+        if t.get(key)
+    }
+    twins = meaning_duplicates(TARGETS)
+    out = []
+    for label, n in sorted(counts.items()):
+        code = twins.get(label)
+        if code is None and str(label).startswith(CUSTOM_PREFIX):
+            code = names.get(_plain(str(label).removeprefix(CUSTOM_PREFIX)))
+        if code is not None:
+            out.append(
+                f"{n} annotations « {label} », comptées comme négatifs de la cible {code}, dont "
+                f"elles ont le nom : si c'est elle, les réétiqueter « {code} » au poste"
+            )
+    return out
+
 
 # Réponses proposées à l'écoute : labels du schéma (§5), dans l'ordre des boutons.
 ANSWERS = (

@@ -22,6 +22,8 @@
 #     (mois forts), elles font aussi les strates de `select --method phenology`, à défaut de
 #     selection.phenology ;
 #   aggregate : règle de décision par enregistrement ;
+#   points.verified_negative : true si les enregistrements sont écoutés en entier (clips) : une
+#     détection démentie à l'écoute ne laisse plus son point « à vérifier » ;
 #   pipeline.encoders : encodeurs du clic 2 ;
 #   qc.muffled_hf_ratio et qc.muffled_cusum_h : seuils du son étouffé, calibrés sur les Song
 #     Meter de l'ONF (0,05 et 4,0) ; à vérifier sur les premiers enregistrements annotés

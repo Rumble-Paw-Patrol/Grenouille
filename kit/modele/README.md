@@ -29,7 +29,7 @@ Les tables déposées dans `annotations_recues/` (Raven, Audacity, CSV d'un part
 - une cible notée douteuse (« ? », « douteux », « incertain », « cf. ») devient `<code>_uncertain` : écartée de l'apprentissage ;
 - toute autre étiquette (nom vernaculaire, faute de frappe, autre taxon) est rangée en `inconnu_<nom>` : ses fenêtres sont écartées de l'apprentissage, ni positives ni négatives, et le bilan de l'import la compte.
 
-Pour rattacher une étiquette, l'ajouter à `annotations.correspondances` dans `detecteur.yaml` : vers un code de cible (positif), vers `custom_<nom>` (négatif nommé : un autre son), ou vers une étiquette hors cibles du schéma (`background` pour du fond, `bird`, `rain`…). Puis renommer la table pour la réimporter : une table déjà lue n'est pas relue. Exemple :
+Pour rattacher une étiquette, l'ajouter à `annotations.correspondances` dans `detecteur.yaml` : vers un code de cible (positif), vers `custom_<nom>` (négatif nommé : un autre son), ou vers une étiquette hors cibles du schéma (`background` pour du fond, `bird`, `rain`…). Puis `uv run kit $nom_bas import-annotations --relire` : une table déjà lue n'est pas relue d'elle-même, le clic 1 dit seulement ce qui se lirait autrement (la renommer la réimporte aussi). Exemple :
 
 ```yaml
 annotations:

@@ -32,6 +32,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Fait : compte par point les enregistrements, positifs, suspects, vérifiés, jours positifs, fraction maximale ; statut « présence confirmée » seulement avec une validation humaine, « à vérifier » s'il y a un positif ou un suspect, sinon « non détecté » (jamais « absent ») ; tri par statut puis force.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S55) : `rank_points(decisions, utc_offset_h=0.0)` compte des jours locaux (décalage du site, un nombre ou une série ; 0 = jours UTC, comme avant) ; `n_days_positive` (entier nullable) ne compte que les positifs datés et reste vide pour un point dont tous les positifs sont sans date. `service.ranked_points(…, cfg)` passe le décalage de chaque jeu ; `cli.score` écrit « jours inconnus (sans date) ».
 - Lot 10 de l'audit de portabilité (21/12/2026) : `service.ranked_points(…, cfg, target)` marque « vérifié positif » les enregistrements où la cible a été entendue (`dataset.heard_recordings` : labels et intervalles valables, verdicts du détecteur exclus), d'où « présence confirmée » (S107 ; avant, aucun code n'écrivait ce statut). Avec une colonne `annotated` (enregistrements appris par la tête, `service.learned_recordings`), `rank_points` compte `n_annotated` par point (S108).
+- Restes des lots 9 et 10 de l'audit de portabilité (22/12/2026) (S107) : `count_verified_negative=True` (passé par `service.ranked_points` si `points.verified_negative`) ajoute `n_verified_negative` ; un enregistrement « verified_negative » (écouté en entier sans la cible, `dataset.silent_recordings`) n'est ni positif ni à vérifier : un point dont toutes les détections sont démenties devient « non détecté ». Coupé par défaut : les points de Blanci et des autres détecteurs ne changent pas.
 
 ## `activity.py` : courbes d'activité et patrons publiés
 
@@ -92,7 +93,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 ## Fonctions de `service.py` changées au lot 3-A2
 
-#### `activity_curves(con, encoder_id, cfg, version="default", fusion=False, dataset=None, by="site", reference=None, include_suspect=False, target=None, method="logistic")` — [service.py:3048](../service.py#L3048)
+#### `activity_curves(con, encoder_id, cfg, version="default", fusion=False, dataset=None, by="site", reference=None, include_suspect=False, target=None, method="logistic")` — [service.py:3068](../service.py#L3068)
 
 - Quand : `kit <détecteur> activity` et l'étape `scores` de `kit <détecteur> pipeline` (lot 3-A1).
 - Fait : charge la tête de la méthode (`load_head(…, method=method)`), prend son `threshold_id` (ou celui de la fusion, logistique seulement : `fusion=True` avec une autre méthode lève `ValueError` « --fusion : la fusion est enregistrée pour la logistique seulement »), lit les décisions (`detections_table`), trace les courbes, les confronte à `activity.reference` (lue par `cfg.get`, section facultative) et aux courbes numérisées.
@@ -101,12 +102,12 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 - Lot 7 de l'audit de portabilité (20/12/2026) (S88) : passe les décisions par `hourly_detections` (modèle et seuil de la tête, ou de la fusion avec `fusion`) ; une note dit combien d'enregistrements ont été découpés et que l'unité est alors la tranche.
 - Lot 10 de l'audit de portabilité (21/12/2026) : `activity_curves(…, exclude_learned=False)` compte les enregistrements appris par la tête (`learned`, et une note) et, avec `exclude_learned` (`kit … activity --sans-annotes`), les écarte des courbes (S108) ; avec `fusion`, le nom (`activity_stem(…, fusion=True)`) et la description disent « fusion » (S109).
 
-#### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:2040](../service.py#L2040)
+#### `cluster_flags(cfg)` et `CLUSTER_FLAGS` — [service.py:2048](../service.py#L2048)
 
 - Quand : par `run_clustering`, pour la colonne « signalée » du tableau des groupes.
-- Renvoie : `CLUSTER_FLAGS` = `saturation`, `rain`, `muffled` ([service.py:2040](../service.py#L2040)), sans `muffled` si le détecteur garde les micros étouffés (`qc.excluding_flags` sans lui : Kwata, Gunshot, Rain) et sans un drapeau que `annotations.correspondances` lit comme une de ses cibles (Rain : `rain` → `pluie`, qui serait la cible elle-même). Blanci : les trois, comme avant.
+- Renvoie : `CLUSTER_FLAGS` = `saturation`, `rain`, `muffled` ([service.py:2048](../service.py#L2048)), sans `muffled` si le détecteur garde les micros étouffés (`qc.excluding_flags` sans lui : Kwata, Gunshot, Rain) et sans un drapeau que `annotations.correspondances` lit comme une de ses cibles (Rain : `rain` → `pluie`, qui serait la cible elle-même). Blanci : les trois, comme avant.
 
-#### `run_clustering(con, encoder_id, cfg, mode="c0", n=None, target=None)` — [service.py:2061](../service.py#L2061)
+#### `run_clustering(con, encoder_id, cfg, mode="c0", n=None, target=None)` — [service.py:2069](../service.py#L2069)
 
 - Lot 3-A2 : en mode `c1`, `cluster.c1_site` vide (générique) ne passe plus `filters={"site": None}` mais aucun filtre : les positifs de tous les sites (avant, `None` ne filtrait déjà rien, mais un `c1_site: ""` aurait cherché un site vide et levé « aucun embedding ») ; la colonne « signalée » suit `cluster_flags(cfg)`.
 - C1 à plusieurs cibles (S36, lot 3b) : les positifs d'une cible (`target`, obligatoire en C1), le résumé la nomme ; `cluster --cible`, fichiers `cluster_c1_<stock>_<cible>`. C0 ne lit pas de cible (`--cible` refusée).

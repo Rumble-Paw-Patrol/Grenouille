@@ -991,6 +991,50 @@ def heard_recordings(con: sqlite3.Connection, target: str) -> set[str]:
     return set(labels.loc[sure, "recording_id"]) | set(valid.loc[heard, "recording_id"])
 
 
+# Labels d'une écoute gênée (son étouffé) : elle ne prouve pas l'absence d'une cible.
+_MUFFLED_LABELS = ("artefact_muffled", "artefact_in_bag")
+
+
+def silent_recordings(con: sqlite3.Connection, target: str) -> set[str]:
+    """Enregistrements écoutés en entier (au moins `evaluate.MIN_LISTENED` de leur durée, la
+    règle des négatifs jugés, S4) sans que la cible `target` y soit entendue ni soupçonnée :
+    aucun label courant ni intervalle encore valable de la cible, même douteux, aucune étiquette
+    reçue inconnue, aucun « son étouffé ». Temps écouté : fenêtres étiquetées (hors verdicts
+    d'un autre détecteur) et extraits où la cible était cherchée (`conditions.targets`). Une
+    durée absente de la base ne prouve rien. Statut « verified_negative » des points, si
+    `points.verified_negative` (S107 de l'audit de portabilité)."""
+    from kit.evaluation.evaluate import MIN_LISTENED
+
+    def open_question(labels: pd.Series) -> pd.Series:
+        return (
+            (labels.map(target_of) == target)
+            | labels.isin(("uncertain", *_MUFFLED_LABELS))
+            | labels.map(is_unknown).astype(bool)
+        )
+
+    labels = current_labels(con)
+    spans, intervals = load_spans(con)
+    valid = current_intervals(spans, intervals[intervals["span_id"].isin(spans["span_id"])])
+    unsure = set(labels.loc[open_question(labels["label"]), "recording_id"])
+    unsure |= set(valid.loc[open_question(valid["label"]), "recording_id"])
+    unsure |= set(spans.loc[open_question(spans["other_label"]), "recording_id"])
+    if "searched" in spans:  # plusieurs cibles : un extrait où on ne la cherchait pas
+        known = spans["searched"].map(lambda s: not s or s != s or target in str(s).split("|"))
+        spans = spans[known.astype(bool)]
+    labels = labels[~labels["source"].isin(DETECTOR_VERDICT_SOURCES)]
+    windows = labels.assign(start_s=labels["offset_s"], end_s=labels["offset_s"] + labels["dur_s"])
+    columns = ["recording_id", "start_s", "end_s"]
+    parts = [f[columns] for f in (windows, spans) if len(f)]
+    if not parts:
+        return set()
+    heard = _union_by_recording(pd.concat(parts, ignore_index=True))
+    length = heard["recording_id"].map(recording_durations(con))
+    seconds = np.minimum(heard["end_s"], length) - np.maximum(heard["start_s"], 0.0)
+    share = seconds.clip(lower=0).groupby(heard["recording_id"]).sum(min_count=1)
+    share = share / length.groupby(heard["recording_id"]).first()
+    return set(share.index[share >= MIN_LISTENED]) - unsure
+
+
 def benchmark_subset(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     """Enregistrements à encoder pour le benchmark : les annotés (`benchmark_recordings`).
     `cfg` est gardé pour la forme des appels (`kit … embed --subset benchmark`)."""
