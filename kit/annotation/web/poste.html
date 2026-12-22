@@ -381,7 +381,8 @@ async function render() {
     intervals: current, ivkey: ivkey(),
     others: Object.entries(shownOthers(it)).map(([who, intervals]) => ({who, intervals})),
     qualities: P.qualities, channel: P.channel, height: 320, choose_label: !!P.choose_label,
-    next: next && nextSrcs ? tracks(next, nextSrcs) : [],
+    // Une liste de pistes par extrait suivant, ici un seul (`prepareNext` du visualiseur).
+    next: next && nextSrcs ? [tracks(next, nextSrcs)] : [],
   };
   const dark = !matchMedia("(prefers-color-scheme: light)").matches;
   $("viewer").contentWindow.postMessage(
