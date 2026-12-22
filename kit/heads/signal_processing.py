@@ -415,16 +415,18 @@ def compute_onsets(
     `signals` ({code : réglages du signal}, `labels.signals_of`) : l'audio est lu une fois
     (lecture seule), dans `workers` fils, et seules les cibles qui manquent sont calculées.
     Piste : `tracks` ({recording_id : piste}, `channels.recording_tracks`, S60), à défaut
-    `channel` ; des débuts rangés sur une autre piste sont recalculés. `renamed`
-    (`audio.renamed`) : dossiers renommés à la copie (`locate.stored_file`, X50).
+    `channel` ; des débuts rangés sur une autre piste sont recalculés. Fichiers
+    cherchés comme l'encodage les trouve (`locate.RecordingFinder`, X50) : dossiers renommés à
+    la copie (`renamed`, `audio.renamed`), autres disques branchés.
 
     Rapport : `computed`, `skipped`, `errors` (fichier illisible, ou calcul en erreur : compté,
     les suivants continuent, B38), `onsets`, et `beyond_band` : enregistrements dont la f_e
     est trop basse pour la bande d'une cible (`band_beyond`) ; ils reçoivent 0 début de note
-    pour elle, rangé (une relance ne les reprend pas)."""
+    pour elle, rangé (une relance ne les reprend pas) ; `outside_raw` : fichiers lus sur un
+    autre disque que `raw_root`."""
     from kit.core.ahead import ahead
     from kit.core.audio import load_audio
-    from kit.core.locate import stored_file
+    from kit.core.locate import RecordingFinder
     from kit.embedding.channels import track_value
 
     tracks = {} if tracks is None else tracks
@@ -447,11 +449,14 @@ def compute_onsets(
         "errors": 0,
         "onsets": 0,
         "beyond_band": 0,
+        "outside_raw": 0,
     }
+    find = RecordingFinder(raw_root, renamed)
 
     def prepare(rec) -> tuple[dict[str, np.ndarray], bool] | None:
         try:
-            file = stored_file(raw_root, rec.path, renamed)
+            rate, duration = getattr(rec, "sample_rate", None), getattr(rec, "duration_s", None)
+            file = find(rec.path, rate, duration)
             wav, sr = load_audio(file, track_value(track_of(rec.recording_id)))
             targets = missing[rec.recording_id]
             beyond = any(band_beyond(signals[t]["band_hz"], sr) for t in targets)
@@ -472,6 +477,7 @@ def compute_onsets(
         if report["computed"] % commit_every == 0:
             con.commit()
     con.commit()
+    report["outside_raw"] = find.outside
     return report
 
 

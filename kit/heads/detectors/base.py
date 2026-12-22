@@ -50,13 +50,14 @@ def read_evaluation_audio(
     vers la plus fréquente."""
     from kit.core.audio import resample
     from kit.core.config import config_path
+    from kit.core.locate import inventory_audio
     from kit.heads.baselines import TRACK, evaluation_windows, read_windows, with_tracks
 
     windows = with_tracks(con, cfg, evaluation_windows(con, cfg).reset_index(drop=True))
     waves: list[np.ndarray | None] = [None] * len(windows)
     rates = np.zeros(len(windows), dtype=int)
     raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
-    for i, parts, sr in read_windows(windows, raw, (TRACK,), renamed):
+    for i, parts, sr in read_windows(windows, raw, (TRACK,), renamed, inventory_audio(con)):
         waves[i] = np.asarray(parts[TRACK], dtype=np.float32)
         rates[i] = sr
     target = int(pd.Series(rates).mode().iloc[0]) if len(rates) else 0

@@ -18,7 +18,12 @@ from __future__ import annotations
 import os
 import string
 import sys
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from threading import Lock
+from typing import Any
+
+from kit.core.heures import nfc_name
 
 # Racines qui ont déjà donné un enregistrement, la plus récente d'abord (le temps du processus).
 _FOUND: list[Path] = []
@@ -108,27 +113,121 @@ def candidate_roots(raw: Path | None, extra: list[Path] = ()):
 
 def variants(rel: str, renamed: dict[str, str] | None = None) -> list[str]:
     """`rel`, puis le même chemin sous chaque nom de dossier qui a remplacé le sien à la copie
-    sur un disque du stage (`audio.renamed`)."""
+    sur un disque du stage (`audio.renamed`). Dossiers comparés en NFC (`heures.nfc_name`),
+    comme les réglages par jeu (X52) : une clé collée du Finder de macOS est en NFD."""
     rel = str(rel).replace("\\", "/")
     out = [rel]
+    parts = rel.split("/")
     for old, new in (renamed or {}).items():
         old = old.strip("/")
-        if rel.startswith(old + "/"):
-            out.append(new.strip("/") + rel[len(old) :])
+        depth = old.count("/") + 1
+        if len(parts) > depth and nfc_name("/".join(parts[:depth])) == nfc_name(old):
+            out.append("/".join([new.strip("/"), *parts[depth:]]))
     return out
 
 
 def stored_file(raw: Path, rel: str, renamed: dict[str, str] | None = None) -> Path:
     """Fichier de l'enregistrement `rel` (chemin en base) sous `raw` (`paths.raw`) seulement :
     son nom d'origine, puis celui de chaque dossier renommé à la copie (`variants`). Aucun de
-    présent : `raw/rel`, dont l'ouverture échouera. X50 du troisième tour de l'audit de
-    portabilité : une seule règle pour les relectures (jetons, débuts de notes, baselines,
-    portes, calibration du contrôle, extraits, exploration), qui ouvraient `raw/rel` alors que
-    l'encodage trouvait le fichier renommé. Les autres disques ne sont pas cherchés (`locate`)."""
+    présent : `raw/rel`, dont l'ouverture échouera. Pour ce qui se lit sans l'inventaire
+    (extraits, exploration) et pour le contrôle audio ; l'encodage et les relectures des
+    enregistrements encodés cherchent aussi sur les autres disques (`RecordingFinder`, X50)."""
     files = [Path(raw) / name for name in variants(rel, renamed)]
     if len(files) == 1:
         return files[0]
     return next((f for f in files if f.is_file()), files[0])
+
+
+def same_audio(path: Path, sample_rate: Any, duration_s: Any) -> bool:
+    """S95 : le fichier a-t-il la f_e et la durée (à 0,05 s près) rangées à l'inventaire ?
+    Sans f_e ni durée en base, ou fichier illisible : non."""
+    import soundfile as sf
+
+    try:
+        info = sf.info(str(path))
+        rate, duration = float(sample_rate), float(duration_s)
+        same_length = abs(info.frames / info.samplerate - duration) < 0.05
+        return int(info.samplerate) == int(rate) and same_length
+    except Exception:  # noqa: BLE001  (fichier illisible ou inventaire incomplet : refusé)
+        return False
+
+
+def inventory_audio(con: Any) -> dict[str, tuple[Any, Any]]:
+    """{chemin en base : (f_e, durée)} : ce que `RecordingFinder` compare avant de prendre une
+    copie, pour les appelants qui n'ont que le chemin des enregistrements."""
+    rows = con.execute("SELECT path, sample_rate, duration_s FROM recordings")
+    return {path: (rate, duration) for path, rate, duration in rows}
+
+
+class RecordingFinder:
+    """Fichier d'un enregistrement inventorié, comme l'encodage le trouve : `raw` (`paths.raw`)
+    d'abord, toujours, puis la racine de chaque disque branché, sous son nom en base et ceux de
+    `renamed` (`audio.renamed`, `variants`). Une copie hors de `raw` n'est prise que si sa f_e
+    et sa durée sont celles de l'inventaire (S95 de l'audit de portabilité : une sauvegarde
+    rééchantillonnée, ou un autre projet aux mêmes noms AAAAMMJJ_HHMMSS, ne passe pas) ; f_e et
+    durée viennent de l'appel, à défaut de `known` (`inventory_audio`), et sans elles rien n'est
+    pris hors de `raw`. Aucun de présent : `raw/rel`, dont l'ouverture échouera.
+
+    Une seule règle pour l'encodage et pour les relectures (jetons, débuts de notes, baselines,
+    portes, détecteurs, calibration du contrôle) : X50 du troisième tour, un corpus réparti sur
+    deux disques s'encodait, puis ces commandes ne trouvaient que la moitié de `raw`.
+
+    Les disques sont listés une fois, au premier fichier absent de `raw` ; le dernier qui a
+    servi passe devant les autres. Appelable depuis plusieurs fils. `outside` : nombre de
+    lectures hors de `raw` ; `last_root` : la dernière racine qui a donné un fichier."""
+
+    def __init__(
+        self,
+        raw: Path,
+        renamed: dict[str, str] | None = None,
+        known: Mapping[str, tuple[Any, Any]] | None = None,
+    ) -> None:
+        self.raw = Path(raw)
+        self.renamed = renamed
+        self.known = known or {}
+        self.outside = 0
+        self.last_root: Path | None = None
+        self._disks: list[Path] | None = None
+        self._lock = Lock()
+
+    def __call__(self, rel: str, sample_rate: Any = None, duration_s: Any = None) -> Path:
+        names = variants(rel, self.renamed)
+        for name in names:
+            if (self.raw / name).is_file():
+                self.last_root = self.raw
+                return self.raw / name
+        if sample_rate is None or duration_s is None:
+            sample_rate, duration_s = self.known.get(rel, (None, None))
+        if sample_rate is None or duration_s is None:
+            return self.raw / names[0]
+        with self._lock:
+            if self._disks is None:
+                self._disks = [d for d in mounted_disks() if d != self.raw]
+            disks = list(self._disks)
+        for disk in disks:
+            for name in names:
+                full = disk / name
+                if full.is_file() and same_audio(full, sample_rate, duration_s):
+                    with self._lock:
+                        self._disks = [disk, *(d for d in self._disks if d != disk)]
+                        self.outside += 1
+                        self.last_root = disk
+                    return full
+        return self.raw / names[0]
+
+
+def check_present(files: Iterable[Path], raw: Path, consequence: str) -> None:
+    """ValueError qui compte les fichiers absents et nomme le premier (X50) : avant un calcul qui
+    les demande tous, plutôt qu'une exception de lecture au milieu. `consequence` : ce qui n'a
+    pas été fait."""
+    files = list(files)
+    absent = sorted(str(f) for f in files if not f.is_file())
+    if absent:
+        raise ValueError(
+            f"{len(absent)} enregistrements sur {len(files)} introuvables sous {raw} et sur les "
+            f"autres disques branchés (premier : {absent[0]}) : disque branché ? dossier renommé "
+            f"depuis l'inventaire : le déclarer dans audio.renamed. {consequence}"
+        )
 
 
 def locate(

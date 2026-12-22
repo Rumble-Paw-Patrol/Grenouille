@@ -35,7 +35,7 @@ from kit.core.ahead import ahead as read_ahead
 from kit.core.audio import MissingTrack, cut_windows, load_audio, load_slice, resample
 from kit.core.db import utc_now, window_id_for
 from kit.core.heures import in_hours, local_hours, row_offsets, whole_day  # noqa: F401
-from kit.core.locate import mounted_disks, variants
+from kit.core.locate import RecordingFinder
 from kit.embedding.channels import (
     MUFFLED_0_CHANNEL,
     annotation_channels,
@@ -359,28 +359,6 @@ def missing_logits(con: sqlite3.Connection, encoder: Encoder, eid: str) -> dict[
     return out
 
 
-def _same_audio(path: Path, rec: Any) -> bool:
-    """S95 : le fichier a-t-il la f_e et la durée (à 0,05 s près) rangées à l'inventaire ?
-    Sans f_e ni durée en base, ou fichier illisible : non."""
-    try:
-        info = sf.info(str(path))
-        rate, duration = float(rec.sample_rate), float(rec.duration_s)
-    except Exception:  # noqa: BLE001  (fichier illisible ou colonnes absentes : refusé)
-        return False
-    same_length = abs(info.frames / info.samplerate - duration) < 0.05
-    return int(info.samplerate) == int(rate) and same_length
-
-
-def _local_disks() -> list[Path]:
-    """Disques branchés sans les lecteurs réseau : un fichier absent y coûte une seconde."""
-    disks = mounted_disks()
-    if sys.platform != "win32":
-        return disks
-    import ctypes
-
-    return [d for d in disks if ctypes.windll.kernel32.GetDriveTypeW(str(d)) != 4]  # 4 : réseau
-
-
 class PartitionPathError(ValueError):
     """Un dossier du stock ne pourrait pas être créé : nom de jeu ou de site impossible (B32),
     chemin trop long sous Windows sans LongPathsEnabled (B33)."""
@@ -579,31 +557,17 @@ def _embed(
     began = perf_counter()
     recordings = recordings.assign(month=recordings["start_utc"].map(month_of))
 
-    # Racines cherchées une fois pour toutes : `locate` reparcourt les disques à chaque fichier
-    # absent (disque non branché), ce qui arrête l'encodage.
-    roots = [Path(raw_root), *(d for d in _local_disks() if d != Path(raw_root))]
-
-    last_root: list[Path] = []  # dernier disque qui a donné un fichier
+    # Disques listés une fois pour toutes : `locate` les reparcourt à chaque fichier absent
+    # (disque non branché), ce qui arrête l'encodage.
+    finder = RecordingFinder(raw_root, renamed)
 
     def find(rec: Any) -> Path:
-        """S95 : `paths.raw` d'abord, toujours ; seul l'ordre des secours (autres disques) suit
-        le dernier qui a servi. Une copie hors de `paths.raw` n'est prise que si sa f_e et sa
-        durée sont celles de l'inventaire (une sauvegarde rééchantillonnée, ou un autre projet
-        aux mêmes noms AAAAMMJJ_HHMMSS, ne passe pas) ; elle est comptée (`outside_raw`)."""
-        names = variants(rec.path, renamed)
-        for root in roots:
-            for name in names:
-                full = root / name
-                if not full.is_file():
-                    continue
-                if root != Path(raw_root):
-                    if not _same_audio(full, rec):
-                        continue
-                    roots.insert(1, roots.pop(roots.index(root)))
-                    report.outside_raw += 1
-                last_root[:] = [root]
-                return full
-        return Path(raw_root) / rec.path
+        """S95 : `paths.raw` d'abord, puis une copie de même f_e et de même durée sur un autre
+        disque, comptée (`outside_raw`)."""
+        rate, duration = getattr(rec, "sample_rate", None), getattr(rec, "duration_s", None)
+        path = finder(rec.path, rate, duration)
+        report.outside_raw = finder.outside
+        return path
 
     def prepare(rec: Any) -> _Audio:
         """Fil de lecture ; une mémoire insuffisante n'est pas un fichier illisible (B9)."""
@@ -692,8 +656,9 @@ def _embed(
         return emb
 
     def check_disk() -> None:
-        if last_root and not last_root[0].exists():  # disque débranché en route
-            raise RuntimeError(f"{last_root[0]} n'est plus accessible ; relancer")
+        root = finder.last_root
+        if root is not None and not root.exists():  # disque débranché en route
+            raise RuntimeError(f"{root} n'est plus accessible ; relancer")
 
     def too_big(rec: Any) -> None:
         report.memory += 1

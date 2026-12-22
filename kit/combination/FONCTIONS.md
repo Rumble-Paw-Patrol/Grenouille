@@ -73,14 +73,14 @@ L'emplacement du traitement du signal est une liste parmi `SEQ_POSITIONS` ([stac
 
 - Lot 10 de l'audit de portabilité (21/12/2026) (F18) : sans débuts de notes de la cible (`kit … onsets` jamais lancé : Gunshot, Rain, Kwata), les emplacements par défaut qui en demandent (upstream, parallel) sont sautés et `notes` le dit (avant : arrêt sur « aucun début de note ») ; demandés par `positions`, ils les exigent toujours. Le rapport de vraisemblance du plancher est `decision.min_likelihood_ratio` (S2). La persistance compte les trous au rayon `signal_processing.gap_radius_s` (S7), comme `service.train_fusion`, qui range ce rayon et l'identifiant de la tête de chaque source `head:<enc>` (`source_heads`, S11) ; `service.fused_scores` relit le rayon, refuse une source dont la tête par défaut a changé et une cible absente de `cibles.yaml` (S10), et dit combien d'enregistrements scorés n'ont pas de débuts de notes (S9).
 
-- Quand : c'est la commande `kit <détecteur> fusion-bench` ([`cli.fusion_bench`](../cli.py#L2348)).
+- Quand : c'est la commande `kit <détecteur> fusion-bench` ([`cli.fusion_bench`](../cli.py#L2354)).
 - Reçoit : l'encodeur, et au besoin les méthodes (défaut `fusion.benchmark_methods`, sinon `FUSION_METHODS`), les emplacements (défaut `fusion.benchmark_positions`, sinon `DEFAULT_POSITIONS`, [stacking.py:86](stacking.py#L86)), les autres sources. Renvoie : un dictionnaire : `table` (AP par emplacement, méthode et niveau), `comparisons` (écart apparié à la tête seule), `weights` (part de chaque entrée), `n_windows`, `n_with_onsets`.
 - Fait : 1. `build_level1` une fois (les débuts de notes sont exigés si un emplacement contient `upstream` ou `parallel`) ; 2. pour chaque emplacement, et chaque méthode s'il y a quelque chose à fusionner (sinon une seule ligne `none`) : scores hors-fold (`_fused`), rangés dans le stock commun sous `<encodeur>/fusion:<emplacement>/<méthode>` ; 3. métriques aux niveaux fenêtre et enregistrement (`evaluate`, avec l'AP d'avant recalibration si elle existe) ; 4. comparaison à la tête seule par tirage avec remise apparié, au niveau enregistrement, des micros entiers (n° 139, comme `service.train_fusion` ; lot N-bancs du troisième tour de l'audit de portabilité ; avant : des enregistrements) ; 5. part de chaque entrée dans la fusion finale.
 - Détail : la méthode `weighted` est sautée si `fusion.weights` est vide.
 
 #### `positions_from(value)` et `position_tag(position)` — [stacking.py:96](stacking.py#L96)
 
-- `positions_from` : appelée par [`cli.fusion_bench`](../cli.py#L2348), `service.train_fusion`, `fusion_benchmark`. Accepte une liste, un texte (`"parallel,downstream"`), `"none"`, `"aucun"`, vide ou `None` ; rend la liste dans l'ordre amont, parallèle, aval ; un nom inconnu lève `ValueError`.
+- `positions_from` : appelée par [`cli.fusion_bench`](../cli.py#L2354), `service.train_fusion`, `fusion_benchmark`. Accepte une liste, un texte (`"parallel,downstream"`), `"none"`, `"aucun"`, vide ou `None` ; rend la liste dans l'ordre amont, parallèle, aval ; un nom inconnu lève `ValueError`.
 - `position_tag` ([stacking.py:109](stacking.py#L109)) : `parallel+downstream`, ou `aucun` pour une liste vide ; sert de nom dans les tableaux et le stock hors-fold.
 
 #### `store_rows(store, recording_ids)` — [stacking.py:113](stacking.py#L113)
@@ -146,7 +146,7 @@ Combine des modèles déjà évalués. Lit : le stock de scores hors-fold `paths
 
 #### `run_ensemble(con, cfg, sources, methods=None, allow_mixed=False)` — [ensemble.py:92](ensemble.py#L92)
 
-- Quand : `kit <détecteur> ensemble --sources a,b,…` ([`cli.ensemble`](../cli.py#L2420)).
+- Quand : `kit <détecteur> ensemble --sources a,b,…` ([`cli.ensemble`](../cli.py#L2426)).
 - Reçoit : au moins deux noms de sources du stock hors-fold (encodeur et tête, baseline, fusion, détecteur ; `kit <détecteur> sources` les liste), et les méthodes (défaut : `mean`, `rank_mean`, `max`, `logistic`, `weight_grid`). Renvoie : `table` (AP de chaque source et de chaque ensemble, par enregistrement), `comparisons` (chaque ensemble contre la meilleure source seule, bootstrap apparié), `n_recordings`.
 - Fait : 1. refuse une méthode inconnue ; 2. `recording_table` ; 3. évalue chaque source seule et retient la meilleure ; les métriques gardées sont l'AP, son intervalle, les unités tirées, la source du seuil et les rappels de `benchmark.precisions` (`evaluation/evaluate.recall_columns` ; `recall@p0.1` était écrit en dur et levait `KeyError` hors des précisions par défaut, B31 de l'audit de portabilité) ; 4. pour chaque méthode, scores hors-fold de la combinaison (`fusion_model_oof`, sur les folds déjà attribués aux points d'écoute, avec des poids égaux pour `weighted`) ; 5. range ces scores sous `ensemble:<méthode>(<a>+<b>)`.
 - Pourquoi (docstring du fichier) : un ensemble n'est jugé que contre sa meilleure source seule ; s'il n'y gagne pas, il ne vaut pas le double calcul. Travailler par enregistrement permet de combiner des grilles différentes (3 s, 5 s).
@@ -156,7 +156,7 @@ Combine des modèles déjà évalués. Lit : le stock de scores hors-fold `paths
 
 #### `concat_benchmark(con, cfg, encoder_ids, methods=None, target=None)` — [ensemble.py:197](ensemble.py#L197)
 
-- Quand : `kit <détecteur> ensemble --concat a,b` ([`cli.ensemble`](../cli.py#L2420)).
+- Quand : `kit <détecteur> ensemble --concat a,b` ([`cli.ensemble`](../cli.py#L2426)).
 - Renvoie : un tableau des métriques, aux niveaux fenêtre et enregistrement, de chaque tête (défaut : `logistic`, `prototype`) apprise sur les embeddings mis bout à bout ; scores hors-fold rangés sous `<a>+<b>/<tête>`.
 - `concat_training_set(con, cfg, encoder_ids)` ([ensemble.py:164](ensemble.py#L164)) : les fenêtres évaluées du premier encodeur, et les embeddings de tous, chaque bloc normalisé à la norme 1 (aucun encodeur ne pèse par sa seule échelle, docstring). Refuse moins de deux encodeurs, des grilles différentes (fenêtre ou pas), et un encodeur qui n'a pas encodé toutes les fenêtres du premier.
 - Plusieurs cibles (S36, lot 3b) : une cible (`target`, obligatoire à plusieurs cibles), passée à `concat_training_set` puis `benchmark_data` ; sources `<a>+<b>/<tête>:<cible>`, colonne `target` ; `ensemble --concat` sans `--cible` passe chaque cible.

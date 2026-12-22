@@ -41,6 +41,8 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
+import shlex
 import sqlite3
 import subprocess
 import sys
@@ -673,10 +675,16 @@ def embed_command(
 
 def shown_command(argv: list[str]) -> str:
     """`argv` (`embed_command`) telle qu'on la colle dans un terminal ouvert à la racine du
-    dépôt : `uv run kit <dossier> …`, la forme de l'aide, un chemin entre guillemets s'il a une
-    espace ou un « \\ » (cmd, PowerShell, bash et zsh l'acceptent). X53 du troisième tour de
-    l'audit de portabilité : le plan à blanc affichait « -m kit … », qui ne lance rien."""
-    quoted = [f'"{a}"' if " " in a or "\\" in a else a for a in argv[argv.index("kit") + 1 :]]
+    dépôt : `uv run kit <dossier> …`, la forme de l'aide. Un argument qui a un autre caractère
+    que lettres, chiffres et « _ . / : - » est entre guillemets sous Windows (cmd, PowerShell et
+    bash les acceptent), et protégé pour bash et zsh ailleurs (`shlex.quote` : apostrophe,
+    parenthèse, « & », « $ »). X53 du troisième tour de l'audit de portabilité : le plan à blanc
+    affichait « -m kit … », qui ne lance rien."""
+    args = argv[argv.index("kit") + 1 :]
+    if sys.platform == "win32":
+        quoted = [a if re.fullmatch(r"[A-Za-z0-9_./:-]+", a) else f'"{a}"' for a in args]
+    else:
+        quoted = [shlex.quote(a) for a in args]
     return " ".join(["uv run kit", *quoted])
 
 

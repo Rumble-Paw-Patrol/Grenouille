@@ -29,7 +29,7 @@ Scores (plus haut = plus probablement la cible) :
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,7 @@ from scipy.signal import spectrogram
 
 from kit.core.audio import resample
 from kit.core.db import window_id_for
+from kit.core.locate import inventory_audio
 from kit.embedding.grid import window_grid
 from kit.evaluation.evaluate import evaluate, grouped_folds, likelihood_ratio_of, listened_of
 from kit.evaluation.oof import labels_fingerprint, oof_frame, save_oof
@@ -158,6 +159,7 @@ def read_windows(
     raw_root: Path,
     channels: tuple[int | str, ...],
     renamed: dict[str, str] | None = None,
+    known: Mapping[str, tuple[Any, Any]] | None = None,
 ) -> Iterator[tuple[int, dict[int | str, np.ndarray], int]]:
     """(indice de ligne, {canal: forme d'onde}, f_e) pour chaque fenêtre, fichier par fichier.
 
@@ -165,14 +167,20 @@ def read_windows(
     de l'enregistrement, colonne `track` des fenêtres) ; tous lus par `audio.pick_channel`, la
     lecture de l'encodage. Lecture partielle (seek) : seules les secondes utiles sont lues,
     jamais écrites. Un fichier mono donne son unique canal pour chaque canal demandé.
-    `renamed` (`audio.renamed`) : dossiers renommés à la copie (`locate.stored_file`, X50).
+    Fichiers cherchés comme l'encodage les trouve (`locate.RecordingFinder`, X50) : dossiers
+    renommés à la copie (`renamed`, `audio.renamed`), puis autres disques branchés si `known`
+    (`locate.inventory_audio`) donne la f_e et la durée attendues. ValueError avant la première
+    lecture si un fichier manque, qui les compte et nomme le premier.
     """
     from kit.core.audio import pick_channel
-    from kit.core.locate import stored_file
+    from kit.core.locate import RecordingFinder, check_present
     from kit.embedding.channels import track_value
 
+    find = RecordingFinder(raw_root, renamed, known)
+    files = {path: find(path) for path in windows["path"].unique()}
+    check_present(files.values(), raw_root, "Aucune fenêtre lue")
     for path, group in windows.groupby("path", sort=True):
-        with sf.SoundFile(stored_file(raw_root, path, renamed)) as f:
+        with sf.SoundFile(files[path]) as f:
             for i, row in group.iterrows():
                 f.seek(min(round(row["offset_s"] * f.samplerate), f.frames))
                 wav = f.read(round(row["dur_s"] * f.samplerate), dtype="float32", always_2d=True)
@@ -399,7 +407,8 @@ def run_baselines(
     if TRACK in channels:  # piste de l'encodage de chaque enregistrement (S60, F60)
         windows = with_tracks(con, cfg, windows)
     features: dict[Any, list[WindowFeatures | None]] = {c: [None] * len(windows) for c in channels}
-    read = read_windows(windows, raw_root, channels, cfg["audio"].get("renamed"))
+    renamed = cfg["audio"].get("renamed")
+    read = read_windows(windows, raw_root, channels, renamed, inventory_audio(con))
     for n, (i, waves, sr) in enumerate(read, start=1):
         for c, wav in waves.items():
             features[c][i] = window_features(wav, sr, signal)

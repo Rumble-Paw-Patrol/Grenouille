@@ -92,7 +92,7 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 ## Fonctions de `service.py` changées au lot 3-A2
 
-#### `activity_curves(con, encoder_id, cfg, version="default", fusion=False, dataset=None, by="site", reference=None, include_suspect=False, target=None, method="logistic")` — [service.py:3051](../service.py#L3051)
+#### `activity_curves(con, encoder_id, cfg, version="default", fusion=False, dataset=None, by="site", reference=None, include_suspect=False, target=None, method="logistic")` — [service.py:3048](../service.py#L3048)
 
 - Quand : `kit <détecteur> activity` et l'étape `scores` de `kit <détecteur> pipeline` (lot 3-A1).
 - Fait : charge la tête de la méthode (`load_head(…, method=method)`), prend son `threshold_id` (ou celui de la fusion, logistique seulement : `fusion=True` avec une autre méthode lève `ValueError` « --fusion : la fusion est enregistrée pour la logistique seulement »), lit les décisions (`detections_table`), trace les courbes, les confronte à `activity.reference` (lue par `cfg.get`, section facultative) et aux courbes numérisées.

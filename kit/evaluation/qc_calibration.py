@@ -31,7 +31,7 @@ import soundfile as sf
 
 from kit.core.audio import MissingTrack, pick_channel
 from kit.core.db import window_id_for
-from kit.core.locate import stored_file
+from kit.core.locate import RecordingFinder
 from kit.embedding.channels import track_value
 from kit.embedding.grid import window_grid
 from kit.inputs.dataset import EXCLUDED_LABELS, interval_labels, load_spans, recording_durations
@@ -199,6 +199,7 @@ def calibration_indices(
     hf_hz: float = MUFFLED_HF_HZ,
     renamed: dict[str, str] | None = None,
     cutoffs: Iterable[float] = (),
+    known: Mapping[str, tuple[Any, Any]] | None = None,
 ) -> pd.DataFrame:
     """Indices QC de chaque fenêtre (`w_*`, sur la piste lue de son enregistrement : `tracks`,
     `channels.recording_tracks`, à défaut `channel`) et de son enregistrement entier, piste par
@@ -209,18 +210,20 @@ def calibration_indices(
     `hf_hz` (`qc.muffled_hf_hz`, F61). `cutoffs` : autres coupures essayées, une colonne
     `hf_<Hz>` chacune, le rapport de la piste la plus aiguë (`cutoff_table`).
 
-    Chaque enregistrement est lu une fois, en entier (lecture seule), sous son nom ou celui de
-    `renamed` (`audio.renamed`, `locate.stored_file`, X50). Ceux qui n'ont pas pu être lus sont
-    sautés, leurs chemins rangés dans `attrs["unread"]`.
+    Chaque enregistrement est lu une fois, en entier (lecture seule), cherché comme l'encodage
+    le trouve (`locate.RecordingFinder`, X50) : dossiers renommés (`renamed`, `audio.renamed`),
+    puis autres disques branchés si `known` (`locate.inventory_audio`) donne sa f_e et sa durée.
+    Ceux qui n'ont pas pu être lus sont sautés, leurs chemins rangés dans `attrs["unread"]` ;
+    `attrs["outside_raw"]` : nombre de fichiers lus sur un autre disque que `raw_root`.
     """
+    find = RecordingFinder(raw_root, renamed, known)
     unread: list[str] = []
     tracks = {} if tracks is None else tracks
     cutoffs = [float(hz) for hz in cutoffs]
     rows = []
     for path, group in windows.groupby("path"):
         try:
-            file = stored_file(raw_root, path, renamed)
-            wav, sr = sf.read(file, dtype="float32", always_2d=True)
+            wav, sr = sf.read(find(path), dtype="float32", always_2d=True)
         except Exception:  # absent ou illisible : compté, dit par `kit … qc-calibrate`
             unread.append(str(path))
             continue
@@ -249,6 +252,7 @@ def calibration_indices(
     out = pd.DataFrame(rows)
     out.attrs["series"] = windows.attrs.get("series")
     out.attrs["unread"] = unread
+    out.attrs["outside_raw"] = find.outside
     return out
 
 

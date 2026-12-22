@@ -36,7 +36,7 @@ from kit.core.db import (
     utc_now,
 )
 from kit.core.heures import dataset_offsets, utc_offsets
-from kit.core.locate import stored_file
+from kit.core.locate import RecordingFinder, check_present, inventory_audio
 from kit.embedding.channels import recording_tracks, track_value
 from kit.embedding.index import search
 from kit.embedding.store import EmbeddingStore, gated_mask
@@ -2673,7 +2673,8 @@ def compute_tokens(
     todo = data[~data["window_id"].isin(done)]
     paths = recordings_table(con).set_index("recording_id")["path"]
     report: dict[str, Any] = {"windows": 0, "recordings": 0, "skipped": len(data) - len(todo),
-                              "stock": eid, "disk_gb": None, "memory_gb": None}  # fmt: skip
+                              "stock": eid, "disk_gb": None, "memory_gb": None,
+                              "outside_raw": 0}  # fmt: skip
     if todo.empty:
         return report
     probe = encoder.embed_tokens(
@@ -2698,17 +2699,13 @@ def compute_tokens(
             f"ou benchmark tiendra ≈ {report['memory_gb']:.2f} Go en mémoire (fold "
             f"d'apprentissage en float32){beyond}"
         )
-    # X50 : sous leur nom ou celui de `audio.renamed`, comme `embed` ; tous vérifiés avant le
+    # X50 : cherchés comme `embed` les trouve (`RecordingFinder`) ; tous vérifiés avant le
     # calcul, les têtes à jetons demandant toutes les fenêtres.
     raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
-    files = {rid: stored_file(raw, paths[rid], renamed) for rid in todo["recording_id"].unique()}
-    absent = sorted(str(f) for f in files.values() if not f.is_file())
-    if absent:
-        raise ValueError(
-            f"{len(absent)} enregistrements sur {len(files)} introuvables sous {raw} (premier : "
-            f"{absent[0]}) : disque branché ? dossier renommé depuis l'inventaire : le déclarer "
-            "dans audio.renamed. Aucun jeton calculé"
-        )
+    find = RecordingFinder(raw, renamed, inventory_audio(con))
+    files = {rid: find(paths[rid]) for rid in todo["recording_id"].unique()}
+    check_present(files.values(), raw, "Aucun jeton calculé")
+    report["outside_raw"] = find.outside
     mode = model_params(con, eid).get("resample", "window")  # comme les embeddings du stock
     # S60 : la piste que le stock a encodée pour chaque enregistrement
     tracks = recording_tracks(con, cfg, set(todo["recording_id"]), eid)
@@ -3260,7 +3257,8 @@ def window_gate_values(
         )
         values = np.full((len(todo), len(GATES)), np.nan)
         raw, renamed = config_path(cfg, "raw"), cfg["audio"].get("renamed")
-        for i, wavs, sr in read_windows(todo, raw, (TRACK,), renamed):
+        audio = read_windows(todo, raw, (TRACK,), renamed, inventory_audio(con))
+        for i, wavs, sr in audio:
             values[i] = gate_values(wavs[TRACK][None, :], sr, signal).iloc[0].to_numpy()
         fresh = pd.DataFrame(values, columns=list(GATES)).assign(
             window_id=todo["window_id"], track=todo["track"], signal=signature

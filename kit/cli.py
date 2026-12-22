@@ -184,6 +184,15 @@ def _learning(function: Any, *args: Any, **kwargs: Any) -> Any:
         raise typer.Exit(2) from error
 
 
+def _say_outside_raw(n: int) -> None:
+    """Dit combien d'enregistrements ont été lus sur un autre disque que `paths.raw` (S95, X50)."""
+    if n:
+        typer.echo(
+            f"{n} enregistrements lus hors de paths.raw (copie sur un autre disque, même f_e et "
+            "même durée qu'à l'inventaire)"
+        )
+
+
 def _targets(cible: str | None) -> list[str]:
     """[`cible`] si elle est dite, sinon toutes les cibles du détecteur (`TARGET_CODES`) ; une
     cible inconnue est une erreur d'option (F25 de l'audit de portabilité)."""
@@ -1275,11 +1284,7 @@ def embed(
             f"{', '.join(report.elsewhere_examples)}"
             + (" …" if report.elsewhere > len(report.elsewhere_examples) else "")
         )
-    if report.outside_raw:  # S95
-        typer.echo(
-            f"{report.outside_raw} enregistrements lus hors de paths.raw (copie sur un autre "
-            "disque, même f_e et même durée qu'à l'inventaire)"
-        )
+    _say_outside_raw(report.outside_raw)  # S95
     if logits_only:
         typer.echo(
             f"{report.encoder_id} : logits complétés pour {report.logits_filled} enregistrements "
@@ -1594,7 +1599,7 @@ def upstream_bench_command(
     chain = upstream_from_cfg(cfg, upstream)
 
     def one(cible: str) -> None:
-        out = upstream_bench(con, cfg, encoder, chain, cible)
+        out = _learning(upstream_bench, con, cfg, encoder, chain, cible)  # X50 : fichier absent
         reports = config_path(cfg, "reports") / "upstream"
         reports.mkdir(parents=True, exist_ok=True)
         stem = f"banc_{encoder or 'baselines'}{target_part(cible, '_')}".replace(":", "_")
@@ -2279,6 +2284,7 @@ def onsets(
             f"{report['beyond_band']} enregistrements à f_e trop basse pour la bande d'une "
             "cible (borne basse au-dessus de f_e / 2) : 0 début de note pour elle"
         )
+    _say_outside_raw(report.get("outside_raw", 0))
 
 
 @app.command()
@@ -2535,7 +2541,8 @@ def detector_bench(
     con = _db(cfg)
 
     def one(cible: str) -> None:
-        out = evaluate_detector(con, cfg, get_detector(detector, cfg, cible), target=cible)
+        judge = get_detector(detector, cfg, cible)
+        out = _learning(evaluate_detector, con, cfg, judge, target=cible)  # X50 : fichier absent
         for row in out["table"].itertuples():
             typer.echo(
                 f"  {row.level:<10} AP {row.ap:.3f} [{row.ap_lo:.3f} ; {row.ap_hi:.3f}] "
@@ -2841,6 +2848,7 @@ def qc_calibrate(
 ) -> None:
     """Seuils du contrôle qualité mesurés sur les fenêtres étiquetées (lit l'audio, n'écrit
     rien dans la config) : effet des seuils actuels et seuils proposés."""
+    from kit.core.locate import inventory_audio
     from kit.evaluation.qc_calibration import (
         calibration_indices,
         current_flags,
@@ -2874,12 +2882,14 @@ def qc_calibrate(
         hf_hz=muffled_hf_hz(cfg["qc"]),  # F61 : la coupure du détecteur
         renamed=cfg["audio"].get("renamed"),  # X50
         cutoffs=default_cutoffs(cfg["qc"]) if grille else (),  # F61
+        known=inventory_audio(con),  # X50 : les autres disques, comme l'encodage
     )
+    _say_outside_raw(indices.attrs["outside_raw"])
     unread = indices.attrs["unread"]
     if unread:  # X50 : avant, sautés sans rien dire
         typer.echo(
-            f"{len(unread)} enregistrements introuvables sous {config_path(cfg, 'raw')} ou "
-            f"illisibles, hors de la calibration (premier : {unread[0]})"
+            f"{len(unread)} enregistrements introuvables sous {config_path(cfg, 'raw')} et sur "
+            f"les autres disques, ou illisibles, hors de la calibration (premier : {unread[0]})"
         )
     if indices.empty:
         typer.echo("Erreur : aucun enregistrement étiqueté n'a pu être lu : disque branché ?",
@@ -2985,6 +2995,7 @@ def tokens(
         f"enregistrements), {report['skipped']} déjà faites ; `kit <détecteur> benchmark` ajoute "
         "alors la sonde attentive"
     )
+    _say_outside_raw(report.get("outside_raw", 0))
 
 
 @anuraset_app.command("prepare")

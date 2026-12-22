@@ -220,7 +220,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `configure(cfg)` — [selection.py:66](selection.py#L66)
 
-- Quand : au début de chaque commande, par [`cli.main`](../../cli.py#L269). Aucun autre appelant hors tests.
+- Quand : au début de chaque commande, par [`cli.main`](../../cli.py#L278). Aucun autre appelant hors tests.
 - Fait : lit `head.selection_rule` (`one_se` dans `config/default.yaml`) et le range dans `_SELECTION` ; une valeur hors de `SELECTION_RULES` ([selection.py:62](selection.py#L62) : `one_se`, `best`) lève `ValueError`.
 - À savoir : les programmes qui ne passent pas par `cli.main` (ceux de `anuraset/`) n'appellent pas `configure` : ils gardent `one_se`, quel que soit le fichier de configuration.
 

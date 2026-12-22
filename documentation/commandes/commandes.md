@@ -21,7 +21,7 @@
 - `flag` : recalcule les drapeaux d'enregistrement
 - `status` : résumé de la base (enregistrements, drapeaux, labels). Comme toutes les commandes sauf `ingest` et `anuraset prepare` ou `campaign`, ne crée jamais de base : sans elle (inventaire pas fait, disque de la base débranché, lettre de lecteur absente), un message et le code 1
 - `check-grid` : vérifie que les grilles de fenêtres gardent les notes entières
-- `onsets` : débuts de notes par traitement du signal, sur la piste de chaque enregistrement (celle de l'encodage ; des débuts calculés sur une autre piste sont recalculés) ; un fichier dont la f_e est trop basse pour la bande de la cible reçoit 0 début de note et est compté à part
+- `onsets` : débuts de notes par traitement du signal, sur la piste de chaque enregistrement (celle de l'encodage ; des débuts calculés sur une autre piste sont recalculés) ; un fichier dont la f_e est trop basse pour la bande de la cible reçoit 0 début de note et est compté à part ; les fichiers sont cherchés comme par `embed`, autres disques branchés compris
 - `pistes` : enregistrements d'un stock encodés sur une autre piste que celle à lire (`--apply` : les retire) ; dit aussi les cibles tracées sur plusieurs pistes d'un enregistrement et les commentaires qui contredisent les intervalles
 
 ## Annotation
@@ -42,7 +42,7 @@
 
 - `throughput` : débit, mémoire et dimension de chaque encodeur, mesurés à la f_e la plus fréquente du corpus du détecteur et projetés sur ses heures d'audio et sa part aux heures de pic (sans base : ceux d'A. blanci)
 - `embed` : extrait les embeddings (reprenable) ; piste de chaque enregistrement aux seuils `qc` du détecteur ; un enregistrement sans la piste à lire (parc mixte) est compté « piste absente » et la commande sort en erreur ; dit aussi les enregistrements écartés par drapeau, les cibles au-dessus de la moitié de la f_e de l'encodeur et les positifs tracés sur des fichiers à f_e trop basse, les fichiers écartés faute de passe-bande possible en amont, les enregistrements sans site (sautés), et le nombre de fenêtres pour la durée médiane des enregistrements ; seuls les positifs écoutés ici (pas ceux d'une table externe) protègent d'un drapeau écartant ; un très long fichier (plus de 70 min à 48 kHz) est lu et encodé par tranches ; `--logits-only` complète les logits d'une classe ajoutée à `logit_classes` pour les enregistrements déjà dans le stock, sans toucher aux embeddings
-- `tokens` : jetons pour la sonde attentive (`--upstream`, `--overlap` : ceux du stock d'embeddings, sinon le stock attendu est nommé) ; taille sur disque et mémoire d'une tête à jetons (≈ 3,4 fois le disque ; ≈ 1,6 fois au-delà de 1 Gio, les jetons restant alors sur disque) dites avant le calcul, et au-delà de la mémoire du poste ; écrits par lots ; un enregistrement introuvable sous `paths.raw` (dossiers de `audio.renamed` compris) arrête avant le calcul, en le nommant ; un encodeur sans jetons donne la liste de ceux qui en ont ; l'étape `tetes` les calcule quand `pipeline.heads` nomme une tête à jetons (pour un encodeur qui n'en a pas, BirdNET 2.4 ou 3.0.1, les têtes à jetons sont retirées et dites), `heads` et `benchmark` disent les fenêtres qui en manquent
+- `tokens` : jetons pour la sonde attentive (`--upstream`, `--overlap` : ceux du stock d'embeddings, sinon le stock attendu est nommé) ; taille sur disque et mémoire d'une tête à jetons (≈ 3,4 fois le disque ; ≈ 1,6 fois au-delà de 1 Gio, les jetons restant alors sur disque) dites avant le calcul, et au-delà de la mémoire du poste ; écrits par lots ; un enregistrement introuvable, sous `paths.raw` (dossiers de `audio.renamed` compris) comme sur les autres disques branchés, arrête avant le calcul, en le nommant ; un encodeur sans jetons donne la liste de ceux qui en ont ; l'étape `tetes` les calcule quand `pipeline.heads` nomme une tête à jetons (pour un encodeur qui n'en a pas, BirdNET 2.4 ou 3.0.1, les têtes à jetons sont retirées et dites), `heads` et `benchmark` disent les fenêtres qui en manquent
 - `pca` : variance perdue selon le nombre de dimensions gardées
 
 ## Têtes, détection
@@ -56,7 +56,7 @@
 
 ## Benchmarks
 
-- `baselines` : références sans encodeur, sur la piste de chaque enregistrement (`--channels` : d'autres pistes, ex. « 0,1 ») ; le rapport rappelle que les baselines d'énergie supposent une note brève, et la largeur des templates tient dans la fenêtre
+- `baselines` : références sans encodeur, sur la piste de chaque enregistrement (`--channels` : d'autres pistes, ex. « 0,1 ») ; le rapport rappelle que les baselines d'énergie supposent une note brève, et la largeur des templates tient dans la fenêtre ; un enregistrement introuvable arrête avant la lecture, en le nommant (de même pour `upstream-bench` et `detector-bench`)
 - `benchmark` : compare les encodeurs
 - `heads` : compare les têtes (`--methods classiques` ou `toutes` : les têtes du template, avec `benchmark.n_boot` ≈ 10 × 2M/α pour Holm)
 - Un seul point (hydrophone unique, AudioMoth seul, clips vidés à plat) : `train`, `heads`, `benchmark`, `baselines` et l'étape `tetes` jugent par enregistrement et disent « évaluation intra-point, pas hors site » ; `heads` y dit R19, R20, R21 et R37 sans objet (leur « micro » est alors l'enregistrement, ils effacent le signal), et un seul enregistrement annoté demande d'en annoter un autre

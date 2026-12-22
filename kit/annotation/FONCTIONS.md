@@ -248,7 +248,7 @@ Lit : `spans` et `intervals` (par `dataset.annotated_spans`) et, au besoin, des 
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3689](../cli.py#L3689), [cli.py:756](../cli.py#L756), [cli.py:809](../cli.py#L809), [cli.py:930](../cli.py#L930), [cli.py:901](../cli.py#L901)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3700](../cli.py#L3700), [cli.py:765](../cli.py#L765), [cli.py:818](../cli.py#L818), [cli.py:939](../cli.py#L939), [cli.py:910](../cli.py#L910)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
 - `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.

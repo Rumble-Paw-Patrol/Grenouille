@@ -37,7 +37,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 
 #### `ingest(con, root, dataset, cfg, run_qc=True, hash_file=True, force=False, progress_every=500, scan=None, site=None, tree_layout=False)` — [ingest.py:816](ingest.py#L816)
 
-- Quand : c'est la commande `kit <détecteur> ingest` ([`cli.ingest`](../cli.py#L498), sous le nom `run_ingest`) ; aussi `evaluation/anuraset.prepare` pour AnuraSet.
+- Quand : c'est la commande `kit <détecteur> ingest` ([`cli.ingest`](../cli.py#L507), sous le nom `run_ingest`) ; aussi `evaluation/anuraset.prepare` pour AnuraSet.
 - Reçoit : la connexion, `paths.raw`, le nom du jeu (`2023`, `2026`), la configuration, et au besoin le dossier à parcourir (`scan`, par défaut `<racine>/<jeu>`) et le site. Renvoie : un `IngestReport` (ajoutés, sautés, déplacés, doublons, conflits, erreurs, drapeaux).
 - Fait : 1. refuse un dossier qui n'est pas sous `paths.raw` (les chemins rangés lui sont relatifs) ; 2. charge les chemins déjà en base et un index par nom de fichier en minuscules ; 3. pour chaque fichier de `iter_audio_files` : un chemin déjà connu est sauté (sauf `force`) ; un nom déjà connu sous un autre chemin passe par les trois cas ci-dessous ; sinon `describe_recording` puis écriture ; 4. valide environ tous les 500 fichiers parcourus ; 5. à la fin, recalcule tous les drapeaux (`apply_clock_corrections`, `apply_metadata_flags`, `apply_audio_flags` si le contrôle audio a tourné, `apply_annotation_flags`).
 - Les trois cas d'un nom déjà connu : l'autre fichier existe encore et `same_recording` dit que le contenu concorde → **doublon**, écarté ; il existe encore et le contenu diffère (ou il est illisible) → **conflit**, écarté et signalé avec la raison ; il n'existe plus sous la racine → **déplacement**, la ligne prend le nouveau chemin, sauf si le site a changé, auquel cas c'est un doublon (DECISIONS n° 144).
@@ -108,7 +108,7 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 
 #### `apply_clock_corrections(con, recorder)` — [ingest.py:621](ingest.py#L621)
 
-- Quand : à la fin de `ingest`, et au début de `kit <détecteur> flag` ([`cli.flag`](../cli.py#L726)).
+- Quand : à la fin de `ingest`, et au début de `kit <détecteur> flag` ([`cli.flag`](../cli.py#L735)).
 - Reçoit : la connexion et la section `recorder` de la configuration. Écrit : `start_utc` et `qc_flags` des enregistrements concernés. Renvoie : leur nombre.
 - Fait : pour chaque micro cité dans `recorder.clock_corrections`, recalcule l'heure de début depuis le nom du fichier (au décalage `filename_tz` de son jeu, comme l'ingestion : Reprise après relecture du lot 4 (20/12/2026)) et pose la remarque `clock_corrected`. Un enregistrement qui n'est plus dans la période perd la remarque, pas l'heure corrigée.
 - Détail : la fonction peut tourner autant de fois qu'on veut, l'heure est toujours recalculée depuis le nom, jamais depuis l'heure déjà rangée (docstring).
@@ -188,7 +188,7 @@ Les clés que ce code écrit dans `qc_flags` :
 
 #### `check_recordings(con, recordings, raw_root, thresholds, workers=4, commit_every=100, progress_every=1000, renamed=None)` — [qc.py:859](qc.py#L859)
 
-- Quand : c'est `kit <détecteur> qc` ([`cli.qc_command`](../cli.py#L650)), à lancer avant le premier encodage.
+- Quand : c'est `kit <détecteur> qc` ([`cli.qc_command`](../cli.py#L659)), à lancer avant le premier encodage.
 - Reçoit : les enregistrements retenus, `paths.raw`, les seuils, le nombre de fils, `audio.renamed`. Renvoie : un bilan (contrôlés, écartés, déjà faits, illisibles). Écrit : `qc_flags`.
 - Fait : 1. saute ce qui est déjà mesuré (un stéréo dont la piste 0 est muette et la piste 1 jamais lue est relu : S64) ; 2. lit le reste dans `workers` fils (`_read_tracks`) ; 3. recommence avec les pistes 1 non lues qu'il faut lire (`_unread_neighbours` : piste 0 retenue par la carte CUSUM, voisins au programme d'un candidat piste 1), de proche en proche, jusqu'à ce qu'il n'y en ait plus.
 - Contrôles au choix (02/12/2026) : sans `silent` ni `muffled` dans `qc.checks`, rien n'est lu (tout compte `skipped`) ; sans `muffled`, la piste 1 n'est jamais lue (`_unread_neighbours` rend une liste vide). « Écartés » se compte avec `excluding_flags`.
@@ -444,7 +444,7 @@ Le jeu de test : une liste d'enregistrements figée, versionnée, qui ne sert ja
 
 #### `freeze(con, cfg, source, version, by_point=False)` — [frozen.py:62](frozen.py#L62)
 
-- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2173), sous le nom `freeze_recordings`).
+- Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2178), sous le nom `freeze_recordings`).
 - Reçoit : une file CSV qui a une colonne `recording_id`, un nom de version, et `by_point` (`--par-point`). Renvoie : le chemin du fichier écrit et un bilan.
 - Fait : 1. refuse d'écraser une version existante ; 2. refuse un enregistrement inconnu de l'inventaire ; 3. avec `by_point`, ajoute tous les enregistrements de l'inventaire des points (site/micro) déjà touchés ; 4. écrit la liste avec chemin, site, micro, heure et date du gel ; 5. met le fichier en lecture seule.
 - Le bilan compte ce qui sort de l'entraînement : labels, labels positifs, extraits, intervalles valables, intervalles positifs, et les enregistrements déjà gelés ailleurs ; et les points : `n_points`, `shared_points` (points gelés qui gardent des enregistrements annotés à l'entraînement), `shared_recordings` (ces enregistrements), `added_by_point`. Par cible (F28 du lot 3a, règle `n_<code>`) : `n_<code>_labels` et `n_<code>_intervals` (labels et intervalles positifs de la cible retirés), `n_<code>_recordings` (enregistrements gelés où elle est tracée), `n_<code>_left` (enregistrements où elle est tracée qui restent à l'entraînement, hors de tous les gels et hors verdicts d'un autre détecteur) ; `cli.freeze` en fait une ligne par cible (plusieurs cibles) et avertit quand le gel retire les derniers positifs d'une cible.
