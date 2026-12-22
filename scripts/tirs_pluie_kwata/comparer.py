@@ -5,6 +5,9 @@ Kwata (comparaisons publiées) et `<rapports du détecteur>/comparaison/<Détect
 autre détecteur (F45 : un rapport privé n'atterrit plus dans le dépôt public, une copie nommée
 Kwata n'écrase plus celui de Kwata), sur le modèle de `documentation/modeles/comparaison.md`.
 
+Plusieurs cibles : un rapport par cible (`<Détecteur>_<code>.md`), chacune jugée seule, ou celle
+de `--cible` ; une cible sans concurrent est dite, les autres sont faites, code 1 à la fin (T4).
+
 Vérité : les annotations des jeux importés dans la base du détecteur
 (`scripts/tirs_pluie_kwata/preparer_jeux.py`, puis le clic 1). Provenance de chaque jeu : celle
 que déclare le détecteur (`annotations.provenances` de son `detecteur.yaml`), sinon les tables
@@ -276,17 +279,22 @@ def tetes_designees(chemin: Path) -> list[str]:
     return gagnantes.sort_values("diff", ascending=False)["head"].astype(str).tolist()
 
 
-def main(argv: list[str] | None = None) -> Path:
+def main(argv: list[str] | None = None) -> list[Path]:
+    """Le rapport de chaque cible comparée (`comparer`), dans l'ordre des cibles."""
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument(
         "--detecteur", required=True, help="nom d'un dossier de detecteurs/ (Gunshot…) ou chemin"
+    )
+    p.add_argument(
+        "--cible", help="code de la cible à juger ; défaut : chacune, un rapport par cible"
     )
     p.add_argument("--config", type=Path, help="fichier local (défaut : celui du détecteur)")
     p.add_argument("--sans-hors-jeu", action="store_true", help="sauter la logistique hors jeu")
     p.add_argument(
         "--sortie", type=Path,
         help="rapport Markdown écrit ; défaut : documentation/tirs-pluie-kwata/comparaison/"
-        "<nom>.md pour Gunshot, Rain et Kwata, <rapports du détecteur>/comparaison/<nom>.md sinon",
+        "<nom>.md pour Gunshot, Rain et Kwata, <rapports du détecteur>/comparaison/<nom>.md sinon "
+        "(<nom>_<code>.md à plusieurs cibles, comme pour --sortie sans --cible)",
     )  # fmt: skip
     a = p.parse_args(argv)
     sys.path.insert(0, str(RACINE))
@@ -297,21 +305,52 @@ def main(argv: list[str] | None = None) -> Path:
     except detecteurs.DetecteurInconnu as error:
         raise SystemExit(str(error)) from error
     os.environ[detecteurs.ENV_VAR] = str(dossier)  # avant d'importer kit : cibles du détecteur
-    from kit.core.config import config_path, load_config
+    from kit.core.config import load_config
+    from kit.inputs.labels import TARGET_CODES, resolve_target
+
+    cfg = load_config(a.config, dossier)
+    try:
+        cibles = [resolve_target(a.cible)] if a.cible else list(TARGET_CODES)
+    except ValueError as error:
+        raise SystemExit(f"--cible : {error}") from error
+    if len(cibles) == 1:
+        return [comparer(a, cfg, dossier, cibles[0], a.sortie)]
+    ecrits, echecs = [], []
+    for code in cibles:
+        print(f"— cible {code}")
+        sortie = a.sortie and a.sortie.with_stem(f"{a.sortie.stem}_{code}")
+        try:
+            ecrits.append(comparer(a, cfg, dossier, code, sortie))
+        except SystemExit as error:  # cible sans concurrent, logits à un autre pas…
+            print(error)
+            echecs.append(code)
+    if echecs:
+        raise SystemExit(f"{cfg['detecteur']['nom']} : cibles en échec : {', '.join(echecs)}")
+    return ecrits
+
+
+def comparer(
+    a: argparse.Namespace, cfg: dict, dossier: Path, code: str, sortie: Path | None
+) -> Path:
+    """Compare les concurrents de la cible `code` et rend le rapport écrit (`sortie`, sinon le
+    dossier par défaut du détecteur) ; SystemExit s'il n'y a aucun concurrent."""
+    from kit.core import detecteurs
+    from kit.core.config import config_path
     from kit.evaluation.head_benchmark import benchmark_data
     from kit.evaluation.oof import load_oof
     from kit.heads.head import oof_scores
-    from kit.inputs.labels import TARGET_CODES, foundation_classes, target_part
+    from kit.inputs.labels import foundation_classes, target_part
 
-    cfg = load_config(a.config, dossier)
+    tp = target_part(code)  # « :<cible> » s'il y a plusieurs cibles : têtes de cette cible (T4)
+    suffixe = target_part(code, "_")  # le même, pour un nom de fichier
     nom = cfg["detecteur"]["nom"]
     publie = nom in PUBLIES and dossier.resolve() == (detecteurs.DETECTORS_DIR / nom).resolve()
-    if a.sortie is not None:
-        sortie = a.sortie.resolve()
+    if sortie is not None:
+        sortie = sortie.resolve()
     elif publie:
-        sortie = SORTIES / f"{nom}.md"
+        sortie = SORTIES / f"{nom}{suffixe}.md"
     else:
-        sortie = config_path(cfg, "reports") / "comparaison" / f"{nom}.md"
+        sortie = config_path(cfg, "reports") / "comparaison" / f"{nom}{suffixe}.md"
     declarees = (cfg.get("annotations") or {}).get("provenances") or {}  # reste de S24
     # Textes du rapport : « nos sites » pour les trois détecteurs du projet (F45) ; `des_sites`
     # après « celles », « files d'écoute », « enregistrements ».
@@ -319,8 +358,6 @@ def main(argv: list[str] | None = None) -> Path:
     des_sites = "de nos sites" if publie else f"des sites où {nom} servira"
     jeux_txt = "jeux publics" if publie else "jeux"
     appel = detecteurs.cli_name(dossier)  # « gunshot », ou le chemin entre guillemets
-    code = TARGET_CODES[0]
-    tp = target_part(code)  # « :<cible> » s'il y a plusieurs cibles : têtes de cette cible (T4)
     db = config_path(cfg, "db")
     from kit.core.db import sqlite_uri
 
@@ -365,7 +402,7 @@ def main(argv: list[str] | None = None) -> Path:
                       & oof["source"].str.endswith(tp)]  # fmt: skip
             if not src.empty:
                 rapport = config_path(cfg, "reports") / (
-                    f"tetes_{enc}{target_part(code, '_')}_comparaisons.csv".replace(":", "_")
+                    f"tetes_{enc}{suffixe}_comparaisons.csv".replace(":", "_")
                 )
                 designees = [
                     t for t in tetes_designees(rapport) if f"{enc}/{t}{tp}" in set(src["source"])
@@ -517,7 +554,7 @@ def main(argv: list[str] | None = None) -> Path:
     lignes = [
         f"# Comparaison des concurrents de {nom} sur ses jeux annotés",
         "",
-        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}` (ne pas éditer).{ecartes} Vérité : les annotations des {jeux_txt} importées dans la base de {nom} (cible `{code}`), jamais celles {des_sites}. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
+        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}{f' --cible {code}' if suffixe else ''}` (ne pas éditer).{ecartes} Vérité : les annotations des {jeux_txt} importées dans la base de {nom} (cible `{code}`), jamais celles {des_sites}. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
         "",
         f"**Réserve générale** : ces jeux ne sont pas {sites}. "
         + (
@@ -640,7 +677,7 @@ def main(argv: list[str] | None = None) -> Path:
     scores = config_path(cfg, "reports") / "comparaison"
     scores.mkdir(parents=True, exist_ok=True)
     pd.concat([f.assign(concurrent=c) for c, f in fichiers.items()]).to_parquet(
-        scores / "fichiers.parquet", index=False
+        scores / f"fichiers{suffixe}.parquet", index=False
     )
     print(f"{sortie} : {len(fichiers)} concurrents, {len(ref)} fichiers")
     return sortie
