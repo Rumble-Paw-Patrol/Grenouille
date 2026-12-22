@@ -10,7 +10,8 @@ les AP, bleu/orange pour AP poolée / AP par site, formes différentes en plus d
 
 À remplacer : __DOSSIER__, __ENCODEUR__, __FENETRE__, __TIRAGE__. Les cibles et les sites sont lus
 dans `donnees/` ; CIBLES, SITES et CAS_AMORCAGE ne servent qu'à imposer un ordre, des couleurs ou
-d'autres cas. Sans `donnees/amorcage.csv`, pas de figure 5.
+d'autres cas. Sans `donnees/amorcage.csv`, pas de figure 5 ; présent, il a les colonnes qu'écrit
+`anuraset/calcul/rassembler.py` (COLONNES_AMORCAGE ; `precision_site` facultative).
 """
 
 from __future__ import annotations
@@ -53,6 +54,17 @@ TIRAGE = "__TIRAGE__"  # négatifs jugés ; AnuraSet : « 20 négatifs par posit
 CIBLES: list[str] | None = None  # défaut : de la plus dure à la plus facile (AP de REFERENCE)
 SITES: list[str] | None = None  # défaut : ordre naturel des noms
 CAS_AMORCAGE: list[tuple[str, str]] | None = None  # défaut : `sites_presque_vides`
+# Colonnes lues dans amorcage.csv, aux noms de rassembler.py (le rapport 04 en a d'autres).
+COLONNES_AMORCAGE = [
+    "species",
+    "head",
+    "site",
+    "n_pos",
+    "ap_site",
+    "recall_seuil_ailleurs",
+    "precision_seuil_ailleurs",
+    "recall_seuil_sur_place",
+]
 
 plt.rcParams.update(
     {
@@ -75,6 +87,13 @@ def site_key(site: object) -> str:
 
 def load() -> dict[str, pd.DataFrame]:
     out = {p.stem: pd.read_csv(p) for p in DONNEES.glob("*.csv")}
+    if "amorcage" in out:
+        absentes = [c for c in COLONNES_AMORCAGE if c not in out["amorcage"]]
+        if absentes:
+            raise SystemExit(
+                f"donnees/amorcage.csv : colonnes absentes : {', '.join(absentes)} (format"
+                " attendu : celui d'anuraset/calcul/rassembler.py ; sans ce fichier, pas de figure)"
+            )
     for key, col in (("sites", "held_out_site"), ("amorcage", "site")):
         if key in out:
             out[key][col] = out[key][col].map(site_key)
