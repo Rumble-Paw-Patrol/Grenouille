@@ -758,7 +758,7 @@ Calcule, sans encodeur ni apprentissage, ce qui se mesure directement sur le son
 
 #### `bandpass(wav, sr, band_hz, order=4)` — [signal_processing.py:510](signal_processing.py#L510)
 
-- Quand : appelée par `Upstream.transform`, et par [`workbench.wav_bytes`](../annotation/workbench.py#L923) quand on lui passe `band_hz` (le seul appel du poste d'annotation, dans `annotation/app.py`, ne le passe pas ; un test de `tests/annotation/test_workbench.py` le fait).
+- Quand : appelée par `Upstream.transform`, et par [`workbench.wav_bytes`](../annotation/workbench.py#L953) quand on lui passe `band_hz` (le seul appel du poste d'annotation, dans `annotation/app.py`, ne le passe pas ; un test de `tests/annotation/test_workbench.py` le fait).
 - Reçoit : un signal ou un lot de fenêtres, la fréquence, la bande. Renvoie : le signal filtré, en `float32`.
 - Fait : filtre Butterworth passe-bande appliqué dans les deux sens (phase nulle) le long du dernier axe ; la borne haute est ramenée sous 0,99 × Nyquist ; une bande vide ou négative lève `ValueError` « bande … impossible à … Hz ».
 

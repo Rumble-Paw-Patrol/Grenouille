@@ -906,6 +906,9 @@ def read_clip(
     return pick_channel(wav, track), sr, start
 
 
+READ_FRAMES = 2**20  # échantillons lus d'un coup par `track_wavs`
+
+
 def read_channels(
     raw_root: Path, path: str, offset_s: float, dur_s: float, context_s: float = 2.0
 ) -> tuple[np.ndarray, int, float]:
@@ -918,6 +921,33 @@ def read_channels(
         wav = f.read(round((stop - start) * f.samplerate), dtype="float32", always_2d=True)
         sr = f.samplerate
     return wav, sr, start
+
+
+def track_wavs(
+    raw_root: Path, path: str, offset_s: float, dur_s: float
+) -> tuple[list[bytes], int, float, int]:
+    """(un WAV 16 bits par piste, f_e, début en s, échantillons par piste) de l'extrait : les
+    octets de `wav_bytes` sur chaque piste de `read_channels`, sans contexte, écrits par blocs
+    de `READ_FRAMES`. Un long extrait à très haut taux (300 s de stéréo à 384 kHz : 0,9 Go en
+    flottants) ne tient jamais en flottants en mémoire (B4 de l'audit de portabilité)."""
+    with sf.SoundFile(Path(raw_root) / path) as f:
+        sr = f.samplerate
+        start = max(0.0, offset_s)
+        stop = min(f.frames / sr, offset_s + dur_s)
+        f.seek(round(start * sr))
+        left, n = round((stop - start) * sr), 0
+        buffers = [io.BytesIO() for _ in range(f.channels)]
+        outs = [sf.SoundFile(b, "w", sr, 1, format="WAV", subtype="PCM_16") for b in buffers]
+        while left > 0:
+            wav = f.read(min(left, READ_FRAMES), dtype="float32", always_2d=True)
+            if not len(wav):  # en-tête plus long que l'audio
+                break
+            for c, out in enumerate(outs):
+                out.write(np.clip(wav[:, c], -1.0, 1.0))
+            left, n = left - len(wav), n + len(wav)
+        for out in outs:
+            out.close()
+    return [b.getvalue() for b in buffers], sr, start, n
 
 
 def wav_bytes(

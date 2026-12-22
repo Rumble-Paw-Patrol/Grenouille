@@ -142,14 +142,13 @@ from kit.annotation.workbench import (
     queue_mask,
     queue_track,
     read_annotators,
-    read_channels,
     recording_offsets,
     require_database,
     save_span,
+    track_wavs,
     undated_note,
     view_top_hz,
     visible_annotators,
-    wav_bytes,
     with_peak_frequencies,
 )
 from kit.core import detecteurs
@@ -803,16 +802,16 @@ def _build_media(full: str, offset_s: float, dur_s: float) -> dict:
     """Une piste d'écoute par micro, nommée d'après son gain (`mic_names` : il change d'un
     enregistreur à l'autre, et un fichier mono n'a qu'un micro)."""
     path = Path(full)
-    wav, sr, start = read_channels(path.parent, path.name, offset_s, dur_s, 0.0)
-    names = mic_names(full)[: wav.shape[1]]
+    wavs, sr, start, frames = track_wavs(path.parent, path.name, offset_s, dur_s)
+    names = mic_names(full)[: len(wavs)]
     return {
         "t0": start,
-        "t1": start + len(wav) / sr,
+        "t1": start + frames / sr,
         "audios": [
             (
                 name,
                 asset(
-                    wav_bytes(wav[:, c], sr),
+                    wavs[c],
                     ".wav",
                     name_key=_media_key(full, offset_s, dur_s, c),
                 ),

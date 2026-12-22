@@ -136,6 +136,9 @@
       <input type="text" id="species" placeholder="Espèce du faux ami (si connue)">
       <input type="text" id="comment"
              placeholder="Commentaire">
+      <div class="note warn" id="discard" hidden>Ce commentaire dit l'enregistrement inutilisable :
+        il sera <b>écarté en entier</b>, pas seulement cet extrait, sauf si une cible y a été
+        entendue. Pour le garder, le dire autrement.</div>
       <div class="row">
         <button class="primary" id="send">Envoyer l'extrait ▶</button>
         <span class="muted" id="sendhint"></span>
@@ -241,7 +244,7 @@ $("who").addEventListener("change", e => {
   if (draft && !answers[draft.at]) {
     pos = P.items.findIndex(it => it.key === draft.at); open();
     current = draft.current; version++;
-    $("species").value = draft.species; $("comment").value = draft.comment;
+    $("species").value = draft.species; $("comment").value = draft.comment; discardNote();
     render();
     return;
   }
@@ -314,7 +317,17 @@ function open() {
   sidebar(); controls(); render(); comments();
   window.scrollTo({top: 0});
 }
+// Commentaire qui écarte l'enregistrement (`P.discard`, motif de `labels.CONDITION_TAGS` ; absent
+// d'un paquet d'avant) : dit pendant qu'on l'écrit, comme le poste après l'envoi (S21).
+const plain = t => String(t || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+  .replace(/\s+/g, " ").trim();  // `labels.normalize`
+const DISCARD = P.discard ? new RegExp(P.discard) : null;
+function discardNote() {
+  $("discard").hidden = !DISCARD || !DISCARD.test(plain($("comment").value));
+}
+$("comment").addEventListener("input", discardNote);
 function controls() {
+  discardNote();
   $("send").disabled = !me;
   $("sendhint").textContent = me ? "" : "Choisir d'abord son nom (Annotateur, à gauche).";
   $("prev").disabled = neighbour(-1) === pos;

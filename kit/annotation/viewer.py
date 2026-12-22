@@ -987,19 +987,36 @@ function fftInPlace(re, im, inverse) {
     }
   }
 }
-function brickwall(x, rate, lo, hi) {
-  const len = x.length;
+// Au-delà de LONG échantillons (350 s à 48 kHz, 44 s à 384 kHz), l'extrait est filtré par blocs
+// (d'un seul tenant, 300 s à 384 kHz demandaient 2 Go), et seulement quand on veut l'écouter.
+const LONG = 2 ** 24;
+// `x` : flottants, ou entiers 16 bits (`pcm16`) ; le son rendu est du même type.
+function brickwall(x, rate, lo, hi, long = LONG) {
+  const len = x.length, whole = x instanceof Int16Array;
+  const out = whole ? new Int16Array(len) : new Float32Array(len);
   let n = 1; while (n < len + rate) n *= 2;  // au moins 1 s de zéros : pas de repliement
-  const re = new Float64Array(n), im = new Float64Array(n);
-  re.set(x);
-  fftInPlace(re, im, false);
-  for (let k = 0; k < n; k++) {
-    const f = Math.min(k, n - k) * rate / n;
-    if (f < lo || f > hi) { re[k] = 0; im[k] = 0; }
+  let edge = 0, step = len;
+  if (n > long) {  // blocs qui se recouvrent d'une demi-seconde de chaque côté, jetée ensuite
+    edge = Math.ceil(rate / 2);
+    n = long / 8; while (n < 4 * edge) n *= 2;
+    step = n - 2 * edge;
   }
-  fftInPlace(re, im, true);
-  const out = new Float32Array(len);
-  for (let i = 0; i < len; i++) out[i] = re[i] / n;
+  const re = new Float64Array(n), im = new Float64Array(n);
+  for (let at = 0; at < len; at += step) {
+    const from = Math.max(0, at - edge), lead = at - from;
+    re.fill(0); im.fill(0);
+    re.set(x.subarray(from, Math.min(len, at + step + edge)));
+    fftInPlace(re, im, false);
+    for (let k = 0; k < n; k++) {
+      const f = Math.min(k, n - k) * rate / n;
+      if (f < lo || f > hi) { re[k] = 0; im[k] = 0; }
+    }
+    fftInPlace(re, im, true);
+    for (let i = 0, m = Math.min(step, len - at); i < m; i++) {
+      const y = re[lead + i] / n;
+      out[at + i] = whole ? Math.max(-32768, Math.min(32767, Math.round(y))) : y;
+    }
+  }
   return out;
 }
 function wavURL(x, rate) {  // WAV 16 bits mono
@@ -1009,7 +1026,8 @@ function wavURL(x, rate) {  // WAV 16 bits mono
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, rate, true); v.setUint32(28, 2 * rate, true); v.setUint16(32, 2, true);
   v.setUint16(34, 16, true); txt(36, "data"); v.setUint32(40, 2 * x.length, true);
-  for (let i = 0; i < x.length; i++) {
+  if (x instanceof Int16Array) new Int16Array(v.buffer, 44).set(x);
+  else for (let i = 0; i < x.length; i++) {
     v.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, x[i])) * 32767, true);
   }
   return URL.createObjectURL(new Blob([v.buffer], {type: "audio/wav"}));
@@ -1032,21 +1050,45 @@ function swapSource(el, url, key) {
 // `decodeAudioData` rééchantillonne au taux de sortie (48 kHz d'ordinaire) : un fichier à 96,
 // 256 ou 384 kHz y perdait tout au-delà de 24 kHz, à la vue comme à l'écoute. Une piste plus
 // rapide que la sortie est décodée à son taux (`OfflineAudioContext`), la vue monte jusqu'à sa
-// moitié (`fmax`), et « Ralenti ×10 » (expansion de temps) rend les ultrasons audibles.
+// moitié (`fmax`), et « Ralenti ×10 » (expansion de temps) rend les ultrasons audibles. Ses
+// échantillons restent en entiers 16 bits (300 s à 384 kHz : 230 Mo, au lieu de 460 en
+// flottants), lus sur place dans un WAV (`pcm16`) : rien de plus que le fichier chargé.
 let slow = 1;
+// Blocs d'un WAV : {nom : [début, taille]} ; un fichier coupé rend ceux qu'on a pu lire.
+function wavBlocks(b) {
+  const out = {}, tag = o => String.fromCharCode(...[0, 1, 2, 3].map(k => b.getUint8(o + k)));
+  if (b.byteLength < 12 || tag(0) !== "RIFF" || tag(8) !== "WAVE") return out;
+  for (let o = 12; o + 8 <= b.byteLength; ) {
+    const size = b.getUint32(o + 4, true);
+    out[tag(o)] = [o + 8, Math.min(size, b.byteLength - o - 8)];
+    o += 8 + size + (size & 1);  // blocs alignés sur 2 octets
+  }
+  return out;
+}
+// Échantillons d'un WAV mono en entiers 16 bits (ce que le poste écrit), vus dans le fichier
+// chargé, sans copie ; null pour un autre format.
+function pcm16(data) {
+  const b = new DataView(data), {"fmt ": fmt, data: x} = wavBlocks(b);
+  if (!fmt || fmt[1] < 16 || !x) return null;
+  const [kind, tracks, bits] = [0, 2, 14].map(k => b.getUint16(fmt[0] + k, true));
+  return kind === 1 && tracks === 1 && bits === 16
+    ? new Int16Array(data, x[0], x[1] >> 1) : null;
+}
+function toInt16(x) {
+  const out = new Int16Array(x.length);
+  for (let i = 0; i < x.length; i++) {
+    out[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * 32768)));
+  }
+  return out;
+}
 // Taux d'échantillonnage écrit dans l'en-tête d'un WAV (bloc « fmt ») ou d'un FLAC
 // (STREAMINFO) ; null pour un autre format.
 function nativeRate(data) {
   const b = new DataView(data), tag = o => String.fromCharCode(
     b.getUint8(o), b.getUint8(o + 1), b.getUint8(o + 2), b.getUint8(o + 3));
   try {
-    if (tag(0) === "RIFF" && tag(8) === "WAVE") {
-      for (let o = 12; o + 8 <= b.byteLength; ) {
-        if (tag(o) === "fmt ") return b.getUint32(o + 12, true) || null;
-        const size = b.getUint32(o + 4, true);
-        o += 8 + size + (size & 1);  // blocs alignés sur 2 octets
-      }
-    }
+    const fmt = wavBlocks(b)["fmt "];
+    if (fmt) return b.getUint32(fmt[0] + 4, true) || null;
     if (tag(0) === "fLaC") {
       return ((b.getUint8(18) << 12) | (b.getUint8(19) << 4) | (b.getUint8(20) >> 4)) || null;
     }
@@ -1102,6 +1144,8 @@ function fftTrack(i) {
     else if (el._fft?.key === key) swapSource(el, el._fft.url, key);
   }
   if (el._key === want || el._fft?.key === want) return Promise.resolve();
+  // Long extrait à ultrasons : filtré à la demande, pas d'avance (LONG).
+  if ((!key || i !== active) && buffers.some(b => b.length > LONG)) return Promise.resolve();
   if (key && i === active) $("status").textContent = FILTERING;  // on l'attend pour écouter
   if (el._busy === want) return Promise.resolve();
   if (!buffers[i]) {
@@ -1135,7 +1179,7 @@ const jobs = new Map();
 function filtered(x, rate, lo, hi) {
   if (worker === undefined) {
     try {
-      const code = `${fftInPlace}\n${brickwall}\nonmessage = e => {
+      const code = `const LONG = ${LONG};\n${fftInPlace}\n${brickwall}\nonmessage = e => {
         const {id, x, rate, lo, hi} = e.data, y = brickwall(x, rate, lo, hi);
         postMessage({id, y}, [y.buffer]);
       };`;
@@ -1650,14 +1694,17 @@ function decode(i) {
   return decoding[i];
 }
 async function decodeTrack(data) {
-  const native = nativeRate(data);
-  let buf = null;
-  if (native && native > actx.sampleRate) {  // ultrasons : décodés à leur taux (B4)
+  const native = nativeRate(data), fast = !!native && native > actx.sampleRate;
+  let rate = native, x = fast ? pcm16(data) : null, buf = null;
+  if (fast && !x) {  // ultrasons en FLAC (paquet d'écoute) : décodés à leur taux (B4)
     try { buf = await new OfflineAudioContext(1, 1, native).decodeAudioData(data.slice(0)); }
     catch (e) { buf = null; }  // taux refusé par ce navigateur : celui de la sortie, comme avant
+    if (buf) x = toInt16(buf.getChannelData(0));
   }
-  if (!buf) buf = await actx.decodeAudioData(data.slice(0));
-  const x = buf.getChannelData(0), rate = buf.sampleRate;
+  if (!x) {
+    buf = await actx.decodeAudioData(data.slice(0));
+    x = buf.getChannelData(0); rate = buf.sampleRate;
+  }
   return {x, rate, native, vmax: reference(x, rate)};
 }
 
@@ -1713,6 +1760,7 @@ async function prepareOne(next, token) {
   if (!specCache.has(key)) {
     remember(key, paint(p.x, p.rate, a.start, p.vmax, v, cols, rows, n, m, flt));
   }
+  if (p.x.length > LONG) return false;  // un seul long extrait d'avance, sans son filtré
   const fk = fftWant();  // le son filtré : celui du micro affiché
   if (p.fft?.key === fk) return true;
   const y = await filtered(p.x, p.rate, Math.max(S.band[0], 1), S.band[1]);
@@ -1744,9 +1792,10 @@ function fftPlan(n) {
 function spectrum(x, center, n) {  // dB de la trame centrée sur l'échantillon `center`
   const P = fftPlan(n), {re, im, rev, win} = P;
   const start = Math.round(center - n / 2);
+  const unit = x instanceof Int16Array ? 1 / 32768 : 1;  // pleine échelle à 1 (`pcm16`)
   for (let i = 0; i < n; i++) {
     const s = start + i;
-    re[rev[i]] = s >= 0 && s < x.length ? x[s] * win[i] : 0; im[rev[i]] = 0;
+    re[rev[i]] = s >= 0 && s < x.length ? x[s] * unit * win[i] : 0; im[rev[i]] = 0;
   }
   for (let size = 2; size <= n; size *= 2) {
     const half = size / 2, step = n / size;

@@ -229,7 +229,7 @@ def build_package(
     from kit.core import detecteurs
     from kit.core.config import config_path
     from kit.core.heures import dataset_offsets, row_offsets
-    from kit.inputs.labels import TARGET_CODES, TARGET_INTERVAL_LABELS, target_of
+    from kit.inputs.labels import CONDITION_TAGS, TARGET_CODES, TARGET_INTERVAL_LABELS, target_of
 
     folder = out_root / name
     if folder.exists():
@@ -339,6 +339,9 @@ def build_package(
         # Le visualiseur retient le passe-bande réglé sous ce nom (`viewer_args`, `detector`).
         "detector": detecteurs.detector_name(),
         "custom": read_custom(labels_file),
+        # Commentaire qui dit l'enregistrement inutilisable (S21) : le motif de l'import, sur
+        # le texte de `labels.normalize`, pour que la page le dise avant l'envoi.
+        "discard": CONDITION_TAGS["discard"].pattern,
         "items": items,
     }
     (folder / "donnees" / "paquet.js").write_text(
