@@ -237,6 +237,9 @@ def connect(path: Path) -> sqlite3.Connection:
     return con
 
 
+DB_SUFFIXES = (".sqlite", ".sqlite3", ".db")  # nom de fichier admis pour une copie
+
+
 def copy_database(source: Path, target: Path) -> Path:
     """Copie complète de la base `source`, ce que son `-wal` contient compris, dans le seul
     fichier `target` (un dossier : `<target>/<nom de la source>`), même pendant qu'une commande
@@ -244,17 +247,23 @@ def copy_database(source: Path, target: Path) -> Path:
     copier `detecteur.sqlite` seul perdait les dernières écritures sans rien dire. La source est
     ouverte en lecture seule ; la copie est écrite à côté (`.partiel`), vérifiée
     (`PRAGMA quick_check`), puis renommée. `FileNotFoundError` : source ou dossier de destination
-    absent (rien n'est créé sur un disque débranché) ; `FileExistsError` : destination prise,
-    jamais remplacée ; `OSError` : place insuffisante."""
+    absent (rien n'est créé sur un disque débranché), dont une destination qui n'existe pas et ne
+    finit pas par un de `DB_SUFFIXES` (`…/sauvegardes` : un dossier oublié, pas un fichier) ;
+    `FileExistsError` : destination prise, jamais remplacée ; `OSError` : place insuffisante."""
     source, target = Path(source), Path(target)
     if not source.is_file():
         raise FileNotFoundError(f"base introuvable : {source}")
-    if target.is_dir():
+    as_folder = target.is_dir()
+    if as_folder:
         target = target / source.name
     if not target.parent.is_dir():
         raise FileNotFoundError(f"dossier de destination absent : {target.parent}")
     if any(target.with_name(target.name + end).exists() for end in ("", "-wal", "-shm")):
         raise FileExistsError(f"{target} existe déjà (ou son -wal, son -shm) : rien n'est écrit")
+    if not as_folder and target.suffix.lower() not in DB_SUFFIXES:
+        raise FileNotFoundError(
+            f"dossier absent : {target} ; le créer d'abord, ou donner un nom de fichier en .sqlite"
+        )
     wal = source.with_name(source.name + "-wal")
     needed = source.stat().st_size + (wal.stat().st_size if wal.exists() else 0)
     free = shutil.disk_usage(target.parent).free

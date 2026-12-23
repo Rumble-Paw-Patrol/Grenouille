@@ -177,27 +177,45 @@ RETIRED_KEYS = {
         "positifs, le benchmark ne juge que les fenêtres écoutées ; la clé est ignorée"
     )
     for key in ("negatives_per_positive", "pairing", "slot_tolerance_min", "same_day_min_gap_min")
+} | {
+    ("", "prefilter"): (
+        "ancienne section (DECISIONS n° 103), ignorée : ses réglages s'écrivent sous "
+        "signal_processing.upstream"
+    )
 }
 
 
 # Clés lues par le code mais absentes de `default.yaml` (facultatives, sans valeur par défaut) :
 # chemin de la section → clés. `detecteur` est posée par `load_config`.
 OPTIONAL_KEYS = {
-    "": ("detecteur", "plan", "anuraset", "prefilter"),
+    "": ("detecteur", "plan", "anuraset"),
     "recorder": ("filename_tz_h",),
     "signal": ("flanks_hz", "spec_band_hz"),
     "signal_processing.upstream.bandpass": ("band_hz",),
 }
-# Sections aux clés libres : noms de grilles, encodeurs et leurs options, règles et leurs réglages.
-FREE_SECTIONS = ("grids", "encoders.models", "regularization")
+# Options d'une entrée de `encoders.models` lues par le code (`embedding/encoders/`, `poids.py`,
+# `head_benchmark.load_tokens`) ; un dictionnaire : ses propres clés, vide : libres. À compléter
+# avec le code qui en lit une nouvelle.
+ENCODER_KEYS: dict[str, Any] = {
+    **dict.fromkeys(("backend", "model", "checkpoint", "version", "file", "url", "md5")),
+    **dict.fromkeys(("batch_size", "window_s", "sample_rate", "lowpass_hz", "logit_classes")),
+    "transforms": {},
+    "openvino": dict.fromkeys(("device", "batch_size", "precision", "requests")),
+    "token_grid": dict.fromkeys(("time", "freq", "order")),
+}
+# Sections aux noms libres : grilles et encodeurs (les options d'un encodeur : `ENCODER_KEYS`).
+FREE_SECTIONS = ("grids", "encoders.models")
+# Leurs clés ne servent pas d'indice pour une clé mal placée : noms courts (C, p, weight…).
+NOT_HINTS = (*FREE_SECTIONS, "regularization")
 
 
 def unknown_keys(cfg: dict[str, Any]) -> list[tuple[str, str]]:
     """[(chemin, clé la plus proche ou vide)] des clés de `cfg` que `default.yaml` n'a pas :
     faute de frappe, clé mise dans la mauvaise section ou d'une autre version ; le code ne les
     lit pas (F39 de l'audit de portabilité). Hors `OPTIONAL_KEYS`, `RETIRED_KEYS` (dites à
-    part), `FREE_SECTIONS`, et le contenu d'une section vide par défaut (`audio.renamed`,
-    `selection.phenology`… : clés choisies par le détecteur)."""
+    part), noms de `FREE_SECTIONS`, et contenu d'une section vide par défaut (`audio.renamed`,
+    `selection.phenology`… : clés choisies par le détecteur). Les options d'un encodeur sont
+    comparées à `ENCODER_KEYS`."""
     default = _read_layer(DEFAULT_CONFIG)
     places: dict[str, list[str]] = {}
 
@@ -205,7 +223,7 @@ def unknown_keys(cfg: dict[str, Any]) -> list[tuple[str, str]]:
         for key, value in node.items():
             path = f"{where}.{key}" if where else str(key)
             places.setdefault(str(key), []).append(path)
-            if isinstance(value, dict) and path not in FREE_SECTIONS:
+            if isinstance(value, dict) and path not in NOT_HINTS:
                 index(value, path)
 
     index(default, "")
@@ -226,6 +244,10 @@ def unknown_keys(cfg: dict[str, Any]) -> list[tuple[str, str]]:
                     walk(value, known[key], path)
 
     walk(cfg, default, "")
+    models = (cfg.get("encoders") or {}).get("models") or {}
+    for name, spec in models.items():
+        if isinstance(spec, dict):
+            walk(spec, ENCODER_KEYS, f"encoders.models.{name}")
     return out
 
 
@@ -235,8 +257,8 @@ def config_warnings(cfg: dict[str, Any]) -> list[str]:
     de B35 : `locate.on_network`)."""
     out = []
     for (section, key), why in RETIRED_KEYS.items():
-        if key in (cfg.get(section) or {}):
-            out.append(f"{section}.{key} : {why}")
+        if key in ((cfg.get(section) or {}) if section else cfg):
+            out.append(f"{section}.{key} : {why}".lstrip("."))
     for path, near in unknown_keys(cfg):
         hint = f" ; peut-être {near} ?" if near else ""
         out.append(f"{path} : clé inconnue de config/default.yaml, ignorée{hint}")

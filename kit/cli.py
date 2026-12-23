@@ -612,7 +612,7 @@ def ingest(
 def copy_base(
     ctx: typer.Context,
     destination: Annotated[
-        Path, typer.Argument(help="Fichier à créer, ou dossier existant où le mettre.")
+        Path, typer.Argument(help="Fichier .sqlite à créer, ou dossier existant où le mettre.")
     ],
 ) -> None:
     """Copie la base du détecteur dans un seul fichier, pour la sauvegarder, la déplacer ou la

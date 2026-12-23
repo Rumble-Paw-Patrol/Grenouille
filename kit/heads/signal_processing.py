@@ -633,9 +633,9 @@ def gate_mask(values: pd.DataFrame, gates: dict[str, float], combine: str = "all
 
 
 def _upstream_section(cfg: dict) -> dict:
-    """`signal_processing.upstream` ; une ancienne config à section `prefilter` reste lue."""
-    section = (cfg.get("signal_processing", {}) or {}).get("upstream")
-    return (section if section is not None else cfg.get("prefilter", {})) or {}
+    """`signal_processing.upstream`, ou {} (l'ancienne section `prefilter` n'est plus lue :
+    `core.config.RETIRED_KEYS` la dit)."""
+    return (cfg.get("signal_processing") or {}).get("upstream") or {}
 
 
 def upstream_from_cfg(cfg: dict, only: str | list[str] | None = None) -> Upstream:
