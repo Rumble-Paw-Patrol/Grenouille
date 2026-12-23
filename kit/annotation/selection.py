@@ -844,7 +844,8 @@ def cluster_proposals(
     con: sqlite3.Connection, cfg: dict, encoder_id: str, min_checked: int = 10
 ) -> pd.DataFrame:
     """Groupes à proposer pour l'étiquetage en bloc : homogènes (`cluster_status`) et qui ont
-    encore des fenêtres sans aucun label (`n_todo`, celles que `label_cluster` étiquetterait).
+    encore des fenêtres sans aucun label (`n_todo`, celles que `label_cluster` étiquetterait),
+    hors ceux que `label_cluster` refuserait faute d'une cible cherchée (`_unsearched_in`).
     Rien ne s'écrit ici : l'annotateur décide, groupe par groupe."""
     status = cluster_status(con, cfg, encoder_id, min_checked)
     ready = status[status["homogeneous"]]
@@ -852,10 +853,28 @@ def cluster_proposals(
         return ready.assign(n_todo=pd.Series(dtype=int))
     assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
     members = assignments[assignments["cluster"].isin(ready["cluster"])]
+    ready = ready[~ready["cluster"].isin(_unsearched_in(con, members))]
+    members = members[members["cluster"].isin(ready["cluster"])]
     todo = members.loc[~annotation_status(con, members)["heard"].to_numpy(), "cluster"]
     counts = todo.value_counts()
     ready = ready.assign(n_todo=[int(counts.get(c, 0)) for c in ready["cluster"]])
     return ready[ready["n_todo"] > 0].reset_index(drop=True)
+
+
+def _unsearched_in(con: sqlite3.Connection, members: pd.DataFrame) -> dict[int, list[str]]:
+    """{groupe : cibles pas cherchées, ou douteuses, dans une des écoutes de ses fenêtres
+    `members`}, pour les seuls groupes qui en ont (S37) ; une seule cible : aucun."""
+    from kit.inputs.dataset import TARGETS_EXCLUDED
+    from kit.inputs.labels import TARGET_CODES
+
+    if len(TARGET_CODES) == 1:
+        return {}
+    listened = annotation_status(con, members, ignore_sources=("bulk",))
+    unsaid = listened.loc[listened["heard"], TARGETS_EXCLUDED].dropna()
+    found: dict[int, set[str]] = {}
+    for cluster, text in zip(members.loc[unsaid.index, "cluster"], unsaid, strict=True):
+        found.setdefault(int(cluster), set()).update(c for c in str(text).split("|") if c)
+    return {cluster: sorted(codes) for cluster, codes in found.items() if codes}
 
 
 def label_cluster(
@@ -875,9 +894,9 @@ def label_cluster(
     distinguent toujours des labels écoutés un par un. Plusieurs cibles : refusé aussi (sauf
     `force`) si une cible n'était pas cherchée dans une de ces écoutes (projet d'une seule cible,
     S37 de l'audit de portabilité), ou y est douteuse : un label de fenêtre vaut pour toutes les
-    cibles, le groupe entier deviendrait un négatif de celle-là."""
+    cibles, le groupe entier deviendrait un négatif de celle-là. `conditions.forced` des labels :
+    vrai si `force` a passé outre un de ces refus."""
     from kit.heads.cluster import NOISE
-    from kit.inputs.dataset import TARGETS_EXCLUDED
     from kit.service import append_labels_bulk
 
     if cluster == NOISE:
@@ -890,7 +909,7 @@ def label_cluster(
     if not row["homogeneous"] and not force:
         raise ValueError(
             f"groupe {cluster} non homogène ou trop peu écouté ({row['n_listened']} écoutes, "
-            f"labels {row['labels']}) : écouter encore, ou --force"
+            f"labels {row['labels']}) : écouter encore, ou `kit <détecteur> cluster-label --force`"
         )
     label = label or heard
     if label is None:
@@ -899,16 +918,14 @@ def label_cluster(
         raise ValueError(f"le groupe {cluster} a été entendu « {heard} », pas « {label} »")
     assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
     members = assignments.loc[assignments["cluster"] == cluster]
-    listened = annotation_status(con, members, ignore_sources=("bulk",))
-    if TARGETS_EXCLUDED in listened and not force:
-        unsaid = listened.loc[listened["heard"], TARGETS_EXCLUDED].dropna()
-        codes = sorted({c for text in unsaid for c in str(text).split("|") if c})
-        if codes:
-            raise ValueError(
-                f"groupe {cluster} : {', '.join(codes)} pas cherchée(s), ou douteuse(s), dans une "
-                "partie de ses écoutes ; l'étiqueter en bloc en ferait un négatif de cette cible : "
-                "réécouter ces fenêtres pour toutes les cibles, ou --force"
-            )
+    codes = _unsearched_in(con, members).get(int(cluster), [])
+    if codes and not force:
+        raise ValueError(
+            f"groupe {cluster} : {', '.join(codes)} pas cherchée(s), ou douteuse(s), dans une "
+            "partie de ses écoutes ; l'étiqueter en bloc en ferait un négatif de cette cible : "
+            "réécouter ces fenêtres pour toutes les cibles, ou `kit <détecteur> cluster-label "
+            "--force`"
+        )
     todo = members.loc[~annotation_status(con, members)["heard"], "window_id"].tolist()
     return append_labels_bulk(
         con,
@@ -919,7 +936,8 @@ def label_cluster(
             "propagated_from_cluster": int(cluster),
             "encoder_id": encoder_id,
             "checked": int(row["n_listened"]),
-            "forced": bool(force and not row["homogeneous"]),
+            # Un refus outrepassé, quel qu'il soit.
+            "forced": bool(not row["homogeneous"] or codes or (heard and label != heard)),
         },
         annotator,
     )

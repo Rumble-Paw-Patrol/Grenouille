@@ -162,7 +162,7 @@ from kit.core.config import (
 from kit.core.db import connect
 from kit.core.heures import dataset_offsets
 from kit.core.locate import locate, remember_root, remembered_roots, variants
-from kit.inputs.labels import TARGETS
+from kit.inputs.labels import TARGET_CODES, TARGETS
 from kit.service import annotation_tables, answers_json, write_answers
 
 NAMES = dict(ANSWERS) | {"edge": "bord d'une fenêtre (écarté)"}
@@ -553,6 +553,12 @@ def _cluster_panel(cfg, con, queue) -> None:
         st.caption(
             f"Un groupe est proposé à l'étiquetage en bloc après {min_checked} écoutes d'un même "
             "label ; rien ne s'étiquette sans un clic sur son bouton."
+            + (
+                " Un groupe dont une écoute ne cherchait pas toutes les cibles n'est pas proposé : "
+                "le réécouter pour toutes."
+                if len(TARGET_CODES) > 1
+                else ""
+            )
         )
 
 

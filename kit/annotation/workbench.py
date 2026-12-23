@@ -413,7 +413,8 @@ def annotation_status(
     `ignore_sources` : labels de fenêtre de ces sources non comptés
     (« bulk » : ce qui a été entendu, pas ce qui a été propagé).
     Plusieurs cibles : en plus, `targets_present` et `targets_excluded` des intervalles
-    (`dataset.interval_labels`, vides pour une fenêtre étiquetée seule ou en conflit)."""
+    (`dataset.interval_labels`, vides en conflit ; fenêtre étiquetée seule : `targets_present`
+    vide, `targets_excluded` de son label, `dataset.current_labels`)."""
     from kit.inputs.dataset import (
         EXCLUDED_LABELS,
         TARGETS_EXCLUDED,
@@ -469,7 +470,10 @@ def annotation_status(
     )
     if TARGETS_PRESENT in derived:  # plusieurs cibles (S40, S41)
         for column in (TARGETS_PRESENT, TARGETS_EXCLUDED):
-            values = dict(zip(derived["window_id"], derived[column], strict=True))
+            values = {}
+            if column in labels:  # cible ajoutée depuis un label de fenêtre
+                values = dict(zip(labels["window_id"], labels[column], strict=True))
+            values |= dict(zip(derived["window_id"], derived[column], strict=True))
             out[column] = [
                 None if c else values.get(i) for c, i in zip(conflict, ids, strict=True)
             ]

@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -225,7 +226,7 @@ def _foundation_block(code: str, block: Any) -> dict[str, dict]:
 # `peak_hours_local` écrit sous une cible était perdu sans un mot).
 TARGET_KEYS = (
     "code", "espece", "nom_court", "tampons_s", "signal", "modeles_fondation", "ecologie",
-    "synonymes",
+    "synonymes", "cherchee_depuis",
 )  # fmt: skip
 # Bloc `ecologie` d'une cible : ses heures de pic, sa référence d'activité, sa phénologie, le
 # rayon de ses trous (`signal_processing.gap_radius_s` : cris espacés), qui remplacent pour elle
@@ -279,12 +280,29 @@ def _synonyms(value: Any) -> list[str]:
     return [str(x).strip() for x in items if str(x).strip()]
 
 
+def _since(code: str, value: Any) -> str | None:
+    """`cherchee_depuis` d'une cible, « AAAA-MM-JJ » (YAML en fait une date), None si absente."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    try:
+        if len(text) != 10:
+            raise ValueError
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise ValueError(
+            f"cible {code}, cherchee_depuis : {text!r} (attendu : une date AAAA-MM-JJ, le premier "
+            "jour où les écoutes l'ont cherchée)"
+        ) from None
+
+
 def read_targets(path: Path | None = None, detecteur: str | Path | None = None) -> dict:
     """Les cibles du détecteur (`cibles.yaml` ; défaut : celui du détecteur `detecteur`, sinon du
     processus) : {"tampons_s" : par défaut, "cibles" : [{espece, code, nom_court, tampons_s,
     signal}, …]}, chaque cible complétée (nom : son code ; nom court : tiré du nom ; tampons :
     ceux par défaut ; signal : les seules clés qu'elle donne, le reste venant de la config,
-    `signal_of` ; écologie : son bloc `ecologie`, `config_for`). Une clé inconnue d'une cible
+    `signal_of` ; écologie : son bloc `ecologie`, `config_for` ; `cherchee_depuis` : date ou
+    None, `searched_on`). Une clé inconnue d'une cible
     est refusée (ValueError, S44). Fichier manquant ou sans cible : FileNotFoundError ou
     ValueError, pour tout détecteur (jamais une cible d'emprunt). Un code en
     collision avec une étiquette hors cibles ou un drapeau est refusé (`check_target_code`).
@@ -346,6 +364,7 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
                 # S99 : autres noms de la cible dans les tables reçues (`externes`).
                 "synonymes": _synonyms(item.get("synonymes")),
                 "ecologie": _ecology_block(code, item.get("ecologie")),
+                "cherchee_depuis": _since(code, item.get("cherchee_depuis")),
             }
         )
     if not targets:
@@ -386,6 +405,9 @@ TARGET_FOUNDATION = {t["code"]: t["modeles_fondation"] for t in TARGETS}
 # Écologie propre à chaque cible (`cibles.yaml`, bloc `ecologie` : heures de pic, activité,
 # phénologie), qui remplace pour elle celle de la configuration (`config_for`).
 TARGET_ECOLOGY = {t["code"]: t["ecologie"] for t in TARGETS}
+# Premier jour où chaque cible a été cherchée (`cibles.yaml`, `cherchee_depuis`), pour les seules
+# cibles qui le disent : ajoutées à un détecteur déjà écouté (`searched_on`).
+TARGET_SINCE = {t["code"]: t["cherchee_depuis"] for t in TARGETS if t["cherchee_depuis"]}
 _TARGET_OF = {x: c for c in TARGET_CODES for x in (c, f"{c}_solo", f"{c}_chorus", f"{c}_uncertain")}
 
 
@@ -393,6 +415,16 @@ def target_of(label) -> str | None:
     """Code de la cible qu'une étiquette dit (« blanci_chorus » → « blanci »), None pour une
     étiquette hors cibles (faux ami, autre taxon, fond…)."""
     return _TARGET_OF.get(str(label)) if label is not None else None
+
+
+def searched_on(created_at: Any) -> list[str] | None:
+    """Cibles cherchées par une écoute du jour `created_at` (date ISO) qui ne le dit pas : celles
+    dont `cherchee_depuis` n'est pas postérieur. None : toutes, ou aucune (dates qui se
+    contredisent) (reste de S37 de l'audit de portabilité : une cible ajoutée à un détecteur déjà
+    écouté prenait toutes les écoutes d'avant pour ses négatifs)."""
+    day = str(created_at)[:10]
+    found = [c for c in TARGET_CODES if day >= TARGET_SINCE.get(c, "")]
+    return found if 0 < len(found) < len(TARGET_CODES) else None
 
 
 def resolve_target(target: str | None = None) -> str:

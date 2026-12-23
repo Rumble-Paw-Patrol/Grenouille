@@ -89,6 +89,7 @@ from kit.inputs.dataset import (
     single_class_error,
     target_y,
     training_set,
+    unsearched_notes,
 )
 from kit.inputs.frozen import frozen_recordings, frozen_versions
 from kit.inputs.labels import (
@@ -261,8 +262,9 @@ class TrainResult:
     decision: dict[str, Any] = field(default_factory=dict)  # `choose_threshold` (n° 229)
     # Cibles non entraînées (B15, B16 de l'audit de portabilité) : {cible : raison}.
     skipped: dict[str, str] = field(default_factory=dict)
-    # À dire avec la tête : réglage choisi faute d'AP interne (B23), évaluation intra-point
-    # (B22, dite une fois pour la version, sur la première tête).
+    # À dire avec la tête : réglage choisi faute d'AP interne (B23) ; dits une fois pour la
+    # version, sur la première tête : évaluation intra-point (B22), cible peut-être ajoutée
+    # après des écoutes qui comptent comme ses négatifs (`dataset.unsearched_notes`, S37).
     notes: tuple[str, ...] = ()
 
     def summary(self) -> str:
@@ -344,8 +346,9 @@ def train_and_register(
         for t in trainable
     ]
     intra = intra_point_note(con)  # B22 : un seul point, folds par enregistrement
-    if intra:
-        results[0] = dataclasses.replace(results[0], notes=(*results[0].notes, intra))
+    notes = ([intra] if intra else []) + unsearched_notes(con, targets)  # S37 : cible ajoutée
+    if notes:
+        results[0] = dataclasses.replace(results[0], notes=(*results[0].notes, *notes))
     return dataclasses.replace(results[0], others=results[1:], skipped=skipped)
 
 
@@ -890,6 +893,20 @@ def _renamed_adopted(
         ),
         None,
     )
+
+
+def _unserved(
+    con: sqlite3.Connection, encoder_id: str, target: str, method: str, version: str
+) -> str:
+    """Suite du verdict de `retrain` quand la nouvelle tête n'est pas adoptée et que l'adoptée,
+    `version`, date d'avant un changement du nombre de cibles : elle ne reste pas en service,
+    `score` prend la plus récente de la cible, s'il y en a une."""
+    text = f" ; {version}, d'avant le changement du nombre de cibles, ne peut plus scorer : "
+    try:
+        latest = _latest_head_version(con, encoder_id, method, target)
+    except ValueError:
+        return text + "`score` n'a plus de tête pour cette cible"
+    return text + f"`score` prend la plus récente ({latest}) faute d'adoption"
 
 
 def _has_head(con: sqlite3.Connection, model_id: str) -> bool:
@@ -2985,10 +3002,13 @@ def retrain(
     Sans jeu gelé, ou pour une cible non jugée, rien ne permet de juger : pas d'adoption, sauf
     `force`. Une tête adoptée entraînée avant le gel, ou absente (cible ajoutée depuis : S35),
     ne peut pas être jugée : la nouvelle est alors adoptée, et les autres cibles sont comparées.
+    Une tête adoptée avant un changement du nombre de cibles ne peut plus scorer, même quand la
+    nouvelle n'est pas adoptée : le verdict dit alors ce que prend `score` (`_unserved`).
 
     Une seule cible : le résultat d'avant (`new`, `previous` : résumés ; `adopted`, `reason`).
     Plusieurs : `new` et `previous` par cible, `targets` = {cible : {previous_version,
-    adopted, reason[, adoption_id]}}, `adopted` vrai si une cible l'est.
+    adopted, reason[, adoption_id]}}, `adopted` vrai si une cible l'est. `notes`, s'il y en a :
+    cibles peut-être ajoutées après des écoutes (`dataset.unsearched_notes`).
     """
     tolerance = cfg["retrain"]["tolerance"] if tolerance is None else tolerance
     single = len(TARGET_CODES) == 1
@@ -3023,6 +3043,8 @@ def retrain(
         "tolerance": tolerance,
         "train_metrics": trained.metrics,
     }
+    if notes := unsearched_notes(con):
+        out["notes"] = notes
 
     def judged(method: str) -> tuple[dict, dict, dict, dict]:
         """(verdicts, nouvelles, adoptées, non jugées) des cibles pour une méthode, adoptions
@@ -3102,12 +3124,9 @@ def retrain(
                     + (" ; adoption forcée" if force else "")
                 ),
             }
-            if stored is not None and worse and not force:
-                verdict["reason"] += (
-                    f" ; {version}, d'avant le changement du nombre de cibles, ne peut plus "
-                    f"scorer : `score` prend la plus récente ({new_version}) faute d'adoption"
-                )
         for t, verdict in verdicts.items():
+            if renamed.get(t) and not verdict["adopted"]:
+                verdict["reason"] += _unserved(con, encoder_id, t, method, renamed[t][0])
             if verdict["adopted"]:
                 evidence = (
                     {"frozen_new": news.get(t), "frozen_previous": olds.get(t)} if frozen else {}

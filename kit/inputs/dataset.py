@@ -53,10 +53,12 @@ from kit.inputs.labels import (
     DEFAULT_EDGES_S,
     POSITIVE_LABELS,
     TARGET_CODES,
+    TARGET_SINCE,
     UNCERTAIN_LABELS,
     config_for,
     edges_of,
     is_unknown,
+    searched_on,
     target_of,
 )
 
@@ -84,8 +86,9 @@ INTERVAL_START_S, INTERVAL_END_S = DEFAULT_EDGES_S
 # intervalles, cibles séparées par « | ». `targets_present` : cibles certaines dans la fenêtre
 # (toutes, pas seulement celle du label) ; `targets_excluded` : cibles pour lesquelles la
 # fenêtre ne juge rien (douteuse ou au bord d'un intervalle de cette cible, ou cible non
-# cherchée dans l'extrait, `conditions.targets`). Absentes à une cible et pour les fenêtres
-# étiquetées une à une (le label seul dit la cible).
+# cherchée dans l'extrait, `conditions.targets`, ou ce jour-là, `labels.searched_on`). Absentes à
+# une cible ; pour les fenêtres étiquetées une à une, le label dit la cible présente, et la
+# seconde n'existe que si une cible a une date (`cherchee_depuis` de `cibles.yaml`).
 TARGETS_PRESENT, TARGETS_EXCLUDED = "targets_present", "targets_excluded"
 
 
@@ -171,27 +174,37 @@ def _comment(conditions: str | None) -> str | None:
     return json.loads(conditions).get("comment") or None
 
 
-def _searched(conditions: str | None) -> str | None:
-    """Cibles cherchées dans un extrait (`conditions.targets`, « strix|pulsatrix »), None si
-    l'envoi ne les dit pas (envoi d'avant S37, import : toutes)."""
-    if not conditions:
-        return None
-    targets = json.loads(conditions).get("targets")
+def _searched(conditions: str | None, created_at: Any) -> str | None:
+    """Cibles cherchées dans un extrait (« strix|pulsatrix ») : `conditions.targets` ; si l'envoi
+    ne les dit pas (envoi d'avant S37, import), celles qu'on cherchait ce jour-là
+    (`labels.searched_on`). None : toutes."""
+    targets = json.loads(conditions).get("targets") if conditions else None
+    targets = targets or searched_on(created_at)
     return "|".join(targets) if targets else None
 
 
 def current_labels(con: sqlite3.Connection) -> pd.DataFrame:
     """Dernier label de chaque fenêtre annotée (une correction est une ligne plus récente),
-    avec le commentaire de l'annotateur (`comment`, texte brut, vide s'il n'y en a pas)."""
+    avec le commentaire de l'annotateur (`comment`, texte brut, vide s'il n'y en a pas).
+    Plusieurs cibles dont une ajoutée depuis (`cherchee_depuis`) : `targets_excluded`, les cibles
+    que ce label ne juge pas, parce qu'on ne les cherchait pas encore."""
     df = pd.read_sql_query(
         """SELECT l.label_id, l.window_id, l.label, l.quality, l.species, l.source,
-                  l.conditions, w.recording_id, w.offset_s, w.dur_s
+                  l.conditions, l.created_at, w.recording_id, w.offset_s, w.dur_s
            FROM labels l JOIN windows w USING (window_id)
            WHERE l.label_id IN (SELECT MAX(label_id) FROM labels GROUP BY window_id)""",
         con,
     )
     df["comment"] = df["conditions"].map(_comment)
-    return df.drop(columns="conditions")
+    if len(TARGET_CODES) > 1 and TARGET_SINCE:
+        unsearched = [
+            sorted(set(TARGET_CODES) - set(searched_on(day) or TARGET_CODES) - {target_of(label)})
+            for day, label in zip(df["created_at"], df["label"], strict=True)
+        ]
+        df[TARGETS_EXCLUDED] = pd.Series(
+            ["|".join(codes) or None for codes in unsearched], index=df.index, dtype=object
+        )
+    return df.drop(columns=["conditions", "created_at"])
 
 
 def annotator_filter(
@@ -208,6 +221,14 @@ def annotator_filter(
     if len(given) < len(names):
         parts.append(f"{column} IS NULL")
     return f"({' OR '.join(parts)})" if parts else "0", given
+
+
+def _searched_column(spans: pd.DataFrame) -> pd.Series:
+    """`_searched` de chaque extrait (`conditions`, `created_at`)."""
+    values = [
+        _searched(c, day) for c, day in zip(spans["conditions"], spans["created_at"], strict=True)
+    ]
+    return pd.Series(values, index=spans.index, dtype=object)
 
 
 def load_spans(
@@ -231,7 +252,7 @@ def load_spans(
     )
     spans["comment"] = spans["conditions"].map(_comment)
     if len(TARGET_CODES) > 1:  # S37 : cibles cherchées dans l'extrait (vide : toutes)
-        spans["searched"] = spans["conditions"].map(_searched)
+        spans["searched"] = _searched_column(spans)
     spans = spans.drop(columns="conditions")
     intervals = pd.read_sql_query(
         "SELECT i.span_id, s.recording_id, i.start_s, i.end_s, i.label, i.quality, "
@@ -273,7 +294,7 @@ def annotated_spans(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame
     spans["channel"] = pd.array(conditions.map(lambda c: c.get("channel_listened")), "Int64")
     several = ["searched"] if len(TARGET_CODES) > 1 else []
     if several:
-        spans["searched"] = conditions.map(lambda c: "|".join(c.get("targets") or ()))
+        spans["searched"] = _searched_column(spans).fillna("")
     intervals["channel"] = pd.array(intervals["channel"], "Int64")
     spans["classes"] = spans["classes"].map(lambda c: ", ".join(json.loads(c)) if c else "")
     quality = intervals["quality"].fillna("")
@@ -751,6 +772,8 @@ def transfer_labels(
         columns.append("quality")
     if "comment" in kept:  # le commentaire de l'annotateur suit la fenêtre
         columns.append("comment")
+    if TARGETS_EXCLUDED in kept:  # cible ajoutée depuis ce label (`current_labels`)
+        columns.append(TARGETS_EXCLUDED)
     return kept[columns].reset_index(drop=True)
 
 
@@ -1004,6 +1027,46 @@ def heard_recordings(con: sqlite3.Connection, target: str) -> set[str]:
     return set(labels.loc[sure, "recording_id"]) | set(valid.loc[heard, "recording_id"])
 
 
+def unsearched_notes(con: sqlite3.Connection, targets: Iterable[str] | None = None) -> list[str]:
+    """Plusieurs cibles : une ligne par cible (de `targets`, défaut : toutes) sans
+    `cherchee_depuis` dont des écoutes qui ne disent pas ce qu'elles cherchaient précèdent le
+    jour de la première annotation. Si la cible a été ajoutée à un détecteur déjà écouté, ces
+    écoutes sont de faux négatifs d'elle (reste de S37 de l'audit de portabilité) ; la base ne
+    peut pas le savoir, la ligne dit quoi écrire dans les deux cas. Une seule cible : rien."""
+    if len(TARGET_CODES) == 1:
+        return []
+    heard = con.execute(
+        "SELECT recording_id, substr(created_at, 1, 10) FROM spans "
+        "WHERE json_extract(conditions, '$.targets') IS NULL "
+        "UNION SELECT w.recording_id, substr(l.created_at, 1, 10) "
+        "FROM labels l JOIN windows w USING (window_id) "
+        f"WHERE l.source NOT IN ({','.join('?' * len(DETECTOR_VERDICT_SOURCES))})",
+        tuple(DETECTOR_VERDICT_SOURCES),
+    ).fetchall()
+    first: dict[str | None, str] = {}
+    for label, day in con.execute(
+        "SELECT i.label, MIN(substr(s.created_at, 1, 10)) FROM intervals i "
+        "JOIN spans s USING (span_id) GROUP BY i.label "
+        "UNION ALL SELECT label, MIN(substr(created_at, 1, 10)) FROM labels GROUP BY label"
+    ):
+        code = target_of(label)
+        first[code] = min(day, first.get(code, day))
+    out = []
+    for code in TARGET_CODES if targets is None else targets:
+        if code in TARGET_SINCE or code not in first:
+            continue
+        before = {rid for rid, day in heard if day < first[code]}
+        if before:
+            out.append(
+                f"cible {code} : {len(before)} enregistrements écoutés avant le jour de sa "
+                f"première annotation ({first[code]}) comptent comme ses négatifs. Si elle a été "
+                f"ajoutée depuis, écrire sous elle, dans cibles.yaml, `cherchee_depuis: "
+                f"{first[code]}` (le premier jour où on l'a cherchée) : ils ne la jugeront plus. "
+                f"Si elle était déjà cherchée : `cherchee_depuis: {min(d for _, d in heard)}`"
+            )
+    return out
+
+
 # Labels d'une écoute gênée (son étouffé) : elle ne prouve pas l'absence d'une cible.
 _MUFFLED_LABELS = ("artefact_muffled", "artefact_in_bag")
 
@@ -1034,6 +1097,8 @@ def silent_recordings(con: sqlite3.Connection, target: str) -> set[str]:
     if "searched" in spans:  # plusieurs cibles : un extrait où on ne la cherchait pas
         known = spans["searched"].map(lambda s: not s or s != s or target in str(s).split("|"))
         spans = spans[known.astype(bool)]
+    if TARGETS_EXCLUDED in labels:
+        labels = labels[target_mask(labels, target)]
     labels = labels[~labels["source"].isin(DETECTOR_VERDICT_SOURCES)]
     windows = labels.assign(start_s=labels["offset_s"], end_s=labels["offset_s"] + labels["dur_s"])
     columns = ["recording_id", "start_s", "end_s"]

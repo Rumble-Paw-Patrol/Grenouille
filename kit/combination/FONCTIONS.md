@@ -33,7 +33,7 @@ L'emplacement du traitement du signal est une liste parmi `SEQ_POSITIONS` ([stac
 
 #### `build_level1(con, cfg, encoder_id, sources=(), require_onsets=False, target=None)` — [stacking.py:200](stacking.py#L200)
 
-- Quand : au début de [`service.train_fusion`](../service.py#L2439) et de `fusion_benchmark`.
+- Quand : au début de [`service.train_fusion`](../service.py#L2456) et de `fusion_benchmark`.
 - Reçoit : la connexion, la configuration, le stock de l'encodeur principal, les autres sources (`fusion.sources`, de la forme `head:<encodeur>`). Renvoie : un `Level1`.
 - Fait : 1. charge les fenêtres étiquetées (écoutées seulement, n° 231) avec leurs embeddings (`embedded_training_set`, jeu gelé exclu) ; 2. relit les débuts de notes de leurs enregistrements pour la cible (`target`, facultative s'il n'y en a qu'une) dans la table `onsets`, seulement ceux calculés sur la piste encodée dans ce stock (`embedding/channels.recording_tracks`, S60, reprise du lot 5 : comme au score, `service.fused_scores` ; un enregistrement aux débuts rangés sur une autre piste n'en a pas tant que `kit … onsets` ne les a pas recalculés) ; avec `require_onsets`, s'il n'y en a aucun, `ValueError` ; 3. charge toutes les fenêtres encodées de ces enregistrements (`store_rows`), pas seulement les étiquetées ; 4. découpe en folds par point d'écoute (`folds_for`, `grouped_folds`) ; 5. dans chaque fold : choisit C et entraîne une tête logistique sans le fold jugé ni les fenêtres arrêtées par une porte, score les fenêtres jugées, puis score toutes les fenêtres de leurs enregistrements pour en tirer les descripteurs de persistance (`recording_persistence`, seuil 0) ; 6. calcule le rythme de chaque fenêtre (`signal_features`) et les comptes de notes pour la porte amont (`onset_counts`), avec la plage d'intervalles de la cible (`labels.signal_of`) ; 7. pour chaque autre source, `_secondary_head_oof`.
 - Détail qui ne se voit pas : la persistance d'un enregistrement est calculée avec la tête du fold qui ne l'a pas vu ; elle est donc hors-fold elle aussi. `PERSISTENCE_THRESHOLD` ([stacking.py:85](stacking.py#L85)) vaut 0, la frontière de décision de la tête logistique (commentaire).
@@ -54,14 +54,14 @@ L'emplacement du traitement du signal est une liste parmi `SEQ_POSITIONS` ([stac
 
 #### `fused_oof(level1, method, position, cfg, sources=())` — [stacking.py:377](stacking.py#L377)
 
-- Quand : dans [`service.train_fusion`](../service.py#L2439), pour évaluer la fusion avant de l'enregistrer.
+- Quand : dans [`service.train_fusion`](../service.py#L2456), pour évaluer la fusion avant de l'enregistrer.
 - Renvoie : `(scores hors-fold, noms des entrées)`. S'il n'y a qu'une entrée (la tête), ce sont les scores de la tête.
 - `_fused(level1, method, position, cfg, sources=())` ([stacking.py:390](stacking.py#L390)) : fait le calcul, et rend en plus les scores d'avant la recalibration par fold. Appelle `fusion_model_oof` avec les réglages de `calibration_options` et `fusion_options`, puis réapplique les portes : celle du rythme si `upstream` est dans l'emplacement (`upstream_pass`), et toujours celle du seuillage à l'encodage (colonne `gated`).
 - `upstream_pass(counts, cfg)` ([stacking.py:127](stacking.py#L127)) : les fenêtres qui passent les portes de rythme de la configuration (`onset_gates`) ; une valeur manquante passe.
 
 #### `final_model(level1, method, position, cfg, sources=())` — [stacking.py:557](stacking.py#L557)
 
-- Quand : dans [`service.train_fusion`](../service.py#L2439), pour la fusion qui sera enregistrée ; dans `fusion_benchmark`, pour lire la part de chaque entrée.
+- Quand : dans [`service.train_fusion`](../service.py#L2456), pour la fusion qui sera enregistrée ; dans `fusion_benchmark`, pour lire la part de chaque entrée.
 - Renvoie : un `FusionModel` appris sur toutes les fenêtres du jeu de développement (plus de fold tenu à l'écart).
 
 #### `fusion_options(cfg, columns)` — [stacking.py:357](stacking.py#L357)
@@ -74,24 +74,24 @@ L'emplacement du traitement du signal est une liste parmi `SEQ_POSITIONS` ([stac
 
 - Lot 10 de l'audit de portabilité (21/12/2026) (F18) : sans débuts de notes de la cible (`kit … onsets` jamais lancé : Gunshot, Rain, Kwata), les emplacements par défaut qui en demandent (upstream, parallel) sont sautés et `notes` le dit (avant : arrêt sur « aucun début de note ») ; demandés par `positions`, ils les exigent toujours. Le rapport de vraisemblance du plancher est `decision.min_likelihood_ratio` (S2). La persistance compte les trous au rayon `signal_processing.gap_radius_s` (S7), comme `service.train_fusion`, qui range ce rayon et l'identifiant de la tête de chaque source `head:<enc>` (`source_heads`, S11) ; `service.fused_scores` relit le rayon, refuse une source dont la tête par défaut a changé et une cible absente de `cibles.yaml` (S10), et dit combien d'enregistrements scorés n'ont pas de débuts de notes (S9).
 
-- Quand : c'est la commande `kit <détecteur> fusion-bench` ([`cli.fusion_bench`](../cli.py#L2373)).
+- Quand : c'est la commande `kit <détecteur> fusion-bench` ([`cli.fusion_bench`](../cli.py#L2377)).
 - Reçoit : l'encodeur, et au besoin les méthodes (défaut `fusion.benchmark_methods`, sinon `FUSION_METHODS`), les emplacements (défaut `fusion.benchmark_positions`, sinon `DEFAULT_POSITIONS`, [stacking.py:86](stacking.py#L86)), les autres sources. Renvoie : un dictionnaire : `table` (AP par emplacement, méthode et niveau), `comparisons` (écart apparié à la tête seule), `weights` (part de chaque entrée), `n_windows`, `n_with_onsets`.
 - Fait : 1. `build_level1` une fois (les débuts de notes sont exigés si un emplacement contient `upstream` ou `parallel`) ; 2. pour chaque emplacement, et chaque méthode s'il y a quelque chose à fusionner (sinon une seule ligne `none`) : scores hors-fold (`_fused`), rangés dans le stock commun sous `<encodeur>/fusion:<emplacement>/<méthode>` ; 3. métriques aux niveaux fenêtre et enregistrement (`evaluate`, avec l'AP d'avant recalibration si elle existe) ; 4. comparaison à la tête seule par tirage avec remise apparié, au niveau enregistrement, des micros entiers (n° 139, comme `service.train_fusion` ; lot N-bancs du troisième tour de l'audit de portabilité ; avant : des enregistrements) ; 5. part de chaque entrée dans la fusion finale.
 - Détail : la méthode `weighted` est sautée si `fusion.weights` est vide.
 
 #### `positions_from(value)` et `position_tag(position)` — [stacking.py:96](stacking.py#L96)
 
-- `positions_from` : appelée par [`cli.fusion_bench`](../cli.py#L2373), `service.train_fusion`, `fusion_benchmark`. Accepte une liste, un texte (`"parallel,downstream"`), `"none"`, `"aucun"`, vide ou `None` ; rend la liste dans l'ordre amont, parallèle, aval ; un nom inconnu lève `ValueError`.
+- `positions_from` : appelée par [`cli.fusion_bench`](../cli.py#L2377), `service.train_fusion`, `fusion_benchmark`. Accepte une liste, un texte (`"parallel,downstream"`), `"none"`, `"aucun"`, vide ou `None` ; rend la liste dans l'ordre amont, parallèle, aval ; un nom inconnu lève `ValueError`.
 - `position_tag` ([stacking.py:109](stacking.py#L109)) : `parallel+downstream`, ou `aucun` pour une liste vide ; sert de nom dans les tableaux et le stock hors-fold.
 
 #### `store_rows(store, recording_ids)` — [stacking.py:113](stacking.py#L113)
 
-- Quand : `build_level1`, `_secondary_head_oof`, [`service.fused_scores`](../service.py#L2586).
+- Quand : `build_level1`, `_secondary_head_oof`, [`service.fused_scores`](../service.py#L2603).
 - Renvoie : toutes les fenêtres encodées de ces enregistrements et leurs embeddings en `float32`, en parcourant tout le stock fichier par fichier.
 
 #### `signal_features(windows, persistence, onsets, cfg, target=None)` — [stacking.py:140](stacking.py#L140)
 
-- Quand : `build_level1` et [`service.fused_scores`](../service.py#L2586).
+- Quand : `build_level1` et [`service.fused_scores`](../service.py#L2603).
 - Renvoie : un tableau aligné sur les fenêtres : le rythme dans chaque fenêtre (`signal_processing.window_rhythm`, avec l'intervalle entre notes attendu de la cible, `ioi_range_s` de `labels.signal_of(cfg, target)`, et des colonnes à son nom, `frac_ioi_<code>` depuis le lot 3-A2 : chaque cible son rythme ; Blanci : `frac_ioi_blanci`, comme avant) et, recopiée sur chaque fenêtre, la persistance de son enregistrement.
 
 ## `fusion.py` : les méthodes de fusion
@@ -110,7 +110,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers. La fusion appr
 
 #### `FusionModel` — [fusion.py:193](fusion.py#L193)
 
-- Quand : rendu par `fit_fusion_model` ; relu d'un dictionnaire par [`service.fused_scores`](../service.py#L2586) au moment de `kit <détecteur> score --fusion`.
+- Quand : rendu par `fit_fusion_model` ; relu d'un dictionnaire par [`service.fused_scores`](../service.py#L2603) au moment de `kit <détecteur> score --fusion`.
 - Contient : la méthode, les noms des entrées, leur moyenne et leur écart-type à l'entraînement, leur orientation, et selon la méthode les coefficients, les quantiles, le C retenu, le plafond R56, la base des descripteurs R54 ou R55.
 - `decision(X)` ([fusion.py:213](fusion.py#L213)) : standardise (une entrée manquante vaut la moyenne), puis applique la méthode. Avec R56, la part des descripteurs est écrasée par une tangente hyperbolique à ±`cap` : ils déplacent le score d'au plus `cap`, sans pouvoir annuler la tête.
 - `weights()` ([fusion.py:238](fusion.py#L238)) : la part de chaque entrée dans la décision : valeur absolue des coefficients ramenée à une somme de 1 (pour R54 et R55, l'amplitude de la courbe de chaque descripteur) ; parts égales pour les règles sans coefficients (`rank_mean`, `max`, `min`).
@@ -125,13 +125,13 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers. La fusion appr
 
 #### `project_scores(target, source)` — [fusion.py:519](fusion.py#L519)
 
-- Quand : pour ramener les scores d'un autre encodeur sur les fenêtres de l'encodeur principal : [`stacking._secondary_head_oof`](stacking.py#L281) et [`service.fused_scores`](../service.py#L2586).
+- Quand : pour ramener les scores d'un autre encodeur sur les fenêtres de l'encodeur principal : [`stacking._secondary_head_oof`](stacking.py#L281) et [`service.fused_scores`](../service.py#L2603).
 - Reçoit : les fenêtres cibles (`recording_id`, `offset_s`, `dur_s`) et les fenêtres sources (les mêmes colonnes et `score`). Renvoie : un score par fenêtre cible.
 - Fait : pour chaque fenêtre cible, le maximum des scores des fenêtres sources qui la recouvrent sur au moins la moitié de la plus courte des deux ; s'il n'y en a pas, le score de la fenêtre source dont le centre est le plus proche, dans le même enregistrement ; `NaN` si l'enregistrement n'a aucune fenêtre source.
 
 #### `FusionWeights` — [fusion.py:132](fusion.py#L132)
 
-- Quand : dans [`service.fused_scores`](../service.py#L2586), seulement pour relire une fusion enregistrée dans l'ancien format (paramètres sans clé `model`, avec une clé `weights`).
+- Quand : dans [`service.fused_scores`](../service.py#L2603), seulement pour relire une fusion enregistrée dans l'ancien format (paramètres sans clé `model`, avec une clé `weights`).
 - Contient : les colonnes, la moyenne, l'écart-type, les coefficients et l'ordonnée à l'origine d'une fusion logistique. `decision(head_score, features)` ([fusion.py:171](fusion.py#L171)) l'applique en numpy ; `from_dict(d)` ([fusion.py:162](fusion.py#L162)) et `to_dict()` ([fusion.py:152](fusion.py#L152)) font l'aller-retour JSON ; `from_fusion(fusion)` ([fusion.py:142](fusion.py#L142)) la tire d'un objet `Fusion`.
 
 #### `fit_fusion(head_oof, features, y, columns, C=1.0)` et `fusion_oof(head_oof, features, y, groups, columns, n_splits=5, seed=0, assignment=None)` — [fusion.py:92](fusion.py#L92)
@@ -147,7 +147,7 @@ Combine des modèles déjà évalués. Lit : le stock de scores hors-fold `paths
 
 #### `run_ensemble(con, cfg, sources, methods=None, allow_mixed=False)` — [ensemble.py:92](ensemble.py#L92)
 
-- Quand : `kit <détecteur> ensemble --sources a,b,…` ([`cli.ensemble`](../cli.py#L2445)).
+- Quand : `kit <détecteur> ensemble --sources a,b,…` ([`cli.ensemble`](../cli.py#L2449)).
 - Reçoit : au moins deux noms de sources du stock hors-fold (encodeur et tête, baseline, fusion, détecteur ; `kit <détecteur> sources` les liste), et les méthodes (défaut : `mean`, `rank_mean`, `max`, `logistic`, `weight_grid`). Renvoie : `table` (AP de chaque source et de chaque ensemble, par enregistrement), `comparisons` (chaque ensemble contre la meilleure source seule, bootstrap apparié), `n_recordings`.
 - Fait : 1. refuse une méthode inconnue ; 2. `recording_table` ; 3. évalue chaque source seule et retient la meilleure ; les métriques gardées sont l'AP, son intervalle, les unités tirées, la source du seuil et les rappels de `benchmark.precisions` (`evaluation/evaluate.recall_columns` ; `recall@p0.1` était écrit en dur et levait `KeyError` hors des précisions par défaut, B31 de l'audit de portabilité) ; 4. pour chaque méthode, scores hors-fold de la combinaison (`fusion_model_oof`, sur les folds déjà attribués aux points d'écoute, avec des poids égaux pour `weighted`) ; 5. range ces scores sous `ensemble:<méthode>(<a>+<b>)`.
 - Pourquoi (docstring du fichier) : un ensemble n'est jugé que contre sa meilleure source seule ; s'il n'y gagne pas, il ne vaut pas le double calcul. Travailler par enregistrement permet de combiner des grilles différentes (3 s, 5 s).
@@ -157,7 +157,7 @@ Combine des modèles déjà évalués. Lit : le stock de scores hors-fold `paths
 
 #### `concat_benchmark(con, cfg, encoder_ids, methods=None, target=None)` — [ensemble.py:197](ensemble.py#L197)
 
-- Quand : `kit <détecteur> ensemble --concat a,b` ([`cli.ensemble`](../cli.py#L2445)).
+- Quand : `kit <détecteur> ensemble --concat a,b` ([`cli.ensemble`](../cli.py#L2449)).
 - Renvoie : un tableau des métriques, aux niveaux fenêtre et enregistrement, de chaque tête (défaut : `logistic`, `prototype`) apprise sur les embeddings mis bout à bout ; scores hors-fold rangés sous `<a>+<b>/<tête>`.
 - `concat_training_set(con, cfg, encoder_ids)` ([ensemble.py:164](ensemble.py#L164)) : les fenêtres évaluées du premier encodeur, et les embeddings de tous, chaque bloc normalisé à la norme 1 (aucun encodeur ne pèse par sa seule échelle, docstring). Refuse moins de deux encodeurs, des grilles différentes (fenêtre ou pas), et un encodeur qui n'a pas encodé toutes les fenêtres du premier.
 - Plusieurs cibles (S36, lot 3b) : une cible (`target`, obligatoire à plusieurs cibles), passée à `concat_training_set` puis `benchmark_data` ; sources `<a>+<b>/<tête>:<cible>`, colonne `target` ; `ensemble --concat` sans `--cible` passe chaque cible.

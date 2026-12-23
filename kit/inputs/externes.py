@@ -425,18 +425,12 @@ def label_resolver(cfg: dict[str, Any] | None = None) -> Callable[[str], tuple[s
     return resolve
 
 
-def searched_targets(cfg: dict[str, Any] | None) -> Callable[[list[str]], list[str] | None]:
-    """Fonction tables reçues (chemins sous `annotations_recues/`) → cibles qu'elles cherchaient,
-    d'après `annotations.cibles_cherchees` : {table, dossier ou motif (`dubois/*.txt`) : code, ou
-    liste de codes}, le premier qui convient. None = toutes : une seule cible, table non
-    déclarée, ou réunion des tables d'un extrait qui les couvre toutes. `ValueError` si un code
-    n'est pas une cible du détecteur (reste de S37 de l'audit de portabilité : un extrait entier
-    d'une table « strix » faisait de tout ce qu'elle n'annote pas des négatifs de pulsatrix)."""
+def _declared_targets(cfg: dict[str, Any] | None) -> dict[str, set[str]]:
+    """`annotations.cibles_cherchees`, contrôlé : {clé telle qu'écrite : cibles}, vide pour une
+    seule cible. `ValueError` si un code n'est pas une cible du détecteur."""
     table = ((cfg or {}).get("annotations") or {}).get("cibles_cherchees") or {}
-    if len(TARGET_CODES) == 1 or not table:
-        return lambda tables: None
     declared: dict[str, set[str]] = {}
-    for pattern, codes in table.items():
+    for pattern, codes in table.items() if len(TARGET_CODES) > 1 else ():
         codes = [codes] if isinstance(codes, str) else list(codes or [])
         unknown = [str(c) for c in codes if c not in TARGET_CODES]
         if unknown or not codes:
@@ -444,13 +438,35 @@ def searched_targets(cfg: dict[str, Any] | None) -> Callable[[list[str]], list[s
                 f"annotations.cibles_cherchees : {pattern!r} → {', '.join(unknown) or 'rien'}, "
                 f"attendu un ou plusieurs codes de cible ({', '.join(TARGET_CODES)})"
             )
-        declared[str(pattern).replace("\\", "/").strip("/")] = set(codes)
+        declared[str(pattern)] = set(codes)
+    return declared
+
+
+def _declaration_of(name: str, declared: dict[str, set[str]]) -> str | None:
+    """La première clé de `declared` qui convient à la table `name` (chemin, dossier au-dessus
+    ou motif), casse ignorée : Windows et macOS ne la distinguent pas dans un nom de dossier."""
+    name = name.casefold()
+    for key in declared:
+        pattern = key.replace("\\", "/").strip("/").casefold()
+        if fnmatchcase(name, pattern) or name.startswith(f"{pattern}/"):
+            return key
+    return None
+
+
+def searched_targets(cfg: dict[str, Any] | None) -> Callable[[list[str]], list[str] | None]:
+    """Fonction tables reçues (chemins sous `annotations_recues/`) → cibles qu'elles cherchaient,
+    d'après `annotations.cibles_cherchees` : {table, dossier ou motif (`dubois/*.txt`) : code, ou
+    liste de codes}, le premier qui convient, casse ignorée. None = toutes : une seule cible,
+    table non déclarée, ou réunion des tables d'un extrait qui les couvre toutes. `ValueError` si
+    un code n'est pas une cible du détecteur (reste de S37 de l'audit de portabilité : un extrait
+    entier d'une table « strix » faisait de ce qu'elle n'annote pas des négatifs de pulsatrix)."""
+    declared = _declared_targets(cfg)
+    if not declared:
+        return lambda tables: None
 
     def one(name: str) -> set[str]:
-        for pattern, codes in declared.items():
-            if fnmatchcase(name, pattern) or name.startswith(f"{pattern}/"):
-                return codes
-        return set(TARGET_CODES)
+        key = _declaration_of(name, declared)
+        return set(TARGET_CODES) if key is None else declared[key]
 
     def searched(tables: list[str]) -> list[str] | None:
         found = set().union(*(one(name) for name in tables)) if tables else set(TARGET_CODES)
@@ -1001,9 +1017,11 @@ def import_external(
     nombre d'intervalles, non repris), `a_corriger` (enregistrements réécoutés dont l'étiquette
     reçue se lirait autrement), `plus_cites` (enregistrement que ses tables ne citent plus →
     intervalles gardés), `autre_annotateur` (table → annotateur de son premier import),
-    `commande` (à lancer pour reprendre), `autres` (étiquettes reconnues hors cibles, par
-    étiquette), `inconnus` (étiquette reçue → nombre, rangées en `inconnu_…`, écartées),
-    `introuvables` (absents de la base et du disque),
+    `commande` (à lancer pour reprendre), à plusieurs cibles `cibles_cherchees` (cibles cherchées,
+    ou « toutes » → extraits ajoutés) et `cibles_cherchees_inutiles` (clés de
+    `annotations.cibles_cherchees` qui n'ont servi à aucune table du dossier), `autres`
+    (étiquettes reconnues hors cibles, par étiquette), `inconnus` (étiquette reçue → nombre,
+    rangées en `inconnu_…`, écartées), `introuvables` (absents de la base et du disque),
     `non_inventories` (présents sous `paths.raw` mais pas en base : format à convertir, fichier
     vide ou illisible, S75), `ambigus` et `dossiers_differents` (S74) (fichier → nombre de
     lignes, non importées), `ignorees` ([(table, raison)] : tables sans colonne de temps ni
@@ -1039,6 +1057,8 @@ def import_external(
         "plus_cites": {},
         "autre_annotateur": {},
         "commande": command,
+        "cibles_cherchees": {},
+        "cibles_cherchees_inutiles": [],
         "intervalles": 0,
         **{f"n_{code}": 0 for code in TARGET_CODES},
         "autres": {},
@@ -1057,7 +1077,7 @@ def import_external(
         "chevauchements": {},
         "erreurs": [],
     }
-    others, unknown, missing, ambiguous, overlaps = (Counter() for _ in range(5))
+    others, unknown, missing, ambiguous, overlaps, asked = (Counter() for _ in range(6))
     elsewhere, absent, stale = Counter(), Counter(), Counter()
     raw = _raw_root(cfg)
     owners = _table_owners(con)
@@ -1066,8 +1086,11 @@ def import_external(
     # 1. Toutes les tables lues d'abord, leurs lignes regroupées par enregistrement (et par
     # annotateur, si des tables ont été importées sous plusieurs noms).
     by_recording: dict[tuple[str, str], dict[str, Any]] = {}
+    declared = _declared_targets(cfg)
+    used: set[str | None] = set()  # clés de `cibles_cherchees` qui servent
     for table_path in received_tables(folder):
         name = table_path.relative_to(folder).as_posix()
+        used.add(_declaration_of(name, declared))
         try:
             table = read_external_annotations(table_path)
         except NotAnAnnotationTable as exc:  # F13 : métadonnées d'un jeu, ignorées et dites
@@ -1284,6 +1307,7 @@ def import_external(
                 report["erreurs"].append((", ".join(tables), f"{file} : {exc}"))
                 continue
             report["extraits"] += 1
+            asked[", ".join(searched_by(tables) or ["toutes"])] += 1
             report["relus"] += int(again or (redo and (replaces or bool(known & set(members)))))
             report["intervalles"] += len(chosen)
             for member in chosen:
@@ -1294,6 +1318,9 @@ def import_external(
                     others[member[2]] += 1
     for key, value in counts.items():
         report[key] = int(value)
+    if len(TARGET_CODES) > 1:
+        report["cibles_cherchees"] = dict(asked)
+        report["cibles_cherchees_inutiles"] = [key for key in declared if key not in used]
     report["a_relire"] = dict(stale)
     report["plus_cites"] = _no_longer_cited(con, annotator, cited, read)
     report["autres"] = dict(others)
@@ -1339,6 +1366,18 @@ def format_import_report(report: dict[str, Any]) -> str:
         f"{report['extraits']} extraits et {report['intervalles']} intervalles ajoutés "
         f"({targets}) ; {report['deja_importes']} extraits déjà importés",
     ]
+    if report.get("cibles_cherchees"):
+        lines.append(
+            "cibles cherchées des extraits ajoutés (annotations.cibles_cherchees ; ce qu'un "
+            "extrait n'annote pas est un négatif de chacune) : "
+            + ", ".join(f"{codes} {n}" for codes, n in report["cibles_cherchees"].items())
+        )
+    if report.get("cibles_cherchees_inutiles"):
+        lines.append(
+            "attention : clés d'annotations.cibles_cherchees qui n'ont servi à aucune table de ce "
+            "dossier (nom mal écrit, ou table déjà prise par une clé placée avant) : "
+            + ", ".join(report["cibles_cherchees_inutiles"])
+        )
     if report.get("relus"):
         lines.append(f"dont {report['relus']} extraits relus (--relire) : nouvelle version")
     if report.get("retires"):

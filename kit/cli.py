@@ -1930,8 +1930,10 @@ def retrain(
     """Réentraîne la tête sur tous les labels et ne l'adopte que si elle n'est pas moins
     bonne sur le jeu gelé (§4, M5). La tête adoptée est celle de `kit <détecteur> score`.
     Plusieurs cibles : jugement et adoption cible par cible ; une cible que le jeu gelé ne
-    juge pas, ou qui ne peut pas encore être apprise, garde sa tête adoptée. Chaque tête de
-    `pipeline.score_heads` (ou de --methods) est jugée et adoptée pour elle-même."""
+    juge pas, ou qui ne peut pas encore être apprise, garde sa tête adoptée (sauf si elle date
+    d'avant un changement du nombre de cibles : elle ne score plus, et le verdict dit ce que
+    `score` prend). Chaque tête de `pipeline.score_heads` (ou de --methods) est jugée et adoptée
+    pour elle-même."""
     cfg = _cfg(ctx)
     con = _db(cfg)
     chosen = _split(methods) or None
@@ -1970,6 +1972,8 @@ def retrain(
     else:
         verdict = "ADOPTÉE" if out["adopted"] else "NON ADOPTÉE"
         typer.echo(f"{verdict} : {out['reason']}")
+    for note in out.get("notes") or []:
+        typer.echo(f"attention : {note}")
     if out["adopted"]:
         typer.echo(f"suite : kit <détecteur> score --encoder {encoder}")
 
@@ -2804,7 +2808,12 @@ def cluster_label_command(
     label: Annotated[str | None, typer.Option(help="Label (défaut : celui entendu).")] = None,
     annotator: Annotated[str | None, typer.Option(help="Qui a validé le groupe.")] = None,
     force: Annotated[
-        bool, typer.Option(help="Étiqueter même si le groupe n'est pas homogène.")
+        bool,
+        typer.Option(
+            help="Étiqueter même si le groupe n'est pas homogène, a été entendu autrement, ou si "
+            "une de ses écoutes ne cherchait pas toutes les cibles (il devient un négatif de "
+            "celles-là) ; noté dans chaque label (`forced`)."
+        ),
     ] = False,
 ) -> None:
     """Étiquetage en bloc d'un groupe homogène (§5 bis, C2) : toutes ses fenêtres non écoutées
@@ -2812,7 +2821,8 @@ def cluster_label_command(
     from kit.annotation.selection import label_cluster
 
     cfg = _cfg(ctx)
-    written = label_cluster(
+    written = _learning(
+        label_cluster,
         _db(cfg),
         cfg,
         encoder,
