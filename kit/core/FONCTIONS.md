@@ -38,63 +38,72 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 
 Lit la configuration en couches, chacune fusionnée clé par clé sur la précédente : `config/default.yaml` (générique), le `detecteur.yaml` du détecteur (`detecteurs.py`), `config/machine.yaml` s'il existe, puis le fichier de `--config` ou, à défaut, le fichier local du détecteur (`detecteurs/<Nom>/local.yaml`, Blanci compris). Résout les chemins de `paths` à partir de la racine du détecteur. N'écrit rien. Utilisé partout : `cli.py`, `service.py`, le poste d'annotation, les scripts, `anuraset/`, le tableau de bord, les tests. Tests : [`tests/core/test_config.py`](../../tests/core/test_config.py).
 
-#### `PROJECT_ROOT`, `DEFAULT_CONFIG`, `MACHINE_CONFIG` — [config.py:33](config.py#L33)
+#### `PROJECT_ROOT`, `DEFAULT_CONFIG`, `MACHINE_CONFIG` — [config.py:35](config.py#L35)
 
 - Constantes calculées à l'import : la racine du projet (deux dossiers au-dessus de `config.py`, donc `Grenouille/`), `config/default.yaml`, `config/machine.yaml` (réglages de la machine communs à tous les détecteurs, ignoré par git, modèle `config/machine.example.yaml` ; les tests le remplacent). `LOCAL_CONFIG` (`config/local.yaml`, le fichier local de Blanci) a disparu au n° 228 : le fichier local de chaque détecteur, Blanci compris, est `detecteurs/<Nom>/local.yaml` (`detecteurs.local_file`).
 - `PROJECT_ROOT` sert aussi à `annotation/bandeau.py` ; `DEFAULT_CONFIG` à `annotation/app._setup`, qui regarde sa date de modification pour savoir s'il faut relire la configuration (`config_layers` donne toutes les couches à surveiller).
 
-#### `default_user_config(detecteur=None)` — [config.py:38](config.py#L38)
+#### `default_user_config(detecteur=None)` — [config.py:40](config.py#L40)
 
-- Quand : au tout début de chaque commande, appelée par [`cli.main`](../cli.py#L279), par [`app._config_file`](../annotation/app.py#L207) (poste d'annotation), par `evaluation/throughput.main` et par le `main` d'une quinzaine de scripts et de deux programmes du tableau de bord (`poste.py`, `spectrogramme.py`).
+- Quand : au tout début de chaque commande, appelée par [`cli.main`](../cli.py#L279), par [`app._config_file`](../annotation/app.py#L208) (poste d'annotation), par `evaluation/throughput.main` et par le `main` d'une quinzaine de scripts et de deux programmes du tableau de bord (`poste.py`, `spectrogramme.py`).
 - Reçoit : le détecteur (défaut : celui du processus, `detecteurs.current()`, qui refuse sans `KIT_DETECTEUR`). Renvoie : son fichier local s'il existe (`detecteurs.local_file` : `detecteurs/<Nom>/local.yaml`, pour tous les détecteurs), sinon `None`.
 - Détail : dans `cli.main`, l'appel est `load_config(config or default_user_config())`. Un `--config autre.yaml` remplace donc le fichier local, il ne s'y ajoute pas.
 - Pourquoi : la commande et le poste prennent le fichier local sans qu'on ait à écrire `--config`. Blanci a gardé `config/local.yaml` (DECISIONS n° 192) jusqu'au n° 228 ; depuis, son fichier local est `detecteurs/Blanci/local.yaml`, comme celui des autres.
 
-#### `config_layers(path=None, detecteur=None)` — [config.py:96](config.py#L96)
+#### `config_layers(path=None, detecteur=None)` — [config.py:98](config.py#L98)
 
 - Quand : appelée par `load_config` ; utile à qui veut savoir quels fichiers surveiller avant de relire la configuration (le poste surveille `default.yaml`, le `detecteur.yaml` du détecteur, `machine.yaml` et le fichier local, même absents : `app._setup`).
 - Reçoit : le fichier de `--config` (ou `None`) et le détecteur. Renvoie : la liste des fichiers lus, dans l'ordre de fusion : `default.yaml`, `detecteur.yaml` s'il existe, `machine.yaml` s'il existe, puis `path` (qui doit exister) ou le fichier local s'il existe.
 
-#### `load_config(path=None, detecteur=None)` — [config.py:111](config.py#L111)
+#### `load_config(path=None, detecteur=None)` — [config.py:113](config.py#L113)
 
-- Quand : une fois par commande ([`cli.main`](../cli.py#L279)) ; à chaque clic du poste si un des YAML surveillés a changé ([`app._cached_config`](../annotation/app.py#L238), qui garde le résultat en cache sinon) ; dans une vingtaine de fonctions hors tests, et une trentaine de tests.
+- Quand : une fois par commande ([`cli.main`](../cli.py#L279)) ; à chaque clic du poste si un des YAML surveillés a changé ([`app._cached_config`](../annotation/app.py#L239), qui garde le résultat en cache sinon) ; dans une vingtaine de fonctions hors tests, et une trentaine de tests.
 - Reçoit : le fichier de `--config`, ou `None` ; le détecteur (nom ou dossier ; défaut : celui du processus). Renvoie : un dictionnaire, la configuration complète, avec `cfg["detecteur"] = {"nom", "dossier"}` (dossier en chemin absolu).
-- Fait : 1. trouve le dossier du détecteur (`detecteurs.detector_dir`, erreur claire s'il est inconnu) ; 2. `_load` ([config.py:124](config.py#L124)) lit chaque couche de `config_layers` (pas de cache ici) ; dans chacune, une section `sequential` est renommée `signal_processing`, sauf si une section `signal_processing` y est déjà (elle gagne) ; 3. fusionne avec `_merge` dans l'ordre ; 4. pose `cfg["detecteur"]` ; 5. pour tout détecteur, Blanci compris (n° 228), `_check_own_data` ([config.py:200](config.py#L200)) lève ValueError si `paths_root` est la racine du dépôt (son `data/` n'est à aucun détecteur ; le message dit de laisser `paths.root` vide et de déclarer des données rangées ailleurs chemin par chemin, en absolu, dans `detecteurs/<Nom>/local.yaml`), ou si l'un de ses chemins écrits (`WRITTEN_PATHS` : `db`, `embeddings`, `reports`, `models` ; pas `raw`, l'audio n'est que lu et peut être partagé), renseigné dans sa configuration, est celui d'un autre détecteur de `detecteurs/` sur cette machine (`_written_paths`, [config.py:249](config.py#L249) : configuration résolue de l'autre détecteur, son `local.yaml` et `machine.yaml` compris, lue par `_load`, donc sans la garde ni récursion ; gardée en mémoire par dossier tant que la date de ses fichiers ne change pas ; configuration illisible : {}, sa propre commande dira l'erreur). C'est le cas d'un `local.yaml` copié d'un autre détecteur, ou d'un `--config` repris d'un autre : sans la garde, l'inventaire de l'un réécrirait les drapeaux de la base de l'autre. La garde est symétrique : un `local.yaml` copié tel quel bloque les deux détecteurs, faute de savoir lequel a copié l'autre. Avant le n° 228, Blanci n'était pas gardé, et un autre détecteur n'était comparé qu'à Blanci (`_blanci_paths`) et à `data/db/blanci.sqlite`. Limite : deux chemins différents qui mènent au même dossier par une jonction ou un lecteur `subst` ne sont pas reconnus.
+- Fait : 1. trouve le dossier du détecteur (`detecteurs.detector_dir`, erreur claire s'il est inconnu) ; 2. `_load` ([config.py:126](config.py#L126)) lit chaque couche de `config_layers` (pas de cache ici) ; dans chacune, une section `sequential` est renommée `signal_processing`, sauf si une section `signal_processing` y est déjà (elle gagne) ; 3. fusionne avec `_merge` dans l'ordre ; 4. pose `cfg["detecteur"]` ; 5. pour tout détecteur, Blanci compris (n° 228), `_check_own_data` ([config.py:262](config.py#L262)) lève ValueError si `paths_root` est la racine du dépôt (son `data/` n'est à aucun détecteur ; le message dit de laisser `paths.root` vide et de déclarer des données rangées ailleurs chemin par chemin, en absolu, dans `detecteurs/<Nom>/local.yaml`), ou si l'un de ses chemins écrits (`WRITTEN_PATHS` : `db`, `embeddings`, `reports`, `models` ; pas `raw`, l'audio n'est que lu et peut être partagé), renseigné dans sa configuration, est celui d'un autre détecteur de `detecteurs/` sur cette machine (`_written_paths`, [config.py:317](config.py#L317) : configuration résolue de l'autre détecteur, son `local.yaml` et `machine.yaml` compris, lue par `_load`, donc sans la garde ni récursion ; gardée en mémoire par dossier tant que la date de ses fichiers ne change pas ; configuration illisible : {}, sa propre commande dira l'erreur). C'est le cas d'un `local.yaml` copié d'un autre détecteur, ou d'un `--config` repris d'un autre : sans la garde, l'inventaire de l'un réécrirait les drapeaux de la base de l'autre. La garde est symétrique : un `local.yaml` copié tel quel bloque les deux détecteurs, faute de savoir lequel a copié l'autre. Avant le n° 228, Blanci n'était pas gardé, et un autre détecteur n'était comparé qu'à Blanci (`_blanci_paths`) et à `data/db/blanci.sqlite`. Limite : deux chemins différents qui mènent au même dossier par une jonction ou un lecteur `subst` ne sont pas reconnus.
 - Changement du 02/12/2026 (template) : sans `path`, le fichier local du détecteur est lu d'office (avant, il fallait passer `default_user_config()`). Les tests neutralisent les fichiers locaux et `machine.yaml` (`tests/conftest.py`). Pour Blanci, la configuration fusionnée est la même qu'avant, aux nouvelles clés près (`paths.root`, `paths.weights`, `detecteur`, `recorder.recording_id`, `qc.checks`, `qc.exclude`, `qc.muffled_hf_hz`, `encoders.models.birdnet_v3_0`, `pipeline`) : contrôle fait clé par clé, sans et avec `config/local.yaml`.
 - Changement du 07/12/2026 (n° 228) : `detecteurs/Blanci/detecteur.yaml` n'a plus de section `paths` (plus de `root: ../..`) ; les chemins de Blanci sur le PC du stage (PC et disques externes) sont dans `detecteurs/Blanci/local.yaml`, en absolu, ignoré par git.
 - Pourquoi : `sequential` est l'ancien nom de la section (DECISIONS n° 175) ; les couches séparent ce qui est générique, propre au détecteur, propre à la machine.
-- `_merge(base, override)` ([config.py:45](config.py#L45)) : pose `override` sur `base`, section par section et en descendant dans les sous-sections. Une liste ou une valeur simple remplace celle d'en dessous en entier. Une section écrite vide dans une couche (`qc:` suivi seulement de commentaires, que YAML lit `None`) garde la section d'en dessous au lieu de la remplacer par `None` (DECISIONS n° 144, 4ᵉ point).
+- `_merge(base, override)` ([config.py:47](config.py#L47)) : pose `override` sur `base`, section par section et en descendant dans les sous-sections. Une liste ou une valeur simple remplace celle d'en dessous en entier. Une section écrite vide dans une couche (`qc:` suivi seulement de commentaires, que YAML lit `None`) garde la section d'en dessous au lieu de la remplacer par `None` (DECISIONS n° 144, 4ᵉ point).
 - Lot 4 de l'audit de portabilité (20/12/2026) : vérifie aussi les plages d'heures (`heures.check_config_ranges` : `peak_hours_local`, `activity.reference.peak_hours`, `selection.phenology.priority_hours` et `site_hours`) ; une borne hors de [0, 24] ou une plage vide lève `ValueError`, qui nomme la clé.
 - Lot 12a de l'audit de portabilité (21/12/2026) : F40, `_merge` remplace la valeur d'en dessous par un `{}` explicite (le seul moyen de retirer `decision.prevalence`, `activity.reference` ou `openvino` d'une couche du dessous ; `null` la garde toujours). B18, `_read_layer(path, own_root)` : une `paths.root` relative du fichier de `--config` part du dossier de ce fichier (`anuraset/anuraset.yaml` : `root: ../data`, le data/ du dépôt sous tout détecteur) ; les autres couches ne changent pas. S16, `check_text_values(cfg)` (appelée par `load_config`) : `survey`, `site`, `dataset`, `mic_id` (`TEXT_KEYS`) d'une entrée de liste, partout dans la configuration, doivent être du texte (une liste de `mic_id` : chaque élément) ; sinon ValueError qui demande des guillemets (`site: 12` ne valait jamais le dossier « 12 », `mic_id: 0012` était lu 10). F39, `RETIRED_KEYS` et `config_warnings(cfg)` : les quatre clés de négatifs présumés de `benchmark` retirées au n° 231, dites « Attention » par `cli.main` à chaque commande. B20 : `WRITTEN_PATHS` compte `logits` (`paths.logits`, défaut `data/logits` ; Blanci : `../../data/logits`).
+- Restes des lots 12a et 12b (23/12/2026) : F39, `config_warnings` dit aussi toute clé que `default.yaml` n'a pas (`unknown_keys(cfg)`, [config.py:195](config.py#L195)), avec la plus proche de sa section, sinon la section où ce nom existe ; ne sont pas jugés les clés facultatives (`OPTIONAL_KEYS`, à compléter quand le code en lit une nouvelle sans valeur par défaut), les sections aux clés libres (`FREE_SECTIONS` : grilles, encodeurs, règles) et le contenu d'une section vide par défaut (`audio.renamed`…). Un avertissement, pas un refus : la clé d'une autre version du code ne doit pas arrêter les commandes. B35 : `config_warnings` dit une base sur un partage réseau (`locate.on_network`). B18 et F56 : `_check_own_data` laisse les rapports du banc AnuraSet (section `anuraset`) sous les rapports d'un détecteur ; toute autre superposition reste refusée.
 
-#### `project_path(value)` — [config.py:285](config.py#L285)
+#### `project_path(value)` — [config.py:353](config.py#L353)
 
 - Quand : chaque fois qu'un chemin du code (pas de `paths`, ni un fichier du détecteur) est transformé en vrai chemin : les commandes `anuraset_*` de `cli.py`, `evaluation/anuraset.py`, les programmes de `anuraset/`. Les fichiers d'annotation passent par `detecteurs.annotations_dir` (depuis le template), la partition du plan par `detector_path` (depuis le n° 228).
 - Reçoit : un chemin (texte ou `Path`). Renvoie : le même s'il est absolu, sinon ce chemin posé sous `PROJECT_ROOT`.
 - Pourquoi : un chemin relatif part de la racine du projet, pas du dossier d'où la commande est lancée. Lancée depuis `D:\`, une commande créait une base vide sur le disque externe (DECISIONS n° 144, 3ᵉ point).
 
-#### `detector_path(cfg, value)` — [config.py:294](config.py#L294)
+#### `detector_path(cfg, value)` — [config.py:362](config.py#L362)
 
 - Quand : un réglage du détecteur qui désigne un fichier hors de `paths` : `plan.partition_file` (`cli._plan_queues`, tirage par plan de `kit <détecteur> candidates --plan`).
 - Reçoit : la configuration et un chemin. Renvoie : le chemin tel quel s'il est absolu, sinon posé sous le dossier du détecteur (`cfg["detecteur"]["dossier"]`) ; une configuration sans détecteur (dictionnaire fait à la main) part de la racine du dépôt.
 - Pourquoi (n° 228) : la partition du lot 1 de Blanci est passée de `config/plan/partition_v1.csv` (relative au dépôt, lue par `project_path`) à `detecteurs/Blanci/annotations/plan/partition_v1.csv` ; son `detecteur.yaml` écrit `annotations/plan/partition_v1.csv`, relatif à son dossier.
 
-#### `paths_root(cfg)` — [config.py:306](config.py#L306)
+#### `paths_root(cfg)` — [config.py:374](config.py#L374)
 
 - Reçoit : la configuration. Renvoie : la racine des chemins relatifs de `paths` : `paths.root`, relative au dossier du détecteur (`cfg["detecteur"]["dossier"]`) ; vide, ce dossier ; absolue, telle quelle. Une configuration sans `detecteur` (dictionnaire fait à la main, dans un test) part de la racine du dépôt.
 - Pourquoi : un détecteur garde ses produits (`data/`) et son audio (`audio/`) dans son dossier ; des données rangées ailleurs (disque externe) se déclarent chemin par chemin, en absolu, dans son `local.yaml`. Jusqu'au n° 228, Blanci écrivait `paths.root: ../..` (la racine du dépôt, pour garder le sens d'avant le template à ses chemins relatifs) ; `_check_own_data` refuse maintenant cette racine pour tous, et aucun `detecteur.yaml` ne pose plus `paths.root`.
 
-#### `config_path(cfg, key)` — [config.py:320](config.py#L320)
+#### `config_path(cfg, key)` — [config.py:388](config.py#L388)
 
 - Quand : partout où le code a besoin d'un dossier ou d'un fichier de la section `paths` (`raw`, `db`, `embeddings`, `tokens`, `models`, `frozen_test`, `reports`…). C'est la fonction la plus appelée du dossier : plus de 150 appels, dont 77 dans `cli.py`. Aucun code de `kit/`, `scripts/` ou `anuraset/` ne lit `cfg["paths"][…]` sans elle (vérifié le 02/12/2026 ; seuls des tests et quelques scripts y écrivent).
 - Reçoit : la configuration et une clé de `paths`. Renvoie : le chemin tel quel s'il est absolu, sinon posé sous `paths_root(cfg)`. Une clé absente lève `KeyError`.
 - Lot 12b de l'audit de portabilité (21/12/2026) : « ~ » développé (S104, aussi dans `detector_path` et `project_path`) ; un caractère de contrôle (« D:\terrain » entre guillemets doubles, où « \t » est une tabulation) lève une `ValueError` qui dit d'écrire des / ou des guillemets simples (F63). `_read_layer` : fichier hors UTF-8 (ANSI) ou YAML illisible, `ValueError` qui nomme le fichier (F65), affichée sans trace par la CLI (code 2). `WRITTEN_PATHS` compte aussi `tokens`, `frozen_test`, `exports` ; deux chemins se heurtent s'ils sont égaux ou si l'un contient l'autre, résolus par `os.path.realpath` (`_overlap`, F57) ; le message nomme les deux dossiers et leurs `local.yaml` (F59).
+- Reste de B20 (23/12/2026) : un chemin qui contient « .. » est réduit (`os.path.normpath`, comme `paths_root`) ; `paths.logits: ../../data/logits` s'affichait `detecteurs\Blanci\..\..\data\logits`.
 
 #### `sqlite_uri(path, **params)` — [db.py](db.py)
 
 - Lot 12b de l'audit de portabilité (21/12/2026), B35, B36 : URI `file:` d'une base pour `sqlite3.connect(…, uri=True)` : chemin absolu sans résoudre les lecteurs (`os.path.abspath` : U: reste U:), caractères cités (« # », « % », espace), chemin UNC en `file:////serveur/partage/…` (la seule forme que SQLite accepte). Appelée par `pipeline.read_only_database`, `explore.open_readonly`, `scripts/encodage/logits_perch_v2.py` et les trois scripts de `scripts/tirs_pluie_kwata/` (avant : `file:{db.as_posix()}`, où « # » coupait le chemin, et `resolve().as_uri()`, autorité refusée sur un partage).
 
-#### `weights_dir(cfg)` — [config.py:338](config.py#L338)
+#### `copy_database(source, target)` — [db.py:240](db.py#L240)
+
+- Quand : `kit <détecteur> copier-base <destination>` ([`cli.copy_base`](../cli.py#L612)).
+- Reçoit : la base et un fichier à créer, ou un dossier existant. Renvoie : le chemin de la copie, un seul fichier.
+- Fait : 1. refuse une source absente, un dossier de destination absent (rien n'est créé sur un disque débranché), une destination prise (ou son `-wal`, son `-shm`), un disque sans la place ; 2. ouvre la source en lecture seule et la copie par l'API de sauvegarde de SQLite, `-wal` compris, même pendant une écriture ; 3. passe la copie en journal `DELETE`, la vérifie (`PRAGMA quick_check`) et la renomme de `.partiel` à son nom.
+- Pourquoi : reste de D17 de l'audit de portabilité (23/12/2026) ; copier `detecteur.sqlite` seul perdait sans erreur ce que tenait le `-wal`.
+
+#### `weights_dir(cfg)` — [config.py:409](config.py#L409)
 
 - Reçoit : la configuration. Renvoie : `paths.weights` résolu s'il est renseigné, sinon `paths.models`.
 - Pourquoi : les poids des encodeurs (bacpipe, paquets ONNX, BirdNET 3.0) se téléchargent une fois et se partagent entre détecteurs (souvent dans `config/machine.yaml`), alors que `paths.models` garde les têtes de chaque détecteur. Pour Blanci, sans `paths.weights`, rien ne bouge. Lue par les encodeurs à partir du lot 2 du chantier.
@@ -154,7 +163,7 @@ Une seule source pour les heures locales : plages qui passent minuit, heure inco
 
 Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detecteur.sqlite` dans son dossier par défaut, ou le chemin absolu de son `local.yaml` ; avant le n° 228, `data/db/blanci.sqlite` à la racine du dépôt pour Blanci), l'ouvre, la migre, et fournit les identifiants. Écrit elle-même : le fichier de la base et son dossier (`connect`), les tables à la migration, et la table `models` (`register_model`). Tout le reste de la base est écrit par les autres dossiers avec la connexion qu'elle renvoie. `next_version` et `register_model` sont testées dans `tests/interfaces/test_service.py`, `recording_id_for` dans `tests/inputs/test_real_format.py` et, avec ses deux modes, dans `tests/core/test_db_ids.py`, `window_id_for` dans `tests/annotation/test_workbench.py`, l'ajout seul des labels dans `tests/inputs/test_ingest.py`.
 
-#### `MIGRATIONS` — [db.py:20](db.py#L20)
+#### `MIGRATIONS` — [db.py:21](db.py#L21)
 
 - Une liste de 5 scripts SQL, un par version du schéma. Le commentaire en tête donne la règle : ne jamais modifier une entrée publiée, en ajouter une.
 - Ce que chaque migration crée, et qui écrit ensuite dans la table (d'après une recherche des `INSERT`, `UPDATE` et `DELETE` dans les `.py` hors tests) :
@@ -173,63 +182,63 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 - Détail qui ne se voit pas : `labels`, `spans` et `intervals` portent des déclencheurs SQL qui refusent toute modification et toute suppression (`labels are append-only`…). C'est la base elle-même, pas le code Python, qui garantit qu'une annotation n'est jamais écrasée : une correction est une nouvelle ligne.
 
-#### `connect(path)` — [db.py:226](db.py#L226)
+#### `connect(path)` — [db.py:227](db.py#L227)
 
-- Quand : au début de 44 commandes de `cli.py` (`connect(config_path(cfg, "db"))`), dans le poste d'annotation ([`app._setup`](../annotation/app.py#L218) à chaque rafraîchissement, [`app._export_job`](../annotation/app.py#L1092)), dans les programmes de `anuraset/`, et dans 61 fonctions de tests.
+- Quand : au début de 44 commandes de `cli.py` (`connect(config_path(cfg, "db"))`), dans le poste d'annotation ([`app._setup`](../annotation/app.py#L219) à chaque rafraîchissement, [`app._export_job`](../annotation/app.py#L1093)), dans les programmes de `anuraset/`, et dans 61 fonctions de tests.
 - Reçoit : le chemin de la base. Renvoie : une connexion `sqlite3` prête, schéma à jour.
 - Fait : 1. crée le dossier de la base s'il manque, et SQLite crée le fichier s'il manque ; 2. ouvre avec une attente du verrou de 30 s ; 3. rend les lignes lisibles par nom de colonne (`row["version"]`) ; 4. active les clés étrangères ; 5. passe le journal en mode WAL ; 6. appelle `migrate`.
 - Pourquoi : `embed` et le poste d'annotation écrivent dans la même base ; on attend le verrou d'écriture plutôt que d'échouer au bout des 5 s par défaut (commentaire du code). Le code ne dit pas pourquoi le mode WAL.
 - À savoir : même une commande qui ne fait que lire (`status`) passe par l'étape 1. Si `paths.db` pointe au mauvais endroit, une base vide y est créée : c'est le cas décrit au n° 144, que `project_path` évite.
 
-#### `migrate(con)` — [db.py:239](db.py#L239)
+#### `migrate(con)` — [db.py:288](db.py#L288)
 
 - Quand : à chaque `connect`, seul appelant.
 - Reçoit : la connexion. Renvoie : rien ; met le schéma à la dernière version.
 - Fait : tant que la version de la base (`PRAGMA user_version`) est sous le nombre de migrations, exécute la migration suivante et le nouveau numéro de version dans une seule transaction (`BEGIN IMMEDIATE … COMMIT`). Si SQLite refuse, annule ; si la version a bougé entre-temps (un autre processus a migré), repart de cette version ; sinon l'erreur remonte.
 - Pourquoi (docstring) : un échec ne laisse pas de demi-migration, et deux processus qui ouvrent la base en même temps ne migrent pas deux fois.
-- `_user_version(con)` ([db.py:255](db.py#L255)) : lit `PRAGMA user_version`.
+- `_user_version(con)` ([db.py:304](db.py#L304)) : lit `PRAGMA user_version`.
 
-#### `model_params(con, model_id, kind=None)` — [db.py:259](db.py#L259)
+#### `model_params(con, model_id, kind=None)` — [db.py:308](db.py#L308)
 
 - Quand : pour relire ce qu'on a rangé sur un modèle ; appelée par `encoder_params` et par quatre fonctions de `service.py` : [`load_head`](../service.py#L741) (paramètres de la tête, dont le dossier où elle est sauvée), [`score_and_decide`](../service.py#L996) (paramètres de la fusion), [`compute_tokens`](../service.py#L2729) (réglage `resample` du stock), `activity_curves`.
 - Reçoit : l'identifiant du modèle, et au besoin sa sorte (`kind`). Renvoie : le dictionnaire relu de `params_json`.
 - Fait : une requête sur `models` ; aucune ligne lève `ValueError` (« inconnu dans la table models »).
 
-#### `encoder_params(con, encoder_id)` — [db.py:273](db.py#L273)
+#### `encoder_params(con, encoder_id)` — [db.py:322](db.py#L322)
 
 - Quand : dès qu'une étape a besoin de la durée de fenêtre, du pas ou de la dimension d'un stock d'embeddings : 20 fonctions, dans `service.py` (8, dont `train_and_register`, `score_and_decide`, `evaluate_frozen`), `annotation/selection.py`, `combination/`, `evaluation/`, `exploration/explore.py`.
 - Reçoit : l'identifiant du stock. Renvoie : les paramètres rangés par `embed`.
 - Fait : `model_params` avec `kind="encoder"` ; si l'encodeur est inconnu, l'erreur dit quoi faire : « lancer `kit <détecteur> embed` ».
 - Détail : ces lignes ne sont pas écrites par `register_model` mais par `embedding/embed.py`, avec ses propres requêtes (`_register_identity`, `register_encoder`).
 
-#### `register_model(con, model_id, kind, name, version, params, sha256=None)` — [db.py:283](db.py#L283)
+#### `register_model(con, model_id, kind, name, version, params, sha256=None)` — [db.py:332](db.py#L332)
 
 - Quand : à la fin d'un entraînement ou d'une adoption ; appelée par [`service.train_and_register`](../service.py#L291) (sortes `head` puis `threshold`), [`service.train_fusion`](../service.py#L2456) (`fusion`) et [`service.adopt_head`](../service.py#L2883) (`adoption`).
 - Reçoit : l'identifiant, la sorte, le nom, la version, les paramètres. Écrit : une ligne de `models`, puis valide (`commit`).
 - Détail : si l'identifiant existe déjà, seuls `params_json` et `sha256` sont remplacés ; la sorte, le nom, la version et la date de création restent ceux de la première écriture.
 
-#### `next_version(con, kind, name)` — [db.py:302](db.py#L302)
+#### `next_version(con, kind, name)` — [db.py:351](db.py#L351)
 
 - Quand : juste avant d'enregistrer une nouvelle tête ; un seul appelant, [`service.train_and_register`](../service.py#L291), avec `kind="head"` et `name` = l'identifiant de l'encodeur. Les têtes sont donc numérotées par encodeur.
 - Reçoit : la sorte et le nom. Renvoie : `v1`, `v2`…
 - Fait : lit les versions déjà en base pour ce couple, garde celles de la forme `v<nombre>`, renvoie le plus grand numéro plus un. Rien n'est effacé : les versions précédentes restent en base (docstring).
 
-#### `recording_id_for(path, mode="name")` — [db.py:353](db.py#L353)
+#### `recording_id_for(path, mode="name")` — [db.py:402](db.py#L402)
 
 - Quand : à l'inventaire, pour chaque fichier ([`inputs/ingest.describe_recording`](../inputs/ingest.py#L777)) ; à l'import d'annotations faites sur une autre machine (`service._import_set`), quand le fichier reçu ne donne pas l'identifiant.
 - Reçoit : un chemin. Renvoie : 16 caractères hexadécimaux.
 - Fait : `recording_key` réduit le chemin au nom du fichier, sans dossier ni extension, en minuscules ; l'identifiant est le début du SHA-256 de ce nom.
 - Pourquoi (docstring de `recording_key`) : `<série>_<AAAAMMJJ>_<HHMMSS>` est unique pour un enregistreur et survit à la copie sur un autre disque, à une réorganisation des dossiers et au passage WAV ↔ FLAC. Conséquence : deux fichiers de même nom dans deux dossiers ont le même identifiant ; c'est l'inventaire qui tranche entre déplacement, doublon et conflit.
-- `recording_key(path, mode="name")` ([db.py:330](db.py#L330)) : la partie « nom du fichier » ci-dessus ; accepte les `\` de Windows. Appelée par `recording_id_for`, et par `inputs/ingest.ingest` et `inputs/externes` pour comparer des chemins.
-- Template (02/12/2026) : `mode` = `recorder.recording_id` (`recording_id_mode(cfg)`, [db.py:320](db.py#L320), `ValueError` hors de `RECORDING_ID_MODES`). `name` (défaut, Blanci) : la règle ci-dessus, inchangée (testé contre les identifiants d'avant). `path` : le chemin relatif à `paths.raw`, sans extension, en minuscules, séparateurs « / », en Unicode NFC, même hachage. Pourquoi : un AudioMoth nomme ses fichiers `AAAAMMJJ_HHMMSS`, le même sur chaque carte ; le NFC rend le même identifiant à un dossier accentué lu sous macOS (NFD) et sous Windows. Limite : en mode `path`, un fichier déplacé de dossier devient un autre enregistrement.
+- `recording_key(path, mode="name")` ([db.py:379](db.py#L379)) : la partie « nom du fichier » ci-dessus ; accepte les `\` de Windows. Appelée par `recording_id_for`, et par `inputs/ingest.ingest` et `inputs/externes` pour comparer des chemins.
+- Template (02/12/2026) : `mode` = `recorder.recording_id` (`recording_id_mode(cfg)`, [db.py:369](db.py#L369), `ValueError` hors de `RECORDING_ID_MODES`). `name` (défaut, Blanci) : la règle ci-dessus, inchangée (testé contre les identifiants d'avant). `path` : le chemin relatif à `paths.raw`, sans extension, en minuscules, séparateurs « / », en Unicode NFC, même hachage. Pourquoi : un AudioMoth nomme ses fichiers `AAAAMMJJ_HHMMSS`, le même sur chaque carte ; le NFC rend le même identifiant à un dossier accentué lu sous macOS (NFD) et sous Windows. Limite : en mode `path`, un fichier déplacé de dossier devient un autre enregistrement.
 
-#### `window_id_for(recording_id, offset_s, dur_s=3.0)` — [db.py:364](db.py#L364)
+#### `window_id_for(recording_id, offset_s, dur_s=3.0)` — [db.py:413](db.py#L413)
 
 - Quand : chaque fois qu'une fenêtre est créée ou retrouvée : à l'encodage ([`embed.embed_recordings`](../embedding/embed.py#L421)), au poste d'annotation (`workbench._window_ids`, position des candidats de la file), pour les baselines (`heads/baselines.evaluation_windows`), la calibration du contrôle qualité (`evaluation/qc_calibration._span_grid`) et l'exploration (`explore.py`).
 - Reçoit : l'identifiant de l'enregistrement, le décalage et la durée en secondes. Renvoie : `<enregistrement>:<décalage>` pour une fenêtre de 3 s, `<enregistrement>:<décalage>/<durée>` pour toute autre durée (deux décimales).
-- Pourquoi (DECISIONS n° 65) : sans la durée, une fenêtre de 5 s et une annotation de 3 s au même décalage partageaient une ligne de `windows`, et la seconde héritait de la durée de la première. Les fenêtres de 3 s gardent la forme d'origine pour que les identifiants déjà en base ne changent pas ; c'est le rôle de la constante `LEGACY_WINDOW_S` ([db.py:361](db.py#L361)).
+- Pourquoi (DECISIONS n° 65) : sans la durée, une fenêtre de 5 s et une annotation de 3 s au même décalage partageaient une ligne de `windows`, et la seconde héritait de la durée de la première. Les fenêtres de 3 s gardent la forme d'origine pour que les identifiants déjà en base ne changent pas ; c'est le rôle de la constante `LEGACY_WINDOW_S` ([db.py:410](db.py#L410)).
 
-#### `utc_now()` — [db.py:376](db.py#L376)
+#### `utc_now()` — [db.py:425](db.py#L425)
 
 - Quand : pour dater tout ce qui s'écrit : extraits annotés et labels posés en bloc (`service.append_span`, `service._import_set`, `append_labels_bulk`), modèles (`register_model`, `embed.register_encoder`), décisions (`service.score_and_decide`), débuts de notes (`signal_processing.store_onsets`), jeu gelé (`inputs/frozen.freeze`).
 - Renvoie : l'heure UTC en texte, à la seconde, sous la forme `2026-11-10T14:03:00Z`.
@@ -238,44 +247,46 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 La base garde le chemin de chaque enregistrement relatif à la racine du disque utilisée à l'inventaire. Ce fichier essaie ce chemin sous plusieurs racines jusqu'à trouver le fichier (DECISIONS n° 195). Lit : l'existence de fichiers sur les disques, la liste des disques, `racines_audio.txt`. Écrit : seulement `racines_audio.txt`, à côté de la base (`remember_root`) ; jamais sur les disques des enregistrements. Utilisé par le poste d'annotation, le paquet d'écoute, trois scripts et `documentation/tableau-de-bord/poste.py`. Tests : [`tests/core/test_locate.py`](../../tests/core/test_locate.py).
 
-#### `locate(rel, raw, extra=(), renamed=None)` — [locate.py:233](locate.py#L233)
+#### `locate(rel, raw, extra=(), renamed=None, audio=None, refused=None)` — [locate.py:263](locate.py#L263)
 
-- Quand : au poste, pour le candidat affiché et pour le suivant, chargé d'avance ([`app.main`](../annotation/app.py#L1801)) ; en fabriquant un paquet d'écoute ([`paquet.build_package`](../annotation/paquet.py#L199)) ; dans les scripts de contrôle qualité.
+- Quand : au poste, pour le candidat affiché et pour le suivant, chargé d'avance ([`app.main`](../annotation/app.py#L1816)) ; en fabriquant un paquet d'écoute ([`paquet.build_package`](../annotation/paquet.py#L199)) ; dans les scripts de contrôle qualité.
 - Reçoit : le chemin relatif de la base, `paths.raw`, les racines collées à la main (`extra`), la table des dossiers renommés (`audio.renamed`). Renvoie : le chemin complet du fichier, ou `None` s'il n'est nulle part.
 - Fait : 1. `variants` donne les noms possibles ; 2. pour chaque racine de `candidate_roots`, dans l'ordre, teste chaque nom ; 3. au premier fichier trouvé, sa racine passe en tête de `_FOUND` et le chemin est renvoyé.
 - Détail : `_FOUND` ([locate.py:29](locate.py#L29)) est une liste gardée en mémoire le temps du processus. Après un premier succès, un seul test d'existence suffit pour les fichiers suivants du même disque. À l'inverse, un fichier absent de partout fait parcourir tous les disques à chaque appel.
-- `candidate_roots(raw, extra)` ([locate.py:95](locate.py#L95)) : donne les racines une à une, sans doublon : celles qui ont déjà marché, `raw`, `extra`, puis les disques branchés, puis les dossiers de premier niveau de chaque disque. Les disques ne sont listés que si les racines connues n'ont pas suffi.
-- `_children(root)` ([locate.py:88](locate.py#L88)) : les sous-dossiers d'un disque, triés, sans ceux qui commencent par un point ; une liste vide si le disque est illisible.
+- `candidate_roots(raw, extra)` ([locate.py:125](locate.py#L125)) : donne les racines une à une, sans doublon : celles qui ont déjà marché, `raw`, `extra`, puis les disques branchés, puis les dossiers de premier niveau de chaque disque. Les disques ne sont listés que si les racines connues n'ont pas suffi.
+- `_children(root)` ([locate.py:118](locate.py#L118)) : les sous-dossiers d'un disque, triés, sans ceux qui commencent par un point ; une liste vide si le disque est illisible.
 - Lot 12b de l'audit de portabilité (21/12/2026) (S95) : `candidate_roots` donne toujours `raw` en premier, puis les secours dans l'ordre du dernier qui a servi ; `paths.raw` n'entre plus dans `_FOUND` (avant : un seul fichier lu sur une copie la mettait en tête pour tous les suivants).
+- Reste de S95 (23/12/2026) : avec `audio` (f_e et durée de l'inventaire, `workbench.recording_audio`), un fichier hors de `raw` n'est pris que si `same_audio` l'accepte, les autres vont dans `refused`, que le poste et le paquet nomment. Sans `audio`, ou f_e ou durée absente de la base : pas de contrôle, comme avant.
 
-#### `stored_file(raw, rel, renamed=None)` — [locate.py:129](locate.py#L129)
+#### `stored_file(raw, rel, renamed=None)` — [locate.py:159](locate.py#L159)
 
 - Quand : pour lire l'audio sous `paths.raw` seulement, sans parcourir les disques : `inputs/qc.check_recordings`, `annotation/selection.export_clips`, `exploration/explore.read_recording` et `read_segment`. L'encodage et les relectures des enregistrements encodés passent par `RecordingFinder`.
 - Fait : essaie sous `raw` le nom en base, puis ceux de `variants` ; rien de présent (ou aucun dossier renommé) : `raw/<nom en base>`, sans test d'existence. Depuis le lot N-transversal du troisième tour de l'audit de portabilité (22/12/2026), X50 : ces lectures ouvraient `raw/<nom en base>` et échouaient sur un dossier de `audio.renamed` que l'encodage trouvait.
 
-#### `RecordingFinder(raw, renamed=None, known=None)` — [locate.py:162](locate.py#L162)
+#### `RecordingFinder(raw, renamed=None, known=None)` — [locate.py:192](locate.py#L192)
 
 - Quand : une instance par passage, appelée pour chaque enregistrement par l'encodage (`find` dans `embedding/embed._embed`) et par les relectures : `service.compute_tokens`, `heads/signal_processing.compute_onsets`, `heads/baselines.read_windows` (baselines, portes, détecteurs), `evaluation/qc_calibration.calibration_indices`.
 - Reçoit, à l'appel : le chemin en base, sa f_e et sa durée ; sans elles, celles de `known` ; sans `known`, rien n'est pris hors de `raw`. Renvoie : le fichier sous `raw` (nom en base, puis `variants`), sinon à la racine d'un disque branché si `same_audio` l'accepte, sinon `raw/<nom en base>`, dont l'ouverture échouera.
 - Détail : les disques sont listés une fois, au premier fichier absent de `raw`, et le dernier qui a servi passe devant. Un verrou protège ce rangement : `compute_onsets` l'appelle depuis plusieurs fils. `outside` compte les lectures hors de `raw` (la commande les dit), `last_root` est la dernière racine qui a servi (`embed` s'arrête si elle a disparu).
 - Pourquoi : reprise de X50 après relecture (22/12/2026). La recherche d'`embed` lui était propre ; un corpus réparti sur deux disques s'encodait, puis les relectures ne trouvaient que celui de `paths.raw` (Blanci : 568 des 859 enregistrements écoutés ne sont que sur le second).
-- `same_audio(path, sample_rate, duration_s)` ([locate.py:141](locate.py#L141)) : même f_e et même durée, à 0,05 s près, qu'à l'inventaire (S95). `inventory_audio(con)` ([locate.py:155](locate.py#L155)) : `known`, lu dans `recordings`. `check_present(files, raw, consequence)` ([locate.py:219](locate.py#L219)) : `ValueError` qui compte les fichiers absents et nomme le premier, avant un calcul qui les demande tous (`compute_tokens`, `read_windows`).
+- `same_audio(path, sample_rate, duration_s)` ([locate.py:171](locate.py#L171)) : même f_e et même durée, à 0,05 s près, qu'à l'inventaire (S95). `inventory_audio(con)` ([locate.py:185](locate.py#L185)) : `known`, lu dans `recordings`. `check_present(files, raw, consequence)` ([locate.py:249](locate.py#L249)) : `ValueError` qui compte les fichiers absents et nomme le premier, avant un calcul qui les demande tous (`compute_tokens`, `read_windows`).
 
-#### `variants(rel, renamed=None)` — [locate.py:114](locate.py#L114)
+#### `variants(rel, renamed=None)` — [locate.py:144](locate.py#L144)
 
-- Quand : chaque fois qu'un fichier audio est cherché ; appelée par `locate`, `stored_file`, `RecordingFinder`, par [`app._missing_recording`](../annotation/app.py#L1325) et par `inputs/ingest._vanished`.
+- Quand : chaque fois qu'un fichier audio est cherché ; appelée par `locate`, `stored_file`, `RecordingFinder`, par [`app._missing_recording`](../annotation/app.py#L1326) et par `inputs/ingest._vanished`.
 - Reçoit : le chemin relatif et `audio.renamed` (ancien dossier → nouveau dossier). Renvoie : une liste, le chemin d'origine d'abord, puis le même chemin sous chaque nouveau nom dont l'ancien est le début du chemin.
 - Pourquoi : les dossiers ont été renommés à la copie sur les disques du stage, et la base garde le chemin d'origine (commentaire de `detecteurs/Blanci/detecteur.yaml`, section `audio.renamed`). Les `\` sont remplacés par des `/` avant la comparaison, qui se fait en Unicode NFC (`heures.nfc_name`) : une clé collée du Finder de macOS, en NFD, était ignorée sans un mot.
 
-#### `mounted_disks()` — [locate.py:72](locate.py#L72)
+#### `mounted_disks()` — [locate.py:102](locate.py#L102)
 
 - Quand : appelée par `candidate_roots` et par `RecordingFinder`, qui dresse la liste une fois, au premier fichier absent de `paths.raw`.
 - Renvoie : la liste des disques branchés. Sous Windows : `D:/` à `Z:/`, pour les seules lettres que garde `_local_drive_letters`. Ailleurs : les sous-dossiers de `/media/<utilisateur>`, `/run/media/<utilisateur>` et `/mnt`, précédés de ceux de `/Volumes` sur Mac ; un dossier absent est ignoré.
 - `_local_drive_letters()` ([locate.py:59](locate.py#L59)) : demande à Windows les lettres attribuées (`GetLogicalDrives`) et ne garde, de D à Z, que les lecteurs amovibles, fixes ou virtuels en mémoire (`GetDriveTypeW` ∈ `_LOCAL_DRIVE_TYPES` = 2, 3, 6). Pourquoi (commentaire) : tester un fichier sur un partage réseau de l'ONF coûte une demi-seconde, et sonder ces lettres prenait 15 s.
+- `on_network(path)` ([locate.py:78](locate.py#L78)) : le chemin est-il sur un partage réseau ? Windows : chemin UNC ou lecteur réseau (`GetDriveTypeW`) ; ailleurs : système de fichiers du point de montage (`NETWORK_FILESYSTEMS`, lu par `psutil`). Lit le type du lecteur, jamais le partage ; dans le doute, non. Appelée par `config.config_warnings` (B35).
 
 #### `remembered_roots(db)` et `remember_root(db, root)` — [locate.py:37](locate.py#L37)
 
-- Quand : au poste d'annotation seulement. `remembered_roots` à chaque rafraîchissement ([`app._recordings_root`](../annotation/app.py#L1319)), pour donner `extra` à `locate`. `remember_root` quand l'annotateur colle un dossier dans le champ « Dossier des enregistrements » et que le fichier cherché s'y trouve ([`app._missing_recording`](../annotation/app.py#L1325)).
+- Quand : au poste d'annotation seulement. `remembered_roots` à chaque rafraîchissement ([`app._recordings_root`](../annotation/app.py#L1320)), pour donner `extra` à `locate`. `remember_root` quand l'annotateur colle un dossier dans le champ « Dossier des enregistrements » et que le fichier cherché s'y trouve ([`app._missing_recording`](../annotation/app.py#L1326)).
 - Reçoivent : le chemin de la base. `remembered_roots` renvoie la liste des dossiers retenus (vide si le fichier n'existe pas) ; `remember_root` ([locate.py:45](locate.py#L45)) réécrit le fichier avec le nouveau dossier en tête, sans doublon.
 - `remembered_file(db)` ([locate.py:32](locate.py#L32)) : le fichier en question, `racines_audio.txt` dans le dossier de la base. Hors git et propre à chaque poste (docstring).
 
@@ -329,9 +340,9 @@ Une docstring qui présente le dossier, aucun code, aucun import : on écrit tou
 Signalés, pas corrigés.
 
 1. **`__init__.py` ne cite pas `locate`.** Sa docstring liste `config`, `db`, `audio`, `ahead` ; `locate.py` manque. À l'inverse, ni `README.md` ni `kit/README.md` ne citent `ahead.py` (ils parlent de réglages, base, lecture de l'audio, recherche sur les disques).
-2. **Sortes de modèles.** Le commentaire de la colonne `models.kind` ([db.py:65](db.py#L65)) dit « encoder, head, fusion, threshold ». `service.adopt_head` y range aussi la sorte `adoption`.
-3. **Drapeaux de `recordings.qc_flags`.** Le commentaire du schéma ([db.py:32](db.py#L32)) dit « rain, saturation, muffled, silent, indices ». La docstring de `inputs/qc.py` dit que le contrôle ne signale ni la pluie ni la saturation (DECISIONS n° 174). Confirmé dans la [fiche de `inputs/`](../inputs/FONCTIONS.md) : le code n'écrit jamais de clé `saturation`, et `rain` n'existe que dans la liste `annotated` posée à l'écoute ; cette fiche donne le tableau des clés réellement écrites.
-4. **Trois recherches de fichier.** `locate` (poste, paquet d'écoute, scripts) essaie aussi les racines collées à la main et un niveau de dossiers sous chaque disque, sans contrôler f_e ni durée. `RecordingFinder` (`embed`, `tokens`, `onsets`, `baselines`, `detector-bench`, `upstream-bench`, `qc-calibrate`) essaie `paths.raw`, puis la racine des disques, avec ce contrôle. `stored_file` (`qc`, `clips-export`, exploration) ne lit que `paths.raw` : une copie sur un autre disque n'y est pas vue.
+2. **Sortes de modèles.** Le commentaire de la colonne `models.kind` ([db.py:66](db.py#L66)) dit « encoder, head, fusion, threshold ». `service.adopt_head` y range aussi la sorte `adoption`.
+3. **Drapeaux de `recordings.qc_flags`.** Le commentaire du schéma ([db.py:33](db.py#L33)) dit « rain, saturation, muffled, silent, indices ». La docstring de `inputs/qc.py` dit que le contrôle ne signale ni la pluie ni la saturation (DECISIONS n° 174). Confirmé dans la [fiche de `inputs/`](../inputs/FONCTIONS.md) : le code n'écrit jamais de clé `saturation`, et `rain` n'existe que dans la liste `annotated` posée à l'écoute ; cette fiche donne le tableau des clés réellement écrites.
+4. **Trois recherches de fichier.** `locate` (poste, paquet d'écoute, scripts) essaie aussi les racines collées à la main et un niveau de dossiers sous chaque disque ; le poste et le paquet lui donnent f_e et durée à contrôler, pas les scripts ni l'exploration. `RecordingFinder` (`embed`, `tokens`, `onsets`, `baselines`, `detector-bench`, `upstream-bench`, `qc-calibrate`) essaie `paths.raw`, puis la racine des disques, avec ce contrôle. `stored_file` (`qc`, `clips-export`, exploration) ne lit que `paths.raw` : une copie sur un autre disque n'y est pas vue.
 5. **Lecteurs réseau filtrés deux fois** : réglé le 22/12/2026, `embed._local_disks` est supprimée ; `mounted_disks` les écarte déjà (`_LOCAL_DRIVE_TYPES`).
 6. **Docstring de `locate.py` et Linux.** Elle cite `/media/<moi>/*` et `/mnt/*` ; le code essaie aussi `/run/media/<moi>/*`, et essaie ces trois dossiers sur Mac également, après `/Volumes`.
 7. **`db.py` renvoie à « §13.3 » et « §13.7 ».** Ces numéros sont ceux de `documentation/old/feuille-de-route-V4.md` (« 13.3 Schéma SQLite », « 13.7 Règles pour l'agent »), un document rangé dans `old/`.

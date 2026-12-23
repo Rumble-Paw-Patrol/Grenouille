@@ -142,6 +142,7 @@ from kit.annotation.workbench import (
     queue_mask,
     queue_track,
     read_annotators,
+    recording_audio,
     recording_offsets,
     require_database,
     save_span,
@@ -161,7 +162,7 @@ from kit.core.config import (
 )
 from kit.core.db import connect
 from kit.core.heures import dataset_offsets
-from kit.core.locate import locate, remember_root, remembered_roots, variants
+from kit.core.locate import locate, remember_root, remembered_roots, same_audio, variants
 from kit.inputs.labels import TARGET_CODES, TARGETS
 from kit.service import annotation_tables, answers_json, write_answers
 
@@ -1322,9 +1323,16 @@ def _recordings_root(cfg) -> list[Path]:
     return remembered_roots(config_path(cfg, "db"))
 
 
-def _missing_recording(cfg, path: str) -> None:
+def _missing_recording(cfg, path: str, audio=None, refused=()) -> None:
     """Enregistrement introuvable sur tous les disques : on le dit, et on propose de coller le
-    dossier où il se trouve (retenu pour les fois suivantes)."""
+    dossier où il se trouve (retenu pour les fois suivantes). `audio` : (f_e, durée) de
+    l'inventaire, `refused` : les fichiers du même nom qui ne les ont pas (`locate`, S95)."""
+    if refused:
+        st.warning(
+            f"{refused[0]} porte ce nom, mais pas la fréquence d'échantillonnage ou la durée "
+            "de l'inventaire : copie rééchantillonnée, ou enregistrement d'un autre projet. Il "
+            "n'est pas proposé à l'écoute."
+        )
     st.error(
         f"Enregistrement introuvable sur les disques branchés : {path}. Brancher le disque, "
         "ou coller ci-dessous le dossier qui contient ce chemin."
@@ -1340,10 +1348,17 @@ def _missing_recording(cfg, path: str) -> None:
         .strip('"')
     )
     if folder:
-        if any((Path(folder) / v).is_file() for v in variants(path, cfg["audio"].get("renamed"))):
+        files = [Path(folder) / v for v in variants(path, cfg["audio"].get("renamed"))]
+        files = [f for f in files if f.is_file()]
+        known = audio is not None and None not in audio
+        if any(not known or same_audio(f, *audio) for f in files):
             remember_root(config_path(cfg, "db"), Path(folder))
             st.rerun()
-        st.warning(f"Pas de {path} sous {folder}.")
+        st.warning(
+            f"{files[0]} n'a pas la fréquence d'échantillonnage ou la durée de l'inventaire."
+            if files
+            else f"Pas de {path} sous {folder}."
+        )
 
 
 AUDIO_TYPES = ["wav", "mp3", "flac", "ogg"]
@@ -2013,9 +2028,11 @@ def main() -> None:
     cand_offset, cand_dur = float(candidate["offset_s"]), float(candidate["dur_s"])
     longest = max_extract_s(cfg)
     media = None
-    full = locate(str(candidate["path"]), raw, extra, cfg["audio"].get("renamed"))
-    if full is None:  # disque débranché, fichier déplacé
-        _missing_recording(cfg, str(candidate["path"]))
+    audio, refused = recording_audio(con, candidate["recording_id"]), []
+    renamed = cfg["audio"].get("renamed")
+    full = locate(str(candidate["path"]), raw, extra, renamed, audio, refused)
+    if full is None:  # disque débranché, fichier déplacé, ou copie d'un autre audio (S95)
+        _missing_recording(cfg, str(candidate["path"]), audio, refused)
     else:
         try:
             media = _media(str(full), *_extent_args(candidate, str(full), longest))
@@ -2037,7 +2054,8 @@ def main() -> None:
         targets, previous = [], str(full)
         for q in upcoming_pos:
             upcoming = queue.iloc[q].to_dict()
-            next_full = locate(str(upcoming["path"]), raw, extra, cfg["audio"].get("renamed"))
+            heard = recording_audio(con, upcoming["recording_id"])
+            next_full = locate(str(upcoming["path"]), raw, extra, renamed, heard)
             if next_full is None:
                 break
             args = _extent_args(upcoming, str(next_full), longest)

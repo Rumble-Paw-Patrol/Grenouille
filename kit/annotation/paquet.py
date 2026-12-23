@@ -244,20 +244,30 @@ def build_package(
         raise FileExistsError(f"le paquet existe déjà : {folder}")
     ids = list(dict.fromkeys(queue["recording_id"]))
     recordings = pd.read_sql_query(
-        "SELECT recording_id, path, site, mic_id, start_utc, dataset FROM recordings "
+        "SELECT recording_id, path, site, mic_id, start_utc, dataset, sample_rate, duration_s "
+        "FROM recordings "
         f"WHERE recording_id IN ({', '.join('?' * len(ids))})",
         con,
         params=ids,
     ).set_index("recording_id")
     renamed = cfg["audio"].get("renamed")
-    sources = {
-        rid: locate(str(recordings.loc[rid, "path"]), config_path(cfg, "raw"), [], renamed)
-        for rid in ids
-    }
+    raw = config_path(cfg, "raw")
+    refused: list[Path] = []  # copies hors de paths.raw d'une autre f_e ou durée (S95)
+    sources = {}
+    for rid in ids:
+        rec = recordings.loc[rid]
+        known = tuple(None if pd.isna(rec[c]) else rec[c] for c in ("sample_rate", "duration_s"))
+        sources[rid] = locate(str(rec["path"]), raw, [], renamed, known, refused)
     missing = [str(recordings.loc[r, "path"]) for r, s in sources.items() if s is None]
     if missing:
         raise FileNotFoundError(
             f"{len(missing)} enregistrements introuvables (disque débranché ?), dont {missing[0]}"
+            + (
+                f" ; {refused[0]} porte ce nom, sans la f_e ou la durée de l'inventaire : copie "
+                "rééchantillonnée ou autre projet, pas envoyée"
+                if refused
+                else ""
+            )
         )
 
     audio = folder / "donnees" / "audio"

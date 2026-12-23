@@ -69,6 +69,36 @@ def _local_drive_letters() -> list[str]:
     ]
 
 
+# Systèmes de fichiers réseau (nom donné par `psutil.disk_partitions`, macOS et Linux).
+NETWORK_FILESYSTEMS = ("nfs", "nfs4", "cifs", "smb", "smb2", "smb3", "smbfs", "afpfs", "webdav",
+                       "davfs", "fuse.sshfs", "9p")  # fmt: skip
+_DRIVE_REMOTE = 4  # GetDriveTypeW : lecteur réseau
+
+
+def on_network(path: Path | str) -> bool:
+    """`path` est-il sur un partage réseau ? Windows : chemin UNC (\\\\serveur\\partage) ou
+    lettre d'un lecteur réseau ; ailleurs : système de fichiers du point de montage
+    (`NETWORK_FILESYSTEMS`). Lit le type du lecteur, jamais le partage. Inconnu : non."""
+    full = os.path.abspath(os.fspath(path))
+    if sys.platform == "win32":
+        import ctypes
+
+        drive = os.path.splitdrive(full)[0]
+        if drive.startswith("\\\\"):  # \\?\C: et \\.\C: disques locaux
+            return drive[2:4] not in ("?\\", ".\\") or drive[4:8].upper() == "UNC\\"
+        return ctypes.windll.kernel32.GetDriveTypeW(f"{drive}\\") == _DRIVE_REMOTE
+    try:
+        import psutil
+
+        parts = psutil.disk_partitions(all=True)
+    except (ImportError, OSError):
+        return False
+    parts = [p for p in parts if p.mountpoint.startswith("/")]
+    under = [p for p in parts if os.path.commonpath([full, p.mountpoint]) == p.mountpoint]
+    best = max(under, key=lambda p: len(p.mountpoint), default=None)
+    return best is not None and best.fstype.lower() in NETWORK_FILESYSTEMS
+
+
 def mounted_disks() -> list[Path]:
     """Disques branchés, selon le système."""
     if sys.platform == "win32":
@@ -231,15 +261,31 @@ def check_present(files: Iterable[Path], raw: Path, consequence: str) -> None:
 
 
 def locate(
-    rel: str, raw: Path | None, extra: list[Path] = (), renamed: dict[str, str] | None = None
+    rel: str,
+    raw: Path | None,
+    extra: list[Path] = (),
+    renamed: dict[str, str] | None = None,
+    audio: tuple[Any, Any] | None = None,
+    refused: list[Path] | None = None,
 ) -> Path | None:
-    """Chemin complet de l'enregistrement `rel` (relatif, séparateurs POSIX), ou None."""
+    """Chemin complet de l'enregistrement `rel` (relatif, séparateurs POSIX), ou None.
+
+    `audio` : (f_e, durée) de l'inventaire ; un fichier hors de `raw` n'est alors pris que s'il
+    les a (`same_audio`, la règle de `RecordingFinder`), les autres vont dans `refused` (S95 de
+    l'audit de portabilité : le poste et les paquets faisaient écouter une sauvegarde
+    rééchantillonnée, ou l'enregistrement d'un autre projet au même nom AAAAMMJJ_HHMMSS). Sans
+    `audio`, ou f_e ou durée absente de la base : pas de contrôle."""
     names = variants(rel, renamed)
+    checked = audio is not None and None not in audio
     for root in candidate_roots(raw, extra):
         for name in names:
             full = root / name
             if full.is_file():
                 if raw is None or root != Path(raw):  # paths.raw n'entre pas dans les secours
+                    if checked and not same_audio(full, *audio):
+                        if refused is not None:
+                            refused.append(full)
+                        continue
                     if root in _FOUND:
                         _FOUND.remove(root)
                     _FOUND.insert(0, root)

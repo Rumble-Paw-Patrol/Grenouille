@@ -21,6 +21,7 @@ fichier (B18 : `anuraset/anuraset.yaml` a sa propre racine, quel que soit le dé
 
 from __future__ import annotations
 
+import difflib
 import os
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ import yaml
 
 from kit.core import detecteurs
 from kit.core.heures import check_config_ranges
+from kit.core.locate import on_network
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.yaml"
@@ -178,13 +180,73 @@ RETIRED_KEYS = {
 }
 
 
+# Clés lues par le code mais absentes de `default.yaml` (facultatives, sans valeur par défaut) :
+# chemin de la section → clés. `detecteur` est posée par `load_config`.
+OPTIONAL_KEYS = {
+    "": ("detecteur", "plan", "anuraset", "prefilter"),
+    "recorder": ("filename_tz_h",),
+    "signal": ("flanks_hz", "spec_band_hz"),
+    "signal_processing.upstream.bandpass": ("band_hz",),
+}
+# Sections aux clés libres : noms de grilles, encodeurs et leurs options, règles et leurs réglages.
+FREE_SECTIONS = ("grids", "encoders.models", "regularization")
+
+
+def unknown_keys(cfg: dict[str, Any]) -> list[tuple[str, str]]:
+    """[(chemin, clé la plus proche ou vide)] des clés de `cfg` que `default.yaml` n'a pas :
+    faute de frappe, clé mise dans la mauvaise section ou d'une autre version ; le code ne les
+    lit pas (F39 de l'audit de portabilité). Hors `OPTIONAL_KEYS`, `RETIRED_KEYS` (dites à
+    part), `FREE_SECTIONS`, et le contenu d'une section vide par défaut (`audio.renamed`,
+    `selection.phenology`… : clés choisies par le détecteur)."""
+    default = _read_layer(DEFAULT_CONFIG)
+    places: dict[str, list[str]] = {}
+
+    def index(node: dict[str, Any], where: str) -> None:
+        for key, value in node.items():
+            path = f"{where}.{key}" if where else str(key)
+            places.setdefault(str(key), []).append(path)
+            if isinstance(value, dict) and path not in FREE_SECTIONS:
+                index(value, path)
+
+    index(default, "")
+    out = []
+
+    def walk(node: dict[str, Any], known: dict[str, Any], where: str) -> None:
+        for key, value in node.items():
+            path = f"{where}.{key}" if where else str(key)
+            if key in OPTIONAL_KEYS.get(where, ()) or (where, key) in RETIRED_KEYS:
+                continue
+            if key not in known:
+                close = difflib.get_close_matches(str(key), [str(k) for k in known], n=1)
+                elsewhere = places.get(str(key), [])
+                near = f"{where}.{close[0]}".lstrip(".") if close else ""
+                out.append((path, near or (elsewhere[0] if len(elsewhere) == 1 else "")))
+            elif path not in FREE_SECTIONS and isinstance(value, dict) and known[key]:
+                if isinstance(known[key], dict):
+                    walk(value, known[key], path)
+
+    walk(cfg, default, "")
+    return out
+
+
 def config_warnings(cfg: dict[str, Any]) -> list[str]:
-    """Avertissements sur la configuration chargée : clés retirées encore écrites
-    (`RETIRED_KEYS`), une ligne chacune."""
+    """Avertissements sur la configuration chargée, une ligne chacun : clés retirées encore
+    écrites (`RETIRED_KEYS`), clés inconnues (`unknown_keys`), base sur un partage réseau (reste
+    de B35 : `locate.on_network`)."""
     out = []
     for (section, key), why in RETIRED_KEYS.items():
         if key in (cfg.get(section) or {}):
             out.append(f"{section}.{key} : {why}")
+    for path, near in unknown_keys(cfg):
+        hint = f" ; peut-être {near} ?" if near else ""
+        out.append(f"{path} : clé inconnue de config/default.yaml, ignorée{hint}")
+    if (cfg.get("paths") or {}).get("db") and on_network(config_path(cfg, "db")):
+        out.append(
+            f"paths.db ({config_path(cfg, 'db')}) est sur un partage réseau : le journal de "
+            "SQLite (WAL) n'y vaut que pour une seule machine à la fois ; deux postes ouverts "
+            "sur cette base peuvent l'abîmer. La garder sur un disque local, et en donner une "
+            "copie (kit <détecteur> copier-base <destination>)"
+        )
     return out
 
 
@@ -208,8 +270,11 @@ def _check_own_data(cfg: dict[str, Any]) -> None:
     tous les détecteurs. Deux chemins se heurtent s'ils sont égaux ou si l'un contient l'autre,
     comparés résolus (`os.path.realpath`, qui suit liens et jonctions ; F57). Le message nomme
     les deux dossiers et leurs fichiers locaux (F59 : une copie de dossier emporte son
-    local.yaml, à effacer ou corriger dans la copie). Limite : un lecteur `subst` n'est pas
-    résolu."""
+    local.yaml, à effacer ou corriger dans la copie). Exception : le banc AnuraSet (section
+    `anuraset`) range ses rapports dans un sous-dossier à son nom, qui peut être sous les
+    rapports d'un détecteur (data/ du dépôt relié à ceux de Blanci : sans elle, le banc était
+    refusé sous tout autre détecteur, reste de B18 et F56). Limite : un lecteur `subst` n'est
+    pas résolu."""
     name = cfg["detecteur"]["nom"]
     if _same_path(paths_root(cfg), PROJECT_ROOT):
         raise ValueError(
@@ -218,6 +283,7 @@ def _check_own_data(cfg: dict[str, Any]) -> None:
             f"déclarent chemin par chemin, en absolu, dans detecteurs/{name}/local.yaml."
         )
     own = cfg["detecteur"]["dossier"]
+    bench = "anuraset" in cfg
     mine = {
         key: config_path(cfg, key) for key in WRITTEN_PATHS if (cfg.get("paths") or {}).get(key)
     }
@@ -230,6 +296,8 @@ def _check_own_data(cfg: dict[str, Any]) -> None:
                 if not _overlap(path, theirs):
                     continue
                 same = _real(path) == _real(theirs)
+                if bench and my_key == key == "reports" and not same:
+                    continue
                 how = "est celui" if same else f"recouvre paths.{key} ({theirs})"
                 raise ValueError(
                     f"détecteur {name} : paths.{my_key} ({path}) {how} du "
@@ -322,7 +390,9 @@ def config_path(cfg: dict[str, Any], key: str) -> Path:
     (dossier de l'utilisateur, macOS et Linux) est développé, comme pour `paths.root` (S104 :
     sinon un dossier « ~ » était créé dans le détecteur). Un caractère de contrôle (tabulation,
     BEL… : « D:\\terrain » entre guillemets doubles, où « \\t » est une tabulation) :
-    ValueError qui dit d'écrire des / ou des guillemets simples (F63)."""
+    ValueError qui dit d'écrire des / ou des guillemets simples (F63). Les « .. » sont réduits,
+    comme pour `paths.root` (`paths.logits: ../../data/logits` s'affichait
+    « detecteurs/Blanci/../../data/logits » : reste de B20)."""
     value = str(cfg["paths"][key])
     if any(ord(c) < 32 for c in value):
         shown = value.encode("unicode_escape").decode("ascii")
@@ -332,7 +402,8 @@ def config_path(cfg: dict[str, Any], key: str) -> Path:
             "Écrire des / (D:/terrain/audio) ou des guillemets simples ('D:\\terrain\\audio')"
         )
     path = Path(value).expanduser()
-    return path if path.is_absolute() else paths_root(cfg) / path
+    path = path if path.is_absolute() else paths_root(cfg) / path
+    return Path(os.path.normpath(path)) if ".." in path.parts else path
 
 
 def weights_dir(cfg: dict[str, Any]) -> Path:

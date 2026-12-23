@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import unicodedata
 from datetime import UTC, datetime
@@ -234,6 +235,54 @@ def connect(path: Path) -> sqlite3.Connection:
     con.execute("PRAGMA journal_mode = WAL")
     migrate(con)
     return con
+
+
+def copy_database(source: Path, target: Path) -> Path:
+    """Copie complète de la base `source`, ce que son `-wal` contient compris, dans le seul
+    fichier `target` (un dossier : `<target>/<nom de la source>`), même pendant qu'une commande
+    ou le poste écrit (API de sauvegarde de SQLite). Reste de D17 de l'audit de portabilité :
+    copier `detecteur.sqlite` seul perdait les dernières écritures sans rien dire. La source est
+    ouverte en lecture seule ; la copie est écrite à côté (`.partiel`), vérifiée
+    (`PRAGMA quick_check`), puis renommée. `FileNotFoundError` : source ou dossier de destination
+    absent (rien n'est créé sur un disque débranché) ; `FileExistsError` : destination prise,
+    jamais remplacée ; `OSError` : place insuffisante."""
+    source, target = Path(source), Path(target)
+    if not source.is_file():
+        raise FileNotFoundError(f"base introuvable : {source}")
+    if target.is_dir():
+        target = target / source.name
+    if not target.parent.is_dir():
+        raise FileNotFoundError(f"dossier de destination absent : {target.parent}")
+    if any(target.with_name(target.name + end).exists() for end in ("", "-wal", "-shm")):
+        raise FileExistsError(f"{target} existe déjà (ou son -wal, son -shm) : rien n'est écrit")
+    wal = source.with_name(source.name + "-wal")
+    needed = source.stat().st_size + (wal.stat().st_size if wal.exists() else 0)
+    free = shutil.disk_usage(target.parent).free
+    if free < needed:
+        raise OSError(
+            f"place insuffisante sous {target.parent} : {needed / 1e9:.1f} Go à écrire, "
+            f"{free / 1e9:.1f} Go libres"
+        )
+    partial = target.with_name(target.name + ".partiel")
+    partial.unlink(missing_ok=True)
+    try:
+        reader = sqlite3.connect(sqlite_uri(source, mode="ro"), uri=True, timeout=30)
+        try:
+            writer = sqlite3.connect(partial)
+            try:
+                reader.backup(writer)
+                writer.execute("PRAGMA journal_mode = DELETE")  # un seul fichier, sans -wal
+                state = writer.execute("PRAGMA quick_check").fetchone()[0]
+            finally:
+                writer.close()
+        finally:
+            reader.close()
+        if state != "ok":
+            raise sqlite3.DatabaseError(f"copie de {source} invalide : {state}")
+        partial.rename(target)
+    finally:
+        partial.unlink(missing_ok=True)
+    return target
 
 
 def migrate(con: sqlite3.Connection) -> None:

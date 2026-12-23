@@ -37,7 +37,7 @@ from kit.core.db import window_id_for
 from kit.core.heures import dataset_offsets, row_offsets, utc_offsets
 from kit.embedding.embed import select_recordings
 from kit.embedding.grid import window_grid
-from kit.inputs.dataset import local_minutes, recordings_table
+from kit.inputs.dataset import local_minutes, recordings_table, version_rank
 from kit.inputs.labels import (
     TARGET_CODES,
     TARGET_INTERVAL_LABELS,
@@ -1391,19 +1391,40 @@ def extract_intervals(
     envoi compte s'il a les bornes de l'extrait ou s'il le contient (enregistrement entier
     annoté avant un découpage en extraits plus courts, comme `test_v1` le 23/10) : ses
     intervalles sont alors coupés aux bornes de l'extrait. `annotator` : ces annotateurs
-    seulement (`visible_annotators`)."""
+    seulement (`visible_annotators`). Dernier par date d'écoute puis `span_id`
+    (`dataset.version_rank`, comme `current_intervals` : S93 de l'audit de portabilité ; un
+    envoi plus ancien, importé après une réécoute, ne revient pas à l'écran)."""
     from kit.inputs.dataset import annotator_filter
 
     condition, params = annotator_filter(annotator)
     tol = 0.006
-    latest = con.execute(
-        "SELECT annotator, MAX(span_id) FROM spans WHERE recording_id = ? "
-        "AND start_s < ? + ? AND end_s > ? - ?"
-        + (f" AND {condition}" if condition else "")
-        + " GROUP BY annotator ORDER BY MAX(span_id)",
+    rows = con.execute(
+        "SELECT span_id, annotator, created_at FROM spans WHERE recording_id = ? "
+        "AND start_s < ? + ? AND end_s > ? - ?" + (f" AND {condition}" if condition else ""),
         (recording_id, start_s, tol, end_s, tol, *params),
     ).fetchall()
-    return {who: _clipped(con, span_id, start_s, end_s) for who, span_id in latest}
+    latest: dict[str | None, int] = {}
+    for span_id, who, _ in _by_version(rows):
+        latest.pop(who, None)  # l'ordre du résultat est celui des derniers envois
+        latest[who] = span_id
+    return {who: _clipped(con, span_id, start_s, end_s) for who, span_id in latest.items()}
+
+
+def _by_version(rows: list) -> list:
+    """Lignes (span_id, annotator, created_at) de la plus ancienne version à la plus récente
+    (`dataset.version_rank`)."""
+    rows = [tuple(row) for row in rows]
+    rank = version_rank(pd.DataFrame(rows, columns=["span_id", "annotator", "created_at"]))
+    return sorted(rows, key=lambda row: rank[row[0]])
+
+
+def recording_audio(con: sqlite3.Connection, recording_id: str) -> tuple[Any, Any]:
+    """(f_e, durée) de l'enregistrement à l'inventaire, que `locate` compare avant de prendre
+    une copie hors de `paths.raw` (S95) ; (None, None) s'il n'est pas en base."""
+    row = con.execute(
+        "SELECT sample_rate, duration_s FROM recordings WHERE recording_id = ?", (recording_id,)
+    ).fetchone()
+    return (None, None) if row is None else (row[0], row[1])
 
 
 def _clipped(con: sqlite3.Connection, span_id: int, start_s: float, end_s: float) -> list[tuple]:
@@ -1438,7 +1459,8 @@ def extract_history(
     end_s: float,
     annotator: str | list[str | None] | None = None,
 ) -> list[dict[str, Any]]:
-    """Tous les envois sur l'extrait [start_s, end_s], du plus ancien au plus récent : {id, who,
+    """Tous les envois sur l'extrait [start_s, end_s], du plus ancien au plus récent par date
+    d'écoute (`_by_version`, S93) : {id, who,
     date (heure locale du poste, « 17/11/2026 11:17 »), intervals}. Mêmes envois que
     `extract_intervals` (bornes de l'extrait, ou extrait plus long qui le contient), mais pas
     seulement le dernier de chacun : un annotateur qui repasse apparaît une fois par passage."""
@@ -1451,12 +1473,11 @@ def extract_history(
     rows = con.execute(
         "SELECT span_id, annotator, created_at FROM spans WHERE recording_id = ? "
         "AND start_s < ? + ? AND end_s > ? - ?"
-        + (f" AND {condition}" if condition else "")
-        + " ORDER BY span_id",
+        + (f" AND {condition}" if condition else ""),
         (recording_id, start_s, tol, end_s, tol, *params),
     ).fetchall()
     out = []
-    for span_id, who, created in rows:
+    for span_id, who, created in _by_version(rows):
         try:
             date = datetime.fromisoformat(str(created).replace("Z", "+00:00")).astimezone()
             when = date.strftime("%d/%m/%Y %H:%M")

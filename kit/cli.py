@@ -42,7 +42,7 @@ from kit.core.config import (
     load_config,
     project_path,
 )
-from kit.core.db import connect
+from kit.core.db import connect, copy_database
 from kit.core.heures import dataset_offsets
 from kit.embedding.channels import recording_tracks
 from kit.embedding.embed import embed_recordings, select_recordings
@@ -606,6 +606,29 @@ def ingest(
             csv.writer(f).writerows([header, *rows])
         names = {"errors": "erreurs", "duplicates": "doublons", "conflicts": "conflits"}
         typer.echo(f"détail ({names[kind]}) : {out}")
+
+
+@app.command("copier-base")
+def copy_base(
+    ctx: typer.Context,
+    destination: Annotated[
+        Path, typer.Argument(help="Fichier à créer, ou dossier existant où le mettre.")
+    ],
+) -> None:
+    """Copie la base du détecteur dans un seul fichier, pour la sauvegarder, la déplacer ou la
+    donner.
+
+    Copier le fichier à la main perd les écritures encore dans son `-wal` ; cette commande les
+    prend, même poste ouvert ou encodage en cours, et vérifie la copie. Ne remplace jamais un
+    fichier. Les enregistrements, embeddings et têtes ne sont pas dans la base.
+    """
+    source = _annotation_db(_cfg(ctx))
+    try:
+        copy = copy_database(source, destination)
+    except (OSError, sqlite3.Error) as error:
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"{source} → {copy} ({copy.stat().st_size / 1e6:.1f} Mo, copie vérifiée)")
 
 
 @app.command("convertir")
