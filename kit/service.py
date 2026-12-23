@@ -793,7 +793,7 @@ def load_head(
         raise ValueError(
             f"pas de tête {version}{which} pour {encoder_id} ({model_id} : version inconnue, "
             "ou cible ajoutée ou sautée à l'entraînement depuis) ; annoter la cible puis "
-            "`kit <détecteur> train` ou `retrain`"
+            f"`kit <détecteur> train` ou `retrain`{_renamed_hint(con, encoder_id, target, method)}"
         )
     params = model_params(con, model_id, kind="head")
     stored = params.get("target")
@@ -836,6 +836,62 @@ def head_path(params: dict, cfg: dict | None = None) -> Path:
     )
 
 
+def _renamed_heads(
+    con: sqlite3.Connection, encoder_id: str, target: str, method: str = DEFAULT_HEAD
+) -> list[tuple[str, dict]]:
+    """[(version, paramètres)] des têtes de `target` rangées sous un identifiant qui n'est plus
+    le sien, de la plus récente à la plus ancienne : le détecteur est passé d'une cible à
+    plusieurs (identifiants sans cible, `_target_part`) ou l'inverse (reste de B13 et B16 de
+    l'audit de portabilité). Elles ne scorent plus ; `retrain` compare la nouvelle à celle qui
+    était adoptée (`_renamed_adopted`). Une tête qui ne dit pas sa cible n'en est pas."""
+    prefix = f"{encoder_id}:head{_method_part(method, '-')}:"
+    found = []
+    for model_id, version, text in con.execute(
+        "SELECT model_id, version, params_json FROM models WHERE kind = 'head' AND name = ? "
+        "ORDER BY created_at DESC, model_id DESC",
+        (encoder_id,),
+    ):
+        if not model_id.startswith(prefix) or model_id == head_id(
+            encoder_id, version, target, method
+        ):
+            continue
+        params = json.loads(text or "{}")
+        if params.get("target") == target:
+            found.append((version, params))
+    return found
+
+
+def _renamed_hint(
+    con: sqlite3.Connection, encoder_id: str, target: str, method: str = DEFAULT_HEAD
+) -> str:
+    """« ; sa tête v1 date d'avant… » pour les messages « pas de tête », vide sans une telle
+    tête (`_renamed_heads`)."""
+    found = _renamed_heads(con, encoder_id, target, method)
+    if not found:
+        return ""
+    return (
+        f" ; sa tête {found[0][0]} date d'avant le changement du nombre de cibles du détecteur "
+        "(identifiant avec ou sans la cible) et ne peut plus scorer : relancer `train`, puis "
+        "`score`"
+    )
+
+
+def _renamed_adopted(
+    con: sqlite3.Connection, encoder_id: str, target: str, method: str = DEFAULT_HEAD
+) -> tuple[str, dict] | None:
+    """(version, paramètres) de la tête de `target` adoptée en dernier avant que le détecteur
+    change de nombre de cibles (`_renamed_heads`), ou None."""
+    heads = dict(_renamed_heads(con, encoder_id, target, method))
+    return next(
+        (
+            (version, heads[version])
+            for version, params in _adoptions(con, encoder_id, method)
+            if version in heads and params.get("target") in (None, target)
+        ),
+        None,
+    )
+
+
 def _has_head(con: sqlite3.Connection, model_id: str) -> bool:
     return _has_model(con, model_id, "head")
 
@@ -869,9 +925,10 @@ def _latest_head_version(
     which = "" if method == DEFAULT_HEAD else f" {method}"
     hint = "" if method == DEFAULT_HEAD else f" --methods {method}"
     for_target = f" (cible {target})" if target is not None and len(TARGET_CODES) > 1 else ""
+    renamed = "" if target is None else _renamed_hint(con, encoder_id, target, method)
     raise ValueError(
         f"aucune tête{which} entraînée pour {encoder_id}{for_target} (lancer `kit <détecteur> "
-        f"train{hint}`)"
+        f"train{hint}`){renamed}"
     )
 
 
@@ -2259,6 +2316,7 @@ def evaluate_frozen(
     frozen_version: str | None = None,
     target: str | None = None,
     method: str = DEFAULT_HEAD,
+    stored: dict | None = None,
 ) -> dict[str, Any]:
     """Juge la tête d'une cible (`target`, facultative s'il n'y en a qu'une) sur un jeu gelé
     qu'elle n'a jamais vu ; `method` : la tête du registre (logistique par défaut ; F21).
@@ -2267,9 +2325,16 @@ def evaluate_frozen(
     est celui de la tête : on mesure l'outil tel qu'il serait livré. Les enregistrements gelés
     sont écoutés en entier : les fausses alarmes par heure y ont un sens. Intervalles : tirage
     avec remise des points (S5) ; les rappels à précision plancher d'`evaluate` y sont des
-    oracles (`recall_source`), le rappel au seuil de la tête ne l'est pas.
+    oracles (`recall_source`), le rappel au seuil de la tête ne l'est pas. `stored` : paramètres
+    d'une tête à juger telle quelle, d'avant un changement du nombre de cibles
+    (`_renamed_adopted`), que `load_head` ne trouve plus.
     """
-    head, params = load_head(con, encoder_id, version, target, method, cfg=cfg)
+    if stored is None:
+        head, params = load_head(con, encoder_id, version, target, method, cfg=cfg)
+    else:
+        from kit.heads.registre import load_saved_head
+
+        head, params = load_saved_head(head_path(stored, cfg)), stored
     target = params["target"]
     frozen = frozen_versions(cfg)
     if not frozen:
@@ -2477,7 +2542,7 @@ def train_fusion(
             # Tête en service de chaque autre source (S11) : vérifiée au score.
             "source_heads": _source_heads(con, sources, target, cfg),
             # Rayon des trous de la persistance (S7) : le même au score.
-            "gap_radius_s": float(gap_radius_of(cfg)),
+            "gap_radius_s": float(gap_radius_of(cfg, target)),
             "gate": dict(zip(("gates", "combine"), onset_gates(cfg), strict=True)),
             "threshold": threshold,
             "threshold_id": f"{model_id}:p{floor}",
@@ -2553,10 +2618,11 @@ def fused_scores(
     radius = float(fusion_params.get("gap_radius_s", GAP_RADIUS_S))  # S7
     persistence = recording_persistence(scored, fusion_params["persistence_threshold"], radius)
     learned = (fusion_params.get("model") or {}).get("columns") or []
-    if notes is not None and "n_gaps" in learned and radius != float(gap_radius_of(cfg)):
+    now = float(gap_radius_of(cfg, target))
+    if notes is not None and "n_gaps" in learned and radius != now:
         notes.append(
             f"la fusion compte les trous (n_gaps) à {radius:g} s, le rayon de son apprentissage ; "
-            f"signal_processing.gap_radius_s vaut maintenant {gap_radius_of(cfg):g} s : relancer "
+            f"signal_processing.gap_radius_s vaut maintenant {now:g} s : relancer "
             "`kit <détecteur> fusion` pour qu'il serve"
         )
     ids = set(scored["recording_id"])
@@ -2759,17 +2825,11 @@ def compute_tokens(
 # cibles dont sa version a une tête.
 
 
-def adopted_version(
-    con: sqlite3.Connection,
-    encoder_id: str,
-    target: str | None = None,
-    method: str = DEFAULT_HEAD,
-) -> str | None:
-    """Version de la tête adoptée en dernier pour cet encodeur, ou None. Avec `target` : pour
-    cette cible, la dernière ligne d'adoption qui la nomme, ou qui ne nomme aucune cible et
-    dont la version a une tête de la cible (une cible ajoutée depuis n'hérite pas de
-    l'adoption des autres : B13, S35). `method` : la tête du registre (F21 de l'audit de
-    portabilité) ; une ligne d'adoption sans méthode est celle de la logistique."""
+def _adoptions(
+    con: sqlite3.Connection, encoder_id: str, method: str = DEFAULT_HEAD
+) -> list[tuple[str, dict]]:
+    """[(version, paramètres)] des lignes d'adoption de la méthode, la dernière d'abord ; une
+    ligne sans méthode est celle de la logistique (F21)."""
     rows = [
         (version, json.loads(params or "{}"))
         for version, params in con.execute(
@@ -2778,14 +2838,27 @@ def adopted_version(
             (encoder_id,),
         )
     ]
-    rows = [(v, p) for v, p in rows if p.get("method", DEFAULT_HEAD) == method]
+    return [(v, p) for v, p in rows if p.get("method", DEFAULT_HEAD) == method]
+
+
+def adopted_version(
+    con: sqlite3.Connection,
+    encoder_id: str,
+    target: str | None = None,
+    method: str = DEFAULT_HEAD,
+) -> str | None:
+    """Version de la tête adoptée en dernier pour cet encodeur, ou None. Avec `target` : pour
+    cette cible, la dernière ligne d'adoption qui la nomme, ou n'en nomme aucune, et dont la
+    version a une tête de la cible (une cible ajoutée depuis n'hérite pas de l'adoption des
+    autres : B13, S35 ; une tête d'avant un changement du nombre de cibles ne sert plus :
+    `_renamed_heads`). `method` : la tête du registre (F21 de l'audit de portabilité)."""
+    rows = _adoptions(con, encoder_id, method)
     if target is None:
         return rows[0][0] if rows else None
     target = resolve_target(target)
     for version, params in rows:
-        own = params.get("target")
         mine = head_id(encoder_id, version, target, method)
-        if own == target or (own is None and _has_head(con, mine)):
+        if params.get("target") in (None, target) and _has_head(con, mine):
             return version
     return None
 
@@ -2936,7 +3009,11 @@ def retrain(
         listed = list((cfg.get("pipeline") or {}).get("score_heads") or [DEFAULT_HEAD])
         methods = deployable_heads(listed)[0]
     methods = list(dict.fromkeys([DEFAULT_HEAD, *(methods or [])]))
-    previous = {t: adopted_version(con, encoder_id, t) for t in TARGET_CODES}
+    previous = {
+        t: adopted_version(con, encoder_id, t)
+        or (_renamed_adopted(con, encoder_id, t) or (None,))[0]
+        for t in TARGET_CODES
+    }
     trained = train_and_register(con, encoder_id, cfg, methods=methods)
     new_version = trained.version
     out: dict[str, Any] = {
@@ -2951,10 +3028,16 @@ def retrain(
         """(verdicts, nouvelles, adoptées, non jugées) des cibles pour une méthode, adoptions
         inscrites."""
         before = {t: adopted_version(con, encoder_id, t, method) for t in TARGET_CODES}
+        # Tête adoptée d'avant un changement du nombre de cibles : elle ne score plus, mais la
+        # nouvelle lui est comparée (avant : « nouvelle cible, non comparée », et adoptée).
+        renamed = {t: _renamed_adopted(con, encoder_id, t, method) for t in TARGET_CODES
+                   if before[t] is None}  # fmt: skip
 
-        def judge(version: str, target: str) -> dict:
+        def judge(version: str, target: str, stored: dict | None = None) -> dict:
             # La logistique : l'appel d'avant F21, sans `method`.
-            extra = {} if method == DEFAULT_HEAD else {"method": method}
+            extra: dict[str, Any] = {} if method == DEFAULT_HEAD else {"method": method}
+            if stored is not None:
+                extra["stored"] = stored
             return _frozen_summary(
                 evaluate_frozen(con, encoder_id, cfg, version, frozen_version, target, **extra)
             )
@@ -2964,7 +3047,8 @@ def retrain(
         not_judged: dict[str, str] = {}
         verdicts: dict[str, dict[str, Any]] = {}
         for t in TARGET_CODES:
-            verdict: dict[str, Any] = {"previous_version": before[t]}
+            version, stored = renamed.get(t) or (before[t], None)
+            verdict: dict[str, Any] = {"previous_version": version}
             verdicts[t] = verdict
             if t in trained.skipped:
                 verdict |= {"adopted": False, "reason": f"non entraînée ({trained.skipped[t]})"}
@@ -2984,15 +3068,15 @@ def retrain(
                 }
                 continue
             news[t] = judge(new_version, t)
-            if before[t] is not None:
+            if version is not None:
                 try:  # tête adoptée entraînée avant le gel : pas jugeable dessus
-                    olds[t] = judge(before[t], t)
+                    olds[t] = judge(version, t, stored)
                 except ValueError as exc:
                     not_judged[t] = str(exc)
             if t not in olds:
                 reason = (
                     "nouvelle cible, non comparée : aucune tête adoptée pour elle"
-                    if before[t] is None and not single
+                    if version is None and not single
                     else "aucune tête adoptée jugeable sur ce jeu gelé"
                 )
                 verdict |= {"adopted": True, "reason": reason}
@@ -3005,12 +3089,17 @@ def retrain(
             verdict |= {
                 "adopted": not worse or force,
                 "reason": (
-                    f"pas moins bonne que {before[t]} (tolérance {tolerance})"
+                    f"pas moins bonne que {version} (tolérance {tolerance})"
                     if not worse
-                    else f"moins bonne que {before[t]} sur {', '.join(worse)}"
+                    else f"moins bonne que {version} sur {', '.join(worse)}"
                     + (" ; adoption forcée" if force else "")
                 ),
             }
+            if stored is not None and worse and not force:
+                verdict["reason"] += (
+                    f" ; {version}, d'avant le changement du nombre de cibles, ne peut plus "
+                    f"scorer : `score` prend la plus récente ({new_version}) faute d'adoption"
+                )
         for t, verdict in verdicts.items():
             if verdict["adopted"]:
                 evidence = (

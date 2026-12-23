@@ -2763,7 +2763,8 @@ def select(
         options["site"], options["sites"] = site, _split(site)
     if whole:
         options["whole"] = True
-    queue = select_candidates(con, cfg, method, encoder, **options)
+    # Cible à préciser, aucun score, aucun positif : dit en une ligne, code 2.
+    queue = _learning(select_candidates, con, cfg, method, encoder, **options)
     if skipped := queue.attrs.get("heard_skipped"):
         what = "enregistrements tout écoutés" if method == "random" else "fenêtres déjà écoutées"
         typer.echo(f"  {skipped} {what} écartés du tirage (F52)")

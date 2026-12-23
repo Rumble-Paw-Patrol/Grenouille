@@ -30,7 +30,6 @@ from kit.embedding.index import l2_normalize
 from kit.embedding.store import EmbeddingStore
 from kit.heads.head import differential_prototype
 from kit.heads.signal_processing import (
-    GAP_RADIUS_S,
     GATES,
     Upstream,
     detect_onsets,
@@ -312,7 +311,7 @@ def recording_windows(
         distance = gap.min(axis=1)
     else:
         overlaps, distance = np.zeros(len(out), dtype=bool), np.full(len(out), np.nan)
-    radius = (cfg.get("signal_processing") or {}).get("gap_radius_s", GAP_RADIUS_S)
+    radius = gap_radius_of(cfg)
     out["overlaps_positive"] = overlaps
     out["distance_to_positive_s"] = distance
     out["suspect_fn"] = ~overlaps & surrounded_by_positives(out["center_s"], (p0 + p1) / 2, radius)

@@ -227,15 +227,16 @@ TARGET_KEYS = (
     "code", "espece", "nom_court", "tampons_s", "signal", "modeles_fondation", "ecologie",
     "synonymes",
 )  # fmt: skip
-# Bloc `ecologie` d'une cible : ses heures de pic, sa référence d'activité, sa phénologie, qui
-# remplacent pour elle celles de la configuration (`config_for`) ; le reste de la config vaut
-# pour toutes les cibles.
-ECOLOGY_KEYS = ("peak_hours_local", "activity", "phenology")
+# Bloc `ecologie` d'une cible : ses heures de pic, sa référence d'activité, sa phénologie, le
+# rayon de ses trous (`signal_processing.gap_radius_s` : cris espacés), qui remplacent pour elle
+# ceux de la configuration (`config_for`) ; le reste de la config vaut pour toutes les cibles.
+ECOLOGY_KEYS = ("peak_hours_local", "activity", "phenology", "gap_radius_s")
 
 
 def _ecology_block(code: str, block: Any) -> dict[str, Any]:
     """Bloc `ecologie` d'une cible, contrôlé : seules les clés `ECOLOGY_KEYS`, plages d'heures
-    valides (`core.heures.check_ranges`), `activity` et `phenology` des dictionnaires."""
+    valides (`core.heures.check_ranges`), `activity` et `phenology` des dictionnaires,
+    `gap_radius_s` un nombre de secondes > 0."""
     from kit.core.heures import check_ranges
 
     if block is None:
@@ -256,6 +257,13 @@ def _ecology_block(code: str, block: Any) -> dict[str, Any]:
     for key in ("activity", "phenology"):
         if key in out and not isinstance(out[key], dict):
             raise ValueError(f"cible {code}, ecologie.{key} : un dictionnaire attendu")
+    if "gap_radius_s" in out:
+        radius = out["gap_radius_s"]
+        if isinstance(radius, bool) or not isinstance(radius, (int, float)) or not radius > 0:
+            raise ValueError(
+                f"cible {code}, ecologie.gap_radius_s : {radius!r} (attendu : des secondes, > 0)"
+            )
+        out["gap_radius_s"] = float(radius)
     reference = (out.get("activity") or {}).get("reference") or {}
     check_ranges(reference.get("peak_hours"), f"cible {code}, ecologie.activity.reference")
     check_ranges(
@@ -313,7 +321,7 @@ def read_targets(path: Path | None = None, detecteur: str | Path | None = None) 
             )
         unknown = sorted(set(map(str, item)) - set(TARGET_KEYS))
         if unknown:
-            ecology = [k for k in unknown if k in (*ECOLOGY_KEYS, "activite", "gap_radius_s")]
+            ecology = [k for k in unknown if k in (*ECOLOGY_KEYS, "activite")]
             hint = (
                 f" ; {', '.join(ecology)} d'une cible : dans son bloc `ecologie` "
                 f"({', '.join(ECOLOGY_KEYS)})"
@@ -394,7 +402,9 @@ def resolve_target(target: str | None = None) -> str:
     if target is None:
         if len(TARGET_CODES) == 1:
             return TARGET_CODES[0]
-        raise ValueError(f"plusieurs cibles ({', '.join(TARGET_CODES)}) : préciser laquelle")
+        raise ValueError(
+            f"plusieurs cibles ({', '.join(TARGET_CODES)}) : préciser laquelle (--cible)"
+        )
     if target not in TARGET_CODES:
         raise ValueError(f"cible inconnue : {target} (cibles : {', '.join(TARGET_CODES)})")
     return target
@@ -428,9 +438,10 @@ def foundation_classes(encoder: str, target: str | None = None) -> dict | None:
 def config_for(cfg: dict, target: str | None = None) -> dict:
     """La configuration vue par une cible (S44 de l'audit de portabilité) : `cfg`, où le bloc
     `ecologie` de la cible dans `cibles.yaml` remplace les heures de pic (`peak_hours_local`),
-    complète clé par clé la section `activity` (sa référence publiée, `min_dated`…) et remplace
-    `selection.phenology`. Sans bloc (Blanci, et toute cible qui n'en donne pas) : `cfg` tel
-    quel, le même objet. `target` facultatif s'il n'y a qu'une cible (`resolve_target`)."""
+    complète clé par clé la section `activity` (sa référence publiée, `min_dated`…), remplace
+    `selection.phenology` et `signal_processing.gap_radius_s`. Sans bloc (Blanci, et toute cible
+    qui n'en donne pas) : `cfg` tel quel, le même objet. `target` facultatif s'il n'y a qu'une
+    cible (`resolve_target`)."""
     ecology = TARGET_ECOLOGY.get(resolve_target(target)) or {}
     if not ecology:
         return cfg
@@ -441,6 +452,9 @@ def config_for(cfg: dict, target: str | None = None) -> dict:
         out["activity"] = {**(cfg.get("activity") or {}), **ecology["activity"]}
     if "phenology" in ecology:
         out["selection"] = {**(cfg.get("selection") or {}), "phenology": ecology["phenology"]}
+    if "gap_radius_s" in ecology:
+        radius = {"gap_radius_s": ecology["gap_radius_s"]}
+        out["signal_processing"] = {**(cfg.get("signal_processing") or {}), **radius}
     return out
 
 

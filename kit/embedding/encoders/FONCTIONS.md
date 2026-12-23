@@ -41,7 +41,7 @@ Lit la section `encoders` de la configuration et le dossier des poids, `weights_
 
 #### `get_encoder(name, cfg, upstream=None)` — [\_\_init\_\_.py:13](__init__.py#L13)
 
-- Quand : au début de toute commande qui encode : [`cli.embed`](../../cli.py#L1126), [`cli.tokens`](../../cli.py#L2979), [`cli.anuraset_campaign`](../../cli.py#L3242), [`cli.weights_command`](../../cli.py#L465) (`kit <détecteur> poids` : télécharge les poids des encodeurs de la chaîne avant un encodage sans réseau), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`, `anuraset/encodage/jetons.main`.
+- Quand : au début de toute commande qui encode : [`cli.embed`](../../cli.py#L1126), [`cli.tokens`](../../cli.py#L2980), [`cli.anuraset_campaign`](../../cli.py#L3243), [`cli.weights_command`](../../cli.py#L465) (`kit <détecteur> poids` : télécharge les poids des encodeurs de la chaîne avant un encodage sans réseau), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`, `anuraset/encodage/jetons.main`.
 - Reçoit : le nom donné à `--encoder`, la configuration, et au besoin la chaîne du traitement du signal en amont (`signal_processing.Upstream`, option `--upstream`). Renvoie : un objet qui respecte le contrat `Encoder`.
 - Fait : `_get_encoder` charge le modèle, puis `_with_transforms` l'enveloppe si des transformations sont demandées.
 - `_get_encoder(name, cfg)` ([\_\_init\_\_.py:76](__init__.py#L76)) : cherche `name` dans `encoders.models`. `backend: bacpipe` → `BacpipeEncoder` (poids sous `weights_dir(cfg)/bacpipe`), enveloppé d'un `LowpassEncoder` si l'entrée a `lowpass_hz`. `backend: birdnet3` → `BirdNet3Encoder` (poids sous `weights_dir(cfg)/<name>`). `backend: avex` → `AvexEncoder`, fenêtre de `window_s` (5 s par défaut). Sinon, si `weights_dir(cfg)/encoder/<name>/manifest.json` existe → `OnnxEncoder`. Le dossier des poids est `weights_dir` (`core.config.weights_dir` : `paths.weights`, sinon `paths.models`) : avant le template, c'était toujours `paths.models`. Sinon `ValueError` (« encodeur inconnu »). La taille de lot est celle de l'entrée (`batch_size`), à défaut `encoders.batch_size`. Les modules des encodeurs ne sont importés qu'ici, au moment de s'en servir.
@@ -61,7 +61,7 @@ Ne lit et n'écrit rien. Définit ce qu'est un encodeur pour le reste du projet,
 
 #### `stock_id(encoder, overlap=0.5)` — [base.py:38](base.py#L38)
 
-- Quand : pour nommer le stock d'embeddings : `embed.embed_recordings` et [`service.compute_tokens`](../../service.py#L2646).
+- Quand : pour nommer le stock d'embeddings : `embed.embed_recordings` et [`service.compute_tokens`](../../service.py#L2712).
 - Renvoie : `<nom>-<version>` à 50 % de chevauchement ; sinon `<nom>-<version>@o<pourcentage>` (`birdmae-bacpipe1.3.5@o75`).
 - Pourquoi (docstring) : deux chevauchements donnent deux grilles ; un stock par grille, jamais de mélange. Ce nom est aussi celui de tout ce qui dépend du stock : têtes, scores, décisions.
 - `encoder_id(encoder)` ([base.py:34](base.py#L34)) : `<nom>-<version>`. Appelée seulement par `stock_id` (et un test).

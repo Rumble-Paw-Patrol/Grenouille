@@ -253,8 +253,8 @@ def build_level1(
         scored = meta_all[mask].assign(
             score=apply_gate(fold_head.decision(emb_all[mask]), ~gated_mask(meta_all[mask]))
         )
-        persistence_parts.append(  # rayon des trous du détecteur (S7)
-            recording_persistence(scored, PERSISTENCE_THRESHOLD, gap_radius_of(cfg))
+        persistence_parts.append(  # rayon des trous de la cible (S7, S44)
+            recording_persistence(scored, PERSISTENCE_THRESHOLD, gap_radius_of(cfg, cible))
         )
     persistence = pd.concat(persistence_parts) if persistence_parts else pd.DataFrame()
     features = signal_features(data, persistence, onsets, cfg, cible)

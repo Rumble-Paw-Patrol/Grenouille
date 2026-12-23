@@ -25,6 +25,7 @@ import streamlit as st
 
 from kit.core import detecteurs
 from kit.core.heures import utc_offsets
+from kit.inputs.labels import TARGET_CODES
 from kit.tableau import donnees as d
 from kit.tableau import graphiques as g
 
@@ -148,12 +149,14 @@ def _head_report(reports: str, stock: str, stamp: float) -> d.HeadReport:
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _comparison(key: str, stamp: tuple[float, float], _cfg: dict[str, Any]) -> dict | None:
+def _comparison(
+    key: str, stamp: tuple[float, float], target: str | None, _cfg: dict[str, Any]
+) -> dict | None:
     con = d.open_database(_cfg)
     if con is None:
         return None
     try:
-        return d.compare_encoders(con, _cfg)
+        return d.compare_encoders(con, _cfg, target)
     finally:
         con.close()
 
@@ -282,7 +285,7 @@ def _overview(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         ref = part[part["head"] == reference]
         for row, role in ((best, "meilleure, après coup"), *((r, "référence") for _, r in
                                                              ref.iterrows())):  # fmt: skip
-            label = f"{stock} · {row['head']}"
+            label = f"{d.report_label(stock)} · {row['head']}"
             if any(r["ligne"] == label for r in rows):
                 rows[-1]["role"] = "meilleure et référence"
                 rows[-1]["reference"] = True
@@ -336,16 +339,20 @@ def _overview(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
 
 def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     stamp = (_oof_stamp(where.reports), d.modified(where.db))
+    target = None
+    if len(TARGET_CODES) > 1:  # S39 : une cible à la fois, jamais leur mélange
+        target = st.selectbox("Cible du détecteur", TARGET_CODES, key="tenc-encodeurs_cible")
     with st.spinner("Bootstrap apparié sur les scores hors fold (≈ 40 s la première fois)…"):
         try:
-            out = _comparison(_key(cfg), stamp, cfg)
+            out = _comparison(_key(cfg), stamp, target, cfg)
         except ValueError as error:  # aucun enregistrement commun, référence inconnue
             st.warning(f"Comparaison impossible : {error}")
             return
     if out is None:
         st.info(
             "Il faut au moins deux stocks avec des scores hors fold de la tête de référence "
-            f"(`{(cfg.get('head') or {}).get('reference', 'logistic')}`) sous "
+            f"(`{(cfg.get('head') or {}).get('reference', 'logistic')}`)"
+            f"{f' pour la cible {target}' if target else ''} sous "
             f"{where.reports / 'oof'} : `kit <détecteur> heads` sur chaque encodeur les écrit."
         )
         return
@@ -461,7 +468,9 @@ def _heads(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         st.info(f"Aucun rapport `tetes_<stock>.csv` sous {where.reports}.")
         return
     left, right = st.columns([2, 1])
-    stock = left.selectbox("Stock", report_stocks, key="tenc-tetes_stock")
+    stock = left.selectbox(
+        "Stock", report_stocks, format_func=d.report_label, key="tenc-tetes_stock"
+    )
     level = right.radio(
         "Niveau", list(d.LEVELS), format_func=d.LEVELS.get, horizontal=True, key="tenc-tetes_niveau"
     )

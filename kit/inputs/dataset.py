@@ -54,6 +54,7 @@ from kit.inputs.labels import (
     POSITIVE_LABELS,
     TARGET_CODES,
     UNCERTAIN_LABELS,
+    config_for,
     edges_of,
     is_unknown,
     target_of,
@@ -153,8 +154,14 @@ def single_class_error(encoder_id: str, y: np.ndarray, which: str = "") -> Value
     return ValueError(f"{encoder_id}{which} : une seule classe dans le jeu étiqueté ({cause})")
 
 
-def gap_radius_of(cfg: dict) -> float:
-    """Rayon des faux négatifs suspects (n° 102) lu dans la config, pour `training_set`."""
+def gap_radius_of(cfg: dict, target: str | None = None) -> float:
+    """Rayon des faux négatifs suspects (n° 102) lu dans la config, pour `training_set` ; avec
+    `target`, ou pour un détecteur à une cible, celui de la cible si elle en a un (bloc
+    `ecologie`, `labels.config_for`, S44) : la persistance de sa fusion, ses trous à réécouter.
+    Sans `target` à plusieurs cibles : celui du détecteur (`suspect_fn` de `training_set`, sur la
+    réunion des positifs, qu'aucun apprentissage ne lit)."""
+    if target is not None or len(TARGET_CODES) == 1:
+        cfg = config_for(cfg, target)
     return cfg.get("signal_processing", {}).get("gap_radius_s", GAP_RADIUS_S)
 
 

@@ -531,14 +531,18 @@ def _cluster_panel(cfg, con, queue) -> None:
         if st.button(
             f"Étiqueter le groupe {row.cluster} « {name} »", key=f"bulk::{encoder}::{row.cluster}"
         ):
-            written = label_cluster(
-                con,
-                cfg,
-                encoder,
-                int(row.cluster),
-                annotator=st.session_state.get("annotator") or None,
-                min_checked=min_checked,
-            )
+            try:
+                written = label_cluster(
+                    con,
+                    cfg,
+                    encoder,
+                    int(row.cluster),
+                    annotator=st.session_state.get("annotator") or None,
+                    min_checked=min_checked,
+                )
+            except ValueError as error:  # S37 : une cible pas cherchée dans ces écoutes
+                st.error(str(error))
+                continue
             st.success(f"{written} fenêtres étiquetées en bloc (source « bulk »).")
     with st.expander("Groupes : écoutes et étiquetage en bloc", expanded=False):
         st.dataframe(

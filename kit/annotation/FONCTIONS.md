@@ -26,7 +26,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Les fichiers du poste
 
-#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:585](workbench.py#L585) ; `SEND_FOLDER` — [app.py:1063](app.py#L1063)
+#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:585](workbench.py#L585) ; `SEND_FOLDER` — [app.py:1067](app.py#L1067)
 
 - Quand : calculées à l'import de chaque module, donc pour le détecteur du processus ; les tests les remplacent par `monkeypatch`.
 - Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous. `SEND_FOLDER` est tiré de `projets.ANNOTATIONS_DIR` (même valeur), relu à chaque exécution du script du poste : un test qui remplace `projets.ANNOTATIONS_DIR` par un dossier temporaire y reçoit aussi les copies à envoyer. Avant le 07/12/2026, `SEND_FOLDER` était calculé à part, et les tests lents du poste (`test_app.py`) réécrivaient le vrai `annotations/a_envoyer/Léonard_reponses.json` (aujourd'hui sous `detecteurs/Blanci/`) avec un annotateur « léonard » et un extrait fictif (même fichier sous Windows, qui ne distingue pas la casse).
@@ -35,7 +35,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 #### `ensure_start_project()` — [projets.py:242](projets.py#L242)
 
-- Quand : au début de chaque passage de [`app.main`](app.py#L1791), avant `activate`.
+- Quand : au début de chaque passage de [`app.main`](app.py#L1795), avant `activate`.
 - Reçoit : rien (le détecteur du processus). Renvoie : le dossier d'annotations du détecteur.
 - Fait : pour tout détecteur, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Celui de Blanci est l'en-tête d'origine (A. blanci et sa grenouille, `bandeau.ORIGINAL_HEADER`), versionné dans `detecteurs/Blanci/annotations/entete/entete.json` : rien n'est écrit pour lui. Avant le n° 228 : rien pour Blanci (None), l'en-tête d'origine venant du code. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
 - Pourquoi : un nouveau détecteur ne doit hériter ni de l'en-tête d'A. blanci (chant et sprite de Molokoi) ni de ses étiquettes ; écrire d'avance `etiquettes.json` aurait figé la liste des cibles du premier lancement.
@@ -196,7 +196,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Files d'écoute (`selection.py`)
 
-#### `queue_dir(cfg)` — [selection.py:719](selection.py#L719)
+#### `queue_dir(cfg)` — [selection.py:754](selection.py#L754)
 
 - Quand : tout ce qui lit ou écrit une file (`write_queue`, poste, `kit <détecteur> candidates`, `paquet`).
 - Changé : sans `paths.queues`, `files_ecoute/` du dossier d'annotations du détecteur de `cfg["detecteur"]`, pour tous ; une configuration sans détecteur (faite à la main) : `paths.reports/files/`. Avant le n° 228, Blanci gardait `paths.reports/files/` ; ses files du lot 1 sont dans `detecteurs/Blanci/annotations/files_ecoute/`. Les tests ne peuvent plus écrire une file sans `paths.queues` : `tests/conftest.py` refuse un `write_queue` dont le dossier est dans le dépôt.
@@ -210,11 +210,13 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Lot 4 de l'audit de portabilité (20/12/2026) : S46, en mode `unlikely`, une heure inconnue n'est plus « hors pic » : les enregistrements sans heure n'entrent dans le tri que si aucun daté n'est improbable. S47, à défaut de `selection.phenology` (que `config/default.yaml` ne remplit plus), heures = `peak_hours_local`, mois forts = `activity.reference.high_months` (sinon tous), mois secondaires = aucun, parts 0,6 / 0,2 / 0,2 ; la part d'une strate vide revient aux autres au prorata (Blanci, dont toutes les strates sont remplies, tire comme avant). S48, plages par `core.heures.in_hours` ; S53, décalage du site de chaque jeu.
 - Reste du lot 4 repris le 21/12/2026 : `stratum_quotas(n, shares, sizes)` ([selection.py](selection.py)) fait les quotas des strates ; une strate plus petite que son quota est prise en entier et ce qui lui manque revient aux autres au prorata de leurs parts (avant : la file restait plus courte que `n`, 5 extraits sur 10 dans le test). Sans strate trop petite, les quotas d'avant (Blanci). Testé par `test_phenology_gives_what_a_short_stratum_lacks_to_the_others`.
 - S44, F26 (lot 3b) : avec `target`, la phénologie et le minage « improbable » lisent le bloc `ecologie` de la cible (`labels.config_for`) ; `positive_mining` interroge les seuls positifs de la cible (`service.similarity_search(…, target)`) ; une méthode hors `READS_TARGET` refuse `--cible`. Au poste (reprise du lot 3b), la liste des cibles s'offre à toute file qui en lit une : `HEAD_MODES` et `TARGET_MODES` (`positive_mining`, `phenology`, avec leur aide) couvrent `READS_TARGET` ; avant, pas à la phénologie.
+- S37 (reste du lot 3b, 22/12/2026) : à plusieurs cibles, `label_cluster` refuse un groupe dont une écoute ne cherchait pas une cible (projet d'une seule), ou l'a laissée douteuse, sauf `force` : un label de fenêtre vaut pour toutes les cibles, le groupe entier en devenait un négatif. Le poste affiche le refus.
 
-#### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:597](selection.py#L597), [selection.py:560](selection.py#L560)
+#### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:603](selection.py#L603), [selection.py:560](selection.py#L560)
 
 - Quand : méthode « trous » du sélecteur, mode `labels`.
 - Fait : les négatifs de fenêtre encadrés de positifs, comme avant, et (`_interval_gaps`) les trous entre deux intervalles positifs successifs d'un enregistrement, d'au moins une fenêtre w3, entièrement écoutés (`dataset._within_union` des extraits), qu'aucun intervalle de cible ne touche, encadrés de positifs (`surrounded_by_positives`, rayon `signal_processing.gap_radius_s`).
+- Plusieurs cibles (restes du lot 3b, 22/12/2026) (S44, F26) : avec `target`, les trous entre deux positifs de cette cible, au rayon de la cible, le chant d'une autre compris ; un extrait où elle n'était pas cherchée n'en donne pas (avant : `--cible` acceptée en mode `labels` et ignorée, un trou entre strix et pulsatrix proposé). Sans `target` : la réunion, comme avant.
 - Pourquoi (audit de portabilité, B2) : sans aucun label de fenêtre (Gunshot, Rain, Kwata, tout détecteur annoté par intervalles), la colonne `positive` d'`annotation_status` était vide et sans type, `~` levait TypeError, et la file ne pouvait de toute façon rien proposer. Le poste attrape aussi TypeError au « Générer la file » (`app._selection_panel`) : un message, pas une trace.
 - `negative_mining_candidates` (mode `unlikely`) : `activity.reference.low_months` facultatif ; avec une référence vide (valeur générique), seules les heures hors pic comptent. Testé par `test_negative_mining_without_an_activity_reference`.
 
@@ -240,10 +242,10 @@ Lit : `spans` et `intervals` (par `dataset.annotated_spans`) et, au besoin, des 
 
 ## Interface
 
-#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:218](app.py#L218), [app.py:921](app.py#L921), [app.py:1791](app.py#L1791)
+#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:218](app.py#L218), [app.py:925](app.py#L925), [app.py:1795](app.py#L1795)
 
 - `_setup` surveille toutes les couches de la config et ouvre `require_database(cfg)` ; `main` crée l'en-tête de départ (`ensure_start_project`), affiche le message et s'arrête si la base manque, lit les taxons du projet (`header_taxa`), en tire les cibles (`project_targets`), la bande d'écoute, les bandes par étiquette, le haut de la vue et le calage des couleurs, passés au visualiseur et à `_save_extract` (FME).
-- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2176](app.py#L2176)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
+- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2180](app.py#L2180)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
 
 #### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2936](viewer.py#L2936) ; `paquet.build_package` — [paquet.py:199](paquet.py#L199)
 
@@ -258,7 +260,7 @@ Lit : `spans` et `intervals` (par `dataset.annotated_spans`) et, au besoin, des 
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3732](../cli.py#L3732), [cli.py:780](../cli.py#L780), [cli.py:833](../cli.py#L833), [cli.py:954](../cli.py#L954), [cli.py:925](../cli.py#L925)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3733](../cli.py#L3733), [cli.py:780](../cli.py#L780), [cli.py:833](../cli.py#L833), [cli.py:954](../cli.py#L954), [cli.py:925](../cli.py#L925)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
 - `annotate` ouvre le poste de n'importe quel détecteur ; `--port N` le place sur un port donné (`--server.port N` de Streamlit, avant le `--`), pour deux postes en même temps. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.

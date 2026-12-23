@@ -558,7 +558,11 @@ def suspect_candidates(
 
 
 def _interval_gaps(
-    spans: pd.DataFrame, intervals: pd.DataFrame, min_s: float, radius: float
+    spans: pd.DataFrame,
+    intervals: pd.DataFrame,
+    min_s: float,
+    radius: float,
+    target: str | None = None,
 ) -> pd.DataFrame:
     """Trous écoutés entre deux intervalles positifs successifs d'un même enregistrement
     (annotation par intervalles, n° 182) : recording_id, offset_s, dur_s (le trou entier).
@@ -566,13 +570,15 @@ def _interval_gaps(
     une fenêtre négative entière), s'il est entièrement écouté (réunion des extraits), si aucun
     intervalle de cible (douteux compris) ne le touche, et s'il est encadré de positifs à moins
     de `radius` de son centre (`surrounded_by_positives`, comme les fenêtres). `intervals` :
-    intervalles valables (`current_intervals`)."""
+    intervalles valables (`current_intervals`). `target` : les seuls intervalles de cette cible."""
     from kit.heads.signal_processing import surrounded_by_positives
     from kit.inputs.dataset import _within_union
-    from kit.inputs.labels import POSITIVE_LABELS, TARGET_INTERVAL_LABELS
+    from kit.inputs.labels import POSITIVE_LABELS, TARGET_INTERVAL_LABELS, target_of
 
     rows = []
     targets = intervals[intervals["label"].isin(TARGET_INTERVAL_LABELS)]
+    if target is not None:
+        targets = targets[targets["label"].map(target_of) == target]
     spans_of = dict(tuple(spans.groupby("recording_id")))
     for rid, part in targets.groupby("recording_id"):
         pos = part[part["label"].isin(POSITIVE_LABELS)].sort_values("start_s")
@@ -607,23 +613,47 @@ def gap_candidates(
       comme une correction, jamais par-dessus) : fenêtres de l'ancienne table `labels`, et trous
       écoutés entre deux intervalles positifs des extraits du poste (`_interval_gaps`). Sans
       aucun label de fenêtre (détecteur annoté au poste ou par import), seuls ces trous.
-    """
-    from kit.heads.signal_processing import GAP_RADIUS_S, surrounded_by_positives
+      `target` : entre deux positifs de cette cible, le chant d'une autre compris dans le trou
+      (sans elle, à plusieurs cibles : leur réunion, un trou entre deux cibles différentes) ;
+      un extrait où elle n'était pas cherchée n'en donne pas.
 
-    radius = float(cfg.get("signal_processing", {}).get("gap_radius_s", GAP_RADIUS_S))
+    Rayon : celui de la cible si elle en a un (bloc `ecologie`, `dataset.gap_radius_of`, S44).
+    """
+    from kit.heads.signal_processing import surrounded_by_positives
+    from kit.inputs.dataset import gap_radius_of
+    from kit.inputs.labels import resolve_target
+
+    target = resolve_target(target) if target is not None else None
+    radius = float(gap_radius_of(cfg, target))
     if mode == "labels":
-        from kit.inputs.dataset import current_intervals, load_spans, positive_annotations
-        from kit.inputs.labels import POSITIVE_LABELS, UNCERTAIN_LABELS
+        from kit.inputs.dataset import (
+            TARGETS_PRESENT,
+            current_intervals,
+            load_spans,
+            positive_annotations,
+        )
+        from kit.inputs.labels import (
+            POSITIVE_LABELS,
+            TARGET_CODES,
+            UNCERTAIN_LABELS,
+            target_of,
+        )
 
         labels = current_labels(con)
         spans, intervals = load_spans(con)
         every = current_intervals(spans, intervals)
-        valid = every[every["label"].isin(POSITIVE_LABELS)]
+        only = target if len(TARGET_CODES) > 1 else None
+        yes = tuple(x for x in POSITIVE_LABELS if only in (None, target_of(x)))
+        doubt = tuple(x for x in UNCERTAIN_LABELS if only in (None, target_of(x)))
+        if only is not None:  # extraits où elle était cherchée (S37)
+            asked = spans["searched"].map(lambda s: not isinstance(s, str) or only in s.split("|"))
+            spans = spans[asked.astype(bool)]  # sans extrait, la série vide n'a pas de type
+        valid = every[every["label"].isin(yes)]
         # Positifs : fenêtres et intervalles (n° 182) ; un négatif qu'un intervalle plus récent
         # rend positif n'est plus un négatif.
         positives = pd.concat(
             [
-                positive_annotations(labels),
+                positive_annotations(labels[labels["label"].isin(yes)]),
                 pd.DataFrame(
                     {
                         "recording_id": valid["recording_id"],
@@ -634,12 +664,16 @@ def gap_candidates(
             ],
             ignore_index=True,
         )
-        negatives = labels[
-            ~labels["label"].isin((*POSITIVE_LABELS, *UNCERTAIN_LABELS, "uncertain"))
-        ]
+        negatives = labels[~labels["label"].isin((*yes, *doubt, "uncertain"))]
         # Sans label de fenêtre, la colonne `positive` est vide et sans type : `~` lèverait
         # TypeError (Gunshot, Rain, Kwata, tout détecteur neuf).
-        negatives = negatives[~annotation_status(con, negatives)["positive"].to_numpy(dtype=bool)]
+        status = annotation_status(con, negatives)
+        heard = (
+            status["positive"]
+            if only is None
+            else status[TARGETS_PRESENT].map(lambda s: isinstance(s, str) and only in s.split("|"))
+        )
+        negatives = negatives[~heard.to_numpy(dtype=bool)]
         rows = []
         for rid, part in negatives.groupby("recording_id"):
             pos = positives[positives["recording_id"] == rid]
@@ -648,7 +682,7 @@ def gap_candidates(
             centers = part["offset_s"] + part["dur_s"] / 2
             mask = surrounded_by_positives(centers, pos["offset_s"] + pos["dur_s"] / 2, radius)
             rows.append(part[mask][["recording_id", "offset_s", "dur_s"]])
-        rows.append(_interval_gaps(spans, every, cfg["grids"]["w3"]["window_s"], radius))
+        rows.append(_interval_gaps(spans, every, cfg["grids"]["w3"]["window_s"], radius, only))
         found = pd.concat(rows, ignore_index=True).head(n)
         return _finish(con, found, "gap_labels", "gap", drop_labelled=False)
     if mode != "scores":
@@ -656,6 +690,7 @@ def gap_candidates(
     if not encoder_id:
         raise ValueError("gaps, mode scores : un encodeur (stock scoré par sa tête) est nécessaire")
     model_id, params = _head_model(con, encoder_id, version, target, cfg)
+    radius = float(gap_radius_of(cfg, params.get("target")))
     scores = pd.read_sql_query(
         "SELECT w.recording_id, w.offset_s, w.dur_s, s.score FROM scores s "
         "JOIN windows w USING (window_id) WHERE s.model_id = ?",
@@ -837,8 +872,12 @@ def label_cluster(
 
     Refusé si le groupe n'a pas `min_checked` fenêtres écoutées toutes du même label (sauf
     `force`), ou si `label` contredit ce qu'on a entendu. Source « bulk » : ces labels se
-    distinguent toujours des labels écoutés un par un."""
+    distinguent toujours des labels écoutés un par un. Plusieurs cibles : refusé aussi (sauf
+    `force`) si une cible n'était pas cherchée dans une de ces écoutes (projet d'une seule cible,
+    S37 de l'audit de portabilité), ou y est douteuse : un label de fenêtre vaut pour toutes les
+    cibles, le groupe entier deviendrait un négatif de celle-là."""
     from kit.heads.cluster import NOISE
+    from kit.inputs.dataset import TARGETS_EXCLUDED
     from kit.service import append_labels_bulk
 
     if cluster == NOISE:
@@ -860,6 +899,16 @@ def label_cluster(
         raise ValueError(f"le groupe {cluster} a été entendu « {heard} », pas « {label} »")
     assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
     members = assignments.loc[assignments["cluster"] == cluster]
+    listened = annotation_status(con, members, ignore_sources=("bulk",))
+    if TARGETS_EXCLUDED in listened and not force:
+        unsaid = listened.loc[listened["heard"], TARGETS_EXCLUDED].dropna()
+        codes = sorted({c for text in unsaid for c in str(text).split("|") if c})
+        if codes:
+            raise ValueError(
+                f"groupe {cluster} : {', '.join(codes)} pas cherchée(s), ou douteuse(s), dans une "
+                "partie de ses écoutes ; l'étiqueter en bloc en ferait un négatif de cette cible : "
+                "réécouter ces fenêtres pour toutes les cibles, ou --force"
+            )
     todo = members.loc[~annotation_status(con, members)["heard"], "window_id"].tolist()
     return append_labels_bulk(
         con,

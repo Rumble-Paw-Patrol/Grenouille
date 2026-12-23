@@ -567,7 +567,8 @@ signal_processing:
   # Une fenêtre négative encadrée de positives à moins de ce rayon (s) est un faux négatif
   # suspect (DECISIONS n° 102) : signalée si annotée. Aussi le rayon des trous (`n_gaps`) des
   # descripteurs de persistance de la fusion, rangé avec elle (S7 de l'audit de portabilité ;
-  # une fusion d'avant garde 6 s). Un détecteur aux cris espacés (tirs) l'élargit.
+  # une fusion d'avant garde 6 s). Un détecteur aux cris espacés (tirs) l'élargit ; plusieurs
+  # cibles : une valeur propre à l'une dans son bloc `ecologie` (cibles.yaml).
   gap_radius_s: 6.0
   # En amont (DECISIONS n° 90, 103). Tout est coupé : `enabled` choisit les fonctionnalités,
   # `position: [upstream, …]` les met en service. Seuils provisoires, à régler avec

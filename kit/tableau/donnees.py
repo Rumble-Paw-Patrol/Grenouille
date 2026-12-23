@@ -5,7 +5,8 @@ Par onglet, la source et la fonction :
 - têtes par encodeur : `<reports>/tetes_<stock>.csv`, `_comparaisons.csv` et `.md` (écrits par
   `kit … heads` et l'étape `tetes`), `head_report` ;
 - encodeurs comparés : scores hors fold (`<reports>/oof/`) et base en lecture seule,
-  `compare_encoders` → `evaluation.full_benchmark.run_full_benchmark` ;
+  `compare_encoders` → `evaluation.full_benchmark.run_full_benchmark` ; plusieurs cibles : une
+  à la fois ;
 - coût et stocks : `<reports>/debit.csv` (`kit … throughput`), table `models`, partitions des
   stocks, `throughput` et `stocks` ;
 - licences : `kit/tableau/licences.yaml`, `licence_table` ;
@@ -203,6 +204,19 @@ def head_report_stocks(reports: Path) -> list[str]:
     return out
 
 
+def report_label(stock: str) -> str:
+    """Nom affiché d'un rapport de `head_report_stocks` : le stock ; à plusieurs cibles, celle du
+    rapport à part (`tetes_<stock>_<cible>.csv` : « <stock> (cible strix) », pas un stock
+    « <stock>_strix » ; reste de S39 de l'audit de portabilité)."""
+    from kit.inputs.labels import TARGET_CODES
+
+    if len(TARGET_CODES) > 1:
+        for code in sorted(TARGET_CODES, key=len, reverse=True):
+            if stock.endswith(f"_{code}"):
+                return f"{stock.removesuffix(f'_{code}')} (cible {code})"
+    return stock
+
+
 def _section(markdown: str, title: str) -> str | None:
     """Paragraphe sous `## <title>` d'un rapport Markdown, ou None."""
     match = re.search(rf"^## {re.escape(title)}\s*\n(.*?)(?=^## |\Z)", markdown, re.M | re.S)
@@ -276,15 +290,16 @@ def reference_sources(sources: pd.DataFrame, head: str) -> list[str]:
 
 
 def reference_source(
-    cfg: dict[str, Any], candidates: list[str], names: dict[str, str]
+    cfg: dict[str, Any], candidates: list[str], names: dict[str, str], suffix: str = ""
 ) -> str | None:
     """Source de référence fixée d'avance : `benchmark.reference` si elle est parmi les
-    candidates, sinon celle du premier encodeur de `pipeline.score_encoders`, puis de
-    `pipeline.encoders`, qui en a une. None : rien de fixé d'avance (la meilleure AP sera prise,
-    et dite choisie après coup)."""
+    candidates (ou avec `suffix`, « :<cible> » : référence commune, à sa cible), sinon celle du
+    premier encodeur de `pipeline.score_encoders`, puis de `pipeline.encoders`, qui en a une.
+    None : rien de fixé d'avance (la meilleure AP sera prise, et dite choisie après coup)."""
     wanted = (cfg.get("benchmark") or {}).get("reference")
-    if wanted in candidates:
-        return wanted
+    for source in (wanted, f"{wanted}{suffix}"):
+        if source in candidates:
+            return source
     settings = cfg.get("pipeline") or {}
     for key in ("score_encoders", "encoders"):
         value = settings.get(key) or []
@@ -302,31 +317,28 @@ def holm_needs(n_comparisons: int, alpha: float = ALPHA) -> int:
     return int(np.ceil(2 * max(n_comparisons, 1) / alpha))
 
 
-def compare_encoders(con: sqlite3.Connection, cfg: dict[str, Any]) -> dict[str, Any] | None:
+def compare_encoders(
+    con: sqlite3.Connection, cfg: dict[str, Any], target: str | None = None
+) -> dict[str, Any] | None:
     """Encodeurs comparés sur les mêmes enregistrements : la tête de référence de chacun
     (`head.reference`), scores hors fold, niveau enregistrement, AP [IC bootstrap par micro],
     rappel aux précisions plancher [Wilson], écart apparié à l'encodeur de référence avec Holm
     (`run_full_benchmark`, `common=True`). None s'il y a moins de deux stocks à comparer.
     Ajoute : la tête, les noms d'encodeurs, le nombre de tirages et le minimum pour Holm.
-    Plusieurs cibles : ValueError qui renvoie à `benchmark-all` (la comparaison du tableau
-    de bord n'est pas encore faite cible par cible ; avant, « moins de deux stocks », faux)."""
+    Plusieurs cibles : celle de `target` (obligatoire, `labels.resolve_target`), par ses seules
+    sources `<stock>/<tête>:<cible>`, comme `benchmark-all` (S39 de l'audit de portabilité)."""
     from kit.evaluation.full_benchmark import run_full_benchmark
     from kit.evaluation.oof import list_sources
-    from kit.inputs.labels import TARGET_CODES
+    from kit.inputs.labels import target_part
 
-    if len(TARGET_CODES) > 1:
-        raise ValueError(
-            "à plusieurs cibles, le tableau de bord ne compare pas encore les encodeurs ; "
-            "`kit <détecteur> benchmark-all` le fait cible par cible "
-            "(rapports benchmark_complet_<cible>.md)"
-        )
+    suffix = target_part(target)
     head = (cfg.get("head") or {}).get("reference", "logistic")
-    candidates = reference_sources(list_sources(cfg), head)
+    candidates = reference_sources(list_sources(cfg), f"{head}{suffix}")
     if len(candidates) < 2:
         return None
     names = encoder_names(con)
-    reference = reference_source(cfg, candidates, names)
-    out = run_full_benchmark(con, cfg, candidates, reference=reference, common=True)
+    reference = reference_source(cfg, candidates, names, suffix)
+    out = run_full_benchmark(con, cfg, candidates, reference, common=True, target=target)
     n_boot = int(cfg["benchmark"]["n_boot"])
     m = max(len(candidates) - 1, 1)
     out |= {
