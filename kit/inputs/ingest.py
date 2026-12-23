@@ -22,7 +22,8 @@ import re
 import sqlite3
 import sys
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections import Counter
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -93,6 +94,8 @@ class IngestReport:
     # S76 : dossier <micro> (micro lu dans le dossier, `recorder.mic_from: dossier`) dont les
     # fichiers portent plusieurs numéros de série : {« site/micro » : [séries]}.
     mixed_series: dict[str, list[str]] = field(default_factory=dict)
+    # S53 : fuseaux écrits dans les en-têtes lus (`header_stamp`), en heures : {décalage : n}.
+    header_tz: dict[float, int] = field(default_factory=dict)
     # S94 : enregistrements du jeu en base dont le fichier n'est plus sous la racine, et, parmi
     # eux, ceux dont l'empreinte (sha256) est celle d'un fichier du jeu sous un autre chemin
     # (dossier renommé en mode `path`) : [(ancien chemin, nouveau chemin)].
@@ -137,7 +140,8 @@ def nfc(value: Any) -> Any:
 def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
     """Ce qu'un inventaire a laissé de côté ou trouvé de douteux, en lignes à afficher (CLI et
     clic 1) : sons issus d'un format avec perte, fichiers d'un format que l'inventaire ne lit pas
-    (à convertir : S75), dossiers <micro> aux séries mêlées (S76). Vide : rien à dire."""
+    (à convertir : S75), dossiers <micro> aux séries mêlées (S76), fuseau des en-têtes autre que
+    celui déclaré pour le jeu (S53 : `header_tz_note`). Vide : rien à dire."""
     from kit.core import detecteurs
 
     lines = []
@@ -172,6 +176,8 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
             f"dossier {where} : plusieurs numéros de série ({', '.join(serials)}) ; un "
             "seul micro pour le kit (recorder.mic_from: dossier) : deux cartes mêlées ?"
         )
+    if note := header_tz_note(report, cfg):
+        lines.append(note)
     if report.conflicts and (cfg.get("recorder") or {}).get("recording_id") == "name":
         lines.append(  # F36 : réglage d'un modèle (Blanci) repris sur des cartes AudioMoth
             f"{len(report.conflicts)} conflits de noms avec recorder.recording_id: name "
@@ -180,6 +186,45 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
             "distingue, avant tout encodage ou annotation"
         )
     return lines
+
+
+def _utc(hours: float) -> str:
+    """« UTC-4 », « UTC+5.5 », « UTC » pour 0."""
+    return f"UTC{hours:+g}" if hours else "UTC"
+
+
+def header_tz_note(report: IngestReport, cfg: dict[str, Any]) -> str:
+    """S53 de l'audit de portabilité : la ligne qui compare le fuseau des en-têtes du jeu
+    (`report.header_tz`) à celui déclaré pour son site (`recorder.dataset_utc_offset_h`, sinon
+    `filename_utc_offset_h`), quand plus de la moitié des en-têtes en ont un autre ; vide sinon,
+    ou s'ils sont au fuseau déclaré des enregistreurs (`filename_tz_h`). Ne corrige rien :
+    l'en-tête dit le réglage de l'horloge, pas le fuseau du site (un AudioMoth en UTC). Limite :
+    ne voit pas un site mal déclaré dont les enregistreurs sont en UTC, ni un jeu sans en-tête
+    daté (FLAC, clips)."""
+    recorder = cfg.get("recorder") or {}
+    total = sum(report.header_tz.values())
+    if not total or "filename_utc_offset_h" not in recorder:
+        return ""
+    site = filename_tz({**recorder, "filename_tz_h": None}, report.dataset)
+    declared = {site, filename_tz(recorder, report.dataset)}
+    others = {tz: n for tz, n in report.header_tz.items() if tz not in declared}
+    if sum(others.values()) * 2 <= total:
+        return ""
+    ranked = sorted(others.items(), key=lambda item: (-item[1], item[0]))
+    found = ", ".join(f"{_utc(tz)} ({n})" for tz, n in ranked)
+    main = ranked[0][0]
+    todo = (
+        "horloge réglée en UTC (réglage courant d'un AudioMoth) ? Elle ne dit pas le fuseau du "
+        "site, à vérifier ; recorder.filename_tz_h: 0 si les noms de fichiers sont aussi en UTC"
+        if main == 0
+        else f"si le site est à {_utc(main)}, recorder.dataset_utc_offset_h: "
+        f"{{{report.dataset}: {main:g}}} ; si seule l'horloge l'est, recorder.filename_tz_h: "
+        f"{main:g}"
+    )
+    return (
+        f"en-têtes à {found} sur {total} lus, site déclaré à {_utc(site)} (heures locales, heures "
+        f"de pic, jours) : {todo}"
+    )
 
 
 # Limite d'un chemin sous Windows sans `LongPathsEnabled` (MAX_PATH : 260 avec le zéro final).
@@ -517,6 +562,45 @@ def parse_guano_timestamp(value: str) -> datetime | None:
         return None
 
 
+def header_stamp(guano: dict[str, str], comment: str | None) -> datetime | None:
+    """Début écrit dans l'en-tête : horodatage GUANO, sinon commentaire d'un AudioMoth ; None
+    s'il n'y en a pas. Sans fuseau quand l'en-tête n'en dit pas."""
+    stamp = parse_guano_timestamp(guano["Timestamp"]) if "Timestamp" in guano else None
+    return audiomoth_timestamp(comment) if stamp is None else stamp
+
+
+def _tz_hours(stamp: datetime | None) -> float | None:
+    """Fuseau d'un horodatage, en heures ; None s'il n'en dit pas."""
+    offset = stamp.utcoffset() if stamp is not None else None
+    return None if offset is None else offset.total_seconds() / 3600
+
+
+# En-têtes comparés au fuseau déclaré quand un passage en lit moins (S53) : complétés par des
+# fichiers déjà inventoriés, répartis sur tout le jeu (les premiers et derniers fichiers d'une
+# carte sont souvent des essais, à une autre heure).
+HEADER_SAMPLE = 20
+
+
+def _known_header_tz(
+    con: sqlite3.Connection, root: Path, dataset: str, n: int, read: Collection[str] = ()
+) -> dict[str, float | None]:
+    """{chemin : fuseau de l'en-tête} de `n` WAV du jeu déjà en base, pris à intervalles
+    réguliers, présents sous `root` et hors de `read` (déjà lus) ; en-têtes seuls. Sans les
+    horloges corrigées (`clock_corrected`), dont l'en-tête est déjà déclaré faux."""
+    rows = [p for (p,) in con.execute(
+        "SELECT path FROM recordings WHERE dataset = ? AND LOWER(path) LIKE '%.wav' "
+        "AND COALESCE(qc_flags, '') NOT LIKE '%\"clock_corrected\": true%' ORDER BY path",
+        (nfc(dataset),),
+    ) if p not in read]  # fmt: skip
+    n = min(n, len(rows))
+    found = {}
+    for rel in (rows[(2 * i + 1) * len(rows) // (2 * n)] for i in range(n)):
+        with contextlib.suppress(Exception):  # absent ou illisible : rien à comparer
+            path = root / rel
+            found[rel] = _tz_hours(header_stamp(read_guano(path), read_wav_comment(path)))
+    return found
+
+
 def start_utc(
     guano: dict[str, str],
     stem: str,
@@ -529,9 +613,7 @@ def start_utc(
     compris) + `utc_offset_h`, le décalage des noms (`filename_tz`), sauf fuseau écrit dans le
     nom (BAR-LT)."""
     local_tz = timezone(timedelta(hours=utc_offset_h))
-    stamp = parse_guano_timestamp(guano["Timestamp"]) if "Timestamp" in guano else None
-    if stamp is None:
-        stamp = audiomoth_timestamp(comment)
+    stamp = header_stamp(guano, comment)
     if stamp is None:
         parsed = parse_recording_name(stem, patterns)
         if parsed is None:
@@ -710,7 +792,8 @@ def describe_recording(
     `serie` : sur le terrain, le même enregistreur s'appelle « SM4 A », « SM A_SMA13417 » ou
     « SMA13417 » selon le relevé, seul le numéro de série est stable. La série lue
     (`recorder_serial`, AudioMoth sans GUANO compris) est rendue sous la clé `_serial` (retirée
-    avant l'écriture : `ingest` y cherche les dossiers aux séries mêlées). Fichier de 0 octet :
+    avant l'écriture : `ingest` y cherche les dossiers aux séries mêlées), et le fuseau écrit
+    dans l'en-tête sous `_header_tz`, retirée aussi (S53). Fichier de 0 octet :
     `ValueError` « fichier vide » (S75).
     Site : `site` s'il est donné, sinon le dossier sous <racine>/<jeu> (<jeu>/<site>/<micro>/).
     Identifiant : `recorder.recording_id` (`core.db.recording_key`, nom ou chemin).
@@ -786,6 +869,7 @@ def describe_recording(
         "sha256": _sha256(path, data) if hash_file else None,
         "qc_flags": qc,
         "_serial": serial,  # retiré avant l'écriture (S76)
+        "_header_tz": _tz_hours(header_stamp(guano, comment)),  # retiré aussi (S53)
     }
 
 
@@ -886,7 +970,9 @@ def ingest(
     S71) : dossiers cachés ignorés, site et micro jamais vides
     (`describe_recording(fill_missing=True)`). `report.mixed_series` : dossiers <micro> aux
     séries mêlées (`recorder.mic_from: dossier`, S76), y compris une carte ajoutée à un dossier
-    déjà inventorié (`_known_serials` : en-têtes de deux de ses fichiers).
+    déjà inventorié (`_known_serials` : en-têtes de deux de ses fichiers). `report.header_tz` :
+    fuseaux des en-têtes lus, complétés jusqu'à `HEADER_SAMPLE` fichiers par des enregistrements
+    déjà en base (S53 : un jeu mal déclaré est dit à chaque inventaire, pas au premier seulement).
     """
     root = Path(root)
     directory = Path(scan) if scan is not None else root / dataset
@@ -938,6 +1024,7 @@ def ingest(
         directory, suffixes, skip_hidden_dirs=tree_layout, errors=report.errors
     )
     series: dict[str, set[str]] = {}  # S76 : séries lues de chaque « site/micro »
+    header_tz: dict[str, float | None] = {}  # S53 : fuseau de chaque en-tête lu
     for n, path in enumerate(files, start=1):
         rel = path.relative_to(root).as_posix()
         if rel in known and not force:
@@ -979,13 +1066,14 @@ def ingest(
         if problem:  # B32 : site lu dans un nom de dossier impossible ailleurs
             report.errors.append((rel, f"site {row['site']!r} : {problem} ; renommer le dossier"))
             continue
-        serial = row.pop("_serial", None)
+        serial, tz = row.pop("_serial", None), row.pop("_header_tz", None)
         if moved and str(row["site"] or "").lower() != site_of.get(stem, ""):
             # Autre site : la copie d'un relevé précédent, pas un déplacement (DECISIONS n° 144).
             report.duplicates.append((rel, by_stem[stem]))
             continue
         if serial:
             series.setdefault(f"{row['site']}/{row['mic_id']}", set()).add(str(serial))
+        header_tz[rel] = tz
         con.execute(sql, tuple(row.values()))
         report.lossy += '"lossy_source": true' in (row["qc_flags"] or "")
         if mode == "path" and stem not in by_stem:
@@ -1006,6 +1094,10 @@ def ingest(
         for where, found in series.items():
             found |= _known_serials(root, folders.get(where, []))
         report.mixed_series = {k: sorted(v) for k, v in sorted(series.items()) if len(v) > 1}
+    if len(header_tz) < HEADER_SAMPLE:
+        missing = HEADER_SAMPLE - len(header_tz)
+        header_tz |= _known_header_tz(con, root, dataset, missing, header_tz)
+    report.header_tz = dict(Counter(tz for tz in header_tz.values() if tz is not None))
     report.other_formats = other_audio_formats(directory, suffixes)
     apply_clock_corrections(con, cfg["recorder"])
     # Les drapeaux d'inventaire dépendent de toute la série d'un micro : recalculés ici.

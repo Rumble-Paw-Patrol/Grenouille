@@ -3074,11 +3074,18 @@ def retrain(
                 except ValueError as exc:
                     not_judged[t] = str(exc)
             if t not in olds:
-                reason = (
-                    "nouvelle cible, non comparée : aucune tête adoptée pour elle"
-                    if version is None and not single
-                    else "aucune tête adoptée jugeable sur ce jeu gelé"
-                )
+                # Têtes d'avant un changement du nombre de cibles, jamais adoptées : la cible
+                # n'est pas nouvelle (cas de Blanci : une tête, aucune adoption).
+                older = _renamed_heads(con, encoder_id, t, method) if version is None else []
+                if older:
+                    reason = (
+                        f"non comparée : sa tête {older[0][0]}, d'avant le changement du nombre "
+                        "de cibles, n'avait pas été adoptée"
+                    )
+                elif version is None and not single:
+                    reason = "nouvelle cible, non comparée : aucune tête adoptée pour elle"
+                else:
+                    reason = "aucune tête adoptée jugeable sur ce jeu gelé"
                 verdict |= {"adopted": True, "reason": reason}
                 continue
             worse = [

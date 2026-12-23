@@ -38,7 +38,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from kit.embedding.store import PART_MARK, WRITE_OPTIONS, EmbeddingStore
-from kit.inputs.labels import POSITIVE_LABELS, TARGET_INTERVAL_LABELS
+from kit.inputs.labels import POSITIVE_LABELS, TARGET_INTERVAL_LABELS, target_of
 from kit.inputs.qc import other_indices, parse_flags
 
 # Piste 0 étouffée et piste 1 valable (`muffled_0` sans `muffled_1`, DECISIONS n° 203) :
@@ -399,9 +399,11 @@ def listened_channels(
     1, ou une autre), `n_unknown` (sans piste), `last` (piste du dernier envoi), `comment`
     (« 0 », « 1 »… ou « rule » : `comment_channel`), `listened` (« 0 », « 1 »…, comme
     `stock_channels` ; vide sans piste connue ou pour « rule »), `source` (« commentaire »,
-    « piste cassée », « intervalles » ou « envoi »), `mixed` (un intervalle sûr d'une cible, donc
-    des fenêtres positives, tracé sur une autre piste que celle de la majorité ; un douteux n'y
-    compte pas, il est écarté de l'apprentissage : S70),
+    « piste cassée », « intervalles » ou « envoi »), `mixed` (une même cible a des intervalles
+    sûrs, donc des fenêtres positives, sur plusieurs pistes ; compté cible par cible, un douteux
+    n'y compte pas, il est écarté de l'apprentissage : S70), `apart` (sinon, une cible n'a
+    d'intervalles sûrs que hors de la piste de la majorité : deux cibles sur deux pistes, ou des
+    douteux qui font la majorité),
     `contradicts` (le commentaire dit une autre piste que la majorité des intervalles, S65) et
     `comment_beyond` (un commentaire dit une piste que le fichier n'a pas : ignoré).
     Les labels par fenêtres (import de Biophonia) ne disent pas de piste."""
@@ -409,7 +411,7 @@ def listened_channels(
 
     columns = [
         "recording_id", "n_0", "n_1", "n_other", "n_unknown", "last", "comment", "listened",
-        "source", "mixed", "contradicts", "comment_beyond",
+        "source", "mixed", "apart", "contradicts", "comment_beyond",
     ]  # fmt: skip
     sent = pd.read_sql_query(
         "SELECT recording_id, json_extract(conditions, '$.channel_listened') AS channel, "
@@ -435,6 +437,7 @@ def listened_channels(
     heard = intervals[intervals["label"].isin(list(labels))] if len(intervals) else intervals
     majority_of: dict[str, str] = {}
     mixed: set[str] = set()
+    apart: set[str] = set()
     if len(heard):
         channel = valid(heard["recording_id"], pd.to_numeric(heard["channel"], errors="coerce"))
         counts = (
@@ -464,7 +467,10 @@ def listened_channels(
         majority_of = majority_of.astype(str).to_dict()
         sure = heard["label"].isin(POSITIVE_LABELS) & channel.notna()
         elsewhere = channel != pd.to_numeric(heard["recording_id"].map(majority_of))
-        mixed = set(heard.loc[sure & elsewhere, "recording_id"])
+        traced = heard.assign(track=channel, target=heard["label"].map(target_of))[sure]
+        tracks = traced.groupby(["recording_id", "target"])["track"].nunique()
+        mixed = set(tracks[tracks > 1].index.get_level_values("recording_id"))
+        apart = set(heard.loc[sure & elsewhere, "recording_id"]) - mixed
     for col in ("n_0", "n_1", "n_other", "n_unknown"):
         out[col] = out[col].fillna(0).astype(int) if col in out else 0
     # En objets : sans aucun envoi qui dise sa piste (annotations reçues), la colonne serait en
@@ -505,6 +511,7 @@ def listened_channels(
     out["listened"] = listened.where(listened.notna(), None)
     out["source"] = source.where(~by_comment, "commentaire")
     out["mixed"] = out["recording_id"].isin(mixed)
+    out["apart"] = out["recording_id"].isin(apart)
     out["comment_beyond"] = out["recording_id"].isin(set(sent.loc[beyond, "recording_id"]))
     return out[columns]
 
@@ -525,10 +532,11 @@ def listening_warnings(
     """Avertissements sur les pistes écoutées (`listened_channels`), dits par `kit … pistes` et
     par l'étape d'encodage de la chaîne :
 
-    - S70 : des intervalles sûrs tracés sur une autre piste que celle de la majorité (`mixed`,
-      toutes cibles confondues ; les douteux ne comptent pas) : un seul encodage par
-      enregistrement ; les fenêtres tracées sur une autre piste y sont positives sans y avoir
-      été entendues, ce qui est juste tant que les pistes entendent la même scène ;
+    - S70 : une même cible tracée sur plusieurs pistes (`mixed`, cible par cible, sans les
+      douteux), ou une cible tracée seulement hors de la piste de la majorité (`apart` : deux
+      cibles sur deux pistes) : un seul encodage par enregistrement ; les fenêtres tracées sur
+      une autre piste y sont positives sans y avoir été entendues, ce qui est juste tant que
+      les pistes entendent la même scène ;
     - S65 : un commentaire qui dit une autre piste que la majorité des intervalles
       (`contradicts`) : le commentaire l'emporte (« micro n » = piste n − 1 ; « piste 1 » = la
       seconde, à la façon de Blanci) ;
@@ -536,13 +544,20 @@ def listening_warnings(
       (`comment_beyond`) : ignoré."""
     heard = listened_channels(con, thresholds=thresholds)
     out = []
+    unheard = (
+        "un seul encodage, sur la piste de la majorité ou du commentaire ; les fenêtres tracées "
+        "sur une autre y sont positives sans y avoir été entendues : sans effet si les pistes "
+        "entendent la même scène, sinon retracer sur une seule"
+    )
     for column, text in (
         (
             "mixed",
-            "enregistrements dont les intervalles de cibles sont tracés sur plusieurs pistes (un "
-            "seul encodage, sur la piste de la majorité ou du commentaire ; les fenêtres tracées "
-            "sur une autre y sont positives sans y avoir été entendues : sans effet si les pistes "
-            "entendent la même scène, sinon retracer sur une seule)",
+            f"enregistrements où une même cible est tracée sur plusieurs pistes ({unheard})",
+        ),
+        (
+            "apart",
+            "enregistrements où une cible n'est tracée que hors de la piste de la majorité des "
+            f"intervalles ({unheard})",
         ),
         (
             "contradicts",

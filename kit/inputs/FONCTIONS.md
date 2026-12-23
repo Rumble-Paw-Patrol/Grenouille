@@ -35,7 +35,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 
 Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `recordings`. Lit : les fichiers audio sous `paths.raw` (en-tête, bloc GUANO, et tout le fichier si le contrôle qualité ou l'empreinte sont demandés). Écrit : la table `recordings` seulement ; la docstring du fichier le dit, la racine audio n'est jamais modifiée. Utilisé par `kit <détecteur> ingest`, `kit <détecteur> flag`, `evaluation/anuraset.prepare` et `scripts/controle_qualite/verifier_doublons.py`.
 
-#### `ingest(con, root, dataset, cfg, run_qc=True, hash_file=True, force=False, progress_every=500, scan=None, site=None, tree_layout=False)` — [ingest.py:842](ingest.py#L842)
+#### `ingest(con, root, dataset, cfg, run_qc=True, hash_file=True, force=False, progress_every=500, scan=None, site=None, tree_layout=False)` — [ingest.py:926](ingest.py#L926)
 
 - Quand : c'est la commande `kit <détecteur> ingest` ([`cli.ingest`](../cli.py#L520), sous le nom `run_ingest`) ; aussi `evaluation/anuraset.prepare` pour AnuraSet.
 - Reçoit : la connexion, `paths.raw`, le nom du jeu (`2023`, `2026`), la configuration, et au besoin le dossier à parcourir (`scan`, par défaut `<racine>/<jeu>`) et le site. Renvoie : un `IngestReport` (ajoutés, sautés, déplacés, doublons, conflits, erreurs, drapeaux).
@@ -44,13 +44,14 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - Détail qui ne se voit pas : l'écriture est un `INSERT … ON CONFLICT DO UPDATE` où `sha256` et `qc_flags` gardent leur ancienne valeur si la nouvelle est vide. Un réinventaire lancé sans contrôle qualité ni empreinte n'efface donc pas ceux déjà calculés.
 - Pourquoi (docstring) : les cartes SD rapportées d'un relevé contiennent encore les fichiers du relevé précédent, qui compteraient deux fois sous deux sites. Le premier inventorié l'emporte : il faut inventorier les relevés dans l'ordre chronologique. Un déplacement garde labels, fenêtres et embeddings parce que l'identifiant ne dépend que du nom du fichier.
 - Template (02/12/2026) : « même nom » se lit selon `recorder.recording_id` (`core.db.recording_key`) : en mode `name` (Blanci), le nom du fichier, comme avant ; en mode `path`, le chemin sans extension. Un WAV et son FLAC dans le même dossier restent un doublon. En mode `path`, un chemin nouveau dont le nom existe déjà ailleurs est comparé à chaque homonyme encore présent (`_identical_homonym` → `audio_signature`, `same_signature`) : même contenu → **doublon** de carte SD, écarté comme en mode `name` (DECISIONS n° 144) ; contenu différent (deux AudioMoth au même `AAAAMMJJ_HHMMSS`, que le commentaire de l'en-tête départage) → deux enregistrements, sans conflit (correctif du 02/12/2026 : sans cette comparaison, une copie laissée sur la carte d'un relevé suivant comptait deux fois). Coût : une seconde d'audio lue par homonyme présent. `tree_layout` (passé par `ingest_tree`) : dossiers cachés ignorés, site et micro jamais vides. Les drapeaux d'inventaire reçoivent le décalage des noms (`filename_tz`).
-- `IngestReport` ([ingest.py:80](ingest.py#L80)) : le bilan rendu, une simple structure de compteurs et de listes ; `dataset` (ajouté le 02/12/2026) dit le jeu, pour la liste de rapports d'`ingest_tree`.
+- `IngestReport` ([ingest.py:81](ingest.py#L81)) : le bilan rendu, une simple structure de compteurs et de listes ; `dataset` (ajouté le 02/12/2026) dit le jeu, pour la liste de rapports d'`ingest_tree`.
 - Lot 8 de l'audit de portabilité (21/12/2026) (S71, S76) : `kit … ingest` passe aussi `tree_layout=True` (jamais de site ni de micro vide : une carte vidée à plat sous `<jeu>/` prend site = micro = jeu ; dossiers cachés ou système ignorés) et dit le nombre d'enregistrements du jeu restés sans site ou sans micro (inventoriés avant). `report.mixed_series` : dossiers <micro> dont les fichiers portent plusieurs séries GUANO (`recorder.mic_from: dossier`). `ingest_notes(report, cfg)` : lignes à afficher (sons issus d'un format avec perte, formats à convertir, séries mêlées), lues par `kit … ingest` et le clic 1 (qui ne disait pas les MP3 ignorés : S75, F16).
+- Suite de l'audit de portabilité (22/12/2026) (S53) : `report.header_tz` compte les fuseaux écrits dans les en-têtes lus (`header_stamp(guano, comment)` : GUANO, sinon commentaire d'un AudioMoth) ; sous `HEADER_SAMPLE` (20) fichiers lus, `_known_header_tz(con, root, dataset, n, read)` complète par des WAV déjà en base, répartis sur tout le jeu, sans les horloges corrigées. `header_tz_note(report, cfg)`, dite par `ingest_notes` : une ligne quand plus de la moitié des en-têtes ont un autre fuseau que celui du site (`recorder.dataset_utc_offset_h`, sinon `filename_utc_offset_h`) et des noms (`filename_tz_h`). Pourquoi : un jeu d'un autre fuseau, non déclaré, décalait ses heures locales sans rien dire. Vérifié en lecture seule : sans sa clé, `xavier2024` de Rain est dit (en-têtes à UTC-4) ; `belize` de Gunshot l'est comme une horloge en UTC. Limite : l'en-tête dit l'horloge, pas le site ; rien n'est corrigé, et un jeu en FLAC ou de clips sans en-tête daté ne dit rien.
 - Restes du lot 8 de l'audit de portabilité (22/12/2026) (S76) : `report.mixed_series` voit aussi une carte ajoutée à un dossier <micro> déjà inventorié (`_known_serials(root, paths)` relit l'en-tête du premier et du dernier de ses WAV encore présents ; avant, seuls les fichiers d'un même passage étaient comparés) et les AudioMoth sans GUANO (`recorder_serial(guano, comment)` : série GUANO, sinon numéro de la carte dans le commentaire). Choix : pas de colonne de plus dans `recordings`, donc pas de migration des bases.
 - Lot 12a de l'audit de portabilité (21/12/2026) (F36) : `ingest_notes` dit aussi, au conflit de noms en `recorder.recording_id: name`, de passer à `path` (deux cartes AudioMoth aux mêmes noms).
 - Reprise du lot 8 après relecture (21/12/2026) : un fichier pris hors de `<racine>/<jeu>` (`kit … ingest --site` sur un autre dossier, jeu `reference` de Blanci) n'est pas rempli par `fill_missing` : son micro reste vide, comme avant le lot ; `kit … ingest` dit à part, parmi les enregistrements sans site ou sans micro (hors du classement des points), ceux sans site (qu'`embed` n'encode pas), et les couples site/micro de son jeu présents dans un autre jeu (S81 : leurs points changent de nom, folds et jeux gelés à refaire).
 
-#### `ingest_tree(con, cfg, *, run_qc=False, hash_file=True, force=False)` — [ingest.py:1020](ingest.py#L1020)
+#### `ingest_tree(con, cfg, *, run_qc=False, hash_file=True, force=False)` — [ingest.py:1112](ingest.py#L1112)
 
 - Quand : l'inventaire en un clic d'un détecteur du template (lanceur `1_inventaire_qc`, `pipeline.step_inventaire` avec `pipeline.ingest: auto`).
 - Reçoit : la connexion et la configuration (`paths.raw` = le dossier `audio/` du détecteur). Renvoie : un `IngestReport` par jeu, dans l'ordre naturel des dossiers ; d'abord un rapport « (racine) » si des fichiers audio sont posés directement dans `paths.raw` (non inventoriés, listés dans ses erreurs).
@@ -58,16 +59,16 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - Pourquoi : on dépose `audio/<jeu>/<site>/<micro>/` et on clique ; une arborescence moins profonde est acceptée avec repli (`describe_recording`), jamais avec un site ou un micro vide, parce que `embed` groupe par (jeu, site, mois) et sauterait sans le dire un enregistrement sans site. Lecture seule de l'audio (test : dates de modification inchangées).
 - Lot 8 de l'audit de portabilité (21/12/2026) (F11) : ignore les dossiers système d'un disque ou d'une carte SD (`is_system_dir` : nom commençant par « $ » ou « . », `System Volume Information`, `lost+found`, `RECYCLER`, `FOUND.000`), qui devenaient des jeux ; l'exemple de `config/local.example.yaml` pointe `D:/audio`, plus la racine du disque.
 
-#### `iter_audio_files(directory, suffixes=(".wav", ".flac"), skip_hidden_dirs=False)` — [ingest.py:282](ingest.py#L282)
+#### `iter_audio_files(directory, suffixes=(".wav", ".flac"), skip_hidden_dirs=False)` — [ingest.py:327](ingest.py#L327)
 
 - Quand : au début de `ingest` ; aussi `repeated_names` dans `scripts/controle_qualite/verifier_doublons.py`.
 - Reçoit : un dossier. Renvoie : un par un, les fichiers audio de ce dossier et de ses sous-dossiers.
 - Fait : trie dans l'ordre naturel (« RELEVE 2 » avant « RELEVE 10 »), ne garde que les extensions voulues, ignore les fichiers cachés, dont les `._*` que macOS sème sur un disque externe ; avec `skip_hidden_dirs` (`ingest_tree`), aussi tout ce qui est sous un dossier caché (`.Trashes`…).
 - Pourquoi (docstring) : pour que la règle « le premier inventorié l'emporte » suive l'ordre des relevés (DECISIONS n° 144, 2ᵉ point).
-- `natural_key(path)` ([ingest.py:320](ingest.py#L320)) : la clé de tri ; découpe le chemin en morceaux de texte et de chiffres, et compare les chiffres comme des nombres.
+- `natural_key(path)` ([ingest.py:365](ingest.py#L365)) : la clé de tri ; découpe le chemin en morceaux de texte et de chiffres, et compare les chiffres comme des nombres.
 - Lot 12b de l'audit de portabilité (21/12/2026) : parcours par `os.walk` (`_walk_audio`) ; un dossier qui ne s'ouvre pas (« Site B. » venu d'un Mac, chemin trop long) va dans `errors` avec sa raison et le parcours continue (B34) ; le type d'une entrée est celui de la liste du dossier, sans nouvel accès : un fichier au chemin trop long est rendu, échoue à la lecture et compte en erreur avec le conseil `LongPathsEnabled` (`long_path_note`, S105). `ingest` refuse un jeu ou un site impossible comme nom de dossier (`folder_name_problem`, `check_folder_name`, B32), range jeu, site et micro en NFC (`describe_recording`, S106), et compte les enregistrements du jeu introuvables sous la racine, avec ceux de même sha256 inventoriés ailleurs (`IngestReport.missing`, `moved_like`, `_vanished` ; `ingest_tree` ajoute un rapport pour un jeu dont le dossier a disparu ; S94). Rien n'est migré ni effacé.
 
-#### `describe_recording(path, root, dataset, cfg, run_qc, hash_file, site=None, fill_missing=False)` — [ingest.py:695](ingest.py#L695)
+#### `describe_recording(path, root, dataset, cfg, run_qc, hash_file, site=None, fill_missing=False)` — [ingest.py:777](ingest.py#L777)
 
 - Quand : pour chaque fichier nouveau ou déplacé ; un seul appelant, `ingest`.
 - Reçoit : le fichier, la racine, le jeu, la configuration, deux interrupteurs. Renvoie : un dictionnaire, la ligne de `recordings` (identifiant, chemin relatif, jeu, site, micro, heure UTC, durée, fréquence, canaux, SHA-256, drapeaux).
@@ -77,43 +78,43 @@ Parcourt un dossier d'enregistrements et écrit une ligne par fichier dans `reco
 - Lot 8 de l'audit de portabilité (21/12/2026) (S76) : micro selon `recorder.mic_from` (`mic_from(cfg)`, `MIC_FROM`) : `dossier` (défaut du template) prend le dossier <micro> dès que le fichier est à <jeu>/<site>/<micro>/ ; `serie` (Blanci) garde série GUANO, préfixe du nom, puis dossier. Rend la série lue (`recorder_serial`, AudioMoth sans GUANO compris) sous `_serial`, retirée par `ingest` ; celle d'un commentaire ne nomme jamais le micro. (S75) : un fichier de 0 octet lève « fichier vide (0 octet) » au lieu de l'erreur de libsndfile.
 - Restes du lot 11a de l'audit de portabilité (22/12/2026), B9 : au-delà de `LONG_FILE_BYTES` (512 Mio), le fichier n'est plus lu en mémoire : empreinte par blocs (`_sha256`), contrôle audio par `audio_qc` sur le chemin.
 
-#### `read_guano(source)` — [ingest.py:325](ingest.py#L325)
+#### `read_guano(source)` — [ingest.py:370](ingest.py#L370)
 
 - Quand : dans `describe_recording` et `audio_signature` ; aussi `guano_fields` dans `scripts/controle_qualite/echantillon_pistes.py`.
 - Reçoit : un chemin ou un fichier ouvert. Renvoie : les métadonnées GUANO en dictionnaire (`Serial`, `Timestamp`…), ou `{}`.
 - Fait : vérifie l'en-tête `RIFF … WAVE`, puis saute de bloc en bloc avec `seek` jusqu'au bloc `guan`, sans lire le son. Un FLAC, ou un WAV sans ce bloc, rend `{}`.
 - Détail : c'est ce saut qui rend l'inventaire rapide quand on ne demande ni contrôle qualité ni empreinte. La première ligne du bloc (la version GUANO) est ignorée ; chaque ligne suivante est coupée au premier `:`.
 
-#### `start_utc(guano, stem, utc_offset_h, comment=None)` — [ingest.py:520](ingest.py#L520)
+#### `start_utc(guano, stem, utc_offset_h, comment=None)` — [ingest.py:604](ingest.py#L604)
 
 - Quand : dans `describe_recording` et `apply_clock_corrections`.
 - Reçoit : le GUANO, le nom du fichier sans extension, le décalage des noms de fichiers (`filename_tz` : `recorder.filename_tz_h`, par défaut `recorder.filename_utc_offset_h`, −3 en Guyane), le commentaire WAV. Renvoie : l'heure de début en UTC, en texte, ou `None`.
 - Fait : prend l'horodatage GUANO s'il est lisible, puis celui du commentaire d'un AudioMoth (fuseau écrit, `audiomoth_timestamp`), sinon celui du nom du fichier (Song Meter ou AudioMoth) ; un horodatage sans fuseau est supposé au décalage des noms ; convertit en UTC.
-- `filename_tz(recorder)` ([ingest.py:475](ingest.py#L475)) : `recorder.filename_tz_h`, par défaut `recorder.filename_utc_offset_h`. Pourquoi : un AudioMoth réglé en UTC (son réglage recommandé) sur un site à UTC−3 a des noms en UTC et des heures locales à −3 ; une seule clé décalait les heures locales de 3 h. Blanci n'a pas la clé : même valeur qu'avant.
-- `parse_recording_name(stem)` ([ingest.py:366](ingest.py#L366)) : Song Meter (`parse_songmeter_name`), sinon AudioMoth `AAAAMMJJ_HHMMSS` (préfixe `None`).
-- `read_wav_comment(source)` ([ingest.py:429](ingest.py#L429)) et `audiomoth_timestamp(comment)` ([ingest.py:460](ingest.py#L460)) : le champ `ICMT` du bloc `LIST`/`INFO`, et l'heure qu'y écrit un AudioMoth (« Recorded at 10:00:00 01/02/2024 (UTC-3) by AudioMoth … », fuseau `UTC`, `UTC±H` ou `UTC±H:MM`).
-- `parse_guano_timestamp(value)` ([ingest.py:507](ingest.py#L507)) : lit « 2025-12-27 15:30:00-3:00 » en ajoutant le zéro que le Song Meter omet dans « -3:00 », que Python refuse sinon. Pourquoi (docstring) : le fuseau varie d'un enregistreur à l'autre ; le perdre fausse l'heure de 3 h sans le dire.
-- `parse_songmeter_name(stem)` ([ingest.py:354](ingest.py#L354)) : `<préfixe>_<AAAAMMJJ>_<HHMMSS>` → (préfixe, date et heure sans fuseau), ou `None`.
+- `filename_tz(recorder)` ([ingest.py:520](ingest.py#L520)) : `recorder.filename_tz_h`, par défaut `recorder.filename_utc_offset_h`. Pourquoi : un AudioMoth réglé en UTC (son réglage recommandé) sur un site à UTC−3 a des noms en UTC et des heures locales à −3 ; une seule clé décalait les heures locales de 3 h. Blanci n'a pas la clé : même valeur qu'avant.
+- `parse_recording_name(stem)` ([ingest.py:411](ingest.py#L411)) : Song Meter (`parse_songmeter_name`), sinon AudioMoth `AAAAMMJJ_HHMMSS` (préfixe `None`).
+- `read_wav_comment(source)` ([ingest.py:474](ingest.py#L474)) et `audiomoth_timestamp(comment)` ([ingest.py:505](ingest.py#L505)) : le champ `ICMT` du bloc `LIST`/`INFO`, et l'heure qu'y écrit un AudioMoth (« Recorded at 10:00:00 01/02/2024 (UTC-3) by AudioMoth … », fuseau `UTC`, `UTC±H` ou `UTC±H:MM`).
+- `parse_guano_timestamp(value)` ([ingest.py:552](ingest.py#L552)) : lit « 2025-12-27 15:30:00-3:00 » en ajoutant le zéro que le Song Meter omet dans « -3:00 », que Python refuse sinon. Pourquoi (docstring) : le fuseau varie d'un enregistreur à l'autre ; le perdre fausse l'heure de 3 h sans le dire.
+- `parse_songmeter_name(stem)` ([ingest.py:399](ingest.py#L399)) : `<préfixe>_<AAAAMMJJ>_<HHMMSS>` → (préfixe, date et heure sans fuseau), ou `None`.
 - Lot 4 de l'audit de portabilité (20/12/2026) (S54) : `parse_recording_name(stem, patterns=None)` lit aussi les motifs du détecteur (`recorder.filename_patterns`, expressions à groupes nommés year, month, day, hour, minute [, second, tz, prefix]) puis ceux du kit (`NAME_PATTERNS` : BAR-LT « 20190403T000000+1000_REC », fuseau écrit dans le nom ; SoundTrap « 5815.180103120000 », préfixe = numéro de série ; date ISO à tirets « 2024-01-01_12-00-00 »), après Song Meter et AudioMoth (Blanci inchangé) ; `start_utc`, `clock_corrected` et `describe_recording` les passent. `filename_tz(recorder, dataset=None)` : sans `filename_tz_h`, le décalage du site du jeu (`recorder.dataset_utc_offset_h`), sinon `filename_utc_offset_h`. `metadata_offsets(recorder)` (Reprise après relecture du lot 4 (20/12/2026)) : les décalages de `qc.apply_metadata_flags` et `qc.metadata_flags`, pour que `clock_off` lise les noms au décalage de l'ingestion.
 
-#### `same_recording(a, b)` — [ingest.py:599](ingest.py#L599)
+#### `same_recording(a, b)` — [ingest.py:681](ingest.py#L681)
 
 - Quand : dans `ingest`, quand un nom de fichier est déjà inventorié sous un autre chemin encore présent ; aussi dans `scripts/controle_qualite/verifier_doublons.py`.
 - Reçoit : deux fichiers. Renvoie : (même enregistrement ou non, raison du désaccord).
 - Fait : compare le nombre d'échantillons, la fréquence, les pistes, le numéro de série et l'horodatage GUANO, le commentaire d'en-tête d'un AudioMoth (heure et numéro de série ; ajouté le 02/12/2026, lu seulement sans numéro GUANO) (ces trois derniers seulement s'ils sont présents des deux côtés), puis trois secondes de son (début, milieu et fin, depuis le lot 8 de l'audit de portabilité, S79 ; avant : la première seconde), échantillon par échantillon, à quelques pas de quantification près (`SIGNATURE_TOLERANCE`).
 - Pourquoi : un doublon se reconnaît au contenu, pas au seul nom. Le son est comparé décodé, pas en octets : un WAV et le FLAC tiré du même enregistrement donnent le même son à un pas d'arrondi près (docstring de `audio_signature`).
-- `audio_signature(path)` ([ingest.py:570](ingest.py#L570)) : ce qui est comparé, pour un fichier.
-- `same_signature(sa, sb)` ([ingest.py:612](ingest.py#L612)) : la comparaison sur deux signatures déjà lues (ajoutée le 02/12/2026 : `ingest` en mode `path` lit une fois la signature du nouveau fichier et la compare à chaque homonyme).
-- `_identical_homonym(path, root, homonyms)` ([ingest.py:821](ingest.py#L821)) : mode `path`, le premier homonyme encore présent de même contenu, sinon None (un fichier illisible n'est le double de rien).
+- `audio_signature(path)` ([ingest.py:652](ingest.py#L652)) : ce qui est comparé, pour un fichier.
+- `same_signature(sa, sb)` ([ingest.py:694](ingest.py#L694)) : la comparaison sur deux signatures déjà lues (ajoutée le 02/12/2026 : `ingest` en mode `path` lit une fois la signature du nouveau fichier et la compare à chaque homonyme).
+- `_identical_homonym(path, root, homonyms)` ([ingest.py:905](ingest.py#L905)) : mode `path`, le premier homonyme encore présent de même contenu, sinon None (un fichier illisible n'est le double de rien).
 - Lot 8 de l'audit de portabilité (21/12/2026) (S79) : `audio_signature` décode trois secondes (la première, celle du milieu, la dernière : `head`, `middle`, `tail`) et `same_signature` les compare toutes ; deux clips de même nom et de même durée qui commencent par du silence ne sont plus un doublon. Une seconde de plus à lire par homonyme : deux lectures de plus par comparaison.
 
-#### `apply_clock_corrections(con, recorder)` — [ingest.py:645](ingest.py#L645)
+#### `apply_clock_corrections(con, recorder)` — [ingest.py:727](ingest.py#L727)
 
 - Quand : à la fin de `ingest`, et au début de `kit <détecteur> flag` ([`cli.flag`](../cli.py#L750)).
 - Reçoit : la connexion et la section `recorder` de la configuration. Écrit : `start_utc` et `qc_flags` des enregistrements concernés. Renvoie : leur nombre.
 - Fait : pour chaque micro cité dans `recorder.clock_corrections`, recalcule l'heure de début depuis le nom du fichier (au décalage `filename_tz` de son jeu, comme l'ingestion : Reprise après relecture du lot 4 (20/12/2026)) et pose la remarque `clock_corrected`. Un enregistrement qui n'est plus dans la période perd la remarque, pas l'heure corrigée.
 - Détail : la fonction peut tourner autant de fois qu'on veut, l'heure est toujours recalculée depuis le nom, jamais depuis l'heure déjà rangée (docstring).
-- `clock_corrected(stem, mic_id, corrections)` ([ingest.py:629](ingest.py#L629)) : vrai si ce micro a une correction dont la période `[from, to[` contient l'horodatage du nom.
+- `clock_corrected(stem, mic_id, corrections)` ([ingest.py:711](ingest.py#L711)) : vrai si ce micro a une correction dont la période `[from, to[` contient l'horodatage du nom.
 
 ## `qc.py` : les drapeaux
 
