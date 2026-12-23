@@ -411,8 +411,8 @@ def import_annotations_command(
         typer.Option(help="Dossier des tables (défaut : annotations_recues/ du détecteur)."),
     ] = None,
     annotateur: Annotated[
-        str, typer.Option(help="Nom rangé avec les extraits importés.")
-    ] = "externe",
+        str | None, typer.Option(help="Nom rangé (défaut : celui du premier import, ou externe).")
+    ] = None,
     partiel: Annotated[
         bool,
         typer.Option(

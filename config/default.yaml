@@ -664,7 +664,7 @@ selection:
 # étiquettes du poste ; une cible notée douteuse (« ? », « douteux », « cf. ») devient
 # `<code>_uncertain`, écartée. Une autre étiquette est rangée en `inconnu_<nom>` : écartée de
 # l'apprentissage (ni positive ni négative, peut-être un nom de la cible mal écrit) et comptée
-# au bilan, jusqu'à ce qu'une correspondance la rattache (renommer ensuite la table).
+# au bilan, jusqu'à ce qu'une correspondance la rattache (puis `--relire`).
 annotations:
   correspondances: {}
   # Plusieurs cibles : celles que cherchait chaque table reçue, {table, dossier ou motif sous

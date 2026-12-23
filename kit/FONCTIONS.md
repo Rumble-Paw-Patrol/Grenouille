@@ -281,9 +281,9 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 - `kit <détecteur> inventaire` : `pipeline.write_inventory_report` (base en lecture seule), affiche le rapport hors tableaux. Base absente : code 1, « inventorier d'abord ».
 
-#### `import_annotations_command(ctx, dossier=None, annotateur="externe", partiel=False)` — [cli.py:407](cli.py#L407)
+#### `import_annotations_command(ctx, dossier=None, annotateur=None, partiel=False, relire=False)` — [cli.py:407](cli.py#L407)
 
-- `kit <détecteur> import-annotations [--dossier D] [--annotateur NOM] [--partiel]` : `externes.import_external(complete_files=not partiel)`, `format_import_report`, puis `qc.apply_annotation_flags`. Base absente : code 1 (`_annotation_db`) ; tables en erreur : code 1.
+- `kit <détecteur> import-annotations [--dossier D] [--annotateur NOM] [--partiel] [--relire]` : `externes.import_external(complete_files=not partiel, reread=relire)` (sans `--annotateur` : celui du premier import de la table, sinon « externe »), `format_import_report`, puis `qc.apply_annotation_flags`. Base absente : code 1 (`_annotation_db`) ; tables en erreur : code 1.
 - `--partiel` : les tables ne relèvent pas tout ; un extrait par groupe d'intervalles, sans fond (sinon chaque fichier annoté l'est en entier et le reste est du fond).
 - Après l'import, `workbench.register_base_labels` inscrit dans `etiquettes.json` du détecteur les étiquettes `custom_…` reçues qu'il ne connaît pas (F55 du lot 6 de l'audit de portabilité), comme le fait aussi l'étape `inventaire`.
 - Lot 8 de l'audit de portabilité (21/12/2026) : le rapport dit en plus les fichiers présents sous `audio/` mais pas en base, ceux d'un autre dossier que celui en base, les tables ignorées et les exports du poste laissés à `import-labels` (`externes.format_import_report`).

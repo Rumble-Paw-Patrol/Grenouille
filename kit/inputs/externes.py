@@ -620,6 +620,22 @@ def _merged(ranges: list[tuple[float, float]]) -> list[tuple[float, float]]:
     return [(a, b) for a, b in out]
 
 
+def _groups(
+    intervals: list[tuple], margin_s: float, limit: float
+) -> list[tuple[tuple[float, float], list[int]]]:
+    """[((début, fin), numéros des intervalles)] des extraits partiels : intervalles élargis de
+    `margin_s`, ceux qui se recouvrent réunis ; bornes au centième, comme `append_span` les
+    range."""
+    ranges = _merged([(max(0.0, i[0] - margin_s), min(limit, i[1] + margin_s)) for i in intervals])
+    return [
+        (
+            (round(a, 2), round(b, 2)),
+            [k for k, i in enumerate(intervals) if i[0] >= a - 1e-9 and i[1] <= b + 1e-9],
+        )
+        for a, b in ranges
+    ]
+
+
 def _channel(value: Any, width: Any = None) -> int | None:
     """Piste d'un intervalle reçu : 0, 1, 2… ou None (vide, NaN, ou piste que le fichier n'a
     pas : `width`, nombre de pistes de l'enregistrement, inconnu = toute piste)."""
@@ -703,9 +719,9 @@ def _history(
     - `foreign` : bornes des intervalles des extraits hors de la famille ;
     - `imported` : [(début, fin, tables, cibles cherchées)] des extraits de la famille
       (`fichiers_source`, `targets` : None = toutes) ;
-    - `ours` : bornes des intervalles de la famille encore valables
-      (`dataset.current_intervals` sur tous les extraits de l'enregistrement) ;
-    - `labels` : {(début, fin) au centième : étiquettes rangées} de ces mêmes intervalles ;
+    - `stored` : [((début, fin) au centième, marque, tables)] des intervalles de la famille
+      encore valables (`dataset.current_intervals` sur tous les extraits de l'enregistrement) ;
+      marque : `_mark` (étiquette, piste, bande) ; tables : celles de leur extrait ;
     - `heard` : il a un extrait hors de la famille (poste, autre annotateur).
 
     Limite : sans durée en base (`length` None), un extrait de la famille ne passe pour partiel
@@ -731,10 +747,11 @@ def _history(
     marks = ", ".join("?" * len(rows)) or "NULL"
     intervals = pd.DataFrame(
         con.execute(
-            f"SELECT span_id, start_s, end_s, label FROM intervals WHERE span_id IN ({marks})",
+            "SELECT span_id, start_s, end_s, label, channel, f_min_hz, f_max_hz "
+            f"FROM intervals WHERE span_id IN ({marks})",
             [r[0] for r in rows],
         ).fetchall(),
-        columns=["span_id", "start_s", "end_s", "label"],
+        columns=["span_id", "start_s", "end_s", "label", "channel", "f_min_hz", "f_max_hz"],
     )
     intervals["recording_id"] = rid
     foreign = [
@@ -747,22 +764,24 @@ def _history(
     )
     spans["recording_id"] = rid
     valid = current_intervals(spans, intervals) if len(intervals) else intervals
-    ours = [
-        (float(a), float(b))
-        for s, a, b in valid[["span_id", "start_s", "end_s"]].itertuples(index=False)
-        if s in family
+    width = con.execute(
+        "SELECT channels FROM recordings WHERE recording_id = ?", (rid,)
+    ).fetchone()
+    tables_of = {r[0]: frozenset(_source_tables(r[5]) or ()) for r in rows}
+    stored = [
+        (
+            (round(float(row.start_s), 2), round(float(row.end_s), 2)),
+            _mark(row.label, row.channel, row.f_min_hz, row.f_max_hz, width and width[0]),
+            tables_of[row.span_id],
+        )
+        for row in valid[valid["span_id"].isin(family)].itertuples(index=False)
     ]
-    stored: dict[tuple[float, float], set[str]] = {}
-    for row in valid[valid["span_id"].isin(family)].itertuples(index=False):
-        key = (round(float(row.start_s), 2), round(float(row.end_s), 2))
-        stored.setdefault(key, set()).add(str(row.label))
     return {
-        "labels": stored,
+        "stored": stored,
         "heard": len(family) < len(rows),
         "listened": len(family) < len(rows) or partial,
         "foreign": foreign,
         "imported": imported,
-        "ours": ours,
     }
 
 
@@ -784,30 +803,126 @@ def _already(
 
 
 ABSENT, REMOVED = "(absente)", "(retirée)"
+DEFAULT_ANNOTATOR = "externe"
+
+# Un intervalle rangé (`_history`, `stored`) : ((début, fin), marque, tables de son extrait).
+_Stored = tuple[tuple[float, float], tuple, frozenset]
+
+
+def _mark(label: Any, channel: Any, f_min: Any, f_max: Any, width: Any = None) -> tuple:
+    """(étiquette, piste, fréquence basse, haute) comparables d'un intervalle, comme
+    `append_span` les range : piste ramenée à celles du fichier (`width`), bande au dixième."""
+    from kit.service import _band
+    from kit.service import _channel as stored_channel
+
+    return (str(label), stored_channel(channel, width), *_band(f_min, f_max))
+
+
+def _gone(state: dict[str, Any], reading: dict[tuple, set], read: set[str]) -> list[_Stored]:
+    """Intervalles rangés, encore valables, que leurs tables ne disent plus : toutes lues cette
+    fois (`read`), aucune ne donne cette étiquette, cette piste et cette bande à ces bornes
+    (`reading`, {(début, fin) : marques}). D'une table absente du dossier ou illisible, on ne
+    sait rien : ses intervalles n'y sont jamais."""
+    return [
+        e for e in state["stored"] if e[2] and e[2] <= read and e[1] not in reading.get(e[0], ())
+    ]
 
 
 def _changed(
-    state: dict[str, Any], intervals: list[tuple], whole: bool = False
+    state: dict[str, Any], reading: dict[tuple, set], gone: list[_Stored]
 ) -> list[tuple[str, str]]:
-    """[(étiquette rangée, étiquette lue maintenant)] des intervalles d'une table déjà importée
-    qui se liraient autrement : correspondance ou synonyme ajouté depuis, table corrigée sous le
-    même nom, import d'avant S99 (`custom_…`, négatif, au lieu d'`inconnu_…`, écarté). `state` :
-    `_history`. Un intervalle absent de la base ne compte que si personne n'a réécouté
-    l'enregistrement ailleurs (sinon c'est une correction faite au poste). `whole` : les
-    intervalles sont tout ce que la table dit de l'enregistrement, un intervalle rangé qu'elle
-    n'a plus compte aussi."""
-    known, seen, out = state["labels"], set(), []
-    for start, end, label, *_ in intervals:
-        key = (round(start, 2), round(end, 2))
-        seen.add(key)
-        if key not in known:
+    """[(étiquette rangée, étiquette lue maintenant)] de ce qui se lirait autrement dans une table
+    déjà importée : correspondance ou synonyme ajouté depuis, table corrigée sous le même nom
+    (bornes, bande, piste, ligne retirée), import d'avant S99 (`custom_…`, négatif, au lieu
+    d'`inconnu_…`, écarté). `state` : `_history` ; `reading` : {(début, fin) : marques lues} ;
+    `gone` : `_gone`. Un intervalle absent de la base ne compte que si personne n'a réécouté
+    l'enregistrement ailleurs (sinon c'est une correction faite au poste)."""
+
+    def names(marks: set[tuple]) -> str:
+        return " ou ".join(sorted({m[0] for m in marks}))
+
+    out = []
+    stored, dropped = (
+        _by_key([e[0] for e in v], [e[1] for e in v]) for v in (state["stored"], gone)
+    )
+    for key in sorted(set(reading) | set(dropped)):
+        had, old = stored.get(key, set()), dropped.get(key, set())
+        new = reading.get(key, set()) - had
+        if new and not had:
             if not state["heard"]:
-                out.append((ABSENT, label))
-        elif label not in known[key]:
-            out.append((" ou ".join(sorted(known[key])), label))
-    if whole and not state["heard"]:
-        out += [(" ou ".join(sorted(v)), REMOVED) for k, v in known.items() if k not in seen]
+                out += [(ABSENT, mark[0]) for mark in new]
+            continue
+        for mark in new:
+            same = [m for m in old or had if m[0] == mark[0]]
+            if same:
+                what = "bande" if any(m[1] == mark[1] for m in same) else "piste"
+                out.append((mark[0], f"{mark[0]} ({what} corrigée)"))
+            else:
+                out.append((names(old or had), mark[0]))
+        if old and not new:
+            out.append((names(old), REMOVED))
     return out
+
+
+def _by_key(keys: list[tuple], marks: list[tuple]) -> dict[tuple, set]:
+    """{(début, fin) : marques} des intervalles lus."""
+    out: dict[tuple, set] = {}
+    for key, mark in zip(keys, marks, strict=True):
+        out.setdefault(key, set()).add(mark)
+    return out
+
+
+def _conditions(tables: list[str], searched: list[str] | None) -> dict[str, Any]:
+    """`conditions` d'un extrait importé : ses tables, sa famille, les cibles cherchées."""
+    out: dict[str, Any] = {"fichiers_source": tables, "import": RECEIVED_DIR_NAME}
+    return out if searched is None else out | {"targets": searched}
+
+
+def _table_owners(con: sqlite3.Connection) -> dict[str, str]:
+    """{table reçue : annotateur sous lequel elle a été importée la première fois}."""
+    owners: dict[str, str] = {}
+    for annotator, conditions in con.execute(
+        "SELECT annotator, conditions FROM spans WHERE source = ? ORDER BY span_id", (SOURCE,)
+    ):
+        if annotator is not None and _ours(SOURCE, annotator, conditions, annotator):
+            for name in _source_tables(conditions) or ():
+                owners.setdefault(name, annotator)
+    return owners
+
+
+def _reread_command(annotator: str | None, complete_files: bool, folder: Path | None) -> str:
+    """La commande qui reprend les tables de cet import, avec les options qu'il avait."""
+    parts = ["kit <détecteur> import-annotations --relire"]
+    if not complete_files:
+        parts.append("--partiel")
+    if annotator is not None:
+        parts.append(f'--annotateur "{annotator}"')
+    if folder is not None:
+        parts.append(f'--dossier "{folder}"')
+    return " ".join(parts)
+
+
+def _no_longer_cited(
+    con: sqlite3.Connection, annotator: str | None, cited: dict[str, set[str]], read: set[str]
+) -> dict[str, int]:
+    """{chemin de l'enregistrement : intervalles encore valables} des enregistrements déjà
+    importés que leurs tables, toutes lues cette fois (`read`), ne citent plus. `cited` :
+    {recording_id : tables qui y ont une ligne valable}. `annotator` None : tous."""
+    families: dict[tuple[str, str], set[str]] = {}
+    for rid, who, conditions in con.execute(
+        "SELECT recording_id, annotator, conditions FROM spans WHERE source = ?", (SOURCE,)
+    ):
+        if who is not None and annotator in (None, who) and _ours(SOURCE, who, conditions, who):
+            families.setdefault((rid, who), set()).update(_source_tables(conditions) or ())
+    out: Counter = Counter()
+    for (rid, who), tables in families.items():
+        if not tables & read or tables & cited.get(rid, set()):
+            continue
+        n = len(_gone(_history(con, rid, who, None), {}, read))
+        if n:
+            path = con.execute("SELECT path FROM recordings WHERE recording_id = ?", (rid,))
+            out[str(path.fetchone()[0])] += n
+    return dict(out)
 
 
 def import_external(
@@ -815,7 +930,7 @@ def import_external(
     cfg: dict[str, Any],
     folder: Path | None = None,
     *,
-    annotator: str = "externe",
+    annotator: str | None = None,
     complete_files: bool = True,
     margin_s: float = MARGIN_S,
     reread: bool = False,
@@ -856,12 +971,24 @@ def import_external(
     tables est sauté (`deja_importes`), et en extraits partiels les tables déjà importées ne
     sont pas reprises (l'extrait de la famille qui les contient compte dans `deja_importes`).
     Une table déjà importée qui se lirait autrement (`_changed` : correspondance ajoutée, table
-    corrigée sous le même nom ; cibles cherchées déclarées depuis) est comptée (`a_relire`),
-    pas reprise ; `reread`
-    (`import-annotations --relire`) range alors une nouvelle version des extraits touchés
-    (`relus`), sauf pour un enregistrement réécouté ailleurs, à corriger au poste
-    (`a_corriger`).
-    Limites : en extraits partiels, une ligne retirée d'une table n'est pas vue ; une table
+    corrigée sous le même nom, bornes, bande, piste ou ligne retirée ; cibles cherchées
+    déclarées depuis) est comptée (`a_relire`), pas reprise ; `reread`
+    (`import-annotations --relire`, commande complète dans `commande`) range alors une nouvelle
+    version des extraits touchés (`relus`), sauf pour un enregistrement réécouté ailleurs, à
+    corriger au poste (`a_corriger`). En extraits partiels, un intervalle que ses tables ne
+    disent plus (`_gone` : ligne retirée ou déplacée) ne bloque plus l'extrait qui le couvre ;
+    si aucun ne le couvre, un extrait sans intervalle, étiquette `uncertain` (ni positif ni
+    fond : la table ne dit pas ce qui s'y entend), le remplace (`retires`). Une ligne neuve à
+    côté d'un intervalle déjà rangé attend aussi `reread`, qui les réunit. Un enregistrement
+    que ses tables ne citent plus du tout n'est jamais repris, seulement dit (`plus_cites`) :
+    l'annotateur a pu le retirer, ou son nom devenir ambigu.
+
+    `annotator` : None (défaut) = « externe », ou, pour une table déjà importée (même chemin
+    sous `folder`), l'annotateur de son premier import (`_table_owners`) : le clic 1 et
+    `--relire` sans `--annotateur` reconnaissent ainsi une table importée sous un nom. Un nom
+    donné ne reconnaît que les imports de ce nom ; les tables importées sous un autre sont
+    dites (`autre_annotateur`).
+    Limites : deux tables de même chemin dans deux `folder` passent pour la même ; une table
     ajoutée plus tard sur un enregistrement déjà importé en entier, jamais écouté ailleurs,
     donne un nouvel extrait entier qui reprend aussi les intervalles des tables d'avant
     (comptés de nouveau dans `intervalles`) ; une table retirée du dossier n'est plus reprise
@@ -869,11 +996,14 @@ def import_external(
 
     Rapport : `fichiers` (tables lues), `lignes`, `extraits` (ajoutés), `deja_importes`,
     `intervalles` (ajoutés), `n_<code>` (intervalles ajoutés de chaque cible, chœurs et douteux
-    compris), `relus` (extraits rangés de nouveau par `reread`), `a_relire` (« rangée → lue » →
+    compris), `relus` (extraits rangés de nouveau par `reread`), `retires` (intervalles que leur
+    table ne dit plus, remplacés par un extrait sans intervalle), `a_relire` (« rangée → lue » →
     nombre d'intervalles, non repris), `a_corriger` (enregistrements réécoutés dont l'étiquette
-    reçue se lirait autrement), `autres` (étiquettes reconnues hors cibles, par étiquette),
-    `inconnus` (étiquette reçue → nombre, rangées en `inconnu_…`, écartées), `introuvables`
-    (absents de la base et du disque),
+    reçue se lirait autrement), `plus_cites` (enregistrement que ses tables ne citent plus →
+    intervalles gardés), `autre_annotateur` (table → annotateur de son premier import),
+    `commande` (à lancer pour reprendre), `autres` (étiquettes reconnues hors cibles, par
+    étiquette), `inconnus` (étiquette reçue → nombre, rangées en `inconnu_…`, écartées),
+    `introuvables` (absents de la base et du disque),
     `non_inventories` (présents sous `paths.raw` mais pas en base : format à convertir, fichier
     vide ou illisible, S75), `ambigus` et `dossiers_differents` (S74) (fichier → nombre de
     lignes, non importées), `ignorees` ([(table, raison)] : tables sans colonne de temps ni
@@ -888,6 +1018,7 @@ def import_external(
     """
     from kit.service import append_span
 
+    command = _reread_command(annotator, complete_files, folder)
     folder = Path(folder) if folder is not None else received_dir(cfg)
     if not folder.is_dir():
         raise FileNotFoundError(f"dossier des annotations reçues introuvable : {folder}")
@@ -902,8 +1033,12 @@ def import_external(
         "extraits": 0,
         "deja_importes": 0,
         "relus": 0,
+        "retires": 0,
         "a_relire": {},
         "a_corriger": 0,
+        "plus_cites": {},
+        "autre_annotateur": {},
+        "commande": command,
         "intervalles": 0,
         **{f"n_{code}": 0 for code in TARGET_CODES},
         "autres": {},
@@ -925,8 +1060,12 @@ def import_external(
     others, unknown, missing, ambiguous, overlaps = (Counter() for _ in range(5))
     elsewhere, absent, stale = Counter(), Counter(), Counter()
     raw = _raw_root(cfg)
-    # 1. Toutes les tables lues d'abord, leurs lignes regroupées par enregistrement.
-    by_recording: dict[str, dict[str, Any]] = {}
+    owners = _table_owners(con)
+    read: set[str] = set()  # tables lues, un export ou une table illisible exclus
+    cited: dict[str, set[str]] = {}
+    # 1. Toutes les tables lues d'abord, leurs lignes regroupées par enregistrement (et par
+    # annotateur, si des tables ont été importées sous plusieurs noms).
+    by_recording: dict[tuple[str, str], dict[str, Any]] = {}
     for table_path in received_tables(folder):
         name = table_path.relative_to(folder).as_posix()
         try:
@@ -937,6 +1076,10 @@ def import_external(
         except (ValueError, OSError, pd.errors.ParserError) as exc:
             report["erreurs"].append((name, str(exc)))
             continue
+        read.add(name)
+        who = owners.get(name, DEFAULT_ANNOTATOR) if annotator is None else annotator
+        if owners.get(name, who) != who:
+            report["autre_annotateur"][name] = owners[name]
         report["fichiers"] += 1
         report["lignes"] += len(table)
         report["doublons"] += int(table.attrs.get("doublons", 0))  # S72
@@ -955,13 +1098,13 @@ def import_external(
                 continue
             rid, duration = found
             entry = by_recording.setdefault(
-                rid, {"duration": duration, "file": str(file), "rows": []}
+                (rid, who), {"duration": duration, "file": str(file), "rows": []}
             )
             entry["rows"] += [(name, row) for row in rows.itertuples(index=False)]
 
     # 2. Les extraits de chaque enregistrement, toutes tables réunies.
     widths = dict(con.execute("SELECT recording_id, channels FROM recordings").fetchall())
-    for rid, entry in by_recording.items():
+    for (rid, who), entry in by_recording.items():
         duration, file = entry["duration"], entry["file"]
         length = float(duration) if duration is not None and duration == duration else None
         intervals: list[tuple] = []
@@ -1002,35 +1145,57 @@ def import_external(
             sources.append(name)
         if not intervals:
             continue
-        state = _history(con, rid, annotator, length)
+        cited.setdefault(rid, set()).update(sources)
+        state = _history(con, rid, who, length)
         partial = not complete_files or state["listened"]
+        keys = [(round(i[0], 2), round(i[1], 2)) for i in intervals]
+        marks = [_mark(i[2], i[4], i[5], i[6], widths.get(rid)) for i in intervals]
+        reading = _by_key(keys, marks)
+        gone = _gone(state, reading, read)
+        limit = length if length is not None else float("inf")
+        redo = reread and not state["heard"]
+        known: set[int] = set()
+        told: set[tuple[float, float]] = set()  # extraits neufs dits dans `a_relire`
         if partial:
             # Table déjà importée sur cet enregistrement (un extrait de la famille qui couvre
             # l'intervalle la cite) : pas reprise, pour ne rien rétablir ni changer en fond ;
             # les extraits qui la contiennent comptent dans `deja_importes`.
             fresh, covering = [], set()
             for k, i in enumerate(intervals):
-                hits = {
+                hits = [
                     j
                     for j, (a, b, tables, _) in enumerate(state["imported"])
                     if sources[k] in tables and _covers(a, b, i[0], i[1])
-                }
-                covering |= hits
+                ]
+                covering |= set(hits[-1:])  # sa dernière version : les autres sont remplacées
                 if not hits:
                     fresh.append(k)
             known = set(range(len(intervals))) - set(fresh)
-            changed = _changed(state, [intervals[k] for k in sorted(known)])
+            changed = _changed(
+                state, _by_key(*([v[k] for k in sorted(known)] for v in (keys, marks))), gone
+            )
             for (_, _, tables), before in _last_searched(state, covering).items():
                 changed += _searched_change(before, searched_by(sorted(tables)))
+            # Ligne neuve si proche d'un intervalle déjà rangé que son extrait le remplacerait :
+            # à ranger avec lui, donc sur demande, si les tables lues disent encore ce voisin
+            # (réuni au même extrait) ou ne le disent plus.
+            added = [intervals[k] for k in fresh] if not state["heard"] else []
+            for (a, b), members in _groups(added, margin_s, limit):
+                own = {keys[fresh[k]] for k in members}
+                under = [e for e in state["stored"] if _covers(a, b, *e[0]) and e[0] not in own]
+                if under and all(e in gone or e[1] in reading.get(e[0], ()) for e in under):
+                    changed += [(ABSENT, added[k][2]) for k in members]
+                    told.add((a, b))
+            redo = redo and bool(changed)
             if changed and state["heard"]:
                 report["a_corriger"] += 1
-            elif changed and reread:  # tout le groupe : sans lui, un voisin serait recouvert
+            elif redo:  # tout le groupe : sans lui, un voisin serait recouvert
                 fresh, covering = list(range(len(intervals))), set()
             else:
                 stale.update(f"{old} → {new}" for old, new in changed)
             report["deja_importes"] += len(covering)
             intervals = [intervals[k] for k in fresh]
-            sources = [sources[k] for k in fresh]
+            sources, keys, marks = ([v[k] for k in fresh] for v in (sources, keys, marks))
             if not intervals:
                 continue
         if not partial:
@@ -1039,46 +1204,70 @@ def import_external(
         else:
             if complete_files:  # écouté ou importé en partiel : jamais de fond par-dessus
                 report["deja_annotes"] += 1
-            limit = length if length is not None else float("inf")
-            ranges = _merged(
-                [(max(0.0, i[0] - margin_s), min(limit, i[1] + margin_s)) for i in intervals]
-            )
-            groups = [
-                (
-                    (a, b),
-                    [k for k, i in enumerate(intervals) if i[0] >= a - 1e-9 and i[1] <= b + 1e-9],
-                )
-                for a, b in ranges
-            ]
+            groups = _groups(intervals, margin_s, limit)
+        # Un extrait plus récent qui couvre un intervalle le remplacerait
+        # (`dataset.current_intervals`) : pas rangé s'il couvre un intervalle tracé ailleurs,
+        # ni, en extraits partiels, un intervalle encore valable d'un import d'avant dont il ne
+        # reprend pas les bornes, sauf si ses tables ne le disent plus (`gone`).
+        accepted = []
         for (s0, s1), members in groups:
             s0, s1 = round(s0, 2), round(s1, 2)  # comme `append_span` les range
-            # Un extrait plus récent qui couvre un intervalle le remplacerait
-            # (`dataset.current_intervals`) : pas rangé s'il couvre un intervalle tracé
-            # ailleurs, ni, en extraits partiels, un intervalle encore valable d'un import
-            # d'avant dont il ne reprend pas les bornes.
-            kept = {(round(intervals[k][0], 2), round(intervals[k][1], 2)) for k in members}
+            if (s0, s1) in told and not redo:
+                continue
+            kept = {keys[k] for k in members}
+            under = [e for e in state["stored"] if _covers(s0, s1, *e[0]) and e[0] not in kept]
             if any(_covers(s0, s1, a, b) for a, b in state["foreign"]) or (
-                partial
-                and any(
-                    _covers(s0, s1, a, b) and (round(a, 2), round(b, 2)) not in kept
-                    for a, b in state["ours"]
-                )
+                partial and any(state["heard"] or e not in gone for e in under)
             ):
                 overlaps[file] += 1
-                continue
+            else:
+                accepted.append((s0, s1, members, bool(under)))
+        cleared: list[tuple[float, float]] = []
+        if partial and redo:
+            # Intervalles que leurs tables ne disent plus et qu'aucun extrait ne remplace.
+            left = [
+                e
+                for e in gone
+                if e[0] not in keys and not any(_covers(a, b, *e[0]) for a, b, _, _ in accepted)
+            ]
+            again_said = {keys[k] for _, _, members, _ in accepted for k in members}
+            wide = [(max(0.0, a - margin_s), min(limit, b + margin_s)) for (a, b), _, _ in left]
+            for a, b in _merged(wide):
+                a, b = round(a, 2), round(b, 2)
+                under = [e for e in state["stored"] if _covers(a, b, *e[0])]
+                if any((e not in gone or e[0] in keys) and e[0] not in again_said for e in under):
+                    overlaps[file] += 1  # l'intervalle d'une table absente serait perdu
+                    continue
+                removed = [e for e in left if _covers(a, b, *e[0])]
+                tables = sorted(set().union(*(e[2] for e in removed)))
+                append_span(
+                    con,
+                    rid,
+                    a,
+                    b,
+                    [],
+                    other_label="uncertain",
+                    source=SOURCE,
+                    conditions=_conditions(tables, searched_by(tables)),
+                    annotator=who,
+                )
+                cleared.append((a, b))
+                report["retires"] += len(removed)
+        for s0, s1, members, replaces in accepted:
             tables = sorted({sources[k] for k in members})
             chosen = [intervals[k] for k in members]
-            again = _already(con, rid, s0, s1, annotator, tables)
-            if again:
-                whole = not partial and state["imported"][-1][2] == set(tables)
-                changed = _changed(state, chosen, whole)
+            again = _already(con, rid, s0, s1, who, tables)
+            # Recouvert à l'instant par un extrait sans intervalle : à ranger de nouveau.
+            hidden = any(_covers(a, b, *keys[k]) for a, b in cleared for k in members)
+            if again and not hidden:
+                said = _by_key(*([v[k] for k in members] for v in (keys, marks)))
+                changed = _changed(state, said, [e for e in gone if _covers(s0, s1, *e[0])])
                 before = _last_searched(state).get((s0, s1, frozenset(tables)))
                 changed += _searched_change(before, searched_by(tables))
-                if not (changed and reread):
+                if not (changed and redo):
                     stale.update(f"{old} → {new}" for old, new in changed)
                     report["deja_importes"] += 1
                     continue
-            searched = searched_by(tables)
             try:
                 append_span(
                     con,
@@ -1088,15 +1277,14 @@ def import_external(
                     chosen,
                     other_label="background",
                     source=SOURCE,
-                    conditions={"fichiers_source": tables, "import": RECEIVED_DIR_NAME}
-                    | ({} if searched is None else {"targets": searched}),
-                    annotator=annotator,
+                    conditions=_conditions(tables, searched_by(tables)),
+                    annotator=who,
                 )
             except ValueError as exc:
                 report["erreurs"].append((", ".join(tables), f"{file} : {exc}"))
                 continue
             report["extraits"] += 1
-            report["relus"] += int(again)
+            report["relus"] += int(again or (redo and (replaces or bool(known & set(members)))))
             report["intervalles"] += len(chosen)
             for member in chosen:
                 target = target_of(member[2])
@@ -1107,6 +1295,7 @@ def import_external(
     for key, value in counts.items():
         report[key] = int(value)
     report["a_relire"] = dict(stale)
+    report["plus_cites"] = _no_longer_cited(con, annotator, cited, read)
     report["autres"] = dict(others)
     report["inconnus"] = dict(unknown)
     report["introuvables"] = dict(missing)
@@ -1144,6 +1333,7 @@ def _on_disk(raw: Path | None, file: str) -> bool:
 def format_import_report(report: dict[str, Any]) -> str:
     """Le rapport d'`import_external` en quelques lignes de texte, à afficher."""
     targets = ", ".join(f"{k} {v}" for k, v in report.items() if k.startswith("n_"))
+    command = report.get("commande") or _reread_command(None, True, None)
     lines = [
         f"{report['fichiers']} tables lues ({report['lignes']} lignes) dans {report['dossier']}",
         f"{report['extraits']} extraits et {report['intervalles']} intervalles ajoutés "
@@ -1151,17 +1341,34 @@ def format_import_report(report: dict[str, Any]) -> str:
     ]
     if report.get("relus"):
         lines.append(f"dont {report['relus']} extraits relus (--relire) : nouvelle version")
+    if report.get("retires"):
+        lines.append(
+            f"{report['retires']} intervalles que leur table ne dit plus, retirés (--relire) : "
+            "leur place est écartée, ni positive ni fond"
+        )
     if report.get("a_relire"):
         lines.append(
             "tables déjà importées qui se lisent autrement maintenant (correspondance ou cibles "
             "cherchées ajoutées, table corrigée depuis), pas reprises : étiquette rangée → lue, "
             + json.dumps(report["a_relire"], ensure_ascii=False)
-            + " ; pour les reprendre : kit <détecteur> import-annotations --relire"
+            + f" ; pour les reprendre : {command}"
         )
     if report.get("a_corriger"):
         lines.append(
             f"{report['a_corriger']} enregistrements réécoutés depuis leur import, dont une "
             "étiquette reçue se lirait autrement : à corriger au poste (jamais repris)"
+        )
+    if report.get("plus_cites"):
+        lines.append(
+            "enregistrements déjà importés que leurs tables ne citent plus (lignes supprimées, ou "
+            "nom devenu introuvable ou ambigu), intervalles gardés tels quels, à corriger au "
+            "poste s'ils sont faux : " + json.dumps(report["plus_cites"], ensure_ascii=False)
+        )
+    if report.get("autre_annotateur"):
+        lines.append(
+            "tables déjà importées sous un autre annotateur, non reconnues sous celui-ci (sans "
+            "--annotateur, elles le sont) : "
+            + json.dumps(report["autre_annotateur"], ensure_ascii=False)
         )
     if report["autres"]:
         lines.append(
@@ -1171,8 +1378,8 @@ def format_import_report(report: dict[str, Any]) -> str:
         lines.append(
             "étiquettes inconnues, rangées en inconnu_… et écartées de l'apprentissage (pour "
             "les rattacher à une cible, ou à custom_<nom> pour en faire des négatifs nommés : "
-            "les ajouter à annotations.correspondances, puis kit <détecteur> "
-            "import-annotations --relire ; une table déjà lue n'est pas relue d'elle-même) : "
+            f"les ajouter à annotations.correspondances, puis {command} ; une table déjà lue "
+            "n'est pas relue d'elle-même) : "
             + json.dumps(report["inconnus"], ensure_ascii=False)
         )
     for key, text in (
