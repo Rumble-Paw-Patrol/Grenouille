@@ -464,7 +464,8 @@ function csvs() {  // comme `service.export_annotations`
   const codes = [...new Set(Object.values(targetOf))];
   const head1 = ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s",
     ...codes.map(c => `n_${c}`), "intervalles", "other_label", "classes", "multiclass", "quality", "species",
-    "comment", "annotator", "source", "created_at", "recording_id", "channel"];
+    "comment", "annotator", "source", "created_at", "recording_id", "channel",
+    ...(codes.length > 1 ? ["searched"] : [])];  // cibles cherchées, vide : toutes (S37)
   const head2 = ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "label",
     "quality", "valable", "annotator", "channel", "f_min_hz", "f_max_hz", "fme_hz", "comment"];
   let a = line(head1), b = line(head2);
@@ -478,7 +479,8 @@ function csvs() {  // comme `service.export_annotations`
         s.intervals.map(([x, y, l, q]) => `${x.toFixed(2)}-${y.toFixed(2)} ${l}` +
           (q ? ` (${q})` : "")).join("; "),
         "background", labels.length ? labels.join(", ") : "background", "False", "",
-        s.species, s.comment, me, it.source, s.created_at, it.recording_id, s.channel]);
+        s.species, s.comment, me, it.source, s.created_at, it.recording_id, s.channel,
+        ...(codes.length > 1 ? [(P.searched || []).join("|")] : [])]);
       for (const [x, y, l, q, ch, f0, f1, fme, note] of s.intervals) {
         b += line([id, it.path, it.site, it.mic_id, it.start_utc, x, y, l, q, "True", me, ch,
           f0, f1, fme, note]);

@@ -335,7 +335,8 @@ def _comment_out_paths(text: str, model: str) -> str:
 
 
 def _drop_correspondences(text: str, model: str) -> str:
-    """`annotations.correspondances` du `detecteur.yaml` copié, remplacées par `{}` avec un
+    """`annotations.correspondances` (et `cibles_cherchees`, S37, des codes de cible aussi) du
+    `detecteur.yaml` copié, remplacées par `{}` avec un
     commentaire (B17 de l'audit de portabilité) : elles mènent aux cibles du modèle (Gunshot :
     gunshot, gun, tir → coup_de_feu), que le détecteur créé avec d'autres cibles n'a pas, et
     `label_resolver` refusait la première table reçue. Forme d'un bloc (lignes plus indentées)
@@ -350,19 +351,19 @@ def _drop_correspondences(text: str, model: str) -> str:
     out: list[str] = []
     i = 0
     while i < len(lines):
-        match = re.match(r"^(\s+)correspondances:(.*)$", lines[i])
+        match = re.match(r"^(\s+)(correspondances|cibles_cherchees):(.*)$", lines[i])
         if not match:
             out.append(lines[i])
             i += 1
             continue
-        indent, rest = match.group(1), match.group(2).split("#")[0].strip()
+        indent, rest = match.group(1), match.group(3).split("#")[0].strip()
         depth = rest.count("{") - rest.count("}")
         i += 1
         while i < len(lines) and (depth > 0 or (not rest and inside(i, indent))):
             depth += lines[i].count("{") - lines[i].count("}")
             i += 1
         out.append(
-            f"{indent}correspondances: {{}}  # {DROPPED_CORRESPONDENCES} : celles de {model} "
+            f"{indent}{match.group(2)}: {{}}  # {DROPPED_CORRESPONDENCES} : celles de {model} "
             "visaient ses cibles"
         )
     return "\n".join(out)

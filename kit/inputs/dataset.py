@@ -242,7 +242,10 @@ def annotated_spans(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame
     """Export lisible de l'annotation par intervalles : (extraits, intervalles), avec le
     fichier, le site, le micro et l'heure de chaque enregistrement. Un extrait par ligne
     (intervalles résumés dans `intervalles`), un intervalle par ligne ; `valable` faux pour
-    ceux qu'une réécoute plus récente a remplacés."""
+    ceux qu'une réécoute plus récente a remplacés. Plusieurs cibles : colonne `searched` des
+    extraits, les cibles cherchées (« strix|pulsatrix », vide : toutes), relue par
+    `service.import_annotations` ; sans elle, un extrait d'un projet « strix » reçu d'un autre
+    poste redevenait un négatif de pulsatrix (reste de S37 de l'audit de portabilité)."""
     spans = pd.read_sql_query(
         "SELECT span_id, recording_id, start_s, end_s, other_label, classes, quality, species, "
         "conditions, annotator, source, created_at FROM spans ORDER BY span_id",
@@ -261,6 +264,9 @@ def annotated_spans(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame
     spans["comment"] = conditions.map(lambda c: c.get("comment"))
     spans["multiclass"] = conditions.map(lambda c: c.get("multiclass", True))
     spans["channel"] = pd.array(conditions.map(lambda c: c.get("channel_listened")), "Int64")
+    several = ["searched"] if len(TARGET_CODES) > 1 else []
+    if several:
+        spans["searched"] = conditions.map(lambda c: "|".join(c.get("targets") or ()))
     intervals["channel"] = pd.array(intervals["channel"], "Int64")
     spans["classes"] = spans["classes"].map(lambda c: ", ".join(json.loads(c)) if c else "")
     quality = intervals["quality"].fillna("")
@@ -285,7 +291,7 @@ def annotated_spans(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame
         ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s",
          *(f"n_{code}" for code in TARGET_CODES), "intervalles", "other_label", "classes",
          "multiclass", "quality", "species", "comment", "annotator", "source", "created_at",
-         "recording_id", "channel"]
+         "recording_id", "channel", *several]
     ]  # fmt: skip
     intervals = intervals.merge(rec, on="recording_id", how="left")[
         ["span_id", "path", "site", "mic_id", "start_utc", "start_s", "end_s", "label",

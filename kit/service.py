@@ -1770,6 +1770,9 @@ def _import_set(
             listened = _channel(getattr(row, "channel", None), widths.get(rid))
             if listened is not None:
                 conditions["channel_listened"] = listened
+            searched = _text(getattr(row, "searched", None))  # S37 : cibles cherchées
+            if searched:
+                conditions["targets"] = [c.strip() for c in searched.split("|") if c.strip()]
             classes = [c.strip() for c in (_text(row.classes) or "").split(",") if c.strip()]
             cursor = con.execute(
                 "INSERT INTO spans (recording_id, start_s, end_s, other_label, classes, "

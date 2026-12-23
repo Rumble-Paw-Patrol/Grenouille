@@ -36,6 +36,10 @@ douteuse (« ? », « douteux », « cf. ») devient `<code>_uncertain`, écart�
 inconnue devient `inconnu_<nom simplifié>`, écartée de l'apprentissage tant qu'une
 correspondance ne la rattache pas (à une cible, ou à `custom_<nom>` pour en faire un négatif
 nommé), et le rapport la compte (S98, S99 de l'audit de portabilité).
+
+Plusieurs cibles : une table d'un partenaire qui n'en cherchait qu'une ne dit rien des autres ;
+`annotations.cibles_cherchees` le déclare ({table, dossier ou motif : codes}, `searched_targets`),
+sinon ce qu'elle n'annote pas est un négatif de toutes les cibles (S37).
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ import re
 import sqlite3
 from collections import Counter
 from collections.abc import Callable
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -420,6 +425,40 @@ def label_resolver(cfg: dict[str, Any] | None = None) -> Callable[[str], tuple[s
     return resolve
 
 
+def searched_targets(cfg: dict[str, Any] | None) -> Callable[[list[str]], list[str] | None]:
+    """Fonction tables reçues (chemins sous `annotations_recues/`) → cibles qu'elles cherchaient,
+    d'après `annotations.cibles_cherchees` : {table, dossier ou motif (`dubois/*.txt`) : code, ou
+    liste de codes}, le premier qui convient. None = toutes : une seule cible, table non
+    déclarée, ou réunion des tables d'un extrait qui les couvre toutes. `ValueError` si un code
+    n'est pas une cible du détecteur (reste de S37 de l'audit de portabilité : un extrait entier
+    d'une table « strix » faisait de tout ce qu'elle n'annote pas des négatifs de pulsatrix)."""
+    table = ((cfg or {}).get("annotations") or {}).get("cibles_cherchees") or {}
+    if len(TARGET_CODES) == 1 or not table:
+        return lambda tables: None
+    declared: dict[str, set[str]] = {}
+    for pattern, codes in table.items():
+        codes = [codes] if isinstance(codes, str) else list(codes or [])
+        unknown = [str(c) for c in codes if c not in TARGET_CODES]
+        if unknown or not codes:
+            raise ValueError(
+                f"annotations.cibles_cherchees : {pattern!r} → {', '.join(unknown) or 'rien'}, "
+                f"attendu un ou plusieurs codes de cible ({', '.join(TARGET_CODES)})"
+            )
+        declared[str(pattern).replace("\\", "/").strip("/")] = set(codes)
+
+    def one(name: str) -> set[str]:
+        for pattern, codes in declared.items():
+            if fnmatchcase(name, pattern) or name.startswith(f"{pattern}/"):
+                return codes
+        return set(TARGET_CODES)
+
+    def searched(tables: list[str]) -> list[str] | None:
+        found = set().union(*(one(name) for name in tables)) if tables else set(TARGET_CODES)
+        return None if len(found) == len(TARGET_CODES) else [c for c in TARGET_CODES if c in found]
+
+    return searched
+
+
 def received_dir(cfg: dict[str, Any] | None = None) -> Path:
     """`<dossier du détecteur>/annotations_recues/` (le détecteur de la configuration, sinon
     celui du processus)."""
@@ -614,6 +653,34 @@ def _source_tables(conditions: Any) -> list[str] | None:
     return [str(t) for t in found] if isinstance(found, list) else None
 
 
+def _stored_targets(conditions: Any) -> list[str] | None:
+    """`conditions.targets` d'un extrait importé (cibles cherchées), ou None : toutes."""
+    try:
+        found = (json.loads(conditions) or {}).get("targets")
+    except (TypeError, ValueError, AttributeError):
+        return None
+    return [c for c in TARGET_CODES if c in found] if isinstance(found, list) else None
+
+
+def _searched_change(old: list[str] | None, new: list[str] | None) -> list[tuple[str, str]]:
+    """[(cibles cherchées rangées, cibles déclarées maintenant)] si elles diffèrent, sinon []."""
+    if old == new:
+        return []
+    before, after = ("toutes" if codes is None else ", ".join(codes) for codes in (old, new))
+    return [(f"cibles cherchées {before}", after)]
+
+
+def _last_searched(state: dict[str, Any], which: set[int] | None = None) -> dict[tuple, Any]:
+    """{(début, fin, tables) : cibles cherchées} de la dernière version de chaque extrait importé
+    (`_history`, `imported`), ou des seuls numéros `which` : une version relue remplace l'ancienne,
+    restée en base."""
+    return {
+        (round(a, 2), round(b, 2), frozenset(tables)): targets
+        for j, (a, b, tables, targets) in enumerate(state["imported"])
+        if which is None or j in which
+    }
+
+
 # Bornes d'extrait et d'intervalle rangées au centième (`append_span`) : 5 ms d'écart au plus.
 _ROUNDING_S = 0.006
 
@@ -634,7 +701,8 @@ def _history(
       un extrait entier par-dessus effacerait ce qui y est tracé, ou changerait en fond ce que
       l'import partiel n'avait pas relevé ;
     - `foreign` : bornes des intervalles des extraits hors de la famille ;
-    - `imported` : [(début, fin, tables)] des extraits de la famille (`fichiers_source`) ;
+    - `imported` : [(début, fin, tables, cibles cherchées)] des extraits de la famille
+      (`fichiers_source`, `targets` : None = toutes) ;
     - `ours` : bornes des intervalles de la famille encore valables
       (`dataset.current_intervals` sur tous les extraits de l'enregistrement) ;
     - `labels` : {(début, fin) au centième : étiquettes rangées} de ces mêmes intervalles ;
@@ -656,7 +724,9 @@ def _history(
         if r[0] in family
     )
     imported = [
-        (float(r[1]), float(r[2]), set(_source_tables(r[5]) or ())) for r in rows if r[0] in family
+        (float(r[1]), float(r[2]), set(_source_tables(r[5]) or ()), _stored_targets(r[5]))
+        for r in rows
+        if r[0] in family
     ]
     marks = ", ".join("?" * len(rows)) or "NULL"
     intervals = pd.DataFrame(
@@ -778,13 +848,16 @@ def import_external(
     de celle rangée, est gardée en commentaire de l'intervalle. Écrit par
     `service.append_span` (source `external`, annotateur `annotator`,
     `conditions.fichiers_source` = liste triée des tables, chemins sous `folder`, dont
-    viennent les intervalles de l'extrait ; `conditions.import` = `annotations_recues`).
+    viennent les intervalles de l'extrait ; `conditions.import` = `annotations_recues` ;
+    `conditions.targets` = cibles que ces tables cherchaient, si elles sont déclarées et qu'il
+    en manque : `searched_targets`, S37).
 
     Idempotent : un extrait de même enregistrement, mêmes bornes, même annotateur et mêmes
     tables est sauté (`deja_importes`), et en extraits partiels les tables déjà importées ne
     sont pas reprises (l'extrait de la famille qui les contient compte dans `deja_importes`).
     Une table déjà importée qui se lirait autrement (`_changed` : correspondance ajoutée, table
-    corrigée sous le même nom) est comptée (`a_relire`), pas reprise ; `reread`
+    corrigée sous le même nom ; cibles cherchées déclarées depuis) est comptée (`a_relire`),
+    pas reprise ; `reread`
     (`import-annotations --relire`) range alors une nouvelle version des extraits touchés
     (`relus`), sauf pour un enregistrement réécouté ailleurs, à corriger au poste
     (`a_corriger`).
@@ -819,6 +892,7 @@ def import_external(
     if not folder.is_dir():
         raise FileNotFoundError(f"dossier des annotations reçues introuvable : {folder}")
     resolve = label_resolver(cfg)
+    searched_by = searched_targets(cfg)
     index = _recording_index(con)
     counts: Counter = Counter()
     report: dict[str, Any] = {
@@ -938,7 +1012,7 @@ def import_external(
             for k, i in enumerate(intervals):
                 hits = {
                     j
-                    for j, (a, b, tables) in enumerate(state["imported"])
+                    for j, (a, b, tables, _) in enumerate(state["imported"])
                     if sources[k] in tables and _covers(a, b, i[0], i[1])
                 }
                 covering |= hits
@@ -946,6 +1020,8 @@ def import_external(
                     fresh.append(k)
             known = set(range(len(intervals))) - set(fresh)
             changed = _changed(state, [intervals[k] for k in sorted(known)])
+            for (_, _, tables), before in _last_searched(state, covering).items():
+                changed += _searched_change(before, searched_by(sorted(tables)))
             if changed and state["heard"]:
                 report["a_corriger"] += 1
             elif changed and reread:  # tout le groupe : sans lui, un voisin serait recouvert
@@ -996,10 +1072,13 @@ def import_external(
             if again:
                 whole = not partial and state["imported"][-1][2] == set(tables)
                 changed = _changed(state, chosen, whole)
+                before = _last_searched(state).get((s0, s1, frozenset(tables)))
+                changed += _searched_change(before, searched_by(tables))
                 if not (changed and reread):
                     stale.update(f"{old} → {new}" for old, new in changed)
                     report["deja_importes"] += 1
                     continue
+            searched = searched_by(tables)
             try:
                 append_span(
                     con,
@@ -1009,7 +1088,8 @@ def import_external(
                     chosen,
                     other_label="background",
                     source=SOURCE,
-                    conditions={"fichiers_source": tables, "import": RECEIVED_DIR_NAME},
+                    conditions={"fichiers_source": tables, "import": RECEIVED_DIR_NAME}
+                    | ({} if searched is None else {"targets": searched}),
                     annotator=annotator,
                 )
             except ValueError as exc:
@@ -1073,8 +1153,8 @@ def format_import_report(report: dict[str, Any]) -> str:
         lines.append(f"dont {report['relus']} extraits relus (--relire) : nouvelle version")
     if report.get("a_relire"):
         lines.append(
-            "tables déjà importées qui se lisent autrement maintenant (correspondance ajoutée ou "
-            "table corrigée depuis), pas reprises : étiquette rangée → lue, "
+            "tables déjà importées qui se lisent autrement maintenant (correspondance ou cibles "
+            "cherchées ajoutées, table corrigée depuis), pas reprises : étiquette rangée → lue, "
             + json.dumps(report["a_relire"], ensure_ascii=False)
             + " ; pour les reprendre : kit <détecteur> import-annotations --relire"
         )

@@ -260,12 +260,12 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 - Pourquoi un sous-processus : les cibles se lisent à l'import de `inputs/labels.py`, une fois par processus ; le processus qui crée n'a pas, ou pas encore, ce détecteur.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S84) : `cibles.yaml` d'un détecteur neuf écrit `tampons_s` pour chaque cible, {debut: 2.5, fin: 2.5} (`NEW_TARGET_EDGES_S`, la moitié d'une fenêtre de 5 s), avec trois lignes d'explication ; sans quoi la cible prenait les 0,07 et 0,2 s d'A. blanci (`labels._EDGES_DEFAULT`, inchangé pour Blanci).
 
-#### `model_warnings(folder)` — [nouveau.py:403](nouveau.py#L403)
+#### `model_warnings(folder)` — [nouveau.py:404](nouveau.py#L404)
 
 - Renvoie : les réglages repris d'un modèle qui ne valent sans doute pas pour le nouveau détecteur : `inventaire.datasets` (seuls ces jeux seraient comptés ; le remettre à null), `pipeline.ingest: off` (le clic 1 n'inventorierait rien), une section `paths` (ses chemins partent du nouveau dossier). Les deux premiers sont ceux de Blanci.
 - Lot 12a de l'audit de portabilité (21/12/2026) : F36, aussi les réglages de terrain du modèle (`FIELD_SETTINGS` : `recorder.recording_id`, `filename_utc_offset_h`, `dataset_utc_offset_h`, `clock_corrections`, `mic_from`, `qc.surveys`, `qc.expected_duration_s`, `audio.channel_rules`, `audio.channel`, `plan`, `peak_hours_local`), la section `paths` mise en commentaire et les correspondances retirées. Ailleurs dans `nouveau.py` : B17, `_drop_correspondences` remplace `annotations.correspondances` du `detecteur.yaml` copié par `{}` quand des cibles sont données (celles du modèle visaient ses cibles), et `_check` les passe à `externes.label_resolver` s'il y en a ; `_comment_out_paths` met en commentaire la section `paths` d'un modèle (Blanci : `paths.logits`, refusé sinon par la garde des chemins écrits) ; S17, `_targets` refuse un `--code` vide ; F43, `short_name(name)` (n'abrège qu'un binôme latin : « Coup de feu », « Pluie forte », « Hyla sp. » restent entiers ; une épithète en -e seulement avec une terminaison latine de `_LATIN_E`, -ae, -ense, -ale, -ile, -are, depuis la relecture ; `labels._short` l'appelle) et `_targets_yaml` écrit `nom_court`.
 
-#### `main(name, argv=None)` — [nouveau.py:444](nouveau.py#L444)
+#### `main(name, argv=None)` — [nouveau.py:445](nouveau.py#L445)
 
 - `kit <nom> nouveau [--espece E [--code C]]… [--modele M]` (argparse, sorties en UTF-8) : `targets_from`, `create` ; une ValueError s'affiche « Erreur : … » sur la sortie d'erreur, code 2. Réussite, code 0 : le dossier créé, les fichiers écrits, les avertissements du modèle (« À revoir : … »), puis la suite : relire `cibles.yaml` et `detecteur.yaml`, déposer l'audio dans `audio/<jeu>/<site>/<micro>/`, écrire `local.yaml` pour des données rangées ailleurs, double-clic sur `1_inventaire_qc`, et au commit `git add` puis `git update-index --chmod=+x` des `.command`.
 - Limite : le bit exécutable posé par `_fill` sur les `.command` n'entre pas de lui-même dans git (un dépôt sous Windows ne le voit pas) : il faut `git update-index --chmod=+x`, que la sortie rappelle.
@@ -308,7 +308,7 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 - `--controles silent,clock_off` remplace `qc.checks` pour ce passage, contrôlé par `qc.effective_checks` (contrôle inconnu : code 2) ; les contrôles du passage sont affichés.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S82) : dit les enregistrements étouffés écartés et les micros retenus étouffés à plus de 90 % (`qc.muffled_mics`), avec la coupure à revoir (`qc.muffled_hf_hz`).
 
-#### `heads(…)`, `_ap_line(row)` — [cli.py:1447](cli.py#L1447), [cli.py:1487](cli.py#L1487)
+#### `heads(…)`, `_ap_line(row)` — [cli.py:1451](cli.py#L1451), [cli.py:1491](cli.py#L1491)
 
 - Corps déplacé dans `pipeline.head_benchmark_report` (mêmes rapports). L'aide décrit les groupes `classiques` (16 têtes) et `toutes` (26) et le nombre de tirages : `benchmark.n_boot` ≥ 2M/α au strict minimum pour M comparaisons corrigées par Holm (600 pour classiques, 1 000 pour toutes ; en dessous, la plus petite p-valeur que le bootstrap peut donner, 2/(n + 1), ne passe pas le seuil de Holm, et à ce minimum un seul tirage contraire fait perdre l'écart), ≈ 10 × 2M/α conseillé (6 000, 10 000).
 
@@ -323,31 +323,31 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 - Enveloppe `train`, `heads`, `heads-curve`, `benchmark` et `retrain` (lot 3a : un jeu gelé qui ne juge aucune cible) : une `ValueError` attendue de l'apprentissage est affichée par `pipeline.explain` (« Erreur : … »), code 2, sans trace (audit de portabilité, B21 et F31 : positifs sur un seul point, aucun négatif écouté).
 
-#### `train(…, methods="logistic")` — [cli.py:1765](cli.py#L1765)
+#### `train(…, methods="logistic")` — [cli.py:1769](cli.py#L1769)
 
 - `--methods logistic,lda,…` : têtes déployables entraînées sous une même version (`service.train_and_register(methods=…)`) ; une tête non déployable ou inconnue : code 2 avant tout calcul ; le coût annoncé de chaque tête (`registre.describe_methods(head.n_splits)` ; `lomo` : par micro positif) est affiché ; une annonce qui échoue est dite (« coût non annoncé ») et l'apprentissage suit.
 - `--cible` (lot 3a de l'audit de portabilité, B16) : une seule cible (`_targets` : une cible inconnue est une erreur d'option, code 2). Sans `--cible`, `service.train_and_register` entraîne les cibles qui peuvent l'être et dit les autres « non entraînée » (une seule classe, ou un fold commun sans positif de la cible, B15) ; si aucune ne le peut, erreur expliquée, rien n'est enregistré.
 - `--min-precision` : plancher du seuil pour ce passage ; défaut `decision.min_precision` du détecteur (n° 229 ; avant : `benchmark.precisions[0]`). Le seuil est choisi par `regularization/decision.choose_threshold` et affiché en clair (`service.threshold_lines`).
 
-#### `fusion(…)`, `prevalence(…, encoder=None)` — [cli.py:2306](cli.py#L2306), [cli.py:3033](cli.py#L3033)
+#### `fusion(…)`, `prevalence(…, encoder=None)` — [cli.py:2310](cli.py#L2310), [cli.py:3037](cli.py#L3037)
 
 - `fusion` et `fusion-bench` sans `--cible` : chaque cible du détecteur l'une après l'autre (`_per_target`, F25 du lot 3a) ; une cible en échec (`ValueError`, `OSError`, `KeyError`) est dite et les suivantes sont faites, code 1 à la fin. Une seule cible : comme avant.
 - `fusion` : le seuil de la fusion suit la règle de la tête (`choose_threshold`, n° 229) et s'affiche par `service.threshold_lines`.
 - `prevalence --encoder <stock>` : compte les fenêtres sur la grille de cet encodeur (fenêtre et pas rangés par `embed`, `db.encoder_params`) au lieu de la grille w3 ; la grille est affichée. Une fenêtre de 5 s contient plus souvent la cible qu'une de 3 s : la valeur se reporte par encodeur dans `decision.prevalence` (`{perch_v2: …}`).
 
-#### `score(…, method="logistic")` — [cli.py:1834](cli.py#L1834)
+#### `score(…, method="logistic")` — [cli.py:1838](cli.py#L1838)
 
 - `--method lda` : `service.score_and_decide(method=…)` ; `--head` reste la version. Points : `pipeline.points_filename` (nom inchangé pour la logistique). Une méthode refusée par le service : code 2. `--cible` inconnue : erreur d'option. Sans `--cible`, une cible sans tête dans la version voulue (cible ajoutée depuis, ou sautée par `train`) ou, avec `--fusion`, sans fusion enregistrée est dite « non scorée » et les autres sont scorées ; tout est vérifié avant le premier score écrit (B13, F25 du lot 3a).
 
-#### `activity(…, method="logistic")` — [cli.py:1974](cli.py#L1974)
+#### `activity(…, method="logistic")` — [cli.py:1978](cli.py#L1978)
 
 - Sans `--cible` : chaque cible l'une après l'autre (`_per_target`, F25 du lot 3a), comme `evaluate --frozen`.
 - `--method` passé à `service.activity_curves` ; rapport nommé et titré par ce qu'il rend (`stem`, `description` : ceux d'avant le template pour la logistique), avec ses `notes` (patrons non jugés faute de référence) ; verdict de chaque site par `results/activity.pattern_verdict` (« non jugé » sans référence).
 - Lot 7 de l'audit de portabilité (20/12/2026) (S88) : les fichiers plus longs que `activity.split_s` (3 600 s) sont comptés par tranches datées (`activity.hourly_detections`), dit dans les notes du rapport.
 
-#### `onsets(…)`, `candidates(…)` — [cli.py:2258](cli.py#L2258), [cli.py:3541](cli.py#L3541)
+#### `onsets(…)`, `candidates(…)` — [cli.py:2262](cli.py#L2262), [cli.py:3545](cli.py#L3545)
 
-- Restes du lot 2 : `onsets` écarte selon `qc.excluding_flags` du détecteur ; `candidates --drapeau` passe la configuration à `flagged_candidates` ([cli.py:2606](cli.py#L2606)).
+- Restes du lot 2 : `onsets` écarte selon `qc.excluding_flags` du détecteur ; `candidates --drapeau` passe la configuration à `flagged_candidates` ([cli.py:2610](cli.py#L2610)).
 - `candidates --plan` sans section `plan` dans la config du détecteur (tout détecteur sauf Blanci) : « Erreur : pas de section `plan`… », code 2, avant d'ouvrir la base ; avant, une `KeyError` (audit de portabilité, B1). Les jeux « 2023 » et « 2026 » restent écrits en dur dans `annotation/plan.py` (reste).
 - `candidates --random` : quand `peak_hours_local` ne couvre pas toute la journée, le nombre d'enregistrements sans heure écartés du tirage est affiché (`embedding/embed.undated_count`) ; avec `[[0, 24]]`, ils sont gardés (`embed.whole_day`, B12).
 - Lot 4 de l'audit de portabilité (20/12/2026) : la phrase vient de `annotation/workbench.undated_note`, que le poste dit aussi.
@@ -357,16 +357,16 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 - Nom par défaut (audit de portabilité, S13) : le premier d'`annotateurs.txt` du détecteur, sinon le seul annotateur de la base (`annotation/workbench.base_annotators`, réponses d'outils externes exclues) ; le nom pris et son origine sont affichés. Sinon (plusieurs annotateurs sans liste) : `--annotateur` ou `--de` obligatoire, code 2. `export-labels` sans liste ni annotation dans la base : export vide (en-têtes seuls). Pour Blanci, Léonard est le premier de la liste : `MY_NAMES`, comme avant. Avant : « Léonard » d'office pour tout détecteur.
 - `export-labels` ne réécrit jamais vide un `extraits_annotes.csv` qui a des lignes quand le nom n'a aucun extrait dans cette base (mauvais nom, autre base) : erreur, code 1, sauf `--force`. Avant : CSV réduits à l'en-tête, code 0, prêts à partir sur GitHub. Sans base, « pas encore de base » vient avant toute question de nom.
 
-#### `check_grid(…)`, `status(…)` — [cli.py:1069](cli.py#L1069), [cli.py:3791](cli.py#L3791)
+#### `check_grid(…)`, `status(…)` — [cli.py:1073](cli.py#L1073), [cli.py:3795](cli.py#L3795)
 
 - Lisent aussi les intervalles (poste, imports), pas seulement la table `labels` d'avant le poste (audit de portabilité, S14). `check-grid` : « N fenêtres positives annotées (table labels…) ; M intervalles de cible valables (poste, imports) », puis, par grille, les annotations hors de toute fenêtre et celles plus longues que la fenêtre (positives par recouvrement). `status` : extraits écoutés par source, intervalles valables par étiquette, labels de fenêtre (« aucun » pour un détecteur neuf). Avant : « 0 fenêtres positives » pour Gunshot, Rain ou Kwata, tout annotés par intervalles.
 
-#### `_plan_queues(con, cfg, force=False)` — [cli.py:3677](cli.py#L3677)
+#### `_plan_queues(con, cfg, force=False)` — [cli.py:3681](cli.py#L3681)
 
 - `kit <détecteur> candidates --plan` (tirage par plan du lot 1) : la partition `plan.partition_file` est lue par `core/config.detector_path`, relative au dossier du détecteur ; avant le n° 228, par `project_path`, relative au dépôt (`config/plan/partition_v1.csv`). Celle de Blanci est `detecteurs/Blanci/annotations/plan/partition_v1.csv`.
 - Les files écrites vont dans `selection.queue_dir(cfg)` : `paths.queues`, sinon `files_ecoute/` du dossier d'annotations du détecteur, pour Blanci aussi depuis le n° 228 (avant : `paths.reports/files/` pour Blanci).
 
-#### `public_help(text)`, `_INTERNAL_REF` — [cli.py:3845](cli.py#L3845)
+#### `public_help(text)`, `_INTERNAL_REF` — [cli.py:3849](cli.py#L3849)
 
 - Lot 13 de l'audit de portabilité (21/12/2026) (D4) : appliquée en fin de module à l'aide de chaque commande (`app` et `anuraset_app`, `CommandInfo.help` tiré de la docstring). Retire de l'aide `--help` les renvois à des documents internes au stage (« DECISIONS n° 92 », « n° 229 », « §5 bis », « S36 de l'audit de portabilité »), vide et retire les parenthèses qui n'avaient que cela, recolle la ponctuation (sans toucher à l'espace avant « ; » et « : »). Les docstrings gardent leurs renvois pour qui lit le code.
 - Les aides des options (`typer.Option(help=…)`) ne passent pas par elle (annotations relues par Typer à chaque construction) : leurs exemples sont neutres à la source (« site_a,site_b », « campagne_2024 », « <code>_uncertain »). `tests/interfaces/test_documentation.py` lit l'aide de toutes les commandes sur un détecteur synthétique et y refuse renvois internes et exemples du stage.

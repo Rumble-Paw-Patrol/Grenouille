@@ -205,12 +205,16 @@ def build_package(
     out_root: Path,
     message: str = "",
     labels_file: Path | None = None,
+    targets: tuple[str, ...] | None = None,
 ) -> Path:
     """Écrit le paquet `out_root/<name>/` (voir le module) et `out_root/<name>.zip` ; renvoie
     le chemin du .zip. `queue` : recording_id, offset_s, dur_s (et source, reason ; start_s et
     end_s de `listened_extracts`, calculés s'ils manquent). `labels_file` : étiquettes et
     qualités du projet d'où vient la file (`projets.labels_file`, F53), celles du projet de
-    départ par défaut. Refuse un paquet qui existe déjà et un enregistrement introuvable sur
+    départ par défaut. `targets` : cibles que cherche ce projet (`workbench.project_targets`) ;
+    un sous-ensemble strict de celles du détecteur est rendu avec les réponses (colonne
+    `searched`) et dit dans le LISEZ-MOI : ce que l'encadrant n'annote pas n'est pas un négatif
+    des autres (S37). Refuse un paquet qui existe déjà et un enregistrement introuvable sur
     les disques branchés."""
     from kit.annotation.etiquettes import read_custom, read_set
     from kit.annotation.viewer import _page
@@ -264,6 +268,8 @@ def build_package(
     )
     authors = ["Léonard", "L"] if author in ("Léonard", "L") else [author]
     band, bands = listening_band(cfg), label_bands(cfg)
+    searched = [t for t in TARGET_CODES if t in set(targets or TARGET_CODES)]
+    searched = searched if len(searched) < len(TARGET_CODES) else []
     items = []
     if "start_s" not in queue or "end_s" not in queue:
         queue = listened_extracts(con, cfg, queue, sources)
@@ -327,6 +333,8 @@ def build_package(
         "qualities": read_set(labels_file)["qualities"],
         # Cibles du détecteur : {étiquette : code de sa cible}, pour les colonnes n_<code>.
         "cibles": {label: target_of(label) for label in TARGET_INTERVAL_LABELS},
+        # Cibles cherchées par le projet, vide : toutes (S37 ; colonne `searched`).
+        "searched": searched,
         # noms par défaut des micros (B28 : autant que le fichier qui en a le plus)
         "channels": [
             mic_name(c) for c in range(max([len(CHANNELS), *(len(i["channels"]) for i in items)]))
@@ -366,6 +374,11 @@ def build_package(
                 "l'étiquette de ce que vous entendez (crayon ✎ à côté de « Étiquette »), sinon "
                 "la fenêtre est refusée ;"
                 if len(TARGET_CODES) > 1
+                else ""
+            )
+            + (
+                f"\n   - cible(s) cherchée(s) dans ce paquet : {', '.join(searched)} seulement ;"
+                if searched
                 else ""
             ),
         ),

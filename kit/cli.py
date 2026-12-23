@@ -998,6 +998,7 @@ def package(
     (`annotation/paquet.py`). Ses réponses reviennent par mail (`kit <détecteur> import-labels`).
     La taille estimée est dite avant l'écriture ; au-delà du plafond (`--taille-max`), code 1."""
     from kit.annotation import projets
+    from kit.annotation.bandeau import header_taxa
     from kit.annotation.paquet import (
         build_package,
         estimated_size,
@@ -1006,7 +1007,7 @@ def package(
         max_package_mb,
     )
     from kit.annotation.selection import queue_dir
-    from kit.annotation.workbench import max_extract_s
+    from kit.annotation.workbench import max_extract_s, project_targets
 
     cfg = _cfg(ctx)
     try:  # une limite mal écrite s'arrête ici, avant la lecture de la file
@@ -1059,7 +1060,10 @@ def package(
         )
         raise typer.Exit(1)
     out = dossier or config_path(cfg, "exports") / "paquets"
-    archive = build_package(con, cfg, queue, nom, de, out, message, labels_file)
+    # Cibles que cherche le projet des files (S37), comme au poste.
+    taxa = header_taxa(projets.header_dir(projet or projets.DEFAULT_PROJECT))
+    archive = build_package(con, cfg, queue, nom, de, out, message, labels_file,
+                            project_targets(taxa, labels_file))  # fmt: skip
     typer.echo(
         f"{len(queue)} extraits ; paquet : {archive} ({archive.stat().st_size / 1e6:.0f} Mo)"
     )

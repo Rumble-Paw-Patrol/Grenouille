@@ -666,6 +666,11 @@ selection:
 # au bilan, jusqu'à ce qu'une correspondance la rattache (renommer ensuite la table).
 annotations:
   correspondances: {}
+  # Plusieurs cibles : celles que cherchait chaque table reçue, {table, dossier ou motif sous
+  # annotations_recues/ : code ou liste de codes} (ex. {dubois/: strix, "hiboux*.csv": [strix,
+  # pulsatrix]} ; le premier qui convient). Une table non déclarée les cherchait toutes : ce
+  # qu'elle n'annote pas est un négatif de chacune. Déclarée après l'import : `--relire`.
+  cibles_cherchees: {}
   # Provenance de chaque jeu reçu, lue par `scripts/tirs_pluie_kwata/comparer.py` : <jeu>:
   # {source: "Katsis et al. 2022", perch: false} ; perch: true pour un jeu tiré des sources
   # d'apprentissage de Perch 2.0 (xeno-canto, iNaturalist, Tierstimmenarchiv, FSD50K, ESC-50) :
