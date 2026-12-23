@@ -29,7 +29,7 @@ import commun as C
 import numpy as np
 import pandas as pd
 
-from kit.core.config import load_config  # noqa: E402
+from kit.core.config import config_path, load_config  # noqa: E402
 from kit.core.db import encoder_params  # noqa: E402
 from kit.embedding.store import EmbeddingStore  # noqa: E402
 
@@ -63,10 +63,10 @@ def main() -> None:
     args = ap.parse_args()
     t0 = time.time()
     cfg = load_config(detecteur="Blanci")
-    con = C.connect(cfg["paths"]["db"])
+    con = C.connect(config_path(cfg, "db"))
     params = encoder_params(con, args.encodeur)
     window_s, dim = float(params["window_s"]), int(params["dim"])
-    store = EmbeddingStore(args.stock or Path(cfg["paths"]["embeddings"]), args.encodeur)
+    store = EmbeddingStore(args.stock or config_path(cfg, "embeddings"), args.encodeur)
     out = C.TRAVAIL / args.encodeur
     out.mkdir(parents=True, exist_ok=True)
 

@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
+from kit.core.config import config_path, load_config
 from kit.embedding.store import EmbeddingStore
 from kit.evaluation.evaluate import average_precision, holm, recall_at_precision
 
@@ -36,6 +37,7 @@ REFERENCE = ("perch_v2", "logistic")
 WINDOW_S = {"birdnet": 3.0, "protoclr": 6.0}  # les autres : 5 s
 WINDOW_S = {e: WINDOW_S.get(e, 5.0) for e in ENCODEURS}
 N_BOOT, SEED = 1000, 0
+CFG = load_config(Path(__file__).resolve().parents[1] / "anuraset.yaml")  # config du banc
 
 
 _OFFSETS: dict[str, np.ndarray] = {}
@@ -44,7 +46,7 @@ _OFFSETS: dict[str, np.ndarray] = {}
 def offsets(enc: str) -> np.ndarray:
     """Début de chaque fenêtre, dans l'ordre du stock (celui des scores de global_bench)."""
     if enc not in _OFFSETS:
-        meta, _ = EmbeddingStore(Path("data/embeddings_anuraset"), f"{enc}-bacpipe1.3.5@o0").load()
+        meta, _ = EmbeddingStore(config_path(CFG, "embeddings"), f"{enc}-bacpipe1.3.5@o0").load()
         _OFFSETS[enc] = meta["offset_s"].to_numpy()
     return _OFFSETS[enc]
 
@@ -176,7 +178,7 @@ DEBIT = {
     "birdmae_huge": 1.11,
     "protoclr": 29.84,
 }
-con = sqlite3.connect("data/db/anuraset.sqlite")
+con = sqlite3.connect(config_path(CFG, "db"))
 enc_rows = []
 for enc in ENCODEURS:
     model_id = f"{enc}-bacpipe1.3.5@o0"

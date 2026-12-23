@@ -24,7 +24,7 @@ from kit.evaluation.anuraset import (
 
 enc, sp, out = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)
-cfg = load_config(Path("anuraset/anuraset.yaml"))
+cfg = load_config(Path(__file__).resolve().parents[1] / "anuraset.yaml")
 cfg["regularization"]["R37"]["glmm_grid"] = [0.3, 1.0, 3.0]  # comme le benchmark 01
 captured = []
 _orig = head.oof_scores

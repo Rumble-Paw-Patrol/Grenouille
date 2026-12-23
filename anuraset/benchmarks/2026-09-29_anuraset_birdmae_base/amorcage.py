@@ -69,7 +69,7 @@ def seuil(y: np.ndarray, s: np.ndarray) -> float:
 
 def une_espece(nom: str, sp: str) -> list[dict]:
     encodeur, db, stock = ENCODEURS[nom]
-    cfg = load_config(Path("anuraset/anuraset.yaml"))
+    cfg = load_config(Path(__file__).resolve().parents[2] / "anuraset.yaml")
     if db:
         cfg["paths"]["db"], cfg["paths"]["embeddings"] = db, stock
     cfg["regularization"]["R37"]["glmm_grid"] = [0.3, 1.0, 3.0]

@@ -49,7 +49,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from kit.core.config import load_config  # noqa: E402
+from kit.core.config import config_path, load_config  # noqa: E402
 from kit.inputs.qc import is_excluded  # noqa: E402
 
 
@@ -145,8 +145,8 @@ def main() -> None:
     args = ap.parse_args()
     t0 = time.time()
     cfg = load_config(detecteur="Blanci")
-    con = C.connect(cfg["paths"]["db"])
-    logits = args.logits or Path(cfg["paths"]["embeddings"]).parent / "logits" / C.ENCODEURS[0]
+    con = C.connect(config_path(cfg, "db"))
+    logits = args.logits or config_path(cfg, "logits") / C.ENCODEURS[0]
     rng = np.random.default_rng(args.graine)
 
     rec = population(con)

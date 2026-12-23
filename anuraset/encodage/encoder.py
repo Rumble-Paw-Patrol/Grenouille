@@ -14,7 +14,7 @@ from kit.embedding.encoders import get_encoder
 from kit.embedding.grid import overlap_from_cfg
 from kit.evaluation.anuraset import campaign_recordings, read_strong_labels
 
-cfg = load_config(Path("anuraset/anuraset.yaml"))
+cfg = load_config(Path(__file__).resolve().parents[1] / "anuraset.yaml")
 acfg = cfg["anuraset"]
 con = connect(config_path(cfg, "db"))
 calls = read_strong_labels(project_path(acfg["labels"]))

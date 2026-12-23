@@ -2,7 +2,7 @@
 
 Le module est `kit/evaluation/anuraset.py`, les commandes `kit blanci anuraset …`.
 
-À lancer depuis la racine du dépôt, `anuraset/anuraset.yaml` et bacpipe installés.
+Les commandes se lancent depuis la racine du dépôt (`--config anuraset/anuraset.yaml`), sous tout détecteur, bacpipe installé ; les scripts trouvent `anuraset.yaml` d'où qu'ils soient lancés.
 
 ## Racine
 
