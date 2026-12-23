@@ -197,16 +197,19 @@ def header_tz_note(report: IngestReport, cfg: dict[str, Any]) -> str:
     """S53 de l'audit de portabilité : la ligne qui compare le fuseau des en-têtes du jeu
     (`report.header_tz`) à celui déclaré pour son site (`recorder.dataset_utc_offset_h`, sinon
     `filename_utc_offset_h`), quand plus de la moitié des en-têtes en ont un autre ; vide sinon,
-    ou s'ils sont au fuseau déclaré des enregistreurs (`filename_tz_h`). Ne corrige rien :
-    l'en-tête dit le réglage de l'horloge, pas le fuseau du site (un AudioMoth en UTC). Limite :
-    ne voit pas un site mal déclaré dont les enregistreurs sont en UTC, ni un jeu sans en-tête
-    daté (FLAC, clips)."""
+    ou s'ils sont au fuseau déclaré des enregistreurs (`filename_tz_h`). Des en-têtes en UTC ne
+    disent que le réglage de l'horloge (un AudioMoth), pas le fuseau du site : la ligne demande de
+    le déclarer pour le jeu, et se tait une fois le jeu dans `dataset_utc_offset_h`. Ne corrige
+    rien. Limite : ne voit pas un site mal déclaré par cette clé dont les enregistreurs sont en
+    UTC, ni un jeu sans en-tête daté (FLAC, clips)."""
     recorder = cfg.get("recorder") or {}
     total = sum(report.header_tz.values())
     if not total or "filename_utc_offset_h" not in recorder:
         return ""
     site = filename_tz({**recorder, "filename_tz_h": None}, report.dataset)
     declared = {site, filename_tz(recorder, report.dataset)}
+    if nfc_name(report.dataset) in dataset_offsets(cfg):
+        declared.add(0.0)  # fuseau du site déclaré : une horloge en UTC n'apprend plus rien
     others = {tz: n for tz, n in report.header_tz.items() if tz not in declared}
     if sum(others.values()) * 2 <= total:
         return ""
@@ -215,15 +218,17 @@ def header_tz_note(report: IngestReport, cfg: dict[str, Any]) -> str:
     main = ranked[0][0]
     todo = (
         "horloge réglée en UTC (réglage courant d'un AudioMoth) ? Elle ne dit pas le fuseau du "
-        "site, à vérifier ; recorder.filename_tz_h: 0 si les noms de fichiers sont aussi en UTC"
+        f"site : le déclarer, même s'il est à {_utc(site)}, dans recorder.dataset_utc_offset_h: "
+        f"{{{report.dataset}: <heure locale - UTC>}} (cette ligne ne revient plus) ; "
+        "recorder.filename_tz_h: 0 si les noms de fichiers de tout le détecteur sont en UTC"
         if main == 0
         else f"si le site est à {_utc(main)}, recorder.dataset_utc_offset_h: "
         f"{{{report.dataset}: {main:g}}} ; si seule l'horloge l'est, recorder.filename_tz_h: "
         f"{main:g}"
     )
     return (
-        f"en-têtes à {found} sur {total} lus, site déclaré à {_utc(site)} (heures locales, heures "
-        f"de pic, jours) : {todo}"
+        f"en-têtes à {found} sur {total} datés, site déclaré à {_utc(site)} (heures locales, "
+        f"heures de pic, jours) : {todo}"
     )
 
 

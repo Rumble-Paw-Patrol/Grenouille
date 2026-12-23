@@ -83,7 +83,7 @@ Passe les enregistrements dans un encodeur et range le résultat. Lit : la table
 
 #### `encoder_windows(encoder, wav, sr, windows, mode)` — [embed.py:280](embed.py#L280)
 
-- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L2729), qui relit le mode rangé avec le stock.
+- Quand : pour découper un enregistrement en fenêtres à donner à l'encodeur : `prepare` et `embed_recordings`, et [`service.compute_tokens`](../service.py#L2749), qui relit le mode rangé avec le stock.
 - Reçoit : l'encodeur, le signal, sa fréquence, la grille, le mode. Renvoie : `(tableau de fenêtres, fréquence de ces fenêtres)`.
 - Fait : en mode `recording`, si la fréquence du fichier n'est pas celle de l'encodeur, rééchantillonne l'enregistrement entier puis découpe ; sinon découpe à la fréquence d'origine (l'encodeur rééchantillonnera chaque fenêtre, voir `BaseEncoder._prepare`).
 
@@ -279,7 +279,7 @@ Un stock est un dossier `paths.embeddings/<stock>/<jeu>/<site>/<AAAAMM>.parquet`
 
 #### `EmbeddingStore.read(path)` — [store.py:248](store.py#L248)
 
-- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L996), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
+- Quand : pour lire un fichier du stock : `load`, `sample`, `write`, `consolidate`, [`index.search`](index.py#L28), [`service.score_and_decide`](../service.py#L1016), `combination/stacking.store_rows`, `heads/regularization/selection.sample_pool`, `heads/regularization/windows.store_domain_statistics`.
 - Renvoie : `(tableau des colonnes sauf emb, tableau numpy des embeddings)`, en `float16`, une ligne par fenêtre.
 
 #### `EmbeddingStore.fragments(filters=None)` — [store.py:270](store.py#L270)
@@ -318,7 +318,7 @@ Cherche dans un stock les fenêtres les plus proches d'exemples donnés, en parc
 
 #### `search(queries, store, k, filters=None, negatives=None, chunk_rows=200_000)` — [index.py:28](index.py#L28)
 
-- Quand : [`service.similarity_search`](../service.py#L1915) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
+- Quand : [`service.similarity_search`](../service.py#L1935) (requêtes = embeddings des positifs annotés, négatifs = négatifs annotés, fenêtres écoutées depuis le n° 231 ; `use_negatives=False` les retire) et `annotation/selection.negative_mining_candidates`.
 - Reçoit : les embeddings des exemples cherchés, le stock, le nombre de résultats, des filtres de partition, et au besoin des exemples négatifs. Renvoie : un tableau des `k` meilleures fenêtres, colonnes `rank`, `window_id`, `recording_id`, `offset_s`, `score`, `sim_pos`, `sim_neg`, `query`.
 - Fait : 1. normalise requêtes et négatifs ; 2. pour chaque fichier du stock, par tranches de 200 000 lignes : similarité cosinus de chaque fenêtre à chaque requête ; `sim_pos` = la plus grande, `query` = le numéro de la requête qui la donne ; `sim_neg` = la plus grande similarité aux négatifs (0 sans négatifs) ; `score` = `sim_pos − sim_neg` ; 3. une fenêtre arrêtée par une porte reçoit `−inf` ; 4. garde les `k` meilleures de la tranche ; 5. à la fin, trie tout, garde `k` lignes, numérote le rang à partir de 1.
 - Détail : si la partie du stock retenue a moins de `k` fenêtres ouvertes, des fenêtres arrêtées peuvent sortir, avec un score de `−inf`. Un stock vide rend un tableau vide avec les mêmes colonnes.

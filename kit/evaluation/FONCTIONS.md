@@ -95,7 +95,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `recall_at_precision(y, scores, min_precision)` — [evaluate.py:151](evaluate.py#L151)
 
-- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L291), [`service.train_fusion`](../service.py#L2456), [`service.evaluate_holdout`](../service.py#L1971)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
+- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L291), [`service.train_fusion`](../service.py#L2476), [`service.evaluate_holdout`](../service.py#L1991)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
 - Renvoie : `(rappel, seuil)` : le plus grand rappel parmi les seuils qui gardent la précision au-dessus du plancher. `(nan, nan)` sans positif ; `(0, +inf)` si aucun seuil n'atteint le plancher.
 - Détail (docstring) : à rappel égal, le seuil le plus élevé est retenu : même rappel, moins de candidats à vérifier.
 
@@ -149,12 +149,12 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `recall_by_group(scores, labels, strata, threshold)` — [evaluate.py:664](evaluate.py#L664)
 
-- Quand : dans [`service.evaluate_holdout`](../service.py#L1971) et [`service.evaluate_frozen`](../service.py#L2328), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
+- Quand : dans [`service.evaluate_holdout`](../service.py#L1991) et [`service.evaluate_frozen`](../service.py#L2348), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
 - Renvoie : un tableau par strate : nombre de positifs, rappel au seuil, intervalle de Wilson. Les négatifs sont ignorés ; une strate non renseignée apparaît comme `?`.
 
 #### `false_alarms_per_hour(scores, labels, threshold, audio_hours)` — [evaluate.py:693](evaluate.py#L693)
 
-- Quand : dans [`service.evaluate_frozen`](../service.py#L2328) seulement.
+- Quand : dans [`service.evaluate_frozen`](../service.py#L2348) seulement.
 - Renvoie : le nombre de négatifs au-dessus du seuil par heure d'audio ; `nan` si la durée est nulle.
 - Pourquoi (docstring) : n'a de sens que sur des enregistrements écoutés en entier (jeu gelé) ; sur des négatifs tirés, le dénominateur ne représente pas l'audio réel.
 

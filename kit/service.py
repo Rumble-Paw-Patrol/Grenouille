@@ -864,6 +864,26 @@ def _renamed_heads(
     return found
 
 
+def _earlier_head(
+    con: sqlite3.Connection,
+    encoder_id: str,
+    target: str,
+    new_version: str,
+    method: str = DEFAULT_HEAD,
+) -> str | None:
+    """Version la plus récente, autre que `new_version`, d'une tête de `target` sous son
+    identifiant d'aujourd'hui, ou None : `retrain` ne dit pas « nouvelle cible » d'une cible dont
+    la tête n'a jamais été adoptée (B13, B16)."""
+    for model_id, version in con.execute(
+        "SELECT model_id, version FROM models WHERE kind = 'head' AND name = ? "
+        "ORDER BY created_at DESC, model_id DESC",
+        (encoder_id,),
+    ):
+        if version != new_version and model_id == head_id(encoder_id, version, target, method):
+            return version
+    return None
+
+
 def _renamed_hint(
     con: sqlite3.Connection, encoder_id: str, target: str, method: str = DEFAULT_HEAD
 ) -> str:
@@ -3096,10 +3116,17 @@ def retrain(
                 except ValueError as exc:
                     not_judged[t] = str(exc)
             if t not in olds:
-                # Têtes d'avant un changement du nombre de cibles, jamais adoptées : la cible
-                # n'est pas nouvelle (cas de Blanci : une tête, aucune adoption).
+                # Tête jamais adoptée, d'aujourd'hui ou d'avant un changement du nombre de cibles :
+                # la cible n'est pas nouvelle (cas de Blanci : une tête, aucune adoption).
                 older = _renamed_heads(con, encoder_id, t, method) if version is None else []
-                if older:
+                earlier = (
+                    _earlier_head(con, encoder_id, t, new_version, method)
+                    if version is None and not single
+                    else None
+                )
+                if earlier:
+                    reason = f"non comparée : sa tête {earlier} n'avait pas été adoptée"
+                elif older:
                     reason = (
                         f"non comparée : sa tête {older[0][0]}, d'avant le changement du nombre "
                         "de cibles, n'avait pas été adoptée"
