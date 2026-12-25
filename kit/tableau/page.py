@@ -25,6 +25,7 @@ import streamlit as st
 
 from kit.core import detecteurs
 from kit.core.heures import utc_offsets
+from kit.inputs.frozen import reserved_message
 from kit.inputs.labels import TARGET_CODES
 from kit.tableau import donnees as d
 from kit.tableau import graphiques as g
@@ -369,6 +370,8 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
              f"Holm sur {out['n_comparisons']} : au moins {_int(out['n_boot_holm'])}"),
         ]
     )  # fmt: skip
+    if out["reserved"]:
+        st.warning(f"Encodeurs non comparés, sources {reserved_message(out['reserved'])}")
     if out["reference_post_hoc"]:
         st.warning(
             "Aucune référence fixée d'avance (`benchmark.reference`, `pipeline.encoders`) : la "

@@ -49,6 +49,7 @@ from kit.evaluation.oof import (
     same_target,
     save_oof,
 )
+from kit.inputs.frozen import reserved_message, reserved_sources
 
 
 def recording_table(cfg: dict, sources: list[str], allow_mixed: bool = False) -> pd.DataFrame:
@@ -59,6 +60,8 @@ def recording_table(cfg: dict, sources: list[str], allow_mixed: bool = False) ->
     if len(sources) < 2:
         raise ValueError("un ensemble demande au moins deux sources")
     table = load_oof(cfg, sources)
+    if used := reserved_sources(cfg, table):  # garde du jeu de test
+        raise ValueError(f"ensemble refusé, sources {reserved_message(used)}")
     target = same_target(table)
     fingerprints = table.groupby("source")["fingerprint"].first()
     if fingerprints.nunique() > 1 and not allow_mixed:

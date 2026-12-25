@@ -15,18 +15,36 @@ Sans jeu gelé, chaque mesure se fait sur des données qui ont aidé à construi
 (directement, ou en guidant nos choix) : elle est optimiste, et de plus en plus à mesure que
 les tours s'enchaînent. Un nouveau gel crée une nouvelle version ; une version existante ne
 change jamais.
+
+**Garde du jeu de test.** Un détecteur dont le plan a une partition écrite (`plan.partition_file`,
+`annotation/plan.py`) réserve des points d'écoute au test, qu'ils soient gelés ou non. Tous leurs
+enregistrements sont donc écartés comme des gelés : `frozen_recordings` les ajoute à ce que ses
+appelants (tête, folds, bancs, empilement, fusion, références, sélection) n'apprennent pas, avec
+un message sur la sortie d'erreur. Écarter le point entier, et non les seuls enregistrements
+écoutés pour le test, suit la validation par blocs (Roberts et al. 2017, Ecography 40, 913-929) :
+deux enregistrements d'un même lieu partagent fond et faune. Les mesures sur un jeu gelé lisent
+`frozen_versions`, qui ne rend que de vrais gels : la garde ne crée aucun jeu à juger.
+`plan.hold_out_test: false` la lève, et le message le dit. Sans plan ou sans fichier de
+partition, rien ne change.
+
+Ce que la garde ne voit pas : des scores hors-fold rangés avant elle et relus sans passer par
+`frozen_recordings` (`reserved_sources` les reconnaît) ; une tête apprise avant elle ; un code qui
+lit les écoutes sans passer par `frozen_recordings`, et doit ôter lui-même `reserved_recordings`.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 import stat
+import sys
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
 
-from kit.core.config import config_path
+from kit.core.config import config_path, detector_path
 from kit.core.db import utc_now
 from kit.inputs.dataset import current_intervals, current_labels, load_spans, recordings_table
 from kit.inputs.labels import POSITIVE_LABELS, TARGET_CODES, target_of
@@ -49,14 +67,153 @@ def frozen_versions(cfg: dict) -> dict[str, pd.DataFrame]:
     }
 
 
-def frozen_recordings(cfg: dict, versions: list[str] | None = None) -> set[str]:
-    """Identifiants des enregistrements gelés (toutes versions par défaut)."""
+def frozen_recordings(
+    cfg: dict, versions: list[str] | None = None, test_points: bool = True
+) -> set[str]:
+    """Enregistrements à ne jamais apprendre : ceux de tous les jeux gelés et, si le plan a une
+    partition écrite, ceux des points d'écoute de test (`reserved_recordings`). `versions` : les
+    gelés de ces versions seulement ; `test_points=False` : les gelés seulement."""
     frozen = frozen_versions(cfg)
     wanted = versions or list(frozen)
     unknown = set(wanted) - set(frozen)
     if unknown:
         raise ValueError(f"jeu gelé inconnu : {sorted(unknown)} (existants : {sorted(frozen)})")
-    return {rid for v in wanted for rid in frozen[v]["recording_id"]}
+    ids = {rid for v in wanted for rid in frozen[v]["recording_id"]}
+    return ids if versions or not test_points else ids | reserved_recordings(cfg)
+
+
+# --- Garde du jeu de test ------------------------------------------------------------------------
+
+_SAID: set[str] = set()  # messages déjà affichés par ce processus (une seule fois chacun)
+
+
+def partition_guard(cfg: dict) -> tuple[Path, bool] | None:
+    """(fichier de partition du plan, garde active ?), ou None sans plan ou tant que la partition
+    n'est pas écrite. ValueError si `plan.hold_out_test` n'est ni true ni false."""
+    plan = cfg.get("plan") or {}
+    if not plan.get("partition_file"):
+        return None
+    active = plan.get("hold_out_test", True)
+    if not isinstance(active, bool):
+        raise ValueError(f"plan.hold_out_test : true ou false attendu, pas {active!r}")
+    path = detector_path(cfg, plan["partition_file"])
+    return (path, active) if path.is_file() else None
+
+
+def guard_tag(cfg: dict) -> str | None:
+    """Empreinte courte des points d'écoute de test écartés, None si la garde ne joue pas ou si
+    la base de `paths.db` n'a aucun enregistrement de ces points (base d'AnuraSet lue sous un
+    détecteur qui a un plan). À ranger avec une tête ou des scores hors-fold : ceux d'avant la
+    garde ont appris le test."""
+    from kit.annotation.plan import TRAIN, read_partition
+
+    found = partition_guard(cfg)
+    if found is None or not found[1] or not _guarded(cfg, found[0])[0]:
+        return None
+    table = read_partition(found[0])
+    held = table.loc[table["niveau"] != TRAIN, ["dataset", "site", "micros", "niveau"]]
+    text = "\n".join(sorted("|".join(map(str, row)) for row in held.itertuples(index=False)))
+    return f"{found[0].stem}:{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}"
+
+
+def reserved_recordings(cfg: dict) -> set[str]:
+    """Enregistrements des points d'écoute de test du plan (`plan.point_levels`), écoutés ou non ;
+    vide sans partition écrite, ou si `plan.hold_out_test: false`. Dit une fois par processus
+    combien et pourquoi, sur la sortie d'erreur. Lit `paths.db` en lecture seule."""
+    found = partition_guard(cfg)
+    if found is None:
+        return set()
+    path, active = found
+    reserved, heard, outside = _guarded(cfg, path)
+    if not reserved:  # rien à garder : rien à dire
+        return set()
+    _say(_guard_message(len(reserved & heard), outside, path.name, active))
+    return reserved if active else set()
+
+
+def reserved_sources(cfg: dict, scores: pd.DataFrame) -> dict[str, int]:
+    """{source : nombre d'enregistrements de points d'écoute de test} de scores hors-fold rangés
+    (colonnes `source` et `recording_id`, `oof.load_oof`) ; seules les sources qui en ont. Ces
+    scores datent d'avant la garde, ou d'une garde levée : les têtes des autres folds ont appris
+    ces enregistrements. Retirer leurs lignes ne suffit donc pas, la source est à relancer."""
+    touched = scores[scores["recording_id"].isin(reserved_recordings(cfg))]
+    return {str(s): int(n) for s, n in touched.groupby("source")["recording_id"].nunique().items()}
+
+
+def reserved_message(used: dict[str, int]) -> str:
+    """Phrase qui dit les sources de `reserved_sources`, pour une erreur, un rapport ou la page."""
+    named = ", ".join(f"{source} ({n} enregistrements)" for source, n in sorted(used.items()))
+    return (
+        "à relancer, car leurs têtes ont pu apprendre ou choisir sur des enregistrements réservés "
+        f"au test : {named}"
+    )
+
+
+def _guarded(cfg: dict, path: Path) -> tuple[set[str], set[str], int]:
+    """(enregistrements des points de test, enregistrements écoutés, nombre d'écoutés hors de la
+    partition). Vides si la base n'existe pas ou n'a aucun point de test : les tables
+    d'annotation ne sont alors pas lues (la base d'AnuraSet peut ne pas avoir `spans`)."""
+    from kit.pipeline import read_only_database
+
+    con = read_only_database(cfg)
+    if con is None:
+        return set(), set(), 0
+    with closing(con):
+        levels = _levels(con, cfg, path)
+        reserved = _held(levels)
+        if not reserved:
+            return set(), set(), 0
+        # CROSS JOIN : part des labels (quelques centaines), pas des millions de fenêtres.
+        heard = {
+            row[0]
+            for row in con.execute(
+                "SELECT recording_id FROM spans UNION SELECT w.recording_id "
+                "FROM labels l CROSS JOIN windows w WHERE w.window_id = l.window_id"
+            )
+        }
+    outside = int((levels["niveau"].isna() & levels["recording_id"].isin(heard)).sum())
+    return reserved, heard, outside
+
+
+def _levels(con: sqlite3.Connection, cfg: dict, path: Path) -> pd.DataFrame:
+    """recording_id, dataset, site, mic_id, niveau (`plan.point_levels`) de tout l'inventaire."""
+    from kit.annotation.plan import point_levels, read_partition
+
+    rec = pd.read_sql_query("SELECT recording_id, dataset, site, mic_id FROM recordings", con)
+    return rec.assign(niveau=point_levels(rec, read_partition(path), cfg))
+
+
+def _held(levels: pd.DataFrame) -> set[str]:
+    from kit.annotation.plan import LEVELS
+
+    return set(levels.loc[levels["niveau"].isin(LEVELS), "recording_id"])
+
+
+def _guard_message(n: int, outside: int, name: str, active: bool) -> str:
+    """`n` : enregistrements écoutés sur les points de test ; `outside` : écoutés hors de la
+    partition."""
+    if not active:
+        return (
+            f"Attention : garde du jeu de test levée (plan.hold_out_test: false) : {n} "
+            f"enregistrements écoutés sur les points d'écoute de test de {name} peuvent être "
+            "appris ; un modèle appris ainsi ne peut plus être jugé sur eux"
+        )
+    text = (
+        f"Garde du jeu de test : {n} enregistrements écoutés ne sont ni appris ni utilisés pour "
+        f"choisir, car {name} réserve leur point d'écoute au test"
+    )
+    if outside:
+        text += f" ; {outside} écoutés hors de la partition restent à l'entraînement"
+    return text
+
+
+def _say(text: str) -> None:
+    if text not in _SAID:
+        _SAID.add(text)
+        print(text, file=sys.stderr, flush=True)
+
+
+# --- Gel -----------------------------------------------------------------------------------------
 
 
 def freeze(
@@ -99,11 +256,14 @@ def freeze(
     annotated = set(labels["recording_id"]) | set(spans["recording_id"])
     every_interval = current_intervals(spans, intervals)
     intervals = every_interval[every_interval["recording_id"].isin(ids)]
-    already = frozen_recordings(cfg)
-    outside = annotated - set(ids) - already  # ce qui reste à l'entraînement
+    already = frozen_recordings(cfg, test_points=False)  # de vrais gels seulement
+    guard = partition_guard(cfg)
+    reserved = _held(_levels(con, cfg, guard[0])) if guard and guard[1] else set()
+    outside = annotated - set(ids) - already - reserved  # ce qui reste à l'entraînement
     shared = recordings.loc[sorted(outside & set(recordings.index)), "point"]
     shared = shared[shared.isin(points)]
-    by_target = _targets_withdrawn(withdrawn, intervals, labels, every_interval, set(ids) | already)
+    gone = set(ids) | already | reserved
+    by_target = _targets_withdrawn(withdrawn, intervals, labels, every_interval, gone)
     report = {
         **by_target,
         "n_recordings": len(table),
@@ -135,9 +295,9 @@ def _targets_withdrawn(
     chaque code de `cibles.yaml` : `n_<code>_labels` (labels positifs de la cible retirés),
     `n_<code>_intervals` (intervalles positifs valables retirés), `n_<code>_recordings`
     (enregistrements gelés où la cible est tracée) et `n_<code>_left` (enregistrements où elle
-    est tracée qui restent à l'entraînement, hors de tous les gels et hors verdicts d'un autre
-    détecteur). `withdrawn` et `intervals` : labels et intervalles valables des gelés ; `every` :
-    tous les intervalles valables."""
+    est tracée qui restent à l'entraînement, hors de tous les gels, des points d'écoute de test
+    du plan et des verdicts d'un autre détecteur). `withdrawn` et `intervals` : labels et
+    intervalles valables des gelés ; `every` : tous les intervalles valables."""
     from kit.inputs.dataset import DETECTOR_VERDICT_SOURCES
 
     own = labels[~labels["source"].isin(DETECTOR_VERDICT_SOURCES)]

@@ -221,6 +221,10 @@ modeles:
       details:
         - lot 1 comme V0.1 (7 406 fenêtres)
         - 396 vérifications de BV (311 chants), fenêtre du stock de même début, hors points de test_v1 ; le lot 1 l'emporte sur une fenêtre commune
+        - >-
+          correction du 25/12/2026 : l'exclusion portait sur les 60 points d'écoute de test_v1, pas sur les
+          67 points de test de la partition ; une fenêtre sans A. blanci d'un point de test de RNRT est
+          donc très probablement entrée dans l'entraînement
       commande: uv run python scripts/comparaison_biophonia/blancibird_v0_1.py --bv
       commit: c83efca
     seuil:

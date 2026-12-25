@@ -58,7 +58,7 @@ def labels_fingerprint(con: sqlite3.Connection, cfg: dict) -> str:
     graine. Change dès qu'un label est ajouté. « negatives » : depuis le n° 231, seulement des
     fenêtres écoutées ; les scores d'avant (avec négatifs présumés) ont une autre empreinte."""
     from kit.inputs.dataset import current_labels
-    from kit.inputs.frozen import frozen_versions
+    from kit.inputs.frozen import frozen_versions, guard_tag
 
     labels = current_labels(con)[["window_id", "label"]].sort_values("window_id")
     payload = {
@@ -68,6 +68,8 @@ def labels_fingerprint(con: sqlite3.Connection, cfg: dict) -> str:
         "n_splits": cfg["head"]["n_splits"],
         "seed": cfg["head"]["seed"],
     }
+    if tag := guard_tag(cfg):  # garde du jeu de test : sans elle, le test est appris
+        payload["test_points"] = tag
     text = json.dumps(payload, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 

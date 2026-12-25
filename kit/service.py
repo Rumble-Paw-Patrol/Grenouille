@@ -103,7 +103,7 @@ from kit.inputs.dataset import (
     training_set,
     unsearched_notes,
 )
-from kit.inputs.frozen import frozen_recordings, frozen_versions
+from kit.inputs.frozen import frozen_recordings, frozen_versions, guard_tag
 from kit.inputs.labels import (
     LABELS,
     POSITIVE_LABELS,
@@ -615,6 +615,8 @@ def _train_target(
         "trained_at": utc_now(),
         # Jeux gelés exclus à l'entraînement : seuls eux peuvent juger cette tête (§6).
         "frozen_excluded": sorted(frozen_versions(cfg)),
+        # Garde du jeu de test à l'entraînement (None : le test a pu être appris).
+        "test_points_excluded": guard_tag(cfg),
         # B23 : « AP interne indéfinie : C par défaut » gardée avec la tête (ligne `models`,
         # méta du dossier), pas seulement à l'écran (relecture du lot 9).
         "notes": list(notes),
@@ -757,6 +759,7 @@ def estimate_prevalence(
     window_s: float = 3.0,
     hop_s: float = 1.5,
     target: str | None = None,
+    exclude_recordings=(),
 ) -> dict[str, Any]:
     """R73 : part des fenêtres positives parmi celles écoutées **sans que le détecteur les ait
     choisies** (strate aléatoire de la file, audit d'enregistrements entiers), avec
@@ -767,7 +770,9 @@ def estimate_prevalence(
     Plusieurs cibles (S40 de l'audit de portabilité) : les clés du haut comptent la réunion des
     cibles ; `targets` donne la même chose par cible ({code : n_windows, n_positive,
     prevalence, lo, hi}), sur les fenêtres qui la jugent (`dataset.select_target`) ; `target` :
-    cette cible seulement. C'est elle qui va dans `decision.prevalence` ({code : …})."""
+    cette cible seulement. C'est elle qui va dans `decision.prevalence` ({code : …}).
+    `exclude_recordings` : enregistrements non comptés (les points d'écoute de test du plan,
+    car cette valeur sert à choisir le seuil)."""
     from kit.annotation.workbench import annotation_status  # workbench importe ce module
     from kit.embedding.grid import window_grid
 
@@ -787,6 +792,7 @@ def estimate_prevalence(
         ]
         frames.append(pd.DataFrame({"recording_id": rid, "offset_s": offsets, "dur_s": window_s}))
     heard = pd.concat(frames, ignore_index=True)
+    heard = heard[~heard["recording_id"].isin(list(exclude_recordings))]
     status = annotation_status(con, heard).drop_duplicates("window_id")
     status = status[status["heard"] & ~status["label"].isin(EXCLUDED_LABELS)]
 
@@ -1279,22 +1285,48 @@ def _decide(
         ],
     )
     con.commit()
-    learned = int(decisions["recording_id"].isin(learned_recordings(con, cfg)).sum())  # S108
+    learned = learned_recordings(con, cfg, [tid])  # S108
     return ScoreResult(
         encoder_id, version, threshold, total, decisions, tid, target,
-        n_learned=learned, notes=notes,
+        n_learned=int(decisions["recording_id"].isin(learned).sum()), notes=notes,
     )  # fmt: skip
 
 
-def learned_recordings(con: sqlite3.Connection, cfg: dict) -> set[str]:
+def _trained_under_guard(con: sqlite3.Connection, cfg: dict, threshold_ids) -> bool:
+    """Vrai si les têtes et fusions de ces décisions (`threshold_id`, unique par modèle, méthode
+    et version compris) ont toutes été entraînées sans les points d'écoute de test d'aujourd'hui
+    (`test_points_excluded`). Dans le doute, faux : la tête a pu apprendre le test. Une fusion est
+    apprise sur les scores de sa tête : les deux doivent l'être."""
+    tag = guard_tag(cfg)
+    if tag is None:  # pas de garde : la question ne se pose pas
+        return False
+    for tid in threshold_ids:
+        row = con.execute(
+            "SELECT params_json FROM models WHERE json_extract(params_json, '$.threshold_id') = ?",
+            (tid,),
+        ).fetchone()
+        params = json.loads(row["params_json"]) if row else {}
+        marks = [params.get("test_points_excluded")]
+        if params.get("head_model_id"):
+            head = model_params(con, params["head_model_id"], kind="head")
+            marks.append(head.get("test_points_excluded"))
+        if any(mark != tag for mark in marks):
+            return False
+    return True
+
+
+def learned_recordings(con: sqlite3.Connection, cfg: dict, threshold_ids) -> set[str]:
     """Enregistrements annotés hors jeu gelé (`dataset.benchmark_recordings`) : ceux qui
     entraînent les têtes. Leurs décisions, leurs points et leur activité redisent l'annotation
     (S108 de l'audit de portabilité) : le score les compte, les points les comptent
-    (`n_annotated`), `activity --sans-annotes` les écarte."""
+    (`n_annotated`), `activity --sans-annotes` les écarte. `threshold_ids` : ceux des
+    décisions lues ; les points d'écoute de test ne sont « non appris » que si leur tête
+    a été entraînée sous la garde du jeu de test (`_trained_under_guard`)."""
     from kit.inputs.dataset import benchmark_recordings
 
     annotated = set(benchmark_recordings(con)["recording_id"])
-    return annotated - set(frozen_recordings(cfg))
+    guarded = _trained_under_guard(con, cfg, threshold_ids)
+    return annotated - frozen_recordings(cfg, test_points=guarded)
 
 
 def ranked_points(
@@ -1331,7 +1363,8 @@ def ranked_points(
             raise ValueError(f"aucune décision pour {encoder_id} (lancer `kit <détecteur> score`)")
         version = row["head_version"]
     decisions = pd.read_sql_query(
-        "SELECT d.recording_id, d.fraction, d.status, r.dataset, r.site, r.mic_id, r.start_utc "
+        "SELECT d.recording_id, d.fraction, d.status, d.threshold_id, r.dataset, r.site, "
+        "r.mic_id, r.start_utc "
         "FROM decisions d JOIN recordings r USING (recording_id) "
         "WHERE d.encoder_id = ? AND d.head_version = ? AND (? IS NULL OR d.threshold_id = ?)",
         con,
@@ -1347,7 +1380,8 @@ def ranked_points(
         heard = decisions["recording_id"].isin(heard_recordings(con, resolve_target(target)))
         decisions.loc[heard, "status"] = "verified_positive"
     if cfg is not None:  # S108
-        decisions["annotated"] = decisions["recording_id"].isin(learned_recordings(con, cfg))
+        learned = learned_recordings(con, cfg, decisions["threshold_id"].unique())
+        decisions["annotated"] = decisions["recording_id"].isin(learned)
     offsets = utc_offsets(cfg, decisions["dataset"]) if cfg else 0.0
     return rank_points(decisions, offsets, count_verified_negative=silent)
 
@@ -2718,6 +2752,7 @@ def train_fusion(
             "head_model_id": head_id(encoder_id, version, target),
             "target": target,
             "frozen_excluded": sorted(frozen_versions(cfg)),
+            "test_points_excluded": guard_tag(cfg),
             "ap_recording": {
                 "head": comparison["head_recording"]["ap"],
                 "fusion": comparison["fusion_recording"]["ap"],
@@ -3396,7 +3431,7 @@ def activity_curves(
         dataset_offsets=dataset_offsets(cfg),
         keep_undated=True,
     )
-    learned = detections["recording_id"].isin(learned_recordings(con, cfg))  # S108
+    learned = detections["recording_id"].isin(learned_recordings(con, cfg, [tid]))  # S108
     n_learned, n_decided = int(learned.sum()), len(detections)
     if exclude_learned:
         detections = detections[~learned.to_numpy()]

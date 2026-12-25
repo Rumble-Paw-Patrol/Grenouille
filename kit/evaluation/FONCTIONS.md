@@ -97,7 +97,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `recall_at_precision(y, scores, min_precision)` — [evaluate.py:151](evaluate.py#L151)
 
-- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L396), [`service.train_fusion`](../service.py#L2597), [`service.evaluate_holdout`](../service.py#L2112)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
+- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L396), [`service.train_fusion`](../service.py#L2631), [`service.evaluate_holdout`](../service.py#L2146)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
 - Renvoie : `(rappel, seuil)` : le plus grand rappel parmi les seuils qui gardent la précision au-dessus du plancher. `(nan, nan)` sans positif ; `(0, +inf)` si aucun seuil n'atteint le plancher.
 - Détail (docstring) : à rappel égal, le seuil le plus élevé est retenu : même rappel, moins de candidats à vérifier.
 
@@ -146,17 +146,17 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `wilson_interval(k, n, z=1.96)` — [evaluate.py:205](evaluate.py#L205)
 
-- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L754), `heads/signal_processing.gate_sweep`, `results/activity.py`.
+- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L756), `heads/signal_processing.gate_sweep`, `results/activity.py`.
 - Renvoie : les bornes de l'intervalle de Wilson de `k/n` ; `(nan, nan)` si `n` vaut 0.
 
 #### `recall_by_group(scores, labels, strata, threshold)` — [evaluate.py:664](evaluate.py#L664)
 
-- Quand : dans [`service.evaluate_holdout`](../service.py#L2112) et [`service.evaluate_frozen`](../service.py#L2469), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
+- Quand : dans [`service.evaluate_holdout`](../service.py#L2146) et [`service.evaluate_frozen`](../service.py#L2503), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
 - Renvoie : un tableau par strate : nombre de positifs, rappel au seuil, intervalle de Wilson. Les négatifs sont ignorés ; une strate non renseignée apparaît comme `?`.
 
 #### `false_alarms_per_hour(scores, labels, threshold, audio_hours)` — [evaluate.py:693](evaluate.py#L693)
 
-- Quand : dans [`service.evaluate_frozen`](../service.py#L2469) seulement.
+- Quand : dans [`service.evaluate_frozen`](../service.py#L2503) seulement.
 - Renvoie : le nombre de négatifs au-dessus du seuil par heure d'audio ; `nan` si la durée est nulle.
 - Pourquoi (docstring) : n'a de sens que sur des enregistrements écoutés en entier (jeu gelé) ; sur des négatifs tirés, le dénominateur ne représente pas l'audio réel.
 
@@ -172,30 +172,30 @@ Colonnes (`OOF_COLUMNS`, [oof.py:34](oof.py#L34)) : `source`, `kind`, `window_id
 - Renvoie : 12 caractères hexadécimaux, le début du SHA-256 de ce qui définit un benchmark : les labels courants, les jeux gelés, `"negatives": "annotated"`, `head.n_splits`, `head.seed`. Depuis le n° 231, les réglages d'appariement et `negatives_per_positive` n'y sont plus : les scores d'avant, avec négatifs présumés, gardent une autre empreinte.
 - Pourquoi (docstring du fichier) : deux sources d'empreintes différentes n'ont pas vu les mêmes données ; le benchmark complet le signale au lieu de les comparer en silence. L'empreinte change dès qu'un label est ajouté.
 
-#### `oof_frame(source, kind, data, scores, assignment, fingerprint, dur_s=None, target=None)` — [oof.py:83](oof.py#L83)
+#### `oof_frame(source, kind, data, scores, assignment, fingerprint, dur_s=None, target=None)` — [oof.py:85](oof.py#L85)
 
 - Quand : juste avant `save_oof`, par les mêmes appelants.
 - Reçoit : le nom de la source (`<stock>/<tête>`, `baseline/…`, `<stock>/fusion:…`, `ensemble:…`), sa sorte, le tableau des fenêtres évaluées, leurs scores, l'affectation des points aux folds, l'empreinte. Renvoie : le tableau au format du stock.
 - Détail : une sorte hors de `KINDS` ou un nombre de scores différent du nombre de fenêtres lève `ValueError` ; sans affectation, le fold vaut −1. Si le jeu a la colonne `listened` (part écoutée de l'enregistrement, `dataset.training_set`), elle est rangée aussi : colonne facultative (`OPTIONAL_COLUMNS`, [oof.py:52](oof.py#L52)), que `save_oof` écrit quand elle est là ; les sources rangées avant ne l'ont pas et gardent tous leurs enregistrements.
-- Plusieurs cibles (S34, S39 de l'audit de portabilité, lot 3b) : `target` range la cible dont `y` est la vérité dans la colonne facultative `target` (`OPTIONAL_COLUMNS`), à plusieurs cibles seulement. `source_targets(table)` ([oof.py:132](oof.py#L132)) rend la cible de chaque source (la colonne, sinon le suffixe `:<code>` du nom ; None : jugée sur la réunion des cibles) ; `same_target(table)` ([oof.py:157](oof.py#L157)) lève si des sources n'ont pas de cible connue ou en ont plusieurs. Une seule cible : rien ne change.
+- Plusieurs cibles (S34, S39 de l'audit de portabilité, lot 3b) : `target` range la cible dont `y` est la vérité dans la colonne facultative `target` (`OPTIONAL_COLUMNS`), à plusieurs cibles seulement. `source_targets(table)` ([oof.py:134](oof.py#L134)) rend la cible de chaque source (la colonne, sinon le suffixe `:<code>` du nom ; None : jugée sur la réunion des cibles) ; `same_target(table)` ([oof.py:159](oof.py#L159)) lève si des sources n'ont pas de cible connue ou en ont plusieurs. Une seule cible : rien ne change.
 
-#### `save_oof(cfg, frame)` — [oof.py:184](oof.py#L184)
+#### `save_oof(cfg, frame)` — [oof.py:186](oof.py#L186)
 
 - Écrit, en le remplaçant, le fichier d'une seule source ; plusieurs sources dans le tableau lèvent `ValueError`.
-- `source_path(cfg, source)` ([oof.py:75](oof.py#L75)) : le nom du fichier : le nom de la source, les caractères interdits remplacés par `_`, suivi de 6 caractères de l'empreinte du nom exact, pour que deux sources ne tombent jamais sur le même fichier.
+- `source_path(cfg, source)` ([oof.py:77](oof.py#L77)) : le nom du fichier : le nom de la source, les caractères interdits remplacés par `_`, suivi de 6 caractères de l'empreinte du nom exact, pour que deux sources ne tombent jamais sur le même fichier.
 
-#### `load_oof(cfg, sources=None)` — [oof.py:198](oof.py#L198)
+#### `load_oof(cfg, sources=None)` — [oof.py:200](oof.py#L200)
 
-- Quand : [`combination/ensemble.recording_table`](../combination/ensemble.py#L54), `full_benchmark.run_full_benchmark`, `list_sources`.
+- Quand : [`combination/ensemble.recording_table`](../combination/ensemble.py#L55), `full_benchmark.run_full_benchmark`, `list_sources`.
 - Renvoie : le tableau de toutes les sources enregistrées, ou de celles demandées ; une source demandée sans fichier lève `ValueError`.
-- Détail : sans liste, les fichiers d'une sorte qui n'est plus dans `KINDS` sont ignorés, avec un message une seule fois par processus (`_IGNORED`, [oof.py:195](oof.py#L195)) ; d'après la docstring, ce sont d'anciennes sources `external/…` qu'aucune commande ne sait relancer.
+- Détail : sans liste, les fichiers d'une sorte qui n'est plus dans `KINDS` sont ignorés, avec un message une seule fois par processus (`_IGNORED`, [oof.py:197](oof.py#L197)) ; d'après la docstring, ce sont d'anciennes sources `external/…` qu'aucune commande ne sait relancer.
 
-#### `list_sources(cfg)` — [oof.py:223](oof.py#L223)
+#### `list_sources(cfg)` — [oof.py:225](oof.py#L225)
 
 - Quand : c'est la commande `kit <détecteur> sources` ([`cli.sources`](../cli.py#L2553)).
 - Renvoie : une ligne par source : sorte, nombre de fenêtres, d'enregistrements, de positifs, empreinte.
 
-#### `recording_scores(table, drop_partial=True)` — [oof.py:243](oof.py#L243)
+#### `recording_scores(table, drop_partial=True)` — [oof.py:245](oof.py#L245)
 
 - Quand : `combination/ensemble.recording_table` et `full_benchmark.run_full_benchmark`.
 - Renvoie : par source et par enregistrement : le score maximal de ses fenêtres, son label, son point d'écoute, son fold (−1 s'il n'en a pas) et sa part écoutée (`listened`, NaN pour une source rangée avant S4). `drop_partial` : les négatifs écoutés à moins de 95 % sont retirés, comme dans `evaluate.to_recordings` ; `run_full_benchmark` les compte (`n_neg_partial`) par différence avec `drop_partial=False`.
@@ -264,7 +264,7 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 
 #### `benchmark_data(con, cfg, encoder_id, filters=None, target=None)` — [head_benchmark.py:268](head_benchmark.py#L268)
 
-- Quand : `run_head_benchmark`, `annotation_curve`, [`combination/ensemble.concat_training_set`](../combination/ensemble.py#L164).
+- Quand : `run_head_benchmark`, `annotation_curve`, [`combination/ensemble.concat_training_set`](../combination/ensemble.py#L167).
 - Renvoie : `(fenêtres évaluées, embeddings, jetons ou None)` : les mêmes fenêtres que le benchmark des encodeurs ; une seule classe lève `ValueError` (`inputs/dataset.single_class_error` : sans négatif écouté, le message dit quoi faire ; de même dans `benchmark.benchmark_encoder` et `service.train_and_register`).
 - `load_tokens(con, cfg, encoder_id, window_ids)` ([head_benchmark.py:252](head_benchmark.py#L252)) : les jetons de ces fenêtres, relus du stock de jetons, et remis en grille temps × fréquence si l'entrée de l'encodeur dans la configuration a un réglage `token_grid`.
 - `target` (S43, lot 3b) : `dataset.select_target` ; « une seule classe » nomme la cible à plusieurs cibles. Sans `target` : toutes les fenêtres, `y` = une cible ou non.
@@ -330,14 +330,15 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 
 Classe tout ce que le stock hors-fold contient. Lit : `paths.reports/oof/`, la base (empreinte des labels, table `models`). N'écrit rien : `cli.benchmark_all` écrit `benchmark_complet.csv`, `benchmark_complet_comparaisons.csv`, `benchmark_complet.md`. Test : dans `tests/combination/test_stacking.py`.
 
-#### `run_full_benchmark(con, cfg, sources=None, reference=None, common=True, target=None)` — [full_benchmark.py:80](full_benchmark.py#L80)
+#### `run_full_benchmark(con, cfg, sources=None, reference=None, common=True, target=None)` — [full_benchmark.py:84](full_benchmark.py#L84)
 
 - Quand : c'est la commande `kit <détecteur> benchmark-all` ([`cli.benchmark_all`](../cli.py#L2603)).
 - Renvoie : `table` (une ligne par source), `comparisons` (chaque source contre la référence), `by_site` (rappel par site), `reference`, `reference_post_hoc`, `n_common_recordings`.
 - Fait : 1. charge les sources, les ramène à un score par enregistrement ; 2. par défaut (`common`), ne garde que les enregistrements évalués par toutes les sources ; s'il n'y en a aucun, `ValueError` ; 3. pour chaque source : AP et intervalle (bootstrap par micro), AP moyenne par fold, rappel aux précisions plancher avec un seuil choisi sur les autres folds, rappel par site à la précision la plus basse, coût de l'encodeur (`_encoder_costs`), et `up_to_date` (son empreinte est celle des labels d'aujourd'hui) ; 4. référence : celle donnée, sinon `benchmark.reference`, sinon la meilleure AP, alors marquée `reference_post_hoc` ; 5. comparaison appariée de chaque source à la référence, p-valeurs corrigées de Holm.
 - Pourquoi (docstring du fichier) : une référence choisie après coup doit une part de sa place à la chance ; « meilleur » seulement si la p-valeur corrigée de Holm est sous 5 %.
-- `_encoder_costs(con)` ([full_benchmark.py:61](full_benchmark.py#L61)) : dimension, fenêtre et débit du dernier passage de chaque stock, relus de la table `models`.
+- `_encoder_costs(con)` ([full_benchmark.py:65](full_benchmark.py#L65)) : dimension, fenêtre et débit du dernier passage de chaque stock, relus de la table `models`.
 - Plusieurs cibles (S39, lot 3b) : seules les sources de `target` (obligatoire) sont comparées, référence et Holm compris ; les autres et celles de la réunion des cibles vont dans `excluded` ({source : cible}) ; une comparaison dont les `y` diffèrent de la référence sur les enregistrements communs n'est pas faite (`not_compared`, `n_y_discordant`). Une `benchmark.reference` sans suffixe prend celui de la cible. `benchmark-all` sans `--cible` écrit `benchmark_complet_<cible>` pour chacune. Une seule cible : comme avant.
+- Garde du jeu de test (`inputs/frozen.reserved_sources`) : une source dont les scores rangés ont utilisé des points d'écoute de test est écartée et rendue dans `reserved` ({source : nombre d'enregistrements}) ; `benchmark-all` l'écrit à l'écran et dans son rapport. `ValueError` si c'est la référence, ou s'il ne reste aucune source.
 
 ## `anuraset.py` : le pré-benchmark AnuraSet
 
@@ -345,7 +346,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `prepare(con, cfg)` — [anuraset.py:80](anuraset.py#L80)
 
-- Quand : `kit <détecteur> anuraset prepare` ([`cli.anuraset_prepare`](../cli.py#L3056)) et au début de `kit <détecteur> anuraset campaign`.
+- Quand : `kit <détecteur> anuraset prepare` ([`cli.anuraset_prepare`](../cli.py#L3064)) et au début de `kit <détecteur> anuraset campaign`.
 - Fait : extrait l'audio de l'archive (`anuraset.archive`) puis lance l'inventaire sans contrôle qualité ni empreinte de fichier. Renvoie : fichiers extraits, enregistrements ajoutés, erreurs.
 - `extract_raw(archive, root)` ([anuraset.py:53](anuraset.py#L53)) : copie les `.wav` et `.flac` de l'archive sous `<racine>/anuraset/<site>/` ; un fichier déjà extrait et de même taille est sauté. `file_key(name)` ([anuraset.py:46](anuraset.py#L46)) : le nom du fichier sans dossier ni extension, en minuscules ; c'est la clé qui relie audio, chants datés et labels faibles.
 
@@ -378,7 +379,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_benchmark(con, cfg, encoder_ids, species, calls)` — [anuraset.py:555](anuraset.py#L555)
 
-- Quand : `kit <détecteur> anuraset benchmark` ([`cli.anuraset_benchmark`](../cli.py#L3368)) et `run_anuraset_campaign`.
+- Quand : `kit <détecteur> anuraset benchmark` ([`cli.anuraset_benchmark`](../cli.py#L3379)) et `run_anuraset_campaign`.
 - Renvoie : `(tableau encodeur × espèce × sonde × niveau, comparaisons appariées par espèce)`.
 - Fait : pour chaque espèce et chaque encodeur : labels des fenêtres, tirage des fenêtres jugées (`species_rows`), puis `probe_table` avec le site comme groupe ; ensuite `compare_encoders` par espèce et correction de Holm sur toutes les paires de toutes les espèces.
 - `_encoder_windows(con, cfg, encoder_id)` ([anuraset.py:291](anuraset.py#L291)) : tout le stock de l'encodeur, avec la clé de fichier, le site et la durée de fenêtre. `species_rows(meta, y, species, negatives_per_positive, rng, encoder_id="")` ([anuraset.py:308](anuraset.py#L308)) : tous les positifs de l'espèce, et dans chaque site `negatives_per_positive` négatifs par positif du site ; moins de 10 fenêtres positives lève `ValueError`.
@@ -386,7 +387,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_heads(con, cfg, encoder_id, species, calls, methods=None)` — [anuraset.py:349](anuraset.py#L349)
 
-- Quand : `kit <détecteur> anuraset heads` ([`cli.anuraset_heads`](../cli.py#L3174)), `run_anuraset_campaign`, `anuraset/calcul/bench.py`.
+- Quand : `kit <détecteur> anuraset heads` ([`cli.anuraset_heads`](../cli.py#L3185)), `run_anuraset_campaign`, `anuraset/calcul/bench.py`.
 - Renvoie : `table` (espèce × tête × niveau), `sites` (AP de chaque tête sur chaque site tenu à l'écart), `comparisons` (contre la référence, aux niveaux enregistrement et fenêtre), `selection`.
 - Fait : têtes par défaut `anuraset.heads`, sinon `HEADS` ([anuraset.py:333](anuraset.py#L333), 12 têtes), sans `dann` ni `gated` si torch manque ; pour chaque espèce, chaque tête est évaluée avec un fold par site (`n_splits` = nombre de sites) ; le groupe des régularisations est le site.
 - Pourquoi (docstring, R78) : en attendant des positifs hors de Mataroni, c'est là qu'on juge ce qui généralise d'un site à l'autre.
@@ -396,7 +397,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_campaign(con, cfg, encoder_ids, calls, species, methods=None)` — [anuraset.py:801](anuraset.py#L801)
 
-- Quand : `kit <détecteur> anuraset campaign` ([`cli.anuraset_campaign`](../cli.py#L3276)).
+- Quand : `kit <détecteur> anuraset campaign` ([`cli.anuraset_campaign`](../cli.py#L3287)).
 - Fait : benchmark des encodeurs sur les espèces choisies, classement (`rank_encoders`), puis toutes les têtes de `CAMPAIGN_HEADS` ([anuraset.py:662](anuraset.py#L662), 14 têtes) sur le meilleur encodeur, et leur classement (`rank_heads`).
 - `rank_encoders(results, level="window")` ([anuraset.py:757](anuraset.py#L757)) : encodeurs classés par l'AP moyenne de la sonde logistique sur les espèces, au niveau fenêtre. `rank_heads(table, level="window")` ([anuraset.py:768](anuraset.py#L768)) : têtes classées par leur rang moyen sur les espèces, puis par leur AP moyenne.
 - `campaign_recordings(recordings, calls, weak_labels=None)` ([anuraset.py:780](anuraset.py#L780)) : les enregistrements à encoder : ceux qui ont au moins un chant daté, et ceux que les labels faibles disent sans aucune espèce (vrais négatifs) ; d'après la docstring, 13 enregistrements sur 1 612 sont écartés. Appelée par `cli.anuraset_campaign` et `anuraset/encodage/encoder.py`.
@@ -408,7 +409,7 @@ Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_
 
 #### `labelled_windows(con)` — [qc_calibration.py:87](qc_calibration.py#L87)
 
-- Quand : première étape de `kit <détecteur> qc-calibrate` ([`cli.qc_calibrate`](../cli.py#L2890)).
+- Quand : première étape de `kit <détecteur> qc-calibrate` ([`cli.qc_calibrate`](../cli.py#L2895)).
 - Renvoie : une ligne par fenêtre étiquetée (son dernier label), avec le chemin, le jeu, le site, le micro, l'heure, et un groupe : `muffled` (label `artefact_muffled` ou l'ancien `artefact_in_bag`), `rain` (label `rain`, ou mention de pluie dans les conditions), `blanci` (label positif), `other`.
 - Fait : ajoute les fenêtres de la grille de 3 s couvertes par un extrait écouté (annotation par intervalles), étiquetées par `inputs/dataset.interval_labels` ; une fenêtre que son label et un intervalle étiquettent en désaccord est écartée ; d'accord, le label de fenêtre prime. Attache au tableau (`attrs["series"]`) les indices déjà rangés par le contrôle audio pour tous les enregistrements.
 - `_group(label, tags)` ([qc_calibration.py:75](qc_calibration.py#L75)) : le groupe ci-dessus. `_span_grid(con, window_s=3.0, hop_s=1.5)` ([qc_calibration.py:132](qc_calibration.py#L132)) : la grille des enregistrements qui ont un extrait écouté, calculée sans la table `windows`, qu'un extrait ne remplit pas. `_stored_indices(con)` ([qc_calibration.py:155](qc_calibration.py#L155)) : `hf_ratio` et `rms_dbfs` de chaque piste rangés dans `recordings.qc_flags` (un mono : la piste 1 est la 0).
@@ -445,7 +446,7 @@ Mesure la vitesse d'un encodeur sur du bruit synthétique à 48 kHz : aucun enre
 
 #### `measure_in_subprocess(name, config, n_windows=64, timeout_s=3600)` — [throughput.py:185](throughput.py#L185)
 
-- Quand : une fois par encodeur dans `kit <détecteur> throughput` ([`cli.throughput`](../cli.py#L3530)).
+- Quand : une fois par encodeur dans `kit <détecteur> throughput` ([`cli.throughput`](../cli.py#L3541)).
 - Fait : lance `python -m kit.evaluation.throughput <nom>` dans un processus neuf et relit la dernière ligne JSON de sa sortie ; en cas d'échec ou au-delà d'une heure, rend une ligne avec l'erreur.
 - Pourquoi (docstring du fichier) : le pic de mémoire est alors celui de cet encodeur seul, et un modèle qui échoue n'arrête pas les autres.
 - `main(argv=None)` ([throughput.py:296](throughput.py#L296)) : le point d'entrée du sous-processus ; charge la configuration (`--config`, sinon le fichier local du détecteur, `detecteurs/<Nom>/local.yaml`, par `default_user_config` ; `config/local.yaml` pour Blanci avant le n° 228) et imprime le résultat de `measure_by_name`. `measure_by_name(name, cfg, n_windows=64)` ([throughput.py:162](throughput.py#L162)) : charge l'encodeur par `get_encoder`, chronomètre le chargement, puis `measure_encoder` avec le pas de `encoders.overlap`.

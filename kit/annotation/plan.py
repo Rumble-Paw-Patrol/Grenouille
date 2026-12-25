@@ -6,7 +6,9 @@ graine fixée, tout avant écoute.
    site. Tout le reste va à l'entraînement. Un point 2026 est le couple site/micro
    (`recordings_table`, n° 38) ; un point 2023 est la station (Kaw C, Kaw D…), qui garde ses
    micros successifs (`plan.stations_2023`). La partition est versionnée
-   (`plan.partition_file`) et relue ensuite telle quelle : on ne la tire qu'une fois.
+   (`plan.partition_file`) et relue ensuite telle quelle : on ne la tire qu'une fois. Une fois
+   écrite, elle écarte les points de test de tout apprentissage (`point_levels`, garde-fou de
+   `inputs/frozen.py`).
 2. **Lot d'entraînement 1** (`training_lot`) : extraits de 30 s, début tiré au hasard dans
    l'enregistrement. 3 par point 2026 (pic du matin, pic du soir, une autre tranche au
    hasard) ; 50 par station 2023 (périodes haute 50 % dont deux tiers en février–mars,
@@ -35,6 +37,7 @@ textes ci-dessus gardent les noms de ceux de Blanci.
 
 from __future__ import annotations
 
+import functools
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -174,6 +177,61 @@ def draw_partition(rec: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 def read_partition(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, dtype={"dataset": str})
+
+
+def point_levels(rec: pd.DataFrame, partition: pd.DataFrame, cfg: dict) -> pd.Series:
+    """Niveau de chaque enregistrement de `rec` (`dataset`, `site`, `mic_id`) d'après la partition
+    écrite : un des `LEVELS` (point d'écoute de test), `TRAIN`, ou None (hors de la partition).
+    Sert au garde-fou de `inputs/frozen.py`, qui écarte les points de test de l'apprentissage.
+
+    Un point d'écoute se reconnaît à (jeu, site, micro), jamais au micro seul : un enregistreur
+    reposé dans une autre forêt y fait un autre point. Dans l'ordre :
+    1. la colonne `micros` du fichier : tous les enregistreurs successifs d'une station ;
+    2. un micro ajouté depuis à une station de `plan.stations_2023` suit le niveau de sa station ;
+    3. un site tenu à l'écart en entier (toutes ses lignes au niveau 2) l'est aussi pour un micro
+       ou un jeu arrivés après le tirage : on y mesure un site jamais entendu ;
+    4. sans micro connu, dans un jeu de la partition et sur un site qui a un point de test : de
+       test, rien ne prouvant le contraire.
+    Un même micro sur deux points d'un site (déplacé en cours de campagne) : de test si l'un des
+    deux l'est, la partition ne dit pas à quelle date il a bougé."""
+    missing = {"dataset", "site", "point", "micros", "niveau"} - set(partition.columns)
+    unknown = set() if missing else set(partition["niveau"]) - {TRAIN, *LEVELS}
+    if missing or unknown:
+        what = f"colonnes absentes {sorted(missing)}" if missing else f"niveaux {unknown} inconnus"
+        raise ValueError(f"partition des points d'écoute illisible : {what}")
+    known: dict[tuple[str, str, str], str] = {}
+
+    def add(key: tuple[str, str, str], level: str) -> None:
+        if known.get(key, TRAIN) == TRAIN:  # le test l'emporte
+            known[key] = level
+
+    rows = list(partition.astype({"dataset": str}).itertuples())
+    for row in rows:
+        for mic in str(row.micros).split():
+            add((row.dataset, row.site, mic), row.niveau)
+    if (cfg.get("plan") or {}).get("stations_2023"):
+        _points, stations_set = plan_datasets(cfg)
+        of_point = {row.point: row.niveau for row in rows if row.dataset == stations_set}
+        for (site, mic), point in station_of(cfg).items():
+            if point in of_point:
+                add((stations_set, site, str(mic)), of_point[point])
+    per_site = partition.groupby("site")["niveau"].agg(set)
+    whole = {site for site, levels in per_site.items() if levels == {"niveau2"}}
+    unnamed = {(row.dataset, row.site): row.niveau for row in rows if row.niveau in LEVELS}
+
+    @functools.cache  # une fois par (jeu, site, micro) : l'inventaire a 100 000 lignes
+    def level(dataset: str, site: str, mic: Any) -> str | None:
+        if site in whole:
+            return "niveau2"
+        if pd.isna(mic) or not str(mic).strip():
+            return unnamed.get((dataset, site))
+        return known.get((dataset, site, str(mic)))
+
+    values = [
+        level(str(d), s, m)
+        for d, s, m in zip(rec["dataset"], rec["site"], rec["mic_id"], strict=True)
+    ]
+    return pd.Series(values, index=rec.index, dtype=object)
 
 
 # --- Tirage commun -----------------------------------------------------------------------------

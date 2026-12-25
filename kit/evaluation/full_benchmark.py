@@ -26,6 +26,9 @@ sont écartées et dites (`excluded`). Une comparaison dont les `y` diffèrent d
 référence sur les enregistrements communs n'est pas faite (`not_compared`) : la référence
 serait jugée sur la vérité d'une autre tâche.
 
+Garde du jeu de test (`inputs/frozen.py`) : une source dont les scores rangés ont utilisé des
+points d'écoute de test est écartée et dite (`reserved`) ; si c'est la référence, erreur.
+
 Licence et prise en main : colonnes à remplir à la main (§2).
 """
 
@@ -55,6 +58,7 @@ from kit.evaluation.oof import (
     recording_scores,
     source_targets,
 )
+from kit.inputs.frozen import reserved_message, reserved_sources
 from kit.inputs.labels import TARGET_CODES, resolve_target, target_part
 
 
@@ -103,6 +107,14 @@ def run_full_benchmark(
                 f"aucune source hors-fold de la cible {target} (écartées : "
                 f"{', '.join(sorted(excluded)) or 'aucune'})"
             )
+    used = reserved_sources(cfg, table)  # garde du jeu de test
+    if used:
+        table = table[~table["source"].isin(used)]
+        if table.empty:
+            raise ValueError(f"aucune source à comparer, sources {reserved_message(used)}")
+        wanted = reference or cfg["benchmark"].get("reference")
+        if wanted in used or f"{wanted}{target_part(target)}" in used:
+            raise ValueError(f"référence écartée : {wanted!r} ; sources {reserved_message(used)}")
     table = table.dropna(subset=["score"])
     per_recording = recording_scores(table)
     # négatifs écoutés en partie, retirés du niveau enregistrement (S4)
@@ -226,5 +238,6 @@ def run_full_benchmark(
         "n_common_recordings": int(per_recording["recording_id"].nunique()),
         "target": target if several else None,
         "excluded": excluded,
+        "reserved": used,
         "not_compared": pd.DataFrame(not_compared),
     }

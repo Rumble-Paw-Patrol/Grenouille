@@ -116,6 +116,8 @@ signal:
 # de pic connue (un détecteur dont la phénologie est publiée donne la sienne).
 peak_hours_local: [[0, 24]]
 
+# Dès que la partition du plan est écrite (plan.partition_file), les points d'écoute de test sont
+# écartés de tout entraînement et de tout choix ; plan.hold_out_test: false lève cette garde.
 # `plan` (tirage par plan du lot d'annotation, `kit <détecteur> candidates --plan`) : propre à un
 # détecteur et à ses sites ; voir detecteurs/Blanci/detecteur.yaml. Aucun par défaut.
 

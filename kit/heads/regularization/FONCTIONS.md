@@ -347,7 +347,7 @@ Des calculs seulement. Appelé par `combination/fusion.py` et `combination/ensem
 
 #### `fusion_settings(method)` et `fusion_variant(method)` — [fusion_logistic.py:59](fusion_logistic.py#L59)
 
-- Quand : `fusion_settings` à chaque appel de [`fusion.fit_fusion_model`](../../combination/fusion.py#L313) et dans `fusion._fold_calibration` ; `fusion_variant` ([fusion_logistic.py:86](fusion_logistic.py#L86)) dans [`ensemble.run_ensemble`](../../combination/ensemble.py#L92), pour reconnaître une méthode valide.
+- Quand : `fusion_settings` à chaque appel de [`fusion.fit_fusion_model`](../../combination/fusion.py#L313) et dans `fusion._fold_calibration` ; `fusion_variant` ([fusion_logistic.py:86](fusion_logistic.py#L86)) dans [`ensemble.run_ensemble`](../../combination/ensemble.py#L95), pour reconnaître une méthode valide.
 - Reçoit : le nom de la méthode de fusion. Renvoie : `logistic+R50+R55=10` → `{50: None, 55: 10.0}` ; `logistic` → `{}` ; `None` si la méthode n'est pas la fusion logistique. `fusion_variant` rend seulement l'ensemble des numéros.
 - Fait : chaque suffixe doit être dans `FUSION_SUFFIXES` ([fusion_logistic.py:47](fusion_logistic.py#L47) : 50, 52, 53, 54, 55, 56), sinon `ValueError` « suffixe … inconnu » ; seuls R54, R55 et R56 prennent une valeur (`FUSION_PARAMETER`, [fusion_logistic.py:56](fusion_logistic.py#L56) : `bins`, `smoothness`, `cap`) ; R54 avec R55 refusé, R53 avec R55 refusé.
 
@@ -391,7 +391,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `operating_curve(y, scores)` — [decision.py:15](decision.py#L15)
 
-- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L694), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
+- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L696), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
 - Renvoie : pour chaque seuil possible (les scores distincts, du plus haut au plus bas) : `threshold`, `tpr` (rappel), `fpr` (taux de fausses alertes), `precision` dans cet échantillon.
 
 #### `precision_at_prevalence(tpr, fpr, prevalence)` — [decision.py:30](decision.py#L30)
@@ -429,7 +429,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `choose_threshold(y, scores, min_precision, prevalence=None, min_likelihood_ratio=2.0, folds=None, units=None, recordings=None, min_positives=30, n_boot=1000, seed=0)` — [decision.py:182](decision.py#L182)
 
-- Quand : dans [`service._train_target`](../../service.py#L496) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2597) sur ceux de la fusion.
+- Quand : dans [`service._train_target`](../../service.py#L496) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2631) sur ceux de la fusion.
 - Reçoit : labels et scores hors-fold des fenêtres, le plancher, la prévalence du stock (None : inconnue), le fold de test, le micro et l'enregistrement de chaque fenêtre.
 - Fait : (1) prévalence π, celle du stock ou la part de positifs du jeu annoté (`prevalence_source` « stock » ou « annotated ») ; (2) plancher effectif (`floor_at_prevalence`) ; (3) seuil au plus grand rappel dont la précision à π atteint ce plancher, à rappel égal le plus haut : `evaluate.recall_at_precision` à la part du jeu annoté (le seuil d'avant le n° 229 quand le plancher n'est pas relevé), `threshold_at_prevalence` à celle du stock ; (4) hors-fold, si `folds` : le même choix sur les autres folds, appliqué à chaque fold, rappel et précision à π des fenêtres signalées, intervalles à 95 % par bootstrap des micros (`n_boot` tirages, n° 139) ; (5) statut et raisons.
 - Renvoie : `threshold`, `recall`, `precision` (attendue à π), `likelihood_ratio`, `prevalence`, `prevalence_source`, `annotated_prevalence`, `min_precision`, `min_likelihood_ratio`, `floor`, `raised`, `configured_lr`, `required_lr`, effectifs (`n_pos_windows`, `n_neg_windows`, `n_pos_recordings`, `n_pos_units`), `crossfit_recall`, `crossfit_precision` et leurs bornes `_lo`, `_hi`, `crossfit_thresholds` (seuil de chaque fold), `status` et `notes`.

@@ -106,6 +106,7 @@ def main() -> None:
     t0 = time.time()
 
     cfg = load_config(detecteur="Blanci")
+    cfg["plan"]["hold_out_test"] = False  # test_v1 est séparé plus bas : la garde le viderait
     db = Path(cfg["paths"]["db"])
     con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)  # lecture seule
     con.row_factory = sqlite3.Row  # comme kit.core.db.connect

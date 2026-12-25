@@ -2627,6 +2627,7 @@ def benchmark_all(
     tableau par cible (`benchmark_complet_<cible>`), ses seules sources (S39)."""
     from kit.evaluation.benchmark import to_markdown
     from kit.evaluation.full_benchmark import run_full_benchmark
+    from kit.inputs.frozen import reserved_message
 
     cfg = _cfg(ctx)
     con = _db(cfg)
@@ -2686,6 +2687,8 @@ def benchmark_all(
         if out["excluded"]:  # S39 : sources d'une autre cible ou de leur réunion
             dropped = ", ".join(f"{s} ({t})" for s, t in sorted(out["excluded"].items()))
             text += ["", f"Sources écartées (autre cible, ou réunion des cibles) : {dropped}."]
+        if out["reserved"]:  # garde du jeu de test
+            text += ["", f"Sources écartées, {reserved_message(out['reserved'])}."]
         if len(out["not_compared"]):
             text += ["", "## Non comparées à la référence (vérités différentes)", "",
                      to_markdown(out["not_compared"])]  # fmt: skip
@@ -2696,6 +2699,8 @@ def benchmark_all(
         if out["excluded"]:
             n_out = len(out["excluded"])
             typer.echo(f"  {n_out} sources d'une autre cible ou de leur réunion écartées")
+        if out["reserved"]:
+            typer.echo(f"  sources écartées, {reserved_message(out['reserved'])}")
         typer.echo(f"rapport : {reports / (stem + '.md')}")
 
     _learning(_per_target, cible, one)  # S39 : une cible à la fois
@@ -2911,10 +2916,13 @@ def qc_calibrate(
         muffled_grid,
         suggest_thresholds,
     )
+    from kit.inputs.frozen import reserved_recordings
 
     cfg = _cfg(ctx)
     con = _db(cfg)
     windows = labelled_windows(con)
+    # garde du jeu de test : les seuils se choisissent hors des points d'écoute de test
+    windows = windows[~windows["recording_id"].isin(reserved_recordings(cfg))]
     if windows.empty:  # F41 : avant, KeyError 'recording_id' en trace
         typer.echo(
             "Erreur : aucune fenêtre étiquetée : annoter d'abord (poste, lanceur 4_annoter) ou "
@@ -3094,8 +3102,10 @@ def prevalence(
     campagne tirée au hasard et annotée ailleurs). À reporter dans decision.prevalence de la
     config, par encodeur ({birdnet: …, perch_v2: …}), pour choisir le seuil
     (kit <détecteur> train, n° 229). Plusieurs cibles : une valeur par cible ({code: …}),
-    chacune mesurée sur ses fenêtres ; la réunion n'est dite que pour mémoire."""
+    chacune mesurée sur ses fenêtres ; la réunion n'est dite que pour mémoire. Les points
+    d'écoute de test du plan ne sont pas comptés, car la valeur sert à choisir."""
     from kit.core.db import encoder_params
+    from kit.inputs.frozen import reserved_recordings
     from kit.inputs.labels import SOURCES
     from kit.service import RANDOM_SOURCES, estimate_prevalence
 
@@ -3117,6 +3127,7 @@ def prevalence(
         window_s=grid["window_s"],
         hop_s=grid["hop_s"],
         target=targets[0] if cible else None,
+        exclude_recordings=reserved_recordings(cfg),
     )
     typer.echo(f"grille : fenêtres de {grid['window_s']:g} s au pas de {grid['hop_s']:g} s")
     if encoder is None:  # F19 : la prévalence d'une fenêtre de 3 s n'est pas celle d'une de 5 s

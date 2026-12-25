@@ -38,7 +38,7 @@ Une fenêtre au bord d'un chant, ou sous un doute, n'est pas apprise, mais elle 
 
 Kaw, Trésor, CDR et Patawa forment un même massif : en écarter un seul en gardant les autres donnerait un score trop optimiste. RNRT appartient au même massif, mais il est au test. Écarter des blocs entiers est ce que recommandent Roberts et al. (2017, Ecography 40, 913-929) quand les données voisines se ressemblent. Ils préviennent que cela peut surestimer l'erreur dans les lieux déjà connus : notre score vaut pour une forêt nouvelle.
 
-Le plan par campagne garde Trésor à l'entraînement quand Kaw est écarté : il est plus facile. Son AP n'est donnée que pour les campagnes d'au moins 10 extraits positifs. Le plan par point d'écoute note la même forêt avec des modèles différents mis bout à bout ; leurs échelles de score peuvent différer un peu, ce qui abaisse son AP.
+Le plan par campagne garde Trésor à l'entraînement quand Kaw est écarté : il est plus facile. Son AP n'est donnée que pour les campagnes d'au moins 10 extraits positifs. Le plan par point d'écoute note le continuum de Kaw et Mataroni avec cinq modèles mis bout à bout ; leurs échelles peuvent différer un peu, ce qui peut abaisser son AP. Mais ces modèles ont appris sur d'autres points de la même forêt, ce qui l'élève. Molokoï, qui n'a qu'un point d'écoute, n'est notée que par un modèle.
 
 Tous les réglages internes (C, profondeur, régularisation, nombre d'époques) sont choisis à l'intérieur de l'entraînement de chaque tour, par validation croisée groupée par point d'écoute. Une exception : appris sur Molokoï seul (plan `imbrique`), il n'y a qu'un point d'écoute, et les groupes internes deviennent les jours. Les étiquettes du groupe noté sont masquées avant l'appel de la tête.
 

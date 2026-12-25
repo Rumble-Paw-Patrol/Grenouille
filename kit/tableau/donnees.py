@@ -326,9 +326,12 @@ def compare_encoders(
     (`run_full_benchmark`, `common=True`). None s'il y a moins de deux stocks à comparer.
     Ajoute : la tête, les noms d'encodeurs, le nombre de tirages et le minimum pour Holm.
     Plusieurs cibles : celle de `target` (obligatoire, `labels.resolve_target`), par ses seules
-    sources `<stock>/<tête>:<cible>`, comme `benchmark-all` (S39 de l'audit de portabilité)."""
+    sources `<stock>/<tête>:<cible>`, comme `benchmark-all` (S39 de l'audit de portabilité).
+    Garde du jeu de test : une source qui a utilisé des points d'écoute de test n'est pas
+    comparée (`reserved`) ; ValueError qui les nomme s'il reste moins de deux encodeurs."""
     from kit.evaluation.full_benchmark import run_full_benchmark
-    from kit.evaluation.oof import list_sources
+    from kit.evaluation.oof import list_sources, load_oof
+    from kit.inputs.frozen import reserved_message, reserved_sources
     from kit.inputs.labels import target_part
 
     suffix = target_part(target)
@@ -336,11 +339,17 @@ def compare_encoders(
     candidates = reference_sources(list_sources(cfg), f"{head}{suffix}")
     if len(candidates) < 2:
         return None
+    used = reserved_sources(cfg, load_oof(cfg, candidates))
+    kept = len(candidates) - len(used)
+    if kept < 2:  # dit avant le calcul, long
+        raise ValueError(
+            f"il faut deux encodeurs, {kept} utilisable ; sources {reserved_message(used)}"
+        )
     names = encoder_names(con)
     reference = reference_source(cfg, candidates, names, suffix)
     out = run_full_benchmark(con, cfg, candidates, reference, common=True, target=target)
     n_boot = int(cfg["benchmark"]["n_boot"])
-    m = max(len(candidates) - 1, 1)
+    m = kept - 1
     out |= {
         "head": head,
         "names": {s: _name_of(s.split("/", 1)[0], names) for s in candidates},
