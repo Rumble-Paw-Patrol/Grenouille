@@ -1,10 +1,10 @@
 # Faut-il refaire les jeux d'entraînement et de test d'A. blanci ?
 
-Écrit le 24/12/2026 pour la reprise du 04/01/2027. C'est une proposition : rien n'a changé dans `partition_v1.csv` ni dans les files d'écoute.
+Écrit le 24/12/2026 pour la reprise du 04/01/2027, corrigé le 25/12/2026 (partie A recomptée, partie E). C'est une proposition : rien n'a changé dans `partition_v1.csv` ni dans les files d'écoute.
 
 ## La réponse
 
-**Non, il ne faut pas refaire le découpage. Il faut compléter le jeu de test, avec environ 181 enregistrements de 2 minutes, soit 4 h 40 d'écoute.**
+**Non, il ne faut pas refaire le découpage. Il faut compléter le jeu de test, avec environ 181 enregistrements de 2 minutes : 6 h de son, environ 4 h 40 d'écoute au rythme de test_v1.**
 
 - **Le découpage est bon.** Aucun point d'écoute n'est des deux côtés. Le test est à peu près aussi éloigné de l'entraînement que l'est le reste du corpus.
 - **Le test manque de chants, surtout en 2026.** Sur les campagnes de 2026, celles qui ressemblent aux futures, il n'a que 3 enregistrements positifs, sur 2 points d'écoute. Il ne peut presque rien mesurer.
@@ -12,11 +12,12 @@
 - **Ce que cela ne réglera pas.** La part des chants trouvés (le rappel) restera connue avec une grande marge, environ 65 points de large. Ce que le complément améliore vraiment, c'est le classement des enregistrements et la comparaison de deux modèles.
 - **La validation croisée reste l'outil pour choisir le modèle.** Le test complété sert une seule fois, à la fin, pour juger le modèle retenu.
 
-Pour commencer le 4 janvier : écouter d'abord le pilote de 20 enregistrements (une demi-heure). La marche à suivre est à la fin.
+Pour commencer le 4 janvier : écouter d'abord le pilote de 20 enregistrements (40 minutes de son, environ une demi-heure au même rythme). La marche à suivre est à la fin.
 
 ## Les mots employés
 
-- **Positif** : l'enregistrement porte un intervalle encore valable d'A. blanci sûr (`blanci` ou `blanci_chorus`) dans la dernière version de son écoute. Tous les effectifs de ce document suivent cette règle, sur les enregistrements gardés par le contrôle qualité.
+- **Positif** : un intervalle encore valable d'A. blanci sûr (`blanci` ou `blanci_chorus`) touche l'extrait ou l'enregistrement. Une réécoute ne retire que ce qu'elle couvre. Tous les effectifs de ce document suivent cette règle, sur les enregistrements gardés par le contrôle qualité.
+- **Douteux** : aucun A. blanci sûr, mais un « A. blanci ? ». Dans le test, il n'est compté ni positif ni négatif : il n'est pas jugé, et son nombre est donné.
 - **Point d'écoute** : un enregistreur à un endroit. Il est tout entier dans l'entraînement ou tout entier dans le test.
 - **Rappel** : sur 100 enregistrements où l'espèce chante, combien le détecteur en trouve.
 - **AP** (précision moyenne) : une note entre 0 et 1. Elle est haute quand les enregistrements avec l'espèce sont classés devant les autres.
@@ -25,25 +26,25 @@ Pour commencer le 4 janvier : écouter d'abord le pilote de 20 enregistrements (
 
 ## A. Ce que le test actuel peut mesurer
 
-| Jeu | Extraits positifs | Enregistrements positifs | Points d'écoute positifs |
-|---|---|---|---|
-| Entraînement (lots 1 et 2) | 69 sur 420 | 69 sur 420 | 21 sur 95 |
-| Test v1, entier | 56 sur 954 | 24 sur 246 | 5 sur 59 |
-| Niveau 1, points nouveaux de 2026 | 10 sur 324 | 3 sur 81 | 2 sur 24 |
-| Niveau 2, RNRT | 0 sur 328 | 0 sur 82 | 0 sur 32 |
-| Niveau 3, stations de 2023 | 46 sur 302 | 21 sur 83 | 3 sur 3 |
+| Jeu | Extraits positifs | Extraits douteux | Enregistrements positifs | Enregistrements douteux | Points d'écoute positifs |
+|---|---|---|---|---|---|
+| Entraînement (lots 1 et 2) | 69 sur 420 | 17 | 69 sur 420 | 17 | 21 sur 95 |
+| Test v1, entier | 64 sur 984 | 33 | 25 sur 246 | 10 | 5 sur 59 |
+| Niveau 1, points nouveaux de 2026 | 10 sur 324 | 5 | 3 sur 81 | 2 | 2 sur 24 |
+| Niveau 2, RNRT | 0 sur 328 | 4 | 0 sur 82 | 1 | 0 sur 32 |
+| Niveau 3, stations de 2023 | 54 sur 332 | 24 | 22 sur 83 | 7 | 3 sur 3 |
 
-Les 56 extraits positifs et les 5 points d'écoute du relevé du 24/12 sont confirmés. Les totaux diffèrent un peu : 954 extraits et non 938, 420 et non 424. Ici, un extrait douteux reste compté comme écouté et non positif, et les enregistrements écartés depuis par le contrôle qualité sont retirés. L'entraînement est compté sur les écoutes de Léonard. Trois extraits de 2026 qu'il a laissés négatifs sont positifs pour Benoît : l'entraînement a donc 26 positifs de 2026 d'après Léonard seul, 29 si l'on suit l'un ou l'autre, comme le font les têtes et les simulations. Le compte utile est celui des enregistrements : quatre extraits d'un même enregistrement ne sont pas quatre preuves.
+Ces comptes ont été refaits le 25/12/2026. Le test est compté en extraits de 30 secondes : une écoute faite d'un bloc de 2 minutes en fait quatre, comme au jugement. Ce sont les mêmes comptes que ceux du banc (984 extraits, 64 positifs, 33 douteux ; 246 enregistrements, 25 positifs, 10 douteux). La première version de ce document en donnait 56 sur 954 et 24 sur 246 : elle gardait ces blocs entiers, ne lisait que la dernière version de chaque écoute et comptait les douteux comme négatifs. L'entraînement est compté sur les écoutes de Léonard. Trois extraits de 2026 sont positifs d'après Benoît, mais avec un doute écrit : ils sont ici parmi les 17 douteux. L'entraînement a donc 26 positifs de 2026 sur 18 points d'écoute avec cette règle, et 29 sur 19 si l'on suit l'un ou l'autre annotateur, comme le font les têtes et les simulations. Le compte utile est celui des enregistrements : quatre extraits d'un même enregistrement ne sont pas quatre preuves.
 
 ![Ce que test_v1 sait du rappel](jeux-v2/figures/largeurs.png)
 
 - **Niveau 1** : l'intervalle du rappel va de 16 % à 100 %. Autant dire qu'on ne sait rien. Celui de l'AP va de 0,33 à 1.
-- **RNRT** : le rappel ne se mesure pas, faute de chant. Ce niveau dit seulement que l'espèce y est rare ou absente (moins de 11 % des enregistrements).
-- **2023** : 21 positifs, mais sur 3 points d'écoute seulement. L'intervalle va de 8 % à 100 %, parce que trois lieux ne disent presque rien d'un quatrième.
-- **Un enregistrement est compté négatif ici à tort** : `c27de01d600d8c54` (Molokoi, 2023) a été écouté en entier, avec des A. blanci sûrs, puis réécouté de 30 à 60 secondes seulement avec un « A. blanci ? ». Ce document ne lit que la réécoute. Les étiquettes sûres du reste de la première écoute sont encore valables : le test a donc 25 enregistrements positifs et non 24, et le niveau 3 en a 22 et non 21. Correction du 25/12/2026 ; les calculs n'ont pas été refaits, le niveau 1 et RNRT ne changent pas, la recommandation non plus.
-- **Test entier** : le rappel va de 26 % à 96 %, et l'AP de 0,61 à 0,94. Mais ce mélange est surtout une mesure de 2023.
+- **RNRT** : le rappel ne se mesure pas, faute de chant. Ce niveau dit seulement que l'espèce y est rare ou absente (moins de 12 % des enregistrements).
+- **2023** : 22 positifs, mais sur 3 points d'écoute seulement. L'intervalle va de 10 % à 100 %, parce que trois lieux ne disent presque rien d'un quatrième. **Limite** : à Molokoï, la station du test et celle de l'entraînement sont voisines. Elles ne sont pas le même point d'écoute, mais elles peuvent entendre les mêmes mâles. Le niveau 3 dit donc ce que vaut un modèle à une autre station d'une forêt connue, pas dans un lieu éloigné. Le banc n'est pas touché : il écarte Molokoï en entier.
+- **Une réécoute partielle avait faussé le compte** : `c27de01d600d8c54` (Molokoï, 2023) a été écouté en entier, avec des A. blanci sûrs, puis réécouté de 30 à 60 secondes seulement avec un « A. blanci ? ». La première version de ce document ne lisait que la réécoute et le comptait négatif. Il est maintenant positif, et le script du jugement suit la même règle que le banc (`commun_jeux.verite_extraits`).
+- **Test entier** : le rappel va de 28 % à 96 %, et l'AP de 0,69 à 0,94. Mais ce mélange est surtout une mesure de 2023. L'AP elle-même passe de 0,74 à 0,84, avec les mêmes scores : 0,75 en rendant positif l'enregistrement de Molokoï, puis 0,84 en ne jugeant plus les 10 douteux, qui comptaient comme des erreurs du détecteur. Ce n'est donc pas un progrès du détecteur.
 
-**Méthode.** Chaque enregistrement compte à l'inverse de sa probabilité de tirage (Horvitz et Thompson, 1952). L'intervalle traite chaque point d'écoute comme un bloc (Korn et Graubard, 1998), sauf celui de l'AP, obtenu par 1 000 tirages avec remise des points d'écoute. Le détecteur utilisé pour ce diagnostic n'est candidat à rien : aucun modèle du banc n'a été lu sur le test. **Limite** : avec moins d'une dizaine de points d'écoute positifs, l'intervalle de l'AP est trop étroit ; il se lit comme un ordre de grandeur.
+**Méthode.** Chaque enregistrement compte à l'inverse de sa probabilité de tirage (Horvitz et Thompson, 1952). L'intervalle traite chaque point d'écoute comme un bloc (Korn et Graubard, 1998), sauf celui de l'AP, obtenu par 1 000 tirages avec remise des points d'écoute. Le détecteur utilisé pour ce diagnostic est la moyenne de trois têtes logistiques, une par encodeur. Ce n'est pas la première lecture de test_v1 : du 3 au 7 décembre, une tête logistique sur chacun des trois encodeurs du banc y a déjà été jugée (`documentation/modeles/comparaison.md`), et le 11 décembre deux autres, sur Perch 2.0 et BirdNET 3.0.1 (`documentation/stockage-embeddings-int8.md`). Ces résultats ne doivent pas servir à choisir. Le complément proposé, jamais écouté, est la partie vraiment neuve du test. Le diagnostic a été refait le 25/12 avec le même détecteur, seulement pour corriger les étiquettes. **Limite** : avec moins d'une dizaine de points d'écoute positifs, l'intervalle de l'AP est trop étroit ; il se lit comme un ordre de grandeur.
 
 ## B. Le test ressemble-t-il au corpus ?
 
@@ -80,7 +81,7 @@ La vérité n'est connue que pour les enregistrements écoutés. On fabrique don
 
 ![Positifs et largeur d'intervalle de chaque option](jeux-v2/figures/options.png)
 
-| Option | Écoute | Positifs de 2026 | Points d'écoute positifs | Largeur de l'intervalle du rappel | Biais du rappel | Erreur type de l'AP | Corpus : campagnes couvertes |
+| Option | Écoute, au rythme de test_v1 | Positifs de 2026 | Points d'écoute positifs | Largeur de l'intervalle du rappel | Biais du rappel | Erreur type de l'AP | Corpus : campagnes couvertes |
 |---|---|---|---|---|---|---|---|
 | 1. Garder test_v1 | 0 h | 6 (3 en vrai) | 5 (2 en vrai) | 92 points | + 4 points | 0,26 | 8 sur 12 |
 | 2a. Compléter au hasard, tous les points d'écoute de test mélangés (premier témoin) | 4,6 h | 10 | 8 | 86 | 0 | 0,20 | 8 |
@@ -133,24 +134,28 @@ Un point d'écoute où l'on a trouvé l'espèce en trois extraits est un lieu o�
 
 La file est prête dans `rapports/autonomie-noel/jeux/file_proposee/`. Les 181 fichiers audio ont été retrouvés sur les disques branchés, et aucun n'a déjà été écouté.
 
-| Groupe | Strate de score | Enregistrements | Tirés | Dont pilote | Positifs prévus |
-|---|---|---|---|---|---|
-| Niveau 1 | haute (5 % des scores) | 228 | 59 (3 au plus par point d'écoute) | 9 | 17,6 |
-| Niveau 1 | moyenne (20 % suivants) | 916 | 45 | 4 | 2,9 |
-| Niveau 1 | basse | 3 432 | 20 | 2 | 0,2 |
-| RNRT | haute | 363 | 32 (1 par point d'écoute) | 3 | 4,5 |
-| RNRT | moyenne | 1 456 | 15 | 1 | 0,4 |
-| RNRT | basse | 5 460 | 10 | 1 | 0,1 |
+| Groupe | Strate de score | Enregistrements | Tirés | Dont pilote |
+|---|---|---|---|---|
+| Niveau 1 | haute (5 % des scores) | 228 | 59 (3 au plus par point d'écoute) | 9 |
+| Niveau 1 | moyenne (20 % suivants) | 916 | 45 | 4 |
+| Niveau 1 | basse | 3 432 | 20 | 2 |
+| RNRT | haute | 363 | 32 (1 par point d'écoute) | 3 |
+| RNRT | moyenne | 1 456 | 15 | 1 |
+| RNRT | basse | 5 460 | 10 | 1 |
 
-1. Copier `test_v2_pilote/` dans `detecteurs/Blanci/annotations/files_ecoute/` et l'écouter dans le poste d'annotation. Ne pas ouvrir `tirage.csv` avant d'avoir tout fini : savoir qu'un score est haut influence l'oreille.
+1. Copier `test_v2_pilote/` dans `detecteurs/Blanci/annotations/files_ecoute/` et l'écouter dans le poste d'annotation. Avant d'avoir tout fini, n'ouvrir ni `tirage.csv`, ni `scripts/jeux_v2/resultats/file_proposee.csv`, ni `rapports/autonomie-noel/jeux/a_ouvrir_apres_ecoute.md` : savoir où les scores sont hauts influence l'oreille. Ce dernier fichier garde ce qui a été retiré d'ici pour cette raison.
 2. Compter les positifs du pilote. On en attend 4 environ sur 20. Avec 2 ou plus, continuer. Avec 0 ou 1, la prévision est sans doute trop optimiste : en parler avant de continuer, et regarder les options 3b et 2d. Vingt écoutes donnent un indice, pas une preuve.
-3. Copier `test_v2/` et l'écouter en entier (161 enregistrements, environ 4 h). Un enregistrement sauté fausse la mesure. Écouter les 2 minutes en une fois ou en quatre extraits revient au même : le script de mesure vérifie la durée entendue.
+3. Copier `test_v2/` et répondre pour tous ses enregistrements (161, soit 5 h 22 de son, environ 4 h au rythme de test_v1). Un enregistrement sauté fausse la mesure. Écouter les 2 minutes en une fois ou en quatre extraits revient au même : le script de mesure vérifie la durée couverte par les réponses, toutes versions réunies.
+
+   **Faut-il tout entendre ?** Le rythme de test_v1 est de 23 secondes en moyenne par extrait de 30 secondes, avec une médiane de 6 secondes (temps entre deux réponses, 940 intervalles de moins de 5 minutes) : au moins la moitié des extraits n'ont donc pas été entendus en entier, sans doute jugés sur le spectrogramme. Choix proposé, le même pour les deux parties du test : juger à l'œil un extrait dont la bande d'A. blanci (4,5 à 5,4 kHz) est vide, et écouter au casque dès que quelque chose s'y voit, ou s'il pleut. Limite : un chant très faible peut échapper à l'œil, et cette perte n'a pas été mesurée. Pour ne prendre aucun risque, compter les 6 h entières.
 4. Mettre ces enregistrements hors de l'entraînement. **Attention : aucun jeu gelé n'existe aujourd'hui sur ce poste**, et `kit blanci train` apprend sur toutes les écoutes non gelées, celles de test_v1 comprises. Il faut geler test_v1 et son complément avant le prochain entraînement.
-5. Quand le modèle est choisi, et une seule fois, le juger (`scores.csv` : `recording_id` et `score`) :
+5. Quand le modèle est choisi, et une seule fois, le juger. C'est le seul jugement du test : ne pas lancer aussi `juger_test.py --complement-abandonne`. Les scores viennent des modèles réappris dans le second dossier du banc (marche à suivre : `scripts/banc_blanci/PROTOCOLE.md`). Un fichier par modèle, trois au plus, tous dans le même appel (`scores.csv` : `recording_id`, `start_s` et `score`, une ligne par extrait de 30 s), et un seuil par fichier, ou « aucun » pour une moyenne de rangs :
 
 ```
 uv run --no-sync python scripts/jeux_v2/mesurer.py --scores scores.csv --seuil <seuil réglé sur l'entraînement>
 ```
+
+   Le script donne, à chaque niveau, par extrait et par enregistrement : l'AP, le rappel, la précision, la présence de l'espèce, et les fausses alertes en nombre et en part pondérée, avec leurs intervalles. Il s'arrête sans rien juger si la file n'est pas écoutée en entier. Une fois le jugement rendu, un second est refusé.
 
 Pour doubler la file sans perdre une écoute : `uv run --no-sync python scripts/jeux_v2/tirer_file.py --facteur 2 --sortie <autre dossier>`. La mesure se fait alors avec le `cadre.parquet` de ce dossier (`--cadre`).
 
@@ -158,7 +163,7 @@ Pour doubler la file sans perdre une écoute : `uv run --no-sync python scripts/
 
 - **Score** : la moyenne de trois têtes logistiques, une par encodeur, apprises sur les lots 1 et 2 seulement. Trois encodeurs, pour n'en favoriser aucun.
 - **Qui peut être tiré** : les points d'écoute de test de 2026, jamais écoutés. Mataroni en mai est laissé de côté : le plan validé le 17/12 le garde pour un contrôle après le gel.
-- **Strate haute** : le même nombre par point d'écoute. Sinon, un seul micro de Mataroni (2LA04468) prendrait une grande part des places.
+- **Strate haute** : le même nombre par point d'écoute. Sinon, un seul micro pourrait prendre une grande part des places.
 - **Répartition** : huit répartitions par strates et un tirage au hasard ont été essayés à nombre d'écoutes égal. Les huit se valent à peu près ; celle retenue a une des plus petites erreurs sur le rappel.
 - **Probabilité de chaque enregistrement** : elle réunit la chance d'être dans test_v1 et celle d'être dans le complément. Elle n'est jamais nulle. Celle de test_v1 a été recalculée avec la règle du kit ; pour la grande majorité des enregistrements déjà tirés, elle est égale à celle écrite dans la file. Les autres diffèrent parce que le contrôle qualité a changé depuis.
 
@@ -178,7 +183,8 @@ L'intervalle à annoncer est donc celui « pour d'autres points d'écoute ». L'
 ## Ce qui reste incertain
 
 - **Le nombre de positifs prévu repose sur 32 écoutes positives de 2026**, dont 3 dans le test. La courbe annonce 6 positifs de 2026 dans test_v1, qui en a 3 : les prévisions peuvent être deux fois trop hautes. Le pilote est là pour cela.
-- **RNRT** : la courbe ne connaît pas le site. Elle y prévoit 5 positifs alors que 82 écoutes n'en ont donné aucun. Le micro 2LA04519 a beaucoup de scores hauts : l'espèce, ou un son qui lui ressemble. Dans les deux cas, l'écoute sera utile.
+- **RNRT** : la courbe ne connaît pas le site. Ses prévisions y sont donc moins sûres qu'ailleurs.
+- **La courbe des prévisions n'a pas été refaite le 25/12.** Elle a été ajustée avec 24 enregistrements positifs dans le test et les douteux comptés négatifs. Le changement porte surtout sur 2023 ; en 2026, 3 enregistrements douteux passaient pour négatifs. Cette courbe a aidé à choisir combien d'enregistrements prendre par strate, mais elle n'entre ni dans les probabilités de tirage, ni dans la mesure : celle-ci reste juste.
 - **Les points d'écoute d'entraînement ont des scores un peu flatteurs**, puisque les têtes les ont appris. Le rappel des options 3a, 3b et 4 est donc un peu trop beau. Le nombre de positifs de l'option 4, lui, est sous-estimé par la simulation (23 au lieu de 29).
 - **Une nouvelle forêt n'est pas testée.** Aucun test tiré dans ce corpus ne le peut.
 

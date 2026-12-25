@@ -4,12 +4,13 @@
 
 Écrit dans `scripts/jeux_v2/resultats/` :
 
-- `effectifs.csv` : écoutes, positifs et points d'écoute positifs, par jeu et par niveau ;
+- `effectifs.csv` : écoutes, positifs, douteux et points d'écoute positifs, par jeu et par niveau,
+  en extraits de 30 s et en enregistrements ;
 - `largeurs.csv` : rappel, AP et prévalence de test_v1 avec leurs intervalles, par niveau. Le
-  détecteur jugé est le score auxiliaire (`strates.py`), qui n'est candidat à rien : aucun modèle
-  du banc n'est lu sur le test. Seuil : celui qui trouve 80 % des extraits positifs de
-  l'entraînement, chaque point étant noté par une tête qui ne l'a pas appris. C'est la largeur qui
-  se lit, pas la valeur ;
+  détecteur jugé est le score auxiliaire (`strates.py`), la moyenne de trois têtes logistiques.
+  Les enregistrements douteux ne sont pas jugés. Le résultat ne sert à aucun choix. Seuil : celui
+  qui trouve 80 % des extraits positifs de l'entraînement, chaque point étant noté par une tête qui
+  ne l'a pas appris. C'est la largeur qui se lit, pas la valeur ;
 - `largeurs_theoriques.csv` : largeur de l'intervalle d'un rappel selon le nombre de positifs et
   de points d'écoute où ils se trouvent.
 """
@@ -27,13 +28,14 @@ RHO = (0.0, 0.1, 0.3)  # ressemblance des détections d'un même point (0 : aucu
 
 
 def effectifs(con, rec: pd.DataFrame) -> pd.DataFrame:
-    lus = J.ecoutes(con)
-    d = pd.concat(
-        [
-            J.apparier(f, lus)[["recording_id", "offset_s", "pos", "file"]]
-            for f in (*J.FILES_TRAIN, "test_v1")
-        ]
-    )
+    derniers = J.ecoutes(con)
+    d = pd.concat([J.apparier(f, derniers) for f in J.FILES_TRAIN])
+    d = d[["recording_id", "start_s", "file"]].assign(end_s=d["start_s"] + J.EXTRAIT_S)
+    # Le test en extraits de 30 s, comme au jugement : une écoute de 120 s en fait quatre.
+    test = J.en_extraits(J.verite_test(con, rec)["recording_id"]).assign(file="test_v1")
+    d = pd.concat([d, test], ignore_index=True)
+    d["y"] = J.verite_extraits(d, *J.annotations(con))
+    d["pos"] = d["y"] == 1
     # Le contrôle qualité a écarté depuis quelques enregistrements écoutés : ils ne comptent pas.
     d = d.merge(rec[["recording_id", "point", "niveau", "campagne"]], on="recording_id")
     groupes = [("Entraînement", d["file"].isin(J.FILES_TRAIN)), ("Test v1", d["file"] == "test_v1")]
@@ -43,13 +45,16 @@ def effectifs(con, rec: pd.DataFrame) -> pd.DataFrame:
     lignes = []
     for nom, masque in groupes:
         g, p = d[masque], d[masque & d["pos"]]
+        entier = J.reunir_extraits(g["y"], g["recording_id"])
         lignes.append(
             {
                 "jeu": nom,
                 "extraits": len(g),
                 "extraits_positifs": len(p),
+                "extraits_douteux": int((g["y"] < 0).sum()),
                 "enregistrements": g["recording_id"].nunique(),
                 "enregistrements_positifs": p["recording_id"].nunique(),
+                "enregistrements_douteux": int((entier < 0).sum()),
                 "points": g["point"].nunique(),
                 "points_positifs": p["point"].nunique(),
                 "campagnes_positives": p["campagne"].nunique(),
@@ -77,7 +82,7 @@ def main() -> None:
     train_pos = cal[(cal["jeu"] == J.TRAIN) & (cal["y"] == 1)]
     seuil = float(train_pos["score"].quantile(0.2))
     t = J.verite_test(con, rec).merge(T.lire_scores(), on="recording_id")
-    t = t[t["score"].notna()]
+    t = t[t["score"].notna() & (t["y"] >= 0)]
     lignes = []
     for nom, garde in [("test_v1 entier", np.ones(len(t), bool))] + [
         (J.NOMS_NIVEAUX[n], (t["niveau"] == n).to_numpy()) for n in J.NIVEAUX_TEST

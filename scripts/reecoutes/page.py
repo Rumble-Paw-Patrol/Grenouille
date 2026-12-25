@@ -24,6 +24,12 @@ GROUPES = {
 }  # fmt: skip
 
 
+ATTENTE_BLANCINET = (
+    "masqué, parce que cet extrait est dans le test. Réponds d'abord au poste pour toutes les "
+    "fiches de cet enregistrement, puis coche « écouté » : la ligne apparaît."
+)
+
+
 def nombre(x, chiffres: int = 1) -> str:
     """Nombre écrit à la française ; tiret si absent."""
     if x is None or (isinstance(x, float) and math.isnan(x)):
@@ -141,9 +147,14 @@ def fiche(x: dict, signal: dict, reperes: dict) -> str:
     sources = [f"<li><b>Écoutes</b><ul>{ecoutes}</ul></li>"]
     if x["rapport"]:
         sources.append(f"<li><b>Rapport</b> : {_e(x['rapport'])}</li>")
+    # Test : BlanciNet, et la ligne « Autre » qui peut citer ses détections, restent masqués jusqu'à
+    # la réponse. Sinon le test ne pourrait plus servir à comparer un modèle à BlanciNet.
+    masque = ' class="apres"' if x["jeu"] == "test" else ""
     if x["autre"]:
-        sources.append(f"<li><b>Autre</b> : {_e(x['autre'])}</li>")
-    sources.append(f"<li><b>BlanciNet</b> : {_e(x['blancinet'])}</li>")
+        sources.append(f"<li{masque}><b>Autre</b> : {_e(x['autre'])}</li>")
+    sources.append(f"<li{masque}><b>BlanciNet</b> : {_e(x['blancinet'])}</li>")
+    if masque:
+        sources.append(f'<li class="attente"><b>BlanciNet</b> : {ATTENTE_BLANCINET}</li>')
     cles = [k for k in x if k.startswith("score_")]
     if cles:
         dits = ", ".join(f"{k.removeprefix('score_')} {nombre(x[k], 2)}" for k in cles)
@@ -236,7 +247,8 @@ def _attendus(a: dict, contexte: dict) -> str:
  l'entraînement sans l'avoir vu ({a["extraits"]} extraits, dont {a["positifs"]["effectif"]}
  positifs). Un extrait est suspect quand au moins deux encodeurs sur trois contredisent son
  étiquette : un négatif noté au moins comme la moyenne des positifs, ou un positif noté au plus
- comme la moyenne des négatifs (règle de l'apprentissage confiant, Northcutt et al., 2021).</p>
+ comme la moyenne des négatifs (seuils de l'apprentissage confiant, Northcutt et al., 2021 ;
+ le vote entre encodeurs est de nous).</p>
 <table class="large"><tr><th></th><th>Extraits</th><th>Suspects</th><th>Par les trois encodeurs</th>
 <th>Attendus si les encodeurs se trompaient chacun de son côté</th></tr>
 <tr><td>Négatifs au score haut</td><td>{n["effectif"]}</td><td>{n["suspects"]}</td>
@@ -309,6 +321,7 @@ nav{position:sticky;top:0;background:var(--fond);padding:10px 0;border-bottom:1p
  var(--trait);
 display:flex;gap:14px;flex-wrap:wrap;align-items:center;z-index:2}select,button{font:inherit}
 article.fait{opacity:.6}
+article:not(.fait) .apres,article.fait .attente{display:none}
 """
 
 SCRIPT = """
@@ -374,7 +387,9 @@ def page(
  vider
  le filtre « Pas encore écoutés par » : ces extraits ont presque tous déjà été écoutés, le poste les
  sauterait.</li>
-<li>La case « écouté » ne vaut que dans ce navigateur, elle n'écrit rien en base.</li></ol></div>
+<li>La case « écouté » ne vaut que dans ce navigateur, elle n'écrit rien en base. Pour un extrait du
+ test, ne la cocher qu'après avoir répondu au poste : elle découvre ce que dit BlanciNet.</li></ol>
+</div>
 <h2>Ordre proposé</h2><ul>{guide}</ul>
 <p>Dans une priorité, les extraits d'un même enregistrement se suivent. {n_test} fiches viennent du
  test. <b>Aucun extrait du test n'a été choisi d'après nos modèles</b> : ce serait corriger le test

@@ -18,13 +18,13 @@ point est la station, la même toute l'année, et les lignes sont les six pério
 Les dates affichées sont celles des enregistrements gardés par le contrôle qualité.
 
 Inventaire et drapeaux : fonctions de `kit.exploration.inventaire`, nommées à côté du chiffre.
-Écoutes : exports versionnés d'A. blanci, règle de `presentation_10/chiffres.py` (dernière version
-de l'extrait, `remplace_par` vide ; intervalle `valable` ; `blanci` ou `blanci_chorus`). « A.
-blanci ? » est compté à part. Les retours de Benoît (20 extraits, en base seulement) n'y sont pas :
-certains reprennent nos intervalles en disant qu'ils sont faux (annotations/README.md). Un extrait
-qu'il a relu et que nous n'avons pas réannoté n'a plus d'intervalle `valable` : il n'est compté ni
-dans les positifs ni dans « A. blanci ? ». Les fiches citent ces retours à la main. Les
-étiquettes par fenêtre (table `labels`) sont données à part.
+Écoutes : exports versionnés d'A. blanci. Un enregistrement est positif s'il porte un intervalle
+`valable` de `blanci` ou `blanci_chorus`, quelle que soit la version de l'écoute qui le porte : une
+réécoute ne retire que ce qu'elle couvre. « A. blanci ? » est compté à part. Les retours de Benoît
+(20 extraits, en base seulement) n'y sont pas : certains reprennent nos intervalles en disant qu'ils
+sont faux (annotations/README.md). Un extrait qu'il a relu et que nous n'avons pas réannoté n'a plus
+d'intervalle `valable` : il n'est compté ni dans les positifs ni dans « A. blanci ? ». Les fiches
+citent ces retours à la main. Les étiquettes par fenêtre (table `labels`) sont données à part.
 """
 
 from __future__ import annotations
@@ -105,11 +105,12 @@ def ecoutes() -> pd.DataFrame:
     valables = intervalles[intervalles["valable"]]
     surs = set(valables.loc[valables["label"].isin(SURS), "span_id"])
     doutes = set(valables.loc[valables["label"].eq("blanci_uncertain"), "span_id"])
-    derniers = extraits[extraits["remplace_par"].isna()]
-    derniers = derniers.assign(pos=derniers["span_id"].isin(surs),
-                               doute=derniers["span_id"].isin(doutes),
-                               plan=derniers["source"].eq("plan"))
-    out = derniers.groupby("recording_id")[["pos", "doute", "plan"]].any()
+    # Toutes les versions : `valable` dit déjà ce qu'une réécoute a remplacé. Exiger en plus la
+    # dernière version perdrait ce qu'une réécoute partielle ne couvre pas.
+    extraits = extraits.assign(pos=extraits["span_id"].isin(surs),
+                               doute=extraits["span_id"].isin(doutes),
+                               plan=extraits["source"].eq("plan"))
+    out = extraits.groupby("recording_id")[["pos", "doute", "plan"]].any()
     out["doute"] &= ~out["pos"]
     return out.reset_index()
 
