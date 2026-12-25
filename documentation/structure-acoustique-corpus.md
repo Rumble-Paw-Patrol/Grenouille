@@ -1,6 +1,6 @@
 # Structure acoustique du corpus d'A. blanci
 
-Étude ouverte le 14/12/2026, à la demande de Léonard. État : **points 1 et 2 faits ; points 3 à 7 à venir.**
+Étude ouverte le 14/12/2026, à la demande de Léonard. État : **points 1, 2, 5 et 7 faits (5 et 7 le 24/12/2026) ; points 3, 4 et 6 à venir.**
 
 ## Pourquoi cette étude
 
@@ -12,9 +12,9 @@ Sept questions :
 2. Les plus proches voisines d'une fenêtre viennent-elles du même enregistrement, du même point, du même site ? Avec le cas d'école de la pluie. **(fait)**
 3. Peut-on deviner le site d'un point d'écoute jamais vu ? RNRT se confond-il avec Trésor ?
 4. L'enregistreur laisse-t-il une trace, indépendamment du lieu ?
-5. De combien le score du détecteur baisse-t-il quand on tient à l'écart un enregistrement, puis un point, puis une campagne entière ?
+5. De combien le score du détecteur baisse-t-il quand on tient à l'écart un enregistrement, puis un point, puis une campagne entière ? **(fait)**
 6. Les cartes, pour illustrer seulement.
-7. Le test est-il aussi loin de l'entraînement que le terrain l'est ?
+7. Le test est-il aussi loin de l'entraînement que le terrain l'est ? **(fait)**
 
 ## Vocabulaire
 
@@ -120,7 +120,7 @@ Sans une campagne, à tour de rôle (`resultats/point1_sans_campagne.csv`, tout 
 - **Que la pluie compte peu.** Sa part est faible d'abord parce qu'elle est rare (3 % des fenêtres) : un facteur rare explique peu de variance même s'il déplace beaucoup les fenêtres concernées. Le cas d'école du point 2 mesure ce déplacement. Le marqueur lui-même n'est pas validé, et pour Perch 2.0 il vient du même réseau que les embeddings.
 - **Que le « jour » est bien séparé de l'« enregistrement » avec les poses de 2023.** En 2023, l'échantillon a environ un enregistrement par jour et par point ; les deux niveaux s'y distinguent mal. Le tableau de 2026 seul est le plus sûr.
 
-### Pour le découpage entraînement / test (provisoire, en attendant le point 5)
+### Pour le découpage entraînement / test (à lire avec le point 5)
 
 Ce que deux fenêtres séparées entre entraînement et test ont encore en commun, en % de la variance de 2026 (somme des niveaux qu'elles partagent) :
 
@@ -209,6 +209,100 @@ Probabilité que le même point d'écoute ressemble plus à la pluie qu'un autre
 - **Que ces proportions valent pour le corpus entier.** L'échantillon a 4 fenêtres par enregistrement et 40 enregistrements par point : avec tout le corpus, les voisines du même point seraient plus nombreuses encore. C'est l'écart au hasard qui se lit, pas la part elle-même.
 - **Ce que cela coûte au détecteur.** C'est le point 5.
 
+## Point 5 : de combien le score baisse-t-il quand on écarte plus de l'entraînement ?
+
+### Méthode
+
+On juge toujours les mêmes extraits de 30 s, avec la même tête (régression logistique du kit, C = 0,001). Seul change ce que l'entraînement a le droit de contenir : tout sauf l'enregistrement jugé, puis rien de son point d'écoute, puis rien de sa campagne, puis rien de sa forêt.
+
+- **Données** : les extraits écoutés des lots 1, 2 et de test_v1, réunis (dernière version de chaque écoute, A. blanci sûr). C'est une étude de méthode : aucun modèle n'en sort, aucun réglage n'y est choisi.
+- **Campagnes jugées** : les quatre qui ont assez de positifs. Mataroni de janvier (35 extraits positifs, 28 enregistrements, 18 points d'écoute), Kaw 2023 (20, 17 et 2), Molokoï 2023 (41, 29 et 2), Trésor 2023 (39 ou 40 selon l'encodeur, 19 et 2).
+- **Forêts** : Mataroni, Molokoï, et le continuum de Kaw (Kaw, Trésor, RNRT, Patawa Est, Patawa Ouest, CDR).
+- **Témoin** : écarter plus, c'est aussi apprendre sur moins. Le témoin écarte seulement le point d'écoute, mais retire au hasard autant d'enregistrements positifs et négatifs que le niveau comparé. L'écart au témoin est ce que coûte l'éloignement lui-même.
+- **Mesure** : AP des extraits, moyenne des quatre campagnes. Plis et retraits au hasard refaits 5 fois. Intervalles à 95 % par 300 tirages avec remise des enregistrements, les mêmes pour tous les niveaux.
+
+### Résultats
+
+![AP selon ce qu'on écarte de l'entraînement](structure-acoustique/figures/point5_ecart.png)
+
+Écarts d'AP, en points (100 points = 1), intervalle à 95 % entre crochets (`resultats/point5_ecarts.csv`) :
+
+| Écart | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 |
+|---|---|---|---|
+| Point d'écoute contre enregistrement | −0,4 [−2,3 ; 1,6] | −1,1 [−3,3 ; 0,8] | 0,0 [−0,8 ; 0,7] |
+| Campagne contre point d'écoute | −2,1 [−4,4 ; −0,4] | −5,7 [−11,0 ; −1,4] | 0,1 [−1,3 ; 1,9] |
+| Campagne contre témoin de même taille | −1,2 [−3,8 ; 1,0] | −5,7 [−11,4 ; −0,9] | 0,2 [−1,5 ; 2,2] |
+| Forêt contre campagne | −1,0 [−2,3 ; 0,4] | −1,3 [−3,7 ; 0,7] | −1,1 [−3,6 ; 0,8] |
+| Forêt contre enregistrement | −3,5 [−6,3 ; −0,8] | −8,1 [−14,4 ; −2,6] | −1,0 [−3,7 ; 1,0] |
+
+À Mataroni seul, écarter la campagne coûte 22 points à BirdNET 2.4 (0,74 à 0,52, écart [−40 ; −7]), 4 points à Perch 2.0 [−8 ; 0,5] et rien de visible à BirdNET 3.0.1 (+2 [−1 ; 7]).
+
+### Ce qu'on peut dire
+
+- **Écarter le point d'écoute ne coûte presque rien** (1 point au plus, aucun écart net), alors que le point 2 montrait que le point d'écoute fournit beaucoup de voisines. Les fenêtres se ressemblent par leur fond sonore, et la tête ne s'appuie pas beaucoup dessus.
+- **La campagne compte, selon l'encodeur.** L'écart est net pour BirdNET 2.4, même à taille d'entraînement égale : c'est bien l'éloignement qui coûte. Il est petit pour Perch 2.0, et une partie vient du nombre d'exemples. Il n'est pas visible pour BirdNET 3.0.1.
+- **Pour choisir un encodeur, il faut donc écarter des campagnes entières.** Des folds par point d'écoute cacheraient le défaut de BirdNET 2.4.
+
+### Ce qu'on ne peut pas dire
+
+- **Que BirdNET 3.0.1 ne perdra rien dans une forêt nouvelle.** Quatre campagnes seulement, dont trois de 2023. Les intervalles retirent au sort des enregistrements, pas des lieux : ils ne disent rien d'autres points d'écoute ni d'autres campagnes, et sont donc trop étroits pour cette question.
+- **La différence entre campagne et forêt** repose sur Kaw et Trésor seulement : pour Mataroni et Molokoï, aucune autre campagne écoutée n'est dans la même forêt.
+- **Que l'ordre vaut pour une autre tête.** Avec une régularisation dix fois plus faible (C = 0,01, Perch 2.0 seulement), le sens est le même : −2,9 pour la campagne, −5,6 de l'enregistrement à la forêt.
+
+## Point 7 : le test est-il aussi loin de l'entraînement que le terrain l'est ?
+
+### Méthode
+
+La distance d'une fenêtre à l'entraînement est 1 − cosinus avec sa plus proche voisine parmi les fenêtres écoutées des lots 1 et 2. On compare les distances du test et du corpus non annoté.
+
+- **Test** : 8 fenêtres au plus par enregistrement de test_v1, soit 1 941 à 1 944 fenêtres sur 59 points d'écoute. Chacune compte à l'inverse de sa probabilité de tirage.
+- **Corpus** : l'échantillon équilibré du point 1, sans les enregistrements écoutés (39 184 fenêtres, 181 points d'écoute), repondéré pour redonner à chaque point d'écoute, mois et tranche horaire son poids réel. 0,5 % du corpus est dans une cellule sans tirage, donc perdu. Un point d'écoute est ici celui de la partition : un micro revenu au même site compte pour un seul point, d'où 181 et non 199.
+- **Résultat** : la chance qu'une fenêtre du corpus soit plus loin de l'entraînement qu'une fenêtre du test. 50 % : même éloignement. Au-dessus : le test est trop facile. Intervalle à 95 % par 500 tirages avec remise des points d'écoute.
+- **Couverture** : une fenêtre du corpus n'est « pas couverte » si sa plus proche voisine dans le test est plus loin que pour 95 % des fenêtres du test entre elles, d'un point d'écoute à l'autre. Par construction, 5 % est la valeur attendue pour un corpus semblable au test.
+- **Contrôle** : la moyenne des 10 plus proches voisines donne les mêmes résultats (`resultats/point7_eloignement.csv`).
+
+### Résultats
+
+![Le terrain est-il plus loin de l'entraînement que le test ?](structure-acoustique/figures/point7_eloignement.png)
+
+| Terrain comparé au test | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 |
+|---|---|---|---|
+| Tout le corpus | 40 [34 ; 52] | 42 [29 ; 61] | 49 [39 ; 66] |
+| Points d'écoute jamais appris, 2026 | 50 [45 ; 56] | 58 [51 ; 65] | 61 [53 ; 68] |
+| Points d'écoute jamais appris, 2023 | 50 [41 ; 60] | 51 [32 ; 69] | 53 [39 ; 68] |
+
+Part du corpus que le test ne couvre pas, en % (`resultats/point7_couverture.csv`) :
+
+| Partie du corpus | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 |
+|---|---|---|---|
+| Tout | 4,3 | 6,6 | 6,7 |
+| Trésor 2023 (la plus mal couverte pour les deux BirdNET) | 7,7 | 11,3 | 10,4 |
+| CDR (la plus mal couverte pour Perch 2.0) | 10,5 | 5,1 | 7,4 |
+| Juillet à octobre | 5,9 | 10,2 | 9,8 |
+| Sous la pluie | 1,2 | 0,9 | 1,1 |
+
+Composition, en % des enregistrements (`resultats/point7_composition.csv`) :
+
+| | Corpus | Test, brut | Test, corrigé du tirage | Entraînement |
+|---|---|---|---|---|
+| Campagnes sans aucune écoute de test (Gabaret deux fois, Pai, Mataroni en mai) | 10,9 | 0 | 0 | 0 |
+| Sous la pluie | 3,7 | 0,8 | 1,1 | 2,6 |
+| Milieu de journée (9 h à 15 h) | 42 | 15 | 41 | 13 |
+| Juillet à octobre | 20 | 9 | 25 | 11 |
+
+### Ce qu'on peut dire
+
+- **Dans l'ensemble, le test est aussi loin de l'entraînement que le terrain.** Les intervalles contiennent 50 % pour les trois encodeurs.
+- **En 2026, le test est un peu trop facile pour les deux BirdNET.** Les points d'écoute jamais appris sont plus loin de l'entraînement que ceux du test. Ils comprennent Gabaret et Pai, absents des deux jeux.
+- **Peu d'ambiances manquent au test.** La part non couverte (4 à 7 %) est proche des 5 % attendus.
+- **Les heures et les saisons sont là, une fois corrigées du tirage.** Les manques réels sont les quatre campagnes sans écoute.
+
+### Ce qu'on ne peut pas dire
+
+- **Que le test mesure bien le détecteur.** Une fenêtre qui ressemble au terrain par son fond sonore peut ne contenir aucun chant : le test manque de positifs, et c'est son vrai défaut ([jeux-entrainement-test-v2.md](jeux-entrainement-test-v2.md)).
+- **Que la pluie est bien couverte.** Ses fenêtres ont une voisine dans le test, mais celui-ci n'a que 2 enregistrements marqués « pluie », et le marqueur n'est pas validé.
+- **Ce que vaut une forêt nouvelle** : elle peut être plus loin que tout ce que contient ce corpus.
+
 ## Rejouer
 
 ```
@@ -219,6 +313,13 @@ uv run python scripts/structure_acoustique/extraire.py --encodeur birdnet_v3_0-3
 uv run python scripts/structure_acoustique/point1_variance.py
 uv run python scripts/structure_acoustique/point2_voisins.py
 uv run python scripts/structure_acoustique/figures.py
+uv run python scripts/structure_acoustique/point5_ecart.py --encodeur perch_v2-bacpipe1.3.5
+uv run python scripts/structure_acoustique/point5_ecart.py --encodeur birdnet-bacpipe1.3.5
+uv run python scripts/structure_acoustique/point5_ecart.py --encodeur birdnet_v3_0-3.0.1
+uv run python scripts/structure_acoustique/point5_ecart.py --encodeur perch_v2-bacpipe1.3.5 --c 0.01
+uv run python scripts/structure_acoustique/point5_ecart.py --resume
+uv run python scripts/structure_acoustique/point7_representativite.py
+uv run python scripts/structure_acoustique/figures_points_5_7.py
 ```
 
-Le disque des stocks (BLANCI_2025-26) doit être branché. La base et les stocks sont lus sans être modifiés. Le point 2 prend environ 25 minutes. L'extraction prend 3 à 8 minutes par encodeur et écrit dans `rapports/structure_acoustique/` (non versionné) ; les résultats sont dans `scripts/structure_acoustique/resultats/`.
+Le disque des stocks (BLANCI_2025-26) doit être branché. La base et les stocks sont lus sans être modifiés. Le point 2 prend environ 25 minutes, le point 5 environ 3 minutes par encodeur puis 6 minutes de résumé, le point 7 environ 4 minutes. L'extraction prend 3 à 8 minutes par encodeur et écrit dans `rapports/structure_acoustique/` (non versionné) ; les résultats sont dans `scripts/structure_acoustique/resultats/`.

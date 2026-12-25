@@ -1,0 +1,73 @@
+encodeur,facteur,valeur,seuil,fenetres,part_corpus,non_couvert
+perch_v2-bacpipe1.3.5,ensemble,tout,0.469,39184,1,0.04348
+perch_v2-bacpipe1.3.5,campagne,CDR 2025-12,0.469,4392,0.04501,0.1047
+perch_v2-bacpipe1.3.5,campagne,Gabaret 2026-02,0.469,1120,0.02402,0.02093
+perch_v2-bacpipe1.3.5,campagne,Gabaret 2026-03,0.469,480,0.01497,0.05714
+perch_v2-bacpipe1.3.5,campagne,Kaw 2023,0.469,3108,0.212,0.03102
+perch_v2-bacpipe1.3.5,campagne,Mataroni 2026-01,0.469,11156,0.1202,0.01774
+perch_v2-bacpipe1.3.5,campagne,Mataroni 2026-05,0.469,2388,0.03336,0.02215
+perch_v2-bacpipe1.3.5,campagne,Molokoi 2023,0.469,2988,0.1979,0.03247
+perch_v2-bacpipe1.3.5,campagne,Pai 2026-02,0.469,1600,0.03688,0.02291
+perch_v2-bacpipe1.3.5,campagne,PatawaEst 2026-02,0.469,1420,0.02404,0.0138
+perch_v2-bacpipe1.3.5,campagne,PatawaOuest 2025-12,0.469,1128,0.009867,0.06321
+perch_v2-bacpipe1.3.5,campagne,RNRT 2026-02,0.469,6312,0.06759,0.04802
+perch_v2-bacpipe1.3.5,campagne,Tresor 2023,0.469,3092,0.2142,0.07701
+perch_v2-bacpipe1.3.5,tranche,aube,0.469,4148,0.1146,0.03503
+perch_v2-bacpipe1.3.5,tranche,journee,0.469,16712,0.426,0.05181
+perch_v2-bacpipe1.3.5,tranche,pic_matin,0.469,5760,0.136,0.0492
+perch_v2-bacpipe1.3.5,tranche,pic_soir,0.469,5256,0.1376,0.04059
+perch_v2-bacpipe1.3.5,tranche,soir,0.469,7308,0.1859,0.02757
+perch_v2-bacpipe1.3.5,saison,déc.-avril,0.469,31056,0.5848,0.03592
+perch_v2-bacpipe1.3.5,saison,juil.-oct.,0.469,2864,0.2067,0.05853
+perch_v2-bacpipe1.3.5,saison,"mai-juin, nov.",0.469,5264,0.2085,0.04978
+perch_v2-bacpipe1.3.5,pluie,calme,0.469,19804,0.5072,0.05164
+perch_v2-bacpipe1.3.5,pluie,entre,0.469,18136,0.4554,0.03695
+perch_v2-bacpipe1.3.5,pluie,pluie,0.469,1244,0.03744,0.01249
+birdnet-bacpipe1.3.5,ensemble,tout,0.324,39184,1,0.06606
+birdnet-bacpipe1.3.5,campagne,CDR 2025-12,0.324,4392,0.04501,0.05112
+birdnet-bacpipe1.3.5,campagne,Gabaret 2026-02,0.324,1120,0.02402,0.08259
+birdnet-bacpipe1.3.5,campagne,Gabaret 2026-03,0.324,480,0.01497,0.09966
+birdnet-bacpipe1.3.5,campagne,Kaw 2023,0.324,3108,0.212,0.05496
+birdnet-bacpipe1.3.5,campagne,Mataroni 2026-01,0.324,11156,0.1202,0.0277
+birdnet-bacpipe1.3.5,campagne,Mataroni 2026-05,0.324,2388,0.03336,0.04411
+birdnet-bacpipe1.3.5,campagne,Molokoi 2023,0.324,2988,0.1979,0.0839
+birdnet-bacpipe1.3.5,campagne,Pai 2026-02,0.324,1600,0.03688,0.02809
+birdnet-bacpipe1.3.5,campagne,PatawaEst 2026-02,0.324,1420,0.02404,0.006347
+birdnet-bacpipe1.3.5,campagne,PatawaOuest 2025-12,0.324,1128,0.009867,0.024
+birdnet-bacpipe1.3.5,campagne,RNRT 2026-02,0.324,6312,0.06759,0.02354
+birdnet-bacpipe1.3.5,campagne,Tresor 2023,0.324,3092,0.2142,0.1131
+birdnet-bacpipe1.3.5,tranche,aube,0.324,4148,0.1146,0.0853
+birdnet-bacpipe1.3.5,tranche,journee,0.324,16712,0.426,0.05414
+birdnet-bacpipe1.3.5,tranche,pic_matin,0.324,5760,0.136,0.08127
+birdnet-bacpipe1.3.5,tranche,pic_soir,0.324,5256,0.1376,0.05591
+birdnet-bacpipe1.3.5,tranche,soir,0.324,7308,0.1859,0.07791
+birdnet-bacpipe1.3.5,saison,déc.-avril,0.324,31056,0.5848,0.04677
+birdnet-bacpipe1.3.5,saison,juil.-oct.,0.324,2864,0.2067,0.1015
+birdnet-bacpipe1.3.5,saison,"mai-juin, nov.",0.324,5264,0.2085,0.08502
+birdnet-bacpipe1.3.5,pluie,calme,0.324,19804,0.5072,0.09552
+birdnet-bacpipe1.3.5,pluie,entre,0.324,18136,0.4554,0.03798
+birdnet-bacpipe1.3.5,pluie,pluie,0.324,1244,0.03744,0.008536
+birdnet_v3_0-3.0.1,ensemble,tout,0.3484,39184,1,0.06728
+birdnet_v3_0-3.0.1,campagne,CDR 2025-12,0.3484,4392,0.04501,0.07416
+birdnet_v3_0-3.0.1,campagne,Gabaret 2026-02,0.3484,1120,0.02402,0.04534
+birdnet_v3_0-3.0.1,campagne,Gabaret 2026-03,0.3484,480,0.01497,0.04459
+birdnet_v3_0-3.0.1,campagne,Kaw 2023,0.3484,3108,0.212,0.05164
+birdnet_v3_0-3.0.1,campagne,Mataroni 2026-01,0.3484,11156,0.1202,0.071
+birdnet_v3_0-3.0.1,campagne,Mataroni 2026-05,0.3484,2388,0.03336,0.05894
+birdnet_v3_0-3.0.1,campagne,Molokoi 2023,0.3484,2988,0.1979,0.06225
+birdnet_v3_0-3.0.1,campagne,Pai 2026-02,0.3484,1600,0.03688,0.06171
+birdnet_v3_0-3.0.1,campagne,PatawaEst 2026-02,0.3484,1420,0.02404,0.01585
+birdnet_v3_0-3.0.1,campagne,PatawaOuest 2025-12,0.3484,1128,0.009867,0.06455
+birdnet_v3_0-3.0.1,campagne,RNRT 2026-02,0.3484,6312,0.06759,0.04299
+birdnet_v3_0-3.0.1,campagne,Tresor 2023,0.3484,3092,0.2142,0.1037
+birdnet_v3_0-3.0.1,tranche,aube,0.3484,4148,0.1146,0.09397
+birdnet_v3_0-3.0.1,tranche,journee,0.3484,16712,0.426,0.0635
+birdnet_v3_0-3.0.1,tranche,pic_matin,0.3484,5760,0.136,0.08791
+birdnet_v3_0-3.0.1,tranche,pic_soir,0.3484,5256,0.1376,0.04178
+birdnet_v3_0-3.0.1,tranche,soir,0.3484,7308,0.1859,0.06327
+birdnet_v3_0-3.0.1,saison,déc.-avril,0.3484,31056,0.5848,0.05685
+birdnet_v3_0-3.0.1,saison,juil.-oct.,0.3484,2864,0.2067,0.09844
+birdnet_v3_0-3.0.1,saison,"mai-juin, nov.",0.3484,5264,0.2085,0.06563
+birdnet_v3_0-3.0.1,pluie,calme,0.3484,19804,0.5072,0.09543
+birdnet_v3_0-3.0.1,pluie,entre,0.3484,18136,0.4554,0.04052
+birdnet_v3_0-3.0.1,pluie,pluie,0.3484,1244,0.03744,0.01136

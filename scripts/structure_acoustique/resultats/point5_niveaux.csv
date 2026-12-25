@@ -1,0 +1,121 @@
+encodeur,C,campagne,niveau,extraits,positifs,enregistrements_positifs,points_positifs,train_pos,train_neg,ap,bas,haut
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,enregistrement,164,20,17,2,93.6,544.8,0.8385,0.6947,0.9515
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,point,164,20,17,2,88.5,526.5,0.7876,0.6199,0.9288
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,temoin_campagne,164,20,17,2,80,496,0.7872,0.6248,0.9213
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,campagne,164,20,17,2,80,496,0.8075,0.6505,0.9414
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,temoin_foret,164,20,17,2,57,230,0.8123,0.6643,0.9334
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,foret,164,20,17,2,57,230,0.7542,0.5555,0.9228
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,enregistrement,370,35,28,18,91.4,518.6,0.7412,0.532,0.9011
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,point,370,35,28,18,91.4,518.6,0.735,0.5251,0.8994
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,temoin_campagne,370,35,28,18,69,365,0.7394,0.5096,0.8972
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,campagne,370,35,28,18,69,365,0.5169,0.3151,0.7101
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,temoin_foret,370,35,28,18,69,365,0.7394,0.5096,0.8972
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,foret,370,35,28,18,69,365,0.5169,0.3151,0.7101
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,enregistrement,130,41,29,2,91.2,549.4,0.845,0.7343,0.9298
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,point,130,41,29,2,82.5,538,0.8389,0.7172,0.9342
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,temoin_campagne,130,41,29,2,68,519,0.8417,0.7292,0.9345
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,campagne,130,41,29,2,68,519,0.8416,0.7138,0.932
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,temoin_foret,130,41,29,2,68,519,0.8417,0.7292,0.9345
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,foret,130,41,29,2,68,519,0.8416,0.7138,0.932
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,enregistrement,164,39,19,2,93.2,545.4,0.8115,0.6053,0.935
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,point,164,39,19,2,87.5,528,0.832,0.6156,0.9438
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,temoin_campagne,164,39,19,2,78,499,0.8246,0.608,0.9406
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,campagne,164,39,19,2,78,499,0.7977,0.5282,0.9178
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,temoin_foret,164,39,19,2,57,230,0.7948,0.5877,0.9246
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,foret,164,39,19,2,57,230,0.7989,0.5352,0.9344
+birdnet-bacpipe1.3.5,0.001,moyenne,enregistrement,,,,,,,0.8091,0.7316,0.8866
+birdnet-bacpipe1.3.5,0.001,moyenne,point,,,,,,,0.7984,0.7209,0.8738
+birdnet-bacpipe1.3.5,0.001,moyenne,temoin_campagne,,,,,,,0.7982,0.7189,0.8746
+birdnet-bacpipe1.3.5,0.001,moyenne,campagne,,,,,,,0.7409,0.6484,0.8131
+birdnet-bacpipe1.3.5,0.001,moyenne,temoin_foret,,,,,,,0.797,0.7203,0.8779
+birdnet-bacpipe1.3.5,0.001,moyenne,foret,,,,,,,0.7279,0.6411,0.8032
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,enregistrement,164,20,17,2,93.6,544.8,0.8916,0.7824,0.9837
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,point,164,20,17,2,88.5,526.5,0.8898,0.7791,0.9858
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,temoin_campagne,164,20,17,2,80,496,0.8917,0.7779,0.9865
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,campagne,164,20,17,2,80,496,0.8874,0.78,0.9825
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,temoin_foret,164,20,17,2,57,230,0.884,0.7582,0.9872
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,foret,164,20,17,2,57,230,0.8504,0.7284,0.9701
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,enregistrement,370,35,28,18,91.4,518.6,0.7734,0.5922,0.9064
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,point,370,35,28,18,91.4,518.6,0.7689,0.5845,0.9028
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,temoin_campagne,370,35,28,18,69,365,0.7644,0.5719,0.8993
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,campagne,370,35,28,18,69,365,0.7928,0.6272,0.9167
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,temoin_foret,370,35,28,18,69,365,0.7644,0.5719,0.8993
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,foret,370,35,28,18,69,365,0.7928,0.6272,0.9167
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,enregistrement,130,41,29,2,91.2,549.4,0.9052,0.7795,0.9803
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,point,130,41,29,2,82.5,538,0.9066,0.7778,0.9783
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,temoin_campagne,130,41,29,2,68,519,0.9086,0.7879,0.9816
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,campagne,130,41,29,2,68,519,0.8929,0.7503,0.9743
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,temoin_foret,130,41,29,2,68,519,0.9086,0.7879,0.9816
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,foret,130,41,29,2,68,519,0.8929,0.7503,0.9743
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,enregistrement,164,39,19,2,93.2,545.4,0.8805,0.6817,0.9745
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,point,164,39,19,2,87.5,528,0.8838,0.6758,0.971
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,temoin_campagne,164,39,19,2,78,499,0.8807,0.6927,0.9711
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,campagne,164,39,19,2,78,499,0.8803,0.7043,0.9641
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,temoin_foret,164,39,19,2,57,230,0.8676,0.6833,0.968
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,foret,164,39,19,2,57,230,0.8745,0.6886,0.9637
+birdnet_v3_0-3.0.1,0.001,moyenne,enregistrement,,,,,,,0.8627,0.7933,0.9123
+birdnet_v3_0-3.0.1,0.001,moyenne,point,,,,,,,0.8623,0.7888,0.9153
+birdnet_v3_0-3.0.1,0.001,moyenne,temoin_campagne,,,,,,,0.8614,0.7925,0.9134
+birdnet_v3_0-3.0.1,0.001,moyenne,campagne,,,,,,,0.8633,0.7984,0.9117
+birdnet_v3_0-3.0.1,0.001,moyenne,temoin_foret,,,,,,,0.8562,0.7864,0.9112
+birdnet_v3_0-3.0.1,0.001,moyenne,foret,,,,,,,0.8526,0.7823,0.9054
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,enregistrement,161,20,17,2,93.6,543.8,0.785,0.6168,0.9155
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,point,161,20,17,2,88.5,525.5,0.7842,0.612,0.9217
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,temoin_campagne,161,20,17,2,80,495,0.766,0.5866,0.9101
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,campagne,161,20,17,2,80,495,0.7555,0.5753,0.9097
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,temoin_foret,161,20,17,2,57,229,0.7992,0.6152,0.9273
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,foret,161,20,17,2,57,229,0.7229,0.5417,0.8877
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,enregistrement,369,35,28,18,91.4,517.8,0.8586,0.7257,0.9495
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,point,369,35,28,18,91.4,517.8,0.8484,0.7095,0.9471
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,temoin_campagne,369,35,28,18,69,365,0.8364,0.6917,0.9394
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,campagne,369,35,28,18,69,365,0.8123,0.6691,0.9148
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,temoin_foret,369,35,28,18,69,365,0.8364,0.6917,0.9394
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,foret,369,35,28,18,69,365,0.8123,0.6691,0.9148
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,enregistrement,130,41,29,2,91.2,548.4,0.8642,0.7295,0.9436
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,point,130,41,29,2,82.5,537,0.8665,0.7342,0.9456
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,temoin_campagne,130,41,29,2,68,518,0.8662,0.7316,0.9452
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,campagne,130,41,29,2,68,518,0.854,0.7089,0.9399
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,temoin_foret,130,41,29,2,68,518,0.8662,0.7316,0.9452
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,foret,130,41,29,2,68,518,0.854,0.7089,0.9399
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,enregistrement,164,40,19,2,93.2,544.4,0.8818,0.7033,0.9692
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,point,164,40,19,2,87.5,527,0.8731,0.6935,0.968
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,temoin_campagne,164,40,19,2,78,498,0.8701,0.6956,0.965
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,campagne,164,40,19,2,78,498,0.867,0.6494,0.9705
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,temoin_foret,164,40,19,2,57,229,0.8562,0.6701,0.9596
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,foret,164,40,19,2,57,229,0.8586,0.6439,0.9621
+perch_v2-bacpipe1.3.5,0.001,moyenne,enregistrement,,,,,,,0.8474,0.7792,0.902
+perch_v2-bacpipe1.3.5,0.001,moyenne,point,,,,,,,0.843,0.779,0.897
+perch_v2-bacpipe1.3.5,0.001,moyenne,temoin_campagne,,,,,,,0.8347,0.7664,0.8938
+perch_v2-bacpipe1.3.5,0.001,moyenne,campagne,,,,,,,0.8222,0.7473,0.8826
+perch_v2-bacpipe1.3.5,0.001,moyenne,temoin_foret,,,,,,,0.8395,0.7747,0.898
+perch_v2-bacpipe1.3.5,0.001,moyenne,foret,,,,,,,0.812,0.736,0.878
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,enregistrement,161,20,17,2,93.6,543.8,0.7559,0.5692,0.9173
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,point,161,20,17,2,88.5,525.5,0.7607,0.5685,0.9313
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,temoin_campagne,161,20,17,2,80,495,0.7409,0.5495,0.915
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,campagne,161,20,17,2,80,495,0.7304,0.5234,0.9168
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,temoin_foret,161,20,17,2,57,229,0.7612,0.5677,0.9089
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,foret,161,20,17,2,57,229,0.6467,0.4273,0.8633
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,enregistrement,369,35,28,18,91.4,517.8,0.8481,0.7064,0.9477
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,point,369,35,28,18,91.4,517.8,0.8311,0.6785,0.9367
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,temoin_campagne,369,35,28,18,69,365,0.8083,0.6537,0.9222
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,campagne,369,35,28,18,69,365,0.7644,0.6109,0.8836
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,temoin_foret,369,35,28,18,69,365,0.8083,0.6537,0.9222
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,foret,369,35,28,18,69,365,0.7644,0.6109,0.8836
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,enregistrement,130,41,29,2,91.2,548.4,0.8363,0.6998,0.9296
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,point,130,41,29,2,82.5,537,0.845,0.7202,0.9383
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,temoin_campagne,130,41,29,2,68,518,0.852,0.7203,0.9397
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,campagne,130,41,29,2,68,518,0.8331,0.6779,0.9336
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,temoin_foret,130,41,29,2,68,518,0.852,0.7203,0.9397
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,foret,130,41,29,2,68,518,0.8331,0.6779,0.9336
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,enregistrement,164,40,19,2,93.2,544.4,0.8933,0.7327,0.9712
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,point,164,40,19,2,87.5,527,0.8881,0.7226,0.9707
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,temoin_campagne,164,40,19,2,78,498,0.8827,0.7205,0.9682
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,campagne,164,40,19,2,78,498,0.8798,0.6588,0.9739
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,temoin_foret,164,40,19,2,57,229,0.8526,0.6944,0.9557
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,foret,164,40,19,2,57,229,0.8673,0.6481,0.968
+perch_v2-bacpipe1.3.5,0.01,moyenne,enregistrement,,,,,,,0.8334,0.761,0.8947
+perch_v2-bacpipe1.3.5,0.01,moyenne,point,,,,,,,0.8312,0.7609,0.8906
+perch_v2-bacpipe1.3.5,0.01,moyenne,temoin_campagne,,,,,,,0.821,0.7509,0.8853
+perch_v2-bacpipe1.3.5,0.01,moyenne,campagne,,,,,,,0.8019,0.7244,0.87
+perch_v2-bacpipe1.3.5,0.01,moyenne,temoin_foret,,,,,,,0.8186,0.7531,0.8828
+perch_v2-bacpipe1.3.5,0.01,moyenne,foret,,,,,,,0.7779,0.7033,0.8522

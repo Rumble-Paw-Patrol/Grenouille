@@ -1,0 +1,20 @@
+niveau,enregistrements,positifs,points_positifs,mesure,par,valeur,bas,haut,n_efficace
+test_v1 entier,246,24,5,rappel,strate,0.69692,0.38147,0.91575,12.338
+test_v1 entier,246,24,5,prévalence,strate,0.21465,0.12232,0.33433,64.761
+test_v1 entier,246,24,5,rappel,point,0.69692,0.25923,0.96253,6.4334
+test_v1 entier,246,24,5,prévalence,point,0.21465,0.12824,0.32459,75.076
+test_v1 entier,246,24,5,AP,point,0.74006,0.60727,0.93503,
+Niveau 1 : nouveaux points de 2026,81,3,2,rappel,strate,1,0.28652,1,2.9512
+Niveau 1 : nouveaux points de 2026,81,3,2,prévalence,strate,0.019136,0.0013662,0.079554,78.013
+Niveau 1 : nouveaux points de 2026,81,3,2,rappel,point,1,0.15811,1,2
+Niveau 1 : nouveaux points de 2026,81,3,2,prévalence,point,0.019136,0.00021703,0.11857,41.754
+Niveau 1 : nouveaux points de 2026,81,3,2,AP,point,0.90303,0.33333,1,
+Niveau 2 : RNRT,82,0,0,rappel,strate,,0,1,0
+Niveau 2 : RNRT,82,0,0,prévalence,strate,0,0,0.079486,44.539
+Niveau 2 : RNRT,82,0,0,rappel,point,,0,1,0
+Niveau 2 : RNRT,82,0,0,prévalence,point,0,0,0.10888,32
+Niveau 3 : stations de 2023,83,21,3,rappel,strate,0.6944,0.37214,0.91755,11.839
+Niveau 3 : stations de 2023,83,21,3,prévalence,strate,0.28474,0.15766,0.44288,42.92
+Niveau 3 : stations de 2023,83,21,3,rappel,point,0.6944,0.084401,0.99655,2.6356
+Niveau 3 : stations de 2023,83,21,3,prévalence,point,0.28474,0.057037,0.64508,9.6554
+Niveau 3 : stations de 2023,83,21,3,AP,point,0.75176,0.64526,0.94006,

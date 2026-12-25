@@ -1,0 +1,9 @@
+effet_point,tirage,ecoutes,positifs,vrai,estime,prevalence_vraie,prevalence_estimee,ecart
+1,meilleurs scores du détecteur jugé,124,55.153,0.68541,1,0.036827,0.44478,0.31459
+1,meilleurs scores du score auxiliaire,124,59.72,0.68541,0.99201,0.036827,0.48161,0.3066
+1,"strates, sans les probabilités",124,17.943,0.68541,0.91994,0.036827,0.1447,0.23453
+1,"strates, avec les probabilités",124,17.943,0.68541,0.76632,0.036827,0.037418,0.080908
+0,meilleurs scores du détecteur jugé,124,62.42,0.69216,1,0.041698,0.50339,0.30784
+0,meilleurs scores du score auxiliaire,124,68.377,0.69216,0.99159,0.041698,0.55142,0.29943
+0,"strates, sans les probabilités",124,20.863,0.69216,0.92173,0.041698,0.16825,0.22957
+0,"strates, avec les probabilités",124,20.863,0.69216,0.77134,0.041698,0.040088,0.079177

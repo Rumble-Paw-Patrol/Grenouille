@@ -1,0 +1,7 @@
+groupe,strate,enregistrements,deja_dans_test_v1,tires,points_tires,score_min,pi_min,pi_max,positifs_prevus,pilote
+niveau1,bas,3432,58,20,11,-4.7586,0.011845,0.13019,0.18749,2
+niveau1,haut,228,7,59,21,1.8141,0.063301,1,17.62,9
+niveau1,moyen,916,16,45,17,0.22707,0.055655,0.11786,2.85,4
+niveau2,bas,5460,61,10,7,-4.6889,0.005285,0.043046,0.053232,1
+niveau2,haut,363,3,32,32,0.76384,0.022604,1,4.5332,3
+niveau2,moyen,1456,18,15,9,-0.66713,0.013834,0.051271,0.35001,1

@@ -1,0 +1,6 @@
+option,enregistrements,points,campagnes,campagnes_absentes,part_corpus_des_campagnes,sous_la_pluie,part_pluie,part_journee
+corpus,107266,181,12,,1,4021,0.037486,0.422
+entraînement,420,95,7,"Gabaret 2026-02, Gabaret 2026-03, Mataroni 2026-05, Pai 2026-02, RNRT 2026-02",0.82327,11,0.02619,0.13095
+test_v1,246,59,8,"Gabaret 2026-02, Gabaret 2026-03, Mataroni 2026-05, Pai 2026-02",0.89113,2,0.0081301,0.15041
+test_v1 + file proposée,427,65,8,"Gabaret 2026-02, Gabaret 2026-03, Mataroni 2026-05, Pai 2026-02",0.89113,5,0.01171,0.17564
+test_v1 + file + Gabaret et Pai (tous leurs points),8556,84,11,Mataroni 2026-05,0.96691,155,0.018116,0.44986

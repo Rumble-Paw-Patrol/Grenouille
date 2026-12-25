@@ -1,0 +1,121 @@
+encodeur,C,campagne,ecart,valeur,bas,haut
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,point − enregistrement,-0.05094,-0.1252,0.01208
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,campagne − point,0.01988,-0.01787,0.06278
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,campagne − témoin de même taille,0.02025,-0.02774,0.07775
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,forêt − campagne,-0.05326,-0.1497,0.01776
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,forêt − témoin de même taille,-0.05809,-0.156,0.03842
+birdnet-bacpipe1.3.5,0.001,Kaw 2023,forêt − enregistrement,-0.08433,-0.2144,0.02561
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,point − enregistrement,-0.006244,-0.0248,0.005255
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,campagne − point,-0.2181,-0.4019,-0.06916
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,campagne − témoin de même taille,-0.2226,-0.4127,-0.04823
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,forêt − campagne,0,0,0
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,forêt − témoin de même taille,-0.2226,-0.4127,-0.04823
+birdnet-bacpipe1.3.5,0.001,Mataroni 2026-01,forêt − enregistrement,-0.2244,-0.3983,-0.07044
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,point − enregistrement,-0.006049,-0.02877,0.01534
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,campagne − point,0.002622,-0.01626,0.02209
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,campagne − témoin de même taille,-0.0001384,-0.01993,0.02001
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,forêt − campagne,0,0,0
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,forêt − témoin de même taille,-0.0001384,-0.01993,0.02001
+birdnet-bacpipe1.3.5,0.001,Molokoi 2023,forêt − enregistrement,-0.003427,-0.03347,0.02736
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,point − enregistrement,0.02049,-0.02882,0.06469
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,campagne − point,-0.03429,-0.1275,0.01394
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,campagne − témoin de même taille,-0.02686,-0.1266,0.02499
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,forêt − campagne,0.001207,-0.04255,0.0506
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,forêt − témoin de même taille,0.004186,-0.1073,0.07727
+birdnet-bacpipe1.3.5,0.001,Tresor 2023,forêt − enregistrement,-0.0126,-0.1182,0.07581
+birdnet-bacpipe1.3.5,0.001,moyenne,point − enregistrement,-0.01069,-0.03333,0.007852
+birdnet-bacpipe1.3.5,0.001,moyenne,campagne − point,-0.05748,-0.1102,-0.01377
+birdnet-bacpipe1.3.5,0.001,moyenne,campagne − témoin de même taille,-0.05733,-0.1135,-0.009243
+birdnet-bacpipe1.3.5,0.001,moyenne,forêt − campagne,-0.01301,-0.03694,0.007016
+birdnet-bacpipe1.3.5,0.001,moyenne,forêt − témoin de même taille,-0.06915,-0.1256,-0.01803
+birdnet-bacpipe1.3.5,0.001,moyenne,forêt − enregistrement,-0.08118,-0.1437,-0.02578
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,point − enregistrement,-0.001791,-0.02009,0.02103
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,campagne − point,-0.002485,-0.01797,0.01032
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,campagne − témoin de même taille,-0.004309,-0.03014,0.01304
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,forêt − campagne,-0.03696,-0.1386,0.02752
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,forêt − témoin de même taille,-0.03365,-0.1064,0.01826
+birdnet_v3_0-3.0.1,0.001,Kaw 2023,forêt − enregistrement,-0.04124,-0.1334,0.01688
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,point − enregistrement,-0.004561,-0.01201,0.002031
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,campagne − point,0.0239,-0.008154,0.06928
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,campagne − témoin de même taille,0.02836,-0.007451,0.08122
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,forêt − campagne,0,0,0
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,forêt − témoin de même taille,0.02836,-0.007451,0.08122
+birdnet_v3_0-3.0.1,0.001,Mataroni 2026-01,forêt − enregistrement,0.01934,-0.01186,0.06251
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,point − enregistrement,0.001379,-0.01163,0.01279
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,campagne − point,-0.01368,-0.0381,0.007018
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,campagne − témoin de même taille,-0.01576,-0.04536,0.00649
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,forêt − campagne,0,0,0
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,forêt − témoin de même taille,-0.01576,-0.04536,0.00649
+birdnet_v3_0-3.0.1,0.001,Molokoi 2023,forêt − enregistrement,-0.0123,-0.03829,0.007783
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,point − enregistrement,0.00327,-0.01969,0.02589
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,campagne − point,-0.003483,-0.04033,0.04888
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,campagne − témoin de même taille,-0.0004181,-0.03647,0.04156
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,forêt − campagne,-0.005862,-0.0335,0.01159
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,forêt − témoin de même taille,0.006908,-0.04937,0.05557
+birdnet_v3_0-3.0.1,0.001,Tresor 2023,forêt − enregistrement,-0.006074,-0.04807,0.02624
+birdnet_v3_0-3.0.1,0.001,moyenne,point − enregistrement,-0.0004254,-0.00847,0.00737
+birdnet_v3_0-3.0.1,0.001,moyenne,campagne − point,0.001065,-0.01327,0.01915
+birdnet_v3_0-3.0.1,0.001,moyenne,campagne − témoin de même taille,0.001968,-0.01543,0.02242
+birdnet_v3_0-3.0.1,0.001,moyenne,forêt − campagne,-0.01071,-0.03595,0.007681
+birdnet_v3_0-3.0.1,0.001,moyenne,forêt − témoin de même taille,-0.003535,-0.02681,0.01839
+birdnet_v3_0-3.0.1,0.001,moyenne,forêt − enregistrement,-0.01007,-0.03714,0.009517
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,point − enregistrement,-0.0008661,-0.05513,0.05379
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,campagne − point,-0.02864,-0.05941,-0.001394
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,campagne − témoin de même taille,-0.01046,-0.05346,0.02893
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,forêt − campagne,-0.03266,-0.08327,0.01577
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,forêt − témoin de même taille,-0.07631,-0.1648,0.005791
+perch_v2-bacpipe1.3.5,0.001,Kaw 2023,forêt − enregistrement,-0.06217,-0.1459,0.02136
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,point − enregistrement,-0.0102,-0.03034,0.002955
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,campagne − point,-0.0361,-0.07718,0.004984
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,campagne − témoin de même taille,-0.02405,-0.06706,0.02207
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,forêt − campagne,0,0,0
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,forêt − témoin de même taille,-0.02405,-0.06706,0.02207
+perch_v2-bacpipe1.3.5,0.001,Mataroni 2026-01,forêt − enregistrement,-0.0463,-0.1034,-0.008117
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,point − enregistrement,0.002222,-0.01711,0.02796
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,campagne − point,-0.01243,-0.03329,0.003539
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,campagne − témoin de même taille,-0.01217,-0.0349,0.007261
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,forêt − campagne,0,0,0
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,forêt − témoin de même taille,-0.01217,-0.0349,0.007261
+perch_v2-bacpipe1.3.5,0.001,Molokoi 2023,forêt − enregistrement,-0.01021,-0.04002,0.01765
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,point − enregistrement,-0.008699,-0.04932,0.03483
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,campagne − point,-0.006119,-0.07624,0.03636
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,campagne − témoin de même taille,-0.003069,-0.08296,0.04803
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,forêt − campagne,-0.008378,-0.04172,0.01572
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,forêt − témoin de même taille,0.002474,-0.06617,0.05638
+perch_v2-bacpipe1.3.5,0.001,Tresor 2023,forêt − enregistrement,-0.0232,-0.0748,0.01618
+perch_v2-bacpipe1.3.5,0.001,moyenne,point − enregistrement,-0.004385,-0.02328,0.0159
+perch_v2-bacpipe1.3.5,0.001,moyenne,campagne − point,-0.02082,-0.0443,-0.004134
+perch_v2-bacpipe1.3.5,0.001,moyenne,campagne − témoin de même taille,-0.01244,-0.03792,0.009923
+perch_v2-bacpipe1.3.5,0.001,moyenne,forêt − campagne,-0.01026,-0.02315,0.004473
+perch_v2-bacpipe1.3.5,0.001,moyenne,forêt − témoin de même taille,-0.02751,-0.05609,0.001066
+perch_v2-bacpipe1.3.5,0.001,moyenne,forêt − enregistrement,-0.03547,-0.06271,-0.008486
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,point − enregistrement,0.004816,-0.05333,0.05988
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,campagne − point,-0.03036,-0.06202,-0.001734
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,campagne − témoin de même taille,-0.01049,-0.04877,0.02906
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,forêt − campagne,-0.08366,-0.177,0.005845
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,forêt − témoin de même taille,-0.1145,-0.217,-0.0006431
+perch_v2-bacpipe1.3.5,0.01,Kaw 2023,forêt − enregistrement,-0.1092,-0.2298,-0.005295
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,point − enregistrement,-0.01699,-0.05036,0.003187
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,campagne − point,-0.06666,-0.1193,0.001095
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,campagne − témoin de même taille,-0.04393,-0.09764,0.03574
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,forêt − campagne,0,0,0
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,forêt − témoin de même taille,-0.04393,-0.09764,0.03574
+perch_v2-bacpipe1.3.5,0.01,Mataroni 2026-01,forêt − enregistrement,-0.08365,-0.1498,-0.01933
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,point − enregistrement,0.008701,-0.01391,0.03805
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,campagne − point,-0.0119,-0.04895,0.01353
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,campagne − témoin de même taille,-0.01896,-0.05554,0.004815
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,forêt − campagne,0,0,0
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,forêt − témoin de même taille,-0.01896,-0.05554,0.004815
+perch_v2-bacpipe1.3.5,0.01,Molokoi 2023,forêt − enregistrement,-0.003199,-0.03905,0.03114
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,point − enregistrement,-0.005201,-0.04783,0.03606
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,campagne − point,-0.008319,-0.1144,0.06171
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,campagne − témoin de même taille,-0.002933,-0.1131,0.06525
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,forêt − campagne,-0.01252,-0.0483,0.01582
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,forêt − témoin de même taille,0.01466,-0.08445,0.09445
+perch_v2-bacpipe1.3.5,0.01,Tresor 2023,forêt − enregistrement,-0.02604,-0.111,0.02312
+perch_v2-bacpipe1.3.5,0.01,moyenne,point − enregistrement,-0.002169,-0.02036,0.01922
+perch_v2-bacpipe1.3.5,0.01,moyenne,campagne − point,-0.02931,-0.06239,-0.001321
+perch_v2-bacpipe1.3.5,0.01,moyenne,campagne − témoin de même taille,-0.01908,-0.05057,0.01312
+perch_v2-bacpipe1.3.5,0.01,moyenne,forêt − campagne,-0.02405,-0.04776,0.0004589
+perch_v2-bacpipe1.3.5,0.01,moyenne,forêt − témoin de même taille,-0.04068,-0.07784,0.0001449
+perch_v2-bacpipe1.3.5,0.01,moyenne,forêt − enregistrement,-0.05553,-0.08833,-0.01849
