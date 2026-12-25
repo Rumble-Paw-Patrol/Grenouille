@@ -1,0 +1,621 @@
+"""Les pages des étapes d'un projet ouvert (n° 225) : chacune montre ses choix avant tout calcul,
+attend qu'on les valide, les écrit dans le `detecteur.yaml` du projet (`donnees.save`), puis lance
+la commande des lanceurs dans un processus à part (`calculs.start`) et en suit l'avancement.
+
+`kit.pipeline` et les cibles sont lus à l'import de ce module : `etapes.py` ne l'importe que dans
+la page d'un projet ouvert. Aucun calcul ni aucune règle ici : tout vient de `donnees.py`, de la
+chaîne et du tableau de bord.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import sys
+import threading
+import time
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import streamlit as st
+
+from kit import pipeline
+from kit.application import calculs
+from kit.application import donnees as d
+from kit.application.etapes import KEY, Step, flash, show_flash
+from kit.core.config import config_path, load_config
+from kit.inputs.qc import CHECKS, DISCARD_FLAG
+
+REFRESH_S = 2.0
+_VALIDATE = threading.Lock()  # deux onglets qui valident au même instant
+# Clés dont la valeur cochée d'avance dépend d'un choix déjà validé ou non (page Scores).
+MARKED = {"pipeline.score_encoders", "pipeline.score_heads"}
+# Erreurs attendues (configuration, disque débranché, base occupée) : dites, sans trace.
+EXPECTED_ERRORS = (OSError, ValueError, KeyError, RuntimeError, sqlite3.Error)
+
+
+def show(step: Step) -> None:
+    """La page de l'étape `step`."""
+    if step.url != "visualiser":  # le tableau de bord a son propre titre
+        st.title(step.title)
+        st.write(step.what)
+    show_flash()
+    try:
+        cfg = load_config()
+        running = _job_panel(cfg)
+        BODIES[step.url](cfg, running)
+    except EXPECTED_ERRORS as error:
+        st.error(f"{error}" if isinstance(error, ValueError) else f"{type(error).__name__} : "
+                 f"{error}")  # fmt: skip
+        return
+    if step.chain:
+        _plan_button(cfg, step)
+
+
+# --- Calcul en cours -----------------------------------------------------------------------------
+
+
+def _duration(job: calculs.Job) -> str:
+    return pipeline._duration(job.seconds)
+
+
+@st.fragment(run_every=REFRESH_S)
+def _live(folder: str) -> None:
+    """Suivi du calcul, relu toutes les `REFRESH_S` secondes sans redessiner la page ; à la
+    fin, la page entière est relue (résultats)."""
+    job = calculs.status(Path(folder))
+    if job is None or not job.running:
+        st.rerun()
+        return
+    with st.container(border=True):
+        left, right = st.columns([4, 1], vertical_alignment="center")
+        left.markdown(f"**Calcul en cours : {job.title}** · depuis {_duration(job)}")
+        if right.button("Arrêter", key=KEY + "arreter", icon=":material/stop_circle:",
+                        help="Arrête le calcul tout de suite. Ce qui est déjà rangé reste : "
+                        "relancer l'étape reprend là où elle en était."):  # fmt: skip
+            calculs.stop(Path(folder))
+            st.caption("Arrêt demandé…")
+        st.code(calculs.tail(job.log) or "(rien d'affiché pour l'instant)", language=None,
+                wrap_lines=True)  # fmt: skip
+        st.caption(
+            "On peut fermer cette page et l'application : le calcul continue, et le suivi reprend "
+            "à la réouverture. Pendant ce temps, ne pas lancer les fichiers en un clic du projet."
+        )
+
+
+def _job_panel(cfg: dict[str, Any]) -> bool:
+    """Le calcul en cours (rend True), ou le bilan du dernier."""
+    folder = d.jobs_folder(cfg)
+    job = calculs.status(folder)
+    if job is None:
+        return False
+    if job.running:
+        _live(str(folder))
+        return True
+    when = f"{datetime.fromisoformat(job.started):%d/%m/%Y à %H:%M}"
+    if job.state == calculs.LOST:
+        text = (f"{job.title}, lancé le {when}, a été interrompu (PC éteint ou processus tué) : "
+                "relancer l'étape, elle reprend là où elle en était.")  # fmt: skip
+    else:
+        link = "après" if job.state == calculs.STOPPED else "en"
+        text = f"Dernier calcul : {job.title}, {job.state} {link} {_duration(job)} (le {when})."
+    show_as = {calculs.DONE: st.success, calculs.FAILED: st.error}.get(job.state, st.warning)
+    show_as(text)
+    output = calculs.tail(job.log, 400)
+    for line in [ln for ln in output.splitlines() if ln.startswith("ÉCHEC")][-5:]:
+        st.caption(line)
+    with st.expander("Ce que le calcul a affiché", icon=":material/terminal:"):
+        st.code(output or "(rien)", language=None, wrap_lines=True)
+        st.caption(f"Fichier : {job.log}")
+    return False
+
+
+def _save(cfg: dict[str, Any], values: dict[str, Any], raison: str) -> bool:
+    """Écrit les choix ; dit ce qui a changé, ce qu'une autre couche remplace, ou l'erreur. Rien
+    n'est écrit pendant un calcul (page affichée avant son départ, dans un autre onglet) :
+    `detecteur.yaml` doit décrire le passage en cours."""
+    if calculs.busy(d.jobs_folder(cfg)):
+        flash("error", "Rien n'est écrit, rien n'est lancé : un calcul de ce projet tourne déjà. "
+              "L'attendre ou l'arrêter, puis valider de nouveau.")  # fmt: skip
+        return False
+    try:
+        changes, masked = d.save(cfg, values, raison, mark=values.keys() & MARKED)
+    except (OSError, ValueError) as error:
+        flash("error", f"Rien n'est écrit : {error}")
+        return False
+    if changes:
+        flash("success", "Écrit dans detecteur.yaml :\n\n" + "\n".join(f"- {c}" for c in changes))
+    else:
+        flash("info", "Choix déjà écrits dans detecteur.yaml : rien à changer.")
+    for line in masked:
+        flash("warning", line)
+    return True
+
+
+def _launch(
+    cfg: dict[str, Any], values: dict[str, Any], raison: str, steps: tuple[str, ...], title: str
+) -> None:
+    """Valide les choix (écrits d'abord : le calcul relit `detecteur.yaml`), puis lance les
+    étapes et redessine la page."""
+    with _VALIDATE:  # écriture et départ d'un seul tenant
+        if _save(cfg, values, raison):
+            try:
+                argv = calculs.chain_command(cfg["detecteur"]["dossier"], steps)
+                calculs.start(d.jobs_folder(cfg), argv, title, steps)
+            except (OSError, RuntimeError) as error:
+                flash("error", f"Calcul non lancé : {error}")
+    st.rerun()
+
+
+def _launch_button(label: str, key: str, running: bool, disabled: bool = False) -> bool:
+    clicked = st.button(
+        label,
+        key=KEY + key,
+        type="primary",
+        icon=":material/play_arrow:",
+        disabled=running or disabled,
+    )
+    if running:
+        st.info("Un calcul tourne : son suivi et le bouton Arrêter sont en haut de la page.")
+    return clicked
+
+
+def _plan_button(cfg: dict[str, Any], step: Step) -> None:
+    st.divider()
+    if st.button("Plan à blanc de l'étape", key=f"{KEY}plan-{step.url}",
+                 help="Ce que la chaîne ferait avec les réglages écrits, sans rien lancer ni "
+                 "écrire (kit <projet> pipeline … --dry-run)."):  # fmt: skip
+        st.code("\n".join(pipeline.plan(cfg, list(step.chain))), language=None)
+
+
+# --- Lectures gardées en mémoire (par date de la base) -------------------------------------------
+
+
+@st.cache_data(show_spinner="Lecture des drapeaux…", max_entries=4)
+def _flags(db: str, stamp: tuple, _cfg: dict[str, Any]) -> d.Flags | None:
+    con = pipeline.read_only_database(_cfg)
+    if con is None:
+        return None
+    try:
+        return d.read_flags(con)
+    finally:
+        con.close()
+
+
+@st.cache_data(show_spinner="Lecture des annotations…", max_entries=4)
+def _annotations(db: str, stamp: tuple, _cfg: dict[str, Any]) -> tuple[str, pd.DataFrame] | None:
+    con = pipeline.read_only_database(_cfg)
+    if con is None:
+        return None
+    try:
+        return d.annotation_summary(con)
+    finally:
+        con.close()
+
+
+@st.cache_data(show_spinner="Décompte de ce qu'il reste à encoder…", max_entries=64)
+def _encoder_plan(
+    name: str, subset: bool, stamp: tuple, config: str, _cfg: dict[str, Any]
+) -> dict[str, Any]:
+    return d.encoder_plan(_cfg, name, subset)
+
+
+def _read(cfg: dict[str, Any], reader: Callable[[sqlite3.Connection | None], Any]) -> Any:
+    """`reader` sur la base en lecture seule (None si elle n'existe pas), refermée ensuite."""
+    con = pipeline.read_only_database(cfg)
+    try:
+        return reader(con)
+    finally:
+        if con is not None:
+            con.close()
+
+
+def _plans(cfg: dict[str, Any], names: list[str], subset: bool, running: bool, key: str) -> None:
+    """Ce qu'il reste à encoder pour chaque encodeur coché. Sur une grosse base, à la demande :
+    le décompte lit tout le stock."""
+    if running or not names:
+        return
+    count = _read(cfg, d.recordings_count)
+    if not count:
+        st.caption("Pas encore de base : le décompte viendra après l'inventaire.")
+        return
+    if count > d.SLOW_PLAN_RECORDINGS and not st.toggle(
+        f"Compter ce qu'il reste à encoder (environ une minute par encodeur : {count} "
+        "enregistrements)",
+        key=f"{KEY}{key}-compter",
+    ):
+        return
+    for name in names:
+        plan = _encoder_plan(name, subset, d.stamp(cfg), d.config_stamp(cfg), cfg)
+        st.markdown(f"- {plan['text']}")
+        if plan["nothing_annotated"]:
+            st.warning(pipeline.NOTHING_ANNOTATED)
+        if plan["stale"]:
+            st.warning(pipeline.stale_text(name, plan["stock"], plan["stale"]))
+        if plan["todo"]:
+            st.caption(f"{name} : {plan['weights']}")
+
+
+# --- Données et contrôles ------------------------------------------------------------------------
+
+
+def _donnees(cfg: dict[str, Any], running: bool) -> None:
+    there = _read(cfg, lambda con: d.deposit(con, cfg))
+    st.subheader("1. Ce qui est déposé")
+    if there.sets is None:
+        st.warning(f"Dossier des enregistrements introuvable : {there.raw}. Disque branché ?")
+    else:
+        sets = ", ".join(there.sets) or "aucun pour l'instant"
+        if there.ingest == "off":  # rangement libre : ses dossiers ne sont pas des jeux
+            st.markdown("Enregistrements :")
+        else:
+            st.markdown(
+                f"Enregistrements, rangés en `<jeu>/<site>/<micro>/`. Jeux déposés : {sets}."
+            )
+        st.code(str(there.raw), language=None, wrap_lines=True)
+    st.markdown(f"Annotations reçues : {there.tables} table(s) et {there.answers} fichier(s) du "
+                "poste d'annotation.")  # fmt: skip
+    st.code(str(there.received), language=None, wrap_lines=True)
+    if there.ingest == "off":
+        st.info("Ce projet s'inventorie à la main (pipeline.ingest: off) : l'étape ne relit que "
+                "les annotations et les contrôles.")  # fmt: skip
+    if not there.in_base.empty:
+        st.caption("Déjà dans la base :")
+        st.dataframe(there.in_base, hide_index=True)
+
+    st.subheader("2. Contrôles à calculer")
+    st.caption("À choisir avant le calcul : un contrôle qui lit l'audio prend du temps.")
+    enabled = d.computed_checks(cfg)
+    checks = []
+    for name in CHECKS:
+        title, text = d.CHECK_TEXTS[name]
+        if st.checkbox(f"**{title}** : {text}", value=name in enabled, key=f"{KEY}check-{name}"):
+            checks.append(name)
+    if "duration_off" in checks and d.setting(cfg, "qc.expected_duration_s") is None:
+        st.caption("Durée anormale : sans effet tant que la durée du programme "
+                   "(qc.expected_duration_s) n'est pas donnée dans detecteur.yaml.")  # fmt: skip
+    if _launch_button("Valider et lancer l'inventaire et les contrôles", "lancer-inventaire",
+                      running):  # fmt: skip
+        _launch(cfg, {"qc.checks": checks}, "contrôles à calculer", ("inventaire",),
+                "inventaire et contrôles")  # fmt: skip
+
+    st.subheader("3. Enregistrements écartés")
+    if running:
+        st.caption("À la fin du calcul.")
+        return
+    flags = _flags(str(config_path(cfg, "db")), d.stamp(cfg), cfg)
+    if flags is None or not flags.total:
+        st.caption("Après l'inventaire : chaque contrôle avec le nombre d'enregistrements qu'il "
+                   "signale, et une case pour l'écarter.")  # fmt: skip
+        return
+    _exclusions(cfg, flags)
+    report = config_path(cfg, "reports") / "inventaire.md"
+    if report.is_file():
+        with st.expander("Rapport d'inventaire", icon=":material/description:"):
+            st.markdown(report.read_text(encoding="utf-8"))
+
+
+def _exclusions(cfg: dict[str, Any], flags: d.Flags) -> None:
+    st.caption(
+        "Un enregistrement écarté n'est ni encodé, ni appris, ni scoré ; son fichier n'est pas "
+        "touché. Changer ces cases ne relance aucun calcul."
+    )
+    shown, others = d.exclude_choices(cfg)
+    current = d.setting(cfg, "qc.exclude") or []
+    computed = pipeline.effective_checks(cfg)
+    chosen = []
+    for name in shown:
+        raised = flags.raised.get(name, 0)
+        alone = flags.excluded(d.excluding(cfg, [name])) - flags.excluded([DISCARD_FLAG])
+        label = f"Écarte : **{d.FLAG_TEXTS[name]}**, {raised} enregistrement(s) signalé(s)"
+        if raised != alone:
+            label += f", {alone} écarté(s) en plus par cette seule case"
+        if name in CHECKS and name not in computed:
+            label += " (contrôle non calculé)"
+        if st.checkbox(label, value=name in current, key=f"{KEY}exclude-{name}"):
+            chosen.append(name)
+    st.caption(f"{d.FLAG_TEXTS[DISCARD_FLAG]} : {flags.raised.get(DISCARD_FLAG, 0)} "
+               "enregistrement(s), toujours écartés.")  # fmt: skip
+    values = [k for k in current if k in chosen or k in others]
+    values += [k for k in chosen if k not in values]
+    out = flags.excluded(d.excluding(cfg, values))
+    st.metric("Enregistrements gardés", f"{flags.total - out} sur {flags.total}",
+              f"{out} écarté(s)", delta_color="off", delta_arrow="off")  # fmt: skip
+    if flags.protected:
+        st.caption(f"{flags.protected} enregistrement(s) ne sont jamais écartés : une cible y a "
+                   "été entendue, ou ils ont été gardés à l'écoute.")  # fmt: skip
+    if st.button("Valider ces exclusions", key=KEY + "valider-exclusions", type="primary",
+                 icon=":material/check:"):  # fmt: skip
+        with _VALIDATE:
+            _save(cfg, {"qc.exclude": values},
+                  f"{flags.total - out} enregistrements gardés sur {flags.total}")  # fmt: skip
+        st.rerun()
+
+
+# --- Annoter -------------------------------------------------------------------------------------
+
+
+def _annoter(cfg: dict[str, Any], running: bool) -> None:
+    folder = d.jobs_folder(cfg)
+    st.subheader("Le poste d'annotation")
+    poste = calculs.status(folder, calculs.POSTE)
+    if poste is not None and poste.running:
+        port = poste.extra["port"]
+        st.success("Le poste est ouvert (il met quelques secondes à s'afficher au lancement).")
+        left, right = st.columns(2)
+        left.link_button("Aller au poste", f"http://localhost:{port}",
+                         icon=":material/open_in_new:")  # fmt: skip
+        if right.button("Fermer le poste", key=KEY + "fermer-poste"):
+            calculs.stop(folder, calculs.POSTE)
+            flash("info", "Fermeture du poste demandée. Les écoutes envoyées sont enregistrées.")
+            _wait_end(folder)
+            st.rerun()
+        st.caption("Fermer la fenêtre de l'application ferme aussi le poste.")
+    else:
+        if poste is not None and poste.state == calculs.FAILED:
+            st.error("Le poste s'est arrêté sur une erreur.")
+            st.code(calculs.tail(poste.log), language=None)
+        ready = config_path(cfg, "db").exists()
+        if not ready:
+            st.info("Le poste a besoin de l'inventaire : passer d'abord par « Données et "
+                    "contrôles ».")  # fmt: skip
+        if st.button("Ouvrir le poste", key=KEY + "ouvrir-poste", type="primary",
+                     icon=":material/open_in_new:", disabled=not ready):  # fmt: skip
+            _open_poste(cfg, folder)
+            st.rerun()
+
+    st.subheader("Déjà annoté")
+    found = _annotations(str(config_path(cfg, "db")), d.stamp(cfg), cfg)
+    if found is None:
+        st.caption("Rien : pas encore de base.")
+        return
+    text, table = found
+    st.write(text[0].upper() + text[1:] + ".")
+    if not table.empty:
+        st.dataframe(table, hide_index=True)
+        st.caption("Fenêtres tracées encore valables, dans la dernière version de chaque écoute. "
+                   "« Positif sûr » : une cible entendue sans doute.")  # fmt: skip
+
+
+def _open_poste(cfg: dict[str, Any], folder: Path) -> None:
+    from kit.application.__main__ import poste_port
+
+    detector = str(cfg["detecteur"]["dossier"])
+    try:
+        port = poste_port(detector)
+        argv = [sys.executable, "-m", "kit", detector, "annotate", "--port", str(port)]
+        calculs.start(folder, argv, "poste d'annotation", kind=calculs.POSTE, extra={"port": port})
+    except (OSError, RuntimeError) as error:
+        flash("error", f"Poste non ouvert : {error}")
+
+
+def _wait_end(folder: Path, seconds: float = 10.0) -> None:
+    until = time.monotonic() + seconds
+    while calculs.busy(folder, calculs.POSTE) and time.monotonic() < until:
+        time.sleep(0.2)
+
+
+# --- Encodage ------------------------------------------------------------------------------------
+
+ENCODE_TEXTS = {
+    "annotated": "les seuls enregistrements annotés : de quoi comparer encodeurs et têtes",
+    "all": "tout le corpus gardé : bien plus long, utile une fois l'encodeur choisi",
+}
+
+
+def _encodage(cfg: dict[str, Any], running: bool) -> None:
+    settings = pipeline.pipeline_settings(cfg)
+    st.subheader("1. Encodeurs")
+    first, others = d.known_encoders(cfg)
+    chosen = [n for n in first
+              if st.checkbox(n, value=n in settings["encoders"], key=f"{KEY}enc-{n}")]  # fmt: skip
+    if others:
+        with st.expander(f"{len(others)} autres encodeurs"):
+            st.caption("Licences et usage commercial : page Visualiser, onglet Licences.")
+            chosen += [n for n in others if st.checkbox(n, key=f"{KEY}enc-{n}")]
+    st.subheader("2. Ce qui est encodé")
+    modes = list(ENCODE_TEXTS)
+    mode = st.radio(
+        "Ce qui est encodé", modes, index=modes.index(settings["encode"]),
+        format_func=ENCODE_TEXTS.get, key=KEY + "encode", label_visibility="collapsed",
+    )  # fmt: skip
+    _plans(cfg, chosen, mode == "annotated", running, "encodage")
+    st.caption("Le seuil de décision ne se choisit pas ici : il est recalculé pour chaque encodeur "
+               "à l'entraînement des têtes (page Têtes).")  # fmt: skip
+    if not chosen:
+        st.warning("Cocher au moins un encodeur.")
+    if _launch_button("Valider et lancer l'encodage", "lancer-encodage", running, not chosen):
+        _launch(cfg, {"pipeline.encoders": chosen, "pipeline.encode": mode}, "étape Encodage",
+                ("encodage",), "encodage")  # fmt: skip
+
+
+# --- Têtes ---------------------------------------------------------------------------------------
+
+
+def _tetes(cfg: dict[str, Any], running: bool) -> None:
+    from kit.evaluation.head_benchmark import expand_methods, method_groups
+    from kit.heads.registre import METHODS
+    from kit.tableau.donnees import holm_needs
+
+    settings = pipeline.pipeline_settings(cfg)
+    st.subheader("1. Têtes comparées")
+    table = d.head_rows(cfg)
+    groups = {"classiques": "groupe : têtes classiques", "toutes": "groupe : toutes, sans jetons"}
+    options = list(dict.fromkeys([*groups, *table["tête"], *settings["heads"]]))
+    heads = st.multiselect(
+        "Têtes comparées", options, default=settings["heads"], key=KEY + "heads",
+        format_func=lambda h: f"{h} ({groups[h]})" if h in groups else h,
+        placeholder="vide : la liste par défaut", label_visibility="collapsed",
+    )  # fmt: skip
+    compared = expand_methods(heads) if heads else list(METHODS)
+    kind = "" if heads else " (liste par défaut ; celles à jetons seulement si l'encodeur en a)"
+    st.caption(f"{len(compared)} têtes{kind}, sur : {', '.join(settings['encoders']) or 'aucun'} "
+               "(encodeurs de la page Encodage).")  # fmt: skip
+    picked = table[table["tête"].isin(compared)]
+    st.dataframe(picked, hide_index=True)
+    n_boot, needed = cfg["benchmark"]["n_boot"], holm_needs(len(compared) - 1)
+    if len(compared) > 1 and n_boot < needed:
+        st.warning(
+            f"Comparer {len(compared)} têtes demande au moins {needed} tirages avec remise pour "
+            f"qu'un écart puisse être dit significatif (correction de Holm) ; benchmark.n_boot "
+            f"vaut {n_boot} : à augmenter dans detecteur.yaml ({10 * needed} conseillés), ou "
+            "comparer moins de têtes."
+        )
+    st.caption(f"Groupes : {', '.join(f'{g} ({len(method_groups()[g])} têtes)' for g in groups)}.")
+
+    values: dict[str, Any] = {"pipeline.heads": heads, **_threshold_choice(cfg)}
+    trained = ", ".join(settings["score_heads"]) or "aucune"
+    st.caption(f"Après la comparaison, l'étape entraîne les têtes qui scorent ({trained}, choisies "
+               "à la page Scores).")  # fmt: skip
+    if _launch_button("Valider et lancer la comparaison", "lancer-tetes", running):
+        _launch(cfg, values, "étape Têtes", ("tetes",), "comparaison des têtes")
+
+    st.subheader("3. Résultats")
+    if running:
+        st.caption("À la fin du calcul.")
+        return
+    found = _read(cfg, lambda con: d.benchmarks(con, cfg))
+    if not found:
+        st.caption("Aucune comparaison faite pour l'instant.")
+    for bench in found:
+        _benchmark(bench)
+    _thresholds(cfg, [b.stock for b in found])
+
+
+def _threshold_choice(cfg: dict[str, Any]) -> dict[str, float]:
+    """Ce qui règle le seuil de décision, et le réglage à écrire : la précision demandée, ou rien
+    si le seuil se choisit par enregistrement ou par extrait (`decision.unit`), où elle ne sert
+    pas : la règle en vigueur est alors montrée, sans champ."""
+    st.subheader("2. Seuil de décision")
+    rule = d.unit_rule_text(cfg)
+    if rule is not None:
+        st.info(f"Le seuil de chaque encodeur est recalculé à l'entraînement {rule}. La précision "
+                "minimale (decision.min_precision) ne sert pas avec cette règle. Pour changer de "
+                "règle : section decision du detecteur.yaml.")  # fmt: skip
+        return {}
+    current = float(d.setting(cfg, "decision.min_precision") or 0.1)
+    floor = st.number_input(
+        "Précision minimale", min_value=min(0.01, current), max_value=max(0.99, current),
+        value=current, step=0.05, format="%.2f", key=KEY + "min_precision",
+        help="Part de vrais chants attendue parmi les détections, au moins. 0,10 si chaque "
+        "détection est réécoutée ; haut (0,80) si elles sont prises telles quelles.",
+    )  # fmt: skip
+    prevalence = d.setting(cfg, "decision.prevalence")
+    st.caption(
+        "Le seuil de chaque encodeur est recalculé à l'entraînement d'après cette précision. Part "
+        "de fenêtres avec la cible sur le terrain (decision.prevalence) : "
+        + (f"{prevalence}." if prevalence else "non donnée, celle du jeu annoté est prise.")
+    )
+    return {"decision.min_precision": round(float(floor), 4)}
+
+
+def _benchmark(bench: d.Benchmark) -> None:
+    """Tableau d'une comparaison (AP par enregistrement) et sa sélection honnête."""
+    rows = bench.recordings
+    about = f", cible {bench.target}" if bench.target else ""
+    st.markdown(f"**{bench.stock}**{about} · comparaison du {bench.report.written:%d/%m/%Y %H:%M}")
+    names = {"head": "tête", "ap": "AP", "ap_lo": "AP, borne basse", "ap_hi": "AP, borne haute",
+             "n_pos": "positifs", "n_neg": "négatifs"}  # fmt: skip
+    shown = rows[[c for c in names if c in rows]].rename(columns=names)
+    formats = {c: st.column_config.NumberColumn(c, format="%.3f") for c in shown if "AP" in c}
+    st.dataframe(shown, hide_index=True, column_config=formats)
+    st.caption("AP (précision moyenne) par enregistrement, de la meilleure à la moins bonne ; "
+               "bornes à 95 % par tirage avec remise, dont l'unité est dite dans le rapport. La "
+               "première doit une part de sa place à la chance. Positifs : la cible y est "
+               "entendue sans doute, dans la dernière version de chaque écoute.")  # fmt: skip
+    if bench.report.selection:
+        st.info(f"Sélection honnête : {bench.report.selection}")
+
+
+def _thresholds(cfg: dict[str, Any], stocks: list[str]) -> None:
+    lines = _read(cfg, lambda con: d.thresholds(con, stocks))
+    if lines:
+        with st.expander("Seuils de décision des têtes entraînées", icon=":material/tune:"):
+            for head, texts in lines:
+                st.markdown(f"**{head}**\n\n" + "\n".join(f"- {t}" for t in texts))
+
+
+# --- Scores --------------------------------------------------------------------------------------
+
+
+def _scores(cfg: dict[str, Any], running: bool) -> None:
+    from kit.heads.registre import deployable_methods
+
+    settings = pipeline.pipeline_settings(cfg)
+    found = _read(cfg, lambda con: d.benchmarks(con, cfg))
+    st.subheader("1. La comparaison des têtes")
+    if not found:
+        st.caption("Aucune comparaison faite : passer d'abord par la page Têtes, ou choisir sans "
+                   "elle.")  # fmt: skip
+    for bench in found:
+        _benchmark(bench)
+
+    st.subheader("2. Ce qui score tout le corpus")
+    best_encoders, best_heads = d.best_choice(found)
+    encoders = settings["score_encoders"]
+    if best_encoders and not d.is_chosen(cfg, "pipeline.score_encoders"):
+        encoders = best_encoders
+    heads, _ = pipeline.deployable_heads(settings["score_heads"])
+    if best_heads and not d.is_chosen(cfg, "pipeline.score_heads"):
+        heads = best_heads
+    known = list(dict.fromkeys([*settings["encoders"], *settings["score_encoders"]]))
+    chosen_encoders = st.multiselect("Encodeurs", known, default=encoders,
+                                     key=KEY + "score_encoders")  # fmt: skip
+    chosen_heads = st.multiselect("Têtes", deployable_methods(), default=heads,
+                                  key=KEY + "score_heads")  # fmt: skip
+    if best_heads:
+        st.caption(f"Meilleure de la comparaison parmi celles qui peuvent scorer : "
+                   f"{', '.join(best_heads)} sur {', '.join(best_encoders)}.")  # fmt: skip
+    if chosen_heads:
+        table = d.head_rows(cfg)
+        st.dataframe(table[table["tête"].isin(chosen_heads)], hide_index=True)
+    st.caption("L'étape encode d'abord ce qui manque du corpus, et entraîne les têtes qui ne le "
+               "sont pas encore.")  # fmt: skip
+    _plans(cfg, chosen_encoders, False, running, "scores")
+    ready = bool(chosen_encoders and chosen_heads)
+    if not ready:
+        st.warning("Choisir au moins un encodeur et une tête.")
+    if _launch_button("Valider et lancer les scores", "lancer-scores", running, not ready):
+        values = {"pipeline.score_encoders": chosen_encoders, "pipeline.score_heads": chosen_heads}
+        _launch(cfg, values, "étape Scores", ("scores",), "scores du corpus")
+
+    st.subheader("3. Résultats")
+    if running:
+        st.caption("À la fin du calcul.")
+        return
+    points, curves = d.score_files(cfg, "points_", ".csv"), d.score_files(cfg, "activite_", ".png")
+    if not points:
+        st.caption("Aucun score pour l'instant.")
+        return
+    path = st.selectbox("Points classés", points, format_func=lambda p: p.stem.removeprefix(
+        "points_"), key=KEY + "points")  # fmt: skip
+    st.dataframe(pd.read_csv(path), hide_index=True)
+    st.caption(f"Fichier : {path}")
+    if curves:
+        curve = st.selectbox("Courbes d'activité", curves, format_func=lambda p: p.stem
+                             .removeprefix("activite_"), key=KEY + "activite")  # fmt: skip
+        st.image(str(curve))
+        st.caption(f"Résumé : {curve.with_suffix('.md')}")
+
+
+# --- Visualiser ----------------------------------------------------------------------------------
+
+
+def _visualiser(cfg: dict[str, Any], running: bool) -> None:
+    """Le tableau de bord des encodeurs et des têtes (`kit/tableau/`, n° 230), tel quel ;
+    l'habillage est déjà posé par l'application."""
+    from kit.tableau.page import render
+
+    render(cfg, habiller=False)
+
+
+BODIES: dict[str, Callable[[dict[str, Any], bool], None]] = {
+    "donnees": _donnees,
+    "annoter": _annoter,
+    "encodage": _encodage,
+    "tetes": _tetes,
+    "scores": _scores,
+    "visualiser": _visualiser,
+}

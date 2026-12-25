@@ -7,3 +7,6 @@ detecteurs/*/*.command text eol=lf
 # Modèles des lanceurs, copiés par `kit <nom> nouveau` (kit/modele/) : mêmes règles.
 kit/modele/*.cmd text eol=crlf
 kit/modele/*.command text eol=lf
+# Lanceur de l'application, à la racine (kit/application/, DECISIONS n° 225) : mêmes règles.
+/Application.cmd text eol=crlf
+/Application.command text eol=lf

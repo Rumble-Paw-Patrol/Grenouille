@@ -70,6 +70,8 @@ La commande `kit <détecteur> <commande>` (`lanceur.py`, puis `cli.py`) donne ac
 
 Le dépôt est un template de détecteur bioacoustique, dont *A. blanci* est le cas d'étude : un dossier par détecteur sous `detecteurs/` (cibles, réglages, audio et annotations reçues), et cinq lanceurs en un clic par dossier (inventaire et contrôles, encodage et têtes, scores, annotation, visualisation), qui appellent `uv run kit <dossier du détecteur> …` (la forme de toutes les commandes : `kit <détecteur> <commande>`) : `pipeline <étapes>` pour les clics 1, 2, 3 et 5, `annotate` pour le clic 4. Mode d'emploi, création d'un détecteur et liste des détecteurs : **[detecteurs/README.md](detecteurs/README.md)**.
 
+**Application (prototype)** : `Application.cmd` (Windows) ou `Application.command` (macOS, Linux), à la racine du dépôt, ouvre dans le navigateur la même chaîne page par page : projets, données et contrôles, annotation, encodage, têtes, scores, visualisation. Chaque page montre ses choix, attend une validation, les écrit dans le `detecteur.yaml` du projet, puis lance le calcul dans un processus à part qu'on peut suivre et arrêter. Fiche : [kit/application/FONCTIONS.md](kit/application/FONCTIONS.md).
+
 ## Données
 
 Celles du cas d'étude, *A. blanci* (les autres détecteurs ont les leurs, voir `detecteurs/README.md`). Inventaire : 2023 = phénologie sur trois sites (Kaw, Molokoï, Trésor), un an, 66 779 enregistrements ; 2026 = cinq sites (CDR, Mataroni, Patawa Est et Ouest, RNRT), un relevé d'une semaine chacun, 29 513 enregistrements.

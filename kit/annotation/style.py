@@ -28,6 +28,7 @@ navigateur garde ses forces pour le spectrogramme.
 
 from __future__ import annotations
 
+import functools
 import re
 
 from kit.annotation.habillage import (
@@ -36,7 +37,6 @@ from kit.annotation.habillage import (
     declarations,
     palette,
 )
-from kit.inputs.labels import TARGET_CODES
 
 # Couleurs du tableau de bord, thème sombre puis thème clair.
 BG = "#050B0A"
@@ -110,18 +110,37 @@ TARGET_PALETTE = (
     ("#9BD45A", "#7FA8FF", "#F2D06B"),
     ("#F08A4B", "#62C6E8", "#D9B98C"),
 )
-LABEL_COLORS = {
-    **{
-        label: color
-        for k, code in enumerate(TARGET_CODES)
-        for label, color in zip(
-            (code, f"{code}_chorus", f"{code}_uncertain"),
-            TARGET_PALETTE[k % len(TARGET_PALETTE)],
-            strict=True,
-        )
-    },
-    "false_friend": "#F06A5B",
-}
+
+
+@functools.cache
+def label_colors() -> dict[str, str]:
+    """`LABEL_COLORS` : couleurs des étiquettes des cibles du détecteur du processus, calculées
+    au premier usage (les cibles sont lues par `kit.inputs.labels`), puis gardées."""
+    from kit.inputs.labels import TARGET_CODES
+
+    return {
+        **{
+            label: color
+            for k, code in enumerate(TARGET_CODES)
+            for label, color in zip(
+                (code, f"{code}_chorus", f"{code}_uncertain"),
+                TARGET_PALETTE[k % len(TARGET_PALETTE)],
+                strict=True,
+            )
+        },
+        "false_friend": "#F06A5B",
+    }
+
+
+def __getattr__(name: str):
+    """`LABEL_COLORS` lu à la demande (`from kit.annotation.style import LABEL_COLORS` marche
+    toujours) : ce module s'importe sans détecteur, pour l'habillage de la page Projets de
+    l'application (`kit/application/`), où aucune cible n'est lue."""
+    if name == "LABEL_COLORS":
+        return label_colors()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 # Les autres classes sur la carte des embeddings ; les fenêtres jamais écoutées restent grises.
 CHART_COLORS = ("#B08CF2", "#4FD8C0", "#FFE08A", "#C0397A", "#E4573F", "#8DA197")
 UNHEARD_COLOR = "#4A5A52"
