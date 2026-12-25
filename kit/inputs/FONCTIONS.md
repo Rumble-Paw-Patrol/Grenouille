@@ -233,7 +233,7 @@ Les clés que ce code écrit dans `qc_flags` :
 
 #### `apply_annotation_flags(con, recording_ids=None)` — [qc.py:1446](qc.py#L1446)
 
-- Quand : après chaque annotation ([`service.append_span`](../service.py#L1510), `append_labels_bulk` (étiquetage en bloc d'un groupe), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `kit <détecteur> flag`.
+- Quand : après chaque annotation ([`service.append_span`](../service.py#L1530), `append_labels_bulk` (étiquetage en bloc d'un groupe), `_import_set`), au début de `service.retrain`, à la fin de `ingest`, dans `kit <détecteur> flag`.
 - Écrit : la clé `annotated` des enregistrements donnés (ou de tous). Renvoie : le nombre d'enregistrements annotés et, par drapeau, le nombre de signalés.
 - Fait : réécrit `annotated` d'après les derniers labels et les extraits encore valables ; un enregistrement qui n'est plus annoté perd la clé. Un label corrigé ou un extrait réécouté retire donc le drapeau qu'il avait posé.
 - `annotation_flags(con, recording_ids=None)` ([qc.py:1422](qc.py#L1422)) : le calcul : le label `artefact_muffled` (ou l'ancien `artefact_in_bag`) pose `muffled`, le label `rain` ou une mention de pluie dans le commentaire pose `rain`. Un enregistrement annoté sans rien de tel a une liste vide.
@@ -396,7 +396,7 @@ L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_optio
 
 #### `training_set(con, grid, exclude_recordings=None, gap_radius_s=GAP_RADIUS_S, detector_verdicts=False)` — [dataset.py:899](dataset.py#L899)
 
-- Quand : dans `embedded_training_set` ; directement dans [`service.evaluate_frozen`](../service.py#L2503) et `heads/baselines.evaluation_windows`.
+- Quand : dans `embedded_training_set` ; directement dans [`service.evaluate_frozen`](../service.py#L2523) et `heads/baselines.evaluation_windows`.
 - Reçoit : la connexion, la grille d'un stock, les enregistrements à exclure (le jeu gelé), le rayon des faux négatifs suspects, et `detector_verdicts` (prendre ou non comme labels les vérifications de BlanciNet importées, `DETECTOR_VERDICT_SOURCES`). Renvoie : un tableau de fenêtres étiquetées, toutes écoutées, avec `y`, `suspect_fn`, `row` (le rang dans la grille), `listened` (part écoutée de l'enregistrement), `point` (le groupe des folds) et `site`.
 - Fait : 1. retire le jeu gelé de la grille, des labels et des extraits ; 2. calcule les labels venus des intervalles et ceux venus des annotations par fenêtres, et les réunit ; 3. met de côté les fenêtres douteuses (`EXCLUDED_LABELS`) ; 4. marque les faux négatifs suspects (les verdicts de BlanciNet comptent ici comme positifs, même quand ils ne sont pas des labels). Aucune fenêtre non écoutée n'est ajoutée (n° 231).
 - `listened_share(grid, heard)` ([dataset.py:841](dataset.py#L841)) : la part écoutée de chaque enregistrement, ses fenêtres de la grille couvertes en entier par le temps écouté (`heard` : fenêtres étiquetées, doutes compris, et extraits, réunis par `_union_by_recording`) sur toutes ses fenêtres de la grille ; ≈ 0,25 pour un extrait de 30 s d'un enregistrement de 2 min. Le temps et non les labels de la grille : des labels sur des fenêtres de 3 s sans chevauchement couvrent aussi les fenêtres au pas de 1,5 s qui les chevauchent. Au niveau enregistrement, un négatif écouté à moins de 95 % n'est pas jugé (`evaluation/evaluate.to_recordings`, S4 de l'audit de portabilité).
@@ -406,7 +406,7 @@ L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_optio
 
 #### `embedded_training_set(con, store, window_s, filters=None, exclude_recordings=None, gap_radius_s=GAP_RADIUS_S, detector_verdicts=False)` — [dataset.py:971](dataset.py#L971)
 
-- Quand : avant tout entraînement ou toute évaluation sur un stock : [`service.train_and_register`](../service.py#L396), `evaluate_holdout`, `similarity_search`, `run_clustering`, `compute_tokens`, `upstream_bench`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.benchmark_data`, `combination/stacking.py`, `annotation/selection.py`, `explore.corpus_prototypes` (13 fonctions).
+- Quand : avant tout entraînement ou toute évaluation sur un stock : [`service.train_and_register`](../service.py#L401), `evaluate_holdout`, `similarity_search`, `run_clustering`, `compute_tokens`, `upstream_bench`, `evaluation/benchmark.benchmark_encoder`, `evaluation/head_benchmark.benchmark_data`, `combination/stacking.py`, `annotation/selection.py`, `explore.corpus_prototypes` (13 fonctions).
 - Reçoit : la connexion, le stock d'embeddings, la durée de fenêtre. Renvoie : `(data, X)` : le tableau de `training_set` avec une colonne `gated`, et les embeddings alignés ligne à ligne.
 - Pourquoi (docstring) : c'est le point d'entrée commun du benchmark et de l'entraînement, pour que les deux voient exactement les mêmes labels.
 
@@ -440,7 +440,7 @@ L'ancienne section « négatifs appariés » (`paired_negatives`, `pairing_optio
 
 #### `annotated_spans(con)`, `add_versions(extracts)`, `reannotations(extracts)` — [dataset.py:343](dataset.py#L343)
 
-- Quand : dans [`service.annotation_tables`](../service.py#L1696), d'où `kit <détecteur> export-labels` (`export_annotations`), le fichier à envoyer du poste (`write_answers`) et sa fenêtre « Voir mes annotations » (`app.my_tables`) ; les deux premières aussi dans `annotation/verification.verification_sample`.
+- Quand : dans [`service.annotation_tables`](../service.py#L1716), d'où `kit <détecteur> export-labels` (`export_annotations`), le fichier à envoyer du poste (`write_answers`) et sa fenêtre « Voir mes annotations » (`app.my_tables`) ; les deux premières aussi dans `annotation/verification.verification_sample`.
 - `annotated_spans` renvoie deux tableaux lisibles (un extrait par ligne, un intervalle par ligne), avec le fichier, le site, le micro, l'heure, et `valable` faux pour un intervalle remplacé.
 - `add_versions` ([dataset.py:343](dataset.py#L343)) repère les versions successives d'un même extrait : même enregistrement, même annotateur (casse ignorée), recouvrement d'au moins la moitié du plus court (`SAME_EXTRACT_OVERLAP`). Ajoute `version`, `n_versions`, `remplace_par`. Versions ordonnées par date d'écoute puis `span_id` (`version_rank`, comme `current_intervals` ; lot 12b de l'audit de portabilité, S93, relecture du 21/12/2026) ; `reannotations` aussi.
 - `reannotations` ([dataset.py:380](dataset.py#L380)) met côte à côte la première et la dernière version de chaque extrait réécouté.
@@ -456,17 +456,17 @@ Le jeu de test : une liste d'enregistrements figée, versionnée, qui ne sert ja
 - Renvoie : l'ensemble des identifiants à ne jamais apprendre : les gelés, toutes versions confondues, et ceux des points d'écoute de test du plan (`reserved_recordings`). `versions` : les gelés de ces versions seulement ; une version inconnue lève `ValueError`. `test_points=False` : tous les gelés, sans les points de test.
 - `frozen_versions(cfg)` ([frozen.py:59](frozen.py#L59)) : `{version: tableau}` de tous les gels, relus du disque à chaque appel ; de vrais gels seulement : `evaluate_frozen`, `frozen_judgeable` et `retrain` la lisent, la garde ne leur donne donc aucun jeu à juger. `frozen_directory(cfg)` ([frozen.py:55](frozen.py#L55)) : le dossier `paths.frozen_test`.
 
-#### `reserved_recordings(cfg)`, `partition_guard(cfg)`, `guard_tag(cfg)` — [frozen.py:119](frozen.py#L119), [frozen.py:90](frozen.py#L90), [frozen.py:103](frozen.py#L103)
+#### `reserved_recordings(cfg)`, `partition_guard(cfg)`, `guard_tag(cfg)` — [frozen.py:131](frozen.py#L131), [frozen.py:90](frozen.py#L90), [frozen.py:103](frozen.py#L103)
 
 - Quand : à chaque `frozen_recordings(cfg)`. C'est la garde du jeu de test (24/12/2026) : un détecteur dont le plan a une partition écrite (`plan.partition_file`) n'apprend rien des points d'écoute de test et ne choisit rien dessus, même sans jeu gelé.
 - `reserved_recordings` renvoie tous les enregistrements de ces points, écoutés ou non (`plan.point_levels`). Elle lit la base de `paths.db` en lecture seule (`pipeline.read_only_database`), environ une seconde par appel pour les 108 000 enregistrements de Blanci. Base absente, ou sans aucun enregistrement de ces points (base d'AnuraSet lue sous Blanci) : ensemble vide, sans message, et les tables d'annotation ne sont pas lues.
 - Message, une fois par processus, sur la sortie d'erreur (`_say`) : combien d'enregistrements écoutés sont écartés, à cause de quel fichier, et combien d'écoutes hors de la partition restent à l'entraînement.
 - `partition_guard` renvoie le fichier de partition et si la garde joue ; None sans plan, ou tant que la partition n'est pas écrite : le détecteur garde alors le comportement d'avant. `plan.hold_out_test: false` lève la garde (un « Attention » le dit) ; une valeur qui n'est ni true ni false est refusée.
 - `guard_tag` renvoie une empreinte courte des points de test écartés, None si la garde ne joue pas ou si la base n'a aucun enregistrement de ces points : à ranger avec une tête ou des scores hors-fold, pour reconnaître ceux qui ont appris le test. `train` et `fusion` la rangent dans les paramètres du modèle, `oof.labels_fingerprint` dans l'empreinte des scores.
-- `reserved_sources(cfg, scores)` ([frozen.py:134](frozen.py#L134)) : parmi des scores hors-fold rangés (`oof.load_oof`), les sources qui ont des enregistrements de test, avec leur nombre. Elles datent d'avant la garde, ou d'une garde levée. Retirer ces lignes ne suffit pas : les têtes des autres folds ont appris ces enregistrements, la source est à relancer. `reserved_message(used)` ([frozen.py:143](frozen.py#L143)) : la phrase qui les nomme, avec leur nombre d'enregistrements.
+- `reserved_sources(cfg, scores)` ([frozen.py:146](frozen.py#L146)) : parmi des scores hors-fold rangés (`oof.load_oof`), les sources qui ont des enregistrements de test, avec leur nombre. Elles datent d'avant la garde, ou d'une garde levée. Retirer ces lignes ne suffit pas : les têtes des autres folds ont appris ces enregistrements, la source est à relancer. `reserved_message(used)` ([frozen.py:155](frozen.py#L155)) : la phrase qui les nomme, avec leur nombre d'enregistrements.
 - Pourquoi écarter le point entier : deux enregistrements d'un même lieu partagent fond et faune (Roberts et al. 2017, Ecography 40, 913-929). Limite : la garde agit par `frozen_recordings`. `qc-calibrate` et `prevalence` retirent eux-mêmes `reserved_recordings` ; `ensemble`, `benchmark-all` et le tableau passent par `reserved_sources`. Un script qui appelle `training_set` sans enregistrements à exclure n'est pas couvert. `service.learned_recordings` ne tient les points de test pour non appris que si la tête, et sa fusion s'il y en a une, portent l'empreinte de la garde d'aujourd'hui (`test_points_excluded`).
 
-#### `freeze(con, cfg, source, version, by_point=False)` — [frozen.py:219](frozen.py#L219)
+#### `freeze(con, cfg, source, version, by_point=False)` — [frozen.py:231](frozen.py#L231)
 
 - Quand : c'est `kit <détecteur> freeze` ([`cli.freeze`](../cli.py#L2224), sous le nom `freeze_recordings`).
 - Reçoit : une file CSV qui a une colonne `recording_id`, un nom de version, et `by_point` (`--par-point`). Renvoie : le chemin du fichier écrit et un bilan.

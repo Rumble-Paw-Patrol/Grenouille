@@ -207,9 +207,9 @@ def main() -> None:
     ouvert = jugement.ouvrir(
         "scripts/jeux_v2/mesurer.py",
         jeu="test_v1 seul" if cadre is None else "test_v1 et son complément",
-        cadre=None if cadre is None else str(args.cadre),
+        cadre=None if cadre is None else args.cadre.name,
         modeles=[
-            {"scores": str(c), "sha256": hashlib.sha256(c.read_bytes()).hexdigest(), "seuil": s}
+            {"scores": c.name, "sha256": hashlib.sha256(c.read_bytes()).hexdigest(), "seuil": s}
             for c, s in zip(args.scores, seuils, strict=True)
         ],
     )
@@ -219,7 +219,8 @@ def main() -> None:
     print(out.round(3).to_string(index=False))
     print(
         "Le seuil est réglé sur des extraits de 30 s : par enregistrement de 2 minutes, il donne "
-        f"plus d'alertes.\nJugement écrit : {jugement.VERROU}"
+        f"plus d'alertes.\nMesures : {jugement.RESULTATS}\n"
+        f"Verrou, à committer et pousser maintenant : {jugement.VERROU}"
     )
 
 

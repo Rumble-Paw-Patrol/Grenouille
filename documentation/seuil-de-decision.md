@@ -63,7 +63,7 @@ Lecture : tolérer 5 fausses alertes pour 100 laisse passer environ 4 enregistre
 ### Pas à pas
 
 1. Noter la nouvelle campagne : `kit <détecteur> score --encoder <stock>`.
-2. Tirer la file, avec la règle écrite avant d'écouter : `kit <détecteur> elusion-tirage --encoder <stock> --dataset <campagne> --n 150 --rappel-min 0.8`. L'autre règle possible est `--manques-max 0.1` : au plus 10 % de ce qui est écarté cache l'espèce. La commande dit tout de suite ce que cet effectif pourra garantir, en comptant les chants manqués que l'on connaît déjà si une partie de la campagne a été écoutée.
+2. Tirer la file, avec la règle écrite avant d'écouter : `kit <détecteur> elusion-tirage --encoder <stock> --dataset <campagne> --n 150 --rappel-min 0.8`. L'autre règle possible est `--manques-max 0.1` : au plus 10 % de ce qui est écarté cache l'espèce. La commande dit tout de suite ce que cet effectif pourra garantir, en comptant les chants manqués que l'on connaît déjà si une partie de la campagne a été écoutée. Les points d'écoute réservés au test sont écartés du tirage : le bilan ne vaut donc que pour les autres points de la campagne, et RNRT, réservé en entier, ne peut pas être contrôlé ainsi.
 3. Écouter toute la file dans le poste d'annotation, chaque enregistrement en entier, sans ouvrir `tirage.csv` ni `cadre.csv`. Écouter aussi tout ce que le modèle signale, ou en tirer une partie avec `--n-signales`.
 4. Faire le bilan : `kit <détecteur> elusion-bilan elusion`.
 

@@ -103,7 +103,12 @@ from kit.inputs.dataset import (
     training_set,
     unsearched_notes,
 )
-from kit.inputs.frozen import frozen_recordings, frozen_versions, guard_tag
+from kit.inputs.frozen import (
+    frozen_recordings,
+    frozen_versions,
+    guard_tag,
+    reserved_recordings,
+)
 from kit.inputs.labels import (
     LABELS,
     POSITIVE_LABELS,
@@ -1292,41 +1297,56 @@ def _decide(
     )  # fmt: skip
 
 
+def _models_of(con: sqlite3.Connection, threshold_id: str) -> list[dict]:
+    """Paramètres du modèle d'une décision (`threshold_id`, unique par modèle, méthode et version
+    compris), suivis de ceux de sa tête pour une fusion ; [{}] s'il n'est plus en base."""
+    row = con.execute(
+        "SELECT params_json FROM models WHERE json_extract(params_json, '$.threshold_id') = ?",
+        (threshold_id,),
+    ).fetchone()
+    params = json.loads(row["params_json"]) if row else {}
+    if not params.get("head_model_id"):
+        return [params]
+    return [params, model_params(con, params["head_model_id"], kind="head")]
+
+
 def _trained_under_guard(con: sqlite3.Connection, cfg: dict, threshold_ids) -> bool:
-    """Vrai si les têtes et fusions de ces décisions (`threshold_id`, unique par modèle, méthode
-    et version compris) ont toutes été entraînées sans les points d'écoute de test d'aujourd'hui
-    (`test_points_excluded`). Dans le doute, faux : la tête a pu apprendre le test. Une fusion est
-    apprise sur les scores de sa tête : les deux doivent l'être."""
+    """Vrai si les têtes et fusions de ces décisions (`_models_of`) ont toutes été entraînées sans
+    les points d'écoute de test d'aujourd'hui (`test_points_excluded`). Dans le doute, faux : la
+    tête a pu apprendre le test. Une fusion est apprise sur les scores de sa tête : les deux
+    doivent l'être."""
     tag = guard_tag(cfg)
     if tag is None:  # pas de garde : la question ne se pose pas
         return False
-    for tid in threshold_ids:
-        row = con.execute(
-            "SELECT params_json FROM models WHERE json_extract(params_json, '$.threshold_id') = ?",
-            (tid,),
-        ).fetchone()
-        params = json.loads(row["params_json"]) if row else {}
-        marks = [params.get("test_points_excluded")]
-        if params.get("head_model_id"):
-            head = model_params(con, params["head_model_id"], kind="head")
-            marks.append(head.get("test_points_excluded"))
-        if any(mark != tag for mark in marks):
-            return False
-    return True
+    return all(
+        params.get("test_points_excluded") == tag
+        for tid in threshold_ids
+        for params in _models_of(con, tid)
+    )
 
 
 def learned_recordings(con: sqlite3.Connection, cfg: dict, threshold_ids) -> set[str]:
-    """Enregistrements annotés hors jeu gelé (`dataset.benchmark_recordings`) : ceux qui
-    entraînent les têtes. Leurs décisions, leurs points et leur activité redisent l'annotation
-    (S108 de l'audit de portabilité) : le score les compte, les points les comptent
-    (`n_annotated`), `activity --sans-annotes` les écarte. `threshold_ids` : ceux des
-    décisions lues ; les points d'écoute de test ne sont « non appris » que si leur tête
-    a été entraînée sous la garde du jeu de test (`_trained_under_guard`)."""
+    """Enregistrements annotés (`dataset.benchmark_recordings`) que ces têtes ont pu apprendre.
+    Leurs décisions, leurs points et leur activité redisent l'annotation (S108 de l'audit de
+    portabilité) : le score les compte, les points les comptent (`n_annotated`), `activity
+    --sans-annotes` les écarte. `threshold_ids` : ceux des décisions lues. Un jeu gelé n'est « non
+    appris » que si leurs têtes l'ont écarté (`frozen_excluded`) : un gel fait après l'entraînement
+    ne change pas ce qu'elles ont appris. De même, les points d'écoute de test ne le sont que si
+    elles ont été entraînées sous la garde du jeu de test (`_trained_under_guard`)."""
     from kit.inputs.dataset import benchmark_recordings
 
-    annotated = set(benchmark_recordings(con)["recording_id"])
-    guarded = _trained_under_guard(con, cfg, threshold_ids)
-    return annotated - frozen_recordings(cfg, test_points=guarded)
+    learned = set(benchmark_recordings(con)["recording_id"])
+    excluded = [
+        params.get("frozen_excluded") or []
+        for tid in threshold_ids
+        for params in _models_of(con, tid)
+    ]
+    for version, frozen in frozen_versions(cfg).items():
+        if all(version in names for names in excluded):
+            learned -= set(frozen["recording_id"])
+    if _trained_under_guard(con, cfg, threshold_ids):
+        learned -= reserved_recordings(cfg)
+    return learned
 
 
 def ranked_points(

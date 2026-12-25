@@ -9,12 +9,16 @@ trace, et le jugement ne se relance pas sans que quelqu'un décide, à la main, 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-VERROU = ROOT / "rapports" / "autonomie-noel" / "banc" / "jugement_test_v1.json"
+# Suivi par le dépôt public : à pousser dès le jugement, sans aucune mesure.
+VERROU = ROOT / "scripts" / "jeux_v2" / "resultats" / "jugement_test_v1.json"
+# Les mesures, elles, restent sur le poste (rapports/ est ignoré par git ; n° 158).
+RESULTATS = ROOT / "rapports" / "autonomie-noel" / "banc" / "resultats_test_v1.json"
 MODELES_MAX = 3  # chaque modèle de plus use le test
 
 
@@ -53,5 +57,12 @@ def ouvrir(script: str, **infos) -> dict:
     return contenu
 
 
-def terminer(contenu: dict, resultats: list[dict]) -> None:
-    VERROU.write_text(_texte(contenu | {"etat": "jugé", "resultats": resultats}), encoding="utf-8")
+def terminer(contenu: dict, resultats: list[dict], **prive) -> None:
+    """Mesures et `prive` dans RESULTATS ; dans le verrou, leur empreinte."""
+    texte = _texte(contenu | {"etat": "jugé", "resultats": resultats, **prive})
+    RESULTATS.parent.mkdir(parents=True, exist_ok=True)
+    RESULTATS.write_text(texte, encoding="utf-8", newline="\n")
+    empreinte = hashlib.sha256(texte.encode()).hexdigest()
+    VERROU.write_text(
+        _texte(contenu | {"etat": "jugé", "sha256_resultats": empreinte}), encoding="utf-8"
+    )

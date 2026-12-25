@@ -231,7 +231,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `fold_ids(n, folds)` — [selection.py:136](selection.py#L136)
 
-- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L396), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L302) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L80), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
+- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L401), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L302) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L80), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
 - Renvoie : un tableau de `n` entiers, le fold de test de chaque fenêtre, −1 pour une fenêtre jamais testée.
 
 #### `cross_fitted_threshold(y, scores, folds, min_precision)` — [selection.py:144](selection.py#L144)
@@ -391,7 +391,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `operating_curve(y, scores)` — [decision.py:15](decision.py#L15)
 
-- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L696), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
+- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L701), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
 - Renvoie : pour chaque seuil possible (les scores distincts, du plus haut au plus bas) : `threshold`, `tpr` (rappel), `fpr` (taux de fausses alertes), `precision` dans cet échantillon.
 
 #### `precision_at_prevalence(tpr, fpr, prevalence)` — [decision.py:30](decision.py#L30)
@@ -421,7 +421,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `prevalence_for(decision, encoder_id, target=None)` — [decision.py:117](decision.py#L117)
 
-- Quand : dans [`service.decision_settings`](../../service.py#L188), pour chaque tête et chaque fusion.
+- Quand : dans [`service.decision_settings`](../../service.py#L193), pour chaque tête et chaque fusion.
 - Reçoit : la section `decision` de la configuration, l'identifiant du stock (`birdnet-bacpipe1.3.5`).
 - Renvoie : la prévalence du stock pour cet encodeur, ou None. Un nombre vaut pour tous ; un dictionnaire donne une valeur par nom d'encodeur (`birdnet` vaut pour `birdnet-…`, `birdnet+…`, pas pour `birdnet3-…`) ou par identifiant de stock ; un encodeur absent : None.
 - Pourquoi : la prévalence est une part de fenêtres, et une fenêtre de 5 s (Perch 2.0) contient plus souvent la cible qu'une de 3 s (BirdNET). La règle du seuil ne change pas avec l'encodeur ; son entrée, si.
@@ -429,7 +429,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `choose_threshold(y, scores, min_precision, prevalence=None, min_likelihood_ratio=2.0, folds=None, units=None, recordings=None, min_positives=30, n_boot=1000, seed=0)` — [decision.py:182](decision.py#L182)
 
-- Quand : dans [`service._train_target`](../../service.py#L496) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2631) sur ceux de la fusion.
+- Quand : dans [`service._train_target`](../../service.py#L501) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2651) sur ceux de la fusion.
 - Reçoit : labels et scores hors-fold des fenêtres, le plancher, la prévalence du stock (None : inconnue), le fold de test, le micro et l'enregistrement de chaque fenêtre.
 - Fait : (1) prévalence π, celle du stock ou la part de positifs du jeu annoté (`prevalence_source` « stock » ou « annotated ») ; (2) plancher effectif (`floor_at_prevalence`) ; (3) seuil au plus grand rappel dont la précision à π atteint ce plancher, à rappel égal le plus haut : `evaluate.recall_at_precision` à la part du jeu annoté (le seuil d'avant le n° 229 quand le plancher n'est pas relevé), `threshold_at_prevalence` à celle du stock ; (4) hors-fold, si `folds` : le même choix sur les autres folds, appliqué à chaque fold, rappel et précision à π des fenêtres signalées, intervalles à 95 % par bootstrap des micros (`n_boot` tirages, n° 139) ; (5) statut et raisons.
 - Renvoie : `threshold`, `recall`, `precision` (attendue à π), `likelihood_ratio`, `prevalence`, `prevalence_source`, `annotated_prevalence`, `min_precision`, `min_likelihood_ratio`, `floor`, `raised`, `configured_lr`, `required_lr`, effectifs (`n_pos_windows`, `n_neg_windows`, `n_pos_recordings`, `n_pos_units`), `crossfit_recall`, `crossfit_precision` et leurs bornes `_lo`, `_hi`, `crossfit_thresholds` (seuil de chaque fold), `status` et `notes`.
@@ -440,7 +440,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `platt(scores, y)` — [decision.py:333](decision.py#L333)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L396), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
+- Quand : dans [`service.train_and_register`](../../service.py#L401), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
 - Renvoie : `(a, b)` tels que σ(a·score + b) soit la probabilité d'être un positif, à la proportion de positifs de l'échantillon. Une logistique à une variable, presque sans pénalité (C = 1e6).
 - À savoir : aucune lecture de la clé `platt` n'a été trouvée dans `kit/` (écart n° 9).
 

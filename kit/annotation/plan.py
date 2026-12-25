@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import functools
 import sqlite3
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -179,6 +180,10 @@ def read_partition(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, dtype={"dataset": str})
 
 
+def _nfc(name: Any) -> Any:
+    return unicodedata.normalize("NFC", name) if isinstance(name, str) else name
+
+
 def point_levels(rec: pd.DataFrame, partition: pd.DataFrame, cfg: dict) -> pd.Series:
     """Niveau de chaque enregistrement de `rec` (`dataset`, `site`, `mic_id`) d'après la partition
     écrite : un des `LEVELS` (point d'écoute de test), `TRAIN`, ou None (hors de la partition).
@@ -199,6 +204,8 @@ def point_levels(rec: pd.DataFrame, partition: pd.DataFrame, cfg: dict) -> pd.Se
     if missing or unknown:
         what = f"colonnes absentes {sorted(missing)}" if missing else f"niveaux {unknown} inconnus"
         raise ValueError(f"partition des points d'écoute illisible : {what}")
+    # « é » s'écrit en un ou deux caractères selon le système : mêmes noms des deux côtés.
+    partition = partition.assign(site=[_nfc(s) for s in partition["site"]])
     known: dict[tuple[str, str, str], str] = {}
 
     def add(key: tuple[str, str, str], level: str) -> None:
@@ -214,7 +221,7 @@ def point_levels(rec: pd.DataFrame, partition: pd.DataFrame, cfg: dict) -> pd.Se
         of_point = {row.point: row.niveau for row in rows if row.dataset == stations_set}
         for (site, mic), point in station_of(cfg).items():
             if point in of_point:
-                add((stations_set, site, str(mic)), of_point[point])
+                add((stations_set, _nfc(site), str(mic)), of_point[point])
     per_site = partition.groupby("site")["niveau"].agg(set)
     whole = {site for site, levels in per_site.items() if levels == {"niveau2"}}
     unnamed = {(row.dataset, row.site): row.niveau for row in rows if row.niveau in LEVELS}
@@ -228,7 +235,7 @@ def point_levels(rec: pd.DataFrame, partition: pd.DataFrame, cfg: dict) -> pd.Se
         return known.get((dataset, site, str(mic)))
 
     values = [
-        level(str(d), s, m)
+        level(str(d), _nfc(s), m)
         for d, s, m in zip(rec["dataset"], rec["site"], rec["mic_id"], strict=True)
     ]
     return pd.Series(values, index=rec.index, dtype=object)

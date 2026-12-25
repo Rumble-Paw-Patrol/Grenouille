@@ -1,6 +1,6 @@
 # Comparaison des modèles sur test_v1
 
-Généré le 07/12/2026 par `uv run python scripts/modeles/comparer.py` (ne pas éditer). Vérité : les intervalles annotés par Léonard dans test_v1, jamais vu par aucun modèle du projet. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores. Seules les unités notées par tous les modèles sont gardées. Modèles : Blancibird V0.1, Blancibird V0.2, Blanciperch V0, Blancibird V3 ; BlanciNet seulement dans son périmètre (relevés qu'il a traités, niveaux 1 et 2), score 0 sous 0,1.
+Généré le 07/12/2026 par `uv run python scripts/modeles/comparer.py` (ne pas éditer). Vérité : les intervalles annotés par Léonard dans test_v1, jamais appris par les modèles du projet comparés ici ; les données d'entraînement de BlanciNet ne sont pas connues. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores. Seules les unités notées par tous les modèles sont gardées. Modèles : Blancibird V0.1, Blancibird V0.2, Blanciperch V0, Blancibird V3 ; BlanciNet seulement dans son périmètre (relevés qu'il a traités, niveaux 1 et 2), score 0 sous 0,1.
 
 **Réserve générale** : dans le périmètre de BlanciNet, les chants ne viennent que de 2 micros de Mataroni ; sur tout test_v1, de quelques points (colonne « points chantés »). Les écarts entre modèles proches n'y sont pas démontrables.
 

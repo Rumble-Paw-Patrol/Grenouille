@@ -116,6 +116,18 @@ def guard_tag(cfg: dict) -> str | None:
     return f"{found[0].stem}:{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}"
 
 
+def guard_message(cfg: dict) -> str | None:
+    """La phrase de la garde (combien d'écoutés sont écartés et pourquoi, ou garde levée), pour un
+    rapport ou un journal ; None sans partition écrite ou sans point de test dans la base."""
+    found = partition_guard(cfg)
+    if found is None:
+        return None
+    reserved, heard, outside = _guarded(cfg, found[0])
+    if not reserved:
+        return None
+    return _guard_message(len(reserved & heard), outside, found[0].name, found[1])
+
+
 def reserved_recordings(cfg: dict) -> set[str]:
     """Enregistrements des points d'écoute de test du plan (`plan.point_levels`), écoutés ou non ;
     vide sans partition écrite, ou si `plan.hold_out_test: false`. Dit une fois par processus

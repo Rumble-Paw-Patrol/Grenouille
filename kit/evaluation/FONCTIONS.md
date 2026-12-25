@@ -97,7 +97,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `recall_at_precision(y, scores, min_precision)` — [evaluate.py:151](evaluate.py#L151)
 
-- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L396), [`service.train_fusion`](../service.py#L2631), [`service.evaluate_holdout`](../service.py#L2146)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
+- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L401), [`service.train_fusion`](../service.py#L2651), [`service.evaluate_holdout`](../service.py#L2166)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
 - Renvoie : `(rappel, seuil)` : le plus grand rappel parmi les seuils qui gardent la précision au-dessus du plancher. `(nan, nan)` sans positif ; `(0, +inf)` si aucun seuil n'atteint le plancher.
 - Détail (docstring) : à rappel égal, le seuil le plus élevé est retenu : même rappel, moins de candidats à vérifier.
 
@@ -146,17 +146,17 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `wilson_interval(k, n, z=1.96)` — [evaluate.py:205](evaluate.py#L205)
 
-- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L756), `heads/signal_processing.gate_sweep`, `results/activity.py`.
+- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L761), `heads/signal_processing.gate_sweep`, `results/activity.py`.
 - Renvoie : les bornes de l'intervalle de Wilson de `k/n` ; `(nan, nan)` si `n` vaut 0.
 
 #### `recall_by_group(scores, labels, strata, threshold)` — [evaluate.py:664](evaluate.py#L664)
 
-- Quand : dans [`service.evaluate_holdout`](../service.py#L2146) et [`service.evaluate_frozen`](../service.py#L2503), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
+- Quand : dans [`service.evaluate_holdout`](../service.py#L2166) et [`service.evaluate_frozen`](../service.py#L2523), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
 - Renvoie : un tableau par strate : nombre de positifs, rappel au seuil, intervalle de Wilson. Les négatifs sont ignorés ; une strate non renseignée apparaît comme `?`.
 
 #### `false_alarms_per_hour(scores, labels, threshold, audio_hours)` — [evaluate.py:693](evaluate.py#L693)
 
-- Quand : dans [`service.evaluate_frozen`](../service.py#L2503) seulement.
+- Quand : dans [`service.evaluate_frozen`](../service.py#L2523) seulement.
 - Renvoie : le nombre de négatifs au-dessus du seuil par heure d'audio ; `nan` si la durée est nulle.
 - Pourquoi (docstring) : n'a de sens que sur des enregistrements écoutés en entier (jeu gelé) ; sur des négatifs tirés, le dénominateur ne représente pas l'audio réel.
 
@@ -547,19 +547,19 @@ Ajouté le 24/12/2026. Deux temps : `kit <détecteur> elusion-tirage`, puis `elu
 
 - Enregistrements de la campagne, notés et décidés par la tête, et remarques (sans décision, exclus, déjà appris).
 
-#### `recording_truth(con, ids, target)` — [elusion.py:550](elusion.py#L550)
+#### `recording_truth(con, ids, target)` — [elusion.py:560](elusion.py#L560)
 
 - Ce que la dernière version des écoutes dit de chaque enregistrement : présent (sûr), écouté en entier, douteux, inutilisable.
 
-#### `campaign_units(recordings, truth, unit)` — [elusion.py:591](elusion.py#L591)
+#### `campaign_units(recordings, truth, unit)` — [elusion.py:601](elusion.py#L601)
 
 - Regroupe par enregistrement ou par point d'écoute-jour.
 
-#### `make_elusion(…)` — [elusion.py:620](elusion.py#L620)
+#### `make_elusion(…)` — [elusion.py:630](elusion.py#L630)
 
 - Écrit la file : `candidats.csv` (sans note ni strate), `LISEZMOI.md`, `tirage.csv`, `cadre.csv`, `regle.json`. Refuse un dossier qui existe.
 
-#### `elusion_report(con, folder)` — [elusion.py:754](elusion.py#L754)
+#### `elusion_report(con, folder)` — [elusion.py:764](elusion.py#L764)
 
 - Relit la file (`read_elusion`) et estime ; ajoute le résultat si les présences douteuses comptaient, écartées et signalées comptées à part.
 

@@ -341,7 +341,6 @@ def main() -> None:
     ouvert = jugement.ouvrir(
         "scripts/banc_blanci/juger_test.py",
         jeu="test_v1 seul",
-        choix=texte,
         sha256_choix=hashlib.sha256(texte.encode()).hexdigest(),
     )
     B.priorite_basse()
@@ -363,7 +362,7 @@ def main() -> None:
                         {"encodeur": m["encodeur"], "tete": m["tete"], "unite": nom,
                          "niveau": niveau} | juger_niveau(ici, seuil, args.tirages)
                     )  # fmt: skip
-    jugement.terminer(ouvert, resultats)
+    jugement.terminer(ouvert, resultats, choix=texte)
     print(pd.DataFrame(resultats).T.to_string())
 
 

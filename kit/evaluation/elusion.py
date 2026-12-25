@@ -461,6 +461,7 @@ def campaign_recordings(
     drapeau d'exclusion, son inutilisable."""
     from kit.core.heures import utc_offsets
     from kit.inputs.dataset import local_days, local_minutes, point_of, recordings_table
+    from kit.inputs.frozen import frozen_recordings
     from kit.inputs.qc import excluding_flags, is_excluded
     from kit.service import head_id, load_head
 
@@ -498,6 +499,15 @@ def campaign_recordings(
     if excluded.any():
         notes.append(f"{int(excluded.sum())} enregistrements écartés par le contrôle qualité")
         rec = rec[~excluded]
+    held = rec["recording_id"].isin(frozen_recordings(cfg))
+    if held.any():  # garde du jeu de test : un bilan d'élusion est une mesure du modèle
+        notes.append(
+            f"{int(held.sum())} enregistrements réservés au test (gelés, ou sur un point d'écoute "
+            "de test du plan), hors de l'élusion : les écouter ici jugerait le modèle dessus"
+        )
+        rec = rec[~held]
+    if rec.empty:
+        raise ValueError(f"rien à tirer dans cette campagne : {' ; '.join(notes)}")
     status = pd.read_sql_query(
         "SELECT recording_id, status FROM decisions WHERE encoder_id = ? AND head_version = ? "
         "AND threshold_id = ?", con, params=(encoder_id, version, tid),

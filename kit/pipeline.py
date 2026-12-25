@@ -1609,6 +1609,7 @@ def step_tetes(chain: Chain) -> StepResult:
     `pipeline.score_encoders`. Stock absent ou vide : sauté, et dit. Plusieurs cibles : un
     benchmark par cible et par stock (S43 de l'audit de portabilité)."""
     from kit.evaluation.head_benchmark import expand_methods
+    from kit.inputs.frozen import guard_message
     from kit.inputs.labels import TARGET_CODES
 
     cfg = chain.cfg
@@ -1640,6 +1641,8 @@ def step_tetes(chain: Chain) -> StepResult:
     if con is None:
         chain.fail(result, _missing_database(cfg))
         return result
+    if guard := guard_message(cfg):  # points d'écoute de test écartés : au journal aussi
+        chain.say(result, guard)
     # S43 : une cible à la fois (ses positifs contre tout le reste), jamais leur réunion.
     targets = TARGET_CODES if len(TARGET_CODES) > 1 else (None,)
     for name in settings["encoders"]:
