@@ -1987,9 +1987,15 @@ def main() -> None:
     end = f"end::{chosen}"  # file finie : plus aucun extrait affiché, jusqu'au choix d'un autre
     # Ouverture de la file : premier extrait qui reste à écouter, sinon le premier de la file
     # (file de réécoute) ; l'écran de fin n'apparaît qu'à la réponse qui finit la file.
-    if key not in st.session_state:
+    # Le nom se choisit après l'ouverture : tant qu'on est au début de la file et que rien n'est
+    # tracé, on repart alors du premier extrait que cette personne n'a pas écouté.
+    opened_by = f"who::{chosen}"
+    draft = any(v for k, v in st.session_state.items() if k.startswith("iv::") and "::::" in k)
+    named = me and st.session_state.get(opened_by) == "" and st.session_state.get(key) == 0
+    if key not in st.session_state or (named and not draft):
         st.session_state[key] = max(next_position(nav, -1, skipping), 0)
         st.session_state[end] = False
+    st.session_state[opened_by] = me
     pos = min(max(int(st.session_state[key]), 0), n - 1)
     st.session_state[key] = pos
     if not all_heard:

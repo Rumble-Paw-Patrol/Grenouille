@@ -173,8 +173,7 @@ def fiche(x: dict, signal: dict, reperes: dict) -> str:
  data-id="{_e(x["recording_id"])}@{x["debut_s"]}">
 <header><h3>{_e(x["titre"])}</h3>
 <label><input type="checkbox" class="vu"> écouté</label></header>
-<p class="tags"><span>priorité {x["priorite"]}</span><span>{_e(x["jeu"])}</span>
-<span>{_e(GROUPES[x["groupe"]])}</span></p>
+<p class="tags"><span>priorité {x["priorite"]}</span><span>{_e(x["jeu"])}</span></p>
 <img loading="lazy" alt="Spectrogrammes de l'extrait n° {k}"
  src="data:image/webp;base64,{x["image64"]}">
 <div class="son"><audio controls preload="none" src="data:audio/flac;base64,{x["son64"]}"></audio>
@@ -183,7 +182,8 @@ def fiche(x: dict, signal: dict, reperes: dict) -> str:
  aria-label="gain ajouté en décibels"> <output>+0 dB</output></label></div>
 <details><summary>Après l'écoute : la raison, les mesures et ce que dit chaque source</summary>
 <p><b>{_e(x["motif"][:1].upper() + x["motif"][1:])}.</b> {_e(x["raison"])}</p>
-<p>Étiquette actuelle : {_e(x["etiquette_actuelle"])}.</p>{autres}
+<p>Origine du doute : {_e(GROUPES[x["groupe"]])}. Étiquette actuelle :
+ {_e(x["etiquette_actuelle"])}.</p>{autres}
 <table>{mesures}</table>
 <ul>{"".join(sources)}</ul>
 <p class="fin">Gain du son : {nombre(x["gain_db"], 0)} dB. Enregistrement {_e(x["recording_id"])},
@@ -380,13 +380,17 @@ def page(
  blanci</i>. Cette page ne donne aucun verdict : elle propose un ordre, et sa raison. Une image ne
  remplace pas l'oreille. Document local : il situe une espèce protégée, ne pas le diffuser.</p>
 <div class="cadre"><b>Comment s'en servir</b><ol>
-<li>Écouter l'extrait, puis seulement déplier « Après l'écoute » : lire d'abord l'avis des autres ou
- d'un modèle pousserait à le suivre.</li>
-<li>Corriger au poste d'annotation, pas ici. Depuis le dossier du dépôt :<br><code>{COMMANDE}</code>
-<br>puis choisir la file <code>reecoutes_entrainement</code> ou <code>reecoutes_test</code>, et
- vider
+<li>N'ouvrir cette page qu'après avoir réécouté les deux files au poste : elle donne la raison de
+ chaque doute et l'avis des autres ou d'un modèle, et le lire d'abord pousserait à le suivre. Ne
+ plus changer ensuite une réponse du test.</li>
+<li>Retrouver une fiche par le micro, la date, l'heure et les secondes : son numéro n'est pas celui
+ de l'extrait au poste.</li>
+<li>Réécouter au poste d'annotation, pas ici. Depuis le dossier du dépôt :<br>
+<code>{COMMANDE}</code><br>puis choisir la file <code>reecoutes_entrainement</code>
+ ou <code>reecoutes_test</code>, et vider
  le filtre « Pas encore écoutés par » : ces extraits ont presque tous déjà été écoutés, le poste les
- sauterait.</li>
+ sauterait. À chaque ouverture, choisir aussi Benoît dans « Masquer les annotations de » et dans
+ « Masquer les commentaires de ».</li>
 <li>La case « écouté » ne vaut que dans ce navigateur, elle n'écrit rien en base. Pour un extrait du
  test, ne la cocher qu'après avoir répondu au poste : elle découvre ce que dit BlanciNet.</li></ol>
 </div>
