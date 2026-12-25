@@ -171,8 +171,8 @@ def page(fiches: list[str], n_erreurs: int) -> str:
 l'étiquette, sans avoir appris la campagne de l'extrait. Ils ont été choisis parmi
 {n_erreurs} erreurs : les plus nettes, avec quelques extraits par point d'écoute au plus.</p>
 <p><b>À ouvrir après les deux files de réécoute</b> : 13 des 41 extraits d'entraînement à
-réécouter sont aussi ici. La page ne dit pas qui a raison. Écoute d'abord, note ce que tu entends, puis ouvre « Après
-l'écoute ». L'ordre est tiré au hasard. Si une étiquette te semble fausse, elle se corrige au poste
+réécouter sont aussi ici. La page ne dit pas qui a raison. Écoute d'abord, note ce que tu
+entends, puis ouvre « Après l'écoute ». L'ordre est tiré au hasard. Si une étiquette te semble fausse, elle se corrige au poste
 d'annotation : cette page n'enregistre que la case « écouté », dans ce navigateur.</p>
 <p>Images : de 0 à 12 kHz, puis de 3 à 7 kHz avec le fond retiré, puis 8 secondes de plus près.
 Le son est ramené au même niveau maximal pour tous : un extrait faible est donc amplifié.</p>
