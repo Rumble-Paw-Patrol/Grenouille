@@ -1,8 +1,10 @@
 """Test d'élusion : combien de chants le modèle a-t-il écartés sur une nouvelle campagne ?
 
 Écouter ce que le modèle signale mesure ses fausses alertes, jamais ses oublis. Pour les oublis, on
-tire au hasard des unités parmi celles qu'il écarte et on les écoute. Le nom et la méthode viennent
-du tri de documents (Webber 2013, *ACM Transactions on Information Systems* 31).
+tire au hasard des unités parmi celles qu'il écarte et on les écoute. Le nom vient du tri de
+documents (Oard et Webber 2013, *Foundations and Trends in Information Retrieval* 7), le tirage
+parmi les écartés aussi (Webber 2013, *ACM Transactions on Information Systems* 31) ; l'intervalle
+est différent du sien, qui est approché.
 
 Deux échelles, donc deux tirages : l'enregistrement, ou le **point d'écoute-jour** (un point
 d'écoute pendant un jour local ; écarté si aucun de ses enregistrements n'est signalé, et tiré en

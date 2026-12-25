@@ -24,7 +24,7 @@ Le son est ramené à 24 kHz et découpé en trames de 21 ms, une toutes les 10,
 |---|---|---|
 | `energie` | le plus fort pic d'énergie entre 3 et 7 kHz, au-dessus du niveau médian de l'extrait (dB) | oui, sur la bande de la note |
 | `contraste` | le même pic, dans la bande de la note (4,4-5,5 kHz) rapportée aux bandes voisines | oui |
-| `pcen` | le plus fort pic dans la bande de la note après PCEN (réglages de Wang et al. 2017 : constante de temps 0,4 s, gain 0,98, biais 2, puissance 0,5) | non |
+| `pcen` | le plus fort pic dans la bande de la note après PCEN (réglages de Wang et al. 2017, donnés pour de la parole et des filtres mel, repris ici sur un spectrogramme ordinaire : constante de temps 0,4 s, gain 0,98, biais 2, puissance 0,5) | non |
 | `notes` | nombre de sons de 0,07 à 0,13 s dans la bande (médiane + 4 écarts absolus médians) | oui |
 | `notes_hysteresis` | nombre de sons de 0,05 à 0,20 s sur la courbe PCEN, avec deux seuils : début à médiane + 6 écarts absolus médians, fin à médiane + 2 | non |
 | `rythme` | nombre d'intervalles de 1,2 à 1,906 s entre deux notes (départagés par le nombre de notes) | oui |

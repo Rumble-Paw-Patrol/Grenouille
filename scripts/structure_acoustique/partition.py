@@ -11,7 +11,7 @@ variance_partition` :
   partagent le niveau k sans partager le niveau k + 1 vaut la somme des composantes des niveaux
   plus fins que k ; les différences de proche en proche donnent une composante par niveau, sans
   biais de taille de groupe (estimateur des moments d'un modèle emboîté à effets aléatoires,
-  Searle, Casella et McCulloch, 1992, chap. 4). Chaque campagne pèse autant, et chaque point
+  Searle, Casella et McCulloch, 1992). Chaque campagne pèse autant, et chaque point
   autant dans sa campagne.
 - `factor_share` : part de la variance expliquée par un facteur croisé (heure, pluie), sur les
   embeddings tels quels puis après centrage par point.

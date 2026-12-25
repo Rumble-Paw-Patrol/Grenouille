@@ -15,7 +15,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 | [`qc_calibration.py`](qc_calibration.py) | 308 | calibration des seuils du contrôle qualité (`kit <détecteur> qc-calibrate`) |
 | [`throughput.py`](throughput.py) | 223 | débit, mémoire et dimension des encodeurs (`kit <détecteur> throughput`) |
 | [`seuil.py`](seuil.py) | 466 | seuil par enregistrement ou par extrait (`decision.unit`, `kit <détecteur> seuil`) |
-| [`elusion.py`](elusion.py) | 772 | test d'élusion (`kit <détecteur> elusion-tirage`, `elusion-bilan`) |
+| [`elusion.py`](elusion.py) | 774 | test d'élusion (`kit <détecteur> elusion-tirage`, `elusion-bilan`) |
 | [`__init__.py`](__init__.py) | 11 | une docstring, aucun code |
 
 ## La chaîne
@@ -510,55 +510,55 @@ Ajouté le 24/12/2026. Méthode, exemple et limites : [`documentation/seuil-de-d
 
 Ajouté le 24/12/2026. Deux temps : `kit <détecteur> elusion-tirage`, puis `elusion-bilan`. Même document.
 
-#### `Rule` — [elusion.py:62](elusion.py#L62)
+#### `Rule` — [elusion.py:64](elusion.py#L64)
 
 - Critère fixé avant l'écoute, un seul : `min_recall` ou `max_missed`.
 
-#### `draw_elusion(units, n, n_flagged=0, seed=0, strata=STRATA)` — [elusion.py:109](elusion.py#L109)
+#### `draw_elusion(units, n, n_flagged=0, seed=0, strata=STRATA)` — [elusion.py:111](elusion.py#L111)
 
 - Tirage au hasard sans remise dans trois strates de note, même part dans chacune ; ajoute `stratum`, `drawn`, `prob`. Une unité déjà connue n'est pas tirée et compte pour elle-même. L'ordre des lignes ne change rien.
 
-#### `zero_bound(drawn)` — [elusion.py:157](elusion.py#L157)
+#### `zero_bound(drawn)` — [elusion.py:159](elusion.py#L159)
 
 - Unités manquées encore possibles si l'écoute ne trouve rien, y compris celles que l'on connaît déjà avant le tirage (`known_missed`) : la même borne que le bilan ; `confirmed_needed` en tire les positifs confirmés nécessaires.
 
-#### `hypergeometric_limits(x, n, size, level=LEVEL)` — [elusion.py:191](elusion.py#L191)
+#### `hypergeometric_limits(x, n, size, level=LEVEL)` — [elusion.py:193](elusion.py#L193)
 
 - Bornes exactes d'un tirage sans remise, par dichotomie.
 
-#### `strata_limits(parts, level=LEVEL)` — [elusion.py:210](elusion.py#L210)
+#### `strata_limits(parts, level=LEVEL)` — [elusion.py:212](elusion.py#L212)
 
 - Bornes du total de positifs de plusieurs strates tirées en partie, d'après le nombre total trouvé et une inégalité de Hoeffding (1956) : au plus 2,5 % de risque de chaque côté, où que soient les positifs. Sert à : `stratified_total`.
 
-#### `stratified_total(parts, level=LEVEL)` — [elusion.py:250](elusion.py#L250)
+#### `stratified_total(parts, level=LEVEL)` — [elusion.py:252](elusion.py#L252)
 
 - Total estimé (Horvitz et Thompson) et ses bornes : exactes pour une seule strate tirée en partie (`hypergeometric_limits`), `strata_limits` pour plusieurs. Une strate écoutée en entier est connue.
 
-#### `recall_limits(present, missed)` — [elusion.py:272](elusion.py#L272)
+#### `recall_limits(present, missed)` — [elusion.py:274](elusion.py#L274)
 
 - Rappel et bornes : au plus bas, le moins de trouvés et le plus de manqués ; au plus haut, l'inverse.
 
-#### `estimate_elusion(drawn, rule, unit="enregistrement", level=LEVEL)` — [elusion.py:364](elusion.py#L364)
+#### `estimate_elusion(drawn, rule, unit="enregistrement", level=LEVEL)` — [elusion.py:366](elusion.py#L366)
 
 - Manqués, rappel, règle de trois, verdict. `counted` dit quelles écoutes comptent : unités tirées, unités déjà connues, et toutes les signalées si aucune n'a été tirée au sort. Refuse une file inachevée. Une unité écartée écoutée depuis pour une autre raison ne compte pas. Signalées pas toutes écoutées : pas de rappel. Signalées tirées au sort elles aussi : le risque de 5 % est partagé entre les trouvés et les manqués.
 
-#### `campaign_recordings(…)` — [elusion.py:440](elusion.py#L440)
+#### `campaign_recordings(…)` — [elusion.py:442](elusion.py#L442)
 
 - Enregistrements de la campagne, notés et décidés par la tête, et remarques (sans décision, exclus, déjà appris).
 
-#### `recording_truth(con, ids, target)` — [elusion.py:548](elusion.py#L548)
+#### `recording_truth(con, ids, target)` — [elusion.py:550](elusion.py#L550)
 
 - Ce que la dernière version des écoutes dit de chaque enregistrement : présent (sûr), écouté en entier, douteux, inutilisable.
 
-#### `campaign_units(recordings, truth, unit)` — [elusion.py:589](elusion.py#L589)
+#### `campaign_units(recordings, truth, unit)` — [elusion.py:591](elusion.py#L591)
 
 - Regroupe par enregistrement ou par point d'écoute-jour.
 
-#### `make_elusion(…)` — [elusion.py:618](elusion.py#L618)
+#### `make_elusion(…)` — [elusion.py:620](elusion.py#L620)
 
 - Écrit la file : `candidats.csv` (sans note ni strate), `LISEZMOI.md`, `tirage.csv`, `cadre.csv`, `regle.json`. Refuse un dossier qui existe.
 
-#### `elusion_report(con, folder)` — [elusion.py:752](elusion.py#L752)
+#### `elusion_report(con, folder)` — [elusion.py:754](elusion.py#L754)
 
 - Relit la file (`read_elusion`) et estime ; ajoute le résultat si les présences douteuses comptaient, écartées et signalées comptées à part.
 

@@ -58,7 +58,7 @@ Lecture : tolérer 5 fausses alertes pour 100 laisse passer environ 4 enregistre
 
 ## 2. Le test d'élusion : que cache ce que le modèle écarte ?
 
-Écouter ce que le modèle signale mesure ses fausses alertes, jamais ses oublis. Pour les oublis, on tire au hasard des unités parmi celles qu'il écarte, et on les écoute. L'idée vient du tri de documents (Webber 2013).
+Écouter ce que le modèle signale mesure ses fausses alertes, jamais ses oublis. Pour les oublis, on tire au hasard des unités parmi celles qu'il écarte, et on les écoute. La démarche est courante dans le tri de documents : Webber (2013) y calcule des intervalles pour le rappel, et Oard et Webber (2013) appellent « elusion » la part de documents utiles parmi les écartés.
 
 ### Pas à pas
 
@@ -125,12 +125,13 @@ La leçon est dans les deux dernières colonnes : quand l'espèce est très rare
 
 ## Références
 
-- Hanley et Lippman-Hand 1983, *JAMA* 249 : la règle de trois.
-- Hoeffding 1956, *Annals of Mathematical Statistics* 27 : une somme de tirages oui ou non inégaux s'écarte au plus comme la loi binomiale de même moyenne.
-- Horvitz et Thompson 1952, *Journal of the American Statistical Association* 47.
-- Vatutin et Mikhailov 1982, *Theory of Probability and its Applications* 27 : le nombre trouvé par un tirage sans remise a la loi d'une telle somme.
-- Webber 2013, *ACM Transactions on Information Systems* 31 : intervalles pour le rappel d'un tri de documents.
+- Hanley et Lippman-Hand 1983, *JAMA* 249(13), 1743-1745 : la règle de trois.
+- Hoeffding 1956, *Annals of Mathematical Statistics* 27(3), 713-721 : à moyenne égale, une somme de tirages oui ou non inégaux ne s'écarte pas plus que la loi binomiale, dès qu'on est à une unité au moins de la moyenne (énoncé lu chez Tang et Tang 2019, arXiv:1908.10024).
+- Horvitz et Thompson 1952, *Journal of the American Statistical Association* 47(260), 663-685 : estimer un total après un tirage à probabilités inégales.
+- Oard et Webber 2013, *Foundations and Trends in Information Retrieval* 7(2-3), 99-237 : définition de l'« elusion ».
+- Vatutin et Mikhailov 1982, *Teoriya Veroyatnostei i ee Primeneniya* 27(4), 684-692 (en anglais : *Theory of Probability and its Applications* 27(4), 1983, 734-743) : le nombre trouvé par un tirage sans remise a la loi d'une telle somme ; c'est un cas particulier de leur résultat, d'après Greene et Wellner (arXiv:1507.08298).
+- Webber 2013, *ACM Transactions on Information Systems* 31(1), 1-33 : intervalles approchés pour le rappel d'un tri de documents.
 
-Ces références sont citées de mémoire ; volumes et pages restent à vérifier.
+Notices vérifiées en ligne le 25/12/2026. Les textes de Hanley et Lippman-Hand, de Hoeffding et de Vatutin et Mikhailov n'ont pas été lus directement.
 
 Rejouer : `uv run python -m tests.evaluation.simulation_elusion --ecoutes 150` (enregistrements, quelques minutes), avec `--jours --ecoutes 40,60` (points d'écoute-jours), ou `--exact` (calcul exact, sans tirage au sort).
