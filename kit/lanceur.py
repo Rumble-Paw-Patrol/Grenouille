@@ -53,7 +53,7 @@ def help_text() -> str:
         f"Usage : {USAGE}",
         "",
         "Le détecteur d'abord : le nom d'un dossier de detecteurs/ (casse ignorée) ou un chemin",
-        "de dossier. Exemples : kit blanci qc, kit kwata annotate, kit essai pipeline --dry-run.",
+        "de dossier. Exemples : kit blanci qc, kit kwata annotate, kit rain pipeline --dry-run.",
         "",
         _fill(f"Détecteurs : {_known()}."),
         "",

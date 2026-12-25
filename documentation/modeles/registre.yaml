@@ -29,12 +29,12 @@ jeux:
     niveaux:
       niveau1: nouveau point d'un site connu (CDR, Mataroni, Patawa Est, Patawa Ouest), 2026
       niveau2: site jamais vu (RNRT), 2026 ; aucun chant d'A. blanci entendu
-      niveau3: stations 2023-2024 (Kaw D, Molokoi E, Trésor A)
+      niveau3: stations 2023-2024, une par site
   test_v1_perimetre_blancinet:
     description: >-
       test_v1 restreint aux relevés que BlanciNet a traités (CDR, Mataroni, Patawa Ouest, RNRT ;
       niveaux 1 et 2 sans Patawa Est) : 616 extraits, 6 137 fenêtres, 87 chantées, toutes sur
-      2 micros de Mataroni (2LA04468, 2LA04522) et 10 extraits. Sert à comparer à BlanciNet ; trop
+      2 micros de Mataroni et 10 extraits. Sert à comparer à BlanciNet ; trop
       peu de points chantés pour classer deux modèles proches.
   lot1:
     description: >-
@@ -92,7 +92,7 @@ modeles:
       probabilite: 0.593
       note: la tête en base porte aussi un seuil à précision 0,1 (logit −8,32)
     artefacts:
-      tete: C:/Users/ll34272/models_pc/head/birdnet-bacpipe1.3.5-v1
+      tete: models_pc/head/birdnet-bacpipe1.3.5-v1
       sha256: 5707a92bacb7e0c3
       base: modèle birdnet-bacpipe1.3.5:head:v1 de la table models
       plis_validation_croisee: data/reports/comparaison_biophonia/plis_blancibird_v0 (rejoués à l'identique par scripts/comparaison_biophonia/oof_blancibird.py, commit 7e6f9f3)
@@ -162,7 +162,7 @@ modeles:
       probabilite: 0.346
       rappel_hors_fold: 0.757
     artefacts:
-      tete: C:/Users/ll34272/models_pc/head/blancibird-v0.1
+      tete: models_pc/head/blancibird-v0.1
       sha256: bf9b3bb5445c6108
       sorties: data/reports/comparaison_biophonia/blancibird_v0_1 (resume.json, test.parquet, oof_lot1.parquet)
       base: non enregistrée dans la table models (kit blanci score ne la prend pas par défaut)
@@ -233,7 +233,7 @@ modeles:
       probabilite: 0.260
       note: seuil abaissé par les chants faciles des vérifications ; le choisir sur le lot 1 seul la prochaine fois
     artefacts:
-      tete: C:/Users/ll34272/models_pc/head/blancibird-v0.2
+      tete: models_pc/head/blancibird-v0.2
       sha256: cd281ce46841af47
       sorties: data/reports/comparaison_biophonia/blancibird_v0_2
     particularites:
@@ -297,7 +297,7 @@ modeles:
       probabilite: 0.222
       rappel_hors_fold: 0.881
     artefacts:
-      tete: C:/Users/ll34272/models_pc/head/blanciperch-v0
+      tete: models_pc/head/blanciperch-v0
       sha256: 4714fcc5a43de02b
       sorties: data/reports/comparaison_biophonia/blanciperch_v0
     particularites:
@@ -369,7 +369,7 @@ modeles:
       probabilite: 0.303
       rappel_hors_fold: 0.800
     artefacts:
-      tete: C:/Users/ll34272/models_pc/head/blancibird-v3
+      tete: models_pc/head/blancibird-v3
       sha256: a213ce612f3ba3a9
       sorties: data/reports/comparaison_biophonia/blancibird_v3
       base: non enregistrée dans la table models

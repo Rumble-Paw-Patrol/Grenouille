@@ -12,7 +12,7 @@ une autre coupure que `qc.muffled_hf_hz` est refaite.
 
     uv run python scripts/son_etouffe/qc_deux_pistes.py               # lit l'audio (reprenable)
     uv run python scripts/son_etouffe/qc_deux_pistes.py --sans-audio  # tableaux et file seulement
-    options : --micros Kaw/SMA10283, --limite 20, --sortie <dossier>
+    options : --micros Kaw/SMA00001, --limite 20, --sortie <dossier>
 
 Chaque fichier est lu une fois : `qc_indices` sur chaque colonne de `sf.read(always_2d=True)`
 donne exactement `qc_indices(*load_audio(path, 0))` et `qc_indices(*load_audio(path, 1))`.

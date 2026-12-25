@@ -16,12 +16,11 @@ Un détecteur, c'est un dossier `detecteurs/<Nom>/` qui reconnaît une ou plusie
 
 Toute commande le nomme, en premier : `kit <détecteur> <commande>`, où `<détecteur>` est le nom de son dossier, casse ignorée (`kit kwata qc`, `kit blanci annotate`), ou un chemin de dossier. Une commande sans détecteur (`kit qc`) est refusée ; `kit --help` liste les détecteurs et les commandes, `kit <détecteur> detecteurs` les détecteurs et leurs cibles. Un dossier ne peut pas porter le nom d'une commande (`Qc`, `Score`…) : il serait refusé au chargement.
 
-## Les neuf détecteurs
+## Les huit détecteurs
 
 | Dossier | Cibles (code) | Sources | État |
 |---|---|---|---|
-| `Blanci/` | Anomaloglossus blanci (`blanci`) | mesures publiées et annotations du stage | cas d'étude : base, stocks et têtes en service ; inventaire à la main |
-| `Essai/` | Anomaloglossus blanci (`blanci`) | réglages de Blanci ; 120 enregistrements du stage et les réponses de Léonard sur eux | premier essai réel de la chaîne, de bout en bout, sur un petit lot (DECISIONS n° 226) |
+| `Blanci/` | Anomaloglossus blanci (`blanci`) | mesures publiées et annotations du stage | cas d'étude : base, stocks et têtes en service ; inventaire à la main ; `detecteur.yaml` et annotations dans le dépôt interne |
 | `Surinamensis/` | Anomaloglossus surinamensis (`surinamensis`) | Fouquet et al. 2018 (n = 20) | réglages de départ, sans données |
 | `Degranvillei/` | Anomaloglossus degranvillei (`degranvillei`) | Fouquet et al. 2018 (n = 2) | réglages de départ, sans données ; confiance faible |
 | `Dewynteri/` | Anomaloglossus dewynteri (`dewynteri`) | Fouquet et al. 2018 (n = 3) | réglages de départ, sans données |
@@ -98,4 +97,4 @@ Un point absent de la partition (campagne arrivée après le tirage, son de réf
 
 ## Ce qui n'est jamais committé
 
-Dans chaque dossier : `audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/`, `local.yaml`, `annotations/a_envoyer/` (copie de qui annote, envoyée par mail). À la racine : `config/machine.yaml`. Le reste d'un dossier de détecteur (cibles, réglages, lanceurs, README, projet d'annotation) se committe avec lui.
+Dans chaque dossier : `audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/`, `local.yaml`, `annotations/a_envoyer/` (copie de qui annote, envoyée par mail). À la racine : `config/machine.yaml`. Les annotations exportées, la partition du plan, les files d'écoute, les corpus et les projets du poste (`annotations/*_annotes.csv`, `reannotations.csv`, `plan/`, `files_ecoute/`, `corpus_*/`, `projets/`) désignent des enregistrements réels : `.gitignore` les tient hors de ce dépôt public, à garder dans un dépôt privé. Le reste d'un dossier de détecteur (cibles, réglages, lanceurs, README, étiquettes et en-tête du projet d'annotation) se committe avec lui.

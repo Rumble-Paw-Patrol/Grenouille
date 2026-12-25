@@ -4,7 +4,7 @@ Le script PowerShell (Windows) qui lance l'encodage de tout le corpus. Le script
 
 - `encode_modele.ps1` : le modèle de départ pour encoder avec un de nos encodeurs (`-Encoder <nom>`). Il relance `kit blanci embed` jusqu'à la fin, journalise dans `rapports/encodage.log` et `rapports/embed_<encodeur>.log`, et empêche la mise en veille.
 
-- `ENCODAGE.txt` : les commandes PowerShell pour lancer l'encodage, voir où il en est et l'arrêter.
+- `ENCODAGE.txt` (dépôt interne) : les commandes PowerShell pour lancer l'encodage, voir où il en est et l'arrêter.
 
 - `encode_modele.ps1 -Recordings <liste.csv> -Embeddings <dossier>` : n'encode que les enregistrements de la liste (colonne `recording_id`), dans un autre dossier de stocks que `paths.embeddings`. Sort en code 0 si l'encodage est allé au bout, 1 après trois échecs rapides.
 

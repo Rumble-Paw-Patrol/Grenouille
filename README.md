@@ -20,8 +20,8 @@ Le paquet Python s'appelle `kit`, la commande aussi : `kit <détecteur> <command
 Grenouille/
 ├── kit/                  -> le code : un dossier par étape de la chaîne (voir ci-dessous)
 ├── config/               -> les réglages génériques et chemins d’accès aux données (default.yaml), les modèles des réglages de la machine (machine.example.yaml) et du fichier local d'un détecteur (local.example.yaml)
-├── detecteurs/           -> un dossier par détecteur (Blanci : le cas d'étude d'origine) : ses cibles (cibles.yaml : une ou plusieurs espèces ou taxons, code des étiquettes, zones tampons de chacune), ses réglages (detecteur.yaml) et son projet d'annotation (annotations/ : annotations réalisées, files d'écoute, au format csv) ; `kit <détecteur> <commande>` travaille sur l'un d'eux, `kit <nom> nouveau` en crée un
-├── scripts/              -> essentiellement les scripts de copie du dataset sur disques durs de l'ONF et scripts d'encodage
+├── detecteurs/           -> un dossier par détecteur (Blanci : le cas d'étude d'origine) : ses cibles (cibles.yaml : une ou plusieurs espèces ou taxons, code des étiquettes, zones tampons de chacune), ses réglages (detecteur.yaml) et les réglages de son projet d'annotation (annotations/ ; les annotations et les files d'écoute n'y sont pas publiées) ; `kit <détecteur> <commande>` travaille sur l'un d'eux, `kit <nom> nouveau` en crée un
+├── scripts/              -> les scripts d'encodage, de contrôle qualité et des études
 ├── anuraset/             -> tout ce qui concerne le pré-benchmark AnuraSet
 └── documentation/
     ├── regularizations/  -> le catalogue exhaustif des régularisations envisageables, 85 au total (R1 à R85)
@@ -76,7 +76,7 @@ Le dépôt est un template de détecteur bioacoustique, dont *A. blanci* est le 
 
 Celles du cas d'étude, *A. blanci* (les autres détecteurs ont les leurs, voir `detecteurs/README.md`). Inventaire : 2023 = phénologie sur trois sites (Kaw, Molokoï, Trésor), un an, 66 779 enregistrements ; 2026 = cinq sites (CDR, Mataroni, Patawa Est et Ouest, RNRT), un relevé d'une semaine chacun, 29 513 enregistrements.
 
-**Le dépôt ne contient aucun enregistrement de l'ONF.** L'audio, la base de données, les embeddings et les modèles restent en local, sous le `data/` de chaque détecteur ou là où son `local.yaml` les déclare. Seuls quelques extraits courts sont versionnés, pour les présentations et le tableau de bord.
+**Le dépôt ne contient aucun enregistrement de l'ONF.** L'audio, la base de données, les embeddings et les modèles restent en local, sous le `data/` de chaque détecteur ou là où son `local.yaml` les déclare. Seuls quelques extraits courts sont versionnés, pour les présentations et le tableau de bord. Les annotations, les files d'écoute et la partition des points d'écoute, qui situent une espèce en danger, sont gardées dans un dépôt privé : les commandes et scripts qui les lisent ne tournent pas avec ce dépôt seul.
 
 Seules données publiques versionnées : celles d'**AnuraSet** (Cañas et al. 2023, CC BY), qui servent aux benchmarks. Elles sont rangées dans les tags `donnees-anuraset-*` (un par encodeur, hors de `main`) ; `anuraset/encodage/importer_stock.py <encodeur>` les recharge.
 

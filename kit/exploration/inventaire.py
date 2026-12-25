@@ -662,7 +662,7 @@ def mic_folders(rec: pd.DataFrame) -> pd.DataFrame:
     dossiers contiennent le numéro de série).
     Règle : le dossier du micro est le parent du fichier, ou son grand-parent si le parent est
     `Data`. Le micro, lui, vient du GUANO (`ingest.describe_recording`). Limite : en 2023 les
-    dossiers s'appellent « SM4 C », « SM E_SMA14636 » : un dossier sans numéro n'est pas une
+    dossiers s'appellent « SM4 C », « SM E_SMA00001 » : un dossier sans numéro n'est pas une
     erreur, seulement un nom qui ne vérifie rien.
     """
     parts = rec["path"].astype(str).str.split("/")
@@ -1114,7 +1114,7 @@ def clock_lag_correlation(
     `kit … qc` dans `qc_flags.indices`), le micro douteux, le micro de référence, le site (les
     médianes horaires se calculent sur ce site seulement), les décalages essayés, et
     `header_shift_h` : l'avance de l'en-tête sur le nom pour les enregistrements
-    `clock_corrected` (leur heure d'en-tête n'est plus en base ; + 1 h pour SMA14636, d'après
+    `clock_corrected` (leur heure d'en-tête n'est plus en base ; + 1 h pour ce micro, d'après
     `recorder.clock_corrections` et l'en-tête « -4:00 » lu le 18/11/2026).
     Sortie : une ligne par décalage : `lag_h`, `r` (Pearson), `n` (créneaux communs).
     Règle : reprise de `molokoi_niveaux()` (`presentation_4_figures.py`) et du § 6 du notebook
@@ -1709,7 +1709,7 @@ def spectral_gap_by_point(gaps: pd.DataFrame, fmin: float = 100.0, fmax: float =
     de chaque bande sur l'épisode ; trié de `extreme_db` le plus faible au plus fort.
     Règle : chaque jour, l'écart de plus grand module parmi les bandes de `fmin` à `fmax`
     (100 Hz – 12 kHz : sous 6 kHz l'écart d'un point sain est aussi stable à 100 Hz qu'à 1 kHz,
-    et un micro peut ne perdre que les graves (SMA14636 : plus de 20 dB sous 1 kHz) ; au-dessus
+    et un micro peut ne perdre que les graves (un cas : plus de 20 dB sous 1 kHz) ; au-dessus
     de 12 kHz la scène tombe sous le bruit propre de l'enregistreur et les deux pistes ne se
     comparent plus : Kaw D, sourd de 25 dB, y a d ≈ 0). Puis médiane glissante sur
     `window_days` jours (au moins `min_days` jours lus, ou tous ceux du point s'il en a moins) :
@@ -2341,6 +2341,25 @@ def _number(diapo: str, what: str, announced: float | None, value: Any, function
             "fonction": function, "statut": status}
 
 
+def clock_pair(cfg: dict[str, Any]) -> tuple[str, str, str] | None:
+    """(micro à l'horloge corrigée, micro voisin, site) pour `clock_lag_correlation`.
+
+    Question : à quel voisin comparer le micro dont l'horloge a été corrigée ? Entrée :
+    `recorder.clock_corrections` (premier micro) et `plan.stations_2023` (site → station →
+    micros). Sortie : le premier micro d'une autre station du même site, dans l'ordre du fichier ;
+    None si l'un des deux réglages manque ou si le site n'a qu'une station.
+    Limite : une seule paire, celle du premier micro corrigé."""
+    corrections = (cfg.get("recorder") or {}).get("clock_corrections") or []
+    if not corrections:
+        return None
+    mic = str(corrections[0]["mic_id"])
+    for site, stations in ((cfg.get("plan") or {}).get("stations_2023") or {}).items():
+        if any(mic in mics for mics in stations.values()):
+            others = [m for mics in stations.values() if mic not in mics for m in mics]
+            return (mic, str(others[0]), str(site)) if others else None
+    return None
+
+
 def presentation_4_numbers(
     con: sqlite3.Connection,
     cfg: dict[str, Any],
@@ -2475,9 +2494,10 @@ def presentation_4_numbers(
     cc = clock_corrected_counts(rec)
     add(_number("9", "enregistrements à l'horloge corrigée", 1521, int(cc["recordings"].sum()),
                 "clock_corrected_counts(rec)"))
-    lag = clock_lag_correlation(rec, "SMA14636", "SMA14163", site="Molokoi").set_index("lag_h")
+    mic, neighbour, place = clock_pair(cfg) or ("", "", None)  # sans paire : non recalculé
+    lag = clock_lag_correlation(rec, mic, neighbour, site=place).set_index("lag_h")
     add(_number("9", "corrélation à −1 h", 0.57, lag.loc[-1.0, "r"],
-                "clock_lag_correlation(rec, 'SMA14636', 'SMA14163', site='Molokoi')", 2))
+                "clock_lag_correlation(rec, *clock_pair(cfg))", 2))
     add(_number("9", "corrélation sans décalage", 0.34, lag.loc[0.0, "r"],
                 "clock_lag_correlation(...)", 2))
     best = lag["r"].idxmax() if lag["r"].notna().any() else None

@@ -2,7 +2,7 @@
 # État et pull des deux dépôts git du dossier (public : .git, interne : .git-interne).
 #
 #   scripts/depots.sh etat   fetch, puis fichiers modifiés et avance/retard sur origin/main
-#   scripts/depots.sh pull   fetch, puis pull --ff-only de chaque dépôt en retard
+#   scripts/depots.sh pull   fetch, puis avance rapide de chaque dépôt en retard, public d'abord
 #
 # Ne force jamais rien : un dépôt qui a divergé, ou dont un fichier modifié localement est
 # touché par le pull, est laissé tel quel et signalé (code de sortie 1). Pas de commit ni de
@@ -70,6 +70,22 @@ un_depot() {
     else
         echo "   arbre propre"
     fi
+    if [ "$nom" = "interne" ]; then
+        # Fichiers internes neufs (annotations, files d'écoute, scripts de présentation…) :
+        # ignorés par .gitignore, donc invisibles à `git status`.
+        local oublies
+        oublies=$("${g[@]}" ls-files --others --ignored --exclude-standard -- \
+            ':(glob)detecteurs/*/annotations/**' detecteurs/Blanci/detecteur.yaml detecteurs/Essai \
+            documentation/prez documentation/tirs-pluie-kwata kit/exploration scripts \
+            ':(exclude,glob)detecteurs/*/annotations/a_envoyer/**' \
+            ':(exclude,glob)detecteurs/Essai/audio/**' ':(exclude,glob)detecteurs/Essai/data/**' \
+            ':(exclude,glob)detecteurs/Essai/annotations_recues/**' \
+            ':(exclude,glob)**/local.yaml' ':(exclude,glob)**/__pycache__/**' ':(exclude,glob)**/~$*')
+        if [ -n "$oublies" ]; then
+            echo "   fichiers internes jamais suivis (git add -f <chemin> dans le dépôt interne) :"
+            echo "$oublies" | sed 's/^/     /'
+        fi
+    fi
     if [ "$retard" -gt 0 ]; then
         echo "   commits à récupérer :"
         "${g[@]}" log --format='     %h %s' HEAD..origin/main | cut -c1-150
@@ -102,7 +118,8 @@ un_depot() {
         probleme=1
         return
     fi
-    if "${g[@]}" pull -q --ff-only origin main; then
+    # Pas `pull` : il écrase sans rien dire un fichier local ignoré (annotations, files d'écoute).
+    if "${g[@]}" merge -q --ff-only --no-overwrite-ignore origin/main; then
         echo "   pull fait : $retard commit(s) récupéré(s)"
     else
         echo "   PULL REFUSÉ par git (voir le message ci-dessus)"

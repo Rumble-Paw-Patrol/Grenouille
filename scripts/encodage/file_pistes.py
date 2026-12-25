@@ -2,7 +2,7 @@
 
 Trois groupes d'enregistrements ne sont pas, ou pas tous, encodés sur la bonne piste :
 (a) piste 0 étouffée et piste 1 valable (`muffled_0` sans `muffled_1`, n° 203) ; (b) Kaw D
-SMA14079 au micro 0 sourd ; (c) les points au gain inversé (piste 0 à 18 dB). La piste de chacun
+au micro 0 sourd ; (c) les points au gain inversé (piste 0 à 18 dB). La piste de chacun
 vient de `audio.channel_rules` et du repli du son étouffé (`kit/embedding/channels.py`).
 
 Pour chaque stock : les enregistrements à retirer (encodés sur une autre piste, `channel_plan`),
@@ -206,6 +206,8 @@ def main() -> None:
     test_ids = set()
     if test_file.exists():
         test_ids = set(pd.read_csv(test_file, dtype=str)["recording_id"])
+    else:
+        print(f"Attention : {test_file} absent, la colonne jeu_de_test reste à faux partout")
     spans["jeu_de_test"] = spans["recording_id"].isin(test_ids)
     heard = spans[spans["ecoutee"].notna()]
     off_before = heard[heard["ecoutee"] != heard["encodee_avant"]]

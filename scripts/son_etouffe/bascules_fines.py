@@ -60,7 +60,7 @@ ETOUFFE, SAIN = 0.08, 0.12
 NOM = "bascules_fines"
 # Deux pistes 0 encodées (aucun drapeau : hors d'une suite de 4) et pourtant très étouffées, la
 # piste 1 au même moment très bruyante (-6 et -12 dBFS, des centaines de clics par seconde) :
-# 2MA01489 le 24/12/2025 à 19 h 30 locales, 2LA03021 le 25/12/2025 à 19 h 30 locales (CDR).
+# deux micros d'un même site (micro, date et heure : dans la base).
 DEGRADEES = ("d9d01ec1f00108fe", "a878e4aa18fd50be")
 
 

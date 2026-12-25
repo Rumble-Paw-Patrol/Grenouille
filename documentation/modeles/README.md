@@ -19,7 +19,7 @@ Comparaison détaillée (fenêtres de 3 s, extraits de 30 s, enregistrements de 
 ## Jeux d'évaluation
 
 - **test_v1** : Jeu de test du plan : enregistrements de 2 min entiers tirés au hasard par strate (niveau × site × tranche horaire × période), sur les points tenus à l'écart de l'entraînement, écoutés en extraits de 30 s par Léonard. 982 extraits, 60 points.
-- **test_v1_perimetre_blancinet** : test_v1 restreint aux relevés que BlanciNet a traités (CDR, Mataroni, Patawa Ouest, RNRT ; niveaux 1 et 2 sans Patawa Est) : 616 extraits, 6 137 fenêtres, 87 chantées, toutes sur 2 micros de Mataroni (2LA04468, 2LA04522) et 10 extraits. Sert à comparer à BlanciNet ; trop peu de points chantés pour classer deux modèles proches.
+- **test_v1_perimetre_blancinet** : test_v1 restreint aux relevés que BlanciNet a traités (CDR, Mataroni, Patawa Ouest, RNRT ; niveaux 1 et 2 sans Patawa Est) : 616 extraits, 6 137 fenêtres, 87 chantées, toutes sur 2 micros de Mataroni et 10 extraits. Sert à comparer à BlanciNet ; trop peu de points chantés pour classer deux modèles proches.
 - **lot1** : Lot d'entraînement 1 du plan : extraits de 30 s tirés au hasard sur les points d'entraînement (3 par point 2026, 50 par station 2023), écoutés par Léonard. 433 extraits.
 - **annotations_toutes** : Toutes les annotations de la base au moment de l'entraînement (lot 1, test_v1, écoutes ciblées, vérifications de BV des Excel BlanciNet) et négatifs présumés.
 
@@ -76,7 +76,7 @@ Premier prototype : sonde linéaire (logistique) sur les embeddings BirdNET 2.4,
 
 ### Artefacts
 
-- **tete** : C:/Users/ll34272/models_pc/head/birdnet-bacpipe1.3.5-v1
+- **tete** : models_pc/head/birdnet-bacpipe1.3.5-v1
 - **sha256** : 5707a92bacb7e0c3
 - **base** : modèle birdnet-bacpipe1.3.5:head:v1 de la table models
 - **plis_validation_croisee** : data/reports/comparaison_biophonia/plis_blancibird_v0 (rejoués à l'identique par scripts/comparaison_biophonia/oof_blancibird.py, commit 7e6f9f3)
@@ -169,7 +169,7 @@ Même encodeur et même tête que V0, entraînée selon le plan : lot 1 seul, sa
 
 ### Artefacts
 
-- **tete** : C:/Users/ll34272/models_pc/head/blancibird-v0.1
+- **tete** : models_pc/head/blancibird-v0.1
 - **sha256** : bf9b3bb5445c6108
 - **sorties** : data/reports/comparaison_biophonia/blancibird_v0_1 (resume.json, test.parquet, oof_lot1.parquet)
 - **base** : non enregistrée dans la table models (kit blanci score ne la prend pas par défaut)
@@ -286,7 +286,7 @@ V0.1 plus les vérifications de BV des Excel BlanciNet prises hors des points de
 
 ### Artefacts
 
-- **tete** : C:/Users/ll34272/models_pc/head/blancibird-v0.2
+- **tete** : models_pc/head/blancibird-v0.2
 - **sha256** : cd281ce46841af47
 - **sorties** : data/reports/comparaison_biophonia/blancibird_v0_2
 
@@ -390,7 +390,7 @@ Protocole de V0.1 (lot 1 seul, sans négatifs présumés, jugé sur test_v1) ave
 
 ### Artefacts
 
-- **tete** : C:/Users/ll34272/models_pc/head/blanciperch-v0
+- **tete** : models_pc/head/blanciperch-v0
 - **sha256** : 4714fcc5a43de02b
 - **sorties** : data/reports/comparaison_biophonia/blanciperch_v0
 
@@ -506,7 +506,7 @@ Protocole de V0.1 (lot 1 seul, sans négatifs présumés, jugé sur test_v1) ave
 
 ### Artefacts
 
-- **tete** : C:/Users/ll34272/models_pc/head/blancibird-v3
+- **tete** : models_pc/head/blancibird-v3
 - **sha256** : a213ce612f3ba3a9
 - **sorties** : data/reports/comparaison_biophonia/blancibird_v3
 - **base** : non enregistrée dans la table models

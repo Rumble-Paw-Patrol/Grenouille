@@ -730,7 +730,7 @@ def metadata_flags(
     - clock_off : l'heure du nom de fichier (lue au décalage des noms, `filename_tz_h`, par
       défaut `utc_offset_h` : l'enregistreur réglé à l'heure locale) et celle de l'en-tête
       (`start_utc`, GUANO) diffèrent de plus de `clock_tolerance_min` (DECISIONS n° 154 :
-      Molokoi SMA14636 en avril 2024, en-tête en avance d'une heure). Remarque seulement : ces
+      un enregistreur de 2023-2024, en-tête en avance d'une heure). Remarque seulement : ces
       enregistrements restent dans le corpus (n° 191). Sans `path`, ou sans horodatage
       `<préfixe>_AAAAMMJJ_HHMMSS` ou `AAAAMMJJ_HHMMSS` (AudioMoth) dans le nom, rien n'est
       signalé.

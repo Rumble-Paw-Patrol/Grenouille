@@ -45,4 +45,4 @@ Règles complètes : `annotations` de `config/default.yaml` et `annotations_recu
 
 ## Ce qui n'est jamais committé
 
-`audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/` (base, embeddings, têtes, rapports), `local.yaml`, `annotations/a_envoyer/`. Le reste du dossier se committe avec lui ; au premier commit, poser le bit exécutable des lanceurs macOS et Linux : `git update-index --chmod=+x detecteurs/$nom/*.command`.
+`audio/` et `annotations_recues/` (sauf leurs `LISEZMOI.md`), `data/` (base, embeddings, têtes, rapports), `local.yaml`, `annotations/a_envoyer/`, ni les annotations, la partition et les files d'écoute (`annotations/*_annotes.csv`, `plan/`, `files_ecoute/`), qui situent l'espèce et se gardent dans un dépôt privé. Le reste du dossier se committe avec lui ; au premier commit, poser le bit exécutable des lanceurs macOS et Linux : `git update-index --chmod=+x detecteurs/$nom/*.command`.

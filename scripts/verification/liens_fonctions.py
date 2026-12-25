@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEPOT = Path(__file__).resolve().parents[2]
+PRIVEES = ("kit/exploration/inventaire.md",)  # suivie par le dépôt interne
 LINK = re.compile(r"\[([^\]]*)\]\(([^)#\s]+\.py)#L(\d+)\)")
 TICKED = re.compile(r"`([^`]+)`")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -52,7 +53,7 @@ def fiches(racine: Path = DEPOT) -> list[Path]:
         suivis = subprocess.run(
             ["git", "ls-files", "kit"], cwd=racine, capture_output=True, text=True, check=True
         ).stdout.split()
-        chemins = [racine / p for p in suivis if p.endswith(".md")]
+        chemins = [racine / p for p in [*suivis, *PRIVEES] if p.endswith(".md")]
     except (OSError, subprocess.CalledProcessError):
         chemins = list((racine / "kit").rglob("*.md"))
     return sorted(p for p in chemins if p.is_file() and "#L" in p.read_text("utf-8"))

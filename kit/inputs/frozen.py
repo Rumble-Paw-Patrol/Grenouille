@@ -24,8 +24,8 @@ un message sur la sortie d'erreur. Écarter le point entier, et non les seuls en
 écoutés pour le test, suit la validation par blocs (Roberts et al. 2017, Ecography 40, 913-929) :
 deux enregistrements d'un même lieu partagent fond et faune. Les mesures sur un jeu gelé lisent
 `frozen_versions`, qui ne rend que de vrais gels : la garde ne crée aucun jeu à juger.
-`plan.hold_out_test: false` la lève, et le message le dit. Sans plan ou sans fichier de
-partition, rien ne change.
+`plan.hold_out_test: false` la lève, et le message le dit. Sans plan, rien ne change ; un plan
+dont le fichier de partition manque ne réserve rien, et un message le dit.
 
 Ce que la garde ne voit pas : des scores hors-fold rangés avant elle et relus sans passer par
 `frozen_recordings` (`reserved_sources` les reconnaît) ; une tête apprise avant elle ; un code qui
@@ -97,7 +97,15 @@ def partition_guard(cfg: dict) -> tuple[Path, bool] | None:
     if not isinstance(active, bool):
         raise ValueError(f"plan.hold_out_test : true ou false attendu, pas {active!r}")
     path = detector_path(cfg, plan["partition_file"])
-    return (path, active) if path.is_file() else None
+    if path.is_file():
+        return path, active
+    if active:
+        _say(
+            f"Attention : partition du plan introuvable ({path}) : aucun point d'écoute n'est "
+            "réservé au test. Normal tant que le plan n'est pas tiré ; sinon, la récupérer avant "
+            "d'entraîner (scripts/depots.sh pull)"
+        )
+    return None
 
 
 def guard_tag(cfg: dict) -> str | None:

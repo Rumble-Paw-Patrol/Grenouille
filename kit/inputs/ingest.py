@@ -1,7 +1,7 @@
 """Inventaire des enregistrements : scan récursif, en-têtes, nommage Song Meter et AudioMoth, QC.
 
 Le micro est le numéro de série de l'enregistreur (GUANO, sinon préfixe du nom de fichier :
-`2LA04530_20260106_103000.wav` → `2LA04530`). Le site est donné à l'inventaire (`--site`),
+`2LA00001_20260101_060000.wav` → `2LA00001`). Le site est donné à l'inventaire (`--site`),
 ou lu dans l'arborescence <racine>/<jeu>/<site>/<micro>/ si elle est respectée.
 Un AudioMoth nomme ses fichiers `AAAAMMJJ_HHMMSS.WAV` (sans préfixe de série, heure en UTC par
 défaut) et écrit l'heure et son fuseau dans le commentaire de l'en-tête WAV (`ICMT`) : l'heure se
@@ -106,7 +106,7 @@ class IngestReport:
 # Micro d'un enregistrement (`recorder.mic_from`, S76 de l'audit de portabilité) : `dossier`, le
 # dossier <micro> de l'arborescence <jeu>/<site>/<micro>/ (défaut du template : on range une
 # carte par dossier) ; `serie`, le numéro de série GUANO, sinon le préfixe du nom, sinon le
-# dossier (Blanci : un même enregistreur s'appelle « SM4 A » ou « SMA13417 » d'un relevé à
+# dossier (Blanci : un même enregistreur s'appelle « SM4 A » ou « SMA00001 » d'un relevé à
 # l'autre). Moins de trois niveaux sous le jeu : la série, puis le repli (`describe_recording`).
 MIC_FROM = ("dossier", "serie")
 
@@ -794,8 +794,8 @@ def describe_recording(
     Micro (`recorder.mic_from`, S76) : `dossier` (défaut), le dossier <micro> de
     <jeu>/<site>/<micro>/ quand le fichier est au moins à ce niveau ; sinon, et toujours avec
     `serie`, numéro de série GUANO, sinon préfixe du nom de fichier, sinon dossier. Blanci garde
-    `serie` : sur le terrain, le même enregistreur s'appelle « SM4 A », « SM A_SMA13417 » ou
-    « SMA13417 » selon le relevé, seul le numéro de série est stable. La série lue
+    `serie` : sur le terrain, le même enregistreur s'appelle « SM4 A », « SM A_SMA00001 » ou
+    « SMA00001 » selon le relevé, seul le numéro de série est stable. La série lue
     (`recorder_serial`, AudioMoth sans GUANO compris) est rendue sous la clé `_serial` (retirée
     avant l'écriture : `ingest` y cherche les dossiers aux séries mêlées), et le fuseau écrit
     dans l'en-tête sous `_header_tz`, retirée aussi (S53). Fichier de 0 octet :

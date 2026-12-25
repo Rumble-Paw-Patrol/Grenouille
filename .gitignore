@@ -25,10 +25,56 @@ detecteurs/*/annotations_recues/*
 !detecteurs/*/annotations_recues/LISEZMOI.md
 # Projet d'annotation d'un détecteur : la copie de qui annote, réécrite par le poste après
 # chaque envoi et envoyée par mail (les CSV reçus se déposent dans annotations_recues/), reste
-# hors du dépôt ; le reste
-# (en-tête, étiquettes, files_ecoute/, projets/<nom>/) se committe pour suivre le détecteur
-# d'une machine à l'autre, un projet d'essai pouvant rester non suivi.
+# hors du dépôt ; ses réglages (en-tête, étiquettes, boîte à outils) se committent.
 detecteurs/*/annotations/a_envoyer/
+
+# Dépôt interne : ce qui situe une espèce ou un enregistrement réel (point d'écoute, enregistreur,
+# date), et notes de travail. Jamais dans ce dépôt public. Ce fichier vaut pour les deux dépôts :
+# un fichier neuf s'ajoute à l'interne par `git add -f`.
+/.git-interne/
+detecteurs/*/annotations/corpus_*/
+detecteurs/*/annotations/files_ecoute/
+detecteurs/*/annotations/projets/
+detecteurs/*/annotations/plan/
+detecteurs/*/annotations/*_annotes.csv
+detecteurs/*/annotations/reannotations.csv
+detecteurs/*/annotations/*_reponses.json
+/detecteurs/Blanci/detecteur.yaml
+/detecteurs/Essai/
+/documentation/administratif/
+/documentation/biblio/Offre de stage_VF.pdf
+/documentation/prez/scripts/
+/documentation/prez/recap_qc_presentation_4.md
+/documentation/prez/chiffres_presentation_4.md
+/documentation/prez/plan-*.md
+/documentation/prez/brainstorm-*.md
+/documentation/prez/figures/*.wav
+/documentation/prez/figures/annotation/poste.png
+/documentation/prez/figures/inventaire_qc/inv_base.png
+/documentation/prez/figures/inventaire_qc/inv_completude*.png
+/documentation/prez/figures/inventaire_qc/inv_horloge_molokoi.png
+/documentation/prez/figures/inventaire_qc/mol_niveaux.png
+/documentation/prez/figures/inventaire_qc/qc_bascule.png
+/documentation/prez/figures/inventaire_qc/qc_derive_pistes.png
+/documentation/prez/figures/inventaire_qc/qc_ligne_drapeau.png
+/documentation/prez/figures/inventaire_qc/qc_micro_sourd.png
+/documentation/prez/figures/inventaire_qc/qc_origine_cdr.png
+/documentation/prez/figures/inventaire_qc/qc_spectre_pistes.png
+/documentation/tirs-pluie-kwata/tirages/
+/documentation/tirs-pluie-kwata/*/*_meilleures.csv
+/documentation/tirs-pluie-kwata/protocole*.md
+/documentation/tirs-pluie-kwata/rapport-session-*.md
+/kit/exploration/inventaire.md
+/scripts/annotation/file_commentaires_ambigus.py
+/scripts/controle_qualite/file_*.py
+/scripts/controle_qualite/files_apres_prez4.py
+/scripts/copie/
+/scripts/encodage/ENCODAGE.txt
+/scripts/faune_guyane/
+/scripts/reference/
+/scripts/stockage_int8/resultats/*/fenetres.parquet
+/scripts/structure_acoustique/resultats/tirage.parquet
+/scripts/structure_acoustique/resultats/paires_pluie.csv
 
 # Exports reçus (annotations, détections) : données de l'ONF, pas les nôtres. Ils restent en
 # local, jamais sur GitHub.

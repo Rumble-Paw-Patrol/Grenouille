@@ -2,7 +2,7 @@
 
 Lit l'échantillon des pistes (`paths.reports/pistes/echantillon_pistes.csv` : un enregistrement
 par micro et par jour, avec `lat` et `lon`) et la base (nom de terrain des micros, lu dans le
-dossier : « 2LA04185_GI19 » → GI19). `inventaire.gps_places` range chaque position en lieu de
+dossier : « 2LA00001_XX01 » → XX01). `inventaire.gps_places` range chaque position en lieu de
 pose ou lieu de réglage (lieu partagé par des points de plusieurs sites).
 
 Écrit `paths.reports/carte_points_ecoute.html` (hors dépôt : les positions d'une espèce
@@ -28,7 +28,7 @@ COULEURS = {"2023": "#2A7F72", "2026": "#C8901E"}
 
 
 def noms_de_terrain(rec: pd.DataFrame) -> pd.Series:
-    """« GI19 » pour le dossier « 2LA04185_GI19 » ; vide si le dossier n'a que le numéro."""
+    """« XX01 » pour le dossier « 2LA00001_XX01 » ; vide si le dossier n'a que le numéro."""
     dossier = rec["path"].str.split("/").str[-3]
     nom = dossier.str.split("_", n=1).str[1].fillna("")
     return nom.groupby([rec[c] for c in inv.POINT]).agg(

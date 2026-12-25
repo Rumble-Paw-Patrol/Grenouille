@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -123,8 +124,31 @@ def load_config(path: Path | None = None, detecteur: str | Path | None = None) -
     return cfg
 
 
+_SAID: set[str] = set()  # dossiers déjà signalés par ce processus
+
+
+def _say_missing_settings(folder: Path) -> None:
+    """Un détecteur en service sur ce poste (`local.yaml`, `cibles.yaml`) sans `detecteur.yaml` :
+    le dire une fois, sur la sortie d'erreur. Sans ce fichier, il tournerait avec les réglages
+    génériques (heure, identifiants, pistes, points d'écoute de test) sans que rien ne le montre.
+    Cas réel : un fichier gardé dans un dépôt privé, pas encore récupéré sur ce poste."""
+    if detecteurs.config_file(folder).is_file() or str(folder) in _SAID:
+        return
+    if not (detecteurs.local_file(folder).is_file() and detecteurs.targets_file(folder).is_file()):
+        return
+    _SAID.add(str(folder))
+    print(
+        f"Attention : {detecteurs.config_file(folder)} est absent. {folder.name} tourne avec les "
+        "réglages génériques, et aucun point d'écoute n'est réservé au test. Le récupérer avant "
+        "tout calcul (scripts/depots.sh pull si un dépôt privé le garde)",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
 def _load(path: Path | None, folder: Path) -> dict[str, Any]:
     """Les couches fusionnées du détecteur du dossier `folder`, sans la garde."""
+    _say_missing_settings(folder)
     cfg: dict[str, Any] = {}
     explicit = Path(path).resolve() if path is not None else None
     for layer in config_layers(path, folder):

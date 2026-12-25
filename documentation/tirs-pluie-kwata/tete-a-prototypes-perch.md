@@ -32,7 +32,7 @@ Sur nos 60 classes, les poids vont de 0,00 à 11,05 et sont tous positifs ou nul
 
 ## Un exemple réel : la 3ᵉ fenêtre la plus « tir » du corpus
 
-Gabaret, micro 2LA04115, 19/02/2026 à 11 h 30 min 05 s (fenêtre de 5 s au début du fichier `2LA04115_20260219_113000.wav`, piste 1) : logit `Gunshot_and_gunfire` 10,51 ; ses voisins sont `Explosion` 11,3, `Fireworks` 9,0 et `Boom` 6,9. Pas encore écoutée : rien ne dit que c'est un tir.
+Une fenêtre de 5 s au début d'un enregistrement de l'ONF (piste 1) : logit `Gunshot_and_gunfire` 10,51 ; ses voisins sont `Explosion` 11,3, `Fireworks` 9,0 et `Boom` 6,9. Pas encore écoutée : rien ne dit que c'est un tir.
 
 | | prototype 1 | prototype 2 | prototype 3 | prototype 4 |
 |---|---|---|---|---|

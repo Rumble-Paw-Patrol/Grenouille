@@ -3,7 +3,7 @@
 La piste par défaut est `audio.channel` (0 : premier micro, réglé à 6 dB). Deux choses la changent :
 
 - une règle de `audio.channel_rules` : pour ces micros (sur ce site, ce jeu, cette période), lire
-  telle piste. Micro sourd (Kaw D SMA14079 en 2024), gain inversé (piste 0 réglée à 18 dB) ;
+  telle piste. Micro sourd plusieurs semaines, gain inversé (piste 0 réglée à 18 dB) ;
 - le repli du son étouffé : la piste choisie est étouffée et une autre est lue et saine (indices
   rangés, non étouffée, au-dessus du seuil), on lit cette autre (`muffled_0` sans `muffled_1`,
   DECISIONS n° 203 ; et l'inverse quand la règle choisit la piste 1 ; au-delà de deux pistes, la
@@ -188,8 +188,8 @@ def recording_channel(
 ) -> int | str:
     """Canal lu pour un enregistrement : la seule fonction qui le décide (lot 5 de l'audit de
     portabilité ; `recording_tracks` la lit pour toute relecture d'audio). Règle `broken` qui
-    s'applique (piste cassée passée à travers les filtres, Kaw D SMA14079 du 23/05 au
-    31/07/2024) : la piste de la règle, même pour un enregistrement annoté. Sinon la piste
+    s'applique (piste cassée passée à travers les filtres : un micro sourd plusieurs
+    semaines) : la piste de la règle, même pour un enregistrement annoté. Sinon la piste
     réglée : celle de la règle qui s'applique (`rule_channel`), sinon `channel`.
 
     - Réglée sur la moyenne (« mean ») : la moyenne de toutes les pistes, toujours ; ni la piste

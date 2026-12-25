@@ -1,6 +1,6 @@
 """Contrôle de l'inventaire des relevés arrivés le 23/11/2026 : R4 RHOZACE et R7 Mataroni.
 
-R4 (`audio/R4_2026-02_RHOZACE`) : Gabaret (GAB_164, GAB_166) et sa sous-section Pai (PAI_124),
+R4 (`audio/R4_2026-02_RHOZACE`) : Gabaret et sa sous-section Pai,
 du 11/02 au 15/04/2026 ; R7 (`audio/R7_2026-05_Mataroni`) complet, du 19 au 28/05/2026. Copiés
 du disque Seagate Basic de Biophonia sur BLANCI_2025-26 (`scripts/copie/07`).
 

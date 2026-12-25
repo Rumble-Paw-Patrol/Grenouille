@@ -3,7 +3,7 @@
 Même forme que l'import de `All_detections_blancinet_v0.1.0_dataset1BV.xlsx` (22/09/2026) :
 - une fenêtre de 3 s par ligne (`windows`, identifiant `<enregistrement>:<début>`), créée si
   elle n'existe pas ; l'enregistrement est celui dont le nom de fichier, sans le préfixe
-  numérique de Biophonia (`2407538-2la03550_20260213_070000.flac`), donne le `recording_id`
+  numérique de Biophonia (`1234567-2la00001_20260101_070000.flac`), donne le `recording_id`
   (`recording_id_for`) ; il doit être inventorié, sinon l'import s'arrête ;
 - son score dans `scores` (`model_id = 'blancinet'`) ; une fenêtre déjà scorée par
   `blancinet` est laissée telle quelle (le fichier peut être relu sans doublon) ;

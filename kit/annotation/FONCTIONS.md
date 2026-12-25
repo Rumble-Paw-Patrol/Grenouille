@@ -239,7 +239,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 #### `point_levels(rec, partition, cfg)` — [plan.py:187](plan.py#L187)
 
-- Quand : par la garde du jeu de test ([`frozen.reserved_recordings`](../inputs/frozen.py#L131)), donc avant l'entraînement d'un détecteur qui a une partition écrite.
+- Quand : par la garde du jeu de test ([`frozen.reserved_recordings`](../inputs/frozen.py#L139)), donc avant l'entraînement d'un détecteur qui a une partition écrite.
 - Reçoit : des enregistrements (`dataset`, `site`, `mic_id`), la partition (`read_partition`), la configuration. Renvoie : pour chacun, `niveau1`, `niveau2`, `niveau3` (point d'écoute de test), `entrainement`, ou None (hors de la partition).
 - Un point d'écoute se reconnaît à (jeu, site, micro), jamais au micro seul : un enregistreur reposé dans une autre forêt y fait un autre point. Les enregistreurs successifs d'une station sont dans la colonne `micros` ; un micro ajouté depuis à `plan.stations_2023` suit sa station.
 - Site tenu à l'écart en entier (toutes ses lignes au niveau 2) : un point arrivé après le tirage y est aussi de test. Ailleurs, un point absent de la partition n'est pas de test.
