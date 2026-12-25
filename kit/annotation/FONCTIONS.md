@@ -26,7 +26,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Les fichiers du poste
 
-#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:589](workbench.py#L589) ; `SEND_FOLDER` — [app.py:1074](app.py#L1074)
+#### `ANNOTATIONS_DIR`, `PROJECTS_DIR`, `DEFAULT_TOOLBOX`, `DEFAULT_SETTINGS` — [projets.py:34](projets.py#L34) ; `LABELS_FILE` — [etiquettes.py:31](etiquettes.py#L31) ; `HEADER_DIR` — [bandeau.py:53](bandeau.py#L53) ; `ANNOTATORS_FILE` — [workbench.py:589](workbench.py#L589) ; `SEND_FOLDER` — [app.py:1076](app.py#L1076)
 
 - Quand : calculées à l'import de chaque module, donc pour le détecteur du processus ; les tests les remplacent par `monkeypatch`.
 - Valent : `ANNOTATIONS_DIR = detecteurs.annotations_dir()`, puis `projets/`, `boite_a_outils.json`, `projet.json`, `etiquettes.json`, `entete/`, `annotateurs.txt`, `a_envoyer/` dessous. `SEND_FOLDER` est tiré de `projets.ANNOTATIONS_DIR` (même valeur), relu à chaque exécution du script du poste : un test qui remplace `projets.ANNOTATIONS_DIR` par un dossier temporaire y reçoit aussi les copies à envoyer. Avant le 07/12/2026, `SEND_FOLDER` était calculé à part, et les tests lents du poste (`test_app.py`) réécrivaient le vrai `annotations/a_envoyer/Léonard_reponses.json` (aujourd'hui sous `detecteurs/Blanci/`) avec un annotateur « léonard » et un extrait fictif (même fichier sous Windows, qui ne distingue pas la casse).
@@ -35,7 +35,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 #### `ensure_start_project()` — [projets.py:242](projets.py#L242)
 
-- Quand : au début de chaque passage de [`app.main`](app.py#L1816), avant `activate`.
+- Quand : au début de chaque passage de [`app.main`](app.py#L1854), avant `activate`.
 - Reçoit : rien (le détecteur du processus). Renvoie : le dossier d'annotations du détecteur.
 - Fait : pour tout détecteur, écrit `entete/entete.json` avec `bandeau.detector_header()` si le projet de départ n'a pas d'en-tête ; un en-tête déjà là n'est jamais réécrit. Celui de Blanci est l'en-tête d'origine (A. blanci et sa grenouille, `bandeau.ORIGINAL_HEADER`), versionné dans `detecteurs/Blanci/annotations/entete/entete.json` : rien n'est écrit pour lui. Avant le n° 228 : rien pour Blanci (None), l'en-tête d'origine venant du code. Rien d'autre : sans `etiquettes.json`, `etiquettes.read_set` tire à chaque lecture les étiquettes des cibles (chant, plusieurs et douteux de chaque cible, puis faux ami) ; le fichier n'est écrit qu'au premier changement d'étiquette. Les files d'écoute se créent avec la première file écrite (`selection.write_queue`).
 - Pourquoi : un nouveau détecteur ne doit hériter ni de l'en-tête d'A. blanci (chant et sprite de Molokoi) ni de ses étiquettes ; écrire d'avance `etiquettes.json` aurait figé la liste des cibles du premier lancement.
@@ -237,9 +237,9 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Partition des points d'écoute (`plan.py`)
 
-#### `point_levels(rec, partition, cfg)` — [plan.py:182](plan.py#L182)
+#### `point_levels(rec, partition, cfg)` — [plan.py:187](plan.py#L187)
 
-- Quand : par la garde du jeu de test ([`frozen.reserved_recordings`](../inputs/frozen.py#L119)), donc avant l'entraînement d'un détecteur qui a une partition écrite.
+- Quand : par la garde du jeu de test ([`frozen.reserved_recordings`](../inputs/frozen.py#L131)), donc avant l'entraînement d'un détecteur qui a une partition écrite.
 - Reçoit : des enregistrements (`dataset`, `site`, `mic_id`), la partition (`read_partition`), la configuration. Renvoie : pour chacun, `niveau1`, `niveau2`, `niveau3` (point d'écoute de test), `entrainement`, ou None (hors de la partition).
 - Un point d'écoute se reconnaît à (jeu, site, micro), jamais au micro seul : un enregistreur reposé dans une autre forêt y fait un autre point. Les enregistreurs successifs d'une station sont dans la colonne `micros` ; un micro ajouté depuis à `plan.stations_2023` suit sa station.
 - Site tenu à l'écart en entier (toutes ses lignes au niveau 2) : un point arrivé après le tirage y est aussi de test. Ailleurs, un point absent de la partition n'est pas de test.
@@ -264,10 +264,18 @@ Lit : `spans` et `intervals` (par `dataset.annotated_spans`) et, au besoin, des 
 
 ## Interface
 
-#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:219](app.py#L219), [app.py:932](app.py#L932), [app.py:1816](app.py#L1816)
+#### `app._setup(config)`, `app._save_extract(…, band_hz=None, bands=None)`, `app.main()` — [app.py:221](app.py#L221), [app.py:934](app.py#L934), [app.py:1854](app.py#L1854)
 
 - `_setup` surveille toutes les couches de la config et ouvre `require_database(cfg)` ; `main` crée l'en-tête de départ (`ensure_start_project`), affiche le message et s'arrête si la base manque, lit les taxons du projet (`header_taxa`), en tire les cibles (`project_targets`), la bande d'écoute, les bandes par étiquette, le haut de la vue et le calage des couleurs, passés au visualiseur et à `_save_extract` (FME).
-- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2204](app.py#L2204)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
+- `main()` n'est appelé que si le script tourne comme module `__main__` ([app.py:2341](app.py#L2341)) : c'est le cas sous `streamlit run` (`kit <détecteur> annotate`) et sous `AppTest.from_file` (tests lents), pas pour un `import kit.annotation.app`. Avant le 07/12/2026, l'appel était nu : les tests qui importent le poste pour tester ses fonctions (`test_role_mark.py`, `test_send_copy.py`, `test_fenetres.py`) ouvraient la base de la config par défaut, `data/db/blanci.sqlite`, donc le disque externe par la jonction `data/` (une base vide y a été créée le 02/12/2026).
+
+#### `start_state(cfg, names)` — [app.py:1289](app.py#L1289) ; `_masking_panel(names, start=None)` — [app.py:1312](app.py#L1312) ; `_submit_doubts(…, warn_masked=False)` — [app.py:1745](app.py#L1745)
+
+- Quand : à chaque passage de `main`, avant tout affichage de la file ; `_submit_doubts` à chaque « Valider ».
+- Lit : la section `poste` de la configuration. `masquer` : noms de `annotateurs.txt` (casse ignorée), choisis dans les deux menus « Masquer » à l'ouverture. `sauter_deja_ecoutes: false` : le filtre « Pas encore écoutés par » s'ouvre vide. Défauts (`[]`, `true`) : le poste d'avant, à l'identique.
+- Fait : pose l'état des menus une seule fois par séance (clé absente de l'état de session) ; ce que l'annotateur change ensuite tient jusqu'à la fermeture. Un nom inconnu dans `masquer` arrête la page avec un message, avant tout spectrogramme : une faute de frappe ne masquerait personne sans le dire.
+- Avec `masquer`, « Valider » rappelle aussi que l'envoi masqué d'un autre sera remplacé, quel que soit son contenu, seulement si cet envoi est le dernier de l'extrait (sinon il ne compte déjà plus) : `dataset.current_intervals` garde le dernier envoi, qui que soit son auteur, et la question « vos annotations diffèrent de celles de… » ne se pose pas pour un envoi masqué. Un masquage fait à la main, sans réglage, ne pose pas cette question.
+- Pourquoi dans la configuration et pas dans la file : une réécoute s'ouvre déjà avec sa propre configuration (`--config`, `paths.queues`), et le nom des menus est commun à toutes les files du poste. Limite : les deux files d'une même configuration ont le même réglage. Exemple : `scripts/reecoutes/preparer.py`.
 
 #### `viewer_args(…, fview_hz=10_000.0, …, bands=None, color_floor_hz=500.0, detector=None)` — [viewer.py:2936](viewer.py#L2936) ; `paquet.build_package` — [paquet.py:199](paquet.py#L199)
 

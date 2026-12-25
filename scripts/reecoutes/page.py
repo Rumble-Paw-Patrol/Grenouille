@@ -387,10 +387,9 @@ def page(
  de l'extrait au poste.</li>
 <li>Réécouter au poste d'annotation, pas ici. Depuis le dossier du dépôt :<br>
 <code>{COMMANDE}</code><br>puis choisir la file <code>reecoutes_entrainement</code>
- ou <code>reecoutes_test</code>, et vider
- le filtre « Pas encore écoutés par » : ces extraits ont presque tous déjà été écoutés, le poste les
- sauterait. À chaque ouverture, choisir aussi Benoît dans « Masquer les annotations de » et dans
- « Masquer les commentaires de ».</li>
+ ou <code>reecoutes_test</code>. Le poste
+ s'ouvre déjà réglé : les réponses et les commentaires de Benoît sont masqués, et le filtre « Pas
+ encore écoutés par » est vide.</li>
 <li>La case « écouté » ne vaut que dans ce navigateur, elle n'écrit rien en base. Pour un extrait du
  test, ne la cocher qu'après avoir répondu au poste : elle découvre ce que dit BlanciNet.</li></ol>
 </div>

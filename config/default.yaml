@@ -675,6 +675,13 @@ selection:
   # 48 kHz ≈ 11,5 Mo). `--taille-max` la remplace pour un paquet ; null : pas de plafond.
   max_package_mb: 4000
 
+# Poste d'annotation (`kit <détecteur> annotate`) : état de ses menus à l'ouverture. À changer pour
+# une réécoute, dans la configuration qui ouvre ses files (`--config`) ; l'annotateur garde la main
+# sur les menus. Rien n'est retiré de la base : un envoi masqué reste listé, sans son contenu.
+poste:
+  masquer: []                      # noms de annotateurs.txt, masqués (annotations et commentaires)
+  sauter_deja_ecoutes: true        # false : filtre « Pas encore écoutés par » vide
+
 # Bases annotées reçues (`annotations_recues/` du détecteur ; `kit <détecteur> import-annotations`,
 # clic 1) : étiquette reçue → code de cible (positif), étiquette du poste (`false_friend`,
 # `custom_<nom>` : un négatif nommé, un autre son), ou étiquette hors cibles du schéma

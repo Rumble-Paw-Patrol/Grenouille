@@ -52,6 +52,8 @@ from suspects import lire_contexte  # noqa: E402
 
 SORTIE = C.ROOT / "rapports" / "autonomie-noel" / "reecoutes"
 CONTEXTE_S = 3.0  # son lu de part et d'autre pour mesurer le fond, ni montré ni joué
+MOTIF = "reecoute"  # motif des files, affiché par le poste avant l'écoute
+MASQUES = ("Benoît",)  # collègues dont le poste cache l'avis à l'ouverture des files
 MORCEAU_S = 30.0  # une écoute plus longue est montrée par morceaux de cette durée
 # Tournures qui disent un doute, cherchées sans accents ni majuscules dans les commentaires.
 DOUTES = (
@@ -448,21 +450,26 @@ def ecrire_files(sortie: Path, choix: pd.DataFrame, infos: pd.DataFrame, cfg: di
             "site": i["site"].to_numpy(), "mic_id": i["mic_id"].to_numpy(),
             "start_utc": i["start_utc"].to_numpy(), "offset_s": c["debut_s"].to_numpy(),
             "dur_s": c["duree_s"].to_numpy(), "score": np.nan,
-            # neutre : le poste affiche le motif, il ne doit pas souffler la réponse
-            "reason": [f"reecoutes/priorite_{p}" for p in c["priorite"]],
+            # neutre et le même partout : le poste affiche le motif avant l'écoute, et la priorité
+            # disait déjà un peu d'où vient le doute (elle reste dans reecoutes.csv)
+            "reason": MOTIF,
             "source": "plan", "channel": c["piste"].to_numpy(),
         })  # fmt: skip
         chemins.append(write_queue(reglages, q, nom, {
             "origine": "scripts/reecoutes/preparer.py",
-            "contenu": f"extraits de {jeu} dont l'étiquette est mise en doute, par priorité",
-            "à savoir": "vider le filtre « Pas encore écoutés par » : ces extraits ont déjà été "
-            "écoutés, le poste les sauterait",
+            "contenu": f"extraits de {jeu} dont l'étiquette est mise en doute",
+            "à savoir": f"ouvert avec poste.yaml, le poste masque {' et '.join(MASQUES)} et ne "
+            "saute pas les extraits déjà écoutés ; les menus restent modifiables",
         }))  # fmt: skip
     local = C.ROOT / "detecteurs" / "Blanci" / "local.yaml"
     config = yaml.safe_load(local.read_text(encoding="utf-8")) if local.is_file() else {}
     config.setdefault("paths", {})["queues"] = dossier.resolve().as_posix()
+    # à l'ouverture : avis du collègue masqués, et aucun extrait sauté (presque tous ont déjà
+    # été écoutés, le filtre les sauterait)
+    config["poste"] = {"masquer": list(MASQUES), "sauter_deja_ecoutes": False}
     entete = (
-        "# local.yaml de Blanci, avec les files de réécoute à la place des files habituelles.\n"
+        "# local.yaml de Blanci, avec les files de réécoute à la place des files habituelles et\n"
+        "# l'état des menus du poste à l'ouverture (section poste).\n"
     )
     (dossier / "poste.yaml").write_text(
         entete + yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8"

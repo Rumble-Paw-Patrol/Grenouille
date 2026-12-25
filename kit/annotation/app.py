@@ -40,6 +40,8 @@ choisit les boutons affichés ; tout se garde dans le dossier d'annotations du d
   restent listés sous le spectrogramme, marqués « annotations masquées », sans rien dire de leur
   contenu ; « Masquer les commentaires de » est à part. Sous le spectrogramme, un clic sur le
   nom et la date d'un envoi le rend silencieux (plus dessiné), un autre le réaffiche.
+  Pour une réécoute, la section `poste` de la configuration règle ces menus à l'ouverture
+  (`start_state`) : annotateurs masqués, filtre « Pas encore écoutés par » vide.
 - **Écoute** : l'enregistrement entier sur un spectrogramme zoomable (`viewer.py` : molette,
   glisser, barre de lecture qui suit l'un ou l'autre micro), volume et bande d'écoute
   réglable ; filtre dynamique et contraste réglés micro par micro ; rien de cela ne touche
@@ -1284,14 +1286,42 @@ def _send_panel(con, annotator: str, offset_h: float, by_dataset: dict | None = 
         _my_annotations(con, who, offset_h, by_dataset)
 
 
-def _masking_panel(names: list[str]) -> tuple[list[str], bool, list[str], bool]:
+def start_state(cfg: dict, names: list[str]) -> tuple[list[str], list[str]]:
+    """(annotateurs masqués, choix de « Pas encore écoutés par ») à l'ouverture du poste, d'après
+    la section `poste` de la configuration ; sans réglage : personne, et « Moi ». Les menus restent
+    libres ensuite. ValueError sur un nom absent de la liste des annotateurs (`names`) ou une
+    valeur illisible : ignorer le réglage montrerait sans le dire ce qu'on voulait cacher."""
+    section = cfg.get("poste") or {}
+    wanted = section.get("masquer") or []
+    wanted = [str(w) for w in (wanted if isinstance(wanted, list) else [wanted])]
+    known = {n.strip().casefold(): n for n in names}
+    missing = [w for w in wanted if w.strip().casefold() not in known]
+    if missing:
+        raise ValueError(
+            f"Configuration du poste, `poste.masquer` : {', '.join(missing)} n'est pas dans la "
+            f"liste des annotateurs ({', '.join(names) or 'vide'}). Corriger le nom : le poste ne "
+            "s'ouvre pas, pour ne pas montrer des annotations qui devaient être masquées."
+        )
+    skip = section.get("sauter_deja_ecoutes")
+    if skip is not None and not isinstance(skip, bool):
+        raise ValueError("Configuration du poste, `poste.sauter_deja_ecoutes` : écrire true/false.")
+    hidden = list(dict.fromkeys(known[w.strip().casefold()] for w in wanted))
+    return hidden, [] if skip is False else [ME]
+
+
+def _masking_panel(
+    names: list[str], start: list[str] | None = None
+) -> tuple[list[str], bool, list[str], bool]:
     """Menus « Masquer les annotations de » et « Masquer les commentaires de » : des
     annotateurs de la liste, ou tous (« Tout le monde » en tête du menu). Renvoie
     (annotations : noms masqués, tout le monde ; commentaires : noms masqués, tout le monde).
     Les deux sont indépendants ; les envois masqués restent listés sous le spectrogramme,
     marqués « masqué ». Les noms choisis restent affichés dans le menu : un masquage ne
-    s'oublie pas."""
+    s'oublie pas. `start` : noms masqués dans les deux menus à l'ouverture (`start_state`)."""
     st.header("Affichage")
+    for key in ("hide_pick", "hide_comments_pick"):
+        if start and key not in st.session_state:  # à l'ouverture seulement : le menu reste libre
+            st.session_state[key] = list(start)
     options = list(names)
     ivs = st.multiselect(
         "Masquer les annotations de", options, key="hide_pick", placeholder="Personne"
@@ -1712,12 +1742,14 @@ def _signature(intervals) -> list:
     return sorted((round(float(i[0]), 1), round(float(i[1]), 1), str(i[2])) for i in intervals)
 
 
-def _submit_doubts(intervals, history: list[dict], me: str) -> list[str]:
+def _submit_doubts(intervals, history: list[dict], me: str, warn_masked: bool = False) -> list[str]:
     """Raisons de demander « Êtes-vous sûr ? » avant d'envoyer `intervals` : le dernier envoi
     d'un autre annotateur affiché est différent ; son propre envoi précédent est masqué (il sera
     remplacé sans avoir été vu) ou avait des fenêtres que celui-ci n'a pas : rouvrir un extrait
     ne reprend pas ses fenêtres passées (dessinées en pointillés), et seul le dernier envoi de
-    chacun compte. Rien n'est dit du contenu d'un envoi masqué."""
+    chacun compte. Rien n'est dit du contenu d'un envoi masqué. `warn_masked` (poste ouvert avec
+    `poste.masquer`) : rappeler aussi, quel que soit son contenu, que l'envoi masqué d'un autre
+    sera remplacé, s'il est le dernier, donc celui qui compte (`dataset.current_intervals`)."""
     latest: dict = {}
     for h in history:
         latest[h["who"]] = h
@@ -1735,6 +1767,12 @@ def _submit_doubts(intervals, history: list[dict], me: str) -> list[str]:
     if differ:
         reasons.append(
             "Vos annotations diffèrent de celles de " + ", ".join(differ) + " sur cet extrait."
+        )
+    last = history[-1] if history else None  # du plus ancien au plus récent (`extract_history`)
+    if warn_masked and last is not None and last["masked"] and not is_me(last["who"]):
+        reasons.append(
+            f"Cet extrait a déjà un envoi de {last['who'] or '(sans nom)'}, masqué en ce moment. "
+            "Le vôtre comptera à sa place sur tout l'extrait. L'ancien reste dans la base."
         )
     own = next((h for who, h in latest.items() if is_me(who)), None)
     if own is not None and own["masked"]:
@@ -1843,6 +1881,12 @@ def main() -> None:
     except FileNotFoundError as exc:  # détecteur sans base : l'inventaire d'abord
         st.error(str(exc))
         return
+    names = read_annotators()
+    try:  # menus à l'ouverture : personne de masqué et « Moi », sauf réglage (`poste`)
+        start_hidden, start_skip = start_state(cfg, names)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
     if notice := st.session_state.pop("discard_notice", None):  # dernier envoi (`_save_extract`)
         st.toast(notice, icon="⚠️", duration="long")
     if queues_dir is not None:  # les files d'écoute du projet, pas celles du projet de départ
@@ -1889,7 +1933,6 @@ def main() -> None:
             with st.popover("❓ Mode d'emploi"):
                 st.markdown(HELP)
         st.header("Session")
-        names = read_annotators()
         who_col, project_col = st.columns(2)
         with who_col:
             annotator = _annotator_input(names)
@@ -1901,9 +1944,9 @@ def main() -> None:
         # Soi-même n'y est que sous « Moi » : son nom en plus ferait un doublon.
         me_key = annotator.strip().casefold()
         options = [ME, OTHERS, *(n for n in names if n.strip().casefold() != me_key)]
-        # « Pas encore écoutés par Moi » au départ ; un nom retiré des options en changeant
-        # d'annotateur s'en va.
-        for pick_key, start in (("skip_pick", [ME]), ("keep_pick", [])):
+        # « Pas encore écoutés par Moi » au départ (sauf `poste.sauter_deja_ecoutes`) ; un nom
+        # retiré des options en changeant d'annotateur s'en va.
+        for pick_key, start in (("skip_pick", start_skip), ("keep_pick", [])):
             picked = st.session_state.get(pick_key, start)
             st.session_state[pick_key] = [p for p in picked if p in options]
         # Les trois filtres de la file dans un seul menu, dont le bouton dit ceux qui jouent.
@@ -1939,7 +1982,7 @@ def main() -> None:
                 "ceux qui ne sont pas masqués). Un extrait jamais écouté n'a pas de contenu : il "
                 "est sauté dès que ce filtre est choisi.",
             )
-        hidden, everyone, hidden_comments, no_comments = _masking_panel(names)
+        hidden, everyone, hidden_comments, no_comments = _masking_panel(names, start_hidden)
         _send_panel(con, annotator, cfg["recorder"]["filename_utc_offset_h"], dataset_offsets(cfg))
 
     if mode == MAP:
@@ -2114,7 +2157,7 @@ def main() -> None:
             history_now = extract_history(con, candidate["recording_id"], t0, t1)
             for h in history_now:
                 h["masked"] = shown is not None and h["who"] not in shown
-            doubts = _submit_doubts(intervals, history_now, me)
+            doubts = _submit_doubts(intervals, history_now, me, bool(start_hidden))
         if not doubts:
             st.session_state.pop("confirmed_submit", None)
             comment = (st.session_state.get(_comment_key(form_key)) or "").strip() or None
@@ -2214,7 +2257,7 @@ def main() -> None:
     if media is not None:
         confirmed = st.session_state.pop("confirmed_submit", None) == extract
         reasons = (
-            _submit_doubts(intervals, full_history, me)
+            _submit_doubts(intervals, full_history, me, bool(start_hidden))
             if submit_now and me and confirm_on("valider")
             else []
         )
