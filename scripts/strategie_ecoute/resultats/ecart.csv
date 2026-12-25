@@ -1,0 +1,361 @@
+encodeur,vivier,strategie,tour,ecoutes,departs,moyenne,bas,haut,gain,mieux,mesure,tout_ecoute
+birdnet,sans Kaw 2023,hasard,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,hasard,1,80,11,0.831,0.7665,0.9009,0,0,ap,0.9099
+birdnet,sans Kaw 2023,hasard,2,120,11,0.8764,0.8307,0.9184,0,0,ap,0.9099
+birdnet,sans Kaw 2023,hasard,3,160,11,0.8924,0.8542,0.9317,0,0,ap,0.9099
+birdnet,sans Kaw 2023,plan,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,plan,1,80,11,0.827,0.7585,0.8915,-0.004071,0.4545,ap,0.9099
+birdnet,sans Kaw 2023,plan,2,120,11,0.8781,0.8027,0.9367,0.001732,0.4545,ap,0.9099
+birdnet,sans Kaw 2023,plan,3,160,11,0.8926,0.8548,0.9275,0.0001468,0.3636,ap,0.9099
+birdnet,sans Kaw 2023,diversite,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,diversite,1,80,11,0.8925,0.8405,0.9308,0.06143,0.8182,ap,0.9099
+birdnet,sans Kaw 2023,diversite,2,120,11,0.8993,0.8454,0.9332,0.02285,0.7273,ap,0.9099
+birdnet,sans Kaw 2023,diversite,3,160,11,0.9243,0.8952,0.9391,0.03181,0.8182,ap,0.9099
+birdnet,sans Kaw 2023,incertains,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,incertains,1,80,11,0.839,0.7642,0.9213,0.007968,0.3636,ap,0.9099
+birdnet,sans Kaw 2023,incertains,2,120,11,0.8985,0.8534,0.9355,0.02204,0.7273,ap,0.9099
+birdnet,sans Kaw 2023,incertains,3,160,11,0.8962,0.8585,0.9424,0.003782,0.5455,ap,0.9099
+birdnet,sans Kaw 2023,file_kit,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,file_kit,1,80,11,0.8408,0.7707,0.9078,0.009764,0.5455,ap,0.9099
+birdnet,sans Kaw 2023,file_kit,2,120,11,0.8657,0.7965,0.9328,-0.0107,0.4545,ap,0.9099
+birdnet,sans Kaw 2023,file_kit,3,160,11,0.9156,0.8925,0.9493,0.02319,0.7273,ap,0.9099
+birdnet,sans Kaw 2023,meilleurs,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,meilleurs,1,80,11,0.8938,0.8344,0.93,0.0628,0.8182,ap,0.9099
+birdnet,sans Kaw 2023,meilleurs,2,120,11,0.9245,0.8946,0.9505,0.04806,0.9091,ap,0.9099
+birdnet,sans Kaw 2023,meilleurs,3,160,11,0.9253,0.9083,0.9422,0.03288,0.8182,ap,0.9099
+birdnet,sans Kaw 2023,score_diversite,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,score_diversite,1,80,11,0.8908,0.8551,0.9399,0.05973,0.8182,ap,0.9099
+birdnet,sans Kaw 2023,score_diversite,2,120,11,0.9178,0.8802,0.9494,0.04142,0.8182,ap,0.9099
+birdnet,sans Kaw 2023,score_diversite,3,160,11,0.9385,0.9149,0.9538,0.04601,0.9091,ap,0.9099
+birdnet,sans Kaw 2023,quota,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,quota,1,80,11,0.8586,0.7889,0.9237,0.02759,0.4545,ap,0.9099
+birdnet,sans Kaw 2023,quota,2,120,11,0.8944,0.8694,0.9271,0.01797,0.7273,ap,0.9099
+birdnet,sans Kaw 2023,quota,3,160,11,0.8773,0.8515,0.9083,-0.01517,0.3636,ap,0.9099
+birdnet,sans Kaw 2023,quota_plan,0,40,11,0.7828,0.7369,0.8545,0,0,ap,0.9099
+birdnet,sans Kaw 2023,quota_plan,1,80,11,0.8503,0.7575,0.933,0.01929,0.6364,ap,0.9099
+birdnet,sans Kaw 2023,quota_plan,2,120,11,0.876,0.8438,0.9189,-0.0004357,0.5455,ap,0.9099
+birdnet,sans Kaw 2023,quota_plan,3,160,11,0.8833,0.8619,0.9051,-0.009194,0.4545,ap,0.9099
+birdnet,sans Mataroni 2026-01,hasard,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,hasard,1,80,11,0.5932,0.4991,0.6725,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,hasard,2,120,11,0.5916,0.4786,0.6564,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,hasard,3,160,11,0.588,0.487,0.6425,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,plan,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,plan,1,80,11,0.5768,0.5123,0.6512,-0.0164,0.2727,ap,0.5661
+birdnet,sans Mataroni 2026-01,plan,2,120,11,0.5555,0.4806,0.6092,-0.03609,0.2727,ap,0.5661
+birdnet,sans Mataroni 2026-01,plan,3,160,11,0.5607,0.4868,0.6316,-0.02726,0.3636,ap,0.5661
+birdnet,sans Mataroni 2026-01,diversite,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,diversite,1,80,11,0.4815,0.4292,0.544,-0.1117,0.09091,ap,0.5661
+birdnet,sans Mataroni 2026-01,diversite,2,120,11,0.5102,0.4851,0.5416,-0.08135,0.1818,ap,0.5661
+birdnet,sans Mataroni 2026-01,diversite,3,160,11,0.5259,0.5126,0.5419,-0.0621,0.2727,ap,0.5661
+birdnet,sans Mataroni 2026-01,incertains,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,incertains,1,80,11,0.5459,0.3749,0.6542,-0.04735,0.5455,ap,0.5661
+birdnet,sans Mataroni 2026-01,incertains,2,120,11,0.5756,0.4954,0.6628,-0.01593,0.4545,ap,0.5661
+birdnet,sans Mataroni 2026-01,incertains,3,160,11,0.604,0.5519,0.6874,0.01598,0.6364,ap,0.5661
+birdnet,sans Mataroni 2026-01,file_kit,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,file_kit,1,80,11,0.5719,0.4609,0.649,-0.02132,0.4545,ap,0.5661
+birdnet,sans Mataroni 2026-01,file_kit,2,120,11,0.5892,0.5301,0.6579,-0.0024,0.4545,ap,0.5661
+birdnet,sans Mataroni 2026-01,file_kit,3,160,11,0.5756,0.5219,0.6122,-0.01235,0.3636,ap,0.5661
+birdnet,sans Mataroni 2026-01,meilleurs,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,meilleurs,1,80,11,0.5579,0.4639,0.6442,-0.03539,0.5455,ap,0.5661
+birdnet,sans Mataroni 2026-01,meilleurs,2,120,11,0.536,0.4969,0.5632,-0.05558,0.1818,ap,0.5661
+birdnet,sans Mataroni 2026-01,meilleurs,3,160,11,0.5822,0.571,0.5894,-0.005751,0.3636,ap,0.5661
+birdnet,sans Mataroni 2026-01,score_diversite,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,score_diversite,1,80,11,0.4985,0.4481,0.5523,-0.09469,0.1818,ap,0.5661
+birdnet,sans Mataroni 2026-01,score_diversite,2,120,11,0.5222,0.4915,0.5505,-0.06938,0.1818,ap,0.5661
+birdnet,sans Mataroni 2026-01,score_diversite,3,160,11,0.5275,0.5081,0.5426,-0.06044,0.2727,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota,1,80,11,0.6199,0.4849,0.6965,0.02671,0.7273,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota,2,120,11,0.6188,0.4724,0.6938,0.02729,0.6364,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota,3,160,11,0.5921,0.4088,0.6868,0.004161,0.6364,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota_plan,0,40,11,0.599,0.5259,0.6967,0,0,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota_plan,1,80,11,0.6017,0.4798,0.6978,0.008415,0.6364,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota_plan,2,120,11,0.595,0.4902,0.6643,0.003461,0.4545,ap,0.5661
+birdnet,sans Mataroni 2026-01,quota_plan,3,160,11,0.5481,0.4179,0.6744,-0.03991,0.3636,ap,0.5661
+birdnet,sans Molokoi 2023,hasard,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,hasard,1,80,11,0.89,0.8478,0.9351,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,hasard,2,120,11,0.9173,0.8834,0.9361,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,hasard,3,160,11,0.9238,0.9076,0.9352,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,plan,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,plan,1,80,11,0.8986,0.8573,0.9388,0.008535,0.7273,ap,0.9509
+birdnet,sans Molokoi 2023,plan,2,120,11,0.9235,0.8974,0.9474,0.006225,0.4545,ap,0.9509
+birdnet,sans Molokoi 2023,plan,3,160,11,0.9309,0.9235,0.9447,0.007105,0.6364,ap,0.9509
+birdnet,sans Molokoi 2023,diversite,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,diversite,1,80,11,0.9016,0.8914,0.9211,0.0116,0.5455,ap,0.9509
+birdnet,sans Molokoi 2023,diversite,2,120,11,0.9371,0.9254,0.9452,0.01985,0.9091,ap,0.9509
+birdnet,sans Molokoi 2023,diversite,3,160,11,0.9438,0.9371,0.9524,0.01994,0.9091,ap,0.9509
+birdnet,sans Molokoi 2023,incertains,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,incertains,1,80,11,0.9067,0.8846,0.9376,0.0167,0.6364,ap,0.9509
+birdnet,sans Molokoi 2023,incertains,2,120,11,0.9302,0.9063,0.9499,0.01294,0.7273,ap,0.9509
+birdnet,sans Molokoi 2023,incertains,3,160,11,0.9392,0.9287,0.9488,0.01541,0.8182,ap,0.9509
+birdnet,sans Molokoi 2023,file_kit,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,file_kit,1,80,11,0.9172,0.89,0.9458,0.02711,0.9091,ap,0.9509
+birdnet,sans Molokoi 2023,file_kit,2,120,11,0.9391,0.927,0.9598,0.02186,0.7273,ap,0.9509
+birdnet,sans Molokoi 2023,file_kit,3,160,11,0.9427,0.9319,0.9524,0.01885,1,ap,0.9509
+birdnet,sans Molokoi 2023,meilleurs,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,meilleurs,1,80,11,0.9234,0.8978,0.9451,0.0333,0.7273,ap,0.9509
+birdnet,sans Molokoi 2023,meilleurs,2,120,11,0.9352,0.9169,0.9494,0.01795,0.6364,ap,0.9509
+birdnet,sans Molokoi 2023,meilleurs,3,160,11,0.9382,0.9279,0.9469,0.01433,0.8182,ap,0.9509
+birdnet,sans Molokoi 2023,score_diversite,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,score_diversite,1,80,11,0.9133,0.8958,0.9266,0.02328,0.7273,ap,0.9509
+birdnet,sans Molokoi 2023,score_diversite,2,120,11,0.9395,0.932,0.9464,0.02224,0.8182,ap,0.9509
+birdnet,sans Molokoi 2023,score_diversite,3,160,11,0.9413,0.9355,0.9469,0.01747,0.9091,ap,0.9509
+birdnet,sans Molokoi 2023,quota,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,quota,1,80,11,0.9134,0.8953,0.9399,0.02335,0.5455,ap,0.9509
+birdnet,sans Molokoi 2023,quota,2,120,11,0.9288,0.92,0.9429,0.01154,0.6364,ap,0.9509
+birdnet,sans Molokoi 2023,quota,3,160,11,0.9303,0.9251,0.936,0.006454,0.7273,ap,0.9509
+birdnet,sans Molokoi 2023,quota_plan,0,40,11,0.871,0.7677,0.9403,0,0,ap,0.9509
+birdnet,sans Molokoi 2023,quota_plan,1,80,11,0.9092,0.8849,0.9286,0.01915,0.7273,ap,0.9509
+birdnet,sans Molokoi 2023,quota_plan,2,120,11,0.9295,0.9119,0.9469,0.0122,0.5455,ap,0.9509
+birdnet,sans Molokoi 2023,quota_plan,3,160,11,0.9277,0.9175,0.9388,0.003868,0.4545,ap,0.9509
+birdnet,sans Tresor 2023,hasard,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,hasard,1,80,11,0.5495,0.4779,0.5935,0,0,ap,0.6308
+birdnet,sans Tresor 2023,hasard,2,120,11,0.5759,0.5344,0.6259,0,0,ap,0.6308
+birdnet,sans Tresor 2023,hasard,3,160,11,0.5961,0.5299,0.6418,0,0,ap,0.6308
+birdnet,sans Tresor 2023,plan,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,plan,1,80,11,0.5607,0.4436,0.6414,0.01121,0.5455,ap,0.6308
+birdnet,sans Tresor 2023,plan,2,120,11,0.5749,0.5214,0.6285,-0.001028,0.5455,ap,0.6308
+birdnet,sans Tresor 2023,plan,3,160,11,0.5638,0.5108,0.5947,-0.03227,0.2727,ap,0.6308
+birdnet,sans Tresor 2023,diversite,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,diversite,1,80,11,0.5554,0.4874,0.6197,0.005978,0.5455,ap,0.6308
+birdnet,sans Tresor 2023,diversite,2,120,11,0.5608,0.5294,0.618,-0.01509,0.4545,ap,0.6308
+birdnet,sans Tresor 2023,diversite,3,160,11,0.6176,0.5883,0.6352,0.02156,0.7273,ap,0.6308
+birdnet,sans Tresor 2023,incertains,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,incertains,1,80,11,0.6271,0.5774,0.6789,0.07768,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,incertains,2,120,11,0.616,0.5557,0.679,0.04009,0.7273,ap,0.6308
+birdnet,sans Tresor 2023,incertains,3,160,11,0.6376,0.5842,0.6818,0.04151,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,file_kit,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,file_kit,1,80,11,0.5849,0.5459,0.6383,0.03548,0.7273,ap,0.6308
+birdnet,sans Tresor 2023,file_kit,2,120,11,0.6201,0.5915,0.6513,0.04418,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,file_kit,3,160,11,0.6183,0.5879,0.6362,0.02228,0.7273,ap,0.6308
+birdnet,sans Tresor 2023,meilleurs,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,meilleurs,1,80,11,0.6029,0.5693,0.6618,0.05339,0.9091,ap,0.6308
+birdnet,sans Tresor 2023,meilleurs,2,120,11,0.6437,0.6184,0.6625,0.06774,0.9091,ap,0.6308
+birdnet,sans Tresor 2023,meilleurs,3,160,11,0.6436,0.6379,0.6523,0.04754,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,score_diversite,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,score_diversite,1,80,11,0.5983,0.5505,0.642,0.04889,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,score_diversite,2,120,11,0.6276,0.5973,0.6625,0.05172,0.7273,ap,0.6308
+birdnet,sans Tresor 2023,score_diversite,3,160,11,0.635,0.611,0.6625,0.03894,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,quota,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,quota,1,80,11,0.6212,0.5625,0.6622,0.07173,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,quota,2,120,11,0.6529,0.6282,0.6725,0.07697,1,ap,0.6308
+birdnet,sans Tresor 2023,quota,3,160,11,0.6392,0.6019,0.6604,0.04309,0.8182,ap,0.6308
+birdnet,sans Tresor 2023,quota_plan,0,40,11,0.4996,0.3951,0.618,0,0,ap,0.6308
+birdnet,sans Tresor 2023,quota_plan,1,80,11,0.6197,0.5764,0.6794,0.07023,0.7273,ap,0.6308
+birdnet,sans Tresor 2023,quota_plan,2,120,11,0.6586,0.633,0.6828,0.08269,1,ap,0.6308
+birdnet,sans Tresor 2023,quota_plan,3,160,11,0.6391,0.6072,0.6742,0.04303,0.7273,ap,0.6308
+perch,sans Kaw 2023,hasard,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,hasard,1,80,11,0.898,0.833,0.9449,0,0,ap,0.917
+perch,sans Kaw 2023,hasard,2,120,11,0.9113,0.8587,0.9509,0,0,ap,0.917
+perch,sans Kaw 2023,hasard,3,160,11,0.9082,0.8657,0.9521,0,0,ap,0.917
+perch,sans Kaw 2023,plan,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,plan,1,80,11,0.9015,0.874,0.9285,0.003524,0.4545,ap,0.917
+perch,sans Kaw 2023,plan,2,120,11,0.8992,0.881,0.9165,-0.0121,0.4545,ap,0.917
+perch,sans Kaw 2023,plan,3,160,11,0.9067,0.8914,0.9201,-0.001573,0.4545,ap,0.917
+perch,sans Kaw 2023,diversite,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,diversite,1,80,11,0.9352,0.9092,0.9594,0.03722,0.7273,ap,0.917
+perch,sans Kaw 2023,diversite,2,120,11,0.9283,0.9204,0.9391,0.01697,0.6364,ap,0.917
+perch,sans Kaw 2023,diversite,3,160,11,0.9348,0.9186,0.9466,0.0266,0.8182,ap,0.917
+perch,sans Kaw 2023,incertains,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,incertains,1,80,11,0.9009,0.8823,0.9297,0.002838,0.4545,ap,0.917
+perch,sans Kaw 2023,incertains,2,120,11,0.9032,0.8709,0.9333,-0.008116,0.2727,ap,0.917
+perch,sans Kaw 2023,incertains,3,160,11,0.9049,0.8892,0.915,-0.003367,0.5455,ap,0.917
+perch,sans Kaw 2023,file_kit,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,file_kit,1,80,11,0.9092,0.8899,0.9492,0.01123,0.4545,ap,0.917
+perch,sans Kaw 2023,file_kit,2,120,11,0.918,0.8921,0.9391,0.006694,0.7273,ap,0.917
+perch,sans Kaw 2023,file_kit,3,160,11,0.9193,0.8922,0.9457,0.01103,0.6364,ap,0.917
+perch,sans Kaw 2023,meilleurs,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,meilleurs,1,80,11,0.9225,0.9036,0.9342,0.02446,0.6364,ap,0.917
+perch,sans Kaw 2023,meilleurs,2,120,11,0.9048,0.8815,0.9307,-0.006477,0.4545,ap,0.917
+perch,sans Kaw 2023,meilleurs,3,160,11,0.9125,0.9019,0.9215,0.004209,0.5455,ap,0.917
+perch,sans Kaw 2023,score_diversite,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,score_diversite,1,80,11,0.9243,0.9173,0.9324,0.0263,0.7273,ap,0.917
+perch,sans Kaw 2023,score_diversite,2,120,11,0.9323,0.9173,0.9492,0.02097,0.5455,ap,0.917
+perch,sans Kaw 2023,score_diversite,3,160,11,0.9274,0.9101,0.9385,0.01912,0.7273,ap,0.917
+perch,sans Kaw 2023,quota,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,quota,1,80,11,0.8993,0.8765,0.943,0.001264,0.4545,ap,0.917
+perch,sans Kaw 2023,quota,2,120,11,0.9187,0.9038,0.9415,0.00744,0.5455,ap,0.917
+perch,sans Kaw 2023,quota,3,160,11,0.9111,0.8991,0.928,0.002877,0.3636,ap,0.917
+perch,sans Kaw 2023,quota_plan,0,40,11,0.9042,0.8794,0.9417,0,0,ap,0.917
+perch,sans Kaw 2023,quota_plan,1,80,11,0.9091,0.8771,0.9391,0.0111,0.5455,ap,0.917
+perch,sans Kaw 2023,quota_plan,2,120,11,0.9035,0.8775,0.9282,-0.007811,0.4545,ap,0.917
+perch,sans Kaw 2023,quota_plan,3,160,11,0.9125,0.8995,0.9236,0.004266,0.5455,ap,0.917
+perch,sans Mataroni 2026-01,hasard,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,hasard,1,80,11,0.7291,0.6996,0.7737,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,hasard,2,120,11,0.7463,0.7093,0.7826,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,hasard,3,160,11,0.7483,0.7307,0.7725,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,plan,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,plan,1,80,11,0.7326,0.6941,0.7625,0.003455,0.4545,ap,0.7622
+perch,sans Mataroni 2026-01,plan,2,120,11,0.7428,0.7152,0.7613,-0.003426,0.5455,ap,0.7622
+perch,sans Mataroni 2026-01,plan,3,160,11,0.7498,0.7364,0.764,0.001556,0.5455,ap,0.7622
+perch,sans Mataroni 2026-01,diversite,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,diversite,1,80,11,0.7441,0.6904,0.7874,0.01499,0.6364,ap,0.7622
+perch,sans Mataroni 2026-01,diversite,2,120,11,0.7435,0.7006,0.7729,-0.002782,0.4545,ap,0.7622
+perch,sans Mataroni 2026-01,diversite,3,160,11,0.7551,0.7499,0.7591,0.006837,0.6364,ap,0.7622
+perch,sans Mataroni 2026-01,incertains,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,incertains,1,80,11,0.7438,0.7187,0.7665,0.0147,0.5455,ap,0.7622
+perch,sans Mataroni 2026-01,incertains,2,120,11,0.7623,0.751,0.7739,0.01604,0.7273,ap,0.7622
+perch,sans Mataroni 2026-01,incertains,3,160,11,0.7668,0.7612,0.7774,0.01855,0.8182,ap,0.7622
+perch,sans Mataroni 2026-01,file_kit,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,file_kit,1,80,11,0.7298,0.696,0.7487,0.0007134,0.4545,ap,0.7622
+perch,sans Mataroni 2026-01,file_kit,2,120,11,0.7269,0.6716,0.7647,-0.01939,0.2727,ap,0.7622
+perch,sans Mataroni 2026-01,file_kit,3,160,11,0.7635,0.7546,0.7732,0.01524,0.9091,ap,0.7622
+perch,sans Mataroni 2026-01,meilleurs,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,meilleurs,1,80,11,0.7116,0.6629,0.7636,-0.01747,0.3636,ap,0.7622
+perch,sans Mataroni 2026-01,meilleurs,2,120,11,0.7495,0.7423,0.7637,0.003212,0.6364,ap,0.7622
+perch,sans Mataroni 2026-01,meilleurs,3,160,11,0.7656,0.7618,0.7725,0.01733,0.9091,ap,0.7622
+perch,sans Mataroni 2026-01,score_diversite,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,score_diversite,1,80,11,0.7423,0.6618,0.7944,0.01318,0.6364,ap,0.7622
+perch,sans Mataroni 2026-01,score_diversite,2,120,11,0.7335,0.6803,0.7691,-0.01282,0.4545,ap,0.7622
+perch,sans Mataroni 2026-01,score_diversite,3,160,11,0.7578,0.7504,0.7681,0.009538,0.6364,ap,0.7622
+perch,sans Mataroni 2026-01,quota,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,quota,1,80,11,0.755,0.7176,0.8014,0.02593,0.6364,ap,0.7622
+perch,sans Mataroni 2026-01,quota,2,120,11,0.7567,0.7343,0.8022,0.01047,0.4545,ap,0.7622
+perch,sans Mataroni 2026-01,quota,3,160,11,0.766,0.7505,0.7824,0.01776,0.8182,ap,0.7622
+perch,sans Mataroni 2026-01,quota_plan,0,40,11,0.713,0.6678,0.7635,0,0,ap,0.7622
+perch,sans Mataroni 2026-01,quota_plan,1,80,11,0.7499,0.7253,0.797,0.02074,0.7273,ap,0.7622
+perch,sans Mataroni 2026-01,quota_plan,2,120,11,0.758,0.7279,0.7872,0.01173,0.4545,ap,0.7622
+perch,sans Mataroni 2026-01,quota_plan,3,160,11,0.7484,0.7303,0.7688,0.0001037,0.3636,ap,0.7622
+perch,sans Molokoi 2023,hasard,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,hasard,1,80,11,0.9052,0.8789,0.9363,0,0,ap,0.9369
+perch,sans Molokoi 2023,hasard,2,120,11,0.9183,0.8943,0.9343,0,0,ap,0.9369
+perch,sans Molokoi 2023,hasard,3,160,11,0.9147,0.8972,0.9333,0,0,ap,0.9369
+perch,sans Molokoi 2023,plan,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,plan,1,80,11,0.9256,0.8984,0.9507,0.0204,0.7273,ap,0.9369
+perch,sans Molokoi 2023,plan,2,120,11,0.9267,0.9014,0.9494,0.008466,0.5455,ap,0.9369
+perch,sans Molokoi 2023,plan,3,160,11,0.9318,0.916,0.9461,0.01715,0.9091,ap,0.9369
+perch,sans Molokoi 2023,diversite,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,diversite,1,80,11,0.8995,0.8637,0.9322,-0.005734,0.5455,ap,0.9369
+perch,sans Molokoi 2023,diversite,2,120,11,0.9183,0.9021,0.9389,6.116e-06,0.4545,ap,0.9369
+perch,sans Molokoi 2023,diversite,3,160,11,0.9278,0.9214,0.9362,0.01307,0.7273,ap,0.9369
+perch,sans Molokoi 2023,incertains,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,incertains,1,80,11,0.9313,0.9068,0.955,0.02611,0.8182,ap,0.9369
+perch,sans Molokoi 2023,incertains,2,120,11,0.9348,0.9164,0.9526,0.01654,0.8182,ap,0.9369
+perch,sans Molokoi 2023,incertains,3,160,11,0.9296,0.912,0.939,0.01487,0.8182,ap,0.9369
+perch,sans Molokoi 2023,file_kit,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,file_kit,1,80,11,0.9301,0.9179,0.9504,0.02485,0.8182,ap,0.9369
+perch,sans Molokoi 2023,file_kit,2,120,11,0.9417,0.9351,0.9478,0.02345,0.9091,ap,0.9369
+perch,sans Molokoi 2023,file_kit,3,160,11,0.9386,0.9289,0.9461,0.02393,0.9091,ap,0.9369
+perch,sans Molokoi 2023,meilleurs,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,meilleurs,1,80,11,0.928,0.9092,0.9391,0.02279,0.7273,ap,0.9369
+perch,sans Molokoi 2023,meilleurs,2,120,11,0.9391,0.9289,0.9482,0.02087,0.9091,ap,0.9369
+perch,sans Molokoi 2023,meilleurs,3,160,11,0.9405,0.9361,0.9444,0.02582,1,ap,0.9369
+perch,sans Molokoi 2023,score_diversite,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,score_diversite,1,80,11,0.9123,0.8782,0.9287,0.007058,0.6364,ap,0.9369
+perch,sans Molokoi 2023,score_diversite,2,120,11,0.9303,0.9216,0.9429,0.01202,0.8182,ap,0.9369
+perch,sans Molokoi 2023,score_diversite,3,160,11,0.9209,0.907,0.9289,0.006238,0.6364,ap,0.9369
+perch,sans Molokoi 2023,quota,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,quota,1,80,11,0.926,0.9083,0.9431,0.02074,0.7273,ap,0.9369
+perch,sans Molokoi 2023,quota,2,120,11,0.9295,0.9156,0.9361,0.01124,0.8182,ap,0.9369
+perch,sans Molokoi 2023,quota,3,160,11,0.9255,0.9154,0.9398,0.01083,0.6364,ap,0.9369
+perch,sans Molokoi 2023,quota_plan,0,40,11,0.9129,0.8744,0.946,0,0,ap,0.9369
+perch,sans Molokoi 2023,quota_plan,1,80,11,0.9276,0.9118,0.9463,0.0224,0.7273,ap,0.9369
+perch,sans Molokoi 2023,quota_plan,2,120,11,0.9315,0.9208,0.9396,0.01319,0.7273,ap,0.9369
+perch,sans Molokoi 2023,quota_plan,3,160,11,0.9256,0.9165,0.9315,0.01089,0.7273,ap,0.9369
+perch,sans Tresor 2023,hasard,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,hasard,1,80,11,0.722,0.6644,0.7893,0,0,ap,0.8037
+perch,sans Tresor 2023,hasard,2,120,11,0.7381,0.675,0.8155,0,0,ap,0.8037
+perch,sans Tresor 2023,hasard,3,160,11,0.751,0.7036,0.819,0,0,ap,0.8037
+perch,sans Tresor 2023,plan,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,plan,1,80,11,0.7574,0.692,0.8384,0.03538,0.8182,ap,0.8037
+perch,sans Tresor 2023,plan,2,120,11,0.782,0.7339,0.8358,0.04389,0.6364,ap,0.8037
+perch,sans Tresor 2023,plan,3,160,11,0.7895,0.7691,0.8049,0.03849,0.7273,ap,0.8037
+perch,sans Tresor 2023,diversite,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,diversite,1,80,11,0.7275,0.6862,0.7811,0.005485,0.4545,ap,0.8037
+perch,sans Tresor 2023,diversite,2,120,11,0.7475,0.7043,0.786,0.009417,0.7273,ap,0.8037
+perch,sans Tresor 2023,diversite,3,160,11,0.7132,0.6869,0.7584,-0.03785,0.2727,ap,0.8037
+perch,sans Tresor 2023,incertains,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,incertains,1,80,11,0.7496,0.7117,0.7963,0.02757,0.8182,ap,0.8037
+perch,sans Tresor 2023,incertains,2,120,11,0.7548,0.729,0.799,0.01663,0.5455,ap,0.8037
+perch,sans Tresor 2023,incertains,3,160,11,0.7628,0.7138,0.8221,0.01177,0.5455,ap,0.8037
+perch,sans Tresor 2023,file_kit,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,file_kit,1,80,11,0.7278,0.6763,0.7665,0.005805,0.4545,ap,0.8037
+perch,sans Tresor 2023,file_kit,2,120,11,0.7922,0.7704,0.8136,0.05406,0.7273,ap,0.8037
+perch,sans Tresor 2023,file_kit,3,160,11,0.8139,0.7944,0.8349,0.06287,0.9091,ap,0.8037
+perch,sans Tresor 2023,meilleurs,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,meilleurs,1,80,11,0.7792,0.7587,0.8018,0.0572,0.8182,ap,0.8037
+perch,sans Tresor 2023,meilleurs,2,120,11,0.8157,0.7834,0.8374,0.07755,0.9091,ap,0.8037
+perch,sans Tresor 2023,meilleurs,3,160,11,0.8315,0.8243,0.8374,0.08053,1,ap,0.8037
+perch,sans Tresor 2023,score_diversite,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,score_diversite,1,80,11,0.7422,0.6966,0.7944,0.02017,0.8182,ap,0.8037
+perch,sans Tresor 2023,score_diversite,2,120,11,0.7178,0.6814,0.7799,-0.02037,0.4545,ap,0.8037
+perch,sans Tresor 2023,score_diversite,3,160,11,0.7961,0.7777,0.8103,0.04508,0.8182,ap,0.8037
+perch,sans Tresor 2023,quota,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,quota,1,80,11,0.7053,0.673,0.735,-0.01665,0.4545,ap,0.8037
+perch,sans Tresor 2023,quota,2,120,11,0.713,0.6869,0.742,-0.02511,0.4545,ap,0.8037
+perch,sans Tresor 2023,quota,3,160,11,0.6967,0.6806,0.7074,-0.05432,0.1818,ap,0.8037
+perch,sans Tresor 2023,quota_plan,0,40,11,0.7089,0.6789,0.7478,0,0,ap,0.8037
+perch,sans Tresor 2023,quota_plan,1,80,11,0.7238,0.6744,0.7507,0.001848,0.5455,ap,0.8037
+perch,sans Tresor 2023,quota_plan,2,120,11,0.7265,0.6828,0.7764,-0.01163,0.4545,ap,0.8037
+perch,sans Tresor 2023,quota_plan,3,160,11,0.7333,0.6975,0.7912,-0.01772,0.3636,ap,0.8037
+birdnet,moyenne,hasard,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,hasard,1,80,11,0.7159,0.6717,0.7514,0,0,ap,0.7644
+birdnet,moyenne,hasard,2,120,11,0.7403,0.6916,0.7728,0,0,ap,0.7644
+birdnet,moyenne,hasard,3,160,11,0.7501,0.7305,0.7784,0,0,ap,0.7644
+birdnet,moyenne,plan,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,plan,1,80,11,0.7158,0.6799,0.7632,-0.0001817,0.4545,ap,0.7644
+birdnet,moyenne,plan,2,120,11,0.733,0.6977,0.7753,-0.007289,0.4545,ap,0.7644
+birdnet,moyenne,plan,3,160,11,0.737,0.7157,0.7638,-0.01307,0.2727,ap,0.7644
+birdnet,moyenne,diversite,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,diversite,1,80,11,0.7078,0.6854,0.7357,-0.008172,0.3636,ap,0.7644
+birdnet,moyenne,diversite,2,120,11,0.7269,0.7055,0.7474,-0.01344,0.3636,ap,0.7644
+birdnet,moyenne,diversite,3,160,11,0.7529,0.7394,0.7661,0.002802,0.6364,ap,0.7644
+birdnet,moyenne,incertains,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,incertains,1,80,11,0.7297,0.693,0.7597,0.01375,0.4545,ap,0.7644
+birdnet,moyenne,incertains,2,120,11,0.7551,0.7281,0.7806,0.01479,0.6364,ap,0.7644
+birdnet,moyenne,incertains,3,160,11,0.7693,0.7429,0.7946,0.01917,0.8182,ap,0.7644
+birdnet,moyenne,file_kit,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,file_kit,1,80,11,0.7287,0.6931,0.767,0.01276,0.7273,ap,0.7644
+birdnet,moyenne,file_kit,2,120,11,0.7535,0.7235,0.7871,0.01323,0.5455,ap,0.7644
+birdnet,moyenne,file_kit,3,160,11,0.7631,0.7524,0.7811,0.013,0.6364,ap,0.7644
+birdnet,moyenne,meilleurs,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,meilleurs,1,80,11,0.7445,0.7188,0.7737,0.02853,0.7273,ap,0.7644
+birdnet,moyenne,meilleurs,2,120,11,0.7598,0.7393,0.7679,0.01954,0.6364,ap,0.7644
+birdnet,moyenne,meilleurs,3,160,11,0.7723,0.7687,0.7778,0.02225,0.7273,ap,0.7644
+birdnet,moyenne,score_diversite,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,score_diversite,1,80,11,0.7252,0.695,0.7565,0.009303,0.6364,ap,0.7644
+birdnet,moyenne,score_diversite,2,120,11,0.7518,0.737,0.7689,0.0115,0.5455,ap,0.7644
+birdnet,moyenne,score_diversite,3,160,11,0.7606,0.7508,0.7713,0.0105,0.6364,ap,0.7644
+birdnet,moyenne,quota,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,quota,1,80,11,0.7533,0.734,0.774,0.03734,0.8182,ap,0.7644
+birdnet,moyenne,quota,2,120,11,0.7737,0.7379,0.7961,0.03344,0.9091,ap,0.7644
+birdnet,moyenne,quota,3,160,11,0.7597,0.7179,0.7869,0.009634,0.5455,ap,0.7644
+birdnet,moyenne,quota_plan,0,40,11,0.6881,0.6444,0.7251,0,0,ap,0.7644
+birdnet,moyenne,quota_plan,1,80,11,0.7452,0.7035,0.7776,0.02927,0.8182,ap,0.7644
+birdnet,moyenne,quota_plan,2,120,11,0.7648,0.7549,0.7885,0.02448,0.6364,ap,0.7644
+birdnet,moyenne,quota_plan,3,160,11,0.7495,0.7263,0.7721,-0.0005511,0.5455,ap,0.7644
+perch,moyenne,hasard,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,hasard,1,80,11,0.8136,0.7814,0.8459,0,0,ap,0.855
+perch,moyenne,hasard,2,120,11,0.8285,0.8105,0.8471,0,0,ap,0.855
+perch,moyenne,hasard,3,160,11,0.8305,0.8126,0.8551,0,0,ap,0.855
+perch,moyenne,plan,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,plan,1,80,11,0.8293,0.8102,0.8465,0.01569,0.7273,ap,0.855
+perch,moyenne,plan,2,120,11,0.8377,0.8174,0.8535,0.009207,0.6364,ap,0.855
+perch,moyenne,plan,3,160,11,0.8445,0.8342,0.8518,0.01391,0.7273,ap,0.855
+perch,moyenne,diversite,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,diversite,1,80,11,0.8266,0.7957,0.8509,0.01299,0.6364,ap,0.855
+perch,moyenne,diversite,2,120,11,0.8344,0.814,0.8526,0.005904,0.6364,ap,0.855
+perch,moyenne,diversite,3,160,11,0.8327,0.8224,0.8431,0.002166,0.4545,ap,0.855
+perch,moyenne,incertains,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,incertains,1,80,11,0.8314,0.8182,0.8433,0.01781,0.6364,ap,0.855
+perch,moyenne,incertains,2,120,11,0.8388,0.8282,0.852,0.01027,0.5455,ap,0.855
+perch,moyenne,incertains,3,160,11,0.841,0.833,0.8544,0.01045,0.8182,ap,0.855
+perch,moyenne,file_kit,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,file_kit,1,80,11,0.8242,0.8063,0.8398,0.01065,0.5455,ap,0.855
+perch,moyenne,file_kit,2,120,11,0.8447,0.8321,0.8579,0.0162,0.6364,ap,0.855
+perch,moyenne,file_kit,3,160,11,0.8588,0.8518,0.8688,0.02827,0.9091,ap,0.855
+perch,moyenne,meilleurs,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,meilleurs,1,80,11,0.8353,0.8104,0.8529,0.02174,0.7273,ap,0.855
+perch,moyenne,meilleurs,2,120,11,0.8523,0.8418,0.863,0.02379,0.9091,ap,0.855
+perch,moyenne,meilleurs,3,160,11,0.8625,0.8586,0.865,0.03197,1,ap,0.855
+perch,moyenne,score_diversite,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,score_diversite,1,80,11,0.8303,0.7987,0.8565,0.01668,0.7273,ap,0.855
+perch,moyenne,score_diversite,2,120,11,0.8284,0.8172,0.8511,-5.108e-05,0.4545,ap,0.855
+perch,moyenne,score_diversite,3,160,11,0.8505,0.8452,0.8574,0.01999,0.7273,ap,0.855
+perch,moyenne,quota,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,quota,1,80,11,0.8214,0.8141,0.8311,0.007821,0.5455,ap,0.855
+perch,moyenne,quota,2,120,11,0.8295,0.8153,0.8456,0.001009,0.6364,ap,0.855
+perch,moyenne,quota,3,160,11,0.8248,0.8143,0.8379,-0.005712,0.4545,ap,0.855
+perch,moyenne,quota_plan,0,40,11,0.8097,0.7613,0.8241,0,0,ap,0.855
+perch,moyenne,quota_plan,1,80,11,0.8276,0.8137,0.8349,0.01402,0.6364,ap,0.855
+perch,moyenne,quota_plan,2,120,11,0.8299,0.8165,0.8505,0.001368,0.5455,ap,0.855
+perch,moyenne,quota_plan,3,160,11,0.8299,0.8191,0.8481,-0.0006138,0.4545,ap,0.855
