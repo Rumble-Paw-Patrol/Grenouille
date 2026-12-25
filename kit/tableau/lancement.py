@@ -5,7 +5,8 @@ Même mécanique que le poste d'annotation (`kit … annotate`) : `python -m str
 `app.py`, le thème du poste en variables d'environnement (`annotation.style.theme_env` ; une
 variable STREAMLIT_THEME_… déjà posée garde la main), le détecteur dans KIT_DETECTEUR, le
 fichier de `--config` après `--`. Le processus attend que Streamlit s'arrête (Ctrl+C, ou la
-fenêtre fermée), comme le poste. N'importe pas Streamlit : la CLI reste légère.
+fenêtre fermée), comme le poste. Le port suit la règle du poste (`core/ports.py`) : jamais celui
+d'une autre page. N'importe pas Streamlit : la CLI reste légère.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from kit.core import detecteurs
+from kit.core import detecteurs, ports
 
 APP_FILE = Path(__file__).with_name("app.py")
 
@@ -45,5 +46,15 @@ def environment(cfg: dict[str, Any], base: dict[str, str] | None = None) -> dict
 def open_dashboard(
     cfg: dict[str, Any], config_file: Path | str | None = None, port: int | None = None
 ) -> int:
-    """Lance Streamlit et attend qu'il s'arrête ; rend son code de sortie."""
-    return subprocess.call(command(config_file, port), env=environment(cfg))
+    """Lance Streamlit et attend qu'il s'arrête ; rend son code de sortie. Port : `port`, ou
+    8501 s'il est libre, sinon celui du tableau de ce projet, réservé tant que la page tourne ;
+    un `port` déjà pris est refusé (message, code 1)."""
+    owner = cfg["detecteur"]["dossier"]
+    try:
+        with ports.reserved(ports.candidates(owner, "tableau"), port) as chosen:
+            name = detecteurs.detector_name(owner)
+            print(f"Tableau des encodeurs de {name} : http://localhost:{chosen}", flush=True)
+            return subprocess.call(command(config_file, chosen), env=environment(cfg))
+    except ports.PortPris as error:
+        print(f"Erreur : {error}", file=sys.stderr)
+        return 1

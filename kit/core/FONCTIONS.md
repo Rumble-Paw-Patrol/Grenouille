@@ -4,7 +4,7 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 
 Mis à jour le 02/12/2026 (template de détecteurs, lot 1) : `config.py` réécrit en couches, `detecteurs.py` ajouté ; les autres fichiers n'ont pas bougé (à part un commentaire de `db.py`). Depuis : `db.py` a gagné `recording_id_mode` et l'identifiant par chemin (lot 2-B), `config.py` `weights_dir` et la garde `_check_own_data` (lot 4) ; lignes recomptées au lot 4. Le 07/12/2026 (n° 228, plus aucun détecteur par défaut, Blanci rangé comme les autres) : `config.py` perd `LOCAL_CONFIG`, étend la garde à tous les détecteurs (`_written_paths`) et gagne `detector_path` ; `detecteurs.py` perd `DEFAULT_DETECTOR` et `is_default`, gagne `ANNOTATIONS_NAME` et `inside`, et `current()` refuse sans `KIT_DETECTEUR` ; lignes recomptées.
 
-`core/` est le socle : 7 fichiers, 964 lignes. Aucune commande n'a son code ici, mais toutes y passent : la configuration, la base SQLite, les identifiants, la lecture de l'audio, la recherche des fichiers sur les disques, et la lecture en avance dans des fils à part.
+`core/` est le socle : 10 fichiers, environ 2 150 lignes. Aucune commande n'a son code ici, mais toutes y passent : la configuration, la base SQLite, les identifiants, la lecture de l'audio, la recherche des fichiers sur les disques, et la lecture en avance dans des fils à part.
 
 | Fichier | Lignes | Rôle |
 |---|---|---|
@@ -15,6 +15,8 @@ Mis à jour le 02/12/2026 (template de détecteurs, lot 1) : `config.py` réécr
 | [`locate.py`](locate.py) | 132 | retrouver un enregistrement sur les disques branchés |
 | [`audio.py`](audio.py) | 54 | décoder un fichier en mono, rééchantillonner, découper en fenêtres |
 | [`ahead.py`](ahead.py) | 33 | préparer les éléments suivants dans des fils à part pendant que le fil principal travaille |
+| [`reglages.py`](reglages.py) | 307 | écrire un choix dans un `detecteur.yaml` sans toucher au reste du fichier (application, n° 225) |
+| [`ports.py`](ports.py) | 175 | port d'une page Streamlit du kit : jamais celui d'une autre page, le même d'une ouverture à l'autre autant que possible (24/12/2026) |
 | [`__init__.py`](__init__.py) | 9 | une docstring, aucun code |
 
 ## La chaîne
@@ -30,7 +32,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 - **`kit <détecteur> train`** : `cli.train` → `service.train_and_register` → `encoder_params` → `model_params` ; `next_version` ; `utc_now` ; `register_model` (deux fois : la tête, puis son seuil).
 - **`kit <détecteur> score`** : `cli.score` → `service.score_and_decide` → `load_head` → `model_params` ; avec `--fusion` : `model_params`, `encoder_params` ; `utc_now`.
 - **`kit <détecteur> retrain`** : `cli.retrain` → `service.retrain` → `train_and_register` (voir `train`) ; `adopt_head` → `register_model`.
-- **`kit <détecteur> annotate`** : `cli.annotate` lance `streamlit run annotation/app.py`, puis `app.main` → `_config_file` → `default_user_config` ; `_setup` → `_cached_config` → `load_config` ; `connect` ; `_recordings_root` → `remembered_roots` → `remembered_file` ; `locate` → `variants` ; `candidate_roots` → `mounted_disks`, `_children`. Si le fichier est introuvable : `_missing_recording` → `variants` ; `remember_root`. Pour situer les candidats de la file dans les extraits annotés : `window_id_for` (dans `workbench._window_ids`).
+- **`kit <détecteur> annotate`** : `cli.annotate` → `ports.candidates`, `ports.reserved` (port tenu tant que le poste tourne) lance `streamlit run annotation/app.py`, puis `app.main` → `_config_file` → `default_user_config` ; `_setup` → `_cached_config` → `load_config` ; `connect` ; `_recordings_root` → `remembered_roots` → `remembered_file` ; `locate` → `variants` ; `candidate_roots` → `mounted_disks`, `_children`. Si le fichier est introuvable : `_missing_recording` → `variants` ; `remember_root`. Pour situer les candidats de la file dans les extraits annotés : `window_id_for` (dans `workbench._window_ids`).
 - **`blanci package`** : `cli.package` → `annotation/paquet.build_package` → `locate`.
 - **Scripts** : `scripts/controle_qualite/echantillon_pistes.py`, `scripts/controle_qualite/verifier_doublons.py` et `scripts/son_etouffe/qc_deux_pistes.py` font `main` → `default_user_config` ; `load_config` ; `config_path`, puis cherchent chaque fichier avec `locate` (depuis `main` pour les deux premiers, depuis `measure` pour le troisième). `qc_deux_pistes.measure` passe aussi par `ahead`.
 
@@ -330,6 +332,59 @@ Une seule fonction. Ne lit et n'écrit rien elle-même : elle fait tourner la fo
 - Fait : 1. soumet chaque élément à un groupe de fils (nommés `blanci-lecture`) ; 2. dès qu'il y a plus de `ahead` éléments en attente, rend le plus ancien, en attendant son résultat s'il n'est pas prêt ; 3. à la fin, rend ceux qui restent ; 4. si la boucle de l'appelant s'arrête avant la fin, annule ce qui n'a pas commencé et attend ce qui tourne.
 - Détails : avec `ahead=0`, chaque élément est préparé à son tour. Une exception de `prepare` ne sort pas du fil : elle remonte dans la boucle de l'appelant au moment où son élément devait être rendu. Les `prepare` du projet attrapent eux-mêmes l'erreur de lecture et renvoient `None` ou un résultat marqué en échec.
 - Pourquoi (docstring du fichier) : lire un fichier audio et calculer sur le signal avec numpy ou scipy relâche le verrou de Python ; ces étapes tournent donc vraiment pendant que le fil principal fait tourner l'encodeur ou écrit dans la base.
+
+## `reglages.py` : écrire un choix dans un `detecteur.yaml`
+
+L'application (n° 225) écrit dans le `detecteur.yaml` du projet ce qu'on valide à chaque étape. Ces fichiers sont écrits et commentés à la main : le module change la seule ligne de la clé, sans relire puis réécrire tout le fichier. Appelé par `application/donnees.py` seulement. Tests : [`tests/core/test_reglages.py`](../../tests/core/test_reglages.py).
+
+#### `write_settings(path, values, raison=None, when=None, mark=())` — [reglages.py:250](reglages.py#L250)
+
+- Quand : à chaque « Valider » d'une page de l'application (`donnees.save`, après `check_values`).
+- Reçoit : le fichier, les clés pointées et leurs valeurs (`{"pipeline.encoders": ["birdnet"]}`), la raison et la date du choix ; `mark` : les clés à marquer comme choisies même si leur valeur ne change pas. Renvoie : une ligne par clé changée (« pipeline.encoders : [birdnet] → [birdnet, perch_v2] »), liste vide si aucune valeur ne change.
+- Écrit : le fichier, par un fichier temporaire à côté remplacé d'un coup (un plantage n'en laisse jamais la moitié). Rien à changer ni à marquer : fichier pas touché.
+
+#### `updated_text(text, values, raison=None, when=None)` — [reglages.py:214](reglages.py#L214)
+
+- Renvoie : le texte modifié, sans rien écrire. Pour chaque clé, `_set` descend les sections (`_find_key`, `_child_level`, `_block_end`), puis `_replace` change la ligne (commentaire de fin de ligne gardé) ou `_insert` ajoute la clé à la fin de sa section, ou la section à la fin du fichier. Fins de ligne et marque d'ordre d'octets gardées.
+- Garde-fou : le texte produit est relu en YAML et doit donner les réglages d'avant, aux clés écrites près ; sinon `ValueError`, rien n'est écrit.
+- Limites : une section écrite en ligne (`qc: {exclude: []}`) est refusée. Une valeur écrite sur plusieurs lignes est remplacée par une seule : ses lignes de commentaire remontent au-dessus de la clé, les commentaires de fin de ses lignes sont perdus.
+
+#### `MARK`, `choice_comment(raison=None, when=None)`, `chosen_in_application(path, dotted)` — [reglages.py:37](reglages.py#L37), [reglages.py:208](reglages.py#L208), [reglages.py:291](reglages.py#L291)
+
+- `choice_comment` : la ligne posée au-dessus de la clé, « # Choisi dans l'application le JJ/MM/AAAA : <raison>. » ; un nouveau choix la remplace, les lignes ne s'empilent pas.
+- `chosen_in_application` : la clé porte-t-elle cette marque ? Distingue un choix validé d'un réglage d'origine, pour ce qu'une page coche d'avance (`donnees.py`). Fichier absent ou illisible : faux.
+
+#### `format_value(value)` — [reglages.py:41](reglages.py#L41)
+
+- Renvoie : la valeur en YAML sur une ligne (`[birdnet, perch_v2]`, `0.9`, `null`) ; `ValueError` si elle ne tient pas sur une ligne.
+
+## `ports.py` : le port d'une page Streamlit
+
+Pourquoi : sous Windows, plusieurs serveurs Streamlit écoutent le même port sans erreur, et le navigateur arrive chez l'un d'eux. Reproduit le 24/12/2026 (Streamlit 1.59.1) avec deux détecteurs synthétiques et les vraies commandes : deux `annotate`, puis un `annotate` et un `tableau`, écoutaient ensemble 8501 ; des écoutes pouvaient aller dans la base de l'autre projet. Utilisé par `cli.annotate`, `tableau/lancement.open_dashboard`, `application/__main__.main` et `application/pages._open_poste`. Tests : [`tests/core/test_ports.py`](../../tests/core/test_ports.py).
+
+#### `reserved(ports, asked=None)`, `PortPris` — [ports.py:144](ports.py#L144), [ports.py:47](ports.py#L47)
+
+- Se lit `with reserved(candidates(dossier), port_demandé) as port:` ; le serveur se lance dans le bloc. Donne le premier port libre de la liste, ou `asked` (`--port`) s'il est donné, et le tient jusqu'à la sortie du bloc.
+- `PortPris` : `asked` est tenu (jamais remplacé en silence) ou hors de 1 à 65535, ou aucun port n'est libre. Le port 0 est refusé aussi : le système en choisirait un autre et l'adresse annoncée serait fausse. Les commandes affichent le message et sortent en code 1.
+- Deux lancements au même moment : un serveur met plusieurs secondes à écouter, et son port semble libre pendant ce temps. `_claim` ([ports.py:114](ports.py#L114)) prend donc d'abord un verrou de fichier (`~/.kit/ports/<port>.lock`, déplacé par `KIT_PORTS` dans les tests), puis essaie le port. Le système rend le verrou à la mort du lanceur, même tué ; les fichiers, vides, restent. Dossier impossible à écrire : l'essai du port seul, pour ne jamais empêcher d'annoter.
+- Limite, reproduite le 25/12/2026 : le verrou est tenu par le lanceur, pas par le serveur. Si le lanceur seul est tué (par exemple dans le Gestionnaire des tâches) pendant les quelques secondes où son serveur démarre, le verrou est rendu alors que personne n'écoute encore ; le projet suivant prend le même port, et les deux serveurs l'écoutent ensemble sans erreur. Cas rare. L'arrêt du poste depuis l'application n'est pas concerné : il arrête aussi le serveur.
+- Limite : un programme étranger au kit, ou un autre compte de la machine, ne voit pas ces verrous ; s'il prend le port pendant les quelques secondes où le serveur démarre, rien ne le détecte.
+
+#### `candidates(folder, page="")`, `own_port(folder, page="")` — [ports.py:137](ports.py#L137), [ports.py:130](ports.py#L130)
+
+- `candidates` : 8501, puis le port du projet, puis les 49 suivants. 8501 d'abord, car le navigateur garde les réglages d'écoute (volume, gain) par adresse : un poste ouvert seul retrouve les siens, comme avant.
+- `own_port` : entre 20000 et 29999, tiré du chemin du dossier (CRC-32), donc le même à chaque fois ; `page="tableau"` donne un autre port au tableau du même projet. Limite : deux projets peuvent tomber sur le même port (1 chance sur 10 000 par paire) ; le second prend alors le suivant.
+- Limite : un projet ouvert tantôt seul (8501), tantôt en second (son port) a deux jeux de réglages d'écoute, un par adresse.
+- Limite, observée le 24/12/2026 dans un navigateur : un onglet du projet Un resté ouvert sur 8501 après l'arrêt de son poste passe tout seul au projet Deux, ouvert ensuite sur 8501, sans rechargement et avec l'annotateur déjà choisi. Les écoutes validées ensuite iraient dans la base de Deux. La page montre bien le titre et les extraits de Deux, mais le changement peut passer inaperçu. C'était déjà le cas avant ce module, et cela vient du choix de garder 8501 pour un poste seul : fermer l'onglet avec le lanceur.
+
+#### `is_free(port)` — [ports.py:51](ports.py#L51)
+
+- Vrai si personne n'écoute le port, à aucune adresse. L'essai prend le port en exclusivité et en double pile (« :: » qui couvre aussi l'IPv4), comme Streamlit. Avant le 24/12/2026, l'application essayait l'IPv4 et l'IPv6 séparément : sous Windows, cela disait libre le port d'un vrai poste.
+- Un port quitté à l'instant est libre, donc un poste rouvert aussitôt garde son adresse. macOS et Linux : essai de connexion en plus (`_answers`) ; non essayé sur ces systèmes.
+
+#### `free_port(first=APPLICATION_PORT, tries=TRIES)`, `poste_port(folder)` — [ports.py:166](ports.py#L166), [ports.py:172](ports.py#L172)
+
+- Un port libre et non réservé, sans le garder. `poste_port` : celui que l'application annonce avant de lancer `kit <projet> annotate --port <port>`, qui le réserve alors ; jamais 8501.
 
 ## `__init__.py`
 

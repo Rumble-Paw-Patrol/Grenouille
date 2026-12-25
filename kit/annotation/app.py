@@ -1821,7 +1821,12 @@ def main() -> None:
     project = str(prefs["projet"])
     queues_dir = projets.activate(project)
     species = (read_header() or start_header())["species"]
-    st.set_page_config(page_title=f"Annotation · {species}", page_icon="🐸", layout="wide")
+    # Nom du détecteur dans l'onglet et sous la marque : l'en-tête peut être réécrit, et un onglet
+    # resté ouvert peut se reconnecter au poste d'un autre détecteur (core/ports.py).
+    detector = detecteurs.detector_name()
+    st.set_page_config(
+        page_title=f"{detector} · Annotation · {species}", page_icon="🐸", layout="wide"
+    )
     st.markdown(NO_GREY + "\n" + css(prefs["theme"], prefs["style"]), unsafe_allow_html=True)
     if hasattr(st, "iframe"):  # `components.html` est retiré des Streamlit récents
         st.iframe(READONLY_MENUS, height=1)
@@ -1880,6 +1885,7 @@ def main() -> None:
         # Marque, puis le mode d'emploi juste dessous (sa fenêtre s'ouvre en haut de la page).
         with st.container(key="marque"):
             st.markdown(BRAND, unsafe_allow_html=True)
+            st.caption(f"Détecteur : **{detector}**")
             with st.popover("❓ Mode d'emploi"):
                 st.markdown(HELP)
         st.header("Session")

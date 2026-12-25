@@ -14,65 +14,18 @@ Le projet est passé au serveur par `KIT_DETECTEUR`, avant tout import, comme le
 from __future__ import annotations
 
 import argparse
-import errno
 import os
-import socket
 import subprocess
 import sys
-import zlib
 from collections.abc import Callable
 from pathlib import Path
 
 from kit.application import projets
-from kit.core import detecteurs
+from kit.core import detecteurs, ports
+from kit.core.ports import free_port, poste_port  # noqa: F401 (`pages._open_poste`)
 
 APP_FILE = Path(__file__).with_name("app.py")
-# Premier port essayé : loin de 8501, celui des lanceurs `4_annoter` et `5_visualiser`.
-FIRST_PORT = 8510
-# Ports des postes d'annotation : hors de ceux que le système donne aux connexions sortantes.
-POSTE_PORTS = 20_000
-
-
-def free_port(first: int = FIRST_PORT, tries: int = 50) -> int:
-    """Premier port libre à partir de `first`. Le serveur garde ensuite ce port d'une relance à
-    l'autre : l'onglet du navigateur s'y reconnecte."""
-    for port in range(first, first + tries):
-        if _is_free(port):
-            return port
-    raise SystemExit(f"aucun port libre entre {first} et {first + tries - 1}")
-
-
-def poste_port(folder: str | Path) -> int:
-    """Port du poste d'annotation du projet `folder` : toujours le même (tiré de son chemin, entre
-    20000 et 29999), ou le premier libre après lui. Le même, car le navigateur garde les réglages
-    d'écoute (volume, gain) par adresse. Un par projet, car un poste met plusieurs secondes à
-    écouter : son port semble encore libre si un autre projet ouvre le sien. Et jamais 8501, que
-    les lanceurs prennent sans regarder."""
-    key = os.path.normcase(os.path.abspath(folder)).encode()
-    return free_port(POSTE_PORTS + zlib.crc32(key) % 10_000)
-
-
-def _is_free(port: int) -> bool:
-    """Personne n'écoute `port`, à aucune adresse, en IPv4 comme en IPv6. Sous Windows, deux
-    serveurs peuvent écouter le même port sans erreur, et le navigateur arrive chez le premier :
-    d'où l'essai exclusif, sur toutes les adresses."""
-    for family, host in ((socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")):
-        try:
-            probe = socket.socket(family, socket.SOCK_STREAM)
-        except OSError:  # pas d'IPv6 sur cette machine
-            continue
-        with probe:
-            try:
-                if sys.platform == "win32":
-                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-                if family == socket.AF_INET6:
-                    probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-                probe.bind((host, port))
-            except OSError as error:
-                if error.errno == errno.EADDRNOTAVAIL:  # IPv6 connu mais coupé
-                    continue
-                return False
-    return True
+FIRST_PORT = ports.APPLICATION_PORT
 
 
 def server_command(port: int, open_browser: bool) -> list[str]:
@@ -148,13 +101,15 @@ def main(argv: list[str] | None = None) -> None:
         project = folder.name if inside else str(folder)
         if inside:
             projets.remember(project)
-    port = args.port or free_port()
-    print(
-        f"Application : http://localhost:{port} (projet : {project or 'aucun, menu des projets'})"
-    )
-    print("Fermer cette fenêtre (ou Ctrl+C) arrête l'application.")
+    wanted = range(FIRST_PORT, FIRST_PORT + ports.TRIES)
     try:
-        code = supervise(project, port, open_browser=not args.sans_navigateur)
+        with ports.reserved(wanted, args.port) as port:  # gardé d'une relance à l'autre
+            shown = project or "aucun, menu des projets"
+            print(f"Application : http://localhost:{port} (projet : {shown})")
+            print("Fermer cette fenêtre (ou Ctrl+C) arrête l'application.")
+            code = supervise(project, port, open_browser=not args.sans_navigateur)
+    except ports.PortPris as error:
+        raise SystemExit(f"Erreur : {error}") from error
     except KeyboardInterrupt:
         code = 0
     raise SystemExit(code)

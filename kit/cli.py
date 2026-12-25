@@ -3768,8 +3768,10 @@ def annotate(
     port: Annotated[
         int | None,
         typer.Option(
-            help="Port du poste (défaut : celui de Streamlit, 8501, ou le suivant libre). Un "
-            "port par poste pour en ouvrir deux en même temps (deux détecteurs)."
+            min=1,
+            max=65535,
+            help="Port du poste (défaut : 8501 s'il est libre, sinon celui du projet, toujours le "
+            "même). Un port déjà pris est refusé.",
         ),
     ] = None,
 ) -> None:
@@ -3777,32 +3779,39 @@ def annotate(
     avec le thème du tableau de bord (`annotation/style.py`) ; une variable STREAMLIT_THEME_…
     déjà posée garde la main. Le poste ouvre le même détecteur (variable KIT_DETECTEUR) et
     écrit dans son dossier d'annotations (`detecteurs/<Nom>/annotations/`). Un détecteur sans
-    base : l'inventaire d'abord (message, code 1)."""
+    base : l'inventaire d'abord (message, code 1). Deux postes ne partagent jamais un port
+    (`core/ports.py`) : sinon des écoutes iraient dans la base de l'autre projet."""
     import os
     import subprocess
 
     from kit.annotation.style import theme_env
+    from kit.core import ports
 
     _annotation_db(_cfg(ctx))
     app_file = Path(__file__).parent / "annotation" / "app.py"
-    command = [sys.executable, "-m", "streamlit", "run", str(app_file)]
-    if port is not None:
-        # Les réglages d'oreille du visualiseur (volume, gain, zones tampons) sont gardés par
-        # le navigateur par adresse : un autre port en a d'autres. Le passe-bande y est en plus
-        # retenu par détecteur (`viewer_args`, `detector`) : un détecteur ouvert sur le port
-        # d'un autre part de la bande de ses propres cibles.
-        command += ["--server.port", str(port)]
-    command.append("--")
     config = ctx.parent.params.get("config") if ctx.parent else None
-    if config:
-        command += ["--config", str(Path(config).resolve())]
+    script_args = ["--config", str(Path(config).resolve())] if config else []
     # Pas de question sur l'adresse mail au premier lancement de Streamlit : elle bloquait la
     # fenêtre du poste chez un encadrant (paquet d'écoute) tant qu'on n'appuyait pas sur Entrée.
     quiet = {"STREAMLIT_SERVER_SHOW_EMAIL_PROMPT": "false"}
     # Le poste lit les cibles et la config du même détecteur que la commande (son dossier).
-    owner = {detecteurs.ENV_VAR: _cfg(ctx)["detecteur"]["dossier"]}
-    env = {**theme_env(), **quiet, **os.environ, **owner}
-    raise typer.Exit(subprocess.call(command, env=env))
+    folder = _cfg(ctx)["detecteur"]["dossier"]
+    env = {**theme_env(), **quiet, **os.environ, detecteurs.ENV_VAR: folder}
+    # Les réglages d'oreille du visualiseur (volume, gain, zones tampons) sont gardés par le
+    # navigateur par adresse : un autre port en a d'autres. Le passe-bande y est en plus retenu
+    # par détecteur (`viewer_args`, `detector`) : un détecteur ouvert sur le port d'un autre part
+    # de la bande de ses propres cibles.
+    try:
+        with ports.reserved(ports.candidates(folder), port) as chosen:
+            command = [sys.executable, "-m", "streamlit", "run", str(app_file),
+                       "--server.port", str(chosen), "--", *script_args]  # fmt: skip
+            name = detecteurs.detector_name(folder)
+            typer.echo(f"Poste d'annotation de {name} : http://localhost:{chosen}")
+            code = subprocess.call(command, env=env)
+    except ports.PortPris as error:
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(1) from error
+    raise typer.Exit(code)
 
 
 @app.command()
@@ -3811,7 +3820,10 @@ def tableau(
     port: Annotated[
         int | None,
         typer.Option(
-            help="Port du tableau de bord (défaut : celui de Streamlit, 8501, ou le suivant libre)."
+            min=1,
+            max=65535,
+            help="Port du tableau de bord (défaut : 8501 s'il est libre, sinon celui du projet, "
+            "toujours le même). Un port déjà pris est refusé.",
         ),
     ] = None,
 ) -> None:

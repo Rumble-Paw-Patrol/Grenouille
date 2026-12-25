@@ -10,7 +10,7 @@ Le tableau de bord des encodeurs et des têtes d'un détecteur : l'étape 5 (`5_
 | [`graphiques.py`](graphiques.py) | 243 | les graphiques Altair (forêt d'intervalles, écarts appariés, barres classées, part par heure), aux couleurs du poste |
 | [`page.py`](page.py) | 727 | la page : `render(cfg)`, les six onglets, les calculs gardés en mémoire |
 | [`app.py`](app.py) | 41 | le script Streamlit autonome : configuration de page, puis `render` |
-| [`lancement.py`](lancement.py) | 49 | la ligne de commande Streamlit et son environnement (`kit <détecteur> tableau`) |
+| [`lancement.py`](lancement.py) | 60 | la ligne de commande Streamlit et son environnement (`kit <détecteur> tableau`) |
 | [`licences.yaml`](licences.yaml) | 157 | le registre des licences des encodeurs : une entrée par encodeur de `encoders.models`, avec la source et la date du relevé |
 | [`__init__.py`](__init__.py) | 14 | une docstring, aucun code |
 
@@ -18,7 +18,7 @@ Le tableau de bord des encodeurs et des têtes d'un détecteur : l'étape 5 (`5_
 
 Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare les appels successifs d'une même fonction. Les noms sans préfixe sont dans `tableau/`.
 
-- **`kit <détecteur> tableau`** et le lanceur `5_visualiser` (`kit <détecteur> pipeline visualisation`) : `cli.tableau` (ou `cli.pipeline_command`, après `pipeline.run_pipeline`) → `lancement.open_dashboard` → `command`, `environment` (→ `annotation/style.theme_env`) ; `python -m streamlit run app.py` → `app.main` → `config_file`, `core/config.load_config`, `page.render`.
+- **`kit <détecteur> tableau`** et le lanceur `5_visualiser` (`kit <détecteur> pipeline visualisation`) : `cli.tableau` (ou `cli.pipeline_command`, après `pipeline.run_pipeline`) → `lancement.open_dashboard` → `core/ports.reserved`, `command`, `environment` (→ `annotation/style.theme_env`) ; `python -m streamlit run app.py` → `app.main` → `config_file`, `core/config.load_config`, `page.render`.
 - **Chaque affichage** : `page.render` → `annotation/style.css` (si `habiller`) ; `donnees.places` ; `st.tabs` ; la fonction de l'onglet ouvert, et elle seule.
 - **Vue d'ensemble** : `_overview` → `_stocks` (→ `donnees.stocks`, sans disque) ; `used_encoders` ; `head_report_stocks` ; `_oof_sources` → `oof_sources` → `evaluation/oof.list_sources` ; `licence_table` → `read_licences` ; `_head_report` → `head_report` → `_section` ; `graphiques.forest`.
 - **Encodeurs comparés** : `_encoders` → `_comparison` → `open_database` → `pipeline.read_only_database` ; `compare_encoders` → `evaluation/oof.list_sources`, `reference_sources`, `encoder_names`, `reference_source` (→ `_name_of`), `evaluation/full_benchmark.run_full_benchmark`, `holm_needs` ; `graphiques.forest`, `graphiques.difference`, `_verdicts`.
@@ -242,17 +242,17 @@ Même mécanique que le poste d'annotation (`kit … annotate`). Tests : [`tests
 
 - `config_file` : le `--config` passé après `--`, sinon `$KIT_CONFIG`, sinon None (la config du détecteur). `main` : charge la config du détecteur de `KIT_DETECTEUR`, pose la page (titre « Encodeurs et têtes · <détecteur> », pleine largeur) et appelle `render`. Appelée à l'import : c'est le script que lance Streamlit.
 
-#### `lancement.command(config_file=None, port=None)` — [lancement.py:24](lancement.py#L24)
+#### `lancement.command(config_file=None, port=None)` — [lancement.py:25](lancement.py#L25)
 
 - Renvoie : `python -m streamlit run app.py [--server.port <port>] -- [--config <fichier absolu>]`.
 
-#### `lancement.environment(cfg, base=None)` — [lancement.py:35](lancement.py#L35)
+#### `lancement.environment(cfg, base=None)` — [lancement.py:36](lancement.py#L36)
 
 - Renvoie : l'environnement de Streamlit : le thème du poste (`style.theme_env`) sous l'environnement existant (une variable `STREAMLIT_THEME_…` déjà posée garde la main), pas de question sur l'adresse mail au premier lancement, et `KIT_DETECTEUR` sur le dossier du détecteur de la commande, qui l'emporte sur une valeur héritée.
 
-#### `lancement.open_dashboard(cfg, config_file=None, port=None)` — [lancement.py:45](lancement.py#L45)
+#### `lancement.open_dashboard(cfg, config_file=None, port=None)` — [lancement.py:46](lancement.py#L46)
 
-- Fait : lance Streamlit et attend qu'il s'arrête (Ctrl+C, fenêtre fermée) ; renvoie son code de sortie. N'importe pas Streamlit : la CLI reste légère.
+- Fait : choisit et réserve le port (`core/ports.py` : 8501 s'il est libre, sinon celui du tableau de ce projet), écrit l'adresse, lance Streamlit et attend qu'il s'arrête (Ctrl+C, fenêtre fermée) ; renvoie son code de sortie. Un `port` demandé et déjà pris : message, code 1, rien n'est lancé. N'importe pas Streamlit : la CLI reste légère.
 
 ## `licences.yaml` : le registre
 

@@ -19,7 +19,7 @@ L'application est le prototype Streamlit de l'application de bureau : la chaîne
 
 Lecture : `a → b` veut dire « `a` appelle `b` ».
 
-- **Lancement** : `Application.cmd` (Windows) ou `Application.command` (macOS, Linux), à la racine du dépôt, lancent `uv run --project <dépôt> python -m kit.application` → `__main__.main` → `projets.last_project` ; `free_port` ; `supervise` → `server_command`, `server_env` (→ `annotation/style.theme_env`), puis `python -m streamlit run app.py` avec `KIT_DETECTEUR` posée sur le dossier du projet (ou retirée : pas de projet).
+- **Lancement** : `Application.cmd` (Windows) ou `Application.command` (macOS, Linux), à la racine du dépôt, lancent `uv run --project <dépôt> python -m kit.application` → `__main__.main` → `projets.last_project` ; `core/ports.reserved` ; `supervise` → `server_command`, `server_env` (→ `annotation/style.theme_env`), puis `python -m streamlit run app.py` avec `KIT_DETECTEUR` posée sur le dossier du projet (ou retirée : pas de projet).
 - **Chaque affichage** : `app.main` → `projets.process_project` ; `annotation/style.css` ; `etapes.navigation` (les pages) ; `etapes.land` ; `etapes.sidebar` → `projets.read_targets_text` ; la page choisie.
 - **Page Projets** : `etapes.page_projects` → `projets.projects` → `describe` → `read_targets_text`, `core/config.load_config`, `last_journal_entry` ; `_project_card` ; `_creation_form` → `projets.create_project` → `nouveau.targets_from`, `nouveau.create` (la fonction de `kit <nom> nouveau`), `nouveau.model_warnings`.
 - **Ouvrir un autre projet** : `_open` → `projets.request_restart` → `remember` ; puis, après `RESTART_DELAY_S`, `os._exit(RESTART_CODE)` ; `supervise` voit ce code, relit `last_project` et relance le serveur sur le même port ; le script `RELOAD_WHEN_BACK` recharge l'onglet ; `etapes.land` → `pop_first_page` le mène à la première étape.
@@ -31,35 +31,34 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 Un serveur de l'application ne sert qu'un projet : ses cibles sont lues à l'import de `kit.inputs.labels`, comme pour une commande ou le poste. Changer de projet, c'est relancer le serveur ; le superviseur s'en charge, sur le même port, pour que l'onglet ouvert s'y reconnecte. Tests : [`tests/application/test_projets.py`](../../tests/application/test_projets.py).
 
-#### `APP_FILE`, `FIRST_PORT` — [__main__.py:29](__main__.py#L29)
+#### `APP_FILE`, `FIRST_PORT` — [__main__.py:27](__main__.py#L27)
 
 - `APP_FILE` : le script Streamlit, `app.py`, à côté.
 - `FIRST_PORT = 8510` : premier port essayé, loin de 8501, celui des lanceurs `4_annoter` et `5_visualiser`.
 
-#### `free_port(first=FIRST_PORT, tries=50)`, `poste_port(folder)`, `_is_free(port)` — [__main__.py:36](__main__.py#L36)
+#### Ports — [`core/ports.py`](../core/ports.py)
 
-- `free_port` : une fois, au lancement, si `--port` n'est pas donné ; le premier port libre dès `first`, que le serveur garde d'une relance à l'autre. `SystemExit` si aucun des 50 ne l'est.
-- `poste_port` : à chaque ouverture du poste d'annotation (`pages._open_poste`) ; un port par projet, toujours le même, tiré du chemin de son dossier (entre 20000 et 29999), ou le premier libre après lui. Pourquoi : le navigateur garde les réglages d'écoute (volume, gain) par adresse, et deux projets qui ouvrent leur poste coup sur coup ne doivent pas avoir le même port. Limite : ces réglages ne sont pas ceux du poste ouvert par `4_annoter` (8501), à refaire une fois.
-- `_is_free` : le port est essayé en exclusivité sur toutes les adresses, IPv4 et IPv6. Pourquoi : sous Windows, plusieurs serveurs Streamlit écoutent le même port sans aucune erreur, et le navigateur arrive chez le premier ; les écoutes iraient alors dans la base d'un autre projet (vérifié le 24/12/2026 : trois serveurs ensemble sur 8501, Streamlit 1.59.1).
-- Limite : un port donné par `--port` n'est pas vérifié. Tests : [`tests/application/test_ports.py`](../../tests/application/test_ports.py).
+- `free_port`, `poste_port` et l'essai du port sont dans `core/ports.py` depuis le 24/12/2026 ([fiche](../core/FONCTIONS.md)) ; `__main__` les ré-exporte pour `pages._open_poste`. `main` réserve son port (`ports.reserved`, le premier libre dès 8510) tant que l'application tourne, relances du serveur comprises ; un `--port` pris est refusé.
+- `poste_port` donne au poste le port du projet, pas 8501 : ses réglages d'écoute (volume, gain) ne sont pas ceux du poste ouvert seul par `4_annoter`, à refaire une fois.
+- Tests : [`tests/application/test_ports.py`](../../tests/application/test_ports.py), [`tests/core/test_ports.py`](../../tests/core/test_ports.py).
 
-#### `server_command(port, open_browser)` — [__main__.py:78](__main__.py#L78)
+#### `server_command(port, open_browser)` — [__main__.py:31](__main__.py#L31)
 
 - Renvoie : `python -m streamlit run app.py --server.port <port> --server.address localhost --server.headless <false|true>`. L'adresse : sans elle, Streamlit répond à tout le réseau, alors que l'application lance des calculs et écrit des réglages. `headless true` aux relances : pas de nouvel onglet, celui qui est ouvert se reconnecte.
 
-#### `server_env(project)` — [__main__.py:90](__main__.py#L90)
+#### `server_env(project)` — [__main__.py:43](__main__.py#L43)
 
 - Renvoie : l'environnement du serveur. Le thème du poste (`style.theme_env`), sous l'environnement existant (une variable `STREAMLIT_THEME_…` déjà posée garde la main) ; pas de question sur l'adresse mail au premier lancement de Streamlit (elle bloquait la fenêtre du poste) ; `KIT_APPLICATION_SUPERVISEUR=1` ; `KIT_DETECTEUR` sur le dossier du projet, retirée sans projet.
 
-#### `supervise(project, port, open_browser=True, run=None)` — [__main__.py:105](__main__.py#L105)
+#### `supervise(project, port, open_browser=True, run=None)` — [__main__.py:58](__main__.py#L58)
 
 - Quand : appelée par `main`.
 - Fait : lance le serveur ; tant qu'il sort avec `projets.RESTART_CODE`, relit le projet retenu (`last_project`) et le relance, sans rouvrir d'onglet. Renvoie le code de la dernière sortie.
 - `run` (arguments, environnement → code de sortie) : `subprocess.call` par défaut, remplacé dans les tests.
 
-#### `main(argv=None)` — [__main__.py:124](__main__.py#L124)
+#### `main(argv=None)` — [__main__.py:77](__main__.py#L77)
 
-- Options : `--projet` (un nom, ouvert et retenu ; ou le chemin d'un dossier hors de `detecteurs/`, ouvert sans être retenu, comme pour la commande `kit`), `--port`, `--sans-navigateur`. Sans `--projet` : le dernier projet ouvert, ou aucun (menu). Ctrl+C ou fenêtre fermée : sortie propre, code 0.
+- Options : `--projet` (un nom, ouvert et retenu ; ou le chemin d'un dossier hors de `detecteurs/`, ouvert sans être retenu, comme pour la commande `kit`), `--port` (de 1 à 65535 ; pris ou hors de ces bornes : message, code 1, rien n'est lancé), `--sans-navigateur`. Sans `--projet` : le dernier projet ouvert, ou aucun (menu). Ctrl+C ou fenêtre fermée : sortie propre, code 0.
 
 ## `projets.py` : les projets
 
