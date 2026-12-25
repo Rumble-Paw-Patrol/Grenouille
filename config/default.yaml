@@ -434,11 +434,29 @@ regularization:
 #     Il l'est aussi quand la précision hors-fold (seuil choisi sans le micro jugé, intervalle par
 #     bootstrap des micros) a sa borne haute sous le plancher. Le seuil reste appliqué : le statut
 #     dit seulement qu'il faut annoter davantage avant de s'y fier.
+# Seuil choisi par enregistrement ou par extrait, au lieu de la fenêtre (`evaluation/seuil.py`,
+# documentation/seuil-de-decision.md). Vide : rien ne change, le seuil se choisit par fenêtre avec
+# les réglages ci-dessus. `kit <détecteur> seuil --encoder <stock>` montre les compromis.
+#   unit : recording (enregistrement) ou extract (extrait de extract_s secondes ; le dernier va
+#     jusqu'à la fin, un clip plus court est un extrait à lui seul). Le score d'une
+#     unité est celui de sa meilleure fenêtre ; elle est signalée dès qu'il atteint le seuil, et la
+#     section `aggregate` (nombre de fenêtres, étendue) ne sert plus pour cette tête.
+#   Puis UNE exigence, selon l'usage du projet (dans son detecteur.yaml) :
+#   max_false_positives : unités signalées à tort tolérées pour 100 unités écoutées en entier sans
+#     la cible. Pour une phénologie, où une fausse présence fausse la courbe : basse (1 à 5).
+#   min_recall : part des unités avec la cible à retrouver. Pour une prospection où chaque
+#     détection est réécoutée : haute (0,9 ou plus), au prix d'écoutes en plus.
+#   Ni l'une ni l'autre ne demande la prévalence ; min_precision, prevalence et
+#   min_likelihood_ratio ne servent alors pas. min_positives garde son rôle.
 decision:
   min_precision: 0.1
   prevalence: null
   min_likelihood_ratio: 2.0
   min_positives: 30
+  unit: null
+  extract_s: 30
+  max_false_positives: null
+  min_recall: null
 
 benchmark:
   # Jeu d'entraînement et d'évaluation : les seules fenêtres écoutées, positives et négatives

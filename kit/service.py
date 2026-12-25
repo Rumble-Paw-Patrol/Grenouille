@@ -54,6 +54,17 @@ from kit.evaluation.evaluate import (
     to_recordings,
     wilson_interval,
 )
+from kit.evaluation.seuil import (
+    EXTRACT_S,
+    UNITS,
+    choose_unit_threshold,
+    decision_units,
+    open_questions,
+    threshold_table,
+    unit_rule,
+    unit_threshold_lines,
+    write_unit_curve,
+)
 from kit.heads.head import oof_scores, train_head
 from kit.heads.regularization import (
     MIN_LIKELIHOOD_RATIO,
@@ -84,6 +95,7 @@ from kit.inputs.dataset import (
     intra_point_note,
     local_minutes,
     reannotations,
+    recording_durations,
     recordings_table,
     select_target,
     single_class_error,
@@ -118,7 +130,7 @@ from kit.results.activity import (
     reference_checks,
     reference_notes,
 )
-from kit.results.aggregate import aggregate_recording, rank_points
+from kit.results.aggregate import aggregate_recording, aggregate_rule, rank_points
 
 
 # Une tête par cible du détecteur, toutes sous la même version (`train_and_register`). Une
@@ -203,6 +215,8 @@ def threshold_lines(decision: dict[str, Any]) -> list[str]:
     avec intervalles ; effectif ; statut et ses raisons."""
     if not decision:
         return []
+    if decision.get("decision_unit"):  # choisi par enregistrement ou par extrait
+        return unit_threshold_lines(decision, _STATUS[decision["status"]])
     source = "stock" if decision["prevalence_source"] == "stock" else "jeu annoté"
     lines = [
         f"seuil {decision['threshold']:.3f} : rappel {decision['recall']:.3f}, précision attendue "
@@ -226,6 +240,97 @@ def threshold_lines(decision: dict[str, Any]) -> list[str]:
     )
     lines += [f"· {note}" for note in decision["notes"]]
     return lines
+
+
+def _timed(con: sqlite3.Connection, data: pd.DataFrame, window_s: float) -> pd.DataFrame:
+    """`data` avec la durée des fenêtres et celle des enregistrements, pour `decision_units`."""
+    durations = data["recording_id"].map(recording_durations(con))
+    return data.assign(dur_s=window_s, duration_s=durations)
+
+
+def _unit_decision(
+    con: sqlite3.Connection,
+    cfg: dict,
+    encoder_id: str,
+    data: pd.DataFrame,
+    y: np.ndarray,
+    scores: np.ndarray,
+    folds: np.ndarray,
+    groups: np.ndarray,
+    min_positives: int,
+    target: str | None = None,
+) -> tuple[dict[str, Any], pd.DataFrame] | None:
+    """(seuil choisi par enregistrement ou par extrait, ses unités) si le détecteur règle
+    `decision.unit` (`evaluation/seuil.py`), None sinon : le seuil par fenêtre, inchangé."""
+    rule = unit_rule(cfg)
+    if rule is None:
+        return None
+    timed = _timed(con, data, encoder_params(con, encoder_id)["window_s"])
+    doubts = open_questions(con, resolve_target(target))
+    units = decision_units(timed, y, scores, rule.unit, rule.extract_s, folds, groups, doubts)
+    decision = choose_unit_threshold(
+        units,
+        rule,
+        min_positives=min_positives,
+        n_boot=cfg["benchmark"]["n_boot"],
+        seed=cfg["head"]["seed"],
+    )
+    return decision, units
+
+
+def unit_thresholds(
+    con: sqlite3.Connection,
+    cfg: dict,
+    encoder_id: str,
+    units: tuple[str, ...] = ("recording", "extract"),
+    target: str | None = None,
+    method: str = DEFAULT_HEAD,
+) -> pd.DataFrame:
+    """Compromis rappel / faux positifs par enregistrement et par extrait (`seuil.threshold_table`)
+    sur les scores hors-fold du jeu annoté, jeux gelés exclus (`kit <détecteur> seuil`). N'écrit
+    rien. Les scores sont ceux que `train` calculerait aujourd'hui, pas ceux d'une tête déjà
+    enregistrée si on a annoté depuis. Une unité sans positif ou sans négatif écouté en entier est
+    sautée et dite dans `attrs["notes"]` ; si aucune ne se calcule, `ValueError`."""
+    target = resolve_target(target)
+    window_s = encoder_params(con, encoder_id)["window_s"]
+    data, X = embedded_training_set(
+        con,
+        store_for(cfg, encoder_id),
+        window_s,
+        exclude_recordings=frozen_recordings(cfg),
+        gap_radius_s=gap_radius_of(cfg),
+    )
+    problem = _untrainable(con, cfg, encoder_id, data, target)
+    if problem is not None:
+        raise problem
+    data, X = select_target(data, target, X)
+    y, groups, head_cfg = target_y(data, target), data["point"].to_numpy(), cfg["head"]
+    oof = oof_scores(
+        X, y, groups, n_splits=head_cfg["n_splits"], method=method, C_grid=head_cfg["C_grid"],
+        seed=head_cfg["seed"], gated=data["gated"].to_numpy(), assignment=folds_for(con, cfg),
+    )  # fmt: skip
+    extract_s = float((cfg.get("decision") or {}).get("extract_s") or EXTRACT_S)
+    folds, data = fold_ids(len(y), oof.folds), _timed(con, data, window_s)
+    doubts = open_questions(con, target)
+    tables, notes = [], []
+    for unit in units:
+        judged = decision_units(data, y, oof.values, unit, extract_s, folds, groups, doubts)
+        if judged["y"].nunique() < 2 and len(units) > 1:
+            notes.append(
+                f"pas de seuil par {UNITS[unit]} : {int(judged['y'].sum())} avec la cible et "
+                f"{int((judged['y'] == 0).sum())} sans elle écoutés en entier, il faut des deux"
+            )
+            continue
+        tables.append(
+            threshold_table(
+                judged, unit, extract_s, n_boot=cfg["benchmark"]["n_boot"], seed=head_cfg["seed"]
+            )
+        )
+    if not tables:
+        raise ValueError(" ; ".join(notes))
+    out = pd.concat(tables, ignore_index=True)
+    out.attrs["notes"] = notes
+    return out
 
 
 RECORDING_UNIT = "enregistrement"
@@ -324,6 +429,11 @@ def train_and_register(
     params = encoder_params(con, encoder_id)
     for code in [resolve_target(target)] if target is not None else TARGET_CODES:
         decision_settings(cfg, encoder_id, min_precision, code)  # réglages faux : refusés avant
+    if unit_rule(cfg) is not None and min_precision is not None:
+        raise ValueError(
+            "précision plancher demandée (--min-precision) alors que decision.unit est réglé : "
+            "ce seuil se choisit par unité, sans précision plancher ; retirer l'un des deux"
+        )
 
     data, X = embedded_training_set(
         con,
@@ -435,12 +545,18 @@ def _train_target(
         seed=head_cfg["seed"],
         **rule,
     )
+    by_unit = _unit_decision(
+        con, cfg, encoder_id, data, y, oof.values, fold_ids(len(y), oof.folds), groups,
+        settings["min_positives"], target,
+    )  # fmt: skip
+    if by_unit is not None:  # seuil par enregistrement ou par extrait (decision.unit)
+        decision = by_unit[0]
     _name_units(con, decision)
     recall, threshold = decision["recall"], decision["threshold"]
     # R73 : le seuil qu'aurait donné la part de positifs du jeu annoté, pour comparer.
     benchmark_threshold = (
         threshold
-        if settings["prevalence"] is None
+        if settings["prevalence"] is None and by_unit is None
         else choose_threshold(y, oof.values, **rule)["threshold"]
     )
     metrics = evaluate(
@@ -472,6 +588,8 @@ def _train_target(
         )
     tid = threshold_id(encoder_id, version, min_precision, target, method)
     model_id = head_id(encoder_id, version, target, method)
+    if by_unit is not None:
+        tid = f"{model_id}:{unit_rule(cfg).tag}"
     notes = undefined_tuning_notes(head.meta)  # B23 : aucune AP interne finie
     head.meta |= {
         "encoder_id": encoder_id,
@@ -532,7 +650,10 @@ def _train_target(
     stem = f"{encoder_id}{_method_part(method, '_')}_{version}{_target_part(target, '_')}"
     if head.meta.get("cv_ap"):  # têtes à réglage choisi par validation groupée
         write_regularization_path(cfg, head, f"chemin_{head.meta.get('param', 'C')}_{stem}")
-    write_operating_curve(cfg, y, oof.values, head.meta, f"seuils_{stem}")
+    if by_unit is None:
+        write_operating_curve(cfg, y, oof.values, head.meta, f"seuils_{stem}")
+    else:
+        write_unit_curve(by_unit[1], config_path(cfg, "reports") / f"seuils_unites_{stem}.csv")
     return TrainResult(
         encoder_id,
         version,
@@ -1105,7 +1226,7 @@ def _decide(
     fusion."""
     version = params["version"]
     threshold, tid = params["threshold"], params["threshold_id"]
-    agg = cfg["aggregate"]
+    agg = aggregate_rule(cfg["aggregate"], params.get("decision"))
     notes: list[str] = []
     if params.get("never_judged"):  # F21
         notes.append(
@@ -1118,6 +1239,7 @@ def _decide(
         window_s = encoder_params(con, encoder_id)["window_s"]
         scored["score"] = fused_scores(con, cfg, fusion_params, scored, window_s, notes)
         threshold, tid = fusion_params["threshold"], fusion_params["threshold_id"]
+        agg = aggregate_rule(cfg["aggregate"], fusion_params.get("decision"))
         con.executemany(
             "INSERT INTO scores (window_id, model_id, score) VALUES (?, ?, ?) "
             "ON CONFLICT(window_id, model_id) DO UPDATE SET score = excluded.score",
@@ -1130,8 +1252,7 @@ def _decide(
             group["score"].to_numpy(),
             threshold,
             group["offset_s"].to_numpy(),
-            min_positive_windows=agg["min_positive_windows"],
-            min_span_s=agg["min_span_s"],
+            **agg,
         )
         rows.append({"recording_id": recording_id, "fraction": fraction, "status": status})
     decisions = pd.DataFrame(rows)
@@ -2535,6 +2656,12 @@ def train_fusion(
         n_boot=bench["n_boot"],
         seed=head_cfg["seed"],
     )
+    by_unit = _unit_decision(
+        con, cfg, encoder_id, level1.data, y, fused, fold_ids(len(y), level1.head.folds),
+        level1.groups, settings["min_positives"], target,
+    )  # fmt: skip
+    if by_unit is not None:
+        decision = by_unit[0]
     _name_units(con, decision)
     recall, threshold = decision["recall"], decision["threshold"]
     comparison = {}
@@ -2582,7 +2709,7 @@ def train_fusion(
             "gap_radius_s": float(gap_radius_of(cfg, target)),
             "gate": dict(zip(("gates", "combine"), onset_gates(cfg), strict=True)),
             "threshold": threshold,
-            "threshold_id": f"{model_id}:p{floor}",
+            "threshold_id": f"{model_id}:{unit_rule(cfg).tag if by_unit else f'p{floor}'}",
             "min_precision": floor,
             "floor": decision["floor"],
             "decision": decision,

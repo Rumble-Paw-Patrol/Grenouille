@@ -117,3 +117,13 @@ def _positive_days(days: pd.Series, positive: pd.Series) -> float:
     if len(mine) and mine.isna().all():
         return np.nan
     return float(mine.nunique())
+
+
+def aggregate_rule(aggregate: dict, decision: dict | None) -> dict:
+    """Réglages de `aggregate_recording` pour une tête : `aggregate` du détecteur, sauf si son seuil
+    a été choisi par enregistrement ou par extrait (`decision["decision_unit"]`,
+    `evaluation/seuil.py`). Ce seuil porte sur la meilleure fenêtre : une seule fenêtre au-dessus
+    suffit, sinon la décision ne serait plus celle dont on a compté les faux positifs."""
+    if (decision or {}).get("decision_unit"):
+        return {"min_positive_windows": 1, "min_span_s": 0.0}
+    return {k: aggregate[k] for k in ("min_positive_windows", "min_span_s")}

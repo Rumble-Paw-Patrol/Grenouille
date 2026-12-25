@@ -41,13 +41,13 @@ COMMANDS = frozenset(
     {
         "activity", "agreement", "annotate", "anuraset", "baselines", "benchmark",
         "benchmark-all", "candidates", "check-grid", "clips-export", "cluster", "cluster-label",
-        "cluster-status", "convertir", "copier-base", "detecteurs", "detector-bench", "embed",
-        "ensemble", "evaluate",
+        "cluster-status", "convertir", "copier-base", "detecteurs", "detector-bench",
+        "elusion-bilan", "elusion-tirage", "embed", "ensemble", "evaluate",
         "export-labels", "flag", "freeze", "fusion", "fusion-bench", "heads", "heads-curve",
         "import-annotations", "import-labels", "ingest", "inventaire", "nouveau", "onsets",
         "paquet", "pca", "pipeline", "pistes", "poids", "prevalence", "qc", "qc-calibrate",
         "retrain", "score",
-        "select", "sources", "status", "tableau", "throughput", "tokens", "train",
+        "select", "seuil", "sources", "status", "tableau", "throughput", "tokens", "train",
         "upstream-bench",
     }
 )  # fmt: skip

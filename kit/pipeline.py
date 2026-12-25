@@ -1630,7 +1630,10 @@ def step_tetes(chain: Chain) -> StepResult:
         # Seuil de décision des têtes entraînées (n° 229) : `service.decision_settings`.
         **{
             f"decision.{key}": (cfg.get("decision") or {}).get(key)
-            for key in ("min_precision", "prevalence", "min_likelihood_ratio", "min_positives")
+            for key in (
+                *("min_precision", "prevalence", "min_likelihood_ratio", "min_positives"),
+                *("unit", "extract_s", "max_false_positives", "min_recall"),
+            )
         },
     }
     con = open_database(cfg)

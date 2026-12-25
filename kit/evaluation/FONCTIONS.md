@@ -14,6 +14,8 @@ Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git l
 | [`anuraset.py`](anuraset.py) | 824 | pré-benchmark sur le jeu public AnuraSet (`kit <détecteur> anuraset …`) |
 | [`qc_calibration.py`](qc_calibration.py) | 308 | calibration des seuils du contrôle qualité (`kit <détecteur> qc-calibrate`) |
 | [`throughput.py`](throughput.py) | 223 | débit, mémoire et dimension des encodeurs (`kit <détecteur> throughput`) |
+| [`seuil.py`](seuil.py) | 466 | seuil par enregistrement ou par extrait (`decision.unit`, `kit <détecteur> seuil`) |
+| [`elusion.py`](elusion.py) | 772 | test d'élusion (`kit <détecteur> elusion-tirage`, `elusion-bilan`) |
 | [`__init__.py`](__init__.py) | 11 | une docstring, aucun code |
 
 ## La chaîne
@@ -95,7 +97,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `recall_at_precision(y, scores, min_precision)` — [evaluate.py:151](evaluate.py#L151)
 
-- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L291), [`service.train_fusion`](../service.py#L2476), [`service.evaluate_holdout`](../service.py#L1991)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
+- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L396), [`service.train_fusion`](../service.py#L2597), [`service.evaluate_holdout`](../service.py#L2112)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
 - Renvoie : `(rappel, seuil)` : le plus grand rappel parmi les seuils qui gardent la précision au-dessus du plancher. `(nan, nan)` sans positif ; `(0, +inf)` si aucun seuil n'atteint le plancher.
 - Détail (docstring) : à rappel égal, le seuil le plus élevé est retenu : même rappel, moins de candidats à vérifier.
 
@@ -144,17 +146,17 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `wilson_interval(k, n, z=1.96)` — [evaluate.py:205](evaluate.py#L205)
 
-- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L633), `heads/signal_processing.gate_sweep`, `results/activity.py`.
+- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L754), `heads/signal_processing.gate_sweep`, `results/activity.py`.
 - Renvoie : les bornes de l'intervalle de Wilson de `k/n` ; `(nan, nan)` si `n` vaut 0.
 
 #### `recall_by_group(scores, labels, strata, threshold)` — [evaluate.py:664](evaluate.py#L664)
 
-- Quand : dans [`service.evaluate_holdout`](../service.py#L1991) et [`service.evaluate_frozen`](../service.py#L2348), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
+- Quand : dans [`service.evaluate_holdout`](../service.py#L2112) et [`service.evaluate_frozen`](../service.py#L2469), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
 - Renvoie : un tableau par strate : nombre de positifs, rappel au seuil, intervalle de Wilson. Les négatifs sont ignorés ; une strate non renseignée apparaît comme `?`.
 
 #### `false_alarms_per_hour(scores, labels, threshold, audio_hours)` — [evaluate.py:693](evaluate.py#L693)
 
-- Quand : dans [`service.evaluate_frozen`](../service.py#L2348) seulement.
+- Quand : dans [`service.evaluate_frozen`](../service.py#L2469) seulement.
 - Renvoie : le nombre de négatifs au-dessus du seuil par heure d'audio ; `nan` si la durée est nulle.
 - Pourquoi (docstring) : n'a de sens que sur des enregistrements écoutés en entier (jeu gelé) ; sur des négatifs tirés, le dénominateur ne représente pas l'audio réel.
 
@@ -461,6 +463,104 @@ Mesure la vitesse d'un encodeur sur du bruit synthétique à 48 kHz : aucun enre
 - Écrit : `debit.csv` et `debit.md`. Si `debit.csv` existe, la mesure d'un encodeur remplace sa ligne et les autres encodeurs restent.
 - `machine_description()` ([throughput.py:287](throughput.py#L287)) : processeur, nombre de fils, système, pour l'en-tête du rapport.
 - Lot 7 de l'audit de portabilité (20/12/2026) (F68) : `profile` : le rapport dit sur quelle base le débit est projeté (f_e, heures d'audio, part aux heures de pic).
+
+## `seuil.py` : seuil par enregistrement ou par extrait
+
+Ajouté le 24/12/2026. Méthode, exemple et limites : [`documentation/seuil-de-decision.md`](../../documentation/seuil-de-decision.md). Sans `decision.unit`, rien de ce fichier ne sert.
+
+#### `UnitRule` — [seuil.py:39](seuil.py#L39)
+
+- L'unité et une seule exigence (`max_false_positives` pour 100, ou `min_recall`), sinon `ValueError`. `tag` : fin de l'identifiant du seuil (`enr-fp5`, `ext30-r0.95`).
+
+#### `unit_rule(cfg)` — [seuil.py:76](seuil.py#L76)
+
+- Lit la section `decision` ; renvoie None sans `decision.unit` : seuil par fenêtre, comme avant.
+
+#### `open_questions(con, target)` — [seuil.py:108](seuil.py#L108)
+
+- Quand : `service._unit_decision` et `service.unit_thresholds`, avant `decision_units`.
+- Renvoie : les passages (enregistrement, début, fin) où l'on ne peut pas dire que l'espèce est absente : présence sûre ou douteuse, étiquette incertaine ou inconnue, son étouffé, dans la dernière version des écoutes. Mêmes critères que `dataset.silent_recordings`, avec la place dans l'enregistrement.
+
+#### `decision_units(…)` — [seuil.py:134](seuil.py#L134)
+
+- Fenêtres → unités : note de la meilleure fenêtre, étiquette, fold, point d'écoute. Un négatif n'est gardé qu'écouté à 95 % au moins, et sans doute : avec `doubts` (`open_questions`), une unité négative qui touche un passage douteux n'est pas jugée ; une fenêtre va à l'extrait qui contient son milieu. Avec `duration_s`, les extraits sont ceux des files d'écoute (`plan.split_extracts`) : le dernier va jusqu'au bout, un clip de 20 s est un extrait de 20 s. Une unité dont toutes les fenêtres sont arrêtées par une porte (`GATED_SCORE`, −1e6) prend le score −inf (`_reachable`) : jamais signalée, mais comptée dans le rappel.
+
+#### `pick_threshold(y, scores, rule)` — [seuil.py:217](seuil.py#L217)
+
+- Le seuil qui retrouve le plus d'unités sans dépasser la tolérance, ou le plus haut qui atteint le rappel. +inf si aucun n'y arrive, par exemple quand une porte arrête trop d'unités positives : le score d'une fenêtre arrêtée n'est jamais un seuil.
+
+#### `choose_unit_threshold(units, rule, min_positives=30, n_boot=1000, seed=0)` — [seuil.py:253](seuil.py#L253)
+
+- Quand : `service._unit_decision` (entraînement, fusion).
+- Renvoie : le seuil, puis `crossfit_*`, rappel et fausses alertes au seuil choisi sans le point d'écoute jugé, intervalle à 95 % par tirage avec remise des points d'écoute ; `status` : `ok`, `provisional`, `unreachable`.
+
+#### `unit_threshold_lines(decision, status)` — [seuil.py:383](seuil.py#L383)
+
+- Les phrases affichées par `train`.
+
+#### `threshold_table(…)` — [seuil.py:418](seuil.py#L418)
+
+- Le tableau des compromis de `kit <détecteur> seuil`, par `service.unit_thresholds`. Une unité sans positif ou sans négatif écouté en entier y est sautée et dite, l'autre est montrée.
+
+#### `write_unit_curve(units, path)` — [seuil.py:451](seuil.py#L451)
+
+- Écrit `seuils_unites_<tête>.csv` dans les rapports.
+
+## `elusion.py` : test d'élusion
+
+Ajouté le 24/12/2026. Deux temps : `kit <détecteur> elusion-tirage`, puis `elusion-bilan`. Même document.
+
+#### `Rule` — [elusion.py:62](elusion.py#L62)
+
+- Critère fixé avant l'écoute, un seul : `min_recall` ou `max_missed`.
+
+#### `draw_elusion(units, n, n_flagged=0, seed=0, strata=STRATA)` — [elusion.py:109](elusion.py#L109)
+
+- Tirage au hasard sans remise dans trois strates de note, même part dans chacune ; ajoute `stratum`, `drawn`, `prob`. Une unité déjà connue n'est pas tirée et compte pour elle-même. L'ordre des lignes ne change rien.
+
+#### `zero_bound(drawn)` — [elusion.py:157](elusion.py#L157)
+
+- Unités manquées encore possibles si l'écoute ne trouve rien, y compris celles que l'on connaît déjà avant le tirage (`known_missed`) : la même borne que le bilan ; `confirmed_needed` en tire les positifs confirmés nécessaires.
+
+#### `hypergeometric_limits(x, n, size, level=LEVEL)` — [elusion.py:191](elusion.py#L191)
+
+- Bornes exactes d'un tirage sans remise, par dichotomie.
+
+#### `strata_limits(parts, level=LEVEL)` — [elusion.py:210](elusion.py#L210)
+
+- Bornes du total de positifs de plusieurs strates tirées en partie, d'après le nombre total trouvé et une inégalité de Hoeffding (1956) : au plus 2,5 % de risque de chaque côté, où que soient les positifs. Sert à : `stratified_total`.
+
+#### `stratified_total(parts, level=LEVEL)` — [elusion.py:250](elusion.py#L250)
+
+- Total estimé (Horvitz et Thompson) et ses bornes : exactes pour une seule strate tirée en partie (`hypergeometric_limits`), `strata_limits` pour plusieurs. Une strate écoutée en entier est connue.
+
+#### `recall_limits(present, missed)` — [elusion.py:272](elusion.py#L272)
+
+- Rappel et bornes : au plus bas, le moins de trouvés et le plus de manqués ; au plus haut, l'inverse.
+
+#### `estimate_elusion(drawn, rule, unit="enregistrement", level=LEVEL)` — [elusion.py:364](elusion.py#L364)
+
+- Manqués, rappel, règle de trois, verdict. `counted` dit quelles écoutes comptent : unités tirées, unités déjà connues, et toutes les signalées si aucune n'a été tirée au sort. Refuse une file inachevée. Une unité écartée écoutée depuis pour une autre raison ne compte pas. Signalées pas toutes écoutées : pas de rappel. Signalées tirées au sort elles aussi : le risque de 5 % est partagé entre les trouvés et les manqués.
+
+#### `campaign_recordings(…)` — [elusion.py:440](elusion.py#L440)
+
+- Enregistrements de la campagne, notés et décidés par la tête, et remarques (sans décision, exclus, déjà appris).
+
+#### `recording_truth(con, ids, target)` — [elusion.py:548](elusion.py#L548)
+
+- Ce que la dernière version des écoutes dit de chaque enregistrement : présent (sûr), écouté en entier, douteux, inutilisable.
+
+#### `campaign_units(recordings, truth, unit)` — [elusion.py:589](elusion.py#L589)
+
+- Regroupe par enregistrement ou par point d'écoute-jour.
+
+#### `make_elusion(…)` — [elusion.py:618](elusion.py#L618)
+
+- Écrit la file : `candidats.csv` (sans note ni strate), `LISEZMOI.md`, `tirage.csv`, `cadre.csv`, `regle.json`. Refuse un dossier qui existe.
+
+#### `elusion_report(con, folder)` — [elusion.py:752](elusion.py#L752)
+
+- Relit la file (`read_elusion`) et estime ; ajoute le résultat si les présences douteuses comptaient, écartées et signalées comptées à part.
 
 ## `__init__.py`
 

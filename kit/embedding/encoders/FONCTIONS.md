@@ -61,7 +61,7 @@ Ne lit et n'écrit rien. Définit ce qu'est un encodeur pour le reste du projet,
 
 #### `stock_id(encoder, overlap=0.5)` — [base.py:38](base.py#L38)
 
-- Quand : pour nommer le stock d'embeddings : `embed.embed_recordings` et [`service.compute_tokens`](../../service.py#L2749).
+- Quand : pour nommer le stock d'embeddings : `embed.embed_recordings` et [`service.compute_tokens`](../../service.py#L2876).
 - Renvoie : `<nom>-<version>` à 50 % de chevauchement ; sinon `<nom>-<version>@o<pourcentage>` (`birdmae-bacpipe1.3.5@o75`).
 - Pourquoi (docstring) : deux chevauchements donnent deux grilles ; un stock par grille, jamais de mélange. Ce nom est aussi celui de tout ce qui dépend du stock : têtes, scores, décisions.
 - `encoder_id(encoder)` ([base.py:34](base.py#L34)) : `<nom>-<version>`. Appelée seulement par `stock_id` (et un test).

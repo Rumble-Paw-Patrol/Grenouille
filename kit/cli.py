@@ -3888,6 +3888,158 @@ def status(ctx: typer.Context) -> None:
         typer.echo(f"  {r['source']} / {r['label']} : {r['n']}")
 
 
+# --- Seuil par unité et test d'élusion -----------------------------------------------------------
+
+
+@app.command("seuil")
+def unit_threshold_command(
+    ctx: typer.Context,
+    encoder: Annotated[str, typer.Option(help="Identifiant d'encodeur (nom-version).")],
+    unite: Annotated[
+        str, typer.Option(help="enregistrement, extrait (de decision.extract_s) ou les-deux.")
+    ] = "les-deux",
+    cible: Annotated[
+        str | None, typer.Option(help="Une seule cible du détecteur ; défaut : chacune.")
+    ] = None,
+    method: Annotated[
+        str, typer.Option("--method", help="Tête jugée : logistic (défaut) ou une autre.")
+    ] = "logistic",
+) -> None:
+    """Compromis du seuil par enregistrement ou par extrait : ce qu'on retrouve et ce qu'on signale
+    à tort selon l'exigence. Lecture seule, sur les scores hors-fold des annotations. À reporter
+    dans la section decision du detecteur.yaml (unit, puis max_false_positives ou min_recall),
+    avant `kit <détecteur> train`."""
+    from kit.service import unit_thresholds
+
+    names = {"enregistrement": ("recording",), "extrait": ("extract",),
+             "les-deux": ("recording", "extract")}  # fmt: skip
+    if unite not in names:
+        raise typer.BadParameter(f"{unite} : {', '.join(names)}", param_hint="--unite")
+    cfg = _cfg(ctx)
+    con = _db(cfg)
+    _targets(cible)
+
+    def one(target: str) -> None:
+        table = _learning(unit_thresholds, con, cfg, encoder, names[unite], target, method)
+        for name, rows in table.groupby("unite", sort=False):
+            first = rows.iloc[0]
+            typer.echo(
+                f"par {name} : {first['n_pos_units_decided']} avec la cible, "
+                f"{first['n_neg_units_decided']} écoutés en entier sans elle ; entre crochets, "
+                "intervalle à 95 % sur des points d'écoute non vus par le seuil"
+            )
+            typer.echo("  exigence        seuil   rappel                  faux positifs pour 100")
+            for r in rows.itertuples():
+                typer.echo(
+                    f"  {r.regle:<14} {r.threshold:>6.2f}   {r.crossfit_recall:.2f} "
+                    f"[{r.crossfit_recall_lo:.2f} ; {r.crossfit_recall_hi:.2f}]      "
+                    f"{r.crossfit_false_positives:.1f} [{r.crossfit_false_positives_lo:.1f} ; "
+                    f"{r.crossfit_false_positives_hi:.1f}]"
+                    + ("" if r.status == "ok" else "   (provisoire)" if r.status == "provisional"
+                       else "   (aucun seuil)")
+                )  # fmt: skip
+        for note in table.attrs["notes"]:
+            typer.echo(note)
+        typer.echo(
+            "fp5 : 5 unités signalées à tort tolérées pour 100 sans la cible ; r0.9 : 90 % des "
+            "unités avec la cible à retrouver. Choisir l'exigence d'après l'usage du projet, pas "
+            "d'après la plus belle ligne"
+        )
+
+    _per_target(cible, one)
+
+
+@app.command("elusion-tirage")
+def elusion_draw_command(
+    ctx: typer.Context,
+    encoder: Annotated[str, typer.Option(help="Identifiant d'encodeur (nom-version).")],
+    n: Annotated[int, typer.Option(help="Unités écartées à tirer au hasard et à écouter.")],
+    dataset: Annotated[str, typer.Option(help="Jeux de la campagne, séparés par des virgules.")],
+    rappel_min: Annotated[
+        float | None, typer.Option(help="Règle : rappel à garantir (borne basse), ex. 0.9.")
+    ] = None,
+    manques_max: Annotated[
+        float | None,
+        typer.Option(help="Règle : part des unités écartées qui peut cacher l'espèce, ex. 0.1."),
+    ] = None,
+    unite: Annotated[
+        str, typer.Option(help="enregistrement, ou jour (point d'écoute-jour, tiré en entier).")
+    ] = "enregistrement",
+    n_signales: Annotated[
+        int,
+        typer.Option(help="Unités signalées à tirer aussi ; 0 : elles seront toutes écoutées."),
+    ] = 0,
+    site: Annotated[str | None, typer.Option(help="Restreindre à ces sites.")] = None,
+    du: Annotated[str | None, typer.Option(help="Premier jour local (AAAA-MM-JJ).")] = None,
+    au: Annotated[str | None, typer.Option(help="Dernier jour local compris.")] = None,
+    heures_pic: Annotated[
+        bool, typer.Option("--heures-pic", help="Seulement les heures de pic (peak_hours_local).")
+    ] = False,
+    sans_suspects: Annotated[
+        bool, typer.Option("--sans-suspects", help="Compter « suspect » comme écarté.")
+    ] = False,
+    head: Annotated[str, typer.Option(help="Version de tête, comme pour score.")] = "default",
+    method: Annotated[str, typer.Option("--method", help="Tête, comme pour score.")] = "logistic",
+    cible: Annotated[
+        str | None, typer.Option(help="La cible testée (plusieurs cibles : à dire).")
+    ] = None,
+    name: Annotated[str, typer.Option(help="Nom de la file, jamais réécrite.")] = "elusion",
+    seed: Annotated[int, typer.Option(help="Graine du tirage.")] = 0,
+) -> None:
+    """Test d'élusion, premier temps : après `score` sur une nouvelle campagne, tire au hasard des
+    unités parmi celles que le modèle écarte, et écrit la file à écouter avec la règle de décision,
+    fixée avant l'écoute (--rappel-min ou --manques-max). Dit d'avance ce que cet effectif peut
+    garantir."""
+    from kit.evaluation.elusion import UNITS, Rule, campaign_recordings, make_elusion
+
+    if unite not in UNITS:
+        raise typer.BadParameter(f"{unite} : {', '.join(UNITS)}", param_hint="--unite")
+    cfg = _cfg(ctx)
+    con = _db(cfg)
+    try:
+        rule = Rule(rappel_min, manques_max)
+        recordings, settings, notes = campaign_recordings(
+            con, cfg, encoder, head, _split(dataset), _split(site) or None, du, au, cible, method,
+            heures_pic, not sans_suspects,
+        )  # fmt: skip
+        folder, _, more = make_elusion(
+            con, cfg, recordings, settings, rule, n, unite, n_signales, seed, name
+        )
+    except ValueError as error:
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(2) from error
+    for line in [*notes, *more]:
+        typer.echo(line)
+    typer.echo(f"règle : {rule.text(unite)}")
+    typer.echo(f"file : {folder} ; une fois écoutée : kit <détecteur> elusion-bilan {name}")
+
+
+@app.command("elusion-bilan")
+def elusion_report_command(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Argument(help="Nom de la file écrite par elusion-tirage.")],
+) -> None:
+    """Test d'élusion, second temps : une fois la file écoutée, estime les unités manquées et le
+    rappel, avec leur intervalle à 95 %, et applique la règle écrite avant l'écoute. Écrit
+    `elusion_<nom>.md` et `.csv` (strates) dans les rapports."""
+    from kit.evaluation.elusion import elusion_report
+
+    cfg = _cfg(ctx)
+    try:
+        result, settings = elusion_report(_db(cfg), _queue_dir(cfg) / name)
+    except ValueError as error:
+        typer.echo(f"Erreur : {error}", err=True)
+        raise typer.Exit(2) from error
+    lines = result.lines()
+    for line in lines:
+        typer.echo(line)
+    reports = config_path(cfg, "reports")
+    _write_csv(result.strata, reports / f"elusion_{name}.csv", "strates")
+    text = [f"# Test d'élusion « {name} »", "", *(f"- {line}" for line in lines), "",
+            "## Réglages", "", *(f"- {k} : {v}" for k, v in settings.items()), ""]  # fmt: skip
+    (reports / f"elusion_{name}.md").write_text("\n".join(text), encoding="utf-8")
+
+
 # --- Aides publiques (D4 de l'audit de portabilité) ---------------------------------------------
 
 # Renvois à des documents internes au stage (DECISIONS.md, feuille de route, rapport d'audit) :

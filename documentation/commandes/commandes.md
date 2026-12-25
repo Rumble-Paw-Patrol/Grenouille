@@ -54,6 +54,9 @@
 - `fusion` : fusion tête + rythme + persistance ; dit le nombre de micros tirés, et « non jugé » plutôt que « significatif » sous 6 micros ; range le rayon des trous (`signal_processing.gap_radius_s`) et la tête de chaque autre encodeur : `score --fusion` refuse si elle a changé, et dit les enregistrements sans débuts de notes, un rayon des trous changé depuis, et une fusion d'avant ce contrôle qu'il ne peut pas vérifier
 - `prevalence` : part de positifs dans le stock (plusieurs cibles : une part par cible, à reporter dans `decision.prevalence: {<code>: …}` ; `--cible`) ; `--sources random,audit,external` pour une campagne tirée au hasard mais annotée ailleurs (prévient : le kit ne sait pas comment elle a été tirée) ; sans `--encoder` (grille de 3 s), nomme les stocks dont la fenêtre est autre
 - `freeze` : gèle des enregistrements en jeu de test (bilan par cible, `n_<code>`)
+- `seuil` : compromis du seuil par enregistrement ou par extrait (`--unite`), rappel et fausses alertes hors-fold selon l'exigence ; lecture seule, à reporter dans `decision` du detecteur.yaml
+- `elusion-tirage` : tire au hasard, par strate de score, des enregistrements ou des points d'écoute-jours que le modèle écarte (`--unite`), et écrit la file avec la règle de décision (`--rappel-min` ou `--manques-max`) ; ne réécrit jamais une file
+- `elusion-bilan` : une fois la file écoutée, unités manquées, rappel, intervalle à 95 % et verdict ; écrit `elusion_<nom>.md` et `.csv` dans les rapports
 
 ## Benchmarks
 
