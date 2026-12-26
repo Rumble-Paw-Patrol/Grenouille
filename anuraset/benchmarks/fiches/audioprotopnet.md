@@ -21,7 +21,7 @@ Logistique : AP moyenne par site (minute) **0,990** ≥ 0,85 : tuyau sain.
 | lda_shrunk (embedding) | 0,700 | 0,469 | 0,962 | 0,766 | 0,986 | 0,777 |
 | simple_prototype (embedding) | 0,391 | 0,398 | 0,330 | 0,309 | 0,870 | 0,460 |
 
-1er sur 24 encodeurs avec la sonde à prototypes (0,855) ; logistique 0,80 (4e). Contre la référence perch_v2 + logistique : significatif après Holm sur DENMIN (+0,23), pas sur les quatre autres. Contre le meilleur libre (perch_v2 + sonde à prototypes) : significatif sur DENMIN (+0,16) seulement (PHYCUV +0,03, p Holm 0,61).
+1er sur 24 encodeurs avec la sonde à prototypes (0,855) ; logistique 0,80 (4e). Contre la référence perch_v2 + logistique : significatif après Holm sur DENMIN (+0,23), pas sur les quatre autres. Contre le meilleur libre (perch_v2 + sonde à prototypes) : significatif sur DENMIN (+0,16) seulement (PHYCUV +0,03, p Holm 0,64).
 
 ## Statut
 CNN à prototypes : la sonde à prototypes sur jetons (sa tête d'origine) change le classement, comme le prévoit le n° 151 ; pas « en retrait ». Non libre : à comparer au meilleur libre, jamais livré (licence à confirmer).
