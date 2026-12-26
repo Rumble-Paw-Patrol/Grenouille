@@ -1,5 +1,9 @@
 """Rassemble les sorties de global_bench.py de **tous** les encodeurs en `donnees/` du rapport 08.
-Usage : rassembler_08.py <sorties> <dossier du rapport>
+Usage : rassembler_08.py <sorties> <dossier du rapport> [--n-boot N]
+
+Tirages avec remise : `benchmark.n_boot` d'anuraset.yaml, ou `--n-boot`. La plus petite p est
+2/(n + 1) et Holm la multiplie par le nombre de comparaisons : la portée s'affiche à la fin de
+chaque famille (`holm_reach`), avec « ATTENTION » si aucune différence ne peut être déclarée.
 
 Encodeurs : ceux dont les cinq espèces ont une sortie `<encodeur>_<ESPECE>_transfert.npz`.
 - `transfert.csv` : encodeur × tête × espèce × niveau (fenêtre native, minute) : AP poolée et AP
@@ -9,12 +13,13 @@ Encodeurs : ceux dont les cinq espèces ont une sortie `<encodeur>_<ESPECE>_tran
   des cinq espèces), **choisie après coup** parmi celles essayées, et la logistique.
 - `comparaisons.csv` : minute, AP moyenne par site contre la référence fixée d'avance (perch_v2
   + logistique) pour la logistique et la meilleure tête de chaque encodeur (et toutes les
-  têtes de perch_v2) ; bootstrap apparié (enregistrements tirés dans chaque site) ; Holm.
+  têtes de perch_v2) ; tirage avec remise apparié (enregistrements, dans chaque site) ; Holm.
 - `comparaisons_meilleur_libre.csv` : la meilleure tête de chaque encodeur contre celle du
-  meilleur encodeur libre (n° 156, `encodeurs.csv`), même bootstrap, Holm.
+  meilleur encodeur libre (n° 156, `encodeurs.csv`), mêmes tirages, Holm.
 - `courbe.csv` : les runs de la courbe d'amorçage.
 """
 
+import argparse
 import os
 import re
 import sys
@@ -27,13 +32,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apparie import minutes, paired, site_mean_ap, windows  # noqa: E402
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
-from kit.evaluation.evaluate import average_precision, holm  # noqa: E402
+from kit.core.config import load_config  # noqa: E402
+from kit.evaluation.evaluate import average_precision, holm, holm_reach  # noqa: E402
 
-src, dst = Path(sys.argv[1]), Path(sys.argv[2]) / "donnees"
+parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+parser.add_argument("sorties", type=Path)
+parser.add_argument("rapport", type=Path)
+parser.add_argument("--n-boot", type=int, help="tirages avec remise (défaut : benchmark.n_boot)")
+args = parser.parse_args()
+src, dst = args.sorties, args.rapport / "donnees"
 dst.mkdir(parents=True, exist_ok=True)
 ESPECES = ["DENMIN", "PITAZU", "PHYCUV", "LEPLAT", "BOAFAB"]
 REFERENCE = ("perch_v2", "logistic")
-N_BOOT, SEED = 1000, 0
+CFG = load_config(Path(__file__).resolve().parents[1] / "anuraset.yaml")  # config du banc
+N_BOOT, SEED = args.n_boot or int(CFG["benchmark"]["n_boot"]), 0
 PATTERN = re.compile(r"^(.*)_(" + "|".join(ESPECES) + r")_transfert\.npz$")
 
 found: dict[str, set] = {}
@@ -43,6 +55,13 @@ for p in src.glob("*_transfert.npz"):
         found.setdefault(m.group(1), set()).add(m.group(2))
 ENCODEURS = sorted(e for e, sp in found.items() if len(sp) == len(ESPECES))
 print("encodeurs :", len(ENCODEURS), ENCODEURS, flush=True)
+
+
+def say_reach(name: str, comparisons: pd.DataFrame) -> None:
+    """Affiche si une comparaison de la famille peut passer Holm avec ces tirages."""
+    reach = holm_reach(comparisons, N_BOOT)
+    if reach:
+        print(f"{name} : {'' if reach[1] else 'ATTENTION, '}{reach[0]}", flush=True)
 
 
 def load(enc: str, sp: str) -> dict:
@@ -146,6 +165,7 @@ comp = pd.DataFrame(comps)
 comp["p_holm"] = holm(comp["p"].to_numpy())
 comp["significant_holm"] = comp["p_holm"] < 0.05
 comp.to_csv(dst / "comparaisons.csv", index=False)
+say_reach("comparaisons.csv", comp)
 
 # Contre le meilleur libre (n° 156 : un non-libre ne passe au benchmark ONF que s'il le bat) :
 # la meilleure tête des encodeurs libres (`encodeurs.csv`, libre = oui), choisie après coup ;
@@ -178,6 +198,7 @@ vs = pd.DataFrame(vs_free)
 vs["p_holm"] = holm(vs["p"].to_numpy())
 vs["significant_holm"] = vs["p_holm"] < 0.05
 vs.to_csv(dst / "comparaisons_meilleur_libre.csv", index=False)
+say_reach("comparaisons_meilleur_libre.csv", vs)
 print("meilleur libre :", libre, flush=True)
 
 curves = sorted(src.glob("*_courbe.csv"))

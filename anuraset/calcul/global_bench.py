@@ -15,9 +15,14 @@ l'encodeur lui-même, sans entraînement (probabilités rangées dans `scores` p
 `logit_classes` : birdnet_v3). Jetons lourds : 2 processus en parallèle au plus.
 
 Usage : global_bench.py <encodeur> <ESPECE> <sortie> [--curve] [--tokens] [--native]
+Reprise : les folds finis sont gardés dans `<sortie>/<encodeur>_<ESPECE>_partiel.npz` avec une
+empreinte (stock, labels, lignes apprises, réglages, graine, jetons) ; si elle diffère, tout est
+recalculé. Fichier supprimé en toute fin de script.
 (`<sortie>/<encodeur>_<ESPECE>.delegue` présent : tâche sautée, confiée à une autre machine.)
 """
 
+import hashlib
+import json
 import os
 import sys
 import time
@@ -82,6 +87,20 @@ con = connect(config_path(cfg, "db"))
 calls = read_strong_labels(project_path(acfg["labels"]))
 weak = read_weak_labels(acfg.get("weak_labels"))
 meta, emb = _encoder_windows(con, cfg, encoder_id)
+
+
+def digest(*arrays) -> str:
+    """Empreinte du contenu de tableaux (valeurs et forme)."""
+    h = hashlib.sha256()
+    for a in arrays:
+        a = np.ascontiguousarray(a)
+        h.update(f"{a.dtype.str}{a.shape}".encode())
+        h.update(json.dumps(a.tolist()).encode() if a.dtype == object else a.data)
+    return h.hexdigest()
+
+
+# Contenu du stock, pas seulement son nom : réencodé, il garde nom et identifiants de fenêtres.
+stock_digest = digest(meta["window_id"].to_numpy(dtype=object), emb)
 # float16 tel que stocké (converti par paquets dans `score`) : 480 000 × 2048 en float32 = 4 Go
 X_all = emb.astype(np.float32) if curve else emb
 del emb  # 480 000 trames × 2048 : la mémoire compte
@@ -206,10 +225,23 @@ with threadpool_limits(limits=1, user_api="blas"):
     transfer = np.full((len(names), len(y)), np.nan, dtype=np.float32)
     partial = out / f"{name}_{sp}_partiel.npz"  # reprise après un redémarrage de la machine
     done = set()
+    fingerprint = {
+        "têtes": names,
+        "stock": [encoder_id, stock_digest],
+        "labels": digest(y_all, sites.astype(object)),
+        "train_rows": digest(rows),
+        "réglages": json.dumps([head_cfg, cfg["regularization"], TRAIN_CAP], default=str),
+        "graine": seed,
+        "jetons": None if tokens is None else digest(tokens),
+    }
     if partial.exists():
-        saved = np.load(partial, allow_pickle=True)
-        if list(saved["heads"]) == names:
-            transfer, done = saved["scores"], set(saved["done"].tolist())
+        with np.load(partial, allow_pickle=True) as saved:  # fermé : supprimé en fin de script
+            before = json.loads(str(saved["empreinte"])) if "empreinte" in saved else {}
+            changed = [k for k, v in fingerprint.items() if k not in before or before[k] != v]
+            if not changed:
+                transfer, done = saved["scores"], set(saved["done"].tolist())
+        if changed:
+            print(f"  reprise refusée ({', '.join(changed)}) : tout est recalculé", flush=True)
     for site in SITES:
         if site in done:
             print(f"  fold {site} déjà fait (reprise)", flush=True)
@@ -238,7 +270,13 @@ with threadpool_limits(limits=1, user_api="blas"):
                 seed=seed,
             )
         done.add(site)
-        np.savez(partial, heads=np.array(names), scores=transfer, done=np.array(sorted(done)))
+        np.savez(
+            partial,
+            heads=np.array(names),
+            scores=transfer,
+            done=np.array(sorted(done)),
+            empreinte=json.dumps(fingerprint),
+        )
         print(f"  fold {site} {time.time() - t0:.0f} s", flush=True)
     if native is not None:
         transfer[-1] = native
@@ -278,7 +316,8 @@ with threadpool_limits(limits=1, user_api="blas"):
             for k in K:
                 k_pos = len(pool_pos) if k is None else k
                 n_neg = round(len(pool_neg) * k_pos / len(pool_pos))
-                support = pool_pos[:k_pos] + pool_neg[:n_neg]
+                used_pos, used_neg = pool_pos[:k_pos], pool_neg[:n_neg]  # réserve parfois < k
+                support = used_pos + used_neg
                 extra = np.flatnonzero(np.isin(recordings, support) & known)
                 train = np.concatenate([others, extra])
                 for spec in CURVE:
@@ -291,8 +330,8 @@ with threadpool_limits(limits=1, user_api="blas"):
                             "site": site,
                             "repeat": r,
                             "k": -1 if k is None else k,
-                            "k_pos": k_pos,
-                            "k_neg": n_neg,
+                            "k_pos": len(used_pos),
+                            "k_neg": len(used_neg),
                             "head": spec,
                             "ap_window": average_precision(y[judged], values[in_judged]),
                             "ap_minute": minute_ap(values, test),
@@ -306,4 +345,5 @@ with threadpool_limits(limits=1, user_api="blas"):
         pd.DataFrame(runs).to_csv(out / f"{name}_{sp}_courbe.csv", index=False)
 
 (out / f"{name}_{sp}_duree_s.txt").write_text(f"{time.time() - t0:.0f}")
+partial.unlink(missing_ok=True)  # en dernier : une coupure pendant la courbe garde le transfert
 print("FINI", name, sp, f"{time.time() - t0:.0f} s", flush=True)

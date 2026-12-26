@@ -133,7 +133,7 @@ Conservée : **Oui** = programmée ou en place · **Écartée** = refusée · **
 | R76 | Grille de C plus fine, chemin de régularisation | Oui | `selection.py`, suffixe `+R76` |
 | R77 | Leave-one-micro-out | Oui | `head.n_splits: lomo` |
 | R78 | Réglage visant la généralisation entre sites (un fold par site sur AnuraSet) | Oui | `kit blanci anuraset heads` |
-| R79 | Bagging par tirage bootstrap des micros | Oui | `selection.py`, suffixe `+R79` |
+| R79 | Bagging : têtes apprises chacune sur un tirage avec remise des micros | Oui | `selection.py`, suffixe `+R79` |
 | R80 | Limiter les comparaisons (présélection des variantes, jeu gelé) | Oui (règle de travail) | |
 
 ## Semi-supervisé et apprentissage actif

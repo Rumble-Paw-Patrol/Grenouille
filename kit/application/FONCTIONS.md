@@ -20,10 +20,10 @@ L'application est le prototype Streamlit de l'application de bureau : la chaîne
 Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 - **Lancement** : `Application.cmd` (Windows) ou `Application.command` (macOS, Linux), à la racine du dépôt, lancent `uv run --project <dépôt> python -m kit.application` → `__main__.main` → `projets.last_project` ; `core/ports.reserved` ; `supervise` → `server_command`, `server_env` (→ `annotation/style.theme_env`), puis `python -m streamlit run app.py` avec `KIT_DETECTEUR` posée sur le dossier du projet (ou retirée : pas de projet).
-- **Chaque affichage** : `app.main` → `projets.process_project` ; `annotation/style.css` ; `etapes.navigation` (les pages) ; `etapes.land` ; `etapes.sidebar` → `projets.read_targets_text` ; la page choisie.
+- **Chaque affichage** : `app.main` → `projets.process_project` ; `annotation/style.css` ; `etapes.navigation` (les pages) ; `etapes.land` ; `etapes.sidebar` → `projets.read_targets_text` ; la page choisie. La barre latérale est dessinée avant toute page : une erreur qui en sortirait rendrait toute l'application inutilisable.
 - **Page Projets** : `etapes.page_projects` → `projets.projects` → `describe` → `read_targets_text`, `core/config.load_config`, `last_journal_entry` ; `_project_card` ; `_creation_form` → `projets.create_project` → `nouveau.targets_from`, `nouveau.create` (la fonction de `kit <nom> nouveau`), `nouveau.model_warnings`.
 - **Ouvrir un autre projet** : `_open` → `projets.request_restart` → `remember` ; puis, après `RESTART_DELAY_S`, `os._exit(RESTART_CODE)` ; `supervise` voit ce code, relit `last_project` et relance le serveur sur le même port ; le script `RELOAD_WHEN_BACK` recharge l'onglet ; `etapes.land` → `pop_first_page` le mène à la première étape.
-- **Page d'une étape** : `etapes._step_page` → `pages.show` → `core/config.load_config` (relue à chaque affichage), `_job_panel` (suivi ou bilan du calcul), la page de l'étape (`BODIES`), `_plan_button` → `pipeline.plan` (plan à blanc, rien d'écrit).
+- **Page d'une étape** : `etapes._step_page` (import de `pages`, qui lit les cibles : une erreur y est dite, sans trace) → `pages.show` → `_targets_notice` (cibles changées depuis l'ouverture), `core/config.load_config` (relue à chaque affichage), `_job_panel` (suivi ou bilan du calcul), la page de l'étape (`BODIES`), `_plan_button` → `pipeline.plan` (plan à blanc, rien d'écrit).
 - **Valider et lancer** : `pages._launch` → `_save` → `donnees.save` → `check_values`, `core/reglages.write_settings` (le `detecteur.yaml`) ; puis `calculs.chain_command`, `calculs.start` → le gardien `python -m kit.application.calculs` → `guard` → `python -m kit <projet> pipeline <étape>`.
 - **Suivre, arrêter** : `pages._live`, relu toutes les 2 s → `calculs.status`, `calculs.tail` ; « Arrêter » → `calculs.stop` → le gardien voit la demande → `_kill_tree`.
 
@@ -64,7 +64,7 @@ Un serveur de l'application ne sert qu'un projet : ses cibles sont lues à l'imp
 
 N'importe rien qui lise des cibles : la page Projets tourne aussi dans un serveur sans projet, où `kit.inputs.labels` refuse de s'importer (plus de détecteur par défaut, n° 228). Tests : [`tests/application/test_projets.py`](../../tests/application/test_projets.py).
 
-#### `PREFS_ENV`, `SUPERVISOR_ENV`, `RESTART_CODE`, `RESTART_DELAY_S`, `JOURNAL_NAME` — [projets.py:28](projets.py#L28)
+#### `PREFS_ENV`, `SUPERVISOR_ENV`, `RESTART_CODE`, `RESTART_DELAY_S`, `JOURNAL_NAME` — [projets.py:29](projets.py#L29)
 
 - `PREFS_ENV` (`KIT_APPLICATION_PREFS`) : déplace le fichier des préférences (tests).
 - `SUPERVISOR_ENV` (`KIT_APPLICATION_SUPERVISEUR`) : posée par le superviseur ; sans elle, personne ne relancerait le serveur.
@@ -72,105 +72,127 @@ N'importe rien qui lise des cibles : la page Projets tourne aussi dans un serveu
 - `RESTART_DELAY_S = 0.8` : le temps que la page affiche « Ouverture de … » avant que le serveur s'arrête.
 - `JOURNAL_NAME` : `pipeline.md`, comme `pipeline.JOURNAL_NAME`, que ce module ne peut pas importer (un test vérifie qu'ils sont égaux).
 
-#### `prefs_path()`, `last_project()`, `remember(name, first_page=None)`, `pop_first_page(current)` — [projets.py:42](projets.py#L42)
+#### `prefs_path()`, `last_project()`, `remember(name, first_page=None)`, `pop_first_page(current)` — [projets.py:43](projets.py#L43)
 
 - Le fichier `~/.kit/application.json` : `{"projet": <nom>, "premiere_page": <adresse>}`.
 - `last_project` : le projet retenu s'il existe encore dans `detecteurs/` (casse ignorée), sinon None : l'application ouvre alors le menu (choix de Léonard, 07/12 : le dernier projet à l'ouverture, le menu au premier lancement).
 - `remember` : retient le projet et la page où l'ouvrir ; un dossier en lecture seule est ignoré (`_write_prefs`).
 - `pop_first_page` : la page où ouvrir le projet qu'on vient de choisir, lue une seule fois, et seulement pour ce projet. Pourquoi : après la relance, l'onglet revient à l'adresse où il était (la page Projets) ; elle passe alors à la première étape.
 
-#### `process_project()`, `supervised()` — [projets.py:95](projets.py#L95)
+#### `process_project()`, `supervised()` — [projets.py:96](projets.py#L96)
 
 - `process_project` : le projet du serveur, d'après `KIT_DETECTEUR` (un dossier avec des réglages ou des cibles, dans `detecteurs/` ou ailleurs) ; None sinon.
 - `supervised` : le serveur a-t-il été lancé par le superviseur ?
 
-#### `request_restart(name, first_page=None, exit_now=os._exit)` — [projets.py:116](projets.py#L116)
+#### `request_restart(name, first_page=None, exit_now=os._exit)` — [projets.py:124](projets.py#L124)
 
 - Quand : « Ouvrir » sur un autre projet que celui du serveur, ou création d'un projet (`etapes._open`).
 - Fait : `remember(name, first_page)`, puis, dans un fil à part après `RESTART_DELAY_S`, `os._exit(RESTART_CODE)`.
 - Pourquoi `os._exit` : le script tourne dans un fil de Streamlit ; un `SystemExit` n'y arrêterait que l'exécution de la page.
 
-#### `Project`, `read_targets_text(folder)`, `last_journal_entry(journal)`, `describe(name)`, `projects()` — [projets.py:128](projets.py#L128)
+#### `Project`, `read_targets_text(folder)`, `last_journal_entry(journal)`, `describe(name)`, `projects()` — [projets.py:136](projets.py#L136)
 
 - `Project` : ce que la page Projets montre d'un projet : nom, dossier, cibles, problème éventuel, chemin et présence de la base, dernière étape du journal et sa date.
-- `read_targets_text` : « A. blanci (blanci) » pour chaque cible, lu directement dans `cibles.yaml` (pas par `kit.inputs.labels`). `ValueError` sans cible.
+- `read_targets_text` : « A. blanci (blanci) » pour chaque cible, lu directement dans `cibles.yaml` (pas par `kit.inputs.labels`). `ValueError` sans cible, ou si le fichier n'est pas du YAML lisible ou pas en UTF-8 ; le message nomme le fichier (`targets_problem`, [projets.py:150](projets.py#L150), qui montre aussi la forme attendue quand le fichier est mal formé, `- blanci` au lieu de `- {code: blanci}`). Pourquoi : l'erreur de YAML n'est pas une `ValueError`, et une tabulation dans `cibles.yaml` ne laissait qu'une trace en anglais, page Projets comprise (audit du 25/12/2026).
 - `last_journal_entry` : (date, étape) du dernier titre `## <date> — <détecteur> — <étape>` du journal de la chaîne.
 - `describe` : un projet ; une configuration ou des cibles illisibles sont dites (`problem`), jamais levées, pour qu'un projet cassé n'empêche pas d'ouvrir les autres.
 - `projects` : tous les projets, dans l'ordre de `detecteurs.list_detectors`.
 
-#### `create_project(name, espece, code="", model=None)` — [projets.py:201](projets.py#L201)
+#### `can_reopen(folder)` — [projets.py:117](projets.py#L117)
 
-- Fait : appelle `nouveau.create(name, targets_from([espece], [code]), model=…)`, la fonction de `kit <nom> nouveau` (n° 228), que l'application ne réécrit pas ; code vide : tiré du nom de l'espèce (`nouveau.code_from`).
-- Rend : le dossier créé et, avec un modèle, les réglages repris à revoir (`nouveau.model_warnings` : jeux de l'inventaire, `pipeline.ingest: off`, `paths`).
+- Le projet ouvert peut-il être relancé depuis une page ? Il faut le superviseur et un projet de `detecteurs/` (un dossier d'ailleurs n'est jamais retenu : la relance ouvrirait le menu).
+
+#### `OFFSET_KEY`, `OFFSET_BOUNDS`, `model_offset(name)`, `offset_in_bounds(hours)`, `written_offset(hours)` — [projets.py:231](projets.py#L231)
+
+- Le décalage horaire du site, `recorder.filename_utc_offset_h`, de −12 à 14 h. `model_offset` : celui qu'écrit le `detecteur.yaml` d'un projet, None s'il ne le dit pas. `offset_in_bounds` : hors bornes (15, une faute de frappe), le champ reste vide et la page le dit, au lieu d'une trace. `written_offset` : -3 plutôt que -3.0.
+
+#### `create_project(name, espece, code="", model=None, utc_offset_h=None)` — [projets.py:259](projets.py#L259)
+
+- Fait : appelle `nouveau.create(name, targets_from([espece], [code]), model=…)`, la fonction de `kit <nom> nouveau` (n° 228), que l'application ne réécrit pas ; code vide : tiré du nom de l'espèce (`nouveau.code_from`). Écrit ensuite le décalage horaire du site dans le `detecteur.yaml` (`write_settings`), sauf s'il y est déjà ; s'il ne peut pas l'être (section `recorder` du modèle écrite en ligne, `recorder: {…}`), le dossier créé est retiré et l'erreur nomme le `detecteur.yaml` du modèle.
+- Le décalage est obligatoire : la valeur générique (0) décalait de 3 h, sans rien dire, les courbes d'activité d'un projet de Guyane (audit du 25/12/2026).
+- Rend : le dossier créé et, avec un modèle, les réglages repris à revoir (`nouveau.model_warnings` : jeux de l'inventaire, `pipeline.ingest: off`, `paths`, réglages de terrain, et ceux de l'espèce du modèle si les cibles diffèrent), sans le décalage horaire, qu'on vient de donner.
 - Erreurs : `ValueError` de `nouveau.create` (nom pris casse ignorée, nom d'une commande, configuration illisible : dossier retiré), affichées telles quelles.
 
 ## `etapes.py` : la navigation et la page Projets
 
 L'ordre du travail (Léonard, 07/12) : Projets, Données et contrôles, Annoter, Encodage, Têtes, Scores, Visualiser ; les lanceurs gardent leurs numéros. Clés de widgets préfixées `app-`. Tests : [`tests/application/test_app.py`](../../tests/application/test_app.py) (lents : `AppTest`).
 
-#### `KEY`, `Step`, `STEPS` — [etapes.py:22](etapes.py#L22)
+#### `KEY`, `Step`, `STEPS` — [etapes.py:23](etapes.py#L23)
 
 - `Step` : adresse, titre, icône, ce que la page fait, étapes de la chaîne dont elle montre le plan à blanc.
 - `STEPS` : les six étapes du projet ouvert.
 
-#### `navigation(project)`, `land(project, selected)`, `sidebar(project)` — [etapes.py:77](etapes.py#L77)
+#### `navigation(project)`, `land(project, selected)`, `sidebar(project)` — [etapes.py:78](etapes.py#L78)
 
 - `navigation` : les pages pour `st.navigation` : Projets seule sans projet (page par défaut) ; sinon Projets, puis les étapes sous le nom du projet, la première par défaut. Les pages sont retenues dans `_PAGES` pour `st.switch_page`.
 - `land` : au premier affichage après l'ouverture d'un projet, lit et oublie la page retenue (`pop_first_page`) quelle que soit la page affichée ; si c'est la page Projets (l'onglet revient à l'adresse où il était au clic sur « Ouvrir »), passe à la première étape. Lue seulement sur la page Projets, elle y restait et renvoyait plus tard « Changer de projet » vers la première étape (vu à l'essai du 07/12).
-- `sidebar` : le projet ouvert et ses cibles, et le bouton « Changer de projet » (vers la page Projets).
+- `sidebar` : le projet ouvert et ses cibles (ou « cibles illisibles » et pourquoi), et le bouton « Changer de projet » (vers la page Projets).
 
-#### `page_projects()`, `RELOAD_WHEN_BACK` — [etapes.py:248](etapes.py#L248)
+#### `page_projects()`, `RELOAD_WHEN_BACK` — [etapes.py:287](etapes.py#L287)
 
 - `RELOAD_WHEN_BACK` : script posé sous « Ouverture de … » ; il attend que le serveur tombe (`/_stcore/health` en échec) puis qu'il réponde, et recharge l'onglet. Vu à l'essai du 07/12 (Streamlit 1.59) : sans lui, l'onglet se reconnecte au serveur relancé mais garde l'ancienne page.
-- Fait : une carte par projet (`_project_card` : cibles, base présente ou non, dernière étape ; « Ouvrir », ou « Continuer » pour le projet ouvert) et le formulaire « Créer un projet » (`_creation_form` : nom, espèce, code facultatif, réglages d'un projet proche à reprendre). Sans modèle, ou si le modèle ne laisse rien à revoir, le projet créé s'ouvre ; sinon la page liste les réglages à revoir et n'ouvre rien (le redémarrage effacerait le message).
-- `_open(name, current)` : le projet ouvert → sa première étape ; un autre → `request_restart` ; sans superviseur, un message dit de relancer l'application.
+- Fait : une carte par projet (`_project_card` : cibles, base présente ou non, dernière étape ; « Ouvrir », ou « Continuer » pour le projet ouvert) et le formulaire « Créer un projet » (`_creation_form` : réglages d'un projet proche à reprendre, nom, espèce, code facultatif, décalage horaire du site, obligatoire, rempli d'avance avec celui du projet repris). Sans modèle, ou si le modèle ne laisse rien à revoir, le projet créé s'ouvre ; sinon la page liste les réglages à revoir et n'ouvre rien (le redémarrage effacerait le message).
+- `_open(name, current)` : le projet ouvert → sa première étape ; un autre → `restart` ; sans superviseur, un message dit de relancer l'application.
 
-#### `flash(kind, text)`, `show_flash()` — [etapes.py:98](etapes.py#L98)
+#### `restart(name, page)`, `restarting()` — [etapes.py:170](etapes.py#L170)
+
+- `restart` : relance le serveur sur un projet, ouvert à la page donnée. `restarting` : au prochain affichage, annonce « Ouverture de … », pose `RELOAD_WHEN_BACK` et rend True. Servent à la page Projets et au bouton « Rouvrir le projet » d'une étape.
+
+#### `flash(kind, text)`, `show_flash()` — [etapes.py:99](etapes.py#L99)
 
 - Un message à montrer au prochain affichage : il survit au `st.rerun` qui suit un clic.
 
-#### `_step_page(step)` — [etapes.py:274](etapes.py#L274)
+#### `_step_page(step)` — [etapes.py:307](etapes.py#L307)
 
 - La page d'une étape pour `st.navigation`. `pages.py` n'est importé que là : il lit les cibles à l'import, et la page Projets tourne aussi sans projet.
+- Des cibles que le kit refuse (YAML illisible, clé inconnue, code en double, fichier mal formé) : le message, « Corriger le fichier, puis recharger la page ». Python ne garde pas un import échoué : le rechargement suffit (vérifié par un test). Les `try` s'arrêtent à l'import, pour laisser passer les exceptions de contrôle de Streamlit. `labels` est importé avant `pages` : `AttributeError` et `TypeError` n'y sont attrapées que pour lui, où elles disent un `cibles.yaml` mal formé ; ailleurs, elles restent une trace, celle d'un défaut du kit.
 
 ## `pages.py` : les pages des étapes
 
 Aucun calcul ni aucune règle ici : tout vient de `donnees.py`, de la chaîne et du tableau de bord. Tests : [`tests/application/test_pages.py`](../../tests/application/test_pages.py) (lents) joue les six pages de bout en bout sur un projet fabriqué ([`synthetique.py`](../../tests/application/synthetique.py) : 20 enregistrements de 12 s, encodeur ONNX minuscule), avec la vraie chaîne.
 
-#### `show(step)` — [pages.py:39](pages.py#L39)
+#### `show(step)` — [pages.py:41](pages.py#L41)
 
 - Fait : titre, messages, bandeau du calcul, page de l'étape, bouton du plan à blanc. Une erreur attendue (`EXPECTED_ERRORS` : disque débranché, configuration illisible, base occupée) est dite en une ligne, sans trace.
 
-#### `_live(folder)`, `_job_panel(cfg)` — [pages.py:65](pages.py#L65)
+#### `_targets_notice(step)` — [pages.py:62](pages.py#L62)
+
+- Avertit quand `cibles.yaml` a changé depuis l'ouverture (`donnees.targets_changed`) : les pages gardent les anciennes cibles et cherchent les rapports sous leurs noms. Bouton « Rouvrir le projet » si `projets.can_reopen`, sinon la page dit de relancer l'application.
+
+#### `_live(folder)`, `_job_panel(cfg)` — [pages.py:93](pages.py#L93)
 
 - `_live` : fragment relu toutes les `REFRESH_S` = 2 s sans redessiner la page : titre, durée, fin de la sortie, bouton « Arrêter ». À la fin du calcul, la page entière est relue.
-- `_job_panel` : rend True si un calcul tourne ; sinon le bilan du dernier (terminé, échec avec ses lignes « ÉCHEC », arrêté, interrompu) et sa sortie.
+- `_job_panel` : rend True si un calcul tourne ; sinon le bilan du dernier (terminé, échec, arrêté, interrompu) et sa sortie, avec, hors du volet, les lignes « ÉCHEC », les encodeurs sautés et le fuseau douteux des en-têtes (`donnees.job_notes`).
 
-#### `_save(cfg, values, raison)`, `_launch(cfg, values, raison, steps, title)` — [pages.py:115](pages.py#L115)
+#### `_save(cfg, values, raison)`, `_launch(cfg, values, raison, steps, title)` — [pages.py:146](pages.py#L146)
 
 - `_save` : écrit les choix, dit ce qui change, ce qu'une autre couche de configuration remplace, ou l'erreur.
 - Pendant un calcul, `_save` refuse et n'écrit rien : une page affichée avant son départ, dans un autre onglet, a encore ses boutons actifs, et `detecteur.yaml` doit décrire le passage en cours.
 - `_launch` : `_save` d'abord (le calcul relit `detecteur.yaml`), puis lance les étapes, d'un seul tenant (`_VALIDATE`, un verrou du serveur). Rien n'est lancé si l'écriture échoue.
 
-#### `_plans(cfg, names, subset, running, key)` — [pages.py:215](pages.py#L215)
+#### `_plans(cfg, names, subset, running, key)` — [pages.py:246](pages.py#L246)
 
 - Ce qu'il reste à encoder pour chaque encodeur coché (`donnees.encoder_plan`, gardé en mémoire tant que la base et les réglages ne changent pas). Au-delà de `SLOW_PLAN_RECORDINGS` = 5 000 enregistrements, seulement sur demande : le décompte lit tout le stock (23 et 41 s pour BirdNET sur A. blanci, mesuré une fois le 24/12/2026, PC chargé).
 
-#### `_donnees(cfg, running)`, `_exclusions(cfg, flags)` — [pages.py:244](pages.py#L244)
+#### `_site_time(cfg, running, count)` — [pages.py:275](pages.py#L275)
+
+- En tête de la page Données : le décalage horaire du site, dit « valeur par défaut, à vérifier » si personne ne l'a écrit (champ alors vide), ou impossible s'il sort des bornes ou n'est pas un nombre (« -3h » ; la page cite alors la clé et la valeur, champ vide), modifiable par son bouton ou avec le lancement de l'inventaire. Le lancement n'écrit le décalage que si le champ a changé, et le champ suit un `detecteur.yaml` corrigé à la main pendant que la page est ouverte (la valeur écrite est dans sa clé). Un `recorder.dataset_utc_offset_h` illisible est dit aussi, à corriger dans le fichier. Des enregistrements déjà inventoriés : la page dit qu'un changement demande `kit <projet> ingest --dataset <jeu> --force` si l'heure vient du nom du fichier.
+
+#### `_donnees(cfg, running)`, `_exclusions(cfg, flags)` — [pages.py:332](pages.py#L332)
 
 - En deux temps (Léonard, 07/12) : les contrôles à calculer (`qc.checks`) et « Valider et lancer l'inventaire » ; puis, une fois calculés, une case par drapeau avec son nombre d'enregistrements et le total gardé (`qc.exclude`), qui ne relance aucun calcul. `discard` écarte toujours.
 
-#### `_annoter(cfg, running)`, `_open_poste(cfg, folder)` — [pages.py:340](pages.py#L340)
+#### `_annoter(cfg, running)`, `_open_poste(cfg, folder)` — [pages.py:430](pages.py#L430)
 
 - Le poste d'annotation tel quel, dans un autre onglet : `kit <projet> annotate --port <port du projet>` (`__main__.poste_port`), par le même gardien que les calculs (`calculs.POSTE`), à côté d'un calcul s'il y en a un. Puis les annotations de la base (dernière version de chaque écoute, intervalles encore valables).
 
-#### `_encodage(cfg, running)`, `_tetes(cfg, running)`, `_scores(cfg, running)` — [pages.py:408](pages.py#L408)
+#### `_encodage(cfg, running)`, `_tetes(cfg, running)`, `_scores(cfg, running)` — [pages.py:498](pages.py#L498)
 
 - `_encodage` : encodeurs (`pipeline.encoders`) et ce qui est encodé (`pipeline.encode`).
-- `_tetes` : têtes comparées (`pipeline.heads`, vide = la liste par défaut) avec leur coût, avertissement si `benchmark.n_boot` ne permet pas de conclure après la correction de Holm, précision demandée au seuil (`decision.min_precision`), ou la règle par enregistrement ou par extrait à la place si le projet règle `decision.unit` (`_threshold_choice`, `donnees.unit_rule_text`) : la précision ne sert alors pas et n'est pas écrite ; puis la comparaison, la sélection honnête et les seuils des têtes entraînées.
+- `_tetes` : têtes comparées (`pipeline.heads`, vide = la liste par défaut) avec leur coût, avertissement si `benchmark.n_boot` ne permet pas de conclure après la correction de Holm, précision demandée au seuil (`decision.min_precision`), ou la règle par enregistrement ou par extrait à la place si le projet règle `decision.unit` (`_threshold_choice`, `donnees.unit_rule_text`) : la précision ne sert alors pas et n'est pas écrite ; puis la comparaison, la sélection honnête et les seuils des têtes entraînées. Rien d'encodé (`_ready_to_compare`) : bouton grisé ; un encodeur manque : la page le nomme, l'étape le sautera.
 - `_scores` : têtes et encodeurs qui scorent, choisis à la main (`pipeline.score_heads`, `pipeline.score_encoders`) ; tant que rien n'a été validé ici, la meilleure tête qui peut scorer est cochée d'avance. Puis points d'écoute classés et courbes d'activité.
 
-#### `_visualiser(cfg, running)` — [pages.py:606](pages.py#L606)
+#### `_visualiser(cfg, running)` — [pages.py:710](pages.py#L710)
 
 - `tableau/page.render(cfg, habiller=False)` : le tableau de bord des encodeurs et des têtes, sans son habillage, déjà posé.
 
@@ -178,25 +200,36 @@ Aucun calcul ni aucune règle ici : tout vient de `donnees.py`, de la chaîne et
 
 Base ouverte en lecture seule ; seule écriture, `save`. Tests : [`tests/application/test_donnees.py`](../../tests/application/test_donnees.py).
 
-#### `check_values(cfg, values)`, `save(cfg, values, raison, mark=())` — [donnees.py:92](donnees.py#L92)
+#### `check_values(cfg, values)`, `save(cfg, values, raison, mark=())` — [donnees.py:101](donnees.py#L101)
 
 - `check_values` : les réglages essayés sur une copie de la configuration, par les fonctions de la chaîne (`pipeline_settings`, `effective_checks`, `excluding_flags`) : un nom inconnu est refusé avant d'écrire.
 - `save` : écrit, relit, et dit les clés que `config/machine.yaml` ou `local.yaml` remplace (choix écrit mais sans effet). `mark` : clés marquées comme choisies même à valeur égale.
 
-#### `is_chosen(cfg, dotted)` — [donnees.py:87](donnees.py#L87)
+#### `is_chosen(cfg, dotted)` — [donnees.py:96](donnees.py#L96)
 
 - La clé porte-t-elle la marque d'un choix de l'application ? Sert à la page Scores : un choix validé passe avant la meilleure tête.
 
-#### `Flags`, `read_flags(con)`, `excluding(cfg, chosen)`, `exclude_choices(cfg)` — [donnees.py:227](donnees.py#L227)
+#### `targets_changed()`, `hours_of(value)`, `site_offset(cfg)`, `utc_text(hours)`, `job_notes(output)` — [donnees.py:185](donnees.py#L185)
+
+- `targets_changed` : `cibles.yaml` relu par `labels.read_targets` et comparé en entier aux cibles gardées par le serveur (codes, noms, signal, écologie ; pas les commentaires).
+- `hours_of` : un décalage des réglages en nombre d'heures, None s'il ne se lit pas (« -3h »).
+- `site_offset` : le décalage en vigueur (None s'il ne se lit pas), et s'il est écrit quelque part au-dessus de `config/default.yaml`.
+- `job_notes` : les lignes d'une sortie de calcul à montrer hors du volet (échecs et encodeurs sautés ; ligne d'`ingest.header_tz_note`).
+
+#### `Flags`, `read_flags(con)`, `excluding(cfg, chosen)`, `exclude_choices(cfg)` — [donnees.py:277](donnees.py#L277)
 
 - `read_flags` compte les enregistrements par ensemble de drapeaux : le total gardé se recalcule aussitôt qu'une case change. Même règle que l'encodage (`qc.is_excluded`, enregistrements où une cible est entendue gardés).
 - `exclude_choices` : les drapeaux proposés, et ceux de `qc.exclude` que la page ne montre pas, réécrits tels quels.
 
-#### `known_encoders(cfg)`, `encoder_plan(cfg, name, subset)` — [donnees.py:307](donnees.py#L307)
+#### `known_encoders(cfg)`, `encoder_plan(cfg, name, subset)` — [donnees.py:357](donnees.py#L357)
 
 - Les encodeurs du projet d'abord, puis les autres et les paquets ONNX du dossier des poids ; ce qu'il reste à encoder (`pipeline.encoding_plan`) et l'état des poids.
 
-#### `benchmarks(con, cfg)`, `best_choice(found)`, `thresholds(con, stocks)` — [donnees.py:374](donnees.py#L374)
+#### `encoded_encoders(con, cfg)` — [donnees.py:384](donnees.py#L384)
+
+- (encodés, pas encore) parmi `pipeline.encoders` et `pipeline.score_encoders`, avec la règle de la chaîne : un stock sans aucune partition est vide, même inscrit en base.
+
+#### `benchmarks(con, cfg)`, `best_choice(found)`, `thresholds(con, stocks)` — [donnees.py:444](donnees.py#L444)
 
 - `benchmarks` : les rapports `tetes_<stock>.csv`, lus par le tableau de bord (`head_report`).
 - `best_choice` : par cible, l'encodeur et la tête déployable à la plus grande AP par enregistrement. Limite : la première d'un tableau doit une part de sa place à la chance ; ce n'est qu'une case cochée d'avance.

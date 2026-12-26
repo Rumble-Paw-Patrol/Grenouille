@@ -27,6 +27,18 @@ méthode a trouvé quoi.
   `scores` : trous du modèle dans un chant (faux négatifs du modèle : positifs difficiles) ;
   mode `labels` : négatifs annotés entre deux positifs annotés, à réécouter.
 
+**Points d'écoute de test.** Une file sert à l'entraînement : `select_candidates` retire avant le
+choix les enregistrements des points d'écoute que le plan réserve au test
+(`inputs/frozen.reserved_recordings`), et la file garde sa taille. Les écouter là userait le test :
+choisis par un modèle ou par leur ressemblance avec les positifs, ils n'en seraient plus un
+échantillon au hasard. `plan.hold_out_test: false` lève la garde ; sans partition écrite, rien ne
+change. Les extraits à réécouter suivent la même règle s'ils sont choisis par un modèle : on ne
+corrigerait que ce que ce modèle-là conteste, et la mesure pencherait en sa faveur. Seule
+exception, `gaps` en mode `labels` : aucun modèle ne choisit, les annotations seules désignent
+l'extrait à revoir, et la correction vaut de la même façon pour tous les modèles jugés ensuite.
+Limite : ce mode ne revoit que des négatifs proches de positifs, il peut donc ajouter des
+positifs au test, jamais en retirer.
+
 La carte des embeddings (projection 2-D, `embedding_map`) sert au poste d'annotation : on y
 choisit à la main une zone à écouter (YAPAT fait maison, sélection interactive). YAPAT lui-même
 (Docker, PostgreSQL, embeddings BirdNET, licence non commerciale) reste un outil externe ;
@@ -36,8 +48,11 @@ poste, en y traçant des fenêtres temps-fréquence.
 
 from __future__ import annotations
 
+import inspect
 import json
+import math
 import sqlite3
+from collections.abc import Callable, Collection
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -49,6 +64,7 @@ from kit.annotation.workbench import (
     CANDIDATE_COLUMNS,
     _drop_labelled,
     _round_robin,
+    _unheard_offsets,
     annotated_recordings,
     annotation_status,
 )
@@ -113,6 +129,86 @@ def _finish(
         out = _drop_labelled(con, out)
     extra = [c for c in ("cluster", "encoder_id", "x", "y") if c in out.columns]
     return out[CANDIDATE_COLUMNS + extra].reset_index(drop=True)
+
+
+def _best_unheard(con: sqlite3.Connection, windows: pd.DataFrame, n: int) -> pd.DataFrame:
+    """Les `n` meilleures fenêtres jamais écoutées de `windows` (colonne `score`), une par
+    enregistrement. Les écoutées sortent avant de garder la meilleure de chaque enregistrement :
+    une fois celle-ci écoutée, la suivante du même enregistrement se propose à son tour.
+
+    Seuls les enregistrements écoutés en partie sont comparés aux annotations, et seulement pour
+    leurs fenêtres d'assez bon score pour entrer dans la file : `windows` peut couvrir tout le
+    stock."""
+    windows = windows.assign(offset_s=windows["offset_s"].astype(float).round(2))
+
+    def best(frame: pd.DataFrame) -> pd.DataFrame:
+        ranked = frame.sort_values("score", ascending=False, kind="stable")
+        return ranked.drop_duplicates("recording_id").head(n)
+
+    known = windows["recording_id"].isin(annotated_recordings(con)[0])
+    fresh, partly = best(windows[~known]), windows[known]
+    if n > 0 and len(fresh) == n:
+        partly = partly[partly["score"] >= fresh["score"].min()]
+    free = _drop_labelled(con, partly)
+    return best(pd.concat([fresh, free])) if len(free) else fresh
+
+
+def _fill(
+    find: Callable[[int], pd.DataFrame], finish: Callable[[pd.DataFrame], pd.DataFrame],
+    n: int, k: int,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(voisines trouvées, celles que `finish` garde) d'une recherche par similarité :
+    `find(k)` rend les `k` plus proches, et `k` est multiplié par 4 tant que `finish` en garde
+    moins de `n` et que le stock n'est pas épuisé. Chaque tour relit le stock : partir d'un `k`
+    assez grand pour qu'un seul suffise d'ordinaire."""
+    while True:
+        found = find(k)
+        kept = finish(found)
+        if len(kept) >= n or len(found) < k:
+            return found, kept
+        k *= 4
+
+
+def _enlarged(
+    con: sqlite3.Connection, n: int, exclude: Collection[str], site: str | None = None
+) -> int:
+    """`n` agrandi pour qu'il en reste environ `n` une fois retirés les enregistrements
+    `exclude`, d'après leur part de l'inventaire (du site) ; au plus 4 fois `n`."""
+    if not exclude:
+        return n
+    rec = recordings_table(con)
+    if site:
+        rec = rec[rec["site"] == site]
+    kept = float((~rec["recording_id"].isin(exclude)).mean()) if len(rec) else 1.0
+    return math.ceil(n / max(kept, 0.25))
+
+
+def _open_sample(
+    con: sqlite3.Connection, cfg: dict, encoder_id: str, n: int, site: str | None, seed: int,
+    exclude: Collection[str],
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """Échantillon d'environ `n` fenêtres du stock qui ont un embedding, jamais plus, sans celles
+    des enregistrements `exclude`. Leur part est compensée d'avance (`_enlarged`), d'après
+    l'inventaire ; s'ils sont moins encodés que les autres, il en reste trop : un tirage au hasard
+    ramène à `n`. ValueError s'il n'en reste aucune, qui dit si c'est faute de stock ou parce que
+    tout est au test."""
+    meta, X = _store(cfg, encoder_id).sample(
+        _enlarged(con, n, exclude, site), filters={"site": site} if site else None, seed=seed
+    )
+    embedded = ~gated_mask(meta)
+    where = encoder_id + (f", site {site}" if site else "")
+    if not embedded.any():
+        raise ValueError(f"aucun embedding pour {where}")
+    keep = embedded & ~meta["recording_id"].isin(exclude).to_numpy()
+    if not keep.any():
+        raise ValueError(
+            f"tous les embeddings de {where} viennent de points d'écoute réservés au test : aucun "
+            "à proposer à l'écoute (`plan.hold_out_test: false` lève la garde)"
+        )
+    if keep.sum() > n:
+        rows = np.random.default_rng(seed).choice(np.flatnonzero(keep), size=n, replace=False)
+        keep = np.isin(np.arange(len(keep)), rows)
+    return meta[keep].reset_index(drop=True), X[keep]
 
 
 def _head_model(
@@ -210,7 +306,8 @@ def active_candidates(
     con, cfg, encoder_id, n=None, mix=None, version="default", target=None, **_
 ) -> pd.DataFrame:
     """File 60-20-20 (proportions `mix`, défaut `active.mix`), unité l'enregistrement ; on
-    écoute sa fenêtre de score maximal."""
+    écoute sa fenêtre de score maximal. `service.make_queue` retire elle-même les points
+    d'écoute de test."""
     from kit.service import make_queue
 
     model_id, params = _head_model(con, encoder_id, version, target, cfg)
@@ -229,27 +326,47 @@ def active_candidates(
 
 
 def positive_mining_candidates(
-    con, cfg, encoder_id, n=300, site=None, dataset=None, negatives=True, target=None, **_
+    con, cfg, encoder_id, n=300, site=None, dataset=None, negatives=True, target=None,
+    exclude=(), **_
 ) -> pd.DataFrame:
     """Fenêtres proches des positifs annotés de la cible `target` (`service.similarity_search`,
     F26), facultative s'il n'y en a qu'une. Les `n` plus proches jamais écoutées : la recherche
     va jusqu'à n + les fenêtres annotées, puis retire les écoutées (F52 : un corpus écouté en
-    partie rendait une file vide) ; `attrs["heard_skipped"]` les compte."""
+    partie rendait une file vide) ; `attrs["heard_skipped"]` les compte. Avec `exclude`, la
+    recherche s'élargit jusqu'à `n` fenêtres hors de ces enregistrements (`_fill`)."""
     from kit.service import similarity_search
 
     filters = {key: value for key, value in (("site", site), ("dataset", dataset)) if value}
-    found = similarity_search(
-        con,
-        encoder_id,
-        cfg,
-        k=n,
-        filters=filters or None,
-        use_negatives=negatives,
-        target=target,
-        pad_known=True,
-    )
-    found["dur_s"] = encoder_params(con, encoder_id)["window_s"]
-    out = _finish(con, found, "positive_mining", "positive_mining")
+    window_s = encoder_params(con, encoder_id)["window_s"]
+
+    def find(k: int) -> pd.DataFrame:
+        return similarity_search(
+            con,
+            encoder_id,
+            cfg,
+            k=k,
+            filters=filters or None,
+            use_negatives=negatives,
+            target=target,
+            pad_known=True,
+        ).assign(dur_s=window_s)
+
+    def allowed(found: pd.DataFrame) -> pd.DataFrame:
+        # −inf : fenêtre arrêtée, sans embedding, qu'une recherche élargie finit par rendre.
+        # `astype` : sans stock (site inconnu), le tableau est vide et ses colonnes sans type.
+        usable = np.isfinite(found["score"].astype(float))
+        return found[usable & ~found["recording_id"].isin(exclude)]
+
+    def finish(found: pd.DataFrame) -> pd.DataFrame:
+        return _finish(con, found, "positive_mining", "positive_mining")
+
+    if exclude:
+        k = _enlarged(con, n, exclude, site)
+        found, out = _fill(find, lambda found: finish(allowed(found)), n, k)
+        found = allowed(found)
+    else:
+        found = find(n)
+        out = finish(found)
     skipped = len(found) - len(out)
     out = out.head(n).reset_index(drop=True)
     out.attrs["heard_skipped"] = skipped
@@ -257,17 +374,14 @@ def positive_mining_candidates(
 
 
 def coverage_candidates(
-    con, cfg, encoder_id, n=50, pool=20000, site=None, seed=0, **_
+    con, cfg, encoder_id, n=50, pool=20000, site=None, seed=0, exclude=(), **_
 ) -> pd.DataFrame:
     """YAPAT fait maison, version automatique : k-centres gloutons. Part d'un échantillon du
     stock et ajoute à chaque tour la fenêtre la plus éloignée (cosinus) de tout ce qui est déjà
     annoté ou choisi : on écoute ce qu'on n'a jamais entendu."""
     store = _store(cfg, encoder_id)
-    meta, X = store.sample(pool, filters={"site": site} if site else None, seed=seed)
-    open_rows = ~gated_mask(meta)
-    meta, X = meta[open_rows].reset_index(drop=True), l2_normalize(X[open_rows])
-    if not len(meta):
-        raise ValueError(f"aucun embedding pour {encoder_id}")
+    meta, X = _open_sample(con, cfg, encoder_id, pool, site, seed, exclude)
+    X = l2_normalize(X)
     distance = np.full(len(meta), 2.0)
     try:  # tout ce qui est déjà annoté dans le stock, pas seulement dans l'échantillon
         _, annotated = embedded_training_set(
@@ -290,19 +404,19 @@ def coverage_candidates(
 
 
 def cluster_candidates(
-    con, cfg, encoder_id, n=10, pool=None, site=None, seed=None, **_
+    con, cfg, encoder_id, n=10, pool=None, site=None, seed=None, exclude=(), **_
 ) -> pd.DataFrame:
     """Une dizaine de fenêtres (`n`) par groupe HDBSCAN d'un échantillon du stock. Les groupes
-    sont gardés (`paths.reports/clusters/<encodeur>.parquet`) pour `label_cluster`."""
+    sont gardés (`paths.reports/clusters/<encodeur>.parquet`) pour `label_cluster`. Les
+    enregistrements `exclude` n'entrent dans aucun groupe ; `label_cluster` retire en plus ceux
+    d'un fichier de groupes écrit avant la partition (`_groups`)."""
     from kit.heads.cluster import NOISE, cluster_embeddings
 
     ccfg = cfg["cluster"]
     seed = ccfg["seed"] if seed is None else seed
-    meta, X = _store(cfg, encoder_id).sample(
-        pool or ccfg["c0_sample"], filters={"site": site} if site else None, seed=seed
+    meta, X = _open_sample(
+        con, cfg, encoder_id, pool or ccfg["c0_sample"], site, seed, exclude
     )
-    open_rows = ~gated_mask(meta)
-    meta, X = meta[open_rows].reset_index(drop=True), X[open_rows]
     groups = cluster_embeddings(
         X, ccfg["pca_components"], ccfg["min_cluster_size"], ccfg["min_samples"], seed
     )
@@ -321,16 +435,20 @@ def cluster_candidates(
     return _finish(con, out, "cluster_" + out["cluster"].astype(str), "cluster")
 
 
-def audit_candidates(con, cfg, n=30, sites=None, peak_hours=False, reason="audit", seed=0, **_):
+def audit_candidates(
+    con, cfg, n=30, sites=None, peak_hours=False, reason="audit", seed=0, exclude=(), **_
+):
     from kit.annotation.workbench import recording_candidates
 
-    return recording_candidates(con, cfg, n, sites, peak_hours, reason, seed)
+    return recording_candidates(con, cfg, n, sites, peak_hours, reason, seed, exclude)
 
 
-def random_window_candidates(con, cfg, n=20, sites=None, peak_hours=True, seed=0, **_):
+def random_window_candidates(
+    con, cfg, n=20, sites=None, peak_hours=True, seed=0, exclude=(), **_
+):
     from kit.annotation.workbench import random_candidates
 
-    return random_candidates(con, cfg, n, sites, peak_hours, seed)
+    return random_candidates(con, cfg, n, sites, peak_hours, seed, exclude)
 
 
 # Négatifs qui ne disent rien d'un son : fond écouté, artefact, doute, bord.
@@ -350,15 +468,18 @@ def named_negatives(labels: pd.Series) -> np.ndarray:
 
 
 def negative_mining_candidates(
-    con, cfg, encoder_id, n=50, mode="unlikely", version="default", target=None, **_
+    con, cfg, encoder_id, n=50, mode="unlikely", version="default", target=None, exclude=(), **_
 ) -> pd.DataFrame:
-    """Négatifs durs probables, à écouter puis réinjecter.
+    """Négatifs durs probables, à écouter puis réinjecter, une fenêtre par enregistrement. Les
+    fenêtres déjà écoutées sont retirées avant ce choix : une file suivante propose d'autres
+    enregistrements, ou d'autres fenêtres des mêmes, au lieu d'être vide.
 
     - `unlikely` : meilleurs scores de la tête dans les enregistrements sans positif, là où
       la cible est improbable (mois creux, `activity.reference.low_months`, ou hors des heures
       de pic) : ce qui score haut là est d'abord un faux ami. Un enregistrement sans heure
       (`start_utc` vide) n'est ni dans un mois creux ni hors des heures de pic : il n'entre
-      pas dans ce tri (il ne le remplit que si aucun daté n'est improbable) ;
+      pas dans ce tri. Quand les enregistrements improbables n'ont plus aucune fenêtre à
+      écouter (ou qu'il n'y en a pas), la file prend parmi tous les enregistrements sans positif ;
     - `false_friends` : fenêtres proches des faux amis déjà annotés (tout négatif étiqueté hors
       du fond : oiseaux, amphibiens, faux amis, étiquettes ajoutées `custom_…` ; avec
       `target`, aussi les positifs des autres cibles) et loin des positifs (recherche par
@@ -386,11 +507,11 @@ def negative_mining_candidates(
         hours = local.dt.hour + local.dt.minute / 60
         off_peak = dated & ~in_hours(hours, cfg["peak_hours_local"])  # heure connue, hors pic
         unlikely = set(rec.index[local.dt.month.isin(low).to_numpy() | off_peak])
-        pool = scores[~scores["recording_id"].isin(positives)]
-        narrowed = pool[pool["recording_id"].isin(unlikely)]
-        pool = narrowed if len(narrowed) else pool
-        best = pool.sort_values("score", ascending=False).drop_duplicates("recording_id")
-        return _finish(con, best.head(n), "mining_unlikely", "mining")
+        pool = scores[~scores["recording_id"].isin(positives | set(exclude))]
+        best = _best_unheard(con, pool[pool["recording_id"].isin(unlikely)], n)
+        if best.empty:  # aucun improbable, ou tous écoutés
+            best = _best_unheard(con, pool, n)
+        return _finish(con, best, "mining_unlikely", "mining")
     if mode == "false_friends":
         from kit.inputs.dataset import gap_radius_of
         from kit.inputs.frozen import frozen_recordings
@@ -419,11 +540,23 @@ def negative_mining_candidates(
                 "faux ami, étiquette ajoutée custom_…) : pas de requête"
             )
         positives = X[judged & (y == 1)]
-        found = search(
-            X[friends], store, k=n * 3, negatives=positives if len(positives) else None
-        )
-        found = found.drop_duplicates("recording_id").head(n).assign(dur_s=params["window_s"])
-        return _finish(con, found, "mining_false_friends", "mining")
+
+        def find(k: int) -> pd.DataFrame:
+            return search(
+                X[friends], store, k=k, negatives=positives if len(positives) else None
+            )
+
+        def finish(found: pd.DataFrame) -> pd.DataFrame:
+            # −inf : fenêtre arrêtée, sans embedding, qu'une recherche large finit par rendre.
+            usable = np.isfinite(found["score"].astype(float))
+            usable &= ~found["recording_id"].isin(exclude)
+            found = found[usable].assign(dur_s=params["window_s"])
+            kept = _finish(con, found, "mining_false_friends", "mining")
+            return kept.drop_duplicates("recording_id")
+
+        # Les faux amis annotés et leurs voisines écoutées sont les plus proches : k les compte.
+        k = _enlarged(con, n * 3, exclude) + len(data)
+        return _fill(find, finish, n, k)[1].head(n).reset_index(drop=True)
     raise ValueError(f"mode inconnu : {mode!r} (unlikely ou false_friends)")
 
 
@@ -456,7 +589,7 @@ def stratum_quotas(
 
 
 def phenology_candidates(
-    con, cfg, n=40, whole=False, sites=None, seed=0, target=None, **_
+    con, cfg, n=40, whole=False, sites=None, seed=0, target=None, exclude=(), **_
 ) -> pd.DataFrame:
     """Template d'échantillonnage phénologique (`selection.phenology`) : strates « priorité »
     (heures de pic, mois forts), « secondaire » (heures de pic, mois secondaires) et « hors
@@ -473,7 +606,12 @@ def phenology_candidates(
     son quota (`stratum_quotas`). Heure locale : décalage du site de chaque jeu
     (`core.heures.utc_offsets`) ; plages qui passent minuit permises (`in_hours`).
     `target` : strates de cette cible (bloc `ecologie` de `cibles.yaml`, `labels.config_for`,
-    S44) ; sans elle, celles de la configuration."""
+    S44) ; sans elle, celles de la configuration.
+
+    Déjà écoutés : retirés avant les quotas, comme `random_candidates` et `recording_candidates`
+    (la graine est fixe, une deuxième file retirait tout ce qu'elle tirait). Fenêtres : un
+    enregistrement écouté en partie n'offre que ses fenêtres libres, un tout écouté sort du
+    tirage ; `whole` : ceux écoutés en entier sortent. Rien d'écouté : le tirage d'avant."""
     from kit.embedding.embed import select_recordings
     from kit.embedding.grid import window_grid
     from kit.inputs.qc import excluding_flags
@@ -483,8 +621,21 @@ def phenology_candidates(
     pcfg = cfg.get("selection", {}).get("phenology", {})
     rng = np.random.default_rng(seed)
     recordings = select_recordings(con, exclude_flags=excluding_flags(cfg))
+    recordings = recordings[~recordings["recording_id"].isin(exclude)]
     if sites:
         recordings = recordings[recordings["site"].str.lower().isin({s.lower() for s in sites})]
+    w3 = cfg["grids"]["w3"]
+    unheard: dict[str, list[float]] = {}
+    if whole:
+        recordings = _drop_labelled(
+            con,
+            recordings.assign(
+                offset_s=0.0, dur_s=recordings["duration_s"].astype(float).round(2)
+            ),
+        )
+    else:
+        unheard = _unheard_offsets(con, recordings, w3["window_s"], w3["hop_s"])
+        recordings = recordings[recordings["recording_id"].map(lambda r: unheard.get(r) != [])]
     if recordings.empty:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
     local = local_datetimes(recordings["start_utc"], utc_offsets(cfg, recordings["dataset"]))
@@ -515,24 +666,27 @@ def phenology_candidates(
         _round_robin(recordings[recordings["stratum"] == "undated"], "mic_id", n_undated, rng)
     )
     chosen = pd.concat(picked) if picked else recordings.iloc[:0]
-    w3 = cfg["grids"]["w3"]
-    if whole:
-        chosen = chosen.assign(offset_s=0.0, dur_s=chosen["duration_s"].astype(float).round(2))
-    else:
+    if not whole:
         offsets = []
         for r in chosen.itertuples():
-            grid = window_grid(r.duration_s or w3["window_s"], w3["window_s"], w3["hop_s"])
-            offsets.append(grid[int(rng.integers(len(grid)))][0])
+            grid = unheard.get(r.recording_id) or [
+                a
+                for a, _ in window_grid(
+                    r.duration_s or w3["window_s"], w3["window_s"], w3["hop_s"]
+                )
+            ]
+            offsets.append(grid[int(rng.integers(len(grid)))])
         chosen = chosen.assign(offset_s=offsets, dur_s=w3["window_s"])
     return _finish(con, chosen, "phenology_" + chosen["stratum"], "phenology")
 
 
 def suspect_candidates(
-    con, cfg, encoder_id, n=50, version="default", target=None, **_
+    con, cfg, encoder_id, n=50, version="default", target=None, exclude=(), **_
 ) -> pd.DataFrame:
     """Enregistrements « suspect » (détection isolée, §1) des décisions de la tête d'une cible :
-    la fenêtre qui a déclenché. Faux positif probable, ou chant ponctuel (à demander au
-    tuteur)."""
+    la fenêtre de meilleur score. Faux positif probable, ou chant ponctuel (à demander au
+    tuteur). Les déjà écoutées sont retirées avant de couper à `n` ; l'enregistrement ne revient
+    pas avec une autre fenêtre, car la détection à juger est cette fenêtre-là."""
     from kit.service import fusion_id
 
     model_id, params = _head_model(con, encoder_id, version, target, cfg)
@@ -551,10 +705,11 @@ def suspect_candidates(
         con,
         params=(encoder_id, params["version"], *(x for p in prefixes for x in (len(p), p))),
     )
+    rows = rows[~rows["recording_id"].isin(exclude)]
     if rows.empty:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
     best = _best_windows(con, model_id, rows["recording_id"]).sort_values("score", ascending=False)
-    return _finish(con, best.head(n), "suspect", "suspect")
+    return _finish(con, best, "suspect", "suspect").head(n)
 
 
 def _interval_gaps(
@@ -601,21 +756,24 @@ def _interval_gaps(
 
 
 def gap_candidates(
-    con, cfg, encoder_id=None, n=50, mode="scores", version="default", target=None, **_
+    con, cfg, encoder_id=None, n=50, mode="scores", version="default", target=None, exclude=(),
+    **_
 ) -> pd.DataFrame:
     """Faux négatifs suspects : fenêtres négatives encadrées de positives à moins de
     `signal_processing.gap_radius_s` (le miroir des détections isolées, DECISIONS n° 102).
 
     - `scores` : fenêtres sous le seuil de la tête, encadrées de fenêtres au-dessus dans le même
       enregistrement ; les plus hautes d'abord, une par enregistrement. Si A. blanci y chante,
-      ce sont les positifs que le modèle rate : les plus utiles à annoter ;
+      ce sont les positifs que le modèle rate : les plus utiles à annoter ; un trou écouté laisse
+      la place au suivant du même enregistrement (`_best_unheard`) ;
     - `labels` : négatifs annotés entre deux positifs annotés, à réécouter (la réponse s'ajoute
       comme une correction, jamais par-dessus) : fenêtres de l'ancienne table `labels`, et trous
       écoutés entre deux intervalles positifs des extraits du poste (`_interval_gaps`). Sans
       aucun label de fenêtre (détecteur annoté au poste ou par import), seuls ces trous.
       `target` : entre deux positifs de cette cible, le chant d'une autre compris dans le trou
       (sans elle, à plusieurs cibles : leur réunion, un trou entre deux cibles différentes) ;
-      un extrait où elle n'était pas cherchée n'en donne pas.
+      un extrait où elle n'était pas cherchée n'en donne pas. `exclude` n'y joue pas : aucun
+      modèle ne choisit ces réécoutes (docstring du module).
 
     Rayon : celui de la cible si elle en a un (bloc `ecologie`, `dataset.gap_radius_of`, S44).
     """
@@ -699,6 +857,7 @@ def gap_candidates(
     )
     if scores.empty:
         raise ValueError(f"aucun score pour {model_id} (lancer `kit <détecteur> score`)")
+    scores = scores[~scores["recording_id"].isin(exclude)]
     threshold = float(params["threshold"])
     holes = []
     for _, part in scores.groupby("recording_id"):
@@ -710,9 +869,7 @@ def gap_candidates(
         holes.append(part[mask])
     if not holes:
         return pd.DataFrame(columns=CANDIDATE_COLUMNS)
-    found = pd.concat(holes).sort_values("score", ascending=False)
-    found = found.drop_duplicates("recording_id").head(n)
-    return _finish(con, found, "gap_scores", "gap")
+    return _finish(con, _best_unheard(con, pd.concat(holes), n), "gap_scores", "gap")
 
 
 _DISPATCH = {
@@ -736,7 +893,12 @@ def select_candidates(
     encoder_id: str | None = None,
     **options: Any,
 ) -> pd.DataFrame:
-    """File de candidats de la méthode `method` (voir le tableau du module)."""
+    """File de candidats de la méthode `method` (voir le tableau du module). Les points d'écoute
+    de test du plan sont retirés avant le choix (docstring du module) ;
+    `attrs["test_points_skipped"]` compte leurs enregistrements dans l'inventaire du site et du
+    jeu demandés (`_held_count`), `test_points_note` le dit."""
+    from kit.inputs.frozen import reserved_recordings
+
     if method not in _DISPATCH:
         raise ValueError(f"méthode inconnue : {method!r} (connues : {SELECTION_METHODS})")
     if options.get("target") is not None and method not in READS_TARGET:
@@ -747,8 +909,47 @@ def select_candidates(
     if method in NEEDS_ENCODER:
         if not encoder_id:
             raise ValueError(f"{method} demande un encodeur (stock d'embeddings)")
-        return _DISPATCH[method](con, cfg, encoder_id, **options)
-    return _DISPATCH[method](con, cfg, encoder_id=encoder_id, **options)
+    again = method == "gaps" and options.get("mode", "scores") == "labels"
+    exclude = set() if again else reserved_recordings(cfg)
+    find = _DISPATCH[method]
+    out = find(con, cfg, encoder_id=encoder_id, **{**options, "exclude": exclude})
+    # Le poste donne `site` et `sites` ensemble : seule compte l'option que la méthode lit.
+    reads = inspect.signature(find).parameters
+    asked = {k: options.get(k) for k in ("site", "sites", "dataset") if k in reads}
+    if held := _held_count(con, exclude, **asked):
+        out.attrs["test_points_skipped"] = held
+    return out
+
+
+def _held_count(
+    con: sqlite3.Connection,
+    exclude: Collection[str],
+    site: str | None = None,
+    sites: list[str] | None = None,
+    dataset: str | None = None,
+) -> int:
+    """Enregistrements `exclude` de ce qui est demandé : un `site` et un jeu exacts (stock), ou
+    des `sites` sans tenir compte de la casse (tirages dans l'inventaire) ; tous sans filtre."""
+    if not exclude:
+        return 0
+    rec = pd.read_sql_query("SELECT recording_id, dataset, site FROM recordings", con)
+    rec = rec[rec["recording_id"].isin(exclude)]
+    if site:
+        rec = rec[rec["site"] == site]
+    if sites:
+        rec = rec[rec["site"].str.lower().isin({s.lower() for s in sites})]
+    if dataset:
+        rec = rec[rec["dataset"] == dataset]
+    return len(rec)
+
+
+def test_points_note(queue: pd.DataFrame) -> str:
+    """Ce que la garde du jeu de test a retiré du choix d'une file (`select_candidates`) ou de la
+    carte (`embedding_map`) ; vide si elle n'a rien retiré."""
+    n = queue.attrs.get("test_points_skipped")
+    if not n:
+        return ""
+    return f"{n} enregistrements des points d'écoute de test du plan écartés avant le choix"
 
 
 def queue_dir(cfg: dict) -> Path:
@@ -793,6 +994,8 @@ def _queue_readme(candidates: pd.DataFrame, name: str, about: dict | None) -> st
         lines += ["## Réglages", ""]
         lines += [f"- {key} : {value}" for key, value in about.items() if value not in (None, "")]
         lines.append("")
+    if note := test_points_note(candidates):
+        lines += [f"{note}.", ""]
     for column, title in (("reason", "Motifs"), ("site", "Sites")):
         if column in candidates and candidates[column].notna().any():
             lines += [f"## {title}", ""]
@@ -809,17 +1012,43 @@ def cluster_path(cfg: dict, encoder_id: str) -> Path:
     return config_path(cfg, "reports") / "clusters" / f"{encoder_id.replace(':', '_')}.parquet"
 
 
+_HELD_IN_GROUPS: dict[tuple, set[str]] = {}  # (`_groups`) une lecture de l'inventaire par fichier
+
+
+def _groups(cfg: dict, encoder_id: str) -> pd.DataFrame:
+    """Groupes gardés par `cluster_candidates`, sans les enregistrements des points d'écoute de
+    test : un fichier écrit avant la partition, ou garde levée, en contient, et l'étiquetage en
+    bloc les toucherait. Les enregistrements à retirer sont gardés en mémoire tant que ni les
+    groupes ni la partition ne changent : le poste relit les groupes à chaque clic, et
+    `reserved_recordings` lit tout l'inventaire (plus d'une seconde sur la base de Blanci)."""
+    from kit.inputs.frozen import partition_guard, reserved_recordings
+
+    path = cluster_path(cfg, encoder_id)
+    assignments = pd.read_parquet(path)
+    guard = partition_guard(cfg)
+    if guard is None or not guard[1]:
+        return assignments
+    files = [(str(p), p.stat().st_mtime_ns) for p in (path, guard[0])]
+    key = (*files, str(config_path(cfg, "db")))
+    if key not in _HELD_IN_GROUPS:
+        members = set(assignments["recording_id"])
+        _HELD_IN_GROUPS[key] = members & reserved_recordings(cfg)
+    held = assignments["recording_id"].isin(_HELD_IN_GROUPS[key])
+    return assignments[~held].reset_index(drop=True)
+
+
 def cluster_status(
     con: sqlite3.Connection, cfg: dict, encoder_id: str, min_checked: int = 10
 ) -> pd.DataFrame:
     """Par groupe : taille, fenêtres écoutées, labels entendus, homogène (assez d'écoutes, un
-    seul label) — c'est ce qui autorise l'étiquetage en bloc."""
+    seul label) — c'est ce qui autorise l'étiquetage en bloc. Sans les fenêtres des points
+    d'écoute de test (`_groups`)."""
     path = cluster_path(cfg, encoder_id)
     if not path.exists():
         raise ValueError(
             f"aucun groupe pour {encoder_id} (kit <détecteur> select --method cluster)"
         )
-    assignments = pd.read_parquet(path)
+    assignments = _groups(cfg, encoder_id)
     # Écoutées une à une : labels de fenêtre (hors « bulk ») et intervalles (n° 182).
     status = annotation_status(con, assignments, ignore_sources=("bulk",))
     heard = assignments.assign(label=status["label"])[status["heard"]]
@@ -851,7 +1080,7 @@ def cluster_proposals(
     ready = status[status["homogeneous"]]
     if ready.empty:
         return ready.assign(n_todo=pd.Series(dtype=int))
-    assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
+    assignments = _groups(cfg, encoder_id)
     members = assignments[assignments["cluster"].isin(ready["cluster"])]
     ready = ready[~ready["cluster"].isin(_unsearched_in(con, members))]
     members = members[members["cluster"].isin(ready["cluster"])]
@@ -895,7 +1124,8 @@ def label_cluster(
     `force`) si une cible n'était pas cherchée dans une de ces écoutes (projet d'une seule cible,
     S37 de l'audit de portabilité), ou y est douteuse : un label de fenêtre vaut pour toutes les
     cibles, le groupe entier deviendrait un négatif de celle-là. `conditions.forced` des labels :
-    vrai si `force` a passé outre un de ces refus."""
+    vrai si `force` a passé outre un de ces refus. Les points d'écoute de test ne sont jamais
+    étiquetés en bloc, même avec `force` (`_groups`), sauf si `plan.hold_out_test: false`."""
     from kit.heads.cluster import NOISE
     from kit.service import append_labels_bulk
 
@@ -903,7 +1133,9 @@ def label_cluster(
         raise ValueError("le bruit HDBSCAN (−1) n'est pas un groupe")
     status = cluster_status(con, cfg, encoder_id, min_checked).set_index("cluster")
     if cluster not in status.index:
-        raise ValueError(f"groupe inconnu : {cluster}")
+        raise ValueError(
+            f"groupe inconnu, ou tout entier sur des points d'écoute de test : {cluster}"
+        )
     row = status.loc[cluster]
     heard = row["label"]
     if not row["homogeneous"] and not force:
@@ -916,7 +1148,7 @@ def label_cluster(
         raise ValueError("label à donner : le groupe n'a pas de label unique")
     if heard is not None and label != heard and not force:
         raise ValueError(f"le groupe {cluster} a été entendu « {heard} », pas « {label} »")
-    assignments = pd.read_parquet(cluster_path(cfg, encoder_id))
+    assignments = _groups(cfg, encoder_id)
     members = assignments.loc[assignments["cluster"] == cluster]
     codes = _unsearched_in(con, members).get(int(cluster), [])
     if codes and not force:
@@ -956,17 +1188,23 @@ def embedding_map(
     seed: int = 0,
 ) -> pd.DataFrame:
     """Échantillon du stock projeté en 2-D (x, y) avec son label s'il en a un et son score de
-    tête s'il existe : la carte du poste d'annotation, où l'on entoure une zone à écouter.
+    tête s'il existe : la carte du poste d'annotation, où l'on entoure une zone à écouter. Les
+    points d'écoute de test du plan n'y sont pas : la zone entourée devient une file.
+    `attrs["test_points_skipped"]` les compte, comme dans `select_candidates`.
 
     `method` : umap (si installé), tsne, pca ; auto = umap sinon t-SNE (PCA au-delà de 20 000
     fenêtres, t-SNE devenant lent)."""
     from sklearn.decomposition import PCA
 
-    meta, X = _store(cfg, encoder_id).sample(n, filters={"site": site} if site else None, seed=seed)
-    open_rows = ~gated_mask(meta)
-    meta, X = meta[open_rows].reset_index(drop=True), l2_normalize(X[open_rows])
+    from kit.inputs.frozen import reserved_recordings
+
+    exclude = reserved_recordings(cfg)
+    held = _held_count(con, exclude, site=site)
+    meta, X = _open_sample(con, cfg, encoder_id, n, site, seed, exclude)
+    X = l2_normalize(X)
     if len(meta) < 3:
-        raise ValueError(f"trop peu d'embeddings pour {encoder_id}")
+        beyond = " hors des points d'écoute de test" if held else ""
+        raise ValueError(f"trop peu d'embeddings pour {encoder_id}{beyond}")
     Z = PCA(n_components=min(50, X.shape[1], len(X) - 1), random_state=seed).fit_transform(X)
     if method == "auto":
         try:
@@ -990,12 +1228,19 @@ def embedding_map(
         raise ValueError(f"projection inconnue : {method!r} (umap, tsne, pca)")
     out = meta.assign(x=xy[:, 0], y=xy[:, 1], dur_s=encoder_params(con, encoder_id)["window_s"])
     status = annotation_status(con, out)  # labels de fenêtre et intervalles (n° 182)
-    return out.assign(label=status["label"].where(status["heard"], "non écouté"))
+    out = out.assign(label=status["label"].where(status["heard"], "non écouté"))
+    if held:
+        out.attrs["test_points_skipped"] = held
+    return out
 
 
 def map_selection(con: sqlite3.Connection, selected: pd.DataFrame) -> pd.DataFrame:
-    """File de candidats à partir des points entourés sur la carte."""
-    return _finish(con, selected.assign(score=np.nan), "map", "coverage")
+    """File de candidats à partir des points entourés sur la carte, avec le compte des
+    enregistrements de test que la carte a écartés (`test_points_note`)."""
+    out = _finish(con, selected.assign(score=np.nan), "map", "coverage")
+    if held := selected.attrs.get("test_points_skipped"):
+        out.attrs["test_points_skipped"] = held
+    return out
 
 
 # --- Passerelle vers un outil externe (Raven, Audacity, YAPAT…) -----------------------------------

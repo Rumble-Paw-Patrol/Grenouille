@@ -23,7 +23,7 @@ import math
 import sqlite3
 import unicodedata
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -204,10 +204,13 @@ def random_candidates(
     sites: list[str] | None = None,
     peak_hours: bool = True,
     seed: int = 0,
+    exclude: Collection[str] = (),
 ) -> pd.DataFrame:
     """`n` fenêtres au hasard, à parts égales entre sites puis micros, aux heures de pic.
 
     La strate aléatoire mesure les faux négatifs : ce qu'aucun modèle n'a proposé (§5).
+    `exclude` : enregistrements retirés avant le tirage (points d'écoute de test du plan,
+    `selection.select_candidates`).
     """
     from kit.inputs.qc import excluding_flags
 
@@ -219,6 +222,7 @@ def random_candidates(
         dataset_offsets=dataset_offsets(cfg),
         exclude_flags=excluding_flags(cfg),
     )
+    recordings = recordings[~recordings["recording_id"].isin(exclude)]
     if sites:
         wanted = {s.lower() for s in sites}
         recordings = recordings[recordings["site"].str.lower().isin(wanted)]
@@ -319,6 +323,7 @@ def recording_candidates(
     peak_hours: bool = False,
     reason: str = "audit",
     seed: int = 0,
+    exclude: Collection[str] = (),
 ) -> pd.DataFrame:
     """`n` enregistrements à écouter en entier, à parts égales entre micros puis heures locales.
 
@@ -326,7 +331,8 @@ def recording_candidates(
     ne dépend d'aucun détecteur) et au jeu gelé (§6 : 60 enregistrements stratifiés
     par micro et heure). La fenêtre couvre tout l'enregistrement : son label vaut pour toutes
     les fenêtres de la grille (annotation par enregistrement, §5). Source « audit ».
-    Les enregistrements qui portent déjà un label d'enregistrement entier sont écartés.
+    Les enregistrements qui portent déjà un label d'enregistrement entier sont écartés, comme
+    ceux d'`exclude` (points d'écoute de test du plan, `selection.select_candidates`).
     """
     from kit.inputs.qc import excluding_flags
 
@@ -338,6 +344,7 @@ def recording_candidates(
         dataset_offsets=dataset_offsets(cfg),
         exclude_flags=excluding_flags(cfg),
     )
+    recordings = recordings[~recordings["recording_id"].isin(exclude)]
     if sites:
         wanted = {s.lower() for s in sites}
         recordings = recordings[recordings["site"].str.lower().isin(wanted)]
@@ -748,11 +755,14 @@ def progress(
     con: sqlite3.Connection,
     queue: pd.DataFrame,
     annotator: str | list[str | None] | None = None,
+    only: Collection[str] | None = None,
 ) -> pd.Series:
     """Pour chaque candidat : le label qui se déduit des extraits écoutés qui le couvrent
     (A. blanci s'il touche une fenêtre tracée, `interval_labels`), sinon None. Avec `annotator`
     (un nom ou une liste, `visible_annotators`), seuls leurs envois comptent : on écoute la même
-    file sans voir ce que les annotateurs masqués ont répondu (§5)."""
+    file sans voir ce que les annotateurs masqués ont répondu (§5). `only` : seules ces
+    étiquettes de fenêtre sont lues, aux mêmes règles de recouvrement (`queue_mask` : un taxon
+    qu'une cible du même extrait cacherait)."""
     from kit.inputs.dataset import interval_labels, load_spans, recording_durations
 
     ids = _window_ids(queue)
@@ -764,9 +774,10 @@ def progress(
             "dur_s": queue["dur_s"].to_numpy(dtype=float),
         }
     ).drop_duplicates("window_id")
-    derived = interval_labels(
-        *load_spans(con, annotator), grid, durations=recording_durations(con)
-    )
+    spans, intervals = load_spans(con, annotator)
+    if only is not None:  # tous les extraits restent : une réécoute corrige toujours
+        intervals = intervals[intervals["label"].isin(only)]
+    derived = interval_labels(spans, intervals, grid, durations=recording_durations(con))
     latest = dict(zip(derived["window_id"], derived["label"], strict=True))
     return pd.Series([latest.get(i) for i in ids], index=queue.index, dtype=object)
 
@@ -847,8 +858,12 @@ def queue_mask(
       aucune, un commentaire, ou des avis différents (l'un positif, un autre négatif).
       Chacun compte par sa dernière réponse ; `everyone` : les noms à comparer, ceux de la
       base par défaut.
-    Un extrait jamais écouté n'a pas de contenu : tout filtre de contenu l'écarte."""
-    from kit.inputs.labels import POSITIVE_LABELS
+    Un extrait jamais écouté n'a pas de contenu : tout filtre de contenu l'écarte.
+    `progress` ne rend qu'une étiquette par extrait, celle d'une cible du détecteur dès qu'il y
+    en a une : les autres taxons de `positives` et, à plusieurs cibles, chaque cible sont donc
+    cherchés aussi à part, parmi les seules fenêtres qui les portent. Jamais ensemble : une cible
+    à peine effleurée (`edge`) cacherait encore un autre taxon."""
+    from kit.inputs.labels import POSITIVE_LABELS, TARGET_CODES, target_of
 
     keep_mask = pd.Series(True, index=queue.index)
     if skip is not False:
@@ -873,9 +888,16 @@ def queue_mask(
         names = [n for n in names if (n or "").casefold() in allowed]
     pos = pd.Series(False, index=queue.index)
     neg = pd.Series(False, index=queue.index)
+    apart: dict[str | None, list[str]] = {}  # cible → ses étiquettes ; None : hors cibles
+    for label in positives or ():
+        apart.setdefault(target_of(label), []).append(label)
+    if len(TARGET_CODES) == 1:  # une seule cible : `progress` la rend déjà
+        apart = {code: labels for code, labels in apart.items() if code is None}
     for name in dict.fromkeys(names):
         heard = progress(con, queue, [name])
         positive = heard.isin(POSITIVE_LABELS if positives is None else positives)
+        for labels in apart.values():
+            positive |= progress(con, queue, [name], only=labels).isin(labels)
         pos |= positive
         neg |= heard.notna() & ~positive
     if content == "positive":

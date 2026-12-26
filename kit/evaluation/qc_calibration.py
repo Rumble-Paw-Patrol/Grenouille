@@ -8,8 +8,11 @@ enregistrements où A. blanci chante, sans que personne le voie.
 La calibration calcule les indices de chaque enregistrement étiqueté (et de chaque fenêtre
 étiquetée), les range par groupe — cible du drapeau (`artefact_muffled`, `rain` ou mention
 de pluie) ; à protéger (A. blanci) ; autres — et propose pour chaque drapeau le seuil qui
-signale le plus de cibles sans signaler aucun enregistrement à A. blanci. Elle n'écrit
-rien dans la config : le seuil proposé se reporte à la main dans le `local.yaml` du détecteur.
+signale le plus de cibles en restant sous l'indice de chaque enregistrement à A. blanci. Le son
+étouffé se juge ensuite par suites d'enregistrements (carte CUSUM) : au seuil proposé, une suite
+peut encore retenir un enregistrement à A. blanci. `species_flagged_suggested` les compte ; au-delà
+de 0, choisir le réglage avec `--grille`. Rien n'est écrit dans la config : le seuil proposé se
+reporte à la main dans le `local.yaml` du détecteur.
 
 Le son étouffé a trois réglages : `muffled_grid` essaie la référence et le seuil de la carte CUSUM,
 `cutoff_table` la coupure du rapport, jugés sur les écoutes du détecteur (F61 de l'audit de
@@ -73,13 +76,15 @@ CUTOFF_FACTORS = (0.25, 0.5, 1.0, 2.0)
 
 
 def _group(label: pd.Series, tags: pd.Series) -> np.ndarray:
+    """Groupe de chaque fenêtre. L'espèce passe avant la pluie : un chant entendu sous la pluie
+    reste à protéger."""
     return np.select(
         [
             label.isin(["artefact_muffled", "artefact_in_bag"]),
-            (label == "rain") | tags.map(lambda t: "rain" in t),
             label.isin(POSITIVE_LABELS),
+            (label == "rain") | tags.map(lambda t: "rain" in t),
         ],
-        ["muffled", "rain", SPECIES_GROUP],
+        ["muffled", SPECIES_GROUP, "rain"],
         default="other",
     )
 
@@ -348,21 +353,23 @@ def _flagged_now(
 
 def _flagged_suggested(
     targets: pd.Series,
+    protected: pd.Series,
     suggestion: float,
     direction: str,
     flag: str,
     indices: pd.DataFrame,
     thresholds: dict[str, Any],
     key: str,
-) -> int:
-    """Cibles signalées au seuil proposé, par la même règle que « aux seuils actuels » :
-    pour `muffled`, la carte CUSUM avec le seuil proposé comme référence."""
-    if flag != "muffled":
-        return _raised(targets, suggestion, direction)
-    if not np.isfinite(suggestion):
-        return 0
-    bagged = bagged_recordings(indices, thresholds | {key: suggestion})
-    return _flagged_now(targets, suggestion, direction, flag, bagged)
+) -> tuple[int, int]:
+    """(cibles, enregistrements à protéger) signalés au seuil proposé, par la même règle que « aux
+    seuils actuels » : pour `muffled`, la carte CUSUM avec le seuil proposé comme référence."""
+    bagged: set[str] = set()
+    if flag == "muffled" and np.isfinite(suggestion):
+        bagged = bagged_recordings(indices, thresholds | {key: suggestion})
+    return (
+        _flagged_now(targets, suggestion, direction, flag, bagged),
+        _flagged_now(protected, suggestion, direction, flag, bagged),
+    )
 
 
 def _judged(
@@ -472,7 +479,11 @@ def suggest_thresholds(indices: pd.DataFrame, thresholds: dict[str, Any]) -> pd.
     contient au moins une fenêtre A. blanci ; « cible » s'il contient une fenêtre du drapeau.
     Pour `muffled`, seuls comptent les enregistrements dont la f_e permet d'en juger
     (`hf_measurable_mask`, S82) : un `hf_ratio` ≈ 0 par construction ne doit pas tirer le seuil
-    proposé."""
+    proposé.
+
+    Le seuil est choisi enregistrement par enregistrement, mais `muffled` retient des suites
+    entières : `species_flagged_suggested` compte les enregistrements à protéger qu'il écarterait
+    quand même, et la raison renvoie alors à `--grille` (`muffled_grid`)."""
     recordings = indices.groupby("recording_id").agg(
         groups=("group", lambda g: set(g)), **{c: (c, "first") for c in indices if c[:2] == "r_"}
     )
@@ -493,6 +504,14 @@ def suggest_thresholds(indices: pd.DataFrame, thresholds: dict[str, Any]) -> pd.
             targets = pd.Series(dtype=float)
         current = float(thresholds[key])
         suggestion, why = _suggest(targets.to_numpy(), protected.to_numpy(), direction)
+        hit, wrong = _flagged_suggested(
+            targets, protected, suggestion, direction, flag, indices, thresholds, key
+        )
+        if wrong:
+            why += (
+                f" ; mais la carte CUSUM retiendrait {wrong} enregistrement(s) où l'espèce chante :"
+                " choisir le réglage avec --grille"
+            )
         rows.append(
             {
                 "flag": flag,
@@ -505,9 +524,8 @@ def suggest_thresholds(indices: pd.DataFrame, thresholds: dict[str, Any]) -> pd.
                 "species_recordings": len(protected),
                 "species_flagged_now": _flagged_now(protected, current, direction, flag, bagged),
                 "suggested": suggestion,
-                "targets_flagged_suggested": _flagged_suggested(
-                    targets, suggestion, direction, flag, indices, thresholds, key
-                ),
+                "targets_flagged_suggested": hit,
+                "species_flagged_suggested": wrong,
                 "reason": why,
             }
         )

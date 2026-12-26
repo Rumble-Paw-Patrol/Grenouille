@@ -12,9 +12,12 @@ Lit `resultats/tirage.parquet`, `resultats/paires_pluie.csv` et l'échantillon d
   pluie (`pluie`), contre d'autres sites sous la pluie ou au calme ; par délai et à tranche
   horaire égale ;
 - `point2_controles.csv` : `averse` = pluie face à une autre pluie du même point un autre jour (pas
-  la même averse), contre les autres sites sous la pluie ; `site_revisite` = pour chaque campagne
-  de 2026 d'un site visité deux fois, part des 10 voisines hors du point qui viennent de l'autre
-  passage, face au hasard ;
+  la même averse), contre les autres sites sous la pluie. Pour chaque campagne de 2026 d'un site
+  visité deux fois, part des 10 voisines qui viennent de chacune des autres campagnes, face au
+  hasard : `site_revisite` = l'autre passage sur le site, `autre_campagne` = les autres. La
+  campagne de la fenêtre n'est pas candidate, ni pour les voisines ni pour le hasard : elle
+  prendrait de 5 à 82 % des voisines selon la campagne et l'encodeur (67 à 82 % pour Mataroni de
+  janvier) et cacherait la différence entre les autres ;
 - `point2.json` : réglages, effectifs, commit.
 """
 
@@ -120,26 +123,50 @@ def other_day_rain(data, X, encoder, args) -> dict:
     res = V.rain_contest(X, rows_of, pairs, pool)
     means = V.point_means(res, pairs["point"], pairs["campagne"])
     est, lo, hi, _ = V.weighted_interval(means, args.tirages, args.graine)
-    return {"encodeur": encoder, "controle": "averse", "campagne": "toutes", "n": len(pairs),
-            "points": len(means), "valeur": est[2], "bas": lo[2], "haut": hi[2],
-            "hasard": 0.5}  # fmt: skip
+    return {"encodeur": encoder, "controle": "averse", "campagne": "toutes",
+            "origine": "", "n": len(pairs), "points": len(means), "valeur": est[2],
+            "bas": lo[2], "haut": hi[2], "hasard": 0.5, "rapport": est[2] / 0.5}  # fmt: skip
+
+
+def campaign_shares(
+    X: np.ndarray, campaign: np.ndarray, asked: str, k: int = 10, batch: int = 500
+) -> tuple[list[str], np.ndarray, np.ndarray]:
+    """D'où viennent les k plus proches voisines des fenêtres de `asked`, cette campagne exclue.
+
+    Renvoie les autres campagnes, la part de chacune parmi les voisines (fenêtres, campagnes) et
+    sa part parmi les candidates (ce que donnerait le hasard).
+    """
+    X, campaign = V.unit(X), np.asarray(campaign)
+    query, base = X[campaign == asked], X[campaign != asked]
+    names, codes = np.unique(campaign[campaign != asked], return_inverse=True)
+    shares = np.empty((len(query), len(names)))
+    for start in range(0, len(query), batch):
+        sim = query[start : start + batch] @ base.T
+        near = codes[np.argpartition(-sim, k - 1, axis=1)[:, :k]]
+        shares[start : start + batch] = (near[:, :, None] == np.arange(len(names))).mean(axis=1)
+    return names.tolist(), shares, np.bincount(codes) / len(codes)
 
 
 def revisited(data, X, encoder, args) -> list[dict]:
-    """Part des voisines venues de l'autre passage, campagne par campagne (même point écarté)."""
+    """Pour chaque passage d'un site revisité, part des voisines venues de chaque autre campagne
+    (sa propre campagne écartée) et rapport au hasard."""
     keep = (data["equilibre"] & (data["dataset"] == "2026")).to_numpy()
-    d = data[keep].reset_index(drop=True)
-    shares = V.neighbour_shares(X[keep], V.keys_of(d), (10,), skip=3)
-    j = V.CATEGORIES.index("site")
-    values = np.stack([shares["k10"][:, j], shares["hasard"][:, j]], axis=1)
+    d, X = data[keep].reset_index(drop=True), X[keep]
+    site_of = d.drop_duplicates("campagne").set_index("campagne")["site"]
     rows = []
-    for campaign in d.loc[values[:, 1] > 0, "campagne"].unique():
+    for campaign, site in site_of.items():
+        if (site_of == site).sum() < 2:
+            continue
+        names, shares, chance = campaign_shares(X, d["campagne"].to_numpy(), campaign)
         at = (d["campagne"] == campaign).to_numpy()
-        means = V.point_means(values[at], d.loc[at, "point"], d.loc[at, "campagne"])
+        means = V.point_means(shares, d.loc[at, "point"], d.loc[at, "campagne"])
         est, lo, hi, _ = V.weighted_interval(means, args.tirages, args.graine)
-        rows.append({"encodeur": encoder, "controle": "site_revisite", "campagne": campaign,
-                     "n": int(at.sum()), "points": len(means), "valeur": est[0], "bas": lo[0],
-                     "haut": hi[0], "hasard": est[1]})  # fmt: skip
+        for j, name in enumerate(names):
+            rows.append({"encodeur": encoder,
+                         "controle": "site_revisite" if site_of[name] == site else "autre_campagne",
+                         "campagne": campaign, "origine": name, "n": int(at.sum()),
+                         "points": len(means), "valeur": est[j], "bas": lo[j], "haut": hi[j],
+                         "hasard": chance[j], "rapport": est[j] / chance[j]})  # fmt: skip
     return rows
 
 

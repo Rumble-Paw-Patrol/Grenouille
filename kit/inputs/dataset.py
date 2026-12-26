@@ -282,10 +282,12 @@ def annotated_spans(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame
     rec = recordings_info(con, spans["recording_id"])
     _, intervals = load_spans(con)
     valid = current_intervals(spans, intervals)
+    # Deux fenêtres de mêmes bornes et même étiquette, de bandes différentes, ont la même
+    # validité (elle ne dépend que de l'extrait et des bornes) : une seule ligne à droite, sinon
+    # la jointure les multiplie.
+    key = ["span_id", "start_s", "end_s", "label", "quality"]
     intervals = intervals.merge(
-        valid[["span_id", "start_s", "end_s", "label", "quality"]].assign(valable=True),
-        on=["span_id", "start_s", "end_s", "label", "quality"],
-        how="left",
+        valid[key].drop_duplicates().assign(valable=True), on=key, how="left"
     )
     intervals["valable"] = intervals["valable"].eq(True)
     conditions = spans["conditions"].map(lambda c: json.loads(c) if c else {})

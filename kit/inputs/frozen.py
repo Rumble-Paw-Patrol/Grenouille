@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sqlite3
 import stat
 import sys
@@ -65,6 +66,23 @@ def frozen_versions(cfg: dict) -> dict[str, pd.DataFrame]:
         path.stem.removeprefix(PREFIX): pd.read_csv(path)
         for path in sorted(directory.glob(f"{PREFIX}*.csv"))
     }
+
+
+def latest_frozen(frozen: dict[str, pd.DataFrame]) -> str:
+    """La version gelée la plus récente de `frozen_versions` : la plus grande date de gel
+    (`frozen_at`, écrite par `freeze`). À date égale, ou sans cette colonne (rangée alors avant
+    les datées), le nom départage en lisant ses nombres : v10 après v9."""
+
+    def key(version: str) -> tuple[str, list]:
+        table = frozen[version]
+        dates = table["frozen_at"].dropna().astype(str) if "frozen_at" in table else []
+        parts = re.split(r"([0-9]+)", version)  # texte, nombre, texte… : toujours comparable
+        name = [int(p) if i % 2 else p for i, p in enumerate(parts)]
+        return max(dates, default=""), name
+
+    if not frozen:
+        raise ValueError("aucun jeu gelé (kit <détecteur> freeze)")
+    return max(frozen, key=key)
 
 
 def frozen_recordings(

@@ -4,7 +4,7 @@ Question : quel format, plus compact que le float16 actuel, peut servir de copie
 
 ## Réponse
 
-**Format recommandé : INT8 avec une échelle min-max par dimension, calculée sur chaque fichier Parquet, puis zstd.** Sur les deux encodeurs, ni la validation croisée ni le test `test_v1` ne montrent de perte, pour une tête dédiée au format comme pour la tête float16 appliquée à la copie. Pour l'AP par fenêtre, l'AP par enregistrement et le rappel, la borne basse de l'intervalle de la différence ne descend pas sous −0,0042 (Perch) et −0,0064 (BirdNET), la différence elle-même ne dépasse pas 0,0015 en valeur absolue, et 0 est dans tous les intervalles. Le cosinus minimal vaut 0,99986 sur 40 000 fenêtres tirées au hasard dans le stock. Taille : 9,5 Go pour les deux stocks en zstd 19 (Perch 6,6 Go, BirdNET 2,9 Go), au lieu de 26,7 Go de colonne `emb` aujourd'hui, soit 36 %. Le float16 sans perte, réécrit en zstd 19, en garde 20,2 Go.
+**Format recommandé : INT8 avec une échelle min-max par dimension, calculée sur chaque fichier Parquet, puis zstd.** Sur les deux encodeurs, ni la validation croisée ni le test `test_v1` ne montrent de perte, pour une tête dédiée au format comme pour la tête float16 appliquée à la copie. Pour l'AP par fenêtre, l'AP par enregistrement et le rappel, la borne basse de l'intervalle de la différence ne descend pas sous −0,0042 (Perch) et −0,0064 (BirdNET), la différence elle-même ne dépasse pas 0,0015 en valeur absolue, et aucun intervalle n'est entièrement du côté d'une perte. Le cosinus minimal vaut 0,99986 sur 40 000 fenêtres tirées au hasard dans le stock. Taille : 9,5 Go pour les deux stocks en zstd 19 (Perch 6,6 Go, BirdNET 2,9 Go), au lieu de 26,7 Go de colonne `emb` aujourd'hui, soit 36 %. Le float16 sans perte, réécrit en zstd 19, en garde 20,2 Go.
 
 Limite : c'est une copie avec perte, irréversible. Le float16 exact ne se retrouve qu'en réencodant l'audio. La mesure ne porte que sur la tête logistique ; les plus proches voisins, qui servent à d'autres têtes, ne sont gardés qu'à 98 à 100 %.
 
@@ -85,7 +85,7 @@ Les tailles sont comptées en octets après zstd, aux niveaux 3 (défaut de Parq
 | pca256 | 14 % | 2,2 | 34 % | 3,8 | 6,0 |
 
 - Le Parquet de Perch est aussi gros que son float16 brut : snappy ne gagne rien sur ses embeddings. Celui de BirdNET fait 52 % du brut.
-- En zstd 3, INT8 par dimension fait 42 % du Parquet pour Perch et 28 % pour BirdNET. Le niveau 19 ne gagne donc que 0 à 2 points ; sa durée n'est pas mesurée. Les autres niveaux et formats sont dans `tableaux.md`.
+- En zstd 3, INT8 par dimension fait 42 % du Parquet pour Perch et 28 % pour BirdNET. Le niveau 19 ne gagne donc que 0 à 2 points (0 pour Perch, 2 pour BirdNET 3.0.1) ; sa durée n'est pas mesurée. Les autres niveaux et formats sont dans `tableaux.md`.
 - Ces chiffres sont cohérents avec les repères du 08/12 : BYTE_STREAM_SPLIT + zstd 3 donnait 84 % (Perch) et 76 % (BirdNET), comme ici, et INT8 + zstd 19 sur Perch donnait 45 % du float16 brut, contre 43 % ici.
 
 ### Fidélité géométrique (40 000 fenêtres tirées au hasard dans le stock)
@@ -144,7 +144,7 @@ Lecture :
   - pour chaque fichier Parquet du stock, calculer le minimum et le maximum de chaque dimension ;
   - écrire les codes `uint8` = round((x − min) / (max − min) × 255) dans une colonne de liste de taille fixe `uint8[dim]`, avec `window_id`, `recording_id` et `offset_s` inchangés ;
   - ranger les deux vecteurs float32 dans les métadonnées du fichier, ou dans une petite table à côté ;
-  - comprimer en zstd 19 si le temps le permet, sinon en zstd 3, qui coûte 0 à 2 points de plus (Perch 42 % au lieu de 43 %, BirdNET 28 % au lieu de 26 % du Parquet).
+  - compression : pour Perch, zstd 3 suffit, le niveau 19 ne gagne rien (42,5 % du Parquet dans les deux cas) ; pour BirdNET 3.0.1, zstd 19 gagne 2 points (26 % contre 28 %).
 - **Lecture** : x ≈ min + code × (max − min) / 255. Garder dans la copie la fonction de décodage, `formats.dequantize_dim`, et une note sur le format.
 - **Taille attendue** : environ 9,5 Go pour les deux stocks (36 % du Parquet actuel), contre 20,2 Go pour une copie float16 sans perte en zstd 19.
 - **INT8 par vecteur** est une alternative équivalente, à une fenêtre près : chaque fenêtre se décode seule. C'est utile si l'on sauvegarde au fil de l'encodage, alors que l'échelle par dimension oblige à réécrire la copie d'un fichier dès que sa partition change (`consolidate`). Sa fidélité est un peu plus basse sur BirdNET (plus basse borne −0,009 au lieu de −0,006), et elle change environ deux fois plus de décisions de la tête.

@@ -24,7 +24,8 @@ paths:
 #   mesures bruitées, processeur chargé).
 # - AudioProtoPNet : f16, environ 10 fois plus rapide que torch (n° 208), cosinus 0,99998.
 # Pour un détecteur qui ne doit pas s'en servir : `openvino: {}` sous l'encodeur, dans son
-# local.yaml (`{}` vide ce que cette couche y met ; `null` le garderait).
+# local.yaml (`{}` vide ce que cette couche y met ; `null` le garderait). Sans ce réglage, le
+# calcul est en f32 : un stock commencé en f16 est alors refusé, il se reprend avec `f16`.
 # encoders:
 #   models:
 #     birdnet_v3_0:

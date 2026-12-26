@@ -1,17 +1,31 @@
 """Rassemble les sorties de global_bench.py en `donnees/` du rapport 07.
-Usage : rassembler_global.py <sorties> <dossier du rapport>
+Usage : rassembler_global.py <sorties> <dossier du rapport> [--n-boot N]
+
+Sorties du rapport 07 : commit 27f2ab6 (`git archive 27f2ab6 resultats/global`), dans un dossier à
+part. Pas celles du rapport 08 (6f2ff13^, 443f889) : perch_v2 et birdmae_base y ont 7 têtes au
+lieu de 3, la famille de Holm et la courbe changeraient. Le script lit aussi la base et les stocks
+des six encodeurs (`anuraset/encodage/importer_stock.py`).
+
+Tirages avec remise : `benchmark.n_boot` d'anuraset.yaml, ou `--n-boot`. La plus petite p est
+2/(n + 1) et Holm la multiplie par le nombre de comparaisons du niveau : la portée s'affiche pour
+chaque niveau (`holm_reach`), avec « ATTENTION » si aucune différence ne peut y être déclarée.
 
 - `transfert.csv` : encodeur × tête × espèce × niveau (fenêtre native, minute) : AP poolée,
   AP moyenne par site (sites où l'espèce chante), toutes les fenêtres du site tenu à l'écart.
 - `transfert_sites.csv` : la même AP, site par site.
 - `comparaisons.csv` : AP moyenne par site contre la référence fixée d'avance (perch_v2,
-  logistique), bootstrap apparié qui tire les enregistrements dans chaque site ; minute : tous
+  logistique), enregistrements tirés avec remise dans chaque site, appariés ; minute : tous
   les encodeurs ; fenêtre : seulement ceux à fenêtre de 5 s (mêmes fenêtres). Holm par niveau.
 - `seuil.csv` : fenêtre, seuil de précision 0,5 choisi sur les autres sites, appliqué au site.
+  `seuil_ailleurs` : sa valeur ; `inf` si aucun seuil n'y atteint 0,5, vide si l'espèce n'a aucun
+  positif ailleurs. `inf` ne dit rien des scores du site jugé, seulement des autres sites :
+  positives mal classées, ou bien classées dans leur site mais dépassées par les négatives d'un
+  site sans l'espèce, noté plus haut (perch_v2, logistique : PITAZU jugé à INCT41).
 - `courbe.csv` : les runs de la courbe d'amorçage.
 - `encodeurs.csv` : fenêtre, dimension, débit d'encodage mesuré (CPU 4 cœurs).
 """
 
+import argparse
 import json
 import os
 import sqlite3
@@ -24,20 +38,25 @@ import pandas as pd
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
 from kit.core.config import config_path, load_config
 from kit.embedding.store import EmbeddingStore
-from kit.evaluation.evaluate import average_precision, holm, recall_at_precision
+from kit.evaluation.evaluate import average_precision, holm, holm_reach, recall_at_precision
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apparie import minutes, paired, site_mean_ap, windows  # noqa: E402
 
-src, dst = Path(sys.argv[1]), Path(sys.argv[2]) / "donnees"
+parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+parser.add_argument("sorties", type=Path)
+parser.add_argument("rapport", type=Path)
+parser.add_argument("--n-boot", type=int, help="tirages avec remise (défaut : benchmark.n_boot)")
+args = parser.parse_args()
+src, dst = args.sorties, args.rapport / "donnees"
 dst.mkdir(parents=True, exist_ok=True)
 ENCODEURS = ["perch_v2", "perch_bird", "birdnet", "birdmae_base", "birdmae_huge", "protoclr"]
 ESPECES = ["DENMIN", "PITAZU", "PHYCUV", "LEPLAT", "BOAFAB"]
 REFERENCE = ("perch_v2", "logistic")
 WINDOW_S = {"birdnet": 3.0, "protoclr": 6.0}  # les autres : 5 s
 WINDOW_S = {e: WINDOW_S.get(e, 5.0) for e in ENCODEURS}
-N_BOOT, SEED = 1000, 0
 CFG = load_config(Path(__file__).resolve().parents[1] / "anuraset.yaml")  # config du banc
+N_BOOT, SEED = args.n_boot or int(CFG["benchmark"]["n_boot"]), 0
 
 
 _OFFSETS: dict[str, np.ndarray] = {}
@@ -49,6 +68,12 @@ def offsets(enc: str) -> np.ndarray:
         meta, _ = EmbeddingStore(config_path(CFG, "embeddings"), f"{enc}-bacpipe1.3.5@o0").load()
         _OFFSETS[enc] = meta["offset_s"].to_numpy()
     return _OFFSETS[enc]
+
+
+def say_reach(name: str, comparisons: pd.DataFrame) -> None:
+    """Affiche si une comparaison de la famille peut passer Holm avec ces tirages."""
+    reach = holm_reach(comparisons, N_BOOT) or ("aucune p chiffrée, rien n'y est jugé.", False)
+    print(f"{name} : {'' if reach[1] else 'ATTENTION, '}{reach[0]}", flush=True)
 
 
 def load(enc: str, sp: str) -> dict:
@@ -110,6 +135,7 @@ for sp in ESPECES:
                                 "site": g,
                                 "n_pos": int(y[m].sum()),
                                 "n": int(m.sum()),
+                                "seuil_ailleurs": thr,
                                 "recall_ailleurs": k / y[m].sum(),
                                 "precision_ailleurs": k / hit.sum() if hit.sum() else np.nan,
                                 "recall_sur_place": recall_at_precision(y[m], s[m], 0.5)[0],
@@ -154,11 +180,12 @@ for sp in ESPECES:
 
 comp = pd.DataFrame(comps)
 parts = []
-for _, frame in comp.groupby("level"):
+for level, frame in comp.groupby("level"):
     frame = frame.copy()
     frame["p_holm"] = holm(frame["p"].to_numpy())
     frame["significant_holm"] = frame["p_holm"] < 0.05
     parts.append(frame)
+    say_reach(f"comparaisons.csv, niveau {level}", frame)
 pd.concat(parts, ignore_index=True).to_csv(dst / "comparaisons.csv", index=False)
 pd.DataFrame(rows).to_csv(dst / "transfert.csv", index=False)
 pd.DataFrame(per_site).to_csv(dst / "transfert_sites.csv", index=False)

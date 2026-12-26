@@ -29,7 +29,7 @@ Aucune évaluation publiée de la classe « Rain » de Perch 2.0, ni d'aucune de
 
 ## Ce que nos données ajoutent (14/12/2026)
 
-- Le niveau habituel du logit change d'une campagne à l'autre : médiane par enregistrement de 1,1 à Gabaret en février 2026, 1,4 à Pai, 5,0 à Patawa Est, 5,5 à RNRT (`scripts/structure_acoustique/tirage.py`). RNRT, Pai et Gabaret sont pourtant enregistrés les mêmes jours. Le logit porte donc autre chose que la pluie (bruit de fond du lieu ou de l'enregistreur) : l'étude le prend relativement à la médiane de chaque point d'écoute.
+- Le niveau habituel du logit change d'une campagne à l'autre : médiane par enregistrement de 1,1 à Gabaret en février 2026, 1,4 à Pai, 5,0 à Patawa Est, 5,5 à RNRT (`scripts/structure_acoustique/tirage.py`). RNRT, Pai et Gabaret se recouvrent pourtant en février : sur leurs cinq jours communs, les médianes sont de 5,2, 1,4 et 1,2 (1 260 enregistrements de l'échantillon équilibré de l'étude de structure acoustique). Le logit porte donc autre chose que la pluie (bruit de fond du lieu ou de l'enregistreur) : l'étude le prend relativement à la médiane de chaque point d'écoute.
 - Corrélation de rang avec la platitude spectrale 1-10 kHz de `qc_flags` : 0,63 ; avec le niveau RMS : 0,43 (107 267 enregistrements).
 
 ## Autres méthodes de détection de la pluie

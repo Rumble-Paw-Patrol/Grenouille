@@ -61,12 +61,15 @@ README = """Paquet d'écoute « {name} »
    mon nom, en dessous du spectrogramme. Pour chaque extrait :
    - un avis : le champ « Commentaire » ;
    - si mes intervalles vous conviennent : ne rien tracer et cliquer sur « Envoyer l'extrait » ;
+   - pour juger sans les voir : les masquer (« Masquer les annotations de », à gauche). Ne rien
+     tracer veut alors dire « rien entendu », et non que vous êtes d'accord avec moi ;
    - sinon, tracer ses propres intervalles (clic gauche + glisser) ;{cibles}
    - cliquer sur « Envoyer l'extrait » enregistre votre choix et passe à l'extrait suivant.
 4. Au premier envoi, Chrome et Edge demandent le dossier où écrire vos réponses : choisir
    par exemple ce dossier-ci. Elles y sont réécrites après chaque extrait. Avec un autre
    navigateur, vos annotations et commentaires ne sont pas sauvegardés automatiquement :
-   cliquez sur « Télécharger mes réponses » à la fin.
+   cliquez sur « Télécharger mes réponses » à la fin. Faites de même si la page dit que
+   l'écriture dans le dossier est impossible.
 5. À la fin, la page dit que c'est terminé et où est votre fichier (votre nom, le nom du
    détecteur, le nom du paquet, puis « _reponses.json ») : l'envoyer par mail à {author}.
 """
@@ -298,6 +301,7 @@ def build_package(
         )
         others = extract_intervals(con, rid, start, start + dur)
         mine = extract_intervals(con, rid, start, start + dur, authors)
+        proposed_by, proposal = next(((w, v) for w, v in mine.items() if v), (None, []))
         items.append(
             {
                 "key": key,
@@ -315,9 +319,11 @@ def build_package(
                 "channels": list(mic_names(str(sources[rid]))),  # gain de chaque micro
                 "source": getattr(row, "source", None) or DEFAULT_SOURCE,
                 "reason": getattr(row, "reason", None) or "",
-                # intervalles de l'encadrant, repris à l'envoi si rien n'est tracé (accord) ;
-                # jamais affichés en plein : l'encadrant les voit en pointillés
-                "proposal": [list(iv) for iv in next((v for v in mine.values() if v), [])],
+                # intervalles de l'envoyeur, repris à l'envoi si rien n'est tracé (accord) ;
+                # jamais affichés en plein : l'encadrant les voit en pointillés, sous le nom
+                # `proposal_by` (clé de `others`) ; s'il masque ce nom, un envoi vide reste vide
+                "proposal": [list(iv) for iv in proposal],
+                "proposal_by": proposed_by,
                 "others": {
                     (who or "(sans nom)"): [list(iv) for iv in ivs] for who, ivs in others.items()
                 },

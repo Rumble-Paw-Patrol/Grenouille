@@ -97,7 +97,8 @@
       <tr><td>Se déplacer</td><td><b>Clic droit + glisser</b>, ou flèches <b>←</b> <b>→</b></td></tr>
       <tr><td>Changer la bande d'écoute</td><td><b>Tirer</b> un des deux pointillés horizontaux (curseur ↕), ou saisir les valeurs</td></tr>
       <tr><td>Intervalles des autres (pointillés)</td><td><b>Clic</b> dessus pour les mettre en relief ; ils ne se modifient pas. « Masquer les annotations de » (à gauche) les cache.</td></tr>
-      <tr><td>D'accord avec l'envoyeur</td><td>Les intervalles proposés sont déjà en place : <b>Envoyer l'extrait</b> sans rien toucher (un <b>Commentaire</b> si besoin)</td></tr>
+      <tr><td>D'accord avec l'envoyeur</td><td>Ses intervalles sont affichés en pointillés : <b>Envoyer l'extrait</b> sans rien tracer les reprend à votre nom (un <b>Commentaire</b> si besoin)</td></tr>
+      <tr><td>Juger sans voir ses intervalles</td><td>Les masquer (à gauche) : <b>Envoyer l'extrait</b> sans rien tracer veut alors dire « rien entendu », pas « d'accord ». Le texte à côté du bouton dit ce que l'envoi enregistrera.</td></tr>
     </table>
   </details>
   <section>
@@ -179,8 +180,19 @@ let answers = me ? get(`reponses:${me}`, {}) : {};
 let custom = get("etiquettes", P.custom || {});
 let hidden = new Set(get("masques", [])), everyone = get("tout-masquer", false);
 let noComments = get("sans-commentaires", false);
-let pos = 0, version = 0, current = [], ready = false, dir = null, unsaved = false;
+let pos = 0, version = 0, current = [], ready = false, dir = null;
 let listened = null, opened = null;
+// État de l'enregistrement depuis l'ouverture de la page, par annotateur (chacun a son fichier) :
+// `unsaved`, des réponses ni écrites ni téléchargées ; `written`, sa dernière écriture : null
+// (aucune), {ok: true, dir}, ou {ok: false, dir, why} (permission refusée, dossier disparu…).
+const saves = new Map();
+function saveOf(name) {
+  if (!saves.has(name)) saves.set(name, {unsaved: false, written: null});
+  return saves.get(name);
+}
+// Écriture réussie dans le dossier choisi : un autre annotateur a pu en changer depuis.
+const savedIn = ({written}) => !!written && written.ok && written.dir === dir;
+const failedIn = ({written}) => !!written && !written.ok;
 const fold = s => String(s || "").toLocaleLowerCase("fr");
 const sameName = (a, b) => fold(a) === fold(b);
 
@@ -217,14 +229,27 @@ function sidebar() {
 function saveState() {
   const picker = "showDirectoryPicker" in window;
   $("pickdir").hidden = !picker;
-  $("savestate").innerHTML = dir
-    ? `Enregistrées après chaque envoi dans le dossier « ${esc(dir.name)} » : ` +
-      `${esc(file())}.`
+  const save = saveOf(me), {written} = save;
+  const waiting = [...saves].filter(([n, s]) => n !== me && s.unsaved).map(([n]) => n);
+  $("savestate").innerHTML = (failedIn(save)
+    ? `<span style="color:var(--warn)">Écriture impossible dans le dossier ` +
+      `« ${esc(written.dir.name)} » (${esc(written.why)}). ` + (save.unsaved
+        ? "Vos réponses ne sont que dans ce navigateur : « Télécharger mes réponses », ou " +
+          "choisir un autre dossier."
+        : `Le fichier à jour est celui que vous avez téléchargé : ${esc(file())}.`) + "</span>"
+    : dir
+    ? (savedIn(save) ? "Enregistrées" : "Gardées dans ce navigateur, et écrites") +
+      ` après chaque envoi dans le dossier « ${esc(dir.name)} » : ${esc(file())}.`
     : picker
       ? "Gardées dans ce navigateur. Choisissez le dossier où les écrire (il vous sera " +
         "demandé au premier envoi)."
       : "Gardées dans ce navigateur. Pensez à « Télécharger mes réponses » à la fin, et de " +
-        "temps en temps.";
+        "temps en temps.") +
+    (waiting.length
+      ? `<br><span style="color:var(--warn)">Ni écrites ni téléchargées : les réponses de ` +
+        `${esc(waiting.join(", "))}. Reprendre ce nom dans « Annotateur », puis « Télécharger ` +
+        `mes réponses ».</span>`
+      : "");
 }
 
 $("who").addEventListener("change", e => {
@@ -245,7 +270,7 @@ $("who").addEventListener("change", e => {
     pos = P.items.findIndex(it => it.key === draft.at); open();
     current = draft.current; version++;
     $("species").value = draft.species; $("comment").value = draft.comment; discardNote();
-    render();
+    hint(); render();
     return;
   }
   pos = firstUnheard(-1); open();
@@ -256,7 +281,7 @@ $("masks").addEventListener("change", e => {
   else if (e.target.checked) hidden.add(e.target.dataset.who);
   else hidden.delete(e.target.dataset.who);
   put("masques", [...hidden]); put("tout-masquer", everyone);
-  sidebar(); render(); comments();
+  sidebar(); hint(); render(); comments();
 });
 $("nocomments").checked = noComments;
 $("nocomments").addEventListener("change", e => {
@@ -279,6 +304,37 @@ function shownOthers(it) {  // {nom : intervalles} des autres, sauf soi et les m
   if (everyone) return {};
   return Object.fromEntries(Object.entries(it.others)
     .filter(([n]) => !sameName(n, me) && !hidden.has(n)));
+}
+// Rien tracé = d'accord avec l'envoyeur, à condition de voir ses intervalles : masqués (ou à son
+// propre nom), un envoi vide reste vide. Paquet d'avant `proposal_by` : on cherche la proposition
+// parmi les intervalles affichés, qui peuvent être ceux d'un autre. Rend le nom affiché à l'écran
+// avec lequel un envoi vide est d'accord, "" sinon.
+function agreesWith(it) {
+  if (!(it.proposal || []).length) return "";
+  const shown = shownOthers(it), same = JSON.stringify(it.proposal);
+  const who = Object.keys(shown).filter(n =>
+    it.proposal_by ? n === it.proposal_by : JSON.stringify(shown[n]) === same);
+  return who.includes(P.de) ? P.de : who[0] || "";
+}
+const r2 = t => Math.round(t * 100) / 100;
+// fenêtres temps-fréquence : bande, FME mesurée par le visualiseur, commentaire de la fenêtre
+function tracedIn(it) {
+  const t0 = it.offset_s, t1 = it.offset_s + it.dur_s;
+  return current
+    .map(([a, b, l, q, ch, f0, f1, fme, note]) =>
+      [r2(Math.max(a, t0)), r2(Math.min(b, t1)), l, q || null, ch ?? null, f0 ?? null,
+       f1 ?? null, fme ?? null, note || null])
+    .filter(([a, b]) => b > a);
+}
+function hint() {  // ce que « Envoyer l'extrait » enregistrera
+  const it = item(), n = tracedIn(it).length, by = it.proposal_by || P.de, seen = agreesWith(it);
+  const masked = (it.proposal || []).length > 0 && !sameName(by, me);
+  $("sendhint").textContent = !me ? "Choisir d'abord son nom (Annotateur, à gauche)."
+    : n ? `Enregistrera ${n > 1 ? `vos ${n} intervalles` : "votre intervalle"}.`
+    : seen ? `Rien de tracé : enregistrera votre accord avec les intervalles de ${seen}.`
+    : masked ? `Rien de tracé, intervalles de ${by} masqués : enregistrera « rien entendu », ` +
+        "pas un accord."
+    : "Rien de tracé : enregistrera « rien entendu ».";
 }
 // Commentaires déjà laissés sur l'extrait (soi compris), masqués comme les intervalles.
 function comments() {
@@ -303,7 +359,7 @@ function open() {
   // « rien » sur le premier extrait partait sans piste (S57).
   listened = (opened === it.key ? listened : null) ?? mine?.channel ?? null;
   opened = it.key;
-  // rien de tracé = d'accord avec l'envoyeur (ses intervalles restent en pointillés)
+  // accord : rien de tracé, les intervalles de l'envoyeur restent en pointillés
   current = (mine ? (mine.accord ? [] : mine.intervals) : ownSaved ? ownSaved[1] : [])
     .map(i => [...i]);
   version++;
@@ -329,7 +385,7 @@ $("comment").addEventListener("input", discardNote);
 function controls() {
   discardNote();
   $("send").disabled = !me;
-  $("sendhint").textContent = me ? "" : "Choisir d'abord son nom (Annotateur, à gauche).";
+  hint();
   $("prev").disabled = neighbour(-1) === pos;
   $("next").disabled = neighbour(1) === pos;
 }
@@ -410,6 +466,7 @@ window.addEventListener("message", e => {
     if (v && v.key === item().key && v.ivkey === ivkey()) {
       current = v.intervals;
       listened = v.channel ?? listened;
+      hint();
     }
   }
 });
@@ -420,15 +477,8 @@ $("send").addEventListener("click", async () => {
   if (!dir && "showDirectoryPicker" in window && !get("sans-dossier", false)) {
     await pickDir();  // une fois : le geste de l'utilisateur est ce clic
   }
-  const it = item(), t0 = it.offset_s, t1 = it.offset_s + it.dur_s;
-  const r2 = t => Math.round(t * 100) / 100;
-  // fenêtres temps-fréquence : bande, FME mesurée par le visualiseur, commentaire de la fenêtre
-  const traced = current
-    .map(([a, b, l, q, ch, f0, f1, fme, note]) =>
-      [r2(Math.max(a, t0)), r2(Math.min(b, t1)), l, q || null, ch ?? null, f0 ?? null,
-       f1 ?? null, fme ?? null, note || null])
-    .filter(([a, b]) => b > a);
-  const accord = !traced.length && (it.proposal || []).length > 0;  // rien tracé = d'accord
+  const it = item(), traced = tracedIn(it);
+  const accord = !traced.length && agreesWith(it) !== "";
   answers[it.key] = {
     intervals: accord ? it.proposal.map(i => [...i]) : traced,
     accord,
@@ -440,7 +490,7 @@ $("send").addEventListener("click", async () => {
   put(`reponses:${me}`, answers);
   // Envoyé : la copie de sauvegarde du visualiseur ne doit plus rouvrir ce tracé (S20).
   $("viewer").contentWindow.postMessage({type: "kit:forget", key: `${it.key}|${ivkey()}`}, "*");
-  unsaved = true;
+  saveOf(me).unsaved = true;
   await write();
   if (P.items.every(heard)) { finished(); return; }
   pos = $("skip").checked ? firstUnheard(pos) : Math.min(pos + 1, P.items.length - 1);
@@ -511,6 +561,7 @@ function idb(mode, fn) {
 async function pickDir() {
   try {
     dir = await window.showDirectoryPicker({id: "kit-paquet", mode: "readwrite"});
+    saveOf(me).written = null;
     await idb("readwrite", s => s.put(dir, ID)).catch(() => null);
     put("sans-dossier", false);
   } catch (e) {  // annulé : on n'insiste pas, il reste le téléchargement
@@ -519,20 +570,24 @@ async function pickDir() {
   saveState();
 }
 $("pickdir").addEventListener("click", async () => { await pickDir(); if (dir) await write(); });
+// État de l'écriture, là où il est dit : à gauche, et sur la page de fin si elle est affichée.
+const showState = () => $("work").hidden ? finished() : saveState();
 async function write() {
-  if (!dir || !me) { saveState(); return; }
+  if (!dir || !me) { showState(); return; }
+  // pris avant toute attente : l'annotateur peut changer pendant la demande de permission
+  const save = saveOf(me), to = dir, name = file(), text = bundle();
   try {
-    if ((await dir.queryPermission({mode: "readwrite"})) !== "granted" &&
-        (await dir.requestPermission({mode: "readwrite"})) !== "granted") return;
-    const w = await (await dir.getFileHandle(file(), {create: true})).createWritable();
-    await w.write(new Blob([bundle()], {type: "application/json"})); await w.close();
-    unsaved = false;
-    saveState();
+    if ((await to.queryPermission({mode: "readwrite"})) !== "granted" &&
+        (await to.requestPermission({mode: "readwrite"})) !== "granted") {
+      throw new Error("permission refusée");
+    }
+    const w = await (await to.getFileHandle(name, {create: true})).createWritable();
+    await w.write(new Blob([text], {type: "application/json"})); await w.close();
+    save.unsaved = false; save.written = {ok: true, dir: to};
   } catch (e) {
-    $("savestate").innerHTML = `<span style="color:var(--warn)">Écriture impossible (` +
-      `${esc(e.message)}). Vos réponses restent dans ce navigateur : « Télécharger mes ` +
-      `réponses ».</span>`;
+    save.unsaved = true; save.written = {ok: false, dir: to, why: e.message};
   }
+  showState();
 }
 function download() {
   if (!me) return;
@@ -541,24 +596,34 @@ function download() {
   a.download = file();
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  if (!dir) unsaved = false;
+  saveOf(me).unsaved = false;
+  showState();
 }
 $("download").addEventListener("click", download);
 window.addEventListener("beforeunload", e => {
-  if (unsaved && !dir) { e.preventDefault(); e.returnValue = ""; }
+  if ([...saves.values()].some(s => s.unsaved)) { e.preventDefault(); e.returnValue = ""; }
 });
 
 function finished() {
   $("work").hidden = true;
-  const where = dir
+  const save = saveOf(me), {written} = save, saved = savedIn(save), failed = failedIn(save);
+  const click = `Cliquez « Télécharger mes réponses » : le fichier <b>${esc(file())}</b> arrive ` +
+    `dans vos téléchargements.`;
+  const where = saved
     ? `Vos réponses sont enregistrées dans le dossier « ${esc(dir.name)} » : ` +
       `<b>${esc(file())}</b>.`
-    : `Cliquez « Télécharger mes réponses » : le fichier <b>${esc(file())}</b> arrive dans ` +
-      `vos téléchargements.`;
-  $("end").innerHTML = `<div class="note"><b>Terminé, merci !</b> ${where} Envoyez-le par ` +
-    `mail à ${esc(P.de)}.<br>Pour revoir un extrait, le choisir dans la liste à gauche.</div>` +
-    (dir ? "" : `<button class="primary" id="enddl">⬇ Télécharger mes réponses</button>`);
-  if (!dir) $("enddl").addEventListener("click", download);
+    : failed
+    ? `Le fichier n'a pas pu être écrit dans le dossier « ${esc(written.dir.name)} » ` +
+      `(${esc(written.why)}) : il y manque, ou n'est pas à jour. ${click}`
+    : dir  // page rouverte : rien n'a été écrit depuis, on ne sait pas ce que contient le dossier
+    ? `Vos réponses sont gardées dans ce navigateur. Le fichier du dossier « ${esc(dir.name)} » ` +
+      `n'a pas été vérifié depuis l'ouverture de la page. Dans le doute : ${click}`
+    : click;
+  $("end").innerHTML = `<div class="note${failed ? " warn" : ""}"><b>Terminé, merci !</b> ` +
+    `${where} Envoyez-le par mail à ${esc(P.de)}.<br>Pour revoir un extrait, le choisir dans la ` +
+    `liste à gauche.</div>` +
+    (saved ? "" : `<button class="primary" id="enddl">⬇ Télécharger mes réponses</button>`);
+  if (!saved) $("enddl").addEventListener("click", download);
   sidebar();
 }
 

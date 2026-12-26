@@ -8,7 +8,8 @@ octobre, Kaw_B faible. Un désaccord signale un problème de généralisation (a
 capteurs) ou un artefact (§11, risque 6). Sans référence, les courbes sont tracées et rien
 n'est jugé.
 
-Indices, par site ou par micro, à partir des décisions par enregistrement (`kit … score`) :
+Indices, par site ou par point d'écoute (`--by mic_id`, « site/micro »), à partir des
+décisions par enregistrement (`kit … score`) :
 - indice horaire : part des enregistrements détectés à chaque heure locale ; l'effort
   (nombre d'enregistrements de l'heure) est le dénominateur, un créneau peu enregistré ne
   pèse donc pas moins ;
@@ -23,7 +24,8 @@ Unité : l'enregistrement, daté à son début. Un enregistrement plus long que 
 (1 h ; hydrophone, AudioMoth en continu) est découpé en tranches de cette durée, chacune datée
 à son propre début et détectée si une de ses fenêtres dépasse le seuil (`hourly_detections`,
 S88 de l'audit de portabilité) : sans quoi un fichier de 24 h commencé à minuit mettait tout à
-0 h. Blanci (2 min) : inchangé.
+0 h. Reste de fin de fichier et tranche sans fenêtre scorée : `SPLIT_RULE`. Blanci (2 min) :
+inchangé.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ import pandas as pd
 
 from kit.core.heures import in_hours, local_datetimes, row_offsets
 from kit.evaluation.evaluate import wilson_interval
+from kit.inputs.dataset import point_of
 
 DETECTED = ("positive", "verified_positive")
 DEFAULT_HEAD = "logistic"  # comme `service.DEFAULT_HEAD` : la tête aux noms d'avant le registre
@@ -45,8 +48,9 @@ MIN_DATED = 20
 
 
 class ActivityUnavailable(ValueError):
-    """Trop peu de décisions datées pour des courbes d'activité (clips sans heure de début) :
-    rien n'est écrit, et le message dit combien de décisions n'ont pas d'heure."""
+    """Rien n'est écrit, et le message dit pourquoi : trop peu de décisions datées (clips sans
+    heure de début), ou courbe de référence qui ne va pas avec nos groupes. La commande
+    `activity` affiche ce message et sort en code 1."""
 
 
 def activity_stem(
@@ -84,7 +88,11 @@ def detections_table(
     Heure locale : décalage du site du jeu de l'enregistrement (`dataset_offsets`,
     `recorder.dataset_utc_offset_h`), sinon `utc_offset_h`. Un enregistrement sans heure de
     début (`start_utc` vide) n'a ni heure ni jour : écarté, sauf `keep_undated` (heure, jour et
-    mois vides), pour être compté (`activity_curves`)."""
+    mois vides), pour être compté (`activity_curves`).
+
+    `mic_id` rend le point d'écoute (« site/micro », `dataset.point_of`), pas le seul numéro :
+    un enregistreur reposé sur plusieurs sites y mêlait des points différents. Il est calculé
+    sur toute la table `recordings`, pour porter le même nom que dans le reste du kit."""
     df = pd.read_sql_query(
         """SELECT d.recording_id, d.status, r.dataset, r.site, r.mic_id, r.start_utc
            FROM decisions d JOIN recordings r USING (recording_id)
@@ -99,6 +107,11 @@ def detections_table(
             + (f" sur le jeu {dataset}" if dataset else "")
             + " : lancer `kit <détecteur> score`"
         )
+    recordings = pd.read_sql_query(
+        "SELECT recording_id, dataset, site, mic_id FROM recordings", con
+    )
+    points = point_of(recordings).set_axis(recordings["recording_id"])
+    df["mic_id"] = df["recording_id"].map(points)
     detected = DETECTED + (("suspect",) if include_suspect else ())
     local = local_datetimes(df["start_utc"], row_offsets(df["dataset"], utc_offset_h,
                                                           dataset_offsets))  # fmt: skip
@@ -113,6 +126,22 @@ def detections_table(
 
 # Durée au-delà de laquelle un enregistrement est découpé en tranches (`activity.split_s`).
 SPLIT_S = 3600.0
+# Règle des tranches, écrite dans le rapport dès qu'un enregistrement est découpé.
+SPLIT_RULE = (
+    "règle des tranches : un reste de fin de fichier plus court qu'une demi-tranche compte avec la "
+    "tranche précédente (un fichier de moins d'une tranche et demie reste donc entier, avec sa "
+    "propre décision) ; une tranche sans aucune fenêtre scorée ne compte pas comme effort"
+)
+BATCH = 500  # identifiants par requête : SQLite refuse plus de 32 766 paramètres
+
+
+def _read_batches(con: sqlite3.Connection, query: str, ids: list[str], *before: Any):
+    """Résultats de `query` par paquets de `BATCH` identifiants (`{ids}` : leurs « ? »), après
+    les paramètres `before`."""
+    for i in range(0, len(ids), BATCH):
+        batch = ids[i : i + BATCH]
+        marks = ",".join("?" * len(batch))
+        yield pd.read_sql_query(query.format(ids=marks), con, params=[*before, *batch])
 
 
 def hourly_detections(
@@ -130,44 +159,54 @@ def hourly_detections(
     tranche a un score (`scores` de `model_id`, la tête ou la fusion) au-dessus de `threshold`
     (une fenêtre suffit : la règle de l'enregistrement, `aggregate`, ne s'applique pas à une
     tranche). Un enregistrement sans score rangé reste entier. Rend aussi le nombre
-    d'enregistrements découpés (S88)."""
+    d'enregistrements découpés (S88).
+
+    `SPLIT_RULE` : un dernier reste plus court que la moitié de `split_s` va, avec ses fenêtres,
+    à la tranche précédente ; sous 1,5 × `split_s`, il n'y a donc qu'une tranche et
+    l'enregistrement reste entier. Une tranche n'existe que si elle porte une fenêtre scorée
+    (une fenêtre arrêtée par une porte, rangée à -1e6, en est une)."""
     if not split_s or detections.empty:
         return detections, 0
-    ids = list(detections["recording_id"])
-    durations = pd.read_sql_query(
-        f"SELECT recording_id, duration_s FROM recordings WHERE recording_id IN "
-        f"({','.join('?' * len(ids))})",
-        con,
-        params=ids,
+    durations = pd.concat(
+        _read_batches(
+            con,
+            "SELECT recording_id, duration_s FROM recordings WHERE recording_id IN ({ids})",
+            list(detections["recording_id"]),
+        )
     ).set_index("recording_id")["duration_s"]
-    long = detections["recording_id"].map(durations).astype(float) > split_s
+    length = detections["recording_id"].map(durations).astype(float)
+    long = length >= 1.5 * split_s
     long &= detections["start_utc"].fillna("").astype(str).str.len().gt(0)
     if not long.any():
         return detections, 0
-    wanted = list(detections.loc[long, "recording_id"])
-    windows = pd.read_sql_query(
-        f"""SELECT w.recording_id, w.offset_s, s.score FROM windows w
-            JOIN scores s ON s.window_id = w.window_id AND s.model_id = ?
-            WHERE w.recording_id IN ({','.join('?' * len(wanted))})""",
+    whole = length[long] // split_s
+    tail = length[long] - whole * split_s >= split_s / 2  # le reste fait sa propre tranche
+    last = (whole - 1 + tail).set_axis(detections.loc[long, "recording_id"])
+    hits: dict[str, dict[int, bool]] = {}  # enregistrement → {tranche scorée : détectée}
+    for windows in _read_batches(
         con,
-        params=[model_id, *wanted],
-    )
-    if windows.empty:
-        return detections, 0
-    windows["part"] = (windows["offset_s"].astype(float) // split_s).astype(int)
-    hit = (windows["score"] >= threshold).groupby([windows["recording_id"], windows["part"]]).any()
-    scored = set(windows["recording_id"])
+        """SELECT w.recording_id, w.offset_s, s.score FROM windows w
+           JOIN scores s ON s.window_id = w.window_id AND s.model_id = ?
+           WHERE w.recording_id IN ({ids})""",
+        list(last.index),
+        model_id,
+    ):
+        part = windows["offset_s"].astype(float) // split_s
+        part = np.minimum(part, windows["recording_id"].map(last)).astype(int)
+        hit = (windows["score"] >= threshold).groupby([windows["recording_id"], part]).any()
+        for (rid, k), value in hit.items():
+            hits.setdefault(rid, {})[k] = bool(value)
     rows = []
-    for row in detections[long & detections["recording_id"].isin(scored)].itertuples(index=False):
-        parts = int(np.ceil(float(durations[row.recording_id]) / split_s))
+    split = long & detections["recording_id"].isin(hits)
+    for row in detections[split].itertuples(index=False):
         start = pd.Timestamp(row.start_utc)
         start = start.tz_localize("UTC") if start.tzinfo is None else start
-        for k in range(parts):
+        for k, detected in hits[row.recording_id].items():
             rows.append(
                 {
                     **row._asdict(),
                     "start_utc": (start + pd.Timedelta(seconds=k * split_s)).isoformat(),
-                    "detected": bool(hit.get((row.recording_id, k), False)),
+                    "detected": detected,
                 }
             )
     if not rows:
@@ -179,7 +218,7 @@ def hourly_detections(
     parts = parts.assign(
         hour=local.dt.hour, day=local.dt.strftime("%Y-%m-%d"), month=local.dt.strftime("%Y-%m")
     )
-    kept = detections[~(long & detections["recording_id"].isin(scored))]
+    kept = detections[~split]
     out = pd.concat([kept, parts[detections.columns]], ignore_index=True)
     return out, int(parts["recording_id"].nunique())
 
@@ -194,7 +233,8 @@ def _with_wilson(frame: pd.DataFrame, k: str, n: str, value: str) -> pd.DataFram
 
 
 def diel_index(detections: pd.DataFrame, by: str = "site") -> pd.DataFrame:
-    """Indice horaire : by, hour, n (enregistrements), detected, index, lo, hi."""
+    """Indice horaire : by, hour, n (enregistrements), detected, index, lo, hi.
+    `by` : `site`, ou `mic_id`, le point d'écoute que rend `detections_table`."""
     table = detections.groupby([by, "hour"])["detected"].agg(n="size", detected="sum").reset_index()
     return _with_wilson(table, "detected", "n", "index")
 
@@ -202,7 +242,7 @@ def diel_index(detections: pd.DataFrame, by: str = "site") -> pd.DataFrame:
 def daily_probability(detections: pd.DataFrame, by: str = "site") -> pd.DataFrame:
     """Probabilité journalière par mois : by, month, days, days_detected, probability, lo, hi.
 
-    Un jour compte pour un groupe (site ou micro) s'il y a au moins un enregistrement ; il est
+    Un jour compte pour un groupe (site ou point) s'il y a au moins un enregistrement ; il est
     détecté si au moins un de ses enregistrements l'est.
     """
     days = detections.groupby([by, "month", "day"])["detected"].any().reset_index()
@@ -330,16 +370,68 @@ def pattern_verdict(row: dict[str, Any]) -> str:
     return text + (" (saison seule)" if pd.isna(row["peaks_found"]) else " (heures seules)")
 
 
+MIN_POINTS = 3  # points communs en dessous desquels une corrélation n'est pas calculée
+
+
+def _reference_by_group(ref: pd.DataFrame, groups: list[str], by: str) -> pd.DataFrame:
+    """Courbe de référence aux groupes de nos courbes. Par point (`by` = `mic_id`), la colonne
+    `mic_id` porte des points « site/micro » ; un numéro seul est traduit si la référence a aussi
+    une colonne `site`. `ActivityUnavailable` plutôt qu'une courbe appliquée à d'autres groupes
+    que les siens, ou à aucun : numéro seul, point qui demande son jeu, référence donnée par point
+    pour des courbes par site (et l'inverse), ou aucun groupe en commun avec nos courbes."""
+    if by not in ref:
+        other = [c for c in ("site", "mic_id") if c in ref]
+        if other:
+            raise ActivityUnavailable(
+                f"courbe de référence donnée par {other[0]} pour des courbes par {by} : ajouter "
+                f"une colonne {by}, ou retirer {other[0]} si la courbe vaut pour tous"
+            )
+        return ref
+    label = ref[by].astype(str)
+    if by == "mic_id" and "site" in ref:
+        label = label.where(label.str.contains("/"), ref["site"].astype(str) + "/" + label)
+    given = list(label.unique())
+    unclear = [m for m in given if m not in groups and any(g.endswith("/" + m) for g in groups)]
+    if by == "mic_id" and unclear:
+        raise ActivityUnavailable(
+            f"courbe de référence : mic_id {', '.join(unclear)} ne désigne pas un point d'écoute "
+            "(un enregistreur peut servir sur plusieurs sites) ; écrire « site/micro », ou "
+            "« jeu/site/micro », comme dans la colonne mic_id de la courbe horaire"
+        )
+    if groups and not set(given) & set(groups):
+        raise ActivityUnavailable(
+            f"courbe de référence : aucun {by} en commun avec nos courbes (référence : "
+            f"{_some(given)} ; nos courbes : {_some(groups)})"
+        )
+    return ref.assign(**{by: label})
+
+
+def _some(names: list[str], limit: int = 5) -> str:
+    """Les premiers noms, entre guillemets (une espace en trop se voit), et combien il en reste."""
+    more = f" et {len(names) - limit} autres" if len(names) > limit else ""
+    return ", ".join(f"« {name} »" for name in names[:limit]) + more
+
+
+def _no_correlation(merged: pd.DataFrame) -> str:
+    """Pourquoi la corrélation de deux courbes (`ours`, `value`) n'est pas calculable, ou « »."""
+    if len(merged) < MIN_POINTS:
+        return f"moins de {MIN_POINTS} points communs"
+    names = {"ours": "notre courbe est plate", "value": "la courbe de référence est plate"}
+    flat = [text for c, text in names.items() if np.ptp(merged[c].to_numpy(float)) < 1e-12]
+    return " et ".join(flat)
+
+
 def curve_correlation(
     ours: pd.DataFrame, reference: pd.DataFrame, key: str, value: str, by: str = "site"
 ) -> pd.DataFrame:
     """Corrélation de Pearson entre notre courbe et une courbe de référence numérisée.
 
-    `reference` : colonnes `key` (hour ou month) et `value`, plus `by` (site) si la courbe
-    est donnée par site ; sans colonne `by`, elle vaut pour tous. Mois : numéro 1–12 ou
-    « AAAA-MM ».
+    `reference` : colonnes `key` (hour ou month) et `value`, plus `by` si la courbe est donnée
+    par site ou par point (`_reference_by_group`) ; sans colonne de groupe, elle vaut pour tous.
+    Mois : numéro 1–12 ou « AAAA-MM ». Colonne `cause` : pourquoi `pearson_r` est vide (groupe
+    absent de la référence, moins de `MIN_POINTS` points communs, une des deux courbes plate).
     """
-    ref = reference.copy()
+    ref = _reference_by_group(reference.copy(), [str(g) for g in ours[by].unique()], by)
     if key == "month":
         ref["_k"] = ref["month"].astype(str).str[-2:].astype(int)
         ours = ours.assign(_k=ours["month"].str[5:].astype(int))
@@ -348,12 +440,15 @@ def curve_correlation(
         ours = ours.assign(_k=ours[key].astype(int))
     rows = []
     for group, part in ours.groupby(by):
-        this = ref[ref[by] == group] if by in ref else ref
+        this = ref[ref[by] == str(group)] if by in ref else ref
         mean = part.groupby("_k")[value].mean()  # un mois peut revenir deux années
         merged = pd.concat([mean.rename("ours"), this.groupby("_k")["value"].mean()], axis=1)
         merged = merged.dropna()
-        r = merged["ours"].corr(merged["value"]) if len(merged) >= 3 else np.nan
-        rows.append({by: group, "curve": key, "points": len(merged), "pearson_r": r})
+        cause = _no_correlation(merged) if len(this) else f"{by} absent de la référence"
+        r = np.nan if cause else merged["ours"].corr(merged["value"])
+        rows.append(
+            {by: group, "curve": key, "points": len(merged), "pearson_r": r, "cause": cause}
+        )
     return pd.DataFrame(rows)
 
 
@@ -396,6 +491,17 @@ def _found(verdict: bool | None) -> str:
     return "non jugé" if pd.isna(verdict) else "oui" if verdict else "NON"
 
 
+def _correlation_line(row: dict[str, Any], group: Any, min_correlation: float) -> str:
+    """Ligne du rapport pour une corrélation. Non calculable : la cause, et l'alerte dès
+    `MIN_POINTS` points (une courbe plate est un désaccord), sans alerte en dessous."""
+    r, points = row["pearson_r"], row["points"]
+    text = f"r = {r:.2f}" if pd.notna(r) else f"r non calculable ({row['cause']})"
+    alert = points >= MIN_POINTS and not r >= min_correlation  # vrai aussi pour NaN
+    return f"- {group} ({row['curve']}) : {text} sur {points} points" + (
+        " **ALERTE**" if alert else ""
+    )
+
+
 def write_activity_report(
     directory: Path,
     stem: str,
@@ -408,7 +514,8 @@ def write_activity_report(
     notes: list[str] | None = None,
 ) -> list[Path]:
     """CSV des courbes et des contrôles, figure, résumé Markdown. `notes` : ce qui n'est pas
-    jugé faute de référence (`reference_notes`), écrit sous le titre."""
+    jugé faute de référence (`reference_notes`), écrit sous le titre ; `SPLIT_RULE` s'y ajoute
+    quand une note dit que des enregistrements sont découpés (`activity.split_s`)."""
     directory.mkdir(parents=True, exist_ok=True)
     paths = []
     for name, frame in (("horaire", diel), ("mensuel", seasonal), ("controles", checks)):
@@ -416,10 +523,12 @@ def write_activity_report(
         frame.to_csv(path, index=False)
         paths.append(path)
     try:
-        paths.append(plot_activity(diel, seasonal, directory / f"{stem}.png"))
+        paths.append(plot_activity(diel, seasonal, directory / f"{stem}.png", diel.columns[0]))
     except ImportError:  # matplotlib : groupe `app`
         pass
     lines = [f"# Courbes d'activité — {description}", ""]
+    if any("activity.split_s" in n for n in notes or []):
+        notes = [*notes, SPLIT_RULE]
     if notes:
         lines += [f"- {n}" for n in notes] + [""]
     if not checks.empty:
@@ -444,8 +553,7 @@ def write_activity_report(
         paths.append(path)
         lines += ["", f"Corrélation avec la référence (alerte sous {min_correlation}) :", ""]
         lines += [
-            f"- {r.iloc[0]} ({r['curve']}) : r = {r['pearson_r']:.2f} sur {r['points']} points"
-            + (" **ALERTE**" if r["pearson_r"] < min_correlation else "")
+            _correlation_line(r.to_dict(), r.iloc[0], min_correlation)
             for _, r in correlations.iterrows()
         ]
     report = directory / f"{stem}.md"

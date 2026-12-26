@@ -58,7 +58,18 @@ def file_sha256(path: Path) -> str:
 
 
 class OnnxEncoder(BaseEncoder):
-    def __init__(self, directory: Path, batch_size: int = 16, threads: int | None = None):
+    """Encodeur d'un paquet. `name` : nom du stock, celui de l'entrée ou du dossier
+    (`get_encoder`, B8) ; sans lui, celui du manifeste, que `quantize_int8` ne change pas.
+    `weights_revision` : l'empreinte du graphe, rangée avec le stock (`embed.stock_identity`) :
+    un paquet refait sous la même version ne complète pas le stock de l'ancien."""
+
+    def __init__(
+        self,
+        directory: Path,
+        batch_size: int = 16,
+        threads: int | None = None,
+        name: str | None = None,
+    ):
         import onnxruntime as ort
 
         directory = Path(directory)
@@ -73,7 +84,8 @@ class OnnxEncoder(BaseEncoder):
             str(model_path), options, providers=["CPUExecutionProvider"]
         )
         self._manifest = manifest
-        self.name, self.version = manifest.name, manifest.version
+        self.name, self.version = name or manifest.name, manifest.version
+        self.weights_revision = manifest.sha256
         self.sample_rate, self.window_s, self.dim = (
             manifest.sample_rate,
             manifest.window_s,

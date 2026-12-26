@@ -317,7 +317,7 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
     """(mode, file choisie ou None, encodeur ou None). Les modes qui lisent des embeddings ne
     sont proposés qu'à un projet qui a des encodeurs (« Modifier le projet ») : un projet
     d'annotation seule tire ses files sans apprentissage automatique."""
-    from kit.annotation.selection import select_candidates, write_queue
+    from kit.annotation.selection import select_candidates, test_points_note, write_queue
 
     st.header("File d'écoute")
     encoders = _project_encoders(con, project)
@@ -435,6 +435,7 @@ def _selection_panel(cfg, con, project: str) -> tuple[str, Path | None, str | No
         if skipped := queue.attrs.get("heard_skipped"):  # F52 : écoutés retirés avant le tirage
             what = "enregistrements tout écoutés" if mode == "random" else "fenêtres déjà écoutées"
             note = "; ".join(filter(None, [note, f"{skipped} {what} écartés du tirage"]))
+        note = "; ".join(filter(None, [note, test_points_note(queue)]))
         if queue.empty:
             st.warning("Aucun extrait." + (f" {note}." if note else ""))
             return mode, None, encoder
@@ -461,7 +462,7 @@ def _map_points(config: str | None, encoder: str, n: int, method: str):
 def _map_page(cfg, con, encoder: str | None, config: Path | None) -> None:
     import altair as alt
 
-    from kit.annotation.selection import map_selection, write_queue
+    from kit.annotation.selection import map_selection, test_points_note, write_queue
 
     st.subheader("Carte des embeddings")
     if encoder is None:
@@ -476,6 +477,8 @@ def _map_page(cfg, con, encoder: str | None, config: Path | None) -> None:
         st.error(str(exc))
         return
     st.caption("Entourer une zone (cliquer-glisser), puis l'écouter. Couleur : label entendu.")
+    if note := test_points_note(points):
+        st.caption(f"{note}.")
     heard = sorted(set(points["label"]) - {"non écouté"})
     domain = heard + ["non écouté"] * bool((points["label"] == "non écouté").any())
     spare = itertools.cycle(CHART_COLORS)
@@ -873,9 +876,10 @@ _fragment = getattr(st, "fragment", lambda f: f)
 @_fragment
 def _viewer_fragment(args: dict, extract: str, ikey: str, ckey: str, cmkey: str = ""):
     """Visualiseur et liste des intervalles : tracer, ajuster ou effacer un intervalle ne
-    réaffiche que ce fragment, pas toute la page. `ikey` : intervalles de qui annote, avec
-    ceux qu'il masque (une valeur renvoyée pour un autre réglage est ignorée) ; `cmkey` : où
-    ranger le commentaire tapé dans la zone de texte du visualiseur."""
+    réaffiche que ce fragment, pas toute la page. `ikey` : intervalles de qui annote, une clé par
+    extrait et par annotateur (une valeur renvoyée pour un autre des deux est ignorée) ; le
+    masque n'y est pas, masquer ou démasquer quelqu'un garde ce qu'on trace ; `cmkey` : où ranger
+    le commentaire tapé dans la zone de texte du visualiseur."""
     value = viewer(args)
     if value and value.get("key") == extract and value.get("ivkey") == ikey:
         # Valeur d'avant la dernière validation (le composant renvoie sa dernière valeur à
@@ -2106,7 +2110,8 @@ def main() -> None:
         after2 = next_position(nav, after, skipping, wrap=False)
         if after2 not in (after, pos):
             upcoming_pos.append(after2)
-        targets, previous = [], str(full)
+        # Pas `targets` : ce sont les cibles du projet, rangées avec l'extrait à l'envoi (S37).
+        ahead, previous = [], str(full)
         for q in upcoming_pos:
             upcoming = queue.iloc[q].to_dict()
             heard = recording_audio(con, upcoming["recording_id"])
@@ -2121,9 +2126,9 @@ def main() -> None:
             previous = str(next_full)
             if same and span is None:
                 continue
-            targets.append((str(next_full), span, span is None))
+            ahead.append((str(next_full), span, span is None))
             next_audios.append(_next_audios(str(next_full), *args))
-        _prefetch(targets)
+        _prefetch(ahead)
 
     # Piste imposée par la file (colonne `channel` : extrait à réécouter sur sa piste valable) ;
     # sinon le micro choisi d'habitude dans le visualiseur.
@@ -2143,8 +2148,9 @@ def main() -> None:
     t0, t1 = (media["t0"], media["t1"]) if media is not None else (0.0, 0.0)
     extract = f"{candidate['path']}:{t0:.2f}:{t1:.2f}"
     submit_now = media is not None and st.session_state.pop("submit_request", None) == extract
-    masked = "all" if everyone else ",".join(sorted(h.casefold() for h in hidden))
-    ikey = f"iv::{extract}::{me.casefold()}::{masked}"
+    # Une clé par extrait et par annotateur, sans le masque : masquer ou démasquer quelqu'un
+    # pendant le tracé vidait la zone de tracé, et « Valider » rangeait l'extrait sans elle.
+    ikey = f"iv::{extract}::{me.casefold()}::"
     # « Valider » : enregistré et extrait suivant tout de suite, sans redessiner celui-ci (un
     # passage de page de moins). Seul le cas où il faut d'abord demander « Êtes-vous sûr ? »
     # suit le chemin normal, qui affiche la fenêtre.
@@ -2203,7 +2209,7 @@ def main() -> None:
         others = {k or "(sans nom)": v for k, v in saved.items()}
         if ikey not in st.session_state:
             # Intervalles tracés avant de s'identifier : repris à son nom, pas perdus.
-            anon = f"iv::{extract}::::{masked}"
+            anon = f"iv::{extract}::::"
             draft = st.session_state.pop(anon, None) if me else None
             st.session_state[ikey] = [list(i) for i in (draft or [])]
         ckey = f"ch::{extract}"

@@ -16,8 +16,8 @@ Trois façons, du plus simple au plus riche :
    (chaque bloc normalisé), pour des encodeurs de même grille (même fenêtre, même pas). Coûte
    les deux encodages ; la tête voit tout à la fois.
 
-Un ensemble n'est jugé que contre sa meilleure source seule, par bootstrap apparié (§6) : un
-ensemble qui n'y gagne pas ne vaut pas le double calcul.
+Un ensemble n'est jugé que contre sa meilleure source seule, par tirage avec remise apparié
+(§6) : un ensemble qui n'y gagne pas ne vaut pas le double calcul.
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ from kit.evaluation.oof import (
     same_target,
     save_oof,
 )
+from kit.heads.signal_processing import GATED_SCORE
 from kit.inputs.frozen import reserved_message, reserved_sources
 
 
@@ -92,6 +93,19 @@ def ensemble_stem(target: str | None, sources: list[str]) -> str:
     return f"ensemble{target_part(target, '_') if target else ''}_{key}"
 
 
+def _gated_to_lowest(X: np.ndarray) -> np.ndarray:
+    """Copie des scores (enregistrements × sources) où un enregistrement entièrement arrêté par
+    les portes d'une source (`GATED_SCORE`, −1e6) prend le plus bas de ses scores non arrêtés :
+    toujours dernier, mais à l'échelle de la source, que −1e6 écraserait à la standardisation.
+    Une source entièrement arrêtée devient constante (0) : elle ne classe rien."""
+    out = np.asarray(X, dtype=float).copy()
+    for j in range(out.shape[1]):
+        stopped = out[:, j] <= GATED_SCORE
+        if stopped.any():
+            out[stopped, j] = 0.0 if stopped.all() else out[~stopped, j].min()
+    return out
+
+
 def run_ensemble(
     con: sqlite3.Connection,
     cfg: dict,
@@ -99,7 +113,8 @@ def run_ensemble(
     methods: list[str] | None = None,
     allow_mixed: bool = False,
 ) -> dict[str, Any]:
-    """Chaque méthode de combinaison, hors-fold, contre la meilleure source seule."""
+    """Chaque méthode de combinaison, hors-fold, contre la meilleure source seule. Les méthodes
+    lisent les scores de `_gated_to_lowest` ; les sources seules gardent leurs scores bruts."""
     methods = methods or ["mean", "rank_mean", "max", "logistic", "weight_grid"]
     from kit.heads.regularization import fusion_variant
 
@@ -114,6 +129,7 @@ def run_ensemble(
     groups = table["point"].astype(str).to_numpy()
     assignment = dict(zip(groups, table["fold"].astype(int), strict=True))
     X = table[sources].to_numpy(dtype=float)
+    inputs = _gated_to_lowest(X)
     bench, seed = cfg["benchmark"], cfg["head"]["seed"]
 
     def metrics(values: np.ndarray) -> dict[str, float]:
@@ -134,8 +150,9 @@ def run_ensemble(
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             values = fusion_model_oof(
-                method, X, y, groups, list(sources), assignment=assignment, seed=seed, **options
-            ).values
+                method, inputs, y, groups, list(sources), assignment=assignment, seed=seed,
+                **options,
+            ).values  # fmt: skip
         name = f"ensemble:{method}({'+'.join(sources)})"
         combined[name] = values
         rows.append({"model": name, "kind": "ensemble", **metrics(values)})

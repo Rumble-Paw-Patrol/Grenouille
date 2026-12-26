@@ -8,9 +8,12 @@ Dans l'ordre, chacune fusionnée clé par clé par-dessus la précédente (`_mer
 4. le fichier passé à `--config`, sinon le fichier local du détecteur s'il existe
    (`detecteurs/<Nom>/local.yaml`) : `--config` le remplace, il ne s'y ajoute pas.
 
-Fusion : une valeur `null` d'une couche garde celle d'en dessous (section vide, commentée) ; un
-dictionnaire vide `{}` explicite la remplace, et retire donc ce qu'une couche du dessous y avait
-mis (F40 de l'audit de portabilité : `decision.prevalence: {}`, `openvino: {}`).
+Fusion : une valeur `null` d'une couche garde celle d'en dessous pour une section (vide,
+commentée) et pour un chemin de `paths` (`db:` laissé vide, ou `db: ""`), sauf `root`, `weights` et
+`queues`, où vide a un sens ; ailleurs, `null` remplace la valeur simple d'en dessous
+(`campaign_gap_days`). Un dictionnaire vide `{}` explicite la remplace, et retire donc ce qu'une
+couche du dessous y avait mis (F40 de l'audit de portabilité : `decision.prevalence: {}`,
+`openvino: {}`).
 
 Chemins : un chemin relatif de `paths` part de `paths.root`, elle-même relative au dossier du
 détecteur (vide : ce dossier, le cas de tous les détecteurs). Des données rangées ailleurs
@@ -45,18 +48,32 @@ def default_user_config(detecteur: str | Path | None = None) -> Path | None:
     return local if local.is_file() else None
 
 
-def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+# Chemins de `paths` où vide a un sens : dossier du détecteur, `models`, files du détecteur.
+EMPTY_PATHS = ("root", "weights", "queues")
+
+
+def _is_blank(value: Any) -> bool:
+    """Chemin laissé vide : `null`, ou un texte sans rien (`db: ""`), qui désignait le dossier du
+    détecteur lui-même."""
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any], where: str = "") -> dict[str, Any]:
     """`override` par-dessus `base`, section par section. Une section vide dans le fichier
     utilisateur (`qc:` suivi de commentaires seulement, lue None) garde celle par défaut au
     lieu de la remplacer par None. Un dictionnaire vide `{}` écrit remplace celui d'en dessous
     (F40 : le seul moyen de retirer `decision.prevalence` ou `openvino` d'une couche du
-    dessous)."""
+    dessous). Un chemin de `paths` laissé vide (`null` ou "") garde aussi celui d'en dessous, sauf
+    `EMPTY_PATHS` ; les autres valeurs simples prennent le `null` écrit. `where` : section où
+    l'on est (« paths. »)."""
     out = dict(base)
     for key, value in override.items():
         if value is None and isinstance(out.get(key), dict):
             continue
+        if where == "paths." and key in out and key not in EMPTY_PATHS and _is_blank(value):
+            continue
         if isinstance(value, dict) and value and isinstance(out.get(key), dict):
-            out[key] = _merge(out[key], value)
+            out[key] = _merge(out[key], value, f"{where}{key}.")
         else:
             out[key] = value
     return out
@@ -438,7 +455,13 @@ def config_path(cfg: dict[str, Any], key: str) -> Path:
     BEL… : « D:\\terrain » entre guillemets doubles, où « \\t » est une tabulation) :
     ValueError qui dit d'écrire des / ou des guillemets simples (F63). Les « .. » sont réduits,
     comme pour `paths.root` (`paths.logits: ../../data/logits` s'affichait
-    « detecteurs/Blanci/../../data/logits » : reste de B20)."""
+    « detecteurs/Blanci/../../data/logits » : reste de B20). Un chemin vide (None ou "") :
+    ValueError, jamais un fichier nommé « None » ni le dossier du détecteur."""
+    if _is_blank(cfg["paths"][key]):
+        raise ValueError(
+            f"paths.{key} est vide : écrire un chemin dans le local.yaml du détecteur (ou le "
+            "fichier de --config), ou y retirer la ligne pour garder le chemin par défaut"
+        )
     value = str(cfg["paths"][key])
     if any(ord(c) < 32 for c in value):
         shown = value.encode("unicode_escape").decode("ascii")

@@ -1,16 +1,18 @@
 # Benchmark 02 — Têtes et régularisations sur AnuraSet, un site à la fois (protoclr)
 
-> **Note de l'audit du 10/10/2026 :** les p-valeurs de ce rapport sont calculées par amorçage avec 1 000 tirages, selon p = 2·k/n. Quand aucun tirage ne traverse 0, p vaut 0. Environ la moitié des comparaisons sont dans ce cas et sortent « significatives après Holm ». Avec le calcul corrigé, p = 2·(k+1)/(n+1) a un plancher, et plus aucune comparaison ne survivrait à Holm sur 115 à 245 comparaisons. Les intervalles de confiance restent valables. Lire « après Holm » comme « intervalle à 95 % qui exclut 0 », en attendant une relance avec plus de tirages.
+> **Note de l'audit du 10/10/2026 :** les p-valeurs de ce rapport sont calculées par amorçage avec 1 000 tirages, selon p = 2·k/n. Quand aucun tirage ne traverse 0, p vaut 0. Environ la moitié des comparaisons sont dans ce cas et sortent « significatives après Holm ». Avec le calcul corrigé, p = 2·(k+1)/(n+1) a un plancher, et plus aucune comparaison ne survivrait à Holm sur les 65 comparaisons de chaque niveau (fenêtre et enregistrement). Les intervalles de confiance restent valables. Lire « après Holm » comme « intervalle à 95 % qui exclut 0 », en attendant une relance avec plus de tirages.
 
 29/09/2026 · commit `aef9603` · statut : **indicateur** (d'autres anoures qu'A. blanci ; 2 à 3 sites par espèce ; un seul tirage).
 
-> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+> **Corrigé le 25/12/2026 :** les rappels « au seuil choisi sur place » du texte venaient d'un seuil unique choisi sur tous les sites réunis. Avec un vrai seuil par site, la logistique reste à 0,00 sur PITAZU, mais atteint 0,12 sur LEPLAT à INCT4 et 0,87 sur DENMIN (0,51 avec le seuil unique). Le gain de la LDA sur PHYCUV est de +0,19, pas +0,18.
+
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (fréquence dominante 1,6 à 6,3 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
 
 ## En bref
 
 - **protoclr sépare mal ces anoures** : logistique, AP poolée 0,14 à 0,57 sur 4 espèces sur 5 (perch_v2 : 0,74 à 0,91, benchmark 01) ; seule BOAFAB reste haute (0,85 contre 0,97).
-- **Le classement des têtes n'est pas celui de perch_v2** : la LDA régularisée (`lda_shrunk`) arrive en tête du rang moyen (+0,18 sur PITAZU et PHYCUV, Holm), mais perd 0,16 sur DENMIN et 0,10 sur LEPLAT. Aucune tête ne gagne partout.
-- **Le seuil ne voyage pas, et sur place non plus** : rappel à précision 0,5 de la logistique nul sur PITAZU et LEPLAT, même au seuil choisi sur place (0,00).
+- **Le classement des têtes n'est pas celui de perch_v2** : la LDA régularisée (`lda_shrunk`) arrive en tête du rang moyen (+0,18 sur PITAZU et +0,19 sur PHYCUV, Holm), mais perd 0,16 sur DENMIN et 0,10 sur LEPLAT. Aucune tête ne gagne partout.
+- **Sur PITAZU et LEPLAT, le seuil ne voyage pas, et n'aide presque pas sur place** : rappel à précision 0,5 de la logistique nul avec un seuil choisi ailleurs, et presque nul même sur place : 0,00 sur PITAZU, 0,12 au mieux sur LEPLAT (INCT4). Sur DENMIN, au contraire, un seuil par site fait passer le rappel de 0,13 à 0,87 ; ce gain vient tout entier d'INCT17, où près de la moitié des fenêtres du tirage sont positives (0,00 sur place à INCT20955 et INCT4).
 - **Amorcer un site presque vide ne marche pas** : PITAZU à INCT41, AP ≤ 0,05 pour toutes les têtes (part de positives du tirage ≈ 0,05 : le hasard).
 - Encodage 25 min (fenêtres de 6 s), têtes 7 à 11 min par espèce.
 
@@ -64,7 +66,7 @@ Logistique, AP poolée, comparée au benchmark 01 :
 | protoclr | 0,57 | 0,24 | 0,14 | 0,33 | 0,85 |
 | protoclr, meilleure tête | 0,62 (R18, focal) | 0,42 (LDA) | 0,33 (LDA) | 0,42 (prototype) | 0,88 (LDA) |
 
-Rappel à précision 0,5 au seuil choisi sur les autres sites, logistique (seuil sur place) : DENMIN 0,13 (0,51), PITAZU 0,00 (0,00), PHYCUV 0,12 (0,04), LEPLAT 0,00 (0,00), BOAFAB 0,87 (0,87).
+Rappel à précision 0,5 au seuil choisi sur les autres sites, logistique (entre parenthèses : seuil unique choisi sur tous les sites réunis, optimiste) : DENMIN 0,13 (0,51), PITAZU 0,00 (0,00), PHYCUV 0,12 (0,04), LEPLAT 0,00 (0,00), BOAFAB 0,87 (0,87).
 
 ## 5. Hypothèses
 

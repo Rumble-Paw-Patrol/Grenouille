@@ -1,17 +1,19 @@
 # Benchmark 01 — Têtes et régularisations sur AnuraSet, un site à la fois (perch_v2)
 
-> **Note de l'audit du 10/10/2026 :** les p-valeurs de ce rapport sont calculées par amorçage avec 1 000 tirages, selon p = 2·k/n. Quand aucun tirage ne traverse 0, p vaut 0. Environ la moitié des comparaisons sont dans ce cas et sortent « significatives après Holm ». Avec le calcul corrigé, p = 2·(k+1)/(n+1) a un plancher, et plus aucune comparaison ne survivrait à Holm sur 115 à 245 comparaisons. Les intervalles de confiance restent valables. Lire « après Holm » comme « intervalle à 95 % qui exclut 0 », en attendant une relance avec plus de tirages.
+> **Note de l'audit du 10/10/2026 :** les p-valeurs de ce rapport sont calculées par amorçage avec 1 000 tirages, selon p = 2·k/n. Quand aucun tirage ne traverse 0, p vaut 0. Environ la moitié des comparaisons sont dans ce cas et sortent « significatives après Holm ». Avec le calcul corrigé, p = 2·(k+1)/(n+1) a un plancher, et plus aucune comparaison ne survivrait à Holm sur les 65 comparaisons de chaque niveau (fenêtre et enregistrement). Les intervalles de confiance restent valables. Lire « après Holm » comme « intervalle à 95 % qui exclut 0 », en attendant une relance avec plus de tirages.
 
 28/09/2026 · commit `32d4832` + stock complété (n° 141) · statut : **indicateur** (d'autres anoures qu'A. blanci ; 2 à 3 sites par espèce).
 
-> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+> **Corrigé le 25/12/2026 :** les 0,92 de PITAZU ne viennent pas d'un seuil choisi sur place, mais d'un seuil unique choisi sur tous les sites réunis. Et le 0,01 ne montre pas un décalage des scores entre sites : pour INCT17 (98 % des positives), aucun seuil n'atteint la précision 0,5 ailleurs. Le conseil d'un seuil propre à chaque site neuf reste.
+
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (fréquence dominante 1,6 à 6,3 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
 
 ## En bref
 
 - **La logistique reste la tête à battre** d'un site à l'autre. Le kNN s'effondre sur 4 espèces sur 5, le prototype sur 2 (il gagne sur LEPLAT) : amorcer un site avec des exemples venus d'ailleurs ne suffit pas.
 - **R37 (biais par site, σ fixé ou GLMM)** est la seule régularisation qui gagne nettement, sur PITAZU (+0,05 d'AP poolée, meilleure sur ses deux sites tenus à l'écart). Ailleurs : neutre.
 - **R19 et R20 classent mieux à l'intérieur d'un site, mais cassent la comparaison entre sites** — là, et seulement là, où l'espèce occupe 26 à 41 % des fenêtres du site. A. blanci étant rare, ce mécanisme devrait peu peser sur nos données : à vérifier.
-- **Le seuil ne voyage pas** : choisi sur les autres sites, le rappel à précision 0,5 de PITAZU tombe à 0,01 (0,92 avec un seuil choisi sur place). Un nouveau site demandera son propre seuil.
+- **Un seuil appris ailleurs peut manquer.** Avec un seuil choisi sur les autres sites, le rappel à précision 0,5 de PITAZU tombe à 0,01 (0,92 avec un seuil unique choisi sur tous les sites réunis, optimiste). À INCT17, qui porte 98 % des positives, aucun seuil n'atteint la précision 0,5 ailleurs : INCT41, seul autre site à positives, n'en a que 30, mal classées. Un nouveau site demandera son propre seuil.
 - La recalibration de chaque fold (n° 135) dégrade l'AP poolée : elle reste coupée.
 
 ## 1. Question
@@ -59,7 +61,7 @@ Parmi les têtes et régularisations programmées, lesquelles **généralisent �
 
 *Figure 4 — Un grand écart entre les deux marqueurs signale des sites sur des échelles différentes : R19, R20 sur DENMIN, PITAZU, LEPLAT.*
 
-Rappel à précision 0,5, seuil choisi sur les autres sites (entre parenthèses : seuil choisi sur place, optimiste) :
+Rappel à précision 0,5, seuil choisi sur les autres sites (entre parenthèses : seuil unique choisi sur tous les sites réunis, optimiste) :
 
 | Tête | DENMIN | PITAZU | PHYCUV | LEPLAT | BOAFAB |
 |---|---|---|---|---|---|
@@ -73,7 +75,7 @@ Rappel à précision 0,5, seuil choisi sur les autres sites (entre parenthèses 
 2. **R19, R20.** Le centrage par site retranche la moyenne de toutes les fenêtres du site. Là où l'espèce est partout (DENMIN : 41 % des fenêtres d'INCT17 ; PITAZU : 34 % ; LEPLAT : 26 % d'INCT20955), cette moyenne contient le chant : tout le site perd une part de son signal, ses scores baissent d'un bloc, le classement entre sites se brise ; dans le site, le fond retiré aide. Là où l'espèce est rare (PHYCUV, 2 à 12 %), rien ne casse. Test direct : centrer sur les seuls enregistrements sans espèce.
 3. **R37 sur PITAZU.** Les deux sites ont des proportions de positifs sans commune mesure (34 % contre 0,7 %) ; le biais par site absorbe ce niveau pendant l'apprentissage, les poids restent sur le chant : meilleur sur les deux sites tenus à l'écart (0,84 contre 0,81 ; 0,24 contre 0,19).
 4. **Cas durs.** DENMIN à INCT20955 : 64 % de chants de faible qualité (35 % à INCT17) et 4 % de fenêtres positives, appris presque seulement sur INCT17 — des chants lointains qu'aucune tête n'a vus. PITAZU à INCT41 : 30 positives ; l'ACP (R18=64) y double l'AP (0,42 contre 0,19), sans doute en limitant ce que la tête apprend de propre à INCT17.
-5. **Seuil.** Les scores d'un site sont décalés d'un bloc par rapport à un autre (fond, proportion de chant) : un seuil appris ailleurs tombe à côté. C'est aussi pourquoi la recalibration par fold, apprise sur d'autres sites, dégrade l'AP poolée (annexe B).
+5. **Seuil.** Deux causes à ne pas confondre. PITAZU à INCT17 : aucun seuil n'atteint la précision 0,5 ailleurs, faute de positives bien classées (benchmark 04, `donnees/amorcage.csv` : seuil infini pour les cinq têtes, alors qu'un seuil choisi sur ce site retrouve 0,95 des positives avec la logistique) ; ce cas ne dit rien d'un décalage des scores. Là où un seuil existe, il peut tomber à côté si les scores d'un site sont décalés d'un bloc par rapport à un autre (fond, proportion de chant) : le benchmark 07 le voit sur PHYCUV à INCT17 (trop d'alertes : précision 0,16, alors qu'un seuil choisi sur place retrouve 0,89 des positives). DENMIN à INCT20955 donne aussi trop d'alertes, mais le classement y échoue également : même un seuil choisi sur place n'y retrouve que 0,03 des positives. Ce décalage expliquerait aussi pourquoi la recalibration par fold, apprise sur d'autres sites, dégrade l'AP poolée (annexe B).
 
 ## 6. Ce qu'on en retient pour A. blanci
 

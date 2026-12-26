@@ -2,20 +2,20 @@
 
 Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git log -1 --format=%h`), arbre de travail sans modification dans ce dossier. Pour savoir si elle est périmée : `git diff --stat 9473508 -- kit/evaluation` ; une sortie vide veut dire que le code de ce dossier n'a pas bougé.
 
-`evaluation/` est l'étape 5, la mesure : 9 fichiers, 3 181 lignes. Il découpe les données en folds sans mélanger les micros, calcule les métriques et leurs intervalles, range les scores de chaque benchmark dans un format commun, et contient les benchmarks eux-mêmes (encodeurs, têtes, tout ensemble, AnuraSet), la calibration du contrôle qualité et la mesure du débit des encodeurs. Vocabulaire : un score « hors-fold » (`oof`) est le score d'une fenêtre donné par un modèle entraîné sans le micro de cette fenêtre ; l'AP (précision moyenne) résume un classement, 1 étant parfait ; le « rappel à précision plancher » est la part des positifs retrouvés quand on exige qu'au moins 10 % (ou 50 %) des fenêtres signalées soient de vrais positifs.
+`evaluation/` est l'étape 5, la mesure : 11 fichiers, 5 697 lignes (recompté le 26/12/2026). Il découpe les données en folds sans mélanger les micros, calcule les métriques et leurs intervalles, range les scores de chaque benchmark dans un format commun, et contient les benchmarks eux-mêmes (encodeurs, têtes, tout ensemble, AnuraSet), la calibration du contrôle qualité et la mesure du débit des encodeurs. Vocabulaire : un score « hors-fold » (`oof`) est le score d'une fenêtre donné par un modèle entraîné sans le micro de cette fenêtre ; l'AP (précision moyenne) résume un classement, 1 étant parfait ; le « rappel à précision plancher » est la part des positifs retrouvés quand on exige qu'au moins 10 % (ou 50 %) des fenêtres signalées soient de vrais positifs.
 
 | Fichier | Lignes | Rôle |
 |---|---|---|
-| [`evaluate.py`](evaluate.py) | 443 | folds groupés, AP, rappel à précision plancher, bootstrap, Wilson, Holm |
-| [`oof.py`](oof.py) | 185 | le stock des scores hors-fold : format commun de tous les benchmarks |
-| [`benchmark.py`](benchmark.py) | 338 | benchmark des encodeurs (`kit <détecteur> benchmark`), tableaux markdown |
-| [`head_benchmark.py`](head_benchmark.py) | 667 | benchmark des têtes (`kit <détecteur> heads`), courbe selon le nombre d'annotations (`kit <détecteur> heads-curve`) |
-| [`full_benchmark.py`](full_benchmark.py) | 182 | benchmark complet de toutes les sources (`kit <détecteur> benchmark-all`) |
-| [`anuraset.py`](anuraset.py) | 824 | pré-benchmark sur le jeu public AnuraSet (`kit <détecteur> anuraset …`) |
-| [`qc_calibration.py`](qc_calibration.py) | 308 | calibration des seuils du contrôle qualité (`kit <détecteur> qc-calibrate`) |
-| [`throughput.py`](throughput.py) | 223 | débit, mémoire et dimension des encodeurs (`kit <détecteur> throughput`) |
-| [`seuil.py`](seuil.py) | 466 | seuil par enregistrement ou par extrait (`decision.unit`, `kit <détecteur> seuil`) |
-| [`elusion.py`](elusion.py) | 774 | test d'élusion (`kit <détecteur> elusion-tirage`, `elusion-bilan`) |
+| [`evaluate.py`](evaluate.py) | 731 | folds groupés, AP, rappel à précision plancher, tirage avec remise, Wilson, Holm |
+| [`oof.py`](oof.py) | 268 | le stock des scores hors-fold : format commun de tous les benchmarks |
+| [`benchmark.py`](benchmark.py) | 433 | benchmark des encodeurs (`kit <détecteur> benchmark`), tableaux markdown |
+| [`head_benchmark.py`](head_benchmark.py) | 973 | benchmark des têtes (`kit <détecteur> heads`), courbe selon le nombre d'annotations (`kit <détecteur> heads-curve`) |
+| [`full_benchmark.py`](full_benchmark.py) | 243 | benchmark complet de toutes les sources (`kit <détecteur> benchmark-all`) |
+| [`anuraset.py`](anuraset.py) | 894 | pré-benchmark sur le jeu public AnuraSet (`kit <détecteur> anuraset …`) |
+| [`qc_calibration.py`](qc_calibration.py) | 550 | calibration des seuils du contrôle qualité (`kit <détecteur> qc-calibrate`) |
+| [`throughput.py`](throughput.py) | 316 | débit, mémoire et dimension des encodeurs (`kit <détecteur> throughput`) |
+| [`seuil.py`](seuil.py) | 467 | seuil par enregistrement ou par extrait (`decision.unit`, `kit <détecteur> seuil`) |
+| [`elusion.py`](elusion.py) | 811 | test d'élusion (`kit <détecteur> elusion-tirage`, `elusion-bilan`) |
 | [`__init__.py`](__init__.py) | 11 | une docstring, aucun code |
 
 ## La chaîne
@@ -66,30 +66,30 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 - Quand : partout où une AP est calculée : dans ce fichier (`evaluate`, `fold_mean_ap`, `bootstrap_ci`, `paired_bootstrap`), dans les benchmarks, dans le choix de C des têtes et des fusions (`heads/head.select_C`, `regularization.choose_fusion_C`, `selection_estimate`, `torch_training`), dans `combination/fusion.fit_fusion_model`, dans les scripts d'`anuraset/calcul/` ; 35 fonctions de tests.
 - Renvoie : l'AP de scikit-learn, ou `nan` s'il n'y a qu'une classe.
 
-#### `evaluate(scores, labels, groups, level, precisions=(0.1, 0.5), n_boot=1000, seed=0, how="max", folds=None, clusters=None, choose_on=None, min_likelihood_ratio=2.0, listened=None)` — [evaluate.py:540](evaluate.py#L540)
+#### `evaluate(scores, labels, groups, level, precisions=(0.1, 0.5), n_boot=1000, seed=0, how="max", folds=None, clusters=None, choose_on=None, min_likelihood_ratio=2.0, listened=None)` — [evaluate.py:567](evaluate.py#L567)
 
 - Quand : pour produire la ligne de métriques d'un modèle : 12 fonctions, dans `service.py` (5 : `train_and_register`, `evaluate_holdout`, `evaluate_frozen`, `train_fusion`, `upstream_bench`), `combination/` (3), `benchmark.probe_table`, `head_benchmark.level_rows`, `heads/baselines.run_baselines`, `heads/detectors/base.evaluate_detector`.
 - Reçoit : les scores, les labels, l'enregistrement de chaque fenêtre (`groups`), le niveau (`"window"` ou `"recording"`), les précisions plancher, le nombre de tirages avec remise, et au besoin le fold de test de chaque fenêtre (`folds`), son point (`clusters`), ou les scores hors-fold de l'entraînement `(scores, labels, enregistrements[, part écoutée])` sur lesquels choisir le seuil (`choose_on`, ramenés aux enregistrements au niveau enregistrement), et la part écoutée de l'enregistrement de chaque fenêtre (`listened`). Renvoie : un dictionnaire : `level`, `n_pos`, `n_neg`, `n_neg_partial` (négatifs écoutés en partie, écartés), `ap`, `ap_lo`, `ap_hi`, `n_units` (unités tirées), `n_boot_valid` (tirages où l'AP est définie), `recall_source` (`folds`, `training` ou `oracle`), et pour chaque précision `recall@p…`, ses bornes de Wilson, `threshold@p…` et `floor@p…` (plancher appliqué) ; avec `folds` ou `choose_on`, aussi `precision@p…` (précision obtenue) et `recall@p…_oracle`.
 - Fait : 1. au niveau enregistrement, ramène d'abord les scores à un score par enregistrement (`to_recordings`), sans les négatifs écoutés à moins de 95 % (`listened`, S4) ; 2. AP et son intervalle par tirage avec remise (`bootstrap_interval`) ; l'unité tirée est l'enregistrement, ou le point si `clusters` est donné ; 3. avec `folds`, ajoute `ap_fold_mean` et `n_folds_ap` ; 4. pour chaque précision, le plancher est relevé par la part de positifs des scores jugés (`effective_floor`) ; le rappel est lu au seuil choisi sur les autres folds (`folds`, `cross_fitted_recall`), sinon sur l'entraînement (`choose_on`), sinon sur ces mêmes scores (`recall_source = "oracle"`) ; le rappel au seuil choisi sur les scores jugés est gardé sous `recall@p…_oracle` ; 5. intervalle de Wilson du rappel, compté en positifs retrouvés.
 - Pourquoi (docstring, DECISIONS n° 139, 140 ; S2, S3 de l'audit de portabilité) : les enregistrements d'un même micro partagent fond et faune, les tirer un à un rend l'intervalle trop étroit ; un seuil choisi et jugé sur les mêmes scores connaît les labels qu'il mesure, son rappel est optimiste ; à 66 % de positifs (Rain), un score au hasard tenait les précisions 0,1 et 0,5 en signalant tout (rappel 1).
-- `to_recordings(scores, labels, recordings, how="max", listened=None)` ([evaluate.py:462](evaluate.py#L462)) : un score par enregistrement (le maximum de ses fenêtres, ou avec `how="top3"` la moyenne des trois meilleures) et un label (positif si une fenêtre l'est). Avec `listened`, les négatifs écoutés à moins de `MIN_LISTENED` = 0,95 ([evaluate.py:438](evaluate.py#L438)) sont retirés (`partial_negatives`, [evaluate.py:441](evaluate.py#L441)) : leur score serait le maximum des seules fenêtres écoutées (30 s sur 2 min pour la strate aléatoire de Blanci) quand le détecteur en service lit tout l'enregistrement ; ils paraîtraient trop calmes (AP 0,94 au lieu de 0,57 dans l'essai de l'audit, S4 ; option retenue par Léonard le 11/12). Les positifs restent tous : étiquette sûre, score prudent. Le niveau fenêtre ne change pas. `listened_of(data)` ([evaluate.py:456](evaluate.py#L456)) lit la colonne `listened` d'un jeu ou d'un tableau hors-fold, None sans elle ; c'est ainsi que les appelants la passent : `service` (entraînement, sites tenus à l'écart, jeu gelé, fusion, seuillage en amont), `benchmark`, `head_benchmark` (tableau, comparaisons, sélection R74, diagnostic du fond, courbe d'annotation), `combination/stacking`, `combination/ensemble.concat_benchmark`, `heads/baselines`, `heads/detectors/base`. Appelée aussi par `service.train_fusion`, `service._recording_pair`, `combination/stacking.fusion_benchmark`, `benchmark.compare_encoders`, `head_benchmark._pair` et `_ap`, `regularization.selection_estimate`, `anuraset/calcul/global_bench.py`.
-- `cluster_units(units, recordings, clusters)` ([evaluate.py:424](evaluate.py#L424)) : le micro de chaque enregistrement quand `clusters` est donné, sinon les enregistrements eux-mêmes ; c'est l'unité que le bootstrap tire.
+- `to_recordings(scores, labels, recordings, how="max", listened=None)` ([evaluate.py:489](evaluate.py#L489)) : un score par enregistrement (le maximum de ses fenêtres, ou avec `how="top3"` la moyenne des trois meilleures) et un label (positif si une fenêtre l'est). Avec `listened`, les négatifs écoutés à moins de `MIN_LISTENED` = 0,95 ([evaluate.py:465](evaluate.py#L465)) sont retirés (`partial_negatives`, [evaluate.py:468](evaluate.py#L468)) : leur score serait le maximum des seules fenêtres écoutées (30 s sur 2 min pour la strate aléatoire de Blanci) quand le détecteur en service lit tout l'enregistrement ; ils paraîtraient trop calmes (AP 0,94 au lieu de 0,57 dans l'essai de l'audit, S4 ; option retenue par Léonard le 11/12). Les positifs restent tous : étiquette sûre, score prudent. Le niveau fenêtre ne change pas. `listened_of(data)` ([evaluate.py:483](evaluate.py#L483)) lit la colonne `listened` d'un jeu ou d'un tableau hors-fold, None sans elle ; c'est ainsi que les appelants la passent : `service` (entraînement, sites tenus à l'écart, jeu gelé, fusion, seuillage en amont), `benchmark`, `head_benchmark` (tableau, comparaisons, sélection R74, diagnostic du fond, courbe d'annotation), `combination/stacking`, `combination/ensemble.concat_benchmark`, `heads/baselines`, `heads/detectors/base`. Appelée aussi par `service.train_fusion`, `service._recording_pair`, `combination/stacking.fusion_benchmark`, `benchmark.compare_encoders`, `head_benchmark._pair` et `_ap`, `regularization.selection_estimate`, `anuraset/calcul/global_bench.py`.
+- `cluster_units(units, recordings, clusters)` ([evaluate.py:451](evaluate.py#L451)) : le micro de chaque enregistrement quand `clusters` est donné, sinon les enregistrements eux-mêmes ; c'est l'unité du tirage avec remise.
 
-#### `effective_floor(min_precision, prevalence, min_likelihood_ratio=2.0)` — [evaluate.py:513](evaluate.py#L513)
+#### `effective_floor(min_precision, prevalence, min_likelihood_ratio=2.0)` — [evaluate.py:540](evaluate.py#L540)
 
 - Quand : dans `evaluate`, `full_benchmark.run_full_benchmark` et `service.evaluate_holdout` (rappel par strate).
 - Renvoie : le plancher relevé par `heads/regularization.floor_at_prevalence` : max(p, Lπ / (Lπ + 1 − π)) avec L = 2, soit 2π / (π + 1) ; inchangé si p ou π n'est pas dans ]0, 1[.
 - Pourquoi (S2 de l'audit de portabilité, option retenue par Léonard le 11/12) : un plancher sous la part de positifs se tient en signalant tout. Avec L = 2, une détection doit au moins doubler la cote d'avant écoute. Rain (π = 0,66) : 0,79 ; Gunshot (π ≈ 0,09) : 0,17 au lieu de 0,1 ; Blanci (π ≈ 0,02) : inchangé.
 - Lot 10 de l'audit de portabilité (21/12/2026) (reste de S2) : L n'est plus fixé à 2 dans les rapports ; chaque appelant passe `likelihood_ratio_of(cfg)`, le `decision.min_likelihood_ratio` du détecteur (2 par défaut), le même que pour le seuil déployé.
 
-#### `likelihood_ratio_of(cfg)` — [evaluate.py:529](evaluate.py#L529)
+#### `likelihood_ratio_of(cfg)` — [evaluate.py:556](evaluate.py#L556)
 
 - Lot 10 de l'audit de portabilité (21/12/2026) (reste de S2 du lot 2) : nouvelle fonction ; avant, le plancher des rapports prenait L = 2 quel que soit le détecteur.
 - Quand : partout où un rapport écrit `floor@p…` : `evaluate` par ses appelants (`service` : `train_and_register`, `evaluate_holdout`, `evaluate_frozen`, `train_fusion`, `upstream_bench`…), `benchmark`, `full_benchmark`, `head_benchmark`, `anuraset`, `heads/baselines.run_baselines`, `heads/detectors/base.evaluate_detector`, `combination/ensemble` et `combination/stacking`.
 - Reçoit : la configuration du détecteur. Renvoie : `decision.min_likelihood_ratio` en flottant, ou `heads/regularization/decision.MIN_LIKELIHOOD_RATIO` (2) s'il est absent ou vide.
 - Pourquoi : un détecteur qui règle son seuil déployé à L = 9 lisait dans ses rapports un rappel au plancher de L = 2, plus bas que celui du seuil réellement posé (test : `test_S2_report_floor_reads_the_detector_likelihood_ratio`).
 
-#### `recall_columns(source)` — [evaluate.py:497](evaluate.py#L497)
+#### `recall_columns(source)` — [evaluate.py:524](evaluate.py#L524)
 
 - Quand : partout où un rapport liste les rappels : `benchmark.report_columns`, `combination/ensemble.run_ensemble`.
 - Reçoit : une configuration (`benchmark.precisions`), une liste de précisions ou un tableau (ses colonnes `recall@p…`). Renvoie : `recall@p…` et `floor@p…` de chaque précision, dans l'ordre.
@@ -97,7 +97,7 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 
 #### `recall_at_precision(y, scores, min_precision)` — [evaluate.py:151](evaluate.py#L151)
 
-- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L401), [`service.train_fusion`](../service.py#L2651), [`service.evaluate_holdout`](../service.py#L2166)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
+- Quand : pour fixer le seuil d'une tête ou d'une fusion ([`service.train_and_register`](../service.py#L402), [`service.train_fusion`](../service.py#L2688), [`service.evaluate_holdout`](../service.py#L2185)), et dans `evaluate`, `cross_fitted_recall`, `full_benchmark.run_full_benchmark`, des scripts d'`anuraset/`.
 - Renvoie : `(rappel, seuil)` : le plus grand rappel parmi les seuils qui gardent la précision au-dessus du plancher. `(nan, nan)` sans positif ; `(0, +inf)` si aucun seuil n'atteint le plancher.
 - Détail (docstring) : à rappel égal, le seuil le plus élevé est retenu : même rappel, moins de candidats à vérifier.
 
@@ -141,22 +141,23 @@ Des calculs sur des tableaux : ne lit ni la base ni les fichiers, n'écrit rien.
 #### `holm_reach(comparisons, n_boot, alpha=0.05)` — [evaluate.py:391](evaluate.py#L391)
 
 - Quand : sous tout tableau de comparaisons : `benchmark.report_notes`, `pipeline.head_benchmark_report`, `anuraset.write_campaign_report`, et `cli._warn_holm` (benchmark des encodeurs, commandes AnuraSet).
-- Renvoie : `None` sans comparaison ; `few_units_note` et faux quand aucune n'a de p, faute d'unités ; sinon `(texte, atteignable)` : la plus petite p atteignable, 2/(n + 1) sur les tirages valides les moins nombreux, face au seuil α/M de Holm sur M comparaisons ; si elle ne passe pas, le texte dit qu'aucune comparaison ne peut être significative et donne `benchmark.n_boot` ≥ ⌈2M/α⌉ (dix fois plus pour de la marge).
+- Renvoie : `None` sans comparaison ; `few_units_note` et faux quand aucune n'a de p, faute d'unités ; sinon `(texte, atteignable)` : la plus petite p atteignable, 2/(n + 1), n étant les tirages valides de la comparaison qui en a le plus, face au seuil α/M de Holm sur M comparaisons ; si elle ne passe pas, le texte dit qu'aucune comparaison ne peut être significative et donne `benchmark.n_boot` ≥ ⌈2M/α⌉ (dix fois plus pour de la marge). Si elle passe mais que d'autres comparaisons ont trop peu de tirages valides pour être un jour significatives, le texte les compte.
+- Niveaux : avec une colonne `level` (têtes AnuraSet, où `anuraset._holm_by_level` corrige fenêtres et enregistrements à part), M et la portée se calculent niveau par niveau (`_holm_reach_family`), le texte nomme chaque niveau, et `atteignable` est vrai si un niveau l'est. Un niveau sans aucune p chiffrée est nommé aussi : trop peu d'unités (`few_units_note`), ou métrique indéfinie, par exemple l'AP par enregistrement d'une espèce présente partout. Un niveau hors de portée à côté d'un niveau atteignable se lit donc dans le texte, pas dans le booléen ; `cli._warn_holm` lit les deux et prévient aussi dans ce cas (25/12/2026).
 - Pourquoi (S1 de l'audit de portabilité) : la campagne AnuraSet, 39 comparaisons à 1 000 tirages, ne pouvait conclure à aucune différence et le rapport la lisait comme une égalité ; `anuraset/anuraset.yaml` passe à 20 000 tirages.
 
 #### `wilson_interval(k, n, z=1.96)` — [evaluate.py:205](evaluate.py#L205)
 
-- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L761), `heads/signal_processing.gate_sweep`, `results/activity.py`.
+- Quand : pour l'intervalle d'une proportion : `evaluate`, `recall_by_group`, `full_benchmark.run_full_benchmark`, [`service.estimate_prevalence`](../service.py#L762), `heads/signal_processing.gate_sweep`, `results/activity.py`.
 - Renvoie : les bornes de l'intervalle de Wilson de `k/n` ; `(nan, nan)` si `n` vaut 0.
 
-#### `recall_by_group(scores, labels, strata, threshold)` — [evaluate.py:664](evaluate.py#L664)
+#### `recall_by_group(scores, labels, strata, threshold)` — [evaluate.py:691](evaluate.py#L691)
 
-- Quand : dans [`service.evaluate_holdout`](../service.py#L2166) et [`service.evaluate_frozen`](../service.py#L2523), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
+- Quand : dans [`service.evaluate_holdout`](../service.py#L2185) et [`service.evaluate_frozen`](../service.py#L2542), par qualité du chant (A, B, C) et par site. `threshold` : un seuil, ou un seuil par exemple (celui de son fold, en validation croisée).
 - Renvoie : un tableau par strate : nombre de positifs, rappel au seuil, intervalle de Wilson. Les négatifs sont ignorés ; une strate non renseignée apparaît comme `?`.
 
-#### `false_alarms_per_hour(scores, labels, threshold, audio_hours)` — [evaluate.py:693](evaluate.py#L693)
+#### `false_alarms_per_hour(scores, labels, threshold, audio_hours)` — [evaluate.py:720](evaluate.py#L720)
 
-- Quand : dans [`service.evaluate_frozen`](../service.py#L2523) seulement.
+- Quand : dans [`service.evaluate_frozen`](../service.py#L2542) seulement.
 - Renvoie : le nombre de négatifs au-dessus du seuil par heure d'audio ; `nan` si la durée est nulle.
 - Pourquoi (docstring) : n'a de sens que sur des enregistrements écoutés en entier (jeu gelé) ; sur des négatifs tirés, le dénominateur ne représente pas l'audio réel.
 
@@ -186,13 +187,13 @@ Colonnes (`OOF_COLUMNS`, [oof.py:34](oof.py#L34)) : `source`, `kind`, `window_id
 
 #### `load_oof(cfg, sources=None)` — [oof.py:200](oof.py#L200)
 
-- Quand : [`combination/ensemble.recording_table`](../combination/ensemble.py#L55), `full_benchmark.run_full_benchmark`, `list_sources`.
+- Quand : [`combination/ensemble.recording_table`](../combination/ensemble.py#L56), `full_benchmark.run_full_benchmark`, `list_sources`.
 - Renvoie : le tableau de toutes les sources enregistrées, ou de celles demandées ; une source demandée sans fichier lève `ValueError`.
 - Détail : sans liste, les fichiers d'une sorte qui n'est plus dans `KINDS` sont ignorés, avec un message une seule fois par processus (`_IGNORED`, [oof.py:197](oof.py#L197)) ; d'après la docstring, ce sont d'anciennes sources `external/…` qu'aucune commande ne sait relancer.
 
 #### `list_sources(cfg)` — [oof.py:225](oof.py#L225)
 
-- Quand : c'est la commande `kit <détecteur> sources` ([`cli.sources`](../cli.py#L2553)).
+- Quand : c'est la commande `kit <détecteur> sources` ([`cli.sources`](../cli.py#L2593)).
 - Renvoie : une ligne par source : sorte, nombre de fenêtres, d'enregistrements, de positifs, empreinte.
 
 #### `recording_scores(table, drop_partial=True)` — [oof.py:245](oof.py#L245)
@@ -207,7 +208,7 @@ Compare des encodeurs avec les mêmes labels, les mêmes folds et quatre têtes 
 
 #### `run_benchmark(con, encoder_ids, store_root, cfg, filters=None, target=None)` — [benchmark.py:232](benchmark.py#L232)
 
-- Quand : c'est la commande `kit <détecteur> benchmark` ([`cli.benchmark`](../cli.py#L1703)).
+- Quand : c'est la commande `kit <détecteur> benchmark` ([`cli.benchmark`](../cli.py#L1723)).
 - Renvoie : `(tableau par encodeur, sonde et niveau, trié par AP décroissante ; comparaisons appariées entre encodeurs)`.
 - Plusieurs cibles (S43, lot 3b) : une cible à la fois (`target`, obligatoire à plusieurs cibles), passée à `benchmark_encoder` ; la commande `benchmark` passe chaque cible sans `--cible` et écrit `benchmark_<cible>`.
 
@@ -215,19 +216,20 @@ Compare des encodeurs avec les mêmes labels, les mêmes folds et quatre têtes 
 
 - Quand : une fois par encodeur dans `run_benchmark`.
 - Renvoie : `(tableau, scores hors-fold de la sonde logistique, labels, enregistrements)` ; les trois derniers servent aux comparaisons entre encodeurs.
-- Fait : 1. charge les fenêtres étiquetées (écoutées seulement, n° 231) et leurs embeddings, jeu gelé exclu ; une seule classe lève `ValueError` ; 2. `probe_table` avec les folds communs, les jetons s'il y en a, et le micro comme unité du bootstrap ; 3. range les scores hors-fold de chaque sonde sous `<stock>/<sonde>` ; 4. ajoute au tableau la dimension, la durée de fenêtre, `knn_top1`, le débit du dernier passage d'`embed` (`last_run`) et le nombre de micros.
+- Fait : 1. charge les fenêtres étiquetées (écoutées seulement, n° 231) et leurs embeddings, jeu gelé exclu ; une seule classe lève `ValueError` ; 2. `probe_table` avec les folds communs, les jetons s'il y en a, et le micro comme unité du tirage avec remise ; 3. range les scores hors-fold de chaque sonde sous `<stock>/<sonde>` ; 4. ajoute au tableau la dimension, la durée de fenêtre, `knn_top1`, le débit du dernier passage d'`embed` (`last_run`) et le nombre de micros.
 - Plusieurs cibles (S43, lot 3b) : `dataset.select_target` garde les fenêtres qui jugent la cible, `y` le sien (avant : la réunion des cibles, portée par la cible fréquente) ; colonne `target` et sources `<stock>/<sonde>:<cible>`.
 
-#### `probe_table(X, y, groups, recordings, n_splits=5, C_grid=None, precisions=(0.1, 0.5), n_boot=1000, seed=0, tokens=None, gated=None, assignment=None, calibration=None, clusters=None)` — [benchmark.py:80](benchmark.py#L80)
+#### `probe_table(X, y, groups, recordings, n_splits=5, C_grid=None, precisions=(0.1, 0.5), n_boot=1000, seed=0, tokens=None, gated=None, assignment=None, calibration=None, clusters=None, listened=None, min_likelihood_ratio=2.0)` — [benchmark.py:80](benchmark.py#L80)
 
 - Quand : `benchmark_encoder` et [`anuraset.run_anuraset_benchmark`](anuraset.py#L555).
 - Renvoie : `(une ligne par sonde et par niveau, les scores hors-fold de chaque sonde)`.
 - Détail : avec une recalibration par fold (`benchmark.fold_calibration`), ajoute `ap_raw`, l'AP poolée des scores d'avant recalibration (DECISIONS n° 133, 135).
+- `listened` : part écoutée de l'enregistrement de chaque fenêtre ; au niveau enregistrement, les négatifs écoutés à moins de 95 % ne sont pas jugés (S4). `min_likelihood_ratio` : de combien signaler doit multiplier les chances qu'il y ait un chant ; relève le plancher de précision quand les positifs sont nombreux (`effective_floor`, S2).
 
 #### `compare_encoders(per_encoder, cfg, clusters=None)` — [benchmark.py:253](benchmark.py#L253)
 
 - Quand : `run_benchmark` et `anuraset.run_anuraset_benchmark`.
-- Fait : pour chaque paire d'encodeurs, bootstrap apparié de la sonde logistique sur leurs enregistrements communs, en tirant des micros entiers si `clusters` est donné ; p-valeurs corrigées de Holm sur toutes les paires.
+- Fait : pour chaque paire d'encodeurs, comparaison appariée par tirage avec remise de la sonde logistique sur leurs enregistrements communs, en tirant des micros entiers si `clusters` est donné ; p-valeurs corrigées de Holm sur toutes les paires.
 - Pourquoi (docstring) : le niveau enregistrement est le seul comparable, deux encodeurs de fenêtres différentes n'ayant pas la même grille.
 
 #### `knn_top1(X, y, recordings, chunk_rows=4096)` — [benchmark.py:59](benchmark.py#L59)
@@ -255,7 +257,7 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 #### `run_head_benchmark(con, cfg, encoder_id, methods=None, filters=None, target=None)` — [head_benchmark.py:302](head_benchmark.py#L302)
 - Relecture du lot 9 (21/12/2026) (B22) : sur un détecteur à un seul point (`intra_point_note`), une tête à R19, R20, R21 ou R37 ajoute aux `notes` « R19, R20 sans objet ici… » (`intra_point_domain_note`, `DOMAIN_REGULARIZATIONS`) : le « micro » de ces réglages y est l'enregistrement, ils effacent l'écart qui porte le signal (sonde : logistic AP 1,0, +R19 et +R20 0,5).
 
-- Quand : c'est la commande `kit <détecteur> heads` ([`cli.heads`](../cli.py#L1474)).
+- Quand : c'est la commande `kit <détecteur> heads` ([`cli.heads`](../cli.py#L1494)).
 - Renvoie : un dictionnaire : `table` (une ligne par tête et par niveau), `comparisons` (chaque tête contre la référence `head.reference`, `logistic` par défaut), `selection`, `by_positive`, `background`, `scores`, `n_mics`.
 - Fait : 1. `benchmark_data` ; 2. liste des têtes : celles demandées (`expand_methods`), sinon toutes (`head_methods`) ; 3. `regularization_context` ; 4. pour chaque tête : `regularizer_for` sépare le nom de la tête et ses régularisations, `_inputs` choisit l'entrée (embedding ou jetons), `oof_scores` donne les scores hors-fold sur les folds communs, rangés sous `<stock>/<tête>`, puis `level_rows` ; 5. comparaisons à la référence ; 6. `selection_estimate` (R74, R80) : la tête gagnante doit-elle sa place à la chance ; 7. AP par type de positif ; 8. diagnostic du fond capté.
 - Plusieurs cibles (S43, lot 3b) : une cible (`labels.resolve_target`, obligatoire à plusieurs cibles), ses positifs contre tout le reste ; colonne `target`, sources `<stock>/<tête>:<cible>`, `out["target"]`. `pipeline.head_benchmark_report` écrit `tetes_<stock>_<cible>` ; l'étape `tetes` et `heads` sans `--cible` passent chaque cible.
@@ -264,7 +266,7 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 
 #### `benchmark_data(con, cfg, encoder_id, filters=None, target=None)` — [head_benchmark.py:268](head_benchmark.py#L268)
 
-- Quand : `run_head_benchmark`, `annotation_curve`, [`combination/ensemble.concat_training_set`](../combination/ensemble.py#L167).
+- Quand : `run_head_benchmark`, `annotation_curve`, [`combination/ensemble.concat_training_set`](../combination/ensemble.py#L184).
 - Renvoie : `(fenêtres évaluées, embeddings, jetons ou None)` : les mêmes fenêtres que le benchmark des encodeurs ; une seule classe lève `ValueError` (`inputs/dataset.single_class_error` : sans négatif écouté, le message dit quoi faire ; de même dans `benchmark.benchmark_encoder` et `service.train_and_register`).
 - `load_tokens(con, cfg, encoder_id, window_ids)` ([head_benchmark.py:252](head_benchmark.py#L252)) : les jetons de ces fenêtres, relus du stock de jetons, et remis en grille temps × fréquence si l'entrée de l'encodeur dans la configuration a un réglage `token_grid`.
 - `target` (S43, lot 3b) : `dataset.select_target` ; « une seule classe » nomme la cible à plusieurs cibles. Sans `target` : toutes les fenêtres, `y` = une cible ou non.
@@ -288,20 +290,20 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 - Quand : `run_head_benchmark` et `annotation_curve`.
 - Renvoie : un `regularization.Context` : le groupe de chaque fenêtre (`regularization.by`, le point d'écoute par défaut), les négatifs « durs » de R15 (`hard` : négatifs nommés, de classe autre que « fond », face au fond écouté ; avant le n° 231, les annotés face aux présumés), la classe de chaque fenêtre (`window_classes`) ; et seulement si une tête de la liste le demande, les statistiques du stock par groupe (`store_domain_statistics`) et un réservoir de fenêtres non annotées (`sample_pool`, 20 000 par défaut, réglage `regularization.R81.pool`).
 
-#### `level_rows(oof, y, recordings, cfg, labels, clusters=None)` — [head_benchmark.py:433](head_benchmark.py#L433)
+#### `level_rows(oof, y, recordings, cfg, labels, clusters=None, listened=None)` — [head_benchmark.py:433](head_benchmark.py#L433)
 
 - Quand : `run_head_benchmark` et `anuraset.run_anuraset_heads`.
-- Renvoie : deux lignes de métriques (fenêtres, enregistrements) pour des scores hors-fold, par `evaluate` avec les folds ; ajoute `ap_raw` si les folds ont été recalibrés.
+- Renvoie : deux lignes de métriques (fenêtres, enregistrements) pour des scores hors-fold, par `evaluate` avec les folds ; ajoute `ap_raw` si les folds ont été recalibrés. `listened` : part écoutée de l'enregistrement de chaque fenêtre, comme dans `evaluate` ; les négatifs écoutés à moins de 95 % sortent du niveau enregistrement.
 
-#### `compare_to_reference(scores, reference, y, recordings, cfg, clusters=None)` — [head_benchmark.py:509](head_benchmark.py#L509)
+#### `compare_to_reference(scores, reference, y, recordings, cfg, clusters=None, listened=None)` — [head_benchmark.py:509](head_benchmark.py#L509)
 
-- Renvoie : chaque tête contre la référence, au niveau enregistrement, par bootstrap apparié (micros entiers avec `clusters`), p-valeurs corrigées de Holm ; un tableau vide, mais avec ses colonnes (`COMPARISON_COLUMNS`), si la référence n'est pas dans la liste ou si elle est seule.
+- Renvoie : chaque tête contre la référence, au niveau enregistrement, par comparaison appariée et tirage avec remise (micros entiers avec `clusters`), p-valeurs corrigées de Holm ; un tableau vide, mais avec ses colonnes (`COMPARISON_COLUMNS`), si la référence n'est pas dans la liste ou si elle est seule. `listened` : comme dans `level_rows`.
 - Pourquoi les colonnes (audit de portabilité, B10) : `pipeline.heads: [logistic]`, le défaut d'un détecteur neuf, n'a rien à comparer ; le `_comparaisons.csv` vide écrit alors (2 octets, sans en-tête) faisait planter le tableau de bord (`EmptyDataError`).
 - `_pair(a, b, y, recordings)` ([head_benchmark.py:579](head_benchmark.py#L579)) : les scores par enregistrement de deux têtes, alignés.
 
-#### `background_diagnostic(scores, y, recordings, cfg, clusters=None)` — [head_benchmark.py:542](head_benchmark.py#L542)
+#### `background_diagnostic(scores, y, recordings, cfg, clusters=None, listened=None)` — [head_benchmark.py:542](head_benchmark.py#L542)
 
-- Renvoie : la comparaison appariée du prototype différentiel (`prototype`) au prototype simple, avec un verdict en une phrase : si le différentiel fait nettement mieux, « le fond sonore pollue l'embedding » ; si le simple fait mieux, « le différentiel retire aussi du chant » ; sinon « pas d'écart net » ; sous 6 micros, « non jugé » (X9, relecture du lot N-bancs). Un dictionnaire vide si l'une des deux têtes manque.
+- Renvoie : la comparaison appariée du prototype différentiel (`prototype`) au prototype simple, avec un verdict en une phrase : si le différentiel fait nettement mieux, « le fond sonore pollue l'embedding » ; si le simple fait mieux, « le différentiel retire aussi du chant » ; sinon « pas d'écart net » ; sous 6 micros, « non jugé » (X9, relecture du lot N-bancs). Un dictionnaire vide si l'une des deux têtes manque. `listened` : comme dans `level_rows`.
 
 #### `by_positive_type(scores, data, min_windows=5)` — [head_benchmark.py:473](head_benchmark.py#L473)
 
@@ -309,7 +311,7 @@ Compare toutes les têtes sur les embeddings d'un même encodeur. Lit : la base,
 
 #### `annotation_curve(con, cfg, encoder_id, methods=None, k_grid=None, repeats=None, by=None, level="recording", target=None)` — [head_benchmark.py:615](head_benchmark.py#L615)
 
-- Quand : c'est la commande `kit <détecteur> heads-curve` ([`cli.heads_curve`](../cli.py#L1521)).
+- Quand : c'est la commande `kit <détecteur> heads-curve` ([`cli.heads_curve`](../cli.py#L1541)).
 - Renvoie : `runs` (une ligne par tête, unité jugée, tirage et k), `summary` (moyenne par tête et k, `n_units`, `all_units` ; `attrs` : `by`, `k_grid`, `n_units_total`), `gaps` (écart de chaque tête à la référence, par k, intervalle, `p`, `p_holm`, `significant`).
 - Fait : 1. réglages par défaut dans `head.curve` (têtes `prototype` et `logistic`, k = 0, 1, 2, 5, 10, 20, 5 tirages, cible = point d'écoute) ; 2. écarte les fenêtres arrêtées par une porte ; 3. pour chaque cible ayant au moins deux enregistrements positifs : choisit le C de chaque tête une fois, sur les autres cibles (`choose_C`) ; 4. pour chaque tirage : coupe en deux moitiés au hasard les enregistrements positifs et les enregistrements négatifs de la cible ; une moitié sert de test, fixe pour tous les k, l'autre de réserve ; 5. pour chaque k : entraînement = toutes les autres cibles + k enregistrements positifs de la réserve et une part proportionnelle de ses négatifs annotés (plus de sorte « presumed » depuis le n° 231) ; chaque tête est entraînée et notée sur le test (`fit_and_score`) ; 6. résumé et écarts.
 - X3 du troisième tour de l'audit de portabilité : avec `by=point` sur un détecteur à un seul point (`intra_point_note`, folds par enregistrement depuis B22), les unités sont lues dans `recordings_table` (le point), pas dans les groupes des folds ; moins de deux unités lève « la courbe juge le transfert vers une unité (…) non vue : il en faut au moins deux, ce détecteur n'en a qu'une (…) ». Sans unité jugée, le message compte les unités sautées par raison (`_curve_skipped` : sans deux enregistrements positifs ; autres unités sans positifs et négatifs) ; avant : toujours « aucune unité n'a au moins deux enregistrements positifs ». X11 (avec X3) : `by` hors de `CURVE_UNITS` (`point`, `site`) est refusé avant tout calcul, le message proposant `--by point` ; avant, `--by micro`, que l'aide suggérait, finissait en `KeyError 'micro'`.
@@ -332,9 +334,9 @@ Classe tout ce que le stock hors-fold contient. Lit : `paths.reports/oof/`, la b
 
 #### `run_full_benchmark(con, cfg, sources=None, reference=None, common=True, target=None)` — [full_benchmark.py:84](full_benchmark.py#L84)
 
-- Quand : c'est la commande `kit <détecteur> benchmark-all` ([`cli.benchmark_all`](../cli.py#L2603)).
+- Quand : c'est la commande `kit <détecteur> benchmark-all` ([`cli.benchmark_all`](../cli.py#L2643)).
 - Renvoie : `table` (une ligne par source), `comparisons` (chaque source contre la référence), `by_site` (rappel par site), `reference`, `reference_post_hoc`, `n_common_recordings`.
-- Fait : 1. charge les sources, les ramène à un score par enregistrement ; 2. par défaut (`common`), ne garde que les enregistrements évalués par toutes les sources ; s'il n'y en a aucun, `ValueError` ; 3. pour chaque source : AP et intervalle (bootstrap par micro), AP moyenne par fold, rappel aux précisions plancher avec un seuil choisi sur les autres folds, rappel par site à la précision la plus basse, coût de l'encodeur (`_encoder_costs`), et `up_to_date` (son empreinte est celle des labels d'aujourd'hui) ; 4. référence : celle donnée, sinon `benchmark.reference`, sinon la meilleure AP, alors marquée `reference_post_hoc` ; 5. comparaison appariée de chaque source à la référence, p-valeurs corrigées de Holm.
+- Fait : 1. charge les sources, les ramène à un score par enregistrement ; 2. par défaut (`common`), ne garde que les enregistrements évalués par toutes les sources ; s'il n'y en a aucun, `ValueError` ; 3. pour chaque source : AP et intervalle (tirage avec remise des micros), AP moyenne par fold, rappel aux précisions plancher avec un seuil choisi sur les autres folds, rappel par site à la précision la plus basse, coût de l'encodeur (`_encoder_costs`), et `up_to_date` (son empreinte est celle des labels d'aujourd'hui) ; 4. référence : celle donnée, sinon `benchmark.reference`, sinon la meilleure AP, alors marquée `reference_post_hoc` ; 5. comparaison appariée de chaque source à la référence, p-valeurs corrigées de Holm.
 - Pourquoi (docstring du fichier) : une référence choisie après coup doit une part de sa place à la chance ; « meilleur » seulement si la p-valeur corrigée de Holm est sous 5 %.
 - `_encoder_costs(con)` ([full_benchmark.py:65](full_benchmark.py#L65)) : dimension, fenêtre et débit du dernier passage de chaque stock, relus de la table `models`.
 - Plusieurs cibles (S39, lot 3b) : seules les sources de `target` (obligatoire) sont comparées, référence et Holm compris ; les autres et celles de la réunion des cibles vont dans `excluded` ({source : cible}) ; une comparaison dont les `y` diffèrent de la référence sur les enregistrements communs n'est pas faite (`not_compared`, `n_y_discordant`). Une `benchmark.reference` sans suffixe prend celui de la cible. `benchmark-all` sans `--cible` écrit `benchmark_complet_<cible>` pour chacune. Une seule cible : comme avant.
@@ -346,7 +348,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `prepare(con, cfg)` — [anuraset.py:80](anuraset.py#L80)
 
-- Quand : `kit <détecteur> anuraset prepare` ([`cli.anuraset_prepare`](../cli.py#L3064)) et au début de `kit <détecteur> anuraset campaign`.
+- Quand : `kit <détecteur> anuraset prepare` ([`cli.anuraset_prepare`](../cli.py#L3159)) et au début de `kit <détecteur> anuraset campaign`.
 - Fait : extrait l'audio de l'archive (`anuraset.archive`) puis lance l'inventaire sans contrôle qualité ni empreinte de fichier. Renvoie : fichiers extraits, enregistrements ajoutés, erreurs.
 - `extract_raw(archive, root)` ([anuraset.py:53](anuraset.py#L53)) : copie les `.wav` et `.flac` de l'archive sous `<racine>/anuraset/<site>/` ; un fichier déjà extrait et de même taille est sauté. `file_key(name)` ([anuraset.py:46](anuraset.py#L46)) : le nom du fichier sans dossier ni extension, en minuscules ; c'est la clé qui relie audio, chants datés et labels faibles.
 
@@ -359,7 +361,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 - Renvoie : par espèce : nombre de chants, d'enregistrements, de sites, durée médiane et 90ᵉ centile. Les annotations de plus de `max_call_s` sont des chœurs continus : comptées à part (`n_long`), exclues des durées.
 
-#### `dominant_frequencies(calls, raw_root, recordings, per_species=30, max_call_s=1.0, fmin_hz=500.0, seed=0)` — [anuraset.py:152](anuraset.py#L152)
+#### `dominant_frequencies(calls, raw_root, recordings, per_species=30, max_call_s=1.0, fmin_hz=500.0, seed=0, channel=0)` — [anuraset.py:152](anuraset.py#L152)
 
 - Fait : pour chaque espèce, lit jusqu'à 30 chants brefs de qualité moyenne ou haute dans l'audio, prend le pic du spectre au-dessus de 500 Hz, et rend la médiane de ces fréquences.
 - Lot 7 de l'audit de portabilité (20/12/2026) (S89) : `channel` (0 par défaut) : la piste lue (`core/audio.pick_channel`), celle de `audio.channel` du détecteur ; `kit … anuraset profile` et `assign` passent `fmin_hz` (`profile_fmin_hz`, 100 Hz par défaut, avant 500 Hz en dur : une espèce grave comme L. labyrinthicus, ≈ 360 Hz, prenait son harmonique) et `max_call_s` (`profile_max_call_s`) d'`anuraset.yaml` (`cli._profile_args`).
@@ -379,7 +381,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_benchmark(con, cfg, encoder_ids, species, calls)` — [anuraset.py:555](anuraset.py#L555)
 
-- Quand : `kit <détecteur> anuraset benchmark` ([`cli.anuraset_benchmark`](../cli.py#L3379)) et `run_anuraset_campaign`.
+- Quand : `kit <détecteur> anuraset benchmark` ([`cli.anuraset_benchmark`](../cli.py#L3474)) et `run_anuraset_campaign`.
 - Renvoie : `(tableau encodeur × espèce × sonde × niveau, comparaisons appariées par espèce)`.
 - Fait : pour chaque espèce et chaque encodeur : labels des fenêtres, tirage des fenêtres jugées (`species_rows`), puis `probe_table` avec le site comme groupe ; ensuite `compare_encoders` par espèce et correction de Holm sur toutes les paires de toutes les espèces.
 - `_encoder_windows(con, cfg, encoder_id)` ([anuraset.py:291](anuraset.py#L291)) : tout le stock de l'encodeur, avec la clé de fichier, le site et la durée de fenêtre. `species_rows(meta, y, species, negatives_per_positive, rng, encoder_id="")` ([anuraset.py:308](anuraset.py#L308)) : tous les positifs de l'espèce, et dans chaque site `negatives_per_positive` négatifs par positif du site ; moins de 10 fenêtres positives lève `ValueError`.
@@ -387,7 +389,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_heads(con, cfg, encoder_id, species, calls, methods=None)` — [anuraset.py:349](anuraset.py#L349)
 
-- Quand : `kit <détecteur> anuraset heads` ([`cli.anuraset_heads`](../cli.py#L3185)), `run_anuraset_campaign`, `anuraset/calcul/bench.py`.
+- Quand : `kit <détecteur> anuraset heads` ([`cli.anuraset_heads`](../cli.py#L3280)), `run_anuraset_campaign`, `anuraset/calcul/bench.py`.
 - Renvoie : `table` (espèce × tête × niveau), `sites` (AP de chaque tête sur chaque site tenu à l'écart), `comparisons` (contre la référence, aux niveaux enregistrement et fenêtre), `selection`.
 - Fait : têtes par défaut `anuraset.heads`, sinon `HEADS` ([anuraset.py:333](anuraset.py#L333), 12 têtes), sans `dann` ni `gated` si torch manque ; pour chaque espèce, chaque tête est évaluée avec un fold par site (`n_splits` = nombre de sites) ; le groupe des régularisations est le site.
 - Pourquoi (docstring, R78) : en attendant des positifs hors de Mataroni, c'est là qu'on juge ce qui généralise d'un site à l'autre.
@@ -397,7 +399,7 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 #### `run_anuraset_campaign(con, cfg, encoder_ids, calls, species, methods=None)` — [anuraset.py:801](anuraset.py#L801)
 
-- Quand : `kit <détecteur> anuraset campaign` ([`cli.anuraset_campaign`](../cli.py#L3287)).
+- Quand : `kit <détecteur> anuraset campaign` ([`cli.anuraset_campaign`](../cli.py#L3382)).
 - Fait : benchmark des encodeurs sur les espèces choisies, classement (`rank_encoders`), puis toutes les têtes de `CAMPAIGN_HEADS` ([anuraset.py:662](anuraset.py#L662), 14 têtes) sur le meilleur encodeur, et leur classement (`rank_heads`).
 - `rank_encoders(results, level="window")` ([anuraset.py:757](anuraset.py#L757)) : encodeurs classés par l'AP moyenne de la sonde logistique sur les espèces, au niveau fenêtre. `rank_heads(table, level="window")` ([anuraset.py:768](anuraset.py#L768)) : têtes classées par leur rang moyen sur les espèces, puis par leur AP moyenne.
 - `campaign_recordings(recordings, calls, weak_labels=None)` ([anuraset.py:780](anuraset.py#L780)) : les enregistrements à encoder : ceux qui ont au moins un chant daté, et ceux que les labels faibles disent sans aucune espèce (vrais négatifs) ; d'après la docstring, 13 enregistrements sur 1 612 sont écartés. Appelée par `cli.anuraset_campaign` et `anuraset/encodage/encoder.py`.
@@ -407,19 +409,19 @@ AnuraSet est un jeu public de 1 612 enregistrements d'une minute, 4 sites du Br�
 
 Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_dbfs`) feraient aux enregistrements déjà étiquetés, et propose un seuil. Lit : les tables `labels`, `windows`, `recordings`, `spans`, `intervals` ; l'audio des enregistrements étiquetés, sous `paths.raw`. N'écrit rien, ni dans la base ni dans la configuration (le seuil proposé se reporte à la main dans le `local.yaml` du détecteur) : `cli.qc_calibrate` écrit `qc_indices.csv`, `qc_calibration.csv` et `qc_drapeaux_actuels.csv` sous `paths.reports`, et avec `--grille` `qc_grille_etouffe.csv` et `qc_grille_coupures.csv`. Tests : [`tests/evaluation/test_qc_calibration.py`](../../tests/evaluation/test_qc_calibration.py) et `tests/interfaces/test_restes_pistes.py` (grille).
 
-#### `labelled_windows(con)` — [qc_calibration.py:87](qc_calibration.py#L87)
+#### `labelled_windows(con)` — [qc_calibration.py:92](qc_calibration.py#L92)
 
-- Quand : première étape de `kit <détecteur> qc-calibrate` ([`cli.qc_calibrate`](../cli.py#L2895)).
-- Renvoie : une ligne par fenêtre étiquetée (son dernier label), avec le chemin, le jeu, le site, le micro, l'heure, et un groupe : `muffled` (label `artefact_muffled` ou l'ancien `artefact_in_bag`), `rain` (label `rain`, ou mention de pluie dans les conditions), `blanci` (label positif), `other`.
+- Quand : première étape de `kit <détecteur> qc-calibrate` ([`cli.qc_calibrate`](../cli.py#L2981)).
+- Renvoie : une ligne par fenêtre étiquetée (son dernier label), avec le chemin, le jeu, le site, le micro, l'heure, et un groupe : `muffled` (label `artefact_muffled` ou l'ancien `artefact_in_bag`), `cible` (label positif, à protéger), `rain` (label `rain`, ou mention de pluie dans les conditions), `other`. Le premier qui convient l'emporte, dans cet ordre : un chant entendu sous la pluie reste `cible`, son enregistrement est à protéger.
 - Fait : ajoute les fenêtres de la grille de 3 s couvertes par un extrait écouté (annotation par intervalles), étiquetées par `inputs/dataset.interval_labels` ; une fenêtre que son label et un intervalle étiquettent en désaccord est écartée ; d'accord, le label de fenêtre prime. Attache au tableau (`attrs["series"]`) les indices déjà rangés par le contrôle audio pour tous les enregistrements.
-- `_group(label, tags)` ([qc_calibration.py:75](qc_calibration.py#L75)) : le groupe ci-dessus. `_span_grid(con, window_s=3.0, hop_s=1.5)` ([qc_calibration.py:132](qc_calibration.py#L132)) : la grille des enregistrements qui ont un extrait écouté, calculée sans la table `windows`, qu'un extrait ne remplit pas. `_stored_indices(con)` ([qc_calibration.py:155](qc_calibration.py#L155)) : `hf_ratio` et `rms_dbfs` de chaque piste rangés dans `recordings.qc_flags` (un mono : la piste 1 est la 0).
+- `_group(label, tags)` ([qc_calibration.py:78](qc_calibration.py#L78)) : le groupe ci-dessus. `_span_grid(con, window_s=3.0, hop_s=1.5)` ([qc_calibration.py:137](qc_calibration.py#L137)) : la grille des enregistrements qui ont un extrait écouté, calculée sans la table `windows`, qu'un extrait ne remplit pas. `_stored_indices(con)` ([qc_calibration.py:160](qc_calibration.py#L160)) : `hf_ratio` et `rms_dbfs` de chaque piste rangés dans `recordings.qc_flags` (un mono : la piste 1 est la 0).
 
-#### `calibration_indices(windows, raw_root, channel=0, tracks=None, hf_hz=MUFFLED_HF_HZ, renamed=None, cutoffs=(), known=None, silent_dbfs=-70.0)` — [qc_calibration.py:194](qc_calibration.py#L194)
+#### `calibration_indices(windows, raw_root, channel=0, tracks=None, hf_hz=MUFFLED_HF_HZ, renamed=None, cutoffs=(), known=None, silent_dbfs=-70.0)` — [qc_calibration.py:199](qc_calibration.py#L199)
 
 - Fait : lit chaque enregistrement une fois, en entier ; calcule les indices du contrôle audio à la coupure `hf_hz` (`qc.muffled_hf_hz` du détecteur, passée par `kit … qc-calibrate` : F61 de l'audit de portabilité) sur chaque fenêtre étiquetée, sur la piste de son enregistrement (colonnes `w_…` ; `tracks`, `embedding/channels.recording_tracks`, sinon `channel`), et sur l'enregistrement, piste par piste (colonnes `r0_…`, `r1_…`, `r2_…`), `r_…` gardant la plus forte (`rms_dbfs`) et la plus aiguë (`hf_ratio`, hors pistes sous `silent_dbfs`, `qc.silent_dbfs` du détecteur : le souffle d'une entrée sans micro est aigu), et `r_sr` sa f_e ; une colonne `hf_<Hz>` par coupure de `cutoffs` (`inputs/qc.hf_ratios`, pour `cutoff_table`). Fichier cherché par `core/locate.RecordingFinder` (`paths.raw`, dossiers de `renamed` compris, puis autres disques branchés si `known` donne sa f_e et sa durée ; ces lectures sont comptées dans `attrs["outside_raw"]`) ; absent ou illisible, il est sauté et son chemin rangé dans `attrs["unread"]`, que `kit … qc-calibrate` compte et nomme (code 1 si rien n'a pu être lu ; X50 du troisième tour de l'audit de portabilité).
-- `bagged_recordings` ([qc_calibration.py:288](qc_calibration.py#L288)) juge `muffled` comme `inputs/qc.apply_audio_flags` : un fichier n'est retenu que si toutes ses pistes, hors pistes muettes, le sont par la carte CUSUM (S62 : il comptait signalés des stéréo à une seule piste étouffée, que la base garde).
+- `bagged_recordings` ([qc_calibration.py:293](qc_calibration.py#L293)) juge `muffled` comme `inputs/qc.apply_audio_flags` : un fichier n'est retenu que si toutes ses pistes, hors pistes muettes, le sont par la carte CUSUM (S62 : il comptait signalés des stéréo à une seule piste étouffée, que la base garde).
 
-#### `muffled_grid(indices, thresholds, references=None, hs=None)` et `cutoff_table(indices, thresholds, cutoffs)` — [qc_calibration.py:380](qc_calibration.py#L380), [qc_calibration.py:435](qc_calibration.py#L435)
+#### `muffled_grid(indices, thresholds, references=None, hs=None)` et `cutoff_table(indices, thresholds, cutoffs)` — [qc_calibration.py:387](qc_calibration.py#L387), [qc_calibration.py:442](qc_calibration.py#L442)
 
 - Quand : `kit <détecteur> qc-calibrate --grille`, pour un enregistreur autre que les Song Meter de l'ONF (F61 de l'audit de portabilité, reste du lot 5 repris le 22/12/2026).
 - `muffled_grid` renvoie une ligne par réglage de la carte : référence (la moitié, 1, 1,5 et 2 fois celle du détecteur : `REFERENCE_FACTORS`) et h (2, 3, 4, 5 : `CUSUM_H`), le réglage actuel compris (`current`). Pour chacun, par la règle même du drapeau (`bagged_recordings`) : étouffés à l'oreille retenus, enregistrements à cibles retenus (à ne pas toucher), autres écoutés retenus, et retenus dans tout le corpus mesuré. `best` : aucun enregistrement à cibles retenu, le plus d'étouffés, puis le moins d'autres, puis le moins de corpus ; à égalité le réglage actuel. Aucun `best` sans étouffé écouté.
@@ -427,16 +429,17 @@ Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_
 - Limites : réglages choisis et jugés sur les mêmes écoutes, donc optimistes. La coupure est jugée sans la carte : les voisins d'une série n'ont d'indices qu'à la coupure actuelle. Changer la coupure fait remesurer le corpus par `kit … qc` ; refaire alors la grille. Sur la base de Blanci (108 000 enregistrements), les 16 réglages prennent ≈ 100 s, après la lecture de l'audio écouté.
 - `_judged(indices, thresholds)` : un enregistrement écouté par ligne, et s'il est une cible du drapeau ou à protéger, comme `suggest_thresholds`. `_track_numbers(columns)` : les pistes d'un tableau d'indices.
 
-#### `suggest_thresholds(indices, thresholds)` — [qc_calibration.py:469](qc_calibration.py#L469)
+#### `suggest_thresholds(indices, thresholds)` — [qc_calibration.py:476](qc_calibration.py#L476)
 
-- Renvoie : une ligne par drapeau de `FLAGS` ([qc_calibration.py:63](qc_calibration.py#L63) : `muffled` sur `hf_ratio`, `silent` sur `rms_dbfs`, tous deux levés quand l'indice est sous le seuil) : le seuil actuel, le nombre de cibles et d'enregistrements à A. blanci, combien sont signalés au seuil actuel, le seuil proposé, combien de cibles il signalerait, et la raison.
-- Fait : tout se juge au niveau de l'enregistrement. Un enregistrement est « à protéger » s'il contient une fenêtre A. blanci ; « cible » de `muffled` s'il contient une fenêtre de ce groupe et aucun chant. Le seuil proposé est celui qui signale le plus de cibles sans toucher aucun enregistrement protégé.
-- `_suggest(targets, protected, direction)` ([qc_calibration.py:264](qc_calibration.py#L264)) : si cibles et protégés sont séparés, le milieu entre les deux ; s'ils se chevauchent, juste sous le protégé le plus bas ; sans cible ou sans protégé, `nan` et la raison.
-- `bagged_recordings(indices, thresholds)` ([qc_calibration.py:288](qc_calibration.py#L288)) : les enregistrements que `muffled` retient vraiment : toutes les pistes, hors pistes muettes, retenues par la carte CUSUM de leur micro (`inputs/qc.muffled_cusum`, réglage `cusum_settings`), et au moins une, voisins non étiquetés compris. Un enregistrement dont la f_e est trop basse pour juger le son étouffé n'est jamais retenu et sort de la série (`hf_measurable_mask`, règle de `inputs/qc.hf_measurable`, S82 de l'audit de portabilité : f_e `r_sr`, celle des indices rangés, sinon `recordings.sample_rate` pour les voisins), comme pour `apply_audio_flags`.
+- Renvoie : une ligne par drapeau de `FLAGS` ([qc_calibration.py:66](qc_calibration.py#L66) : `muffled` sur `hf_ratio`, `silent` sur `rms_dbfs`, tous deux levés quand l'indice est sous le seuil) : le seuil actuel, le nombre de cibles et d'enregistrements à A. blanci, combien sont signalés au seuil actuel, le seuil proposé, combien de cibles il signalerait (`targets_flagged_suggested`), combien d'enregistrements à A. blanci (`species_flagged_suggested`), et la raison.
+- Fait : tout se juge au niveau de l'enregistrement. Un enregistrement est « à protéger » s'il contient une fenêtre A. blanci ; « cible » de `muffled` s'il contient une fenêtre de ce groupe et aucun chant. Le seuil proposé est celui qui signale le plus de cibles en restant sous l'indice de chaque enregistrement protégé.
+- Limite : le seuil est choisi enregistrement par enregistrement, alors que `muffled` retient des suites entières (carte CUSUM). Un enregistrement protégé au milieu d'une longue suite étouffée peut donc être retenu quand même : `species_flagged_suggested` dépasse alors 0, et la raison renvoie à `--grille` (`muffled_grid`), qui ne marque `best` aucun réglage qui en retient.
+- `_suggest(targets, protected, direction)` ([qc_calibration.py:269](qc_calibration.py#L269)) : si cibles et protégés sont séparés, le milieu entre les deux ; s'ils se chevauchent, juste sous le protégé le plus bas ; sans cible ou sans protégé, `nan` et la raison.
+- `bagged_recordings(indices, thresholds)` ([qc_calibration.py:293](qc_calibration.py#L293)) : les enregistrements que `muffled` retient vraiment : toutes les pistes, hors pistes muettes, retenues par la carte CUSUM de leur micro (`inputs/qc.muffled_cusum`, réglage `cusum_settings`), et au moins une, voisins non étiquetés compris. Un enregistrement dont la f_e est trop basse pour juger le son étouffé n'est jamais retenu et sort de la série (`hf_measurable_mask`, règle de `inputs/qc.hf_measurable`, S82 de l'audit de portabilité : f_e `r_sr`, celle des indices rangés, sinon `recordings.sample_rate` pour les voisins), comme pour `apply_audio_flags`.
 - `hf_measurable_mask(rates, thresholds)` : par enregistrement, vrai si f_e / 2 dépasse `qc.muffled_hf_hz` ou si la f_e est inconnue. `suggest_thresholds` ne lit, pour `muffled`, que les cibles et protégés qu'il peut juger : un `hf_ratio` ≈ 0 par construction (AudioMoth à 4 kHz) tirerait le seuil proposé.
-- `_flagged_now` ([qc_calibration.py:340](qc_calibration.py#L340)), `_flagged_suggested` ([qc_calibration.py:349](qc_calibration.py#L349)), `_raised` ([qc_calibration.py:281](qc_calibration.py#L281)) : comptent les enregistrements signalés au seuil actuel et au seuil proposé, par la carte CUSUM pour `muffled` (le seuil proposé sert de référence).
+- `_flagged_now` ([qc_calibration.py:345](qc_calibration.py#L345)), `_flagged_suggested` ([qc_calibration.py:354](qc_calibration.py#L354)), `_raised` ([qc_calibration.py:286](qc_calibration.py#L286)) : comptent les enregistrements signalés au seuil actuel et au seuil proposé (pour ce dernier : cibles, puis enregistrements à protéger), par la carte CUSUM pour `muffled` (le seuil proposé sert de référence).
 
-#### `current_flags(indices, thresholds)` — [qc_calibration.py:517](qc_calibration.py#L517)
+#### `current_flags(indices, thresholds)` — [qc_calibration.py:535](qc_calibration.py#L535)
 
 - Renvoie : par enregistrement étiqueté : ses groupes, et les drapeaux `silent` et `muffled` que lèveraient les seuils actuels.
 
@@ -444,22 +447,22 @@ Regarde ce que les seuils du contrôle audio (`qc.muffled_hf_ratio`, `qc.silent_
 
 Mesure la vitesse d'un encodeur sur du bruit synthétique à 48 kHz : aucun enregistrement n'est lu. Écrit : `debit.csv` et `debit.md` sous `paths.reports`. Tests : [`tests/evaluation/test_throughput.py`](../../tests/evaluation/test_throughput.py).
 
-#### `measure_in_subprocess(name, config, n_windows=64, timeout_s=3600)` — [throughput.py:185](throughput.py#L185)
+#### `measure_in_subprocess(name, config, n_windows=64, timeout_s=3600, profile=None)` — [throughput.py:185](throughput.py#L185)
 
-- Quand : une fois par encodeur dans `kit <détecteur> throughput` ([`cli.throughput`](../cli.py#L3541)).
+- Quand : une fois par encodeur dans `kit <détecteur> throughput` ([`cli.throughput`](../cli.py#L3636)).
 - Fait : lance `python -m kit.evaluation.throughput <nom>` dans un processus neuf et relit la dernière ligne JSON de sa sortie ; en cas d'échec ou au-delà d'une heure, rend une ligne avec l'erreur.
 - Pourquoi (docstring du fichier) : le pic de mémoire est alors celui de cet encodeur seul, et un modèle qui échoue n'arrête pas les autres.
 - `main(argv=None)` ([throughput.py:296](throughput.py#L296)) : le point d'entrée du sous-processus ; charge la configuration (`--config`, sinon le fichier local du détecteur, `detecteurs/<Nom>/local.yaml`, par `default_user_config` ; `config/local.yaml` pour Blanci avant le n° 228) et imprime le résultat de `measure_by_name`. `measure_by_name(name, cfg, n_windows=64)` ([throughput.py:162](throughput.py#L162)) : charge l'encodeur par `get_encoder`, chronomètre le chargement, puis `measure_encoder` avec le pas de `encoders.overlap`.
 - Lot 7 de l'audit de portabilité (20/12/2026) (F68) : `profile` (dict de `corpus_profile`) est passé au sous-processus (`--profile`, JSON) puis à `measure_encoder`.
 
-#### `measure_encoder(encoder, n_windows=64, hop_ratio=0.5, seed=0, load_s=nan)` — [throughput.py:115](throughput.py#L115)
+#### `measure_encoder(encoder, n_windows=64, hop_ratio=0.5, seed=0, load_s=nan, sample_rate=RECORDER_SR, campaign_hours=CAMPAIGN_HOURS, peak_share=PEAK_HOURS_SHARE)` — [throughput.py:115](throughput.py#L115)
 
 - Fait : fabrique `n_windows` fenêtres de bruit à 48 kHz, fait un tour à vide sur deux fenêtres, puis chronomètre `encoder.embed` (rééchantillonnage compris).
 - Renvoie : le nom, la version, la fréquence, la fenêtre, la dimension, `has_tokens`, le temps de chargement, les fenêtres par seconde, le facteur temps réel (secondes d'audio couvertes par seconde de calcul), les minutes par heure d'audio, la durée projetée d'une campagne de 575 h (`CAMPAIGN_HOURS`, [throughput.py:32](throughput.py#L32)) et de ses seules heures de pic (÷ 3,6), le pic de mémoire, et si toutes les sorties sont finies.
 - `peak_memory_mb()` ([throughput.py:37](throughput.py#L37)) : le pic de mémoire résidente du processus, en Mo, par l'API de Windows ou par `resource` ailleurs.
 - Lot 7 de l'audit de portabilité (20/12/2026) (F68) : `sample_rate`, `campaign_hours` et `peak_share` (par défaut ceux d'A. blanci : 48 kHz, 575 h, ÷ 3,6) ; colonnes `input_rate` et `audio_h`. `corpus_profile(con, cfg)` les mesure sur la base du détecteur : f_e la plus fréquente, heures d'audio, part de l'audio daté dans `peak_hours_local` ; `kit … throughput` les passe (avant : bruit à 48 kHz et campagne d'A. blanci pour tout détecteur).
 
-#### `write_throughput_report(rows, reports_dir, machine)` — [throughput.py:231](throughput.py#L231)
+#### `write_throughput_report(rows, reports_dir, machine, profile=None)` — [throughput.py:231](throughput.py#L231)
 
 - Écrit : `debit.csv` et `debit.md`. Si `debit.csv` existe, la mesure d'un encodeur remplace sa ligne et les autres encodeurs restent.
 - `machine_description()` ([throughput.py:287](throughput.py#L287)) : processeur, nombre de fils, système, pour l'en-tête du rapport.
@@ -535,31 +538,33 @@ Ajouté le 24/12/2026. Deux temps : `kit <détecteur> elusion-tirage`, puis `elu
 
 - Total estimé (Horvitz et Thompson) et ses bornes : exactes pour une seule strate tirée en partie (`hypergeometric_limits`), `strata_limits` pour plusieurs. Une strate écoutée en entier est connue.
 
-#### `recall_limits(present, missed)` — [elusion.py:274](elusion.py#L274)
+#### `recall_limits(found, missed)` — [elusion.py:274](elusion.py#L274)
 
-- Rappel et bornes : au plus bas, le moins de trouvés et le plus de manqués ; au plus haut, l'inverse.
+- Rappel = trouvés / (trouvés + manqués), et ses bornes. `found` : unités signalées où l'espèce chante ; `missed` : unités écartées où elle chante ; chacun est un triplet (estimation, borne basse, borne haute). Ne pas passer le nombre de présents (trouvés + manqués) à la place de `found` : le rappel serait trop haut, sans erreur. Au plus bas, le moins de trouvés et le plus de manqués ; au plus haut, l'inverse.
 
-#### `estimate_elusion(drawn, rule, unit="enregistrement", level=LEVEL)` — [elusion.py:366](elusion.py#L366)
+#### `estimate_elusion(drawn, rule, unit="enregistrement", level=LEVEL)` — [elusion.py:374](elusion.py#L374)
 
 - Manqués, rappel, règle de trois, verdict. `counted` dit quelles écoutes comptent : unités tirées, unités déjà connues, et toutes les signalées si aucune n'a été tirée au sort. Refuse une file inachevée. Une unité écartée écoutée depuis pour une autre raison ne compte pas. Signalées pas toutes écoutées : pas de rappel. Signalées tirées au sort elles aussi : le risque de 5 % est partagé entre les trouvés et les manqués.
+- Règle de trois (rien trouvé) : manqués déjà connus + 3 / la plus petite probabilité de tirage. Une strate dont tous les sons tirés sont inutilisables n'a jamais été entendue : toute sa taille s'ajoute à la borne, et une note la nomme (`_unheard_strata`).
 
-#### `campaign_recordings(…)` — [elusion.py:442](elusion.py#L442)
+#### `campaign_recordings(…)` — [elusion.py:459](elusion.py#L459)
 
 - Enregistrements de la campagne, notés et décidés par la tête, et remarques (sans décision, exclus, déjà appris).
+- `peak_hours` (`--heures-pic`) : ne garde que les plages `peak_hours_local`, celles de la cible si son bloc `ecologie` en donne (`inputs/labels.config_for`). Une plage peut passer minuit (`[19, 5]`, `core/heures.in_hours`). Les enregistrements sans heure sont écartés et comptés dans les remarques ; si les plages couvrent 24 h, rien n'est filtré.
 
-#### `recording_truth(con, ids, target)` — [elusion.py:560](elusion.py#L560)
+#### `recording_truth(con, ids, target)` — [elusion.py:587](elusion.py#L587)
 
 - Ce que la dernière version des écoutes dit de chaque enregistrement : présent (sûr), écouté en entier, douteux, inutilisable.
 
-#### `campaign_units(recordings, truth, unit)` — [elusion.py:601](elusion.py#L601)
+#### `campaign_units(recordings, truth, unit)` — [elusion.py:628](elusion.py#L628)
 
 - Regroupe par enregistrement ou par point d'écoute-jour.
 
-#### `make_elusion(…)` — [elusion.py:630](elusion.py#L630)
+#### `make_elusion(…)` — [elusion.py:657](elusion.py#L657)
 
 - Écrit la file : `candidats.csv` (sans note ni strate), `LISEZMOI.md`, `tirage.csv`, `cadre.csv`, `regle.json`. Refuse un dossier qui existe.
 
-#### `elusion_report(con, folder)` — [elusion.py:764](elusion.py#L764)
+#### `elusion_report(con, folder)` — [elusion.py:791](elusion.py#L791)
 
 - Relit la file (`read_elusion`) et estime ; ajoute le résultat si les présences douteuses comptaient, écartées et signalées comptées à part.
 

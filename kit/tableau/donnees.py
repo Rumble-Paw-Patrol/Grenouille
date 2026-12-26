@@ -14,7 +14,8 @@ Par onglet, la source et la fonction :
   table `scores` (`<encodeur>:logit:<classe>`), `read_logits`, `logit_summary`,
   `logit_share_by`, `classifier_logits`.
 
-Comparaisons : celles des rapports (IC bootstrap par micro, Holm contre la tête de référence),
+Comparaisons : celles des rapports (IC par tirage avec remise des micros, Holm contre
+la tête de référence),
 et celle des encodeurs, recalculée ici sur les mêmes enregistrements avec la tête de référence
 de chacun (`head.reference`) : une comparaison par encodeur contre l'encodeur de référence,
 fixé d'avance par la config (`benchmark.reference`, sinon le premier de
@@ -311,7 +312,7 @@ def reference_source(
 
 
 def holm_needs(n_comparisons: int, alpha: float = ALPHA) -> int:
-    """Tirages bootstrap qu'il faut au minimum pour que Holm puisse conclure sur
+    """Tirages avec remise qu'il faut au minimum pour que Holm puisse conclure sur
     `n_comparisons` comparaisons : la plus petite p, 2/(n + 1), doit passer sous α/M, d'où
     n ≥ 2M/α (config/default.yaml, section head ; le dixième de ce que la config conseille)."""
     return int(np.ceil(2 * max(n_comparisons, 1) / alpha))
@@ -321,7 +322,8 @@ def compare_encoders(
     con: sqlite3.Connection, cfg: dict[str, Any], target: str | None = None
 ) -> dict[str, Any] | None:
     """Encodeurs comparés sur les mêmes enregistrements : la tête de référence de chacun
-    (`head.reference`), scores hors fold, niveau enregistrement, AP [IC bootstrap par micro],
+    (`head.reference`), scores hors fold, niveau enregistrement, AP [IC par tirage avec
+    remise des micros],
     rappel aux précisions plancher [Wilson], écart apparié à l'encodeur de référence avec Holm
     (`run_full_benchmark`, `common=True`). None s'il y a moins de deux stocks à comparer.
     Ajoute : la tête, les noms d'encodeurs, le nombre de tirages et le minimum pour Holm.

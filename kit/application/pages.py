@@ -20,11 +20,13 @@ from typing import Any
 
 import pandas as pd
 import streamlit as st
+import yaml
 
 from kit import pipeline
-from kit.application import calculs
+from kit.application import calculs, projets
 from kit.application import donnees as d
-from kit.application.etapes import KEY, Step, flash, show_flash
+from kit.application.etapes import KEY, Step, flash, restart, restarting, show_flash
+from kit.core import detecteurs
 from kit.core.config import config_path, load_config
 from kit.inputs.qc import CHECKS, DISCARD_FLAG
 
@@ -41,7 +43,10 @@ def show(step: Step) -> None:
     if step.url != "visualiser":  # le tableau de bord a son propre titre
         st.title(step.title)
         st.write(step.what)
+    if restarting():
+        return
     show_flash()
+    _targets_notice(step)
     try:
         cfg = load_config()
         running = _job_panel(cfg)
@@ -52,6 +57,29 @@ def show(step: Step) -> None:
         return
     if step.chain:
         _plan_button(cfg, step)
+
+
+def _targets_notice(step: Step) -> None:
+    """Avertit si `cibles.yaml` a changé depuis l'ouverture du projet : les pages gardent les
+    anciennes cibles, les calculs lisent les nouvelles (rapports cherchés sous un autre nom)."""
+    folder = d.TARGET_FILE.parent
+    try:
+        if not d.targets_changed():
+            return
+    except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError) as error:
+        st.error("cibles.yaml a changé depuis l'ouverture du projet et ne se lit plus : "
+                 f"{projets.targets_problem(folder, error)}\n\nLe corriger avant tout "
+                 "calcul.")  # fmt: skip
+        return
+    text = ("Les cibles ont changé (cibles.yaml) depuis l'ouverture du projet : les pages montrent "
+            "encore les anciennes.")  # fmt: skip
+    if not projets.can_reopen(folder):
+        st.warning(f"{text} Fermer l'application et la relancer.")
+        return
+    st.warning(f"{text} Rouvrir le projet.")
+    if st.button("Rouvrir le projet", key=KEY + "rouvrir", icon=":material/refresh:"):
+        restart(folder.name, step.url)
+        st.rerun()
 
 
 # --- Calcul en cours -----------------------------------------------------------------------------
@@ -104,8 +132,11 @@ def _job_panel(cfg: dict[str, Any]) -> bool:
     show_as = {calculs.DONE: st.success, calculs.FAILED: st.error}.get(job.state, st.warning)
     show_as(text)
     output = calculs.tail(job.log, 400)
-    for line in [ln for ln in output.splitlines() if ln.startswith("ÉCHEC")][-5:]:
+    notes, clock = d.job_notes(output)
+    for line in notes:
         st.caption(line)
+    for line in clock:
+        st.warning(line.replace("<", "\\<"))
     with st.expander("Ce que le calcul a affiché", icon=":material/terminal:"):
         st.code(output or "(rien)", language=None, wrap_lines=True)
         st.caption(f"Fichier : {job.log}")
@@ -241,7 +272,65 @@ def _plans(cfg: dict[str, Any], names: list[str], subset: bool, running: bool, k
 # --- Données et contrôles ------------------------------------------------------------------------
 
 
+def _site_time(cfg: dict[str, Any], running: bool, count: int) -> float | None:
+    """Décalage horaire du site : montré, et réglable avant l'inventaire, qui s'en sert pour lire
+    l'heure des noms de fichiers. Rend la valeur du champ si elle change celle des réglages, None
+    sinon : lancer l'inventaire sans toucher au champ n'écrit pas le décalage."""
+    st.subheader("Heure du site")
+    current, declared = d.site_offset(cfg)
+    written = d.setting(cfg, projets.OFFSET_KEY)
+    shown = d.utc_text(current) if current is not None else str(written)
+    possible = current is not None and projets.offset_in_bounds(current)
+    if not possible:
+        fault = "n'est pas un nombre d'heures" if current is None else "n'existe pas"
+        st.warning(f"Heure du site : `{projets.OFFSET_KEY}: {written}` dans les réglages, un "
+                   f"décalage qui {fault}. À corriger ci-dessous avant tout calcul.")  # fmt: skip
+    elif declared:
+        st.markdown(f"Heure du site : **{shown}**. Les heures et les jours locaux en dépendent.")
+    else:
+        st.warning(f"Heure du site : {shown}, valeur par défaut, à vérifier. Les heures et les "
+                   "jours locaux (courbes d'activité, heures de pic) en dépendent.")  # fmt: skip
+    others = d.setting(cfg, "recorder.dataset_utc_offset_h") or {}
+    hours = {k: d.hours_of(v) for k, v in others.items()} if isinstance(others, dict) else None
+    if hours is None or None in hours.values():
+        st.warning(f"`recorder.dataset_utc_offset_h: {others}` dans les réglages : attendu, un "
+                   "nombre d'heures par jeu. À corriger dans detecteur.yaml avant tout "
+                   "calcul.")  # fmt: skip
+    elif hours:
+        shown = ", ".join(f"{name} {d.utc_text(h)}" for name, h in hours.items())
+        st.caption(f"Jeux d'un autre fuseau (recorder.dataset_utc_offset_h) : {shown}.")
+    low, high = projets.OFFSET_BOUNDS
+    start = current if declared and possible else None
+    # La valeur écrite est dans la clé : corrigée à la main dans detecteur.yaml, page ouverte,
+    # elle remplace celle que Streamlit garde pour le champ.
+    offset = st.number_input(
+        "Décalage horaire du site : heure locale moins UTC, en heures", min_value=low,
+        max_value=high, step=1.0, format="%g", value=start,
+        placeholder="-3 en Guyane, 0 pour un site à l'heure UTC",
+        key=f"{KEY}offset-{written if declared else ''}",
+    )  # fmt: skip
+    if count:
+        name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
+        st.caption(
+            "Des enregistrements sont déjà inventoriés. Si leur heure vient du nom du fichier, "
+            "changer ce décalage demande de refaire l'inventaire de chaque jeu : "
+            f"`kit {name} ingest --dataset <jeu> --force`."
+        )
+    if st.button("Valider l'heure du site", key=KEY + "valider-heure", icon=":material/check:",
+                 disabled=running or offset is None):  # fmt: skip
+        with _VALIDATE:
+            _save(cfg, _offset_value(offset), "décalage horaire du site")
+        st.rerun()
+    return None if offset == start else offset
+
+
+def _offset_value(offset: float | None) -> dict[str, Any]:
+    """Le réglage à écrire, vide sans décalage à écrire : jamais une valeur supposée."""
+    return {} if offset is None else {projets.OFFSET_KEY: projets.written_offset(offset)}
+
+
 def _donnees(cfg: dict[str, Any], running: bool) -> None:
+    offset = _site_time(cfg, running, _read(cfg, d.recordings_count))
     there = _read(cfg, lambda con: d.deposit(con, cfg))
     st.subheader("1. Ce qui est déposé")
     if there.sets is None:
@@ -278,7 +367,8 @@ def _donnees(cfg: dict[str, Any], running: bool) -> None:
                    "(qc.expected_duration_s) n'est pas donnée dans detecteur.yaml.")  # fmt: skip
     if _launch_button("Valider et lancer l'inventaire et les contrôles", "lancer-inventaire",
                       running):  # fmt: skip
-        _launch(cfg, {"qc.checks": checks}, "contrôles à calculer", ("inventaire",),
+        values = {"qc.checks": checks, **_offset_value(offset)}
+        _launch(cfg, values, "réglages de l'inventaire", ("inventaire",),
                 "inventaire et contrôles")  # fmt: skip
 
     st.subheader("3. Enregistrements écartés")
@@ -469,7 +559,8 @@ def _tetes(cfg: dict[str, Any], running: bool) -> None:
     trained = ", ".join(settings["score_heads"]) or "aucune"
     st.caption(f"Après la comparaison, l'étape entraîne les têtes qui scorent ({trained}, choisies "
                "à la page Scores).")  # fmt: skip
-    if _launch_button("Valider et lancer la comparaison", "lancer-tetes", running):
+    ready = running or _ready_to_compare(cfg)
+    if _launch_button("Valider et lancer la comparaison", "lancer-tetes", running, not ready):
         _launch(cfg, values, "étape Têtes", ("tetes",), "comparaison des têtes")
 
     st.subheader("3. Résultats")
@@ -482,6 +573,19 @@ def _tetes(cfg: dict[str, Any], running: bool) -> None:
     for bench in found:
         _benchmark(bench)
     _thresholds(cfg, [b.stock for b in found])
+
+
+def _ready_to_compare(cfg: dict[str, Any]) -> bool:
+    """Y a-t-il au moins un encodeur encodé ? L'étape saute les autres sans échouer : sans cette
+    question, elle finissait « terminée » sans rien comparer."""
+    encoded, missing = _read(cfg, lambda con: d.encoded_encoders(con, cfg))
+    if not encoded:
+        st.warning("Rien d'encodé : passer d'abord par la page Encodage. Stocks cherchés sous "
+                   f"{config_path(cfg, 'embeddings')}.")  # fmt: skip
+    elif missing:
+        st.warning(f"Pas encore encodé : {', '.join(missing)}. L'étape sautera ce qui manque ; "
+                   "pour le comparer aussi, passer d'abord par la page Encodage.")  # fmt: skip
+    return bool(encoded)
 
 
 def _threshold_choice(cfg: dict[str, Any]) -> dict[str, float]:

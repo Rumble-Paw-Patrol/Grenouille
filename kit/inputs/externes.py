@@ -12,8 +12,9 @@ aux unités entre parenthèses et aux tirets bas :
   `<audio>.Table.1.selections.txt`), `File Offset (s)` s'il y est (début dans le fichier d'une
   sélection d'une suite de fichiers), `Channel`, et l'étiquette : `Species`, `Annotation`,
   `Label`, `espece`, `code`… Les lignes en double des vues (`View` : forme d'onde et
-  spectrogramme) ne comptent qu'une fois ; tables de plusieurs fichiers réunies (sélections
-  numérotées depuis 1 dans chacune) : une sélection est (fichier, numéro), S72 ;
+  spectrogramme) ne comptent qu'une fois ; tables réunies (sélections numérotées depuis 1 dans
+  chacune) : un doublon a les mêmes numéro, fichier, bornes, piste, étiquette, jeu, site et
+  micro (S72) ; la même sélection écrite sur deux pistes donne donc deux intervalles ;
 - CSV générique (séparateur « , » ou « ; », virgule décimale acceptée) : `fichier` ou `file`,
   `debut`/`start`/`begin`, `fin`/`end`, `label`/`espece`/`species`, `fmin` et `fmax` facultatifs ;
   `jeu`, `site`, `micro` facultatifs (départagent deux enregistrements de même nom, F14). Sans
@@ -57,6 +58,8 @@ from typing import Any
 import pandas as pd
 
 from kit.core.db import recording_key
+from kit.inputs.convertir import CONVERTIBLE_SUFFIXES, UNREADABLE_SUFFIXES
+from kit.inputs.ingest import AUDIO_SUFFIXES
 from kit.inputs.labels import TARGET_CODES, TARGETS, normalize, target_of
 
 RECEIVED_DIR_NAME = "annotations_recues"
@@ -263,14 +266,11 @@ def read_external_annotations(path: Path) -> pd.DataFrame:
             table = table[spectro]
     n_read = len(table)
     if found["selection"] is not None:
-        # S72 : tables de plusieurs fichiers réunies, chacune numérotée depuis 1 : une
-        # sélection est (fichier, numéro) ; sans colonne de fichier, (numéro, bornes, piste).
-        subset = [found["selection"]] + (
-            [found["file"]]
-            if found["file"] is not None
-            else [c for c in (found["start"], found["end"], found["channel"]) if c is not None]
-        )
-        table = table.drop_duplicates(subset=subset)
+        # S72 : tables réunies, chacune numérotée depuis 1 (plusieurs fichiers, ou deux passages
+        # sur le même) : le numéro ne suffit pas. Un doublon (vues Raven) est identique sur
+        # toutes ces colonnes, celles que la table a ; sur deux pistes, deux sélections.
+        same = ("selection", "file", "start", "end", "channel", "label", "dataset", "site", "mic")
+        table = table.drop_duplicates(subset=[found[f] for f in same if found[f] is not None])
     if whole:
         start = pd.Series(0.0, index=table.index)
         end = pd.Series(float("inf"), index=table.index)
@@ -538,6 +538,21 @@ def _recording_index(con: sqlite3.Connection) -> dict[str, list[_Entry]]:
 _ABSOLUTE = re.compile(r"^([a-z]:)?/|^//", re.IGNORECASE)
 
 
+# Extensions audio retirées d'emblée d'un nom cité par une table ; une autre (`audio.suffixes`
+# du détecteur, `.wac`, « .labels »…) l'est ensuite, si le nom est introuvable.
+_CITED_SUFFIXES = (*AUDIO_SUFFIXES, *CONVERTIBLE_SUFFIXES, *UNREADABLE_SUFFIXES)
+
+
+def _cited_parts(path: str) -> list[str]:
+    """Dossiers et nom d'un chemin cité, comme `recording_key(…, "path")`, mais seule une
+    extension audio connue est retirée : « 5815.180103120000 » (SoundTrap), tiré du nom de sa
+    table, n'en a pas et garde son point."""
+    path = path.rstrip("/")
+    if Path(path).suffix.lower() not in _CITED_SUFFIXES:
+        path += ".wav"  # retirée par `recording_key`, à la place d'une fausse extension
+    return recording_key(path, "path").split("/")
+
+
 def match_recording(
     index: dict[str, list[_Entry]],
     file: str,
@@ -549,11 +564,12 @@ def match_recording(
     « ok », « introuvable » (aucun enregistrement de ce nom), « ambigu » (plusieurs, que les
     dossiers donnés ne départagent pas) ou « dossier différent » (S74).
 
-    Règle : même nom sans extension, à la casse près ; s'il y en a plusieurs (AudioMoth : le
-    même nom sur chaque carte), les dossiers de `file`, du plus proche au plus lointain, doivent
-    correspondre à ceux du chemin en base jusqu'à n'en laisser qu'un. Un chemin complet de la
-    machine de l'annotateur (Raven `Begin Path`) convient donc. Les parties « . » (`./bois/…`)
-    sont ignorées.
+    Règle : même nom sans extension audio (`_cited_parts`), à la casse près ; introuvable ainsi,
+    le nom est relu sans ce qui suit son dernier point, quel qu'il soit. S'il y en a plusieurs
+    (AudioMoth : le même nom sur chaque carte), les dossiers de `file`, du plus proche au plus
+    lointain, doivent correspondre à ceux du chemin en base jusqu'à n'en laisser qu'un. Un chemin
+    complet de la machine de l'annotateur (Raven `Begin Path`) convient donc. Les parties « . »
+    (`./bois/…`) sont ignorées.
 
     S74 : un chemin relatif (celui d'un CSV, relatif à `audio/`) doit correspondre en entier,
     dossier par dossier depuis le nom, au chemin en base : `lisiere/m1/enreg_008` ne désigne
@@ -569,7 +585,9 @@ def match_recording(
     `annotations_recues/`), devant un nom écrit sans dossier ou un chemin absolu, se lit comme
     ses dossiers."""
     query = str(file).replace("\\", "/").strip()
-    parts = recording_key(query, "path").split("/") if query else [""]
+    parts = _cited_parts(query) if query else [""]
+    if query and parts[-1] not in index:  # extension d'`audio.suffixes`, « <audio>.labels »…
+        parts = recording_key(query, "path").split("/")
     parts = [p for p in parts[:-1] if p not in (".", "")] + parts[-1:]
     absolute = bool(_ABSOLUTE.match(query))
     found = index.get(parts[-1], [])
@@ -598,7 +616,9 @@ def match_recording(
             if len(f) > 3 and all(w is None or w == m for w, m in zip(wanted, f[3], strict=True))
         ] or found
     if len(found) > 1 and folder and (len(parts) == 1 or absolute):
-        hint = [p for p in recording_key(f"{folder}/{parts[-1]}", "path").split("/") if p]
+        # Le nom n'a déjà plus d'extension : seul le dossier est à lire.
+        hint = [p for p in recording_key(f"{folder}/x", "path").split("/")[:-1] if p]
+        hint.append(parts[-1])
         found = [f for f in found if _tail_matches(f[1], hint)] or found
     if len(found) == 1:
         return (found[0][0], found[0][2]), "ok"

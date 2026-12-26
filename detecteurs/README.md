@@ -2,6 +2,8 @@
 
 Le dépôt est un template de détecteurs bioacoustiques : un seul code (le paquet `kit`), un dossier par détecteur ici. A. blanci (`Blanci/`) est le cas d'étude d'origine.
 
+Pour faire et utiliser son détecteur sans écrire de code, de l'installation aux points d'écoute où l'espèce est détectée : [guide de l'utilisateur](../documentation/guide-utilisateur.md), écrit pour un naturaliste.
+
 ## Ce qu'est un détecteur
 
 Un détecteur, c'est un dossier `detecteurs/<Nom>/` qui reconnaît une ou plusieurs cibles (espèces, ou taxons au sens large : un genre, les coups de feu, la pluie) dans des enregistrements. Il contient :

@@ -85,4 +85,5 @@ def paired(
         "lo": float(np.quantile(d, 0.025)),
         "hi": float(np.quantile(d, 0.975)),
         "p": bootstrap_p(d),
+        "n_valid": len(d),  # tirages où l'AP est définie : `evaluate.holm_reach`
     }

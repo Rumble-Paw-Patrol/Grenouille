@@ -163,13 +163,12 @@ uv run --no-sync python scripts/strategie_ecoute/bilan_file.py              # ap
 
 ### Pourquoi pas une commande du kit
 
-La plus proche serait `kit blanci select --method active --mix 0,0.75,0.25 --n 120`. Elle ne convient pas aujourd'hui, pour trois raisons :
+La plus proche serait `kit blanci select --method active --mix 0,0.75,0.25 --n 120`. Elle ne convient pas aujourd'hui, pour deux raisons :
 
-- **Elle n'écarte pas les points d'écoute de test.** Parmi les 40 enregistrements jamais écoutés aux scores les plus hauts du corpus, 21 viennent d'un point d'écoute de test. Ces écoutes seraient perdues pour l'entraînement, car la garde les écarte ensuite, et elles entameraient la réserve du test.
 - **Elle n'a pas de quota par point d'écoute.**
 - **Elle s'arrête sur une erreur** : la tête BirdNET 2.4 enregistrée n'a aucun score en base (« lancer `kit <détecteur> score` »).
 
-Ajouter la garde et un quota à cette commande est une correction à faire dans `kit/annotation/selection.py` et `kit/service.py` (`make_queue`). Elle n'est pas faite ici.
+Un troisième défaut est corrigé depuis le 26/12/2026 : la commande n'écartait pas les points d'écoute de test. Parmi les 40 enregistrements jamais écoutés aux scores les plus hauts du corpus, 21 viennent d'un tel point ; elle les retire maintenant avant le choix, et la file garde sa taille. Le quota par point d'écoute reste à ajouter dans `kit/annotation/selection.py` et `kit/service.py` (`make_queue`).
 
 ## Rejouer
 

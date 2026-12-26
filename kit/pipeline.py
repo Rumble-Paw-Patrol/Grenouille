@@ -100,8 +100,9 @@ COSTLY_HEADS = ("mlp", "gradient_boosting")
 JOURNAL_NAME = "pipeline.md"
 NOTHING_ANNOTATED = (
     "rien d'annoté pour l'encodage des seules fenêtres du benchmark (pipeline.encode: "
-    "annotated) : annoter d'abord (lanceur 4_annoter), ou déposer des bases annotées dans "
-    "annotations_recues/ puis relancer 1_inventaire_qc"
+    "annotated) : annoter d'abord (page Annoter de l'application, ou lanceur 4_annoter), ou "
+    "déposer des bases annotées dans annotations_recues/ puis refaire l'inventaire (page "
+    "Données et contrôles de l'application, ou lanceur 1_inventaire_qc)"
 )
 
 Echo = Callable[[str], None]
@@ -1244,17 +1245,26 @@ def _labels_owner(cfg: dict[str, Any]) -> Path | None:
     return None if own == detecteurs.annotations_dir() else own
 
 
+def received_answers(received: Path) -> list[Path]:
+    """Réponses du poste déposées dans `annotations_recues/`, que l'étape importe et que le plan
+    compte : fichiers « …reponses.json », et exports en CSV posés à la racine (`kit_exports`,
+    S73). Dossier absent : aucune."""
+    from kit.inputs.externes import kit_exports
+
+    if not received.is_dir():
+        return []
+    return sorted(received.glob("*reponses.json")) + kit_exports(received)
+
+
 def _import_received_answers(chain: Chain, result: StepResult, con, cfg, received: Path) -> None:
     """Fichiers de réponses du poste (« …_reponses.json », le format qui passe d'une
     personne à l'autre) déposés dans `annotations_recues/` : importés comme par `blanci
     import-labels` (ajout seul, sans doublon), annotateurs et étiquettes ajoutées inscrits dans
     le projet d'annotation du détecteur. Sans eux, rien n'est dit."""
     from kit.annotation.workbench import register_imported
-    from kit.inputs.externes import kit_exports
     from kit.service import import_answers, import_warnings, imported_label_codes
 
-    answers = sorted(received.glob("*reponses.json")) if received.is_dir() else []
-    answers += kit_exports(received)  # S73 : exports du poste posés à la racine
+    answers = received_answers(received)
     if not answers:
         return
     try:
@@ -1729,9 +1739,9 @@ def step_scores(chain: Chain) -> StepResult:
     d'activité (`service.activity_curves(method=m)`, `results.activity.write_activity_report` ;
     référence `activity.reference` facultative). Un encodeur dont l'encodage du corpus a échoué
     n'est pas scoré (stock partiel : courbes d'activité biaisées) : échec dit, les autres
-    continuent. Limite : `todo` d'`encoding_plan` compte les enregistrements retenus absents du
-    stock ; un stock où il ne manque que des fichiers écartés au passage par `embed` est
-    complet, et passe pour tel."""
+    continuent. Encodage réussi : l'encodeur n'est plus en échec dans ce passage, et le plan est
+    refait pour dire combien d'enregistrements manquent encore au stock (fichiers introuvables
+    ou abîmés, qui reviennent à chaque reprise) : ils n'empêchent pas le score."""
     cfg = chain.cfg
     settings = pipeline_settings(cfg)
     result = chain.start("scores")
@@ -1752,16 +1762,31 @@ def step_scores(chain: Chain) -> StepResult:
         chain.fail(result, _missing_database(cfg))
         return result
     incomplete: set[str] = set()
+    encoded: list[str] = []
     plans = {n: encoding_plan(con, cfg, n, False) for n in settings["score_encoders"]}
     con.close()
     for name, plan in plans.items():
         chain.say(result, plan_text(plan, False))
-        if plan["todo"] and not encode_with_retries(chain, result, name, False):
+        if not plan["todo"]:
+            continue
+        if encode_with_retries(chain, result, name, False):
+            chain.failed_encoders.discard(name)  # un échec de l'étape `encodage` est rattrapé
+            encoded.append(name)
+        else:
             incomplete.add(name)
     con = open_database(cfg)
     if con is None:  # disque débranché pendant l'encodage
         chain.fail(result, _missing_database(cfg))
         return result
+    for name in encoded:
+        left = encoding_plan(con, cfg, name, False)
+        if left["todo"]:
+            chain.say(
+                result,
+                f"attention : {name} : {left['todo']} enregistrements sur {left['selected']} "
+                "manquent encore au stock (introuvables ou non encodés, voir le journal de "
+                "l'encodage) : scores, points et activité faits sans eux",
+            )
     for name in settings["score_encoders"]:
         if name in incomplete:
             # Un stock partiel donnerait des courbes d'activité biaisées (des mois entiers
@@ -1961,7 +1986,7 @@ def plan(
             lines.append(f"  dossier audio introuvable : {raw}")
         received = received_dir(cfg)
         tables = received_tables(received) if received.is_dir() else []
-        answers = sorted(received.glob("*reponses.json")) if received.is_dir() else []
+        answers = received_answers(received)
         lines.append(
             f"  annotations reçues : {len(tables)} tables et {len(answers)} fichiers de réponses "
             f"du poste dans {received}"

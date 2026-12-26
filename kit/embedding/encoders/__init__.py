@@ -133,7 +133,7 @@ def _base_encoder(name: str, spec: dict[str, Any] | None, cfg: dict[str, Any]) -
         from kit.embedding.encoders.onnx_encoder import OnnxEncoder
 
         _no_logits(name, spec or {}, "onnx")
-        return OnnxEncoder(package, batch_size=batch)
+        return OnnxEncoder(package, batch_size=batch, name=name)  # B8, comme bacpipe
     if spec is not None and backend not in (None, "onnx"):
         raise ValueError(
             f"encoders.models.{name} : backend {backend!r} inconnu (admis : "

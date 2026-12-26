@@ -82,6 +82,7 @@ recorder:
   # (`ingest.filename_tz`) et le contrôle d'horloge (`clock_off`).
   # filename_tz_h: 0
   # Horloges corrigées (micro, [from, to[ sur l'horodatage du nom de fichier). Aucune par défaut.
+  # Bornes : « AAAA-MM-JJ » ou « AAAA-MM-JJTHH:MM » (une espace vaut le « T »).
   clock_corrections: []
   # Identifiant d'un enregistrement : `path` = chemin relatif à `paths.raw`, sans extension, en
   # minuscules, sûr pour des enregistreurs aux noms non uniques (AudioMoth : AAAAMMJJ_HHMMSS,
@@ -506,7 +507,9 @@ activity:
   min_dated: 20
   # Enregistrements plus longs (hydrophone, AudioMoth en continu) : découpés en tranches de
   # cette durée, chacune datée à son début et détectée si une de ses fenêtres dépasse le seuil
-  # (S88 de l'audit de portabilité) ; 0 = jamais découpés. Blanci (2 min) : sans effet.
+  # (S88 de l'audit de portabilité) ; 0 = jamais découpés. Un reste plus court qu'une
+  # demi-tranche compte avec la tranche précédente (moins de 1,5 × split_s : fichier entier) ;
+  # une tranche sans fenêtre scorée n'est pas de l'effort. Blanci (2 min) : sans effet.
   split_s: 3600
 
 aggregate:

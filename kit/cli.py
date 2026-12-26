@@ -194,6 +194,11 @@ def _say_outside_raw(n: int) -> None:
         )
 
 
+# Textes des `RuntimeError` d'`embed_recordings` quand le disque audio manque (au départ, en
+# route) : les seules que la commande `embed` rend en un message court.
+AUDIO_GONE = ("disque branché", "n'est plus accessible")
+
+
 def _targets(cible: str | None) -> list[str]:
     """[`cible`] si elle est dite, sinon toutes les cibles du détecteur (`TARGET_CODES`) ; une
     cible inconnue est une erreur d'option (F25 de l'audit de portabilité)."""
@@ -260,12 +265,14 @@ def _partial(metrics: dict) -> str:
 
 
 def _warn_holm(comparisons: pd.DataFrame, n_boot: int) -> None:
-    """Prévient quand aucune comparaison d'un tableau corrigé de Holm ne peut être
-    significative avec `benchmark.n_boot` tirages (`evaluate.holm_reach`, S1)."""
+    """Prévient quand aucune comparaison d'un tableau corrigé de Holm, ou d'un de ses niveaux, ne
+    peut être significative avec `benchmark.n_boot` tirages (`evaluate.holm_reach`, S1)."""
     from kit.evaluation.evaluate import holm_reach
 
     reach = holm_reach(comparisons, n_boot)
-    if reach and not reach[1]:
+    # Deux niveaux AnuraSet : le booléen est vrai dès qu'un seul est atteignable, le texte dit
+    # l'autre.
+    if reach and (not reach[1] or "aucune comparaison ne peut être significative" in reach[0]):
         typer.echo(f"Attention : {reach[0]}", err=True)
 
 
@@ -639,7 +646,13 @@ def convert(
         Path | None,
         typer.Argument(help="Dossier des WAV, sous paths.raw (défaut : paths.raw/<nom>)."),
     ] = None,
-    force: Annotated[bool, typer.Option(help="Refaire les WAV déjà écrits.")] = False,
+    force: Annotated[
+        bool,
+        typer.Option(
+            help="Refaire les WAV déjà écrits par le kit ; un autre WAV du même nom n'est "
+            "jamais écrasé."
+        ),
+    ] = False,
 ) -> None:
     """Convertit en WAV les MP3, OGG, AIFF… que l'inventaire ne lit pas ; M4A, AAC et WMA
     aussi, si ffmpeg est installé.
@@ -1298,6 +1311,13 @@ def embed(
     except (StockBusy, PartitionPathError) as error:  # S96, B32, B33 : un message, code 1
         typer.echo(f"ÉCHEC : {error}", err=True)
         raise typer.Exit(1) from error
+    except RuntimeError as error:  # audio absent : un message ; une panne d'encodeur : sa trace
+        if not any(text in str(error) for text in AUDIO_GONE):
+            raise
+        typer.echo(f"ÉCHEC : {error}", err=True)
+        raise typer.Exit(1) from error
+    lost = getattr(report, "not_found", 0)  # compris dans `errors`
+    unread = f"{report.errors - lost} illisibles" + (f", {lost} introuvables" if lost else "")
     if report.qc_checked:
         typer.echo(
             f"contrôle audio : {report.qc_checked} enregistrements, {report.qc_excluded} écartés "
@@ -1330,12 +1350,12 @@ def embed(
     if logits_only:
         typer.echo(
             f"{report.encoder_id} : logits complétés pour {report.logits_filled} enregistrements "
-            f"du stock ({report.errors} illisibles) ; embeddings inchangés"
+            f"du stock ({unread}) ; embeddings inchangés"
         )
     else:
         typer.echo(
             f"{report.encoder_id} : {report.recordings} encodés, {report.skipped} déjà faits, "
-            f"{report.errors} illisibles ; {report.windows} fenêtres, "
+            f"{unread} ; {report.windows} fenêtres, "
             f"{report.windows_per_s:.1f} fenêtres/s (×{report.realtime_factor:.0f} temps réel)"
         )
     if report.ahead < 2 and report.recordings + report.memory:  # B9 : longs fichiers
@@ -2008,14 +2028,26 @@ def activity(
     head: Annotated[str, typer.Option(help="Version de tête (défaut : adoptée).")] = "default",
     fusion: Annotated[bool, typer.Option(help="Décisions de la fusion.")] = False,
     dataset: Annotated[str | None, typer.Option(help="Jeu, par exemple campagne_2024.")] = None,
-    by: Annotated[str, typer.Option(help="site | mic_id.")] = "site",
+    by: Annotated[
+        str,
+        typer.Option(
+            help="site, ou mic_id : une courbe par point d'écoute (jeu, site et micro), un même "
+            "enregistreur ayant pu être posé sur plusieurs sites."
+        ),
+    ] = "site",
     reference_hours: Annotated[
         Path | None,
-        typer.Option(help="Courbe horaire de référence numérisée (CSV : [site,] hour, value)."),
+        typer.Option(
+            help="Courbe horaire de référence numérisée (CSV : [site,] hour, value ; avec --by "
+            "mic_id : [mic_id,] hour, value, mic_id écrit « site/micro »)."
+        ),
     ] = None,
     reference_months: Annotated[
         Path | None,
-        typer.Option(help="Courbe mensuelle de référence (CSV : [site,] month, value)."),
+        typer.Option(
+            help="Courbe mensuelle de référence (CSV : [site,] month, value ; avec --by mic_id : "
+            "[mic_id,] month, value)."
+        ),
     ] = None,
     suspects_detected: Annotated[
         bool, typer.Option(help="Compter les enregistrements « suspect » comme détectés.")
@@ -2049,6 +2081,8 @@ def activity(
     Avec `--fusion`, sorties `activite_<stock>_fusion_<version>…`."""
     if by not in ("site", "mic_id"):
         raise typer.BadParameter("--by attend site ou mic_id")
+    from kit.pipeline import explain
+
     cfg = _cfg(ctx)
     con = _db(cfg)
     reference = {
@@ -2063,9 +2097,12 @@ def activity(
                 con, encoder, cfg, head, fusion, dataset, by, reference or None,
                 suspects_detected, target=target, method=method, exclude_learned=sans_annotes,
             )  # fmt: skip
-        except ActivityUnavailable as error:  # clips sans heure de début : rien à tracer
+        except ActivityUnavailable as error:  # clips sans heure, référence d'autres groupes
             typer.echo(f"Activité non tracée : {error}", err=True)
             raise typer.Exit(1) from error
+        except ValueError as error:  # aucune tête, --fusion avec une autre tête : sans trace
+            typer.echo(f"Erreur : {explain(error)}", err=True)
+            raise typer.Exit(2) from error
         # Nom et titre rendus par `activity_curves` (`results/activity.activity_stem`) : ceux
         # d'avant le template pour la logistique ; `notes` : ce qui n'est pas jugé faute de
         # référence.
@@ -2306,6 +2343,9 @@ def onsets(
     sautés.
     """
     cfg = _cfg(ctx)
+    if subset not in (None, "benchmark"):  # comme `embed` : jamais tout le corpus par erreur
+        raise typer.BadParameter("attendu : benchmark", param_hint="--subset")
+    target = None if cible is None else _targets(cible)[0]  # inconnue : erreur d'option
     con = _db(cfg)
     recordings = select_recordings(con, site=site, exclude_flags=excluding_flags(cfg))
     if subset == "benchmark":
@@ -2315,7 +2355,7 @@ def onsets(
         con,
         recordings,
         config_path(cfg, "raw"),
-        signals_of(cfg) if cible is None else {resolve_target(cible): signal_of(cfg, cible)},
+        signals_of(cfg) if target is None else {target: signal_of(cfg, target)},
         cfg["audio"]["channel"],
         workers=workers,
         tracks=recording_tracks(con, cfg, set(recordings["recording_id"])),  # S60
@@ -2674,7 +2714,8 @@ def benchmark_all(
             "",
             to_markdown(table[[c for c in shown if c in table]]),
             "",
-            "## Contre la référence (bootstrap apparié par micro, Holm sur le tableau)",
+            "## Contre la référence (tirage avec remise apparié par micro, correction de Holm "
+            "sur le tableau)",
             "",
             to_markdown(out["comparisons"]),
             "",
@@ -2706,6 +2747,38 @@ def benchmark_all(
     _learning(_per_target, cible, one)  # S39 : une cible à la fois
 
 
+# Options de `select` et paramètres des méthodes qui les lisent (`selection._DISPATCH`).
+SELECT_OPTIONS = {
+    "n": "--n", "mix": "--mix", "version": "--head", "dataset": "--dataset",
+    "negatives": "--no-negatives", "mode": "--mode", "site": "--site", "sites": "--site",
+    "whole": "--whole",
+}  # fmt: skip
+
+
+def _read_options(method: str, options: dict[str, Any]) -> dict[str, Any]:
+    """Les `options` que lit la méthode de sélection `method`, d'après la signature de sa
+    fonction. Une option donnée qu'elle ne lit pas est une erreur (code 2) qui nomme les
+    méthodes qui la lisent : elle était avalée en silence, et la file passait pour restreinte.
+    `--site` est lue sous le nom `site` ou `sites` ; la graine, toujours transmise, n'est jamais
+    refusée ; `--cible` a son propre contrôle. Méthode inconnue : `select_candidates` le dit."""
+    from kit.annotation.selection import _DISPATCH
+
+    if method not in _DISPATCH:
+        return options
+    reads = {name: set(inspect.signature(f).parameters) for name, f in _DISPATCH.items()}
+    for key in options:
+        flag = SELECT_OPTIONS.get(key)
+        names = {k for k, v in SELECT_OPTIONS.items() if v == flag}
+        if flag and not names & reads[method]:
+            readers = ", ".join(m for m, known in reads.items() if names & known)
+            raise typer.BadParameter(
+                f"la méthode {method} ne lit pas cette option (méthodes qui la lisent : "
+                f"{readers})",
+                param_hint=flag,
+            )
+    return {key: value for key, value in options.items() if key in reads[method]}
+
+
 @app.command()
 def select(
     ctx: typer.Context,
@@ -2729,7 +2802,14 @@ def select(
         str | None,
         typer.Option(help="negative_mining : unlikely ou false_friends ; gaps : scores ou labels."),
     ] = None,
-    site: Annotated[str | None, typer.Option(help="Restreindre à un site (ou des sites).")] = None,
+    site: Annotated[
+        str | None,
+        typer.Option(
+            help="Restreindre à un site (audit, random, phenology : ou à des sites). Refusée, "
+            "comme toute option que la méthode ne lit pas, par active, negative_mining, "
+            "suspects et gaps."
+        ),
+    ] = None,
     whole: Annotated[
         bool, typer.Option(help="phenology : enregistrements entiers plutôt que fenêtres.")
     ] = False,
@@ -2762,10 +2842,9 @@ def select(
     """Outil de sélection (DECISIONS n° 99) : une méthode, une file files/<nom>/ (candidats.csv,
     LISEZMOI.md) pour le poste d'annotation. Remplace `queue` (`--method active`) et `search`
     (`--method positive_mining`)."""
-    from kit.annotation.selection import select_candidates, write_queue
+    from kit.annotation.selection import select_candidates, test_points_note, write_queue
 
     cfg = _cfg(ctx)
-    con = _db(cfg)
     options: dict[str, Any] = {"seed": seed}
     if n is not None:
         options["n"] = n
@@ -2795,17 +2874,24 @@ def select(
         options["site"], options["sites"] = site, _split(site)
     if whole:
         options["whole"] = True
+    read = _read_options(method, options | {"encoder_id": encoder})
+    con = _db(cfg)
     # Cible à préciser, aucun score, aucun positif : dit en une ligne, code 2.
     queue = _learning(select_candidates, con, cfg, method, encoder, **options)
     if skipped := queue.attrs.get("heard_skipped"):
         what = "enregistrements tout écoutés" if method == "random" else "fenêtres déjà écoutées"
         typer.echo(f"  {skipped} {what} écartés du tirage (F52)")
+    if note := test_points_note(queue):  # avant « aucun candidat », qu'elle peut expliquer
+        typer.echo(f"  {note}")
     if queue.empty:
         typer.echo("aucun candidat")
         raise typer.Exit(1)
     for reason, count in queue["reason"].value_counts().items():
         typer.echo(f"  {reason:<28} {count}")
-    about = {"commande": f"kit <détecteur> select --method {method}", "encodeur": encoder} | options
+    about = {
+        "commande": f"kit <détecteur> select --method {method}",
+        "encodeur": read.pop("encoder_id", None),
+    } | read
     path = write_queue(cfg, queue, name or method, about)
     typer.echo(f"{len(queue)} candidats : {path}")
 
@@ -2965,7 +3051,7 @@ def qc_calibrate(
             f"cibles ({TARGETS_TEXT}) signalées {r['species_flagged_now']}/"
             f"{r['species_recordings']} ; "
             f"proposé {r['suggested']:.4g} → cibles {r['targets_flagged_suggested']}/"
-            f"{r['targets']} ({r['reason']})"
+            f"{r['targets']}{_species_at_suggested(r)} ({r['reason']})"
         )
     reports = config_path(cfg, "reports")
     _write_csv(indices.drop(columns=["path"]), reports / "qc_indices.csv", "indices")
@@ -2977,6 +3063,15 @@ def qc_calibrate(
         _echo_muffled_grid(tried, cuts)
         _write_csv(tried, reports / "qc_grille_etouffe.csv", "réglages")
         _write_csv(cuts, reports / "qc_grille_coupures.csv", "coupures")
+
+
+def _species_at_suggested(row: dict[str, Any]) -> str:
+    """« , enregistrements à cibles signalées 1/9 » : ce que le seuil proposé écarterait à tort
+    (`species_flagged_suggested`) ; vide si la table ne le donne pas."""
+    n = row.get("species_flagged_suggested")
+    if n is None or pd.isna(n):
+        return ""
+    return f", enregistrements à cibles signalées {int(n)}/{row['species_recordings']}"
 
 
 def _echo_muffled_grid(tried: pd.DataFrame, cuts: pd.DataFrame) -> None:
@@ -3634,7 +3729,9 @@ def candidates(
     ] = False,
 ) -> None:
     """File d'écoute pour le poste d'annotation (§5) : tirage par plan du lot 1 (`--plan`),
-    strate aléatoire, enregistrements entiers (audit aléatoire et jeu gelé, §6)."""
+    strate aléatoire, enregistrements entiers (audit aléatoire et jeu gelé, §6). Hors `--plan`,
+    les points d'écoute de test du plan sont écartés du tirage, sauf pour un jeu gelé (`--reason`
+    qui commence par « jeu_gele ») et pour `--drapeau`, qui fait vérifier un contrôle."""
     cfg = _cfg(ctx)
     if plan and cfg.get("plan"):
         from kit.annotation.plan import plan_datasets
@@ -3659,14 +3756,22 @@ def candidates(
         _plan_queues(con, cfg, force)
         return
     wanted = _split(sites) or None
+    from kit.inputs.frozen import reserved_recordings
+
+    held = reserved_recordings(cfg)
     parts = []
     if random:
-        parts.append(random_candidates(con, cfg, random, wanted, seed=seed))
+        parts.append(random_candidates(con, cfg, random, wanted, seed=seed, exclude=held))
         note = undated_note(con, cfg, wanted)
         if note:
             typer.echo(note)
     if whole:
-        parts.append(recording_candidates(con, cfg, whole, wanted, reason=reason, seed=seed))
+        exclude = () if reason.startswith("jeu_gele") else held
+        parts.append(
+            recording_candidates(
+                con, cfg, whole, wanted, reason=reason, seed=seed, exclude=exclude
+            )
+        )
     if flag:
         parts.append(flagged_candidates(con, flag, wanted, seed=seed, cfg=cfg))
     if not parts:

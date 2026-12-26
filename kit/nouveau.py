@@ -296,6 +296,7 @@ def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path |
         ]
     if source is not None and (source / detecteurs.CONFIG_NAME).is_file():
         text, crlf = _copied(source / detecteurs.CONFIG_NAME, header.format("detecteur.yaml"))
+        text = _drop_choice_marks(text)
         if given:  # B17 : les correspondances du modèle visent ses cibles, pas celles données
             text = _drop_correspondences(text, source.name)
         text = _comment_out_paths(text, source.name)
@@ -317,6 +318,16 @@ def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path |
 
 DROPPED_CORRESPONDENCES = "correspondances retirées"
 COMMENTED_PATHS = "chemins du modèle mis en commentaire"
+
+
+def _drop_choice_marks(text: str) -> str:
+    """Le `detecteur.yaml` copié sans les lignes « # Choisi dans l'application le … »
+    (`reglages.MARK`) : les valeurs du modèle restent, mais personne ne les a validées pour ce
+    détecteur. Gardées, la page Scores cochait la tête du modèle au lieu de la meilleure du
+    projet (`reglages.chosen_in_application`)."""
+    from kit.core.reglages import MARK
+
+    return "\n".join(line for line in text.split("\n") if not line.strip().startswith(MARK))
 
 
 def _comment_out_paths(text: str, model: str) -> str:
@@ -405,14 +416,57 @@ FIELD_SETTINGS = {
     ("audio", "channel"): "piste lue",
     ("plan", None): "plan de tirage du modèle (jeux, stations, sites)",
     ("peak_hours_local", None): "heures de pic de la cible du modèle",
+    ("activity", "reference"): "activité attendue de la cible du modèle (heures de pic, mois "
+    "forts et faibles), à laquelle les courbes sont comparées",
+    ("signal", None): "bande, durée et rythme du chant de la cible du modèle",
+    ("signal_processing", "columns"): "descripteurs choisis pour le chant du modèle",
+    ("signal_processing", "upstream"): "filtre appliqué au son avant l'encodeur",
+    ("signal_processing", "gap_radius_s"): "rayon des chants manqués suspects",
+    ("aggregate", None): "règle qui dit un enregistrement positif",
+    ("cluster", None): "regroupement réglé sur les sites du modèle",
+    ("selection", "phenology"): "heures et mois où choisir les écoutes",
 }
+# Ceux qui tiennent à l'espèce du modèle : à revoir seulement si les cibles ne sont pas les
+# siennes. Signalés, jamais mis en commentaire : un projet peut partir exprès d'une espèce proche.
+TARGET_SETTINGS = frozenset(
+    {
+        ("activity", "reference"),
+        ("signal", None),
+        ("signal_processing", "columns"),
+        ("signal_processing", "upstream"),
+        ("signal_processing", "gap_radius_s"),
+        ("aggregate", None),
+        ("cluster", None),
+        ("selection", "phenology"),
+    }
+)
 
 
-def model_warnings(folder: Path) -> list[str]:
+def _same_targets(folder: Path, model: str | Path | None) -> bool:
+    """Le détecteur a-t-il les cibles de `model` (mêmes espèces, mêmes codes) ? Sans modèle donné :
+    non, ses réglages d'espèce sont alors à revoir. Un `cibles.yaml` absent ou mal formé : non
+    aussi, sans erreur (le détecteur est déjà créé, et ne reprend pas ces cibles)."""
+    import yaml
+
+    if model is None:
+        return False
+
+    def read(where: Path) -> set[tuple[str, str]]:
+        return {(t["espece"].strip().lower(), t["code"].lower()) for t in _read_codes(where)}
+
+    try:
+        return read(folder) == read(detecteurs.detector_dir(model))
+    except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
+        return False
+
+
+def model_warnings(folder: Path, model: str | Path | None = None) -> list[str]:
     """Réglages repris d'un modèle qui ne valent sans doute pas pour un autre détecteur : jeux
     comptés par l'inventaire (`inventaire.datasets`), inventaire coupé (`pipeline.ingest: off`),
     chemins (`paths`), réglages de terrain (`FIELD_SETTINGS` : enregistreurs, relevés, pistes,
-    plan, heures de pic ; F36 de l'audit de portabilité), correspondances retirées (B17)."""
+    plan, heures de pic ; F36 de l'audit de portabilité), correspondances retirées (B17). Les
+    réglages propres à l'espèce (`TARGET_SETTINGS` : activité, signal, descripteurs, agrégation…)
+    ne sont dits que si les cibles diffèrent de celles de `model`."""
     import yaml
 
     path = folder / detecteurs.CONFIG_NAME
@@ -433,13 +487,20 @@ def model_warnings(folder: Path) -> list[str]:
             "section paths du modèle mise en commentaire : ses chemins menaient à ses données ; "
             "ceux de ce détecteur partent de son dossier (local.yaml pour des données ailleurs)"
         )
+    same = _same_targets(folder, model)
     for (section, key), what in FIELD_SETTINGS.items():
-        value = raw.get(section) if key is None else (raw.get(section) or {}).get(key)
+        of_target = (section, key) in TARGET_SETTINGS
+        if of_target and same:
+            continue
+        value = raw.get(section)
+        if key is not None:  # section mal formée (un mot, une liste) : rien à en dire ici
+            value = value.get(key) if isinstance(value, dict) else None
         if value not in (None, [], {}):
             name = section if key is None else f"{section}.{key}"
+            scope = "cette cible" if of_target else "ces enregistreurs et ces relevés"
             out.append(
-                f"{name} repris du modèle : {what} ; à refaire pour ces enregistreurs et ces "
-                "relevés, ou retirer (valeur générique de config/default.yaml)"
+                f"{name} repris du modèle : {what} ; à refaire pour {scope}, ou retirer (valeur "
+                "générique de config/default.yaml)"
             )
     if DROPPED_CORRESPONDENCES in text:
         out.append(
@@ -490,7 +551,7 @@ def main(name: str, argv: list[str] | None = None) -> int:
     print("Cibles (espèce → code) :")
     for target in _read_codes(folder):
         print(f"  {target['espece']} → {target['code']}")
-    for warning in model_warnings(folder) if args.modele else []:
+    for warning in model_warnings(folder, args.modele) if args.modele else []:
         print(f"  À revoir : {warning}")
     print("Suite :")
     print("  1. relire cibles.yaml (nom court, bande, durées, sources) et detecteur.yaml ;")

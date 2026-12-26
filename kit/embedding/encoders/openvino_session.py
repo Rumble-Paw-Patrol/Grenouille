@@ -118,6 +118,41 @@ def weights_digest(module) -> str:
     return digest.hexdigest()[:16]
 
 
+def _save_converted(xml: Path, backbone, example) -> None:
+    """Convertit le réseau et le range sous `xml` (et son .bin). Écrit d'abord sous un nom
+    temporaire, qui finit par .xml pour qu'OpenVINO mette le .bin à côté ; le .xml, dont la
+    présence vaut « déjà converti », prend son nom en dernier. Une conversion coupée ne laisse
+    donc pas de graphe abîmé sous le nom définitif ; la suivante réécrit le temporaire."""
+    import openvino as ov
+
+    xml.parent.mkdir(parents=True, exist_ok=True)
+    tmp = xml.with_name(f"tmp_{xml.name}")
+    # f32 sur le disque : la précision se choisit à la compilation
+    ov.save_model(_convert(backbone, example), str(tmp), compress_to_fp16=False)
+    try:
+        tmp.with_suffix(".bin").replace(xml.with_suffix(".bin"))
+        tmp.replace(xml)
+    except OSError as error:  # fichier tenu par un autre programme : torch pour cette fois
+        raise RuntimeError(f"{xml} non remplacé : {error}") from error
+
+
+def _read_converted(core, xml: Path, backbone, example):
+    """Graphe du cache, converti s'il n'y est pas. Illisible (coupure pendant une écriture
+    d'avant `_save_converted`, disque plein) : reconverti une fois, puis l'erreur. Seule la
+    lecture est réessayée : une panne du périphérique ne fait pas refaire un cache sain."""
+    fresh = not xml.exists()
+    if fresh:
+        _save_converted(xml, backbone, example)
+    try:
+        return core.read_model(str(xml))
+    except RuntimeError as error:
+        if fresh:
+            raise
+        print(f"graphe OpenVINO illisible ({xml.name} : {error}) : reconverti", flush=True)
+    _save_converted(xml, backbone, example)
+    return core.read_model(str(xml))
+
+
 class OpenVinoBackbone:
     """Réseau torch d'un modèle bacpipe (le ConvNeXt d'AudioProtoPNet et de ConvNeXt BirdSet)
     calculé par OpenVINO : s'appelle comme lui sur un lot de spectrogrammes prétraités et rend
@@ -146,10 +181,7 @@ class OpenVinoBackbone:
         if cache_dir is not None:
             cache_dir = Path(cache_dir)
             xml = cache_dir / f"torch_{weights_digest(backbone)}.xml"
-            if not xml.exists():  # f32 sur le disque : la précision se choisit à la compilation
-                cache_dir.mkdir(parents=True, exist_ok=True)
-                ov.save_model(_convert(backbone, example), str(xml), compress_to_fp16=False)
-            model = core.read_model(str(xml))
+            model = _read_converted(core, xml, backbone, example)
             properties["CACHE_DIR"] = str(cache_dir)
         else:
             model = _convert(backbone, example)

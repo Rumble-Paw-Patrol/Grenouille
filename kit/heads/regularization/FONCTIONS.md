@@ -2,20 +2,20 @@
 
 Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git log -1 --format=%h`), arbre de travail sans modification dans ce dossier. Pour savoir si elle est périmée : `git diff --stat 9473508 -- kit/heads/regularization` ; une sortie vide veut dire que le code de ce dossier n'a pas bougé.
 
-`regularization/` : 11 fichiers, 2 470 lignes. C'est la boîte à outils des régularisations des têtes (numéros R du catalogue `documentation/regularizations/regularizations.md`). Le dossier ne lit ni n'écrit la base ni aucun fichier, à deux exceptions près, en lecture seule : `store_domain_statistics` et `sample_pool` parcourent le stock d'embeddings et la table `recordings`. Une régularisation est un moyen de brider une tête pour qu'elle apprenne le chant et non les particularités de ses micros d'entraînement. Le reste de l'étape 3 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
+`regularization/` : 11 fichiers, 2 815 lignes (recompté le 26/12/2026). C'est la boîte à outils des régularisations des têtes (numéros R du catalogue `documentation/regularizations/regularizations.md`). Le dossier ne lit ni n'écrit la base ni aucun fichier, à deux exceptions près, en lecture seule : `store_domain_statistics` et `sample_pool` parcourent le stock d'embeddings et la table `recordings`. Une régularisation est un moyen de brider une tête pour qu'elle apprenne le chant et non les particularités de ses micros d'entraînement. Le reste de l'étape 3 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
 
 | Fichier | Lignes | Rôle |
 |---|---|---|
-| [`__init__.py`](__init__.py) | 345 | index (docstring de 125 lignes) et réexport de 97 noms |
-| [`names.py`](names.py) | 179 | lire un nom de tête `logistic+R18=16+R13`, le mettre en forme canonique, refuser les combinaisons sans objet |
+| [`__init__.py`](__init__.py) | 349 | index (docstring de 125 lignes) et réexport de 97 noms |
+| [`names.py`](names.py) | 191 | lire un nom de tête `logistic+R18=16+R13`, le mettre en forme canonique, refuser les combinaisons sans objet |
 | [`assembly.py`](assembly.py) | 301 | `Context` (ce qu'on sait des fenêtres), `Regularizer` (application dans l'ordre), `regularizer_for` |
 | [`windows.py`](windows.py) | 224 | statistiques du stock par micro (R19, R20), directions du micro (R21), poids des exemples (R13, R15, R36), indicatrices de biais (R37) |
-| [`selection.py`](selection.py) | 307 | choix d'un réglage par validation groupée (R26, R40, R50, R75, R76), R74, bagging (R79), pseudo-étiquetage (R81) |
+| [`selection.py`](selection.py) | 311 | choix d'un réglage par validation groupée (R26, R40, R50, R75, R76), R74, bagging (R79), pseudo-étiquetage (R81) |
 | [`glmm.py`](glmm.py) | 109 | R37 : échelle des biais de micro, σ fixé ou estimé |
-| [`torch_training.py`](torch_training.py) | 441 | boucle d'entraînement commune des têtes torch et leurs options (R40 à R47, R59, R61 à R64, R66) |
+| [`torch_training.py`](torch_training.py) | 442 | boucle d'entraînement commune des têtes torch et leurs options (R40 à R47, R59, R61 à R64, R66) |
 | [`fusion_logistic.py`](fusion_logistic.py) | 385 | fusion logistique régularisée (R50, R52 à R56) |
-| [`decision.py`](decision.py) | 363 | R73 : courbe d'exploitation, seuil à la prévalence du stock, Platt ; recalibration par fold ; seuil de décision d'un détecteur, plancher relevé selon la prévalence (n° 229) |
-| [`classes.py`](classes.py) | 60 | R67 : classe de son de chaque fenêtre |
+| [`decision.py`](decision.py) | 383 | R73 : courbe d'exploitation, seuil à la prévalence du stock, Platt ; recalibration par fold ; seuil de décision d'un détecteur, plancher relevé selon la prévalence (n° 229) |
+| [`classes.py`](classes.py) | 97 | R67 : classe de son de chaque fenêtre |
 | [`neighbors.py`](neighbors.py) | 23 | R39 : similarité aux k plus proches références |
 
 ## La chaîne
@@ -220,7 +220,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `configure(cfg)` — [selection.py:66](selection.py#L66)
 
-- Quand : au début de chaque commande, par [`cli.main`](../../cli.py#L279). Aucun autre appelant hors tests.
+- Quand : au début de chaque commande, par [`cli.main`](../../cli.py#L286). Aucun autre appelant hors tests.
 - Fait : lit `head.selection_rule` (`one_se` dans `config/default.yaml`) et le range dans `_SELECTION` ; une valeur hors de `SELECTION_RULES` ([selection.py:62](selection.py#L62) : `one_se`, `best`) lève `ValueError`.
 - À savoir : les programmes qui ne passent pas par `cli.main` (ceux de `anuraset/`) n'appellent pas `configure` : ils gardent `one_se`, quel que soit le fichier de configuration.
 
@@ -231,7 +231,7 @@ Lit : seulement dans `sample_pool` (stock et table `recordings`). N'écrit rien.
 
 #### `fold_ids(n, folds)` — [selection.py:136](selection.py#L136)
 
-- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L401), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L302) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L80), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
+- Quand : pour passer des folds d'un `OOFScores` au numéro de fold de chaque fenêtre : [`service.train_and_register`](../../service.py#L402), [`head_benchmark.run_head_benchmark`](../../evaluation/head_benchmark.py#L302) et `level_rows`, [`evaluation/benchmark.probe_table`](../../evaluation/benchmark.py#L80), [`evaluation/anuraset.run_anuraset_heads`](../../evaluation/anuraset.py#L349).
 - Renvoie : un tableau de `n` entiers, le fold de test de chaque fenêtre, −1 pour une fenêtre jamais testée.
 
 #### `cross_fitted_threshold(y, scores, folds, min_precision)` — [selection.py:144](selection.py#L144)
@@ -347,7 +347,7 @@ Des calculs seulement. Appelé par `combination/fusion.py` et `combination/ensem
 
 #### `fusion_settings(method)` et `fusion_variant(method)` — [fusion_logistic.py:59](fusion_logistic.py#L59)
 
-- Quand : `fusion_settings` à chaque appel de [`fusion.fit_fusion_model`](../../combination/fusion.py#L313) et dans `fusion._fold_calibration` ; `fusion_variant` ([fusion_logistic.py:86](fusion_logistic.py#L86)) dans [`ensemble.run_ensemble`](../../combination/ensemble.py#L95), pour reconnaître une méthode valide.
+- Quand : `fusion_settings` à chaque appel de [`fusion.fit_fusion_model`](../../combination/fusion.py#L313) et dans `fusion._fold_calibration` ; `fusion_variant` ([fusion_logistic.py:86](fusion_logistic.py#L86)) dans [`ensemble.run_ensemble`](../../combination/ensemble.py#L109), pour reconnaître une méthode valide.
 - Reçoit : le nom de la méthode de fusion. Renvoie : `logistic+R50+R55=10` → `{50: None, 55: 10.0}` ; `logistic` → `{}` ; `None` si la méthode n'est pas la fusion logistique. `fusion_variant` rend seulement l'ensemble des numéros.
 - Fait : chaque suffixe doit être dans `FUSION_SUFFIXES` ([fusion_logistic.py:47](fusion_logistic.py#L47) : 50, 52, 53, 54, 55, 56), sinon `ValueError` « suffixe … inconnu » ; seuls R54, R55 et R56 prennent une valeur (`FUSION_PARAMETER`, [fusion_logistic.py:56](fusion_logistic.py#L56) : `bins`, `smoothness`, `cap`) ; R54 avec R55 refusé, R53 avec R55 refusé.
 
@@ -391,7 +391,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `operating_curve(y, scores)` — [decision.py:15](decision.py#L15)
 
-- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L701), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
+- Quand : dans `threshold_at_prevalence`, et dans [`service.write_operating_curve`](../../service.py#L702), qui écrit `seuils_<encodeur>_<version>.csv` après chaque `kit <détecteur> train`.
 - Renvoie : pour chaque seuil possible (les scores distincts, du plus haut au plus bas) : `threshold`, `tpr` (rappel), `fpr` (taux de fausses alertes), `precision` dans cet échantillon.
 
 #### `precision_at_prevalence(tpr, fpr, prevalence)` — [decision.py:30](decision.py#L30)
@@ -421,7 +421,7 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `prevalence_for(decision, encoder_id, target=None)` — [decision.py:117](decision.py#L117)
 
-- Quand : dans [`service.decision_settings`](../../service.py#L193), pour chaque tête et chaque fusion.
+- Quand : dans [`service.decision_settings`](../../service.py#L194), pour chaque tête et chaque fusion.
 - Reçoit : la section `decision` de la configuration, l'identifiant du stock (`birdnet-bacpipe1.3.5`).
 - Renvoie : la prévalence du stock pour cet encodeur, ou None. Un nombre vaut pour tous ; un dictionnaire donne une valeur par nom d'encodeur (`birdnet` vaut pour `birdnet-…`, `birdnet+…`, pas pour `birdnet3-…`) ou par identifiant de stock ; un encodeur absent : None.
 - Pourquoi : la prévalence est une part de fenêtres, et une fenêtre de 5 s (Perch 2.0) contient plus souvent la cible qu'une de 3 s (BirdNET). La règle du seuil ne change pas avec l'encodeur ; son entrée, si.
@@ -429,18 +429,18 @@ Des calculs seulement. Appelé par `service.py`, `head.py` et `combination/fusio
 
 #### `choose_threshold(y, scores, min_precision, prevalence=None, min_likelihood_ratio=2.0, folds=None, units=None, recordings=None, min_positives=30, n_boot=1000, seed=0)` — [decision.py:182](decision.py#L182)
 
-- Quand : dans [`service._train_target`](../../service.py#L501) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2651) sur ceux de la fusion.
+- Quand : dans [`service._train_target`](../../service.py#L502) (`kit <détecteur> train`, `retrain`, clic 2), sur les scores hors-fold de chaque tête, et dans [`service.train_fusion`](../../service.py#L2688) sur ceux de la fusion.
 - Reçoit : labels et scores hors-fold des fenêtres, le plancher, la prévalence du stock (None : inconnue), le fold de test, le micro et l'enregistrement de chaque fenêtre.
-- Fait : (1) prévalence π, celle du stock ou la part de positifs du jeu annoté (`prevalence_source` « stock » ou « annotated ») ; (2) plancher effectif (`floor_at_prevalence`) ; (3) seuil au plus grand rappel dont la précision à π atteint ce plancher, à rappel égal le plus haut : `evaluate.recall_at_precision` à la part du jeu annoté (le seuil d'avant le n° 229 quand le plancher n'est pas relevé), `threshold_at_prevalence` à celle du stock ; (4) hors-fold, si `folds` : le même choix sur les autres folds, appliqué à chaque fold, rappel et précision à π des fenêtres signalées, intervalles à 95 % par bootstrap des micros (`n_boot` tirages, n° 139) ; (5) statut et raisons.
+- Fait : (1) prévalence π, celle du stock ou la part de positifs du jeu annoté (`prevalence_source` « stock » ou « annotated ») ; (2) plancher effectif (`floor_at_prevalence`) ; (3) seuil au plus grand rappel dont la précision à π atteint ce plancher, à rappel égal le plus haut : `evaluate.recall_at_precision` à la part du jeu annoté (le seuil d'avant le n° 229 quand le plancher n'est pas relevé), `threshold_at_prevalence` à celle du stock ; (4) hors-fold, si `folds` : le même choix sur les autres folds, appliqué à chaque fold, rappel et précision à π des fenêtres signalées, intervalles à 95 % par tirage avec remise des micros (`n_boot` tirages, n° 139) ; (5) statut et raisons.
 - Renvoie : `threshold`, `recall`, `precision` (attendue à π), `likelihood_ratio`, `prevalence`, `prevalence_source`, `annotated_prevalence`, `min_precision`, `min_likelihood_ratio`, `floor`, `raised`, `configured_lr`, `required_lr`, effectifs (`n_pos_windows`, `n_neg_windows`, `n_pos_recordings`, `n_pos_units`), `crossfit_recall`, `crossfit_precision` et leurs bornes `_lo`, `_hi`, `crossfit_thresholds` (seuil de chaque fold), `status` et `notes`.
 - Statut : `unreachable` si aucun seuil n'atteint le plancher (seuil +inf : la tête ne signale rien) ; `provisional` si moins de `min_positives` enregistrements positifs (30 : `MIN_POSITIVES`, Wilson ± 0,11 sur un rappel de 0,9) ou si la borne haute de la précision hors-fold reste sous le plancher (seuil optimiste) ; `ok` sinon. Un seuil provisoire reste appliqué.
 - Lève `ValueError` sur une seule classe.
 - Limite (docstring) : toute la lecture « à π » suppose que les négatifs du jeu annoté (fenêtres écoutées, choisies) ressemblent à ceux du stock (n° 128).
-- `_usable(threshold)` ([decision.py:158](decision.py#L158)) : un seuil qui décide, ni NaN ni +inf. `_precision(pi, tpr, fpr)` ([decision.py:163](decision.py#L163)) : π·TPR / (π·TPR + (1 − π)·FPR), NaN sans fenêtre signalée. `_unit_counts(y, decided, units)` ([decision.py:168](decision.py#L168)) : par micro, positifs, positifs signalés, négatifs, négatifs signalés, pour le bootstrap. `_unique_count(values)` ([decision.py:326](decision.py#L326)) : nombre de valeurs distinctes.
+- `_usable(threshold)` ([decision.py:158](decision.py#L158)) : un seuil qui décide, ni NaN ni +inf. `_precision(pi, tpr, fpr)` ([decision.py:163](decision.py#L163)) : π·TPR / (π·TPR + (1 − π)·FPR), NaN sans fenêtre signalée. `_unit_counts(y, decided, units)` ([decision.py:168](decision.py#L168)) : par micro, positifs, positifs signalés, négatifs, négatifs signalés, pour le tirage avec remise. `_unique_count(values)` ([decision.py:326](decision.py#L326)) : nombre de valeurs distinctes.
 
 #### `platt(scores, y)` — [decision.py:333](decision.py#L333)
 
-- Quand : dans [`service.train_and_register`](../../service.py#L401), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
+- Quand : dans [`service.train_and_register`](../../service.py#L402), à chaque entraînement, sur les scores hors-fold finis ; le couple est rangé dans les métadonnées de la tête (clé `platt`).
 - Renvoie : `(a, b)` tels que σ(a·score + b) soit la probabilité d'être un positif, à la proportion de positifs de l'échantillon. Une logistique à une variable, presque sans pénalité (C = 1e6).
 - À savoir : aucune lecture de la clé `platt` n'a été trouvée dans `kit/` (écart n° 9).
 
@@ -489,16 +489,16 @@ Une fonction. Tests : `tests/heads/test_head.py`.
 
 Signalés, pas corrigés.
 
-1. **`logistic+R37=<nombre>` est refusé par `parse_head`.** Pour un numéro de `WORD_VALUES` (37, 42, 64), toute valeur doit être un des mots prévus ([names.py:86](names.py#L86)) : `logistic+R37=0.3` lève donc « R37=0.3 : valeurs possibles glmm ». La docstring de `__init__.py` (« `logistic+R37=0.3`, `=1`, `=3`, `=10` »), le commentaire de `config/default.yaml`, le catalogue (« `+R37=σ` ») et un commentaire de `tests/heads/test_regularization.py` (« R37 : un nombre ou « glmm » ») disent l'inverse. Aucun test ne lit un nom `R37=<nombre>` : ceux qui règlent σ construisent `Regularizer({37: 0.01}, …)` directement. σ reste réglable par `regularization.R37.scale`. Établi à la lecture de `parse_head` (lignes 86 à 91) ; rien n'a été lancé.
+1. **`logistic+R37=<nombre>` est refusé par `parse_head`.** Pour un numéro de `WORD_VALUES` (37, 42, 64), toute valeur doit être un des mots prévus ([names.py:90](names.py#L90)) : `logistic+R37=0.3` lève donc « R37=0.3 : valeurs possibles glmm ». La docstring de `__init__.py` (« `logistic+R37=0.3`, `=1`, `=3`, `=10` »), le commentaire de `config/default.yaml`, le catalogue (« `+R37=σ` ») et un commentaire de `tests/heads/test_regularization.py` (« R37 : un nombre ou « glmm » ») disent l'inverse. Aucun test ne lit un nom `R37=<nombre>` : ceux qui règlent σ construisent `Regularizer({37: 0.01}, …)` directement. σ reste réglable par `regularization.R37.scale`. Établi à la lecture de `parse_head` (lignes 86 à 93) ; rien n'a été lancé.
 2. **`__init__.py` annonce « R1–R84 ».** Le catalogue est titré « R1–R85 », et R85 (tête `gated`) figure plus bas dans la même docstring.
-3. **Le message de `validate` oublie `dann`.** « R… : têtes attentive et gated seulement (entraînées avec torch) » (`names.py`, ligne 147), alors que `TORCH_REGULARIZATIONS` accepte R40, R42, R46, R59, R64 pour `dann` (message corrigé au lot N-tetes du troisième tour de l'audit de portabilité, X5 : « têtes attentive, gated, dann seulement »). La docstring de `__init__.py` ne cite pas non plus `proto_probe.py` parmi les têtes qui appellent la mécanique torch.
+3. **Le message de `validate` oublie `dann`.** « R… : têtes attentive et gated seulement (entraînées avec torch) » (`names.py`, ligne 159), alors que `TORCH_REGULARIZATIONS` accepte R40, R42, R46, R59, R64 pour `dann` (message corrigé au lot N-tetes du troisième tour de l'audit de portabilité, X5 : « têtes attentive, gated, dann seulement »). La docstring de `__init__.py` ne cite pas non plus `proto_probe.py` parmi les têtes qui appellent la mécanique torch.
 4. **R36 : trois valeurs par défaut.** `sample_weights` a `class_power=1.0` ; `Regularizer.prepare` passe `R36.power` avec 0,0 par défaut, et `config/default.yaml` écrit `R36: {power: 0.0}`. `logistic+R36` sans valeur retire donc tout rééquilibrage des classes. La docstring de `__init__.py` (« 1 équilibré (défaut), 0 aucun ») et le catalogue (« équilibré par défaut ») parlent de la tête sans R36 ; lus vite, ils laissent croire que `+R36` seul ne change rien.
 5. **R21 est décrite comme « INLP ».** `DESCRIPTIONS[21]` et le catalogue disent « INLP » ; la méthode par défaut est `means` (`R21.method`), l'INLP est l'option. De plus le réglage principal de R21 est `iterations` : `logistic+R21=5` ne change rien avec la méthode par défaut.
 6. **`DESCRIPTIONS` n'est lue par personne.** Réexportée par `__init__.py`, absente de tout autre fichier de `kit/`, `anuraset/`, `scripts/`, `documentation/tableau-de-bord/` et `tests/`.
 7. **Fonctions sans appelant hors tests.** `prior_shift`, `DescriptorBasis.curve`, et les six aides « EN ATTENTE » (`layerwise_lr_groups`, `unfreezing_schedule`, `unfreeze_top`, `snapshot`, `l2_sp_model_penalty`, `distillation_loss`), que le code demande de ne pas signaler comme code mort. `Context.subset` n'est appelée que par `anuraset/calcul/global_bench.py`.
 8. **Une valeur donnée à un suffixe sans réglage principal est acceptée et ignorée.** `logistic+R17=3` ou `attentive+R40=0.01` passent `validate`, changent le nom canonique (donc le nom du fichier de scores hors-fold), et ne changent aucun calcul : R13, R17, R19, R20, R27 et R40 ne sont pas dans `MAIN_PARAMETER`.
 9. **Le Platt de R73 est rangé mais pas relu.** `service.train_and_register` range `platt(…)` dans les métadonnées de la tête ; aucune lecture de cette clé dans `kit/` (seul `tests/interfaces/test_service.py` vérifie sa présence). `prior_shift`, que la docstring de `platt` donne comme correction, n'est pas branchée. Relevé en passant, à reprendre dans la fiche de `service.py` : ce Platt est ajusté sur les scores « finis », ce qui garde les fenêtres arrêtées par une porte (score `GATED_SCORE`, −1e6).
-10. **`multiclass+R19+R20` n'est pas refusé.** `validate` s'arrête après le contrôle propre à `multiclass` ([names.py:133](names.py#L133)), avant le refus « R20 contient déjà le centrage de R19 ». Sans effet sur le calcul : `window_transform` ne centre qu'une fois.
+10. **`multiclass+R19+R20` n'est pas refusé.** `validate` s'arrête après le contrôle propre à `multiclass` ([names.py:140](names.py#L140)), avant le refus « R20 contient déjà le centrage de R19 ». Sans effet sur le calcul : `window_transform` ne centre qu'une fois.
 11. **Le catalogue range `multiclass` parmi les « têtes entraînées avec torch ».** Dans le code, `head.fit_multiclass` est une régression logistique de scikit-learn, et `validate` ne lui accepte aucun suffixe torch.
 12. **`_Accumulator` est privée mais importée de l'extérieur.** `anuraset/calcul/global_bench.py` fait `from kit.heads.regularization.windows import _Accumulator` pour cumuler les statistiques par paquets ; `domain_statistics`, la fonction publique, ne le permet pas.
 13. **La règle R75 ne s'applique qu'en passant par `cli.main`.** `configure` n'a pas d'autre appelant : les programmes de `anuraset/` gardent `one_se` même si la configuration demande `best`.

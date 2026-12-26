@@ -25,7 +25,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -35,6 +35,8 @@ import soundfile as sf
 from kit.core.db import recording_id_for, recording_id_mode, recording_key
 from kit.core.heures import dataset_offsets, nfc_name
 from kit.inputs.qc import (
+    CONFIRMED_FLAGS,
+    KEEP_FLAG,
     apply_annotation_flags,
     apply_audio_flags,
     apply_metadata_flags,
@@ -713,18 +715,31 @@ def same_signature(sa: dict[str, Any], sb: dict[str, Any]) -> tuple[bool, str]:
     return True, ""
 
 
+def _bound(value: Any) -> str:
+    """Borne d'une correction d'horloge au format ISO. Écrite avec les secondes et sans
+    guillemets, YAML la lit comme une date-heure, que `str` écrit avec une espace au lieu du
+    « T » : la comparaison des textes était fausse toute la journée de la borne. Une borne
+    restée en texte avec une espace (« 2024-02-20 16:30 ») ou une heure à un chiffre (« 8:30 »)
+    est remise au même format."""
+    if isinstance(value, date):
+        return value.isoformat()
+    found = re.fullmatch(r"(\d{4}-\d{2}-\d{2})[T\s]\s*(\d{1,2})(:.*)", str(value).strip())
+    return f"{found[1]}T{found[2]:0>2}{found[3]}" if found else str(value).strip()
+
+
 def clock_corrected(
     stem: str, mic_id: str | None, corrections: Any, patterns: Sequence[str] | None = None
 ) -> bool:
     """L'horloge de ce fichier est dans `recorder.clock_corrections` : micro, et horodatage du
-    nom de fichier dans [from, to[ (« AAAA-MM-JJ » ou « AAAA-MM-JJTHH:MM », comparés au format
-    ISO). Son heure de début se lit alors dans le nom, pas dans le GUANO."""
+    nom de fichier dans [from, to[ (« AAAA-MM-JJ » ou « AAAA-MM-JJTHH:MM », une espace
+    valant le « T », comparés au format ISO). Son heure de début se lit alors dans le nom, pas
+    dans le GUANO."""
     parsed = parse_recording_name(stem, patterns)
     if parsed is None or mic_id is None:
         return False
     stamp = parsed[1].isoformat()
     return any(
-        str(c["mic_id"]) == mic_id and str(c["from"]) <= stamp < str(c["to"])
+        str(c["mic_id"]) == mic_id and _bound(c["from"]) <= stamp < _bound(c["to"])
         for c in corrections or ()
     )
 
@@ -876,6 +891,19 @@ def describe_recording(
         "_serial": serial,  # retiré avant l'écriture (S76)
         "_header_tz": _tz_hours(header_stamp(guano, comment)),  # retiré aussi (S53)
     }
+
+
+def _with_kept_flags(new: str | None, old: str | None, run_qc: bool) -> str | None:
+    """`qc_flags` à ranger pour un enregistrement déjà en base (`force`, fichier déplacé).
+    Contrôle audio refait : le nouveau, plus les drapeaux de l'ancien qu'aucun calcul ne pose
+    (`CONFIRMED_FLAGS`, `KEEP_FLAG`) ; le reste de l'ancien est périmé. Sans contrôle : tout
+    l'ancien, complété par le nouveau (`lossy_source`), ou None, que l'écriture ignore."""
+    if new is None:
+        return None
+    before = parse_flags(old)
+    if run_qc:
+        before = {k: before[k] for k in (*CONFIRMED_FLAGS, KEEP_FLAG) if k in before}
+    return json.dumps(parse_flags(new) | before if run_qc else before | parse_flags(new))
 
 
 def _vanished(
@@ -1079,8 +1107,13 @@ def ingest(
         if serial:
             series.setdefault(f"{row['site']}/{row['mic_id']}", set()).add(str(serial))
         header_tz[rel] = tz
-        con.execute(sql, tuple(row.values()))
         report.lossy += '"lossy_source": true' in (row["qc_flags"] or "")
+        stored = con.execute(
+            "SELECT qc_flags FROM recordings WHERE recording_id = ?", (row["recording_id"],)
+        ).fetchone()
+        if stored is not None:
+            row["qc_flags"] = _with_kept_flags(row["qc_flags"], stored[0], run_qc)
+        con.execute(sql, tuple(row.values()))
         if mode == "path" and stem not in by_stem:
             by_name.setdefault(name, []).append(rel)
         by_stem[stem] = rel
@@ -1109,7 +1142,7 @@ def ingest(
     report.flagged = apply_metadata_flags(con, cfg["qc"], **metadata_offsets(cfg["recorder"]))
     if run_qc:  # `muffled_*` rangés ne sont que des candidats : carte CUSUM (n° 203)
         apply_audio_flags(con, cfg["qc"])
-    # Un contrôle audio refait réécrit qc_flags : les drapeaux posés à l'écoute sont remis.
+    # Un contrôle audio refait réécrit qc_flags : `annotated` se recalcule des annotations.
     apply_annotation_flags(con)
     return report
 

@@ -2,20 +2,20 @@
 
 Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git log -1 --format=%h`), arbre de travail sans modification dans ce dossier. Pour savoir si elle est périmée : `git diff --stat 9473508 -- kit/embedding/encoders` ; une sortie vide veut dire que le code de ce dossier n'a pas bougé.
 
-`encoders/` contient les encodeurs : 10 fichiers, 1 129 lignes. Un encodeur est un modèle pré-entraîné et gelé qui reçoit un lot de fenêtres de son et rend un vecteur par fenêtre. Ce dossier ne lit aucun enregistrement et n'écrit rien dans la base : il charge des modèles (bacpipe, AVEX, ONNX) et les fait tourner. Le reste de l'étape 2 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
+`encoders/` contient les encodeurs : 11 fichiers, 1 468 lignes (recompté le 26/12/2026). Un encodeur est un modèle pré-entraîné et gelé qui reçoit un lot de fenêtres de son et rend un vecteur par fenêtre. Ce dossier ne lit aucun enregistrement et n'écrit rien dans la base : il charge des modèles (bacpipe, AVEX, ONNX) et les fait tourner. Le reste de l'étape 2 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
 
 | Fichier | Lignes | Rôle |
 |---|---|---|
-| [`__init__.py`](__init__.py) | 84 | `get_encoder` : du nom de la configuration à l'encodeur prêt |
+| [`__init__.py`](__init__.py) | 146 | `get_encoder` : du nom de la configuration à l'encodeur prêt |
 | [`base.py`](base.py) | 94 | le contrat d'un encodeur, le nom d'un stock, la base commune (lots, rééchantillonnage) |
-| [`bacpipe_encoder.py`](bacpipe_encoder.py) | 337 | les encodeurs chargés par la bibliothèque bacpipe (perch_v2, birdmae, beats, birdnet…) |
-| [`birdnet3.py`](birdnet3.py) | 125 | BirdNET+ V3.0 final (3.0.1), embeddings seulement, hors bacpipe |
+| [`bacpipe_encoder.py`](bacpipe_encoder.py) | 394 | les encodeurs chargés par la bibliothèque bacpipe (perch_v2, birdmae, beats, birdnet…) |
+| [`birdnet3.py`](birdnet3.py) | 130 | BirdNET+ V3.0 final (3.0.1), embeddings seulement, hors bacpipe |
 | [`avex_encoder.py`](avex_encoder.py) | 128 | les encodeurs esp-aves2 chargés par la bibliothèque AVEX |
-| [`onnx_encoder.py`](onnx_encoder.py) | 90 | l'encodeur du livrable : un paquet `manifest.json` + `model.onnx` |
+| [`onnx_encoder.py`](onnx_encoder.py) | 105 | l'encodeur du livrable : un paquet `manifest.json` + `model.onnx` |
 | [`export.py`](export.py) | 75 | export d'un modèle torch en ONNX, quantification, test d'équivalence |
 | [`pruned.py`](pruned.py) | 50 | graphe ONNX réduit aux sorties utiles |
-| [`openvino_session.py`](openvino_session.py) | 194 | calcul par OpenVINO sur le processeur graphique intégré |
-| [`lowpass.py`](lowpass.py) | 45 | enveloppe : filtre passe-bas avant l'encodeur |
+| [`openvino_session.py`](openvino_session.py) | 253 | calcul par OpenVINO sur le processeur graphique intégré |
+| [`lowpass.py`](lowpass.py) | 53 | enveloppe : filtre passe-bas avant l'encodeur |
 | [`upstream.py`](upstream.py) | 40 | enveloppe : transformations du traitement du signal avant l'encodeur |
 
 ## La chaîne
@@ -25,7 +25,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` » ; un point-virgule sépare l
 - **Qui demande un encodeur** : `cli.embed`, `cli.tokens`, `cli.anuraset_campaign`, `evaluation/throughput.measure_by_name` (commande `kit <détecteur> throughput`), `anuraset/encodage/encoder.py`, `anuraset/encodage/jetons.main`. Tous passent par `get_encoder` → `_get_encoder` ; `_with_transforms`.
 - **Chargement d'un encodeur bacpipe** : `_get_encoder` → `BacpipeEncoder.__init__` → `_default_device` ; `_load_bacpipe_model` → `_birdmae_with` (si un `checkpoint` est donné) ; `_light_session` ; `_resolve_classes` ; `_raw` (un essai sur une fenêtre de zéros, pour connaître la dimension). Puis `LowpassEncoder` si l'entrée a `lowpass_hz`.
 - **`_light_session`, modèle ONNX (perch_v2)** : `pruned.pruned_model` ; avec le réglage `openvino` : `openvino_session.openvino_session` → `OpenVinoSession` ; puis `pruned.PrunedSession`.
-- **`_light_session`, modèle torch avec le réglage `openvino`** : `_openvino_backbone` → `openvino_session.openvino_backbone` → `OpenVinoBackbone` → `weights_digest`, `_convert`.
+- **`_light_session`, modèle torch avec le réglage `openvino`** : `_openvino_backbone` → `openvino_session.openvino_backbone` → `OpenVinoBackbone` → `weights_digest`, `_read_converted` → `_save_converted` → `_convert`.
 - **Chargement d'un encodeur AVEX** : `_get_encoder` → `AvexEncoder.__init__` → `_load_fairseq_eat` → `remap_fairseq_eat` (famille EAT seulement) ; `_features` ; `_grid`.
 - **Chargement d'un paquet ONNX** : `_get_encoder` → `OnnxEncoder.__init__` → `EncoderManifest.read` ; `file_sha256`.
 - **Transformations en amont** : `_with_transforms` → `encoder_upstream` → `signal_processing.upstream_from_cfg` ; `UpstreamEncoder`. Le plan de l'encodage (`pipeline.encoding_plan`) appelle `encoder_upstream` seul, sans charger de modèle.
@@ -41,7 +41,7 @@ Lit la section `encoders` de la configuration et le dossier des poids, `weights_
 
 #### `get_encoder(name, cfg, upstream=None)` — [\_\_init\_\_.py:13](__init__.py#L13)
 
-- Quand : au début de toute commande qui encode : [`cli.embed`](../../cli.py#L1149), [`cli.tokens`](../../cli.py#L3021), [`cli.anuraset_campaign`](../../cli.py#L3287), [`cli.weights_command`](../../cli.py#L465) (`kit <détecteur> poids` : télécharge les poids des encodeurs de la chaîne avant un encodage sans réseau), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`, `anuraset/encodage/jetons.main`.
+- Quand : au début de toute commande qui encode : [`cli.embed`](../../cli.py#L1162), [`cli.tokens`](../../cli.py#L3116), [`cli.anuraset_campaign`](../../cli.py#L3382), [`cli.weights_command`](../../cli.py#L472) (`kit <détecteur> poids` : télécharge les poids des encodeurs de la chaîne avant un encodage sans réseau), `evaluation/throughput.measure_by_name`, `anuraset/encodage/encoder.py`, `anuraset/encodage/jetons.main`.
 - Reçoit : le nom donné à `--encoder`, la configuration, et au besoin la chaîne du traitement du signal en amont (`signal_processing.Upstream`, option `--upstream`). Renvoie : un objet qui respecte le contrat `Encoder`.
 - Fait : `_get_encoder` charge le modèle, puis `_with_transforms` l'enveloppe si des transformations sont demandées.
 - `_get_encoder(name, cfg)` ([\_\_init\_\_.py:76](__init__.py#L76)) : cherche `name` dans `encoders.models`. `backend: bacpipe` → `BacpipeEncoder` (poids sous `weights_dir(cfg)/bacpipe`), enveloppé d'un `LowpassEncoder` si l'entrée a `lowpass_hz`. `backend: birdnet3` → `BirdNet3Encoder` (poids sous `weights_dir(cfg)/<name>`). `backend: avex` → `AvexEncoder`, fenêtre de `window_s` (5 s par défaut). Sinon, si `weights_dir(cfg)/encoder/<name>/manifest.json` existe → `OnnxEncoder`. Le dossier des poids est `weights_dir` (`core.config.weights_dir` : `paths.weights`, sinon `paths.models`) : avant le template, c'était toujours `paths.models`. Sinon `ValueError` (« encodeur inconnu »). La taille de lot est celle de l'entrée (`batch_size`), à défaut `encoders.batch_size`. Les modules des encodeurs ne sont importés qu'ici, au moment de s'en servir.
@@ -61,7 +61,7 @@ Ne lit et n'écrit rien. Définit ce qu'est un encodeur pour le reste du projet,
 
 #### `stock_id(encoder, overlap=0.5)` — [base.py:38](base.py#L38)
 
-- Quand : pour nommer le stock d'embeddings : `embed.embed_recordings` et [`service.compute_tokens`](../../service.py#L2931).
+- Quand : pour nommer le stock d'embeddings : `embed.embed_recordings` et [`service.compute_tokens`](../../service.py#L2973).
 - Renvoie : `<nom>-<version>` à 50 % de chevauchement ; sinon `<nom>-<version>@o<pourcentage>` (`birdmae-bacpipe1.3.5@o75`).
 - Pourquoi (docstring) : deux chevauchements donnent deux grilles ; un stock par grille, jamais de mélange. Ce nom est aussi celui de tout ce qui dépend du stock : têtes, scores, décisions.
 - `encoder_id(encoder)` ([base.py:34](base.py#L34)) : `<nom>-<version>`. Appelée seulement par `stock_id` (et un test).
@@ -149,11 +149,12 @@ Charge un modèle par la bibliothèque AVEX (`avex.load_model`). Lit : les poids
 Fait tourner un paquet d'encodeur avec ONNX Runtime sur le processeur, sans torch ni TensorFlow. Lit : `manifest.json` et `model.onnx` d'un dossier `weights_dir(cfg)/encoder/<nom>` (`weights_dir` (`core.config.weights_dir` : `paths.weights`, sinon `paths.models`)). Écrit : `manifest.json` (`EncoderManifest.write`, appelée par `export.py`). Tests : [`tests/embedding/test_onnx_export.py`](../../../tests/embedding/test_onnx_export.py).
 - Lot 11a de l'audit de portabilité (21/12/2026) (F10) : docstring corrigée (paquet `<poids>/encoder/<nom>/`, pas `data/models/encoder/<nom>-<version>/`).
 
-#### `OnnxEncoder(directory, batch_size=16, threads=None)` — [onnx_encoder.py:60](onnx_encoder.py#L60)
+#### `OnnxEncoder(directory, batch_size=16, threads=None, name=None)` — [onnx_encoder.py:60](onnx_encoder.py#L60)
 
 - Quand : construit par `_get_encoder` quand le nom demandé n'est pas dans `encoders.models` et qu'un paquet de ce nom existe ; et par `export.check_equivalence`.
-- Fait, à la construction : lit le manifeste ; recalcule le SHA-256 de `model.onnx` et refuse le paquet s'il diffère du manifeste (« paquet corrompu ») ; ouvre une session ONNX Runtime sur le processeur (`CPUExecutionProvider`), avec `threads` fils si demandé ; prend `name`, `version`, `sample_rate`, `window_s`, `dim` dans le manifeste ; `has_tokens` est vrai si le manifeste nomme une sortie de jetons.
-- `_forward(batch)` ([onnx_encoder.py:85](onnx_encoder.py#L85)) et `_forward_tokens(batch)` ([onnx_encoder.py:89](onnx_encoder.py#L89)) : un appel de la session, sur la sortie d'embedding ou de jetons nommée par le manifeste.
+- Fait, à la construction : lit le manifeste ; recalcule le SHA-256 de `model.onnx` et refuse le paquet s'il diffère du manifeste (« paquet corrompu ») ; ouvre une session ONNX Runtime sur le processeur (`CPUExecutionProvider`), avec `threads` fils si demandé ; prend `version`, `sample_rate`, `window_s`, `dim` dans le manifeste, et `name` s'il n'est pas donné ; garde l'empreinte dans `weights_revision`, que l'identité du stock compare (`embed.stock_identity`) ; `has_tokens` est vrai si le manifeste nomme une sortie de jetons.
+- Pourquoi `name` (B8, audit du 25/12/2026) : `get_encoder` donne le nom de l'entrée, qui est celui du dossier du paquet, et le stock porte ce nom, comme le cherche `pipeline.stock_of` ; `quantize_int8` garde le nom du manifeste, et un paquet int8 rangé dans son dossier n'était pas retrouvé.
+- `_forward(batch)` ([onnx_encoder.py:97](onnx_encoder.py#L97)) et `_forward_tokens(batch)` ([onnx_encoder.py:101](onnx_encoder.py#L101)) : un appel de la session, sur la sortie d'embedding ou de jetons nommée par le manifeste.
 
 #### `EncoderManifest` — [onnx_encoder.py:26](onnx_encoder.py#L26)
 
@@ -202,7 +203,7 @@ Lit un fichier ONNX ; écrit sa version réduite dans un dossier de cache. Utili
 
 Fait calculer un modèle par OpenVINO sur le processeur graphique intégré d'Intel (Iris Xe). Lit : un fichier ONNX ou un réseau torch. Écrit : un cache (graphe compilé, graphe converti `torch_<empreinte>.xml`) dans le dossier donné. OpenVINO n'est pas une dépendance obligatoire : absent, ou sans le périphérique, l'appelant garde ONNX Runtime ou torch. Tests : [`tests/embedding/test_openvino_session.py`](../../../tests/embedding/test_openvino_session.py).
 
-#### `openvino_session(model_path, settings, cache_dir=None, samples=None)` — [openvino_session.py:201](openvino_session.py#L201)
+#### `openvino_session(model_path, settings, cache_dir=None, samples=None)` — [openvino_session.py:233](openvino_session.py#L233)
 
 - Réglage `requests` (1 par défaut) : paquets calculés à la fois, consigne `THROUGHPUT` au-delà de 1.
 - Quand : dans `BacpipeEncoder._light_session` et `BirdNet3Encoder`, pour un modèle ONNX avec le réglage `openvino`. `samples` : longueur d'entrée à figer quand le graphe l'accepte quelconque.
@@ -215,16 +216,18 @@ Fait calculer un modèle par OpenVINO sur le processeur graphique intégré d'In
 - `get_providers()` ([openvino_session.py:59](openvino_session.py#L59)) : `OpenVINO (<nom du périphérique>)`, pour l'affichage de `_light_session`.
 - Pourquoi (docstrings, DECISIONS n° 179) : un lot de taille fixe est plus rapide sur le processeur graphique ; mêmes sorties qu'ONNX Runtime à 5e-7 près en `float32`.
 
-#### `openvino_backbone(backbone, example, settings, cache_dir=None)` — [openvino_session.py:182](openvino_session.py#L182)
+#### `openvino_backbone(backbone, example, settings, cache_dir=None)` — [openvino_session.py:214](openvino_session.py#L214)
 
 - Quand : dans `BacpipeEncoder._openvino_backbone`, pour un modèle torch de `OPENVINO_TORCH`.
 - Renvoie : un `OpenVinoBackbone`, ou `None` (avec un message) si OpenVINO ou le périphérique manque.
 
-#### `OpenVinoBackbone(backbone, example, device="GPU", batch=4, precision="f32", cache_dir=None)` — [openvino_session.py:121](openvino_session.py#L121)
+#### `OpenVinoBackbone(backbone, example, device="GPU", batch=4, precision="f32", cache_dir=None)` — [openvino_session.py:156](openvino_session.py#L156)
 
-- Fait, à la construction : avec `cache_dir`, cherche `torch_<empreinte des poids>.xml` ; s'il manque, convertit le réseau (`_convert`) et l'écrit en `float32` (la précision se choisit à la compilation, commentaire) ; fige le lot ; compile.
-- `__call__(x)` ([openvino_session.py:163](openvino_session.py#L163)) : s'appelle comme le réseau torch sur un lot de spectrogrammes ; découpe en paquets de `batch`, complète par des zéros ; rend un objet avec `last_hidden_state` et `pooler_output` en tenseurs torch, comme la sortie Hugging Face d'origine.
+- Fait, à la construction : avec `cache_dir`, lit `torch_<empreinte des poids>.xml`, converti s'il manque ou ne se lit pas (`_read_converted`) ; fige le lot ; compile.
+- `__call__(x)` ([openvino_session.py:195](openvino_session.py#L195)) : s'appelle comme le réseau torch sur un lot de spectrogrammes ; découpe en paquets de `batch`, complète par des zéros ; rend un objet avec `last_hidden_state` et `pooler_output` en tenseurs torch, comme la sortie Hugging Face d'origine.
 - `weights_digest(module)` ([openvino_session.py:109](openvino_session.py#L109)) : les 16 premiers caractères du SHA-256 des noms et des valeurs des poids ; un point de contrôle mis à jour donne donc un autre fichier de cache.
+- `_read_converted(core, xml, backbone, example)` ([openvino_session.py:139](openvino_session.py#L139)) : graphe du cache ; illisible, il est reconverti une fois, puis l'erreur (l'appelant garde torch). Seule la lecture est réessayée : une panne du périphérique ne fait pas refaire un cache sain.
+- `_save_converted(xml, backbone, example)` ([openvino_session.py:121](openvino_session.py#L121)) : écrit en `float32` (la précision se choisit à la compilation) sous un nom temporaire, puis renomme le `.bin` et, en dernier, le `.xml`. Avant l'audit du 25/12/2026, une conversion coupée laissait un `.xml` abîmé, repris à chaque lancement, et l'encodeur restait sur torch.
 - `_convert(backbone, example)` ([openvino_session.py:91](openvino_session.py#L91)) : enveloppe le réseau pour qu'il rende le couple (carte, embedding), puis `ov.convert_model`.
 
 ## `lowpass.py` : le contrôle passe-bas
@@ -263,7 +266,7 @@ Signalés, pas corrigés.
 3. **Nom du paquet ONNX.** La docstring de `onnx_encoder.py` range le paquet dans `data/models/encoder/<nom>-<version>/` ; `_get_encoder` cherche `weights_dir(cfg)/encoder/<name>` (`paths.weights`, sinon `paths.models`), où `name` est ce qui est passé à `--encoder`. Il faut donc donner `<nom>-<version>` en entier à la commande.
 4. **Docstring de `get_encoder` incomplète.** Elle parle d'un « encodeur de recherche (bacpipe) ou paquet ONNX » ; le code a un troisième cas, `backend: avex`.
 5. **« Jamais appelés en direct ».** La docstring de `__init__.py` dit que les encodeurs sont toujours obtenus par `get_encoder`. Hors tests, c'est vrai sauf `export.check_equivalence`, qui construit un `OnnxEncoder` lui-même.
-6. **Message de `service.compute_tokens` périmé.** Il dit « seul perch_v2 aujourd'hui » expose des jetons ; `BacpipeEncoder` déclare aussi `has_tokens` pour birdmae, beats, naturebeats et audioprotopnet (`TOKEN_FREQ_BANDS`), et `AvexEncoder` pour tous ses modèles. L'aide de `cli.tokens` dit de même « (perch_v2) ». À reprendre dans la fiche de `service.py`.
+6. **Message de `service.compute_tokens` périmé** : corrigé. Le message liste les encodeurs bacpipe à jetons (`token_encoders`), les paquets ONNX et esp-aves2 ; l'aide de `cli.tokens` cite perch_v2, birdmae, beats, naturebeats et audioprotopnet.
 7. **`anuraset/encodage/jetons.py` ne passe pas par `embed.encoder_windows`.** Il donne à `embed_tokens` des fenêtres découpées à la fréquence d'origine, donc rééchantillonnées fenêtre par fenêtre, quel que soit le mode rangé avec le stock ; `service.compute_tokens`, lui, relit ce mode. À reprendre dans la fiche d'`anuraset/encodage/`.
 8. **Document cité à son ancien emplacement.** La docstring de `avex_encoder.py` renvoie à `documentation/encodeurs-bacpipe.md` ; le fichier existe à cet endroit dans l'arbre de travail (version complète, dépôt interne) et la version publique est `documentation/encodeurs/encodeurs-bacpipe.md`.
 9. **Fonctions publiques à un seul usage.** `encoder_id` n'est appelée que par `stock_id` ; `cosine_rows` que par `check_equivalence` ; `weights_digest` que par `OpenVinoBackbone` ; `lowpass` que par `LowpassEncoder`. Aucune fonction de ce dossier n'est sans appelant si l'on compte les tests ; sans les tests, les trois fonctions de `export.py` le sont.

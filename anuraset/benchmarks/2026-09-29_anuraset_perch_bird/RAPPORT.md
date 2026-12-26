@@ -1,10 +1,10 @@
 # Benchmark 03 — Têtes et régularisations sur AnuraSet, un site à la fois (perch_bird)
 
-> **Note de l'audit du 10/10/2026 :** les p-valeurs de ce rapport sont calculées par amorçage avec 1 000 tirages, selon p = 2·k/n. Quand aucun tirage ne traverse 0, p vaut 0. Environ la moitié des comparaisons sont dans ce cas et sortent « significatives après Holm ». Avec le calcul corrigé, p = 2·(k+1)/(n+1) a un plancher, et plus aucune comparaison ne survivrait à Holm sur 115 à 245 comparaisons. Les intervalles de confiance restent valables. Lire « après Holm » comme « intervalle à 95 % qui exclut 0 », en attendant une relance avec plus de tirages.
+> **Note de l'audit du 10/10/2026 :** les p-valeurs de ce rapport sont calculées par amorçage avec 1 000 tirages, selon p = 2·k/n. Quand aucun tirage ne traverse 0, p vaut 0. Environ la moitié des comparaisons sont dans ce cas et sortent « significatives après Holm ». Avec le calcul corrigé, p = 2·(k+1)/(n+1) a un plancher, et plus aucune comparaison ne survivrait à Holm sur les 65 comparaisons de chaque niveau (fenêtre et enregistrement). Les intervalles de confiance restent valables. Lire « après Holm » comme « intervalle à 95 % qui exclut 0 », en attendant une relance avec plus de tirages.
 
 29/09/2026 · commit `5980e92` · statut : **indicateur** (d'autres anoures qu'A. blanci ; 2 à 3 sites par espèce ; un seul tirage).
 
-> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (fréquence dominante 1,6 à 6,3 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées ici (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
 
 ## En bref
 
@@ -50,7 +50,7 @@ Identiques au benchmark 01, sauf l'encodeur : perch_bird (bacpipe 1.3.5, TensorF
 
 *Figure 5 — Sites presque vides : AP du site · rappel / précision au seuil choisi ailleurs, sur le tirage → estimée sur tout le site (rappel au seuil choisi sur place).*
 
-Rappel à précision 0,5, seuil choisi sur les autres sites (seuil sur place) :
+Rappel à précision 0,5, seuil choisi sur les autres sites (entre parenthèses : seuil unique choisi sur tous les sites réunis, optimiste) :
 
 | Tête | DENMIN | PITAZU | PHYCUV | LEPLAT | BOAFAB |
 |---|---|---|---|---|---|

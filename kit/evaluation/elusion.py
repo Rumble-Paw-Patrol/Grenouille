@@ -318,11 +318,13 @@ class Elusion:
             "ce qui est écarté",
         ]
         if self.rule_of_three is not None:
+            unheard = int(_unheard_strata(self.strata)["unites"].sum())
+            whole = f", plus les {unheard} des strates jamais entendues" if unheard else ""
             out.append(
                 f"rien trouvé dans le tirage ne veut pas dire rien manqué : règle de trois, au "
                 f"plus {self.rule_of_three} {what} manqués avec 95 % de confiance (3 divisé par la "
-                "plus petite probabilité de tirage ; borne d'un seul côté, donc un peu plus basse "
-                "que celle de l'intervalle)"
+                f"plus petite probabilité de tirage{whole} ; borne d'un seul côté, "
+                "donc un peu plus basse que celle de l'intervalle)"
             )
         if self.recall is not None:
             t = self.flagged_present
@@ -343,6 +345,12 @@ class Elusion:
             }[self.verdict]
         )
         return out + [f"· {note}" for note in self.notes]
+
+
+def _unheard_strata(strata: pd.DataFrame) -> pd.DataFrame:
+    """Strates écartées par le modèle dont aucune unité n'a été écoutée (sons tous inutilisables) :
+    rien ne dit combien d'oublis elles cachent."""
+    return strata[~strata["signale"] & (strata["ecoutees"] == 0)]
 
 
 def _verdict(rule: Rule, recall: tuple | None, share: tuple) -> str:
@@ -423,16 +431,25 @@ def estimate_elusion(
             stratified_total([p for p, _ in flagged_parts], shared),
             stratified_total([p for p, _ in parts], shared),
         )
+    strata = pd.DataFrame(rows)
+    unheard = _unheard_strata(strata)
+    for name, size in zip(unheard["strate"], unheard["unites"], strict=True):
+        notes.append(
+            f"strate « {name} » : aucune unité écoutée (sons inutilisables), ses {size} unités "
+            "comptent toutes comme manquées possibles ; en tirer d'autres pour resserrer la borne"
+        )
     test = d[d["drawn"] & ~flagged & d["present"].notna()]
     found = int(test["present"].sum())
     three = None
     if not found and len(test):
         smallest = min(p[1] / p[2] for p, _ in parts if p[1])
         already = sum(p[0] for p, _ in parts)  # manqués déjà connus avant le tirage
-        three = already + int(min(3 / smallest, sum(p[2] - p[1] for p, _ in parts)))
+        rest = sum(p[2] - p[1] for p, _ in parts if p[1])
+        # Strate sans aucune écoute : probabilité de tirage nulle, tout peut s'y cacher.
+        three = already + int(unheard["unites"].sum()) + int(min(3 / smallest, rest))
     return Elusion(
         unit, rule, n_discarded, len(test), found, missed, share, present, recall, three,
-        _verdict(rule, recall, share), pd.DataFrame(rows), notes,
+        _verdict(rule, recall, share), strata, notes,
     )  # fmt: skip
 
 
@@ -457,11 +474,13 @@ def campaign_recordings(
 
     `flagged` : statut « positive » de `kit <détecteur> score`, ou « suspect » si `suspects`.
     `start`, `end` : jours locaux compris (AAAA-MM-JJ). `peak_hours` : seulement les heures
-    `peak_hours_local` ; le test ne vaut alors que pour elles. Écartés et dits : jamais décidés,
+    `peak_hours_local`, celles de la cible si elle a les siennes (`config_for`) ; le test ne vaut
+    alors que pour elles. Écartés et dits : sans heure (avec `peak_hours`), jamais décidés,
     drapeau d'exclusion, son inutilisable."""
-    from kit.core.heures import utc_offsets
+    from kit.core.heures import in_hours, utc_offsets, whole_day
     from kit.inputs.dataset import local_days, local_minutes, point_of, recordings_table
     from kit.inputs.frozen import frozen_recordings
+    from kit.inputs.labels import config_for
     from kit.inputs.qc import excluding_flags, is_excluded
     from kit.service import head_id, load_head
 
@@ -486,14 +505,22 @@ def campaign_recordings(
     if start or end:
         day = rec["day"]
         keep &= (day.notna() & (day >= (start or "")) & (day <= (end or "9999"))).to_numpy()
-    if peak_hours:
-        slots = cfg.get("peak_hours_local") or [[0, 24]]
-        inside = [((minutes >= a * 60) & (minutes < b * 60)).to_numpy() for a, b, *_ in slots]
-        keep &= np.any(inside, axis=0)
-    rec = rec[keep]
     notes = []
+    slots = (config_for(cfg, target).get("peak_hours_local") if peak_hours else None) or [[0, 24]]
+    if not whole_day(slots):  # 24 h sur 24 : rien à filtrer, pas même une heure inconnue
+        hourless = int((keep & minutes.isna().to_numpy()).sum())
+        if hourless:
+            notes.append(
+                f"{hourless} enregistrements sans heure écartés : on ne sait pas s'ils sont aux "
+                "heures de pic"
+            )
+        keep &= in_hours(minutes / 60, slots)
+    rec = rec[keep]
     if rec.empty:
-        raise ValueError("aucun enregistrement dans cette campagne (jeu, site, dates, heures)")
+        why = "".join(f" ; {note}" for note in notes)
+        raise ValueError(
+            f"aucun enregistrement dans cette campagne (jeu, site, dates, heures){why}"
+        )
     flags = excluding_flags(cfg)
     excluded = rec["qc_flags"].map(lambda q: is_excluded(q, flags)).astype(bool)
     if excluded.any():

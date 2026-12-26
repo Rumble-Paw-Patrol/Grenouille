@@ -12,10 +12,12 @@ lus comme leur partition et fondus dans son fichier en fin de partition (`consol
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -114,12 +116,31 @@ def _table(meta: pd.DataFrame, emb: np.ndarray) -> pa.Table:
     )
 
 
+REPLACE_WAIT_S = 5.0  # durée des nouveaux essais de `_insist`
+REPLACE_PAUSE_S = 0.1  # entre deux essais
+
+
+def _insist(action: Callable[[], object]) -> None:
+    """Remplace ou efface un fichier du stock. Sous Windows, c'est refusé (`PermissionError`)
+    tant qu'un autre programme le lit (score, tableau de bord) : nouveaux essais pendant
+    `REPLACE_WAIT_S`, puis l'erreur. Rien n'est perdu alors : la reprise refait la fonte."""
+    end = time.monotonic() + REPLACE_WAIT_S
+    while True:
+        try:
+            action()
+            return
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(REPLACE_PAUSE_S)
+
+
 def _write_atomic(table: pa.Table, path: Path) -> None:
     """Écriture atomique : pas de fichier à moitié écrit."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".parquet.tmp")
     pq.write_table(table, tmp, **WRITE_OPTIONS)
-    tmp.replace(path)
+    _insist(partial(tmp.replace, path))
 
 
 def _merged(
@@ -214,6 +235,8 @@ class EmbeddingStore:
         sont recopiés groupe de lignes par groupe de lignes, sans charger la partition. Sinon,
         comme `write` : la dernière écriture d'une fenêtre l'emporte. Interrompue, la fonte se
         refait à l'identique : le fichier est remplacé d'un coup, les morceaux supprimés après.
+        Un morceau qui reste (coupure, ou lu ailleurs plus de `REPLACE_WAIT_S`) est lu en double
+        jusqu'à la fonte suivante.
         """
         path = self.partition_path(dataset, site, month)
         parts = self.part_paths(dataset, site, month)
@@ -231,14 +254,15 @@ class EmbeddingStore:
                     with pq.ParquetFile(f) as source:
                         for group in range(source.num_row_groups):
                             writer.write_table(source.read_row_group(group))
-            tmp.replace(path)
+            _insist(partial(tmp.replace, path))
         else:
             meta, emb = self.read(files[0])
             for f in files[1:]:
                 meta, emb = _merged((meta, emb), self.read(f))
             _write_atomic(_table(meta, emb), path)
         for part in parts:
-            part.unlink(missing_ok=True)  # S96 : déjà fondu et effacé par un autre passage
+            # missing_ok, S96 : déjà fondu et effacé par un autre passage
+            _insist(partial(part.unlink, missing_ok=True))
         return path
 
     def read_meta(self, path: Path) -> pd.DataFrame:

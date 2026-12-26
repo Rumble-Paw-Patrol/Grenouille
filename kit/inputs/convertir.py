@@ -151,11 +151,21 @@ def convert_file(source: Path, target: Path, decoder: list[str] | None = None) -
     partial.replace(target)
 
 
+def _is_converted(wav: Path) -> bool:
+    """`wav` vient-il d'une conversion du kit ? Faux dans le doute (fichier illisible)."""
+    try:
+        return parse_conversion(read_wav_comment(wav)) is not None
+    except OSError:
+        return False
+
+
 def convert_folder(source: Path, target: Path, force: bool = False) -> ConversionReport:
     """Convertit en WAV tout fichier de `source` (sous-dossiers compris) d'un format que
     l'inventaire ne lit pas, à la même place sous `target`, puis réécrit `target/conversions.csv`.
-    Un WAV déjà là n'est pas refait, sauf `force`. Deux originaux de même nom dans le même
-    dossier (« a.mp3 », « a.ogg ») : le second est une erreur, jamais un écrasement."""
+    Un WAV déjà là n'est pas refait, sauf `force`. Un WAV déjà là qui ne vient pas d'une
+    conversion du kit (enregistrement de terrain du même nom, commentaire absent ou illisible)
+    n'est jamais écrasé, même avec `force` : c'est une erreur. Deux originaux de même nom dans le
+    même dossier (« a.mp3 », « a.ogg ») : le second est une erreur, jamais un écrasement."""
     source, target = Path(source), Path(target)
     if not source.is_dir():
         raise FileNotFoundError(f"dossier introuvable : {source}")
@@ -180,6 +190,10 @@ def convert_folder(source: Path, target: Path, force: bool = False) -> Conversio
             report.errors.append((rel.as_posix(), f"même nom que {written[wav]}"))
             continue
         written[wav] = rel.as_posix()
+        if wav.exists() and not _is_converted(wav):
+            why = f"{wav.name} existe déjà et ne vient pas du kit : laissé tel quel, pas converti"
+            report.errors.append((rel.as_posix(), why))
+            continue
         if wav.exists() and not force:
             report.skipped.append(rel.as_posix())
             continue

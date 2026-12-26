@@ -107,6 +107,7 @@ from kit.inputs.frozen import (
     frozen_recordings,
     frozen_versions,
     guard_tag,
+    latest_frozen,
     reserved_recordings,
 )
 from kit.inputs.labels import (
@@ -1172,7 +1173,8 @@ def score_and_decide(
     sautée par lui) ou, avec `fusion`, sans fusion enregistrée est sautée et dite (`skipped`) :
     les autres sont scorées (B13, F25 de l'audit de portabilité). Tout est vérifié avant le
     premier score écrit ; si aucune cible ne reste, ou si c'est la cible demandée, l'erreur
-    est levée.
+    est levée. Avec `fusion`, un stock à pistes périmées est refusé (`_refuse_stale_tracks`) :
+    tout le stock est contrôlé, même quand `filters` n'en score qu'une partie.
     """
     if fusion and method != DEFAULT_HEAD:
         raise ValueError(
@@ -1197,6 +1199,12 @@ def score_and_decide(
     if not heads:
         raise next(iter(problems.values()))
     skipped = {t: str(error) for t, error in problems.items()}
+    if fusion:
+        sources: list[str] = []
+        for t, (_, params) in heads.items():
+            fid = fusion_id(encoder_id, params["version"], t)
+            sources += model_params(con, fid, kind="fusion").get("sources") or []
+        _refuse_stale_tracks(con, cfg, encoder_id, sources)
     store = store_for(cfg, encoder_id)
     frames: dict[str, list] = {t: [] for t in targets}
     total = 0
@@ -1248,7 +1256,9 @@ def _decide(
         fid = fusion_id(encoder_id, version, target)
         fusion_params = model_params(con, fid, kind="fusion")
         window_s = encoder_params(con, encoder_id)["window_s"]
-        scored["score"] = fused_scores(con, cfg, fusion_params, scored, window_s, notes)
+        scored["score"] = fused_scores(
+            con, cfg, fusion_params, scored, window_s, notes, encoder_id
+        )
         threshold, tid = fusion_params["threshold"], fusion_params["threshold_id"]
         agg = aggregate_rule(cfg["aggregate"], fusion_params.get("decision"))
         con.executemany(
@@ -1422,6 +1432,9 @@ def make_queue(
     les scores d'une cible (`target`, facultative s'il n'y en a qu'une).
 
     Unité : l'enregistrement. Son score est le maximum de ses fenêtres, comme pour l'AP.
+    Les enregistrements des points d'écoute de test du plan (`frozen.reserved_recordings`) sont
+    retirés avant le choix, et la file garde sa taille : les écouter ici userait le test sans
+    servir à l'entraînement, qui les écarte. `plan.hold_out_test: false` lève la garde.
     """
     from kit.annotation.selection import build_queue  # selection importe ce module
 
@@ -1438,6 +1451,12 @@ def make_queue(
     )
     if scores.empty:
         raise ValueError(f"aucun score pour {model_id} (lancer `kit <détecteur> score`)")
+    scores = scores[~scores["recording_id"].isin(reserved_recordings(cfg))]
+    if scores.empty:
+        raise ValueError(
+            f"tous les enregistrements scorés par {model_id} sont sur des points d'écoute "
+            "réservés au test : aucun à proposer à l'écoute"
+        )
 
     recordings = recordings_table(con)
     scores = scores.merge(
@@ -2551,7 +2570,7 @@ def evaluate_frozen(
     frozen = frozen_versions(cfg)
     if not frozen:
         raise ValueError("aucun jeu gelé (kit <détecteur> freeze)")
-    frozen_version = frozen_version or sorted(frozen)[-1]
+    frozen_version = frozen_version or latest_frozen(frozen)
     if frozen_version not in frozen:
         raise ValueError(f"jeu gelé inconnu : {frozen_version} (existants : {sorted(frozen)})")
     if frozen_version not in params.get("frozen_excluded", []):
@@ -2648,6 +2667,24 @@ def _source_heads(
     return out
 
 
+def _refuse_stale_tracks(
+    con: sqlite3.Connection, cfg: dict, encoder_id: str, sources: list[str]
+) -> None:
+    """ValueError si le stock de la fusion, ou celui d'une de ses autres sources, a des
+    enregistrements encodés sur une autre piste que celle à lire (`pipeline.stale_tracks`), comme
+    la chaîne : leurs débuts de notes, calculés sur la piste à lire, ne vont pas avec eux.
+
+    Le stock entier est contrôlé, même avec `--site` ou `--dataset`, et quel que soit
+    l'emplacement du traitement du signal (`downstream` compris, qui ne lit pas ces débuts),
+    comme la chaîne, qui refuse le stock entier (S59)."""
+    from kit.combination.stacking import _source_kind
+    from kit.pipeline import stale_text, stale_tracks
+
+    for stock in dict.fromkeys([encoder_id, *(_source_kind(s)[1] for s in sources)]):
+        if stale := stale_tracks(con, cfg, stock):
+            raise ValueError(stale_text("fusion refusée", stock, stale))
+
+
 def train_fusion(
     con: sqlite3.Connection,
     encoder_id: str,
@@ -2667,6 +2704,8 @@ def train_fusion(
        remise apparié des micros, n° 139 ; X9 du troisième tour de l'audit de portabilité) ;
        seuil de la fusion pris sur ses scores hors-fold ;
     3. fusion finale ajustée sur tout le jeu de développement, enregistrée en JSON.
+
+    Un stock à pistes périmées est refusé avant tout calcul (`_refuse_stale_tracks`).
     """
     from kit.combination.stacking import build_level1, final_model, fused_oof, positions_from
 
@@ -2678,6 +2717,7 @@ def train_fusion(
         cfg.get("signal_processing", {}).get("position", ["parallel", "downstream"])
     )
     sources = list(fcfg.get("sources") or [])
+    _refuse_stale_tracks(con, cfg, encoder_id, sources)
     level1 = build_level1(
         con,
         cfg,
@@ -2809,10 +2849,13 @@ def fused_scores(
     scored: pd.DataFrame,
     window_s: float,
     notes: list[str] | None = None,
+    encoder_id: str | None = None,
 ) -> np.ndarray:
     """Scores de fusion de fenêtres déjà scorées par la tête (recording_id, offset_s, score),
     sur les débuts de notes et le rythme de la cible de la fusion (`target` de ses paramètres ;
-    une fusion d'avant les cibles au pluriel n'en a pas : la seule cible).
+    une fusion d'avant les cibles au pluriel n'en a pas : la seule cible). `encoder_id` : le
+    stock de la fusion ; seuls les débuts de notes de la piste qu'il a encodée sont lus, comme à
+    l'apprentissage (`stacking.build_level1`).
 
     Une fusion enregistrée avant la fusion à N entrées (clé `weights`) est relue telle quelle.
     Audit de portabilité : la persistance compte les trous au rayon rangé par la fusion (S7 ;
@@ -2824,7 +2867,7 @@ def fused_scores(
     scorés n'ont pas de débuts de notes (S9 : leurs descripteurs sont remplacés par la moyenne
     d'entraînement, et la porte amont les laisse passer)."""
     from kit.combination.fusion import FusionModel, project_scores
-    from kit.combination.stacking import signal_features, store_rows
+    from kit.combination.stacking import signal_features, store_rows, without_gated
     from kit.heads.signal_processing import GAP_RADIUS_S, gate_mask
 
     stored = fusion_params.get("target")
@@ -2845,7 +2888,7 @@ def fused_scores(
             "`kit <détecteur> fusion` pour qu'il serve"
         )
     ids = set(scored["recording_id"])
-    onsets = load_onsets(con, ids, target, recording_tracks(con, cfg, ids))  # S60
+    onsets = load_onsets(con, ids, target, recording_tracks(con, cfg, ids, encoder_id))  # S60
     if notes is not None and set(fusion_params.get("position", [])) & {"upstream", "parallel"}:
         missing = len(ids - set(onsets))  # S9
         if missing:
@@ -2862,9 +2905,8 @@ def fused_scores(
         return weights.decision(scored["score"].to_numpy(), features)
 
     model = FusionModel.from_dict(fusion_params["model"])
-    head = scored["score"].to_numpy(dtype=float).copy()
-    stopped = head <= GATED_SCORE
-    head[stopped] = np.nan
+    stopped = scored["score"].to_numpy(dtype=float) <= GATED_SCORE
+    head = without_gated(scored["score"])
     parts = []
     for column in model.columns:
         if column == "head":
@@ -2893,7 +2935,7 @@ def fused_scores(
                 score=apply_gate(other_head.decision(emb), ~gated_mask(meta)),
                 dur_s=encoder_params(con, other)["window_s"],
             )
-            parts.append(project_scores(windows, source))
+            parts.append(without_gated(project_scores(windows, source)))
         else:
             raise ValueError(f"entrée de fusion inconnue : {column}")
     out = model.decision(np.column_stack(parts))
@@ -3218,7 +3260,7 @@ def retrain(
     frozen = frozen_versions(cfg)
     judgeable: dict[str, str | None] = {}
     if frozen:
-        frozen_version = frozen_version or sorted(frozen)[-1]
+        frozen_version = frozen_version or latest_frozen(frozen)
         judgeable = frozen_judgeable(con, encoder_id, cfg, frozen_version)
         if all(judgeable.values()) and not force:
             raise ValueError(

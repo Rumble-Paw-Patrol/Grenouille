@@ -23,10 +23,19 @@ import pandas as pd
 
 from kit import pipeline
 from kit.application import calculs
+from kit.application.projets import OFFSET_KEY
 from kit.core import detecteurs
 from kit.core.config import DEFAULT_CONFIG, _read_layer, config_layers, config_path, load_config
 from kit.core.reglages import chosen_in_application, format_value, write_settings
-from kit.inputs.labels import FLAG_NAMES, POSITIVE_LABELS, TARGET_CODES, target_part
+from kit.inputs.labels import (
+    FLAG_NAMES,
+    POSITIVE_LABELS,
+    TARGET_CODES,
+    TARGET_FILE,
+    TARGETS_FILE,
+    read_targets,
+    target_part,
+)
 from kit.inputs.qc import (
     CHECKS,
     DISCARD_FLAG,
@@ -173,7 +182,48 @@ def config_stamp(cfg: dict[str, Any]) -> str:
     return json.dumps({k: cfg.get(k) for k in keys}, sort_keys=True, default=str)
 
 
+def targets_changed() -> bool:
+    """`cibles.yaml` dit-il autre chose qu'à l'ouverture du projet ? Le serveur garde les cibles
+    lues à l'import (`labels.TARGETS_FILE`), les calculs relisent le fichier : tout ce qu'il dit
+    est comparé (codes, noms, signal, écologie), pas ses commentaires. Un fichier devenu illisible
+    lève l'erreur de `labels.read_targets`."""
+    return read_targets(TARGET_FILE) != TARGETS_FILE
+
+
 # --- Données et contrôles --------------------------------------------------------------------
+
+
+def utc_text(hours: float) -> str:
+    """« UTC-3 », « UTC+5.5 », « UTC » pour 0."""
+    return f"UTC{hours:+g}" if hours else "UTC"
+
+
+def hours_of(value: Any) -> float | None:
+    """Un décalage des réglages en heures ; None s'il n'est pas un nombre (« -3h »)."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def site_offset(cfg: dict[str, Any]) -> tuple[float | None, bool]:
+    """(heure locale du site − UTC en vigueur, None si elle n'est pas un nombre ; est-elle écrite
+    par le projet ou la machine ?). Non écrite, c'est la valeur générique de
+    `config/default.yaml` : à vérifier."""
+    layers = config_layers(None, cfg["detecteur"]["dossier"])[1:]
+    declared = any(setting(_read_layer(p), OFFSET_KEY) is not None for p in layers if p.is_file())
+    return hours_of(setting(cfg, OFFSET_KEY) or 0.0), declared
+
+
+def job_notes(output: str) -> tuple[list[str], list[str]]:
+    """Lignes de la sortie d'un calcul à montrer sans ouvrir le volet : (échecs, les cinq
+    derniers, puis encodeurs sautés ; fuseau des en-têtes autre que celui du site,
+    `ingest.header_tz_note`). Une ligne répétée n'est rendue qu'une fois."""
+    lines = list(dict.fromkeys(line.strip() for line in output.splitlines()))
+    failed = [line for line in lines if line.startswith("ÉCHEC")][-5:]
+    skipped = [line for line in lines if line.endswith(" : sauté")]
+    clock = [line for line in lines if line.startswith("en-têtes à ") and "site déclaré à" in line]
+    return failed + skipped, clock
 
 
 @dataclass(frozen=True)
@@ -329,6 +379,26 @@ def encoder_plan(cfg: dict[str, Any], name: str, subset: bool) -> dict[str, Any]
             con.close()
     return {**plan, "text": pipeline.plan_text(plan, subset), "weights": weights_text(cfg, name),
             "nothing_annotated": nothing}  # fmt: skip
+
+
+def encoded_encoders(
+    con: sqlite3.Connection | None, cfg: dict[str, Any]
+) -> tuple[list[str], list[str]]:
+    """(encodés, pas encore) parmi les encodeurs de l'étape Têtes : ceux qu'elle compare
+    (`pipeline.encoders`) et ceux dont elle entraîne les têtes (`pipeline.score_encoders`). Même
+    règle que la chaîne (`pipeline._usable_stock`) : un stock inscrit en base mais sans aucune
+    partition est vide."""
+    from kit.embedding.store import EmbeddingStore
+
+    settings = pipeline.pipeline_settings(cfg)
+    ready, missing = [], []
+    for name in dict.fromkeys([*settings["encoders"], *settings["score_encoders"]]):
+        stock = pipeline.stock_of(con, cfg, name)
+        there = stock is not None and any(
+            EmbeddingStore(config_path(cfg, "embeddings"), stock).fragments()
+        )
+        (ready if there else missing).append(name)
+    return ready, missing
 
 
 def recordings_count(con: sqlite3.Connection | None) -> int:

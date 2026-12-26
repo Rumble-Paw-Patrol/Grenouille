@@ -63,6 +63,13 @@ def _filled(folder: Path) -> bool:
     return folder.is_dir() and any(folder.iterdir())
 
 
+def _hf_weights_in(repo: Path) -> bool:
+    """Un fichier de poids (`HF_WEIGHTS`) dans un instantané de ce dossier du cache Hugging
+    Face ? La fiche de configuration seule : téléchargement interrompu, comme dans
+    `cached_revision`."""
+    return any(p.exists() for pat in HF_WEIGHTS for p in repo.glob(f"snapshots/*/{pat}"))
+
+
 HF_FOLDER = "huggingface"  # sous le dossier des poids : cache Hugging Face qui voyage avec eux
 
 
@@ -160,7 +167,7 @@ def weights_status(cfg: dict[str, Any], name: str) -> dict[str, Any]:
         # F2 : `<paths.weights>/huggingface/hub` s'il existe (`use_weights_hf_cache`)
         hub = hf_home(cfg) / "hub" if hf_home(cfg).is_dir() else _hf_cache()
         where = hub / f"models--{repo.replace('/', '--')}"
-        present = _filled(where / "snapshots")
+        present = _hf_weights_in(where)
     elif backend == "bacpipe":
         where = root / "bacpipe" / model
         present = _filled(where)

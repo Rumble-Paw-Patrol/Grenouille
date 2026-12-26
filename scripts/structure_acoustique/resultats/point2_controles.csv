@@ -1,16 +1,100 @@
-encodeur,controle,campagne,n,points,valeur,bas,haut,hasard
-perch_v2-bacpipe1.3.5,averse,toutes,1441,114,0.92039,0.89595,0.94128,0.5
-perch_v2-bacpipe1.3.5,site_revisite,Mataroni 2026-01,11360,71,0.09944,0.08624,0.11389,0.07925
-perch_v2-bacpipe1.3.5,site_revisite,Mataroni 2026-05,2400,15,0.428,0.38639,0.47612,0.37512
-perch_v2-bacpipe1.3.5,site_revisite,Gabaret 2026-02,1120,7,0.01464,0.00839,0.02045,0.01585
-perch_v2-bacpipe1.3.5,site_revisite,Gabaret 2026-03,480,3,0.06354,0.04813,0.0725,0.03698
-birdnet-bacpipe1.3.5,averse,toutes,1441,114,0.92071,0.88975,0.94585,0.5
-birdnet-bacpipe1.3.5,site_revisite,Mataroni 2026-01,11360,71,0.0679,0.05995,0.0767,0.07925
-birdnet-bacpipe1.3.5,site_revisite,Mataroni 2026-05,2400,15,0.41908,0.37574,0.46379,0.37512
-birdnet-bacpipe1.3.5,site_revisite,Gabaret 2026-02,1120,7,0.01455,0.00795,0.0209,0.01585
-birdnet-bacpipe1.3.5,site_revisite,Gabaret 2026-03,480,3,0.04771,0.03625,0.06063,0.03698
-birdnet_v3_0-3.0.1,averse,toutes,1441,114,0.74348,0.71745,0.76786,0.5
-birdnet_v3_0-3.0.1,site_revisite,Mataroni 2026-01,11360,71,0.11234,0.10087,0.12269,0.07925
-birdnet_v3_0-3.0.1,site_revisite,Mataroni 2026-05,2400,15,0.49638,0.46508,0.53822,0.37512
-birdnet_v3_0-3.0.1,site_revisite,Gabaret 2026-02,1120,7,0.01277,0.00804,0.01759,0.01585
-birdnet_v3_0-3.0.1,site_revisite,Gabaret 2026-03,480,3,0.03604,0.02063,0.055,0.03698
+encodeur,controle,campagne,origine,n,points,valeur,bas,haut,hasard,rapport
+perch_v2-bacpipe1.3.5,averse,toutes,,1441,114,0.92039,0.89595,0.94128,0.5,1.84077
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,CDR 2025-12,11360,71,0.02902,0.01514,0.04847,0.23475,0.12363
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,Gabaret 2026-02,11360,71,0.22349,0.19663,0.2546,0.05869,3.80804
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,Gabaret 2026-03,11360,71,0.02445,0.02051,0.02906,0.02515,0.97226
+perch_v2-bacpipe1.3.5,site_revisite,Mataroni 2026-01,Mataroni 2026-05,11360,71,0.39915,0.36852,0.42704,0.12576,3.17388
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,Pai 2026-02,11360,71,0.2432,0.22643,0.25864,0.08384,2.90071
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,PatawaEst 2026-02,11360,71,0.01803,0.01326,0.02485,0.07546,0.23892
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,PatawaOuest 2025-12,11360,71,0.00393,0.00216,0.00672,0.06099,0.06451
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,RNRT 2026-02,11360,71,0.05873,0.04185,0.08151,0.33536,0.17513
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,CDR 2025-12,2400,15,0.00529,0.00096,0.0105,0.15975,0.03312
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,Gabaret 2026-02,2400,15,0.05917,0.04387,0.07946,0.03994,1.48149
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,Gabaret 2026-03,2400,15,0.02592,0.01425,0.03975,0.01712,1.51418
+perch_v2-bacpipe1.3.5,site_revisite,Mataroni 2026-05,Mataroni 2026-01,2400,15,0.81812,0.78571,0.84909,0.40508,2.01967
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,Pai 2026-02,2400,15,0.0785,0.06196,0.09367,0.05705,1.37591
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,PatawaEst 2026-02,2400,15,0.00071,0.00025,0.00121,0.05135,0.01379
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,PatawaOuest 2025-12,2400,15,0.00279,0.00029,0.00671,0.04151,0.06726
+perch_v2-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,RNRT 2026-02,2400,15,0.0095,0.00354,0.01638,0.22821,0.04163
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,CDR 2025-12,1120,7,0.00366,0.00071,0.00777,0.15278,0.02396
+perch_v2-bacpipe1.3.5,site_revisite,Gabaret 2026-02,Gabaret 2026-03,1120,7,0.01786,0.01,0.02446,0.01637,1.09092
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,Mataroni 2026-01,1120,7,0.61714,0.55795,0.6775,0.3874,1.59305
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,Mataroni 2026-05,1120,7,0.13348,0.09794,0.17136,0.08184,1.63093
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,Pai 2026-02,1120,7,0.22054,0.17338,0.26135,0.05456,4.04187
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,PatawaEst 2026-02,1120,7,0.00089,0.00045,0.00143,0.04911,0.01818
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,PatawaOuest 2025-12,1120,7,9e-05,0.0,0.00027,0.03969,0.00225
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,RNRT 2026-02,1120,7,0.00634,0.00303,0.00982,0.21825,0.02905
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,CDR 2025-12,480,3,0.00938,0.0,0.0225,0.14951,0.0627
+perch_v2-bacpipe1.3.5,site_revisite,Gabaret 2026-03,Gabaret 2026-02,480,3,0.07708,0.06875,0.0825,0.03738,2.06225
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,Mataroni 2026-01,480,3,0.355,0.315,0.42688,0.37912,0.93637
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,Mataroni 2026-05,480,3,0.20917,0.17562,0.25125,0.0801,2.61145
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,Pai 2026-02,480,3,0.3275,0.23625,0.385,0.0534,6.13326
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,PatawaEst 2026-02,480,3,0.00458,0.0,0.01,0.04806,0.09537
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,PatawaOuest 2025-12,480,3,0.00104,0.0,0.00313,0.03885,0.02681
+perch_v2-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,RNRT 2026-02,480,3,0.01625,0.00563,0.02625,0.21359,0.07608
+birdnet-bacpipe1.3.5,averse,toutes,,1441,114,0.92071,0.88975,0.94585,0.5,1.84143
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,CDR 2025-12,11360,71,0.04647,0.02927,0.07039,0.23475,0.19795
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,Gabaret 2026-02,11360,71,0.22367,0.19843,0.24985,0.05869,3.81119
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,Gabaret 2026-03,11360,71,0.01835,0.01491,0.02259,0.02515,0.72972
+birdnet-bacpipe1.3.5,site_revisite,Mataroni 2026-01,Mataroni 2026-05,11360,71,0.3605,0.33635,0.38314,0.12576,2.86659
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,Pai 2026-02,11360,71,0.26827,0.25107,0.28526,0.08384,3.19974
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,PatawaEst 2026-02,11360,71,0.01961,0.01431,0.02614,0.07546,0.25992
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,PatawaOuest 2025-12,11360,71,0.0075,0.00498,0.01061,0.06099,0.12296
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-01,RNRT 2026-02,11360,71,0.05562,0.03888,0.07721,0.33536,0.16587
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,CDR 2025-12,2400,15,0.014,0.00492,0.02488,0.15975,0.08764
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,Gabaret 2026-02,2400,15,0.04908,0.03667,0.06242,0.03994,1.22901
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,Gabaret 2026-03,2400,15,0.03546,0.02004,0.05122,0.01712,2.07165
+birdnet-bacpipe1.3.5,site_revisite,Mataroni 2026-05,Mataroni 2026-01,2400,15,0.78946,0.75016,0.82576,0.40508,1.94891
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,Pai 2026-02,2400,15,0.08825,0.07475,0.10142,0.05705,1.5468
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,PatawaEst 2026-02,2400,15,0.00092,0.00029,0.00171,0.05135,0.01785
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,PatawaOuest 2025-12,2400,15,0.00433,0.00017,0.00896,0.04151,0.1044
+birdnet-bacpipe1.3.5,autre_campagne,Mataroni 2026-05,RNRT 2026-02,2400,15,0.0185,0.01008,0.02862,0.22821,0.08106
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,CDR 2025-12,1120,7,0.00893,0.00348,0.01598,0.15278,0.05844
+birdnet-bacpipe1.3.5,site_revisite,Gabaret 2026-02,Gabaret 2026-03,1120,7,0.01723,0.00929,0.02509,0.01637,1.05274
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,Mataroni 2026-01,1120,7,0.6083,0.55999,0.65448,0.3874,1.57024
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,Mataroni 2026-05,1120,7,0.10321,0.08374,0.11947,0.08184,1.26111
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,Pai 2026-02,1120,7,0.25036,0.20329,0.29146,0.05456,4.58842
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,PatawaEst 2026-02,1120,7,0.00286,0.00071,0.0067,0.04911,0.05818
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,PatawaOuest 2025-12,1120,7,0.00018,0.0,0.00045,0.03969,0.0045
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-02,RNRT 2026-02,1120,7,0.00893,0.00411,0.01491,0.21825,0.04091
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,CDR 2025-12,480,3,0.015,0.00625,0.03188,0.14951,0.10033
+birdnet-bacpipe1.3.5,site_revisite,Gabaret 2026-03,Gabaret 2026-02,480,3,0.06021,0.05,0.07125,0.03738,1.61079
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,Mataroni 2026-01,480,3,0.37833,0.315,0.4875,0.37912,0.99792
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,Mataroni 2026-05,480,3,0.19021,0.16313,0.22187,0.0801,2.37475
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,Pai 2026-02,480,3,0.32042,0.2375,0.38875,0.0534,6.0006
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,PatawaEst 2026-02,480,3,0.00521,0.00188,0.01062,0.04806,0.10838
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,PatawaOuest 2025-12,480,3,0.00104,0.0,0.00188,0.03885,0.02681
+birdnet-bacpipe1.3.5,autre_campagne,Gabaret 2026-03,RNRT 2026-02,480,3,0.02958,0.01,0.04625,0.21359,0.13851
+birdnet_v3_0-3.0.1,averse,toutes,,1441,114,0.74348,0.71745,0.76786,0.5,1.48696
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-01,CDR 2025-12,11360,71,0.05656,0.04219,0.07311,0.23475,0.24093
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-01,Gabaret 2026-02,11360,71,0.20586,0.1804,0.23372,0.05869,3.50775
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-01,Gabaret 2026-03,11360,71,0.04379,0.04035,0.04725,0.02515,1.74118
+birdnet_v3_0-3.0.1,site_revisite,Mataroni 2026-01,Mataroni 2026-05,11360,71,0.3212,0.29458,0.34557,0.12576,2.55405
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-01,Pai 2026-02,11360,71,0.21352,0.19663,0.22892,0.08384,2.54677
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-01,PatawaEst 2026-02,11360,71,0.03629,0.03119,0.04232,0.07546,0.48088
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-01,PatawaOuest 2025-12,11360,71,0.01865,0.01421,0.0237,0.06099,0.30582
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-01,RNRT 2026-02,11360,71,0.10413,0.08583,0.12718,0.33536,0.3105
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-05,CDR 2025-12,2400,15,0.01825,0.01129,0.02588,0.15975,0.11424
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-05,Gabaret 2026-02,2400,15,0.06696,0.052,0.08201,0.03994,1.67659
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-05,Gabaret 2026-03,2400,15,0.02962,0.02458,0.035,0.01712,1.73084
+birdnet_v3_0-3.0.1,site_revisite,Mataroni 2026-05,Mataroni 2026-01,2400,15,0.76308,0.73691,0.78996,0.40508,1.88379
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-05,Pai 2026-02,2400,15,0.08979,0.08241,0.09621,0.05705,1.57382
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-05,PatawaEst 2026-02,2400,15,0.00546,0.00412,0.00683,0.05135,0.1063
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-05,PatawaOuest 2025-12,2400,15,0.00596,0.00358,0.00913,0.04151,0.14355
+birdnet_v3_0-3.0.1,autre_campagne,Mataroni 2026-05,RNRT 2026-02,2400,15,0.02087,0.01471,0.02775,0.22821,0.09147
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-02,CDR 2025-12,1120,7,0.01357,0.00688,0.02134,0.15278,0.08883
+birdnet_v3_0-3.0.1,site_revisite,Gabaret 2026-02,Gabaret 2026-03,1120,7,0.01393,0.00892,0.01911,0.01637,0.85092
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-02,Mataroni 2026-01,1120,7,0.6658,0.62384,0.70698,0.3874,1.71866
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-02,Mataroni 2026-05,1120,7,0.13786,0.11634,0.16063,0.08184,1.68438
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-02,Pai 2026-02,1120,7,0.14,0.11508,0.16598,0.05456,2.56585
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-02,PatawaEst 2026-02,1120,7,0.00482,0.00304,0.00688,0.04911,0.09818
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-02,PatawaOuest 2025-12,1120,7,0.00241,0.00125,0.00357,0.03969,0.06073
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-02,RNRT 2026-02,1120,7,0.02161,0.01714,0.02723,0.21825,0.099
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-03,CDR 2025-12,480,3,0.05688,0.01375,0.10062,0.14951,0.3804
+birdnet_v3_0-3.0.1,site_revisite,Gabaret 2026-03,Gabaret 2026-02,480,3,0.03792,0.0225,0.05812,0.03738,1.01441
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-03,Mataroni 2026-01,480,3,0.49646,0.465,0.52875,0.37912,1.3095
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-03,Mataroni 2026-05,480,3,0.16354,0.1175,0.23812,0.0801,2.04182
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-03,Pai 2026-02,480,3,0.12854,0.105,0.15563,0.0534,2.40726
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-03,PatawaEst 2026-02,480,3,0.02646,0.00812,0.03688,0.04806,0.55055
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-03,PatawaOuest 2025-12,480,3,0.02,0.00438,0.035,0.03885,0.51485
+birdnet_v3_0-3.0.1,autre_campagne,Gabaret 2026-03,RNRT 2026-02,480,3,0.07021,0.02375,0.12,0.21359,0.32871

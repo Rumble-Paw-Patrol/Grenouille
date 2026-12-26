@@ -52,7 +52,7 @@ Population : les enregistrements de 2023 et de 2026 gardés par le contrôle qua
 
 La base n'a aucun drapeau de pluie. Le marqueur est le logit « Rain » de Perch 2.0, calculé sur tout le corpus. Ce qu'on sait de sa fiabilité est dans `documentation/biblio/notes/logit-pluie-perch/notes.md` : personne ne l'a évalué, ni ses auteurs ni des tiers.
 
-Nos données montrent qu'il ne mesure pas que la pluie. Son niveau habituel change d'une campagne à l'autre : médiane de 1,1 à Gabaret en février, 1,4 à Pai, 5,5 à RNRT, alors que ces trois campagnes sont enregistrées les mêmes jours. La règle est donc relative au point d'écoute : un enregistrement est « sous la pluie » si son logit médian dépasse le quantile 95 % du corpus (6,88) et dépasse d'au moins 1,5 la médiane de son point ; il est « au calme » s'il est à la médiane de son point ou en dessous ; « entre les deux » sinon. Avec cette règle, 3 % des fenêtres de l'échantillon sont sous la pluie (1 252 sur 39 684).
+Nos données montrent qu'il ne mesure pas que la pluie. Son niveau habituel change d'une campagne à l'autre : médiane de 1,1 à Gabaret en février, 1,4 à Pai, 5,5 à RNRT, alors que ces trois campagnes se recouvrent en février. Sur leurs cinq jours communs, les médianes sont de 1,2, 1,4 et 5,2 (1 260 enregistrements de l'échantillon équilibré : 104 à Gabaret, 132 à Pai, 1 024 à RNRT) : les dates n'expliquent donc pas l'écart. La règle est donc relative au point d'écoute : un enregistrement est « sous la pluie » si son logit médian dépasse le quantile 95 % du corpus (6,88) et dépasse d'au moins 1,5 la médiane de son point ; il est « au calme » s'il est à la médiane de son point ou en dessous ; « entre les deux » sinon. Avec cette règle, 3 % des fenêtres de l'échantillon sont sous la pluie (1 252 sur 39 684).
 
 ## Point 1 : à quelle échelle les fenêtres se ressemblent-elles ?
 
@@ -115,7 +115,7 @@ Sans une campagne, à tour de rôle (`resultats/point1_sans_campagne.csv`, tout 
 
 - **Que la campagne suffit comme découpage, ou qu'elle est nécessaire.** Ce partage décrit le paysage sonore, pas le chant d'A. blanci, qui occupe 2 à 3 % d'une fenêtre. Il dit où est la ressemblance, pas ce qu'elle coûte au détecteur : c'est le point 5.
 - **Ce que vaut une campagne « en général ».** Neuf campagnes en 2026, douze en tout : l'intervalle est calculé à campagnes fixes.
-- **Ce qui, dans une campagne, vient du lieu ou de la période.** Chaque campagne a son site et ses dates ; c'est la forme des données, et les points 2 à 4 chercheront à séparer les deux là où le corpus le permet (trois campagnes aux mêmes dates en février, deux passages à Mataroni et à Gabaret).
+- **Ce qui, dans une campagne, vient du lieu ou de la période.** Chaque campagne a son site et ses dates ; c'est la forme des données, et les points 2 à 4 chercheront à séparer les deux là où le corpus le permet (trois campagnes qui se recouvrent en février, deux passages à Mataroni et à Gabaret).
 - **Rien de solide sur 2023 seul.** Avec 3 sites et 8 points, les parts de 2023 ont des intervalles qui couvrent zéro (campagne : 1 % [−13 ; 14] pour Perch 2.0) ; elles sont dans `resultats/point1_parts.csv` et ne sont pas commentées. De plus, en 2023 le « jour » contient la saison : la variance expliquée par le mois y est de 9 à 12 %.
 - **Que la pluie compte peu.** Sa part est faible d'abord parce qu'elle est rare (3 % des fenêtres) : un facteur rare explique peu de variance même s'il déplace beaucoup les fenêtres concernées. Le cas d'école du point 2 mesure ce déplacement. Le marqueur lui-même n'est pas validé, et pour Perch 2.0 il vient du même réseau que les embeddings.
 - **Que le « jour » est bien séparé de l'« enregistrement » avec les poses de 2023.** En 2023, l'échantillon a environ un enregistrement par jour et par point ; les deux niveaux s'y distinguent mal. Le tableau de 2026 seul est le plus sûr.
@@ -168,14 +168,30 @@ Part des 10 plus proches voisines, campagnes de 2026, même enregistrement écar
 
 Quand tout le même point d'écoute est écarté, la même campagne fournit 40 % des voisines pour Perch 2.0 et BirdNET 2.4 et 30 % pour BirdNET 3.0.1, contre 11 % au hasard.
 
-Sites visités deux fois, part des voisines (même point écarté) qui viennent de l'autre passage, en % (`resultats/point2_controles.csv`) :
+Sites visités deux fois, part des voisines qui viennent de l'autre passage, en %, la campagne de la fenêtre écartée (`resultats/point2_controles.csv`) :
 
 | Campagne | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 | Au hasard |
 |---|---|---|---|---|
-| Mataroni, janvier (71 points) | 10 [9 ; 11] | 7 [6 ; 8] | 11 [10 ; 12] | 8 |
-| Mataroni, mai (15 points) | 43 [39 ; 48] | 42 [38 ; 46] | 50 [47 ; 54] | 38 |
-| Gabaret, février (7 points) | 1,5 [0,8 ; 2,0] | 1,5 [0,8 ; 2,1] | 1,3 [0,8 ; 1,8] | 1,6 |
-| Gabaret, mars-avril (3 points) | 6 [5 ; 7] | 5 [4 ; 6] | 4 [2 ; 6] | 4 |
+| Mataroni, janvier (71 points) | 40 [37 ; 43] | 36 [34 ; 38] | 32 [29 ; 35] | 13 |
+| Mataroni, mai (15 points) | 82 [79 ; 85] | 79 [75 ; 83] | 76 [74 ; 79] | 41 |
+| Gabaret, février (7 points) | 1,8 [1,0 ; 2,4] | 1,7 [0,9 ; 2,5] | 1,4 [0,9 ; 1,9] | 1,6 |
+| Gabaret, mars-avril (3 points) | 7,7 [6,9 ; 8,2] | 6,0 [5,0 ; 7,1] | 3,8 [2,2 ; 5,8] | 3,7 |
+
+Ce tableau remplace, depuis le 25/12/2026, celui du 17/12/2026 : la campagne de la fenêtre y restait candidate et cachait la différence entre les autres campagnes. Elle prenait de 5 à 82 % des voisines selon la campagne et l'encodeur, et 67 à 82 % pour Mataroni de janvier. Le hasard est maintenant calculé sur les mêmes candidates que les voisines. La ligne « Même site, autre campagne » du tableau précédent garde ce défaut : elle ne dit pas si l'autre passage attire.
+
+Combien de fois plus souvent qu'au hasard chaque autre campagne est choisie, Perch 2.0 / BirdNET 2.4 / BirdNET 3.0.1 (1 : comme au hasard ; en gras, l'autre passage sur le même site) :
+
+| Voisines venues de… | Mataroni, janvier | Mataroni, mai | Gabaret, février | Gabaret, mars-avril |
+|---|---|---|---|---|
+| Mataroni, janvier | écartée | **2,0 / 1,9 / 1,9** | 1,6 / 1,6 / 1,7 | 0,9 / 1,0 / 1,3 |
+| Mataroni, mai | **3,2 / 2,9 / 2,6** | écartée | 1,6 / 1,3 / 1,7 | 2,6 / 2,4 / 2,0 |
+| Gabaret, février | 3,8 / 3,8 / 3,5 | 1,5 / 1,2 / 1,7 | écartée | **2,1 / 1,6 / 1,0** |
+| Gabaret, mars-avril | 1,0 / 0,7 / 1,7 | 1,5 / 2,1 / 1,7 | **1,1 / 1,1 / 0,9** | écartée |
+| Pai | 2,9 / 3,2 / 2,5 | 1,4 / 1,5 / 1,6 | 4,0 / 4,6 / 2,6 | 6,1 / 6,0 / 2,4 |
+| CDR | 0,1 / 0,2 / 0,2 | 0,0 / 0,1 / 0,1 | 0,0 / 0,1 / 0,1 | 0,1 / 0,1 / 0,4 |
+| RNRT | 0,2 / 0,2 / 0,3 | 0,0 / 0,1 / 0,1 | 0,0 / 0,0 / 0,1 | 0,1 / 0,1 / 0,3 |
+| Patawa Est | 0,2 / 0,3 / 0,5 | 0,0 / 0,0 / 0,1 | 0,0 / 0,1 / 0,1 | 0,1 / 0,1 / 0,6 |
+| Patawa Ouest | 0,1 / 0,1 / 0,3 | 0,1 / 0,1 / 0,1 | 0,0 / 0,0 / 0,1 | 0,0 / 0,0 / 0,5 |
 
 ### Résultats : le cas d'école de la pluie
 
@@ -190,7 +206,7 @@ Probabilité que le même point d'écoute ressemble plus à la pluie qu'un autre
 | sous la pluie, 30 à 60 min avant ou après | 669 | 99 [98 ; 99] | 99 [99 ; 99] | 82 [80 ; 84] |
 | sous la pluie, un autre jour | 1 441 | 92 [90 ; 94] | 92 [89 ; 95] | 74 [72 ; 77] |
 
-À tranche horaire égale, les chiffres bougent d'un point au plus. Face à un autre site **au calme**, le même point au calme ne gagne que 61 %, 60 % et 50 % du temps : une fois la pluie retirée, presque plus rien ne relie l'enregistrement pluvieux à son point.
+À tranche horaire égale, les chiffres bougent d'un point au plus. Face à un autre site **au calme**, le même point au calme ne gagne que 60 %, 60 % et 50 % du temps : une fois la pluie retirée, presque plus rien ne relie l'enregistrement pluvieux à son point.
 
 ### Ce qu'on peut dire
 
@@ -198,14 +214,16 @@ Probabilité que le même point d'écoute ressemble plus à la pluie qu'un autre
 - **Le lieu ne disparaît pas sous la pluie.** À météo égale, même un autre jour, le même point gagne dans 92 % des cas (74 % pour BirdNET 3.0.1). Les deux effets existent ; la pluie est le plus fort.
 - **Le point d'écoute attire bien plus que la campagne.** Il fournit 45 à 49 % des voisines pour Perch 2.0 et BirdNET 2.4, 17 % pour BirdNET 3.0.1, alors que le hasard en donnerait 0,5 %. Tirer les folds par enregistrement laisse donc dans l'entraînement des fenêtres très proches de celles du test.
 - **La campagne attire encore quand le point est écarté** : 3 à 4 fois plus que le hasard. Tirer les folds par point laisse une ressemblance, moins forte, entre entraînement et test.
-- **Revenir sur un site ne redonne presque pas la même ambiance.** Les voisines venues de l'autre passage sont à peine plus nombreuses qu'au hasard (0,8 à 1,7 fois). Dans nos données, une seconde campagne sur un site est presque aussi étrangère à la première qu'une campagne sur un autre site.
+- **À Mataroni, l'autre passage est choisi 2 à 3 fois plus que le hasard.** Mais pour Mataroni de janvier, Gabaret de février et Pai le sont autant (2,5 à 3,8 fois) : on ne peut pas dire que c'est le lieu lui-même qui se retrouve. À Gabaret, rien de clair (7 et 3 points d'écoute) : c'est Pai qui attire le plus.
+- **Les deux passages de Mataroni ne sont pas indépendants.** Il ne faut pas en mettre un dans l'entraînement et l'autre dans le test comme s'ils étaient étrangers l'un à l'autre.
+- **Les campagnes revisitées ressemblent surtout à un même groupe** : Mataroni, Gabaret et Pai d'un côté ; CDR, RNRT et les deux Patawa de l'autre, choisis au plus 0,6 fois ce que donnerait le hasard.
 - **BirdNET 3.0.1 retient moins le lieu que les deux autres**, et réagit plus fortement à la pluie.
 
 ### Ce qu'on ne peut pas dire
 
 - **Que ce sont de vraies pluies.** Le marqueur est le logit « Rain » de Perch 2.0, jamais validé à l'oreille ici. Pour Perch 2.0 le résultat est en partie circulaire : le tri et les embeddings viennent du même réseau. Les deux BirdNET, qui n'ont pas servi au tri, donnent le même sens.
 - **Ce que donne le cas exact demandé (30 min après) avec précision.** Il n'y a que 43 paires, sur 25 points et 7 campagnes ; le sens est le même, l'intervalle est large.
-- **Que le lieu ne compte pas d'un passage à l'autre.** Deux sites seulement sont revisités, et on ne sait pas si les enregistreurs sont revenus aux mêmes emplacements.
+- **Que le lieu compte, ou qu'il ne compte pas, d'un passage à l'autre.** Deux sites seulement sont revisités, et on ne sait pas si les enregistreurs sont revenus aux mêmes emplacements.
 - **Que ces proportions valent pour le corpus entier.** L'échantillon a 4 fenêtres par enregistrement et 40 enregistrements par point : avec tout le corpus, les voisines du même point seraient plus nombreuses encore. C'est l'écart au hasard qui se lit, pas la part elle-même.
 - **Ce que cela coûte au détecteur.** C'est le point 5.
 
@@ -235,17 +253,27 @@ On juge toujours les mêmes extraits de 30 s, avec la même tête (régression l
 | Forêt contre campagne | −1,0 [−2,3 ; 0,4] | −1,3 [−3,7 ; 0,7] | −1,1 [−3,6 ; 0,8] |
 | Forêt contre enregistrement | −3,5 [−6,3 ; −0,8] | −8,1 [−14,4 ; −2,6] | −1,0 [−3,7 ; 1,0] |
 
-À Mataroni seul, écarter la campagne coûte 22 points à BirdNET 2.4 (0,74 à 0,52, écart [−40 ; −7]), 4 points à Perch 2.0 [−8 ; 0,5] et rien de visible à BirdNET 3.0.1 (+2 [−1 ; 7]).
+Le même écart, campagne contre point d'écoute, campagne par campagne :
+
+| Campagne jugée | Points d'écoute positifs | Perch 2.0 | BirdNET 2.4 | BirdNET 3.0.1 |
+|---|---|---|---|---|
+| Mataroni, janvier 2026 | 18 | −3,6 [−7,7 ; 0,5] | −21,8 [−40,2 ; −6,9] | 2,4 [−0,8 ; 6,9] |
+| Trésor 2023 | 2 | −0,6 [−7,6 ; 3,6] | −3,4 [−12,8 ; 1,4] | −0,3 [−4,0 ; 4,9] |
+| Kaw 2023 | 2 | −2,9 [−5,9 ; −0,1] | 2,0 [−1,8 ; 6,3] | −0,2 [−1,8 ; 1,0] |
+| Molokoï 2023 | 2 | −1,2 [−3,3 ; 0,4] | 0,3 [−1,6 ; 2,2] | −1,4 [−3,8 ; 0,7] |
+
+Pour BirdNET 2.4, la baisse moyenne de 6 points tient à Mataroni (−22, l'AP passe de 0,74 à 0,52) ; elle est de −3 à Trésor et nulle ou positive à Kaw et Molokoï. Sans Mataroni, la moyenne est de −0,4.
 
 ### Ce qu'on peut dire
 
 - **Écarter le point d'écoute ne coûte presque rien** (1 point au plus, aucun écart net), alors que le point 2 montrait que le point d'écoute fournit beaucoup de voisines. Les fenêtres se ressemblent par leur fond sonore, et la tête ne s'appuie pas beaucoup dessus.
-- **La campagne compte, selon l'encodeur.** L'écart est net pour BirdNET 2.4, même à taille d'entraînement égale : c'est bien l'éloignement qui coûte. Il est petit pour Perch 2.0, et une partie vient du nombre d'exemples. Il n'est pas visible pour BirdNET 3.0.1.
-- **Pour choisir un encodeur, il faut donc écarter des campagnes entières.** Des folds par point d'écoute cacheraient le défaut de BirdNET 2.4.
+- **La campagne peut compter, selon l'encodeur.** Pour BirdNET 2.4, l'écart est net à Mataroni, même à taille d'entraînement égale : là, c'est bien l'éloignement qui coûte. Une seule campagne sur quatre montre l'effet : on ne sait pas s'il se reproduira. L'écart est petit pour Perch 2.0, et une partie vient du nombre d'exemples. Il n'est pas visible pour BirdNET 3.0.1.
+- **Pour choisir un encodeur, il faut donc écarter des campagnes entières.** Des folds par point d'écoute cacheraient la baisse de BirdNET 2.4 à Mataroni.
 
 ### Ce qu'on ne peut pas dire
 
 - **Que BirdNET 3.0.1 ne perdra rien dans une forêt nouvelle.** Quatre campagnes seulement, dont trois de 2023. Les intervalles retirent au sort des enregistrements, pas des lieux : ils ne disent rien d'autres points d'écoute ni d'autres campagnes, et sont donc trop étroits pour cette question.
+- **Que BirdNET 2.4 perd 6 points sur toute campagne nouvelle, ni qu'il ne perd rien ailleurs qu'à Mataroni.** Mataroni est la seule campagne de 2026 jugée, et la seule qui a plus de 2 points d'écoute positifs (18). Avec 2 points positifs par campagne, l'écart est mal mesuré à Kaw, Molokoï et Trésor.
 - **La différence entre campagne et forêt** repose sur Kaw et Trésor seulement : pour Mataroni et Molokoï, aucune autre campagne écoutée n'est dans la même forêt.
 - **Que l'ordre vaut pour une autre tête.** Avec une régularisation dix fois plus faible (C = 0,01, Perch 2.0 seulement), le sens est le même : −2,9 pour la campagne, −5,6 de l'enregistrement à la forêt.
 
@@ -292,7 +320,7 @@ Composition, en % des enregistrements (`resultats/point7_composition.csv`) :
 
 ### Ce qu'on peut dire
 
-- **Dans l'ensemble, le test est aussi loin de l'entraînement que le terrain.** Les intervalles contiennent 50 % pour les trois encodeurs.
+- **Dans l'ensemble, aucun écart n'est démontré entre le test et le terrain.** Les intervalles contiennent 50 % pour les trois encodeurs, mais ils sont trop larges (29 à 66 %) pour conclure à l'égalité.
 - **En 2026, le test est un peu trop facile pour les deux BirdNET.** Les points d'écoute jamais appris sont plus loin de l'entraînement que ceux du test. Ils comprennent Gabaret et Pai, absents des deux jeux.
 - **Peu d'ambiances manquent au test.** La part non couverte (4 à 7 %) est proche des 5 % attendus.
 - **Les heures et les saisons sont là, une fois corrigées du tirage.** Les manques réels sont les quatre campagnes sans écoute.
@@ -322,4 +350,4 @@ uv run python scripts/structure_acoustique/point7_representativite.py
 uv run python scripts/structure_acoustique/figures_points_5_7.py
 ```
 
-Le disque des stocks (BLANCI_2025-26) doit être branché. La base et les stocks sont lus sans être modifiés. Le point 2 prend environ 25 minutes, le point 5 environ 3 minutes par encodeur puis 6 minutes de résumé, le point 7 environ 4 minutes. L'extraction prend 3 à 8 minutes par encodeur et écrit dans `rapports/structure_acoustique/` (non versionné) ; les résultats sont dans `scripts/structure_acoustique/resultats/`.
+Le disque des stocks (BLANCI_2025-26) doit être branché. La base et les stocks sont lus sans être modifiés. Le point 2 prend environ 25 minutes (3 minutes avec `--controles-seuls`, qui ne refait que `point2_controles.csv`), le point 5 environ 3 minutes par encodeur puis 6 minutes de résumé, le point 7 environ 4 minutes. L'extraction prend 3 à 8 minutes par encodeur et écrit dans `rapports/structure_acoustique/` (non versionné) ; les résultats sont dans `scripts/structure_acoustique/resultats/`.

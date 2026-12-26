@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -113,6 +114,13 @@ def supervised() -> bool:
     return os.environ.get(SUPERVISOR_ENV) == "1"
 
 
+def can_reopen(folder: str | Path) -> bool:
+    """Le projet ouvert `folder` peut-il être relancé depuis une page ? Il faut le superviseur, et
+    un projet de `detecteurs/` : il relit le dernier projet par son nom, et un dossier d'ailleurs
+    n'est jamais retenu."""
+    return supervised() and Path(folder).parent == detecteurs.DETECTORS_DIR
+
+
 def request_restart(name: str | None, first_page: str | None = None, exit_now=os._exit) -> None:
     """Retient `name` (et la page où l'ouvrir) et termine le serveur avec `RESTART_CODE` après
     `RESTART_DELAY_S` (le superviseur le relance sur ce projet). `os._exit` et non `sys.exit` :
@@ -139,10 +147,31 @@ class Project:
     last_when: str | None = None
 
 
+def targets_problem(folder: Path, error: Exception) -> str:
+    """L'erreur de lecture du `cibles.yaml` de `folder` en une ligne qui nomme le fichier : une
+    erreur de YAML ou d'encodage ne le dit pas, ni celle d'un fichier mal formé (`AttributeError`,
+    `TypeError` : « - blanci » au lieu de « - {code: blanci} ») ; les autres le disent déjà."""
+    path = folder / detecteurs.TARGETS_NAME
+    if isinstance(error, UnicodeDecodeError):
+        return f"{path} n'est pas en UTF-8 : le rouvrir et l'enregistrer en UTF-8"
+    if isinstance(error, yaml.YAMLError):
+        return f"{path} : YAML illisible ({' '.join(str(error).split())})"
+    if isinstance(error, (AttributeError, TypeError)):
+        return (
+            f"{path} : mal formé ; attendu, sous `cibles:`, une ligne "
+            f"« - {{code: …, espece: …}} » par cible (détail : {error})"
+        )
+    return str(error)
+
+
 def read_targets_text(folder: Path) -> list[str]:
     """Cibles du projet, lues dans son `cibles.yaml` : « A. blanci (blanci) », une par cible.
-    `ValueError` ou `OSError` si le fichier manque ou ne se lit pas."""
-    data = yaml.safe_load((folder / detecteurs.TARGETS_NAME).read_text(encoding="utf-8")) or {}
+    `ValueError` ou `OSError` si le fichier manque ou ne se lit pas (YAML illisible compris : la
+    barre latérale, dessinée avant toute page, ne doit jamais s'arrêter dessus)."""
+    try:
+        data = yaml.safe_load((folder / detecteurs.TARGETS_NAME).read_text(encoding="utf-8")) or {}
+    except (UnicodeDecodeError, yaml.YAMLError) as error:
+        raise ValueError(targets_problem(folder, error)) from error
     targets = data.get("cibles") if isinstance(data, dict) else None
     if not isinstance(targets, list) or not targets:
         raise ValueError(f"aucune cible dans {folder / detecteurs.TARGETS_NAME}")
@@ -178,7 +207,7 @@ def describe(name: str) -> Project:
     project = Project(name=folder.name, folder=folder)
     try:
         project.targets = read_targets_text(folder)
-    except (OSError, ValueError, yaml.YAMLError) as error:
+    except (OSError, ValueError) as error:
         project.problem = f"cibles illisibles : {error}"
     try:
         cfg = load_config(detecteur=folder)
@@ -198,16 +227,83 @@ def projects() -> list[Project]:
     return [describe(name) for name in detecteurs.list_detectors()]
 
 
+# Décalage horaire du site, et ses bornes (heure locale − UTC, en heures) : les fuseaux du monde.
+OFFSET_KEY = "recorder.filename_utc_offset_h"
+OFFSET_BOUNDS = (-12.0, 14.0)
+
+
+def model_offset(name: str) -> float | None:
+    """Décalage horaire du site écrit dans le `detecteur.yaml` du projet `name` (la valeur de
+    départ d'un projet qui en part) ; None s'il ne le dit pas ou ne se lit pas."""
+    from kit.core.config import _read_layer
+
+    path = detecteurs.DETECTORS_DIR / name / detecteurs.CONFIG_NAME
+    try:
+        return float(_read_layer(path)["recorder"]["filename_utc_offset_h"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def offset_in_bounds(hours: float) -> bool:
+    """Un décalage qui existe (`OFFSET_BOUNDS`) ? Une faute de frappe dans un `detecteur.yaml`
+    (15, 30) sort des bornes, et le champ de Streamlit refuserait de s'afficher avec elle."""
+    low, high = OFFSET_BOUNDS
+    return low <= float(hours) <= high
+
+
+def written_offset(hours: float) -> int | float:
+    """Le décalage comme on l'écrit à la main : -3 plutôt que -3.0."""
+    return int(hours) if float(hours).is_integer() else float(hours)
+
+
 def create_project(
-    name: str, espece: str, code: str = "", model: str | None = None
+    name: str,
+    espece: str,
+    code: str = "",
+    model: str | None = None,
+    utc_offset_h: float | None = None,
 ) -> tuple[Path, list[str]]:
     """Crée le projet `name` (une cible : `espece`, `code`, tiré du nom de l'espèce s'il est
     vide), réglages repris du détecteur `model` s'il est donné : la fonction de
     `kit <nom> nouveau` (`nouveau.create`), que l'application ne réécrit pas. Rend son dossier et
     les réglages du modèle à revoir (`nouveau.model_warnings`). Ses erreurs (`ValueError` : nom
-    pris, nom d'une commande, code refusé, configuration illisible…) remontent telles quelles."""
-    from kit import nouveau
+    pris, nom d'une commande, code refusé, configuration illisible…) remontent telles quelles.
 
+    `utc_offset_h` : heure locale du site − UTC, obligatoire (`ValueError` sans elle, avant toute
+    écriture) et écrite dans le `detecteur.yaml` du projet : toutes les heures et tous les jours
+    locaux en dépendent, et la valeur générique (0) décalait les courbes d'activité sans rien
+    dire. Déjà celle du modèle, elle n'est pas réécrite. Si elle ne peut pas être écrite (section
+    `recorder` du modèle écrite en ligne), le dossier créé est retiré et l'erreur nomme le
+    `detecteur.yaml` du modèle."""
+    from kit import nouveau
+    from kit.core.reglages import write_settings
+
+    if utc_offset_h is None:
+        raise ValueError(
+            "le décalage horaire du site est nécessaire (heure locale − UTC : −3 en Guyane, 0 "
+            "pour un site à l'heure UTC)"
+        )
+    if not offset_in_bounds(utc_offset_h):
+        low, high = OFFSET_BOUNDS
+        raise ValueError(f"décalage horaire du site : {utc_offset_h:g} (de {low:g} à {high:g})")
     targets = nouveau.targets_from([espece], [code] if code.strip() else [])
     folder = Path(nouveau.create(name, targets, model=model or None))
-    return folder, (nouveau.model_warnings(folder) if model else [])
+    try:
+        write_settings(
+            folder / detecteurs.CONFIG_NAME,
+            {OFFSET_KEY: written_offset(utc_offset_h)},
+            "décalage horaire du site, donné à la création",
+        )
+    except (OSError, ValueError) as error:
+        shutil.rmtree(folder, ignore_errors=True)  # comme `nouveau.create` : rien à moitié
+        if model and isinstance(error, ValueError):  # la copie retirée, c'est le modèle à corriger
+            source = detecteurs.detector_dir(model) / detecteurs.CONFIG_NAME
+            raise ValueError(
+                f"projet non créé : le décalage horaire {utc_offset_h:g} ne peut pas être écrit "
+                f"dans les réglages repris de {source} ({error}). Y écrire la section sur "
+                "plusieurs lignes, ou partir d'un autre projet"
+            ) from error
+        raise
+    warnings = nouveau.model_warnings(folder, model) if model else []
+    # Le décalage vient d'être donné : il n'est plus à revoir.
+    return folder, [line for line in warnings if not line.startswith(f"{OFFSET_KEY} ")]

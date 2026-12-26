@@ -2,7 +2,7 @@
 
 Chaque benchmark a son dossier et son rapport, sur le modèle de `MODELE_RAPPORT.md`.
 
-> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (2–7 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées dans ces rapports (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
+> **Portée :** AnuraSet, 5 anoures du Brésil à note brève (fréquence dominante 1,6 à 6,3 kHz), 4 sites, un seul modèle d'enregistreur. Les règles tirées dans ces rapports (seuil qui ne voyage pas d'un site à l'autre, positifs à annoter par site, classement des encodeurs et des têtes) valent pour ce banc ; elles restent à vérifier sur les cibles et les données de chaque détecteur, A. blanci compris.
 
 > **Tirage :** dans les rapports 01 à 06, AP, précisions et seuils sont mesurés sur 20 fenêtres négatives par positive et par site, pas sur toutes les fenêtres du site ; la précision d'un site entier y est plus basse (estimée dans les 02 à 05, colonne `precision_site` d'`amorcage.csv`). Les 07 et 08 jugent toutes les fenêtres.
 

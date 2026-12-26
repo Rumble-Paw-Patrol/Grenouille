@@ -2,11 +2,11 @@
 
 Fiche vérifiée le 10/11/2026 sur le commit `9473508` du dépôt public (`git log -1 --format=%h`), arbre de travail sans modification dans ce dossier. Pour savoir si elle est périmée : `git diff --stat 9473508 -- kit/heads/detectors` ; une sortie vide veut dire que le code de ce dossier n'a pas bougé.
 
-`detectors/` : 4 fichiers, 278 lignes. Un détecteur prend des fenêtres de son brut et rend un score par fenêtre, sans encodeur ni tête (DECISIONS n° 97). Le dossier contient le contrat, le banc d'essai (`kit <détecteur> detector-bench`), un détecteur de référence sans apprentissage (`band_contrast`) et deux emplacements réservés, non programmés (`distilled`, `homemade`). Le reste de l'étape 3 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
+`detectors/` : 4 fichiers, 294 lignes (recompté le 26/12/2026). Un détecteur prend des fenêtres de son brut et rend un score par fenêtre, sans encodeur ni tête (DECISIONS n° 97). Le dossier contient le contrat, le banc d'essai (`kit <détecteur> detector-bench`), un détecteur de référence sans apprentissage (`band_contrast`) et deux emplacements réservés, non programmés (`distilled`, `homemade`). Le reste de l'étape 3 est décrit dans la fiche du dossier parent : [`../FONCTIONS.md`](../FONCTIONS.md).
 
 | Fichier | Lignes | Rôle |
 |---|---|---|
-| [`base.py`](base.py) | 116 | le contrat (`Detector`, `TrainableDetector`), la lecture de l'audio d'évaluation, le banc d'essai |
+| [`base.py`](base.py) | 132 | le contrat (`Detector`, `TrainableDetector`), la lecture de l'audio d'évaluation, le banc d'essai |
 | [`__init__.py`](__init__.py) | 63 | `get_detector` (nom → détecteur) et le détecteur de référence `BandContrastDetector` |
 | [`distilled.py`](distilled.py) | 54 | emplacement du modèle distillé : lève `NotImplementedError` |
 | [`homemade.py`](homemade.py) | 45 | emplacement du modèle fait maison : lève `NotImplementedError` |
@@ -32,7 +32,7 @@ Lit : la base (par `baselines.evaluation_windows` et `inputs/dataset.folds_for`)
 
 #### `evaluate_detector(con, cfg, detector, audio=None, target=None)` — [base.py:70](base.py#L70)
 
-- Quand : appelée par [`cli.detector_bench`](../../cli.py#L2570) (`kit <détecteur> detector-bench --detector <nom>`), seul appelant hors tests.
+- Quand : appelée par [`cli.detector_bench`](../../cli.py#L2610) (`kit <détecteur> detector-bench --detector <nom>`), seul appelant hors tests.
 - Reçoit : la connexion, la configuration, un détecteur, et au besoin l'audio déjà lu (`audio`, pour les tests ou pour juger plusieurs détecteurs sans relire). Renvoie : un dictionnaire `source` (`detector/<nom>`), `table` (une ligne de métriques par niveau, fenêtre puis enregistrement), `scores`.
 - Fait : 1. lit l'audio avec `read_evaluation_audio`, sauf s'il est fourni, et y met le `y` de la cible (`target`, facultative s'il n'y en a qu'une : un contre les autres, `dataset.target_y`) ; 2. prend les folds communs à tous les modèles (`inputs/dataset.folds_for`) ; 3. si le détecteur a une méthode `fit` : pour chaque fold (`evaluation/evaluate.grouped_folds`, groupes = `point`), l'entraîne sur les fenêtres d'entraînement et note les fenêtres de test ; sinon note toutes les fenêtres d'un coup ; 4. range les scores sous la source `detector/<nom>` (suivie de `:<cible>` s'il y a plusieurs cibles), de sorte `detector` (`oof_frame`, `save_oof`, avec l'empreinte des labels `labels_fingerprint`) ; 5. calcule les métriques aux deux niveaux avec `evaluation/evaluate.evaluate` (`benchmark.precisions`, `benchmark.n_boot`, `head.seed`).
 - Détails : le fichier écrit est `paths.reports/oof/detector_<nom>-<6 caractères>.parquet` (`evaluation/oof.source_path` remplace le `/` et ajoute une empreinte du nom) ; une source déjà présente est remplacée. `evaluate` reçoit `clusters` (le `point` de chaque fenêtre : le tirage avec remise prend des micros entiers, n° 139) et, pour un détecteur qui apprend, `folds` (fold de test de chaque fenêtre : AP moyenne par fold, seuil choisi sur les autres folds, `recall_source` « folds ») ; un détecteur fixe garde le seuil choisi sur ses propres scores (« oracle »). X9 du troisième tour de l'audit de portabilité ; avant : ni l'un ni l'autre (écart n° 5). La commande affiche l'AP, son intervalle et le nombre de micros par niveau, puis le nom de la source ; sans `--cible`, à plusieurs cibles, elle passe chaque cible (`_per_target`, X12 ; avant : trace « plusieurs cibles »).
@@ -52,7 +52,7 @@ Réexporte `Detector`, `TrainableDetector`, `evaluate_detector` de `base.py` et 
 
 #### `get_detector(name, cfg, target=None)` — [\_\_init\_\_.py:52](__init__.py#L52)
 
-- Quand : appelée par [`cli.detector_bench`](../../cli.py#L2570), juste avant `evaluate_detector` ; et dans les tests.
+- Quand : appelée par [`cli.detector_bench`](../../cli.py#L2610), juste avant `evaluate_detector` ; et dans les tests.
 - Reçoit : `distilled`, `homemade` ou `band_contrast`, la configuration et la cible (`band_contrast` seulement). Renvoie : le détecteur correspondant.
 - Fait : importe `distilled.py` ou `homemade.py` seulement si on les demande ; un autre nom lève `ValueError` « détecteur inconnu : … (distilled, homemade, band_contrast) ».
 

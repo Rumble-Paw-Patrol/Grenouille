@@ -6,7 +6,7 @@
 
 **Non, il ne faut pas refaire le découpage. Il faut compléter le jeu de test, avec environ 181 enregistrements de 2 minutes : 6 h de son, environ 4 h 40 d'écoute au rythme de test_v1.**
 
-- **Le découpage est bon.** Aucun point d'écoute n'est des deux côtés. Le test est à peu près aussi éloigné de l'entraînement que l'est le reste du corpus.
+- **Le découpage est bon.** Aucun point d'écoute n'est des deux côtés. Dans l'ensemble, aucun écart n'est démontré entre l'éloignement du test et celui du reste du corpus, mais les intervalles (29 à 66 %, pour 50 % attendus à égalité) sont trop larges pour conclure à l'égalité.
 - **Le test manque de chants, surtout en 2026.** Sur les campagnes de 2026, celles qui ressemblent aux futures, il n'a que 3 enregistrements positifs, sur 2 points d'écoute. Il ne peut presque rien mesurer.
 - **La file proposée devrait apporter environ 26 positifs de plus, sur une quinzaine de points d'écoute.** C'est une prévision, sans doute un peu haute. Un tirage au hasard, avec autant d'écoutes dans chaque niveau, en ajouterait environ quatre fois moins.
 - **Ce que cela ne réglera pas.** La part des chants trouvés (le rappel) restera connue avec une grande marge, environ 65 points de large. Ce que le complément améliore vraiment, c'est le classement des enregistrements et la comparaison de deux modèles.
@@ -50,7 +50,7 @@ Ces comptes ont été refaits le 25/12/2026. Le test est compté en extraits de 
 
 On mesure la distance entre chaque fenêtre et sa plus proche voisine de l'entraînement, pour le test puis pour le corpus non annoté (107 266 enregistrements, représentés par un échantillon repondéré de 39 184 fenêtres). Le détail est au point 7 de [structure-acoustique-corpus.md](structure-acoustique-corpus.md).
 
-- **Sur tout le corpus, le test est aussi loin de l'entraînement que le terrain.** Aucun des trois encodeurs ne montre d'écart net.
+- **Sur tout le corpus, aucun écart n'est démontré entre le test et le terrain.** Une fenêtre du terrain est plus loin de l'entraînement qu'une fenêtre du test dans 40 % des cas pour Perch 2.0 [34 ; 52], 42 % pour BirdNET 2.4 [29 ; 61] et 49 % pour BirdNET 3.0.1 [39 ; 66]. Ces intervalles sont trop larges pour conclure à l'égalité, qui serait à 50 %.
 - **En 2026, le test est un peu trop facile pour deux encodeurs sur trois.** Une fenêtre du terrain est plus loin de l'entraînement qu'une fenêtre du test dans 58 % des cas pour BirdNET 2.4 et 61 % pour BirdNET 3.0.1, au lieu de 50 %. Perch 2.0 ne voit pas d'écart.
 - **Peu d'ambiances sont vraiment absentes du test** : 4 à 7 % du corpus n'a rien de ressemblant dans le test.
 
@@ -72,7 +72,7 @@ On retire de plus en plus de l'entraînement et on regarde baisser l'AP, en moye
 | sa forêt | 0,81 | 0,73 | 0,85 |
 
 - **Écarter le point d'écoute ne change presque rien** : la baisse est d'un point au plus, et aucune n'est nette.
-- **Écarter la campagne coûte cher à BirdNET 2.4**, l'encodeur du modèle en service : 6 points en moyenne, et 22 points à Mataroni. Perch 2.0 perd 2 points. BirdNET 3.0.1 n'en perd pas de façon visible.
+- **Écarter la campagne coûte cher à BirdNET 2.4, l'encodeur du modèle en service, à Mataroni.** La baisse moyenne de 6 points tient à cette campagne (−22) ; elle est de −3 à Trésor et nulle ou positive à Kaw (+2) et Molokoï (0). Une seule campagne montre l'effet : on ne sait pas s'il se reproduira. Mataroni est la seule campagne de 2026 jugée et la seule qui a plus de 2 points d'écoute positifs (18) : l'écart est mal mesuré dans les trois autres, et on ne peut pas dire qu'il y est absent. En moyenne, Perch 2.0 perd 2 points. BirdNET 3.0.1 n'en perd pas de façon visible.
 - **Conséquence** : un test fait de points d'écoute nouveaux dans des campagnes connues (niveau 1) ne dit pas ce qui se passera dans une campagne nouvelle. Pour cela, il faut écarter des campagnes entières en validation croisée.
 
 ## D. Les options comparées
@@ -162,7 +162,7 @@ Pour doubler la file sans perdre une écoute : `uv run --no-sync python scripts/
 ### Comment la file est tirée
 
 - **Score** : la moyenne de trois têtes logistiques, une par encodeur, apprises sur les lots 1 et 2 seulement. Trois encodeurs, pour n'en favoriser aucun.
-- **Qui peut être tiré** : les points d'écoute de test de 2026, jamais écoutés. Mataroni en mai est laissé de côté : le plan validé le 17/12 le garde pour un contrôle après le choix du modèle. La garde ne protège pas toute cette campagne : 2 839 de ses 3 549 enregistrements sont sur des points d'écoute d'entraînement. N'y rien écouter avant ce contrôle, sinon le prochain `kit blanci train` l'apprendrait.
+- **Qui peut être tiré** : les points d'écoute de test de 2026, jamais écoutés. Mataroni en mai est laissé de côté : le plan validé le 17/12 le garde pour un contrôle après le choix du modèle. La garde ne protège pas toute cette campagne : 2 839 de ses 3 549 enregistrements sont sur des points d'écoute d'entraînement. Ce contrôle ne sera pas indépendant et sera sans doute trop facile : 57 des 71 points d'écoute de Mataroni sont à l'entraînement avec leurs écoutes de janvier, et les plus proches voisines des fenêtres de mai viennent de janvier environ deux fois plus souvent qu'au hasard ([structure acoustique du corpus](structure-acoustique-corpus.md), point 2). N'y rien écouter avant ce contrôle, sinon le prochain `kit blanci train` l'apprendrait.
 - **Strate haute** : le même nombre par point d'écoute. Sinon, un seul micro pourrait prendre une grande part des places.
 - **Répartition** : huit répartitions par strates et un tirage au hasard ont été essayés à nombre d'écoutes égal. Les huit se valent à peu près ; celle retenue a une des plus petites erreurs sur le rappel.
 - **Probabilité de chaque enregistrement** : elle réunit la chance d'être dans test_v1 et celle d'être dans le complément. Elle n'est jamais nulle. Celle de test_v1 a été recalculée avec la règle du kit ; pour la grande majorité des enregistrements déjà tirés, elle est égale à celle écrite dans la file. Les autres diffèrent parce que le contrôle qualité a changé depuis.

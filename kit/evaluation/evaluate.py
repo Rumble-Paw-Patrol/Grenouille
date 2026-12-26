@@ -396,24 +396,51 @@ def holm_reach(
     n tirages valides ; la correction de Holm la multiplie par M, le nombre de comparaisons :
     il faut 2/(n + 1) < α/M, soit n_boot ≥ 2M/α au strict minimum (viser dix fois plus). Sous
     ce seuil, « aucune différence » ne dit rien des têtes (S1 de l'audit de portabilité : banc
-    AnuraSet, M = 39, 1 000 tirages). Trop peu d'unités pour juger : `few_units_note`. None sans
-    comparaison chiffrée."""
+    AnuraSet, M = 39, 1 000 tirages). « Aucune » se juge sur la comparaison qui a le plus de tirages
+    valides ; celles qui en ont trop peu pour passer sont comptées à part. Avec une colonne `level`
+    (têtes AnuraSet), Holm est corrigé niveau par niveau : la portée aussi, chaque niveau est nommé,
+    même sans aucune p chiffrée, et `atteignable` est vrai si un niveau l'est. Trop peu d'unités
+    pour juger : `few_units_note`. None sans comparaison chiffrée."""
     if comparisons.empty or "p" not in comparisons:
         return None
     finite = comparisons[np.isfinite(comparisons["p"].to_numpy(dtype=float))]
-    m = len(finite)
-    if not m:
+    if finite.empty:
         few = few_units_note(comparisons)
         return (few, False) if few else None
-    n = int(finite["n_valid"].min()) if "n_valid" in finite else int(n_boot)
-    p_min = 2 / (n + 1)
-    needed = int(np.ceil(2 * m / alpha))
+    if "level" not in comparisons or comparisons["level"].nunique(dropna=False) < 2:
+        return _holm_reach_family(finite, n_boot, alpha)
+    parts = []
+    for level, part in comparisons.groupby("level", sort=False, dropna=False):
+        judged = part[np.isfinite(part["p"].to_numpy(dtype=float))]
+        if judged.empty:
+            unjudged = f"aucune p chiffrée sur {len(part)} comparaisons, rien n'y est jugé."
+            parts.append((level, few_units_note(part) or unjudged, False))
+        else:
+            parts.append((level, *_holm_reach_family(judged, n_boot, alpha)))
+    text = " ".join(f"Niveau {level} : {phrase}" for level, phrase, _ in parts)
+    return text, any(reachable for *_, reachable in parts)
+
+
+def _holm_reach_family(finite: pd.DataFrame, n_boot: int, alpha: float) -> tuple[str, bool]:
+    """`holm_reach` pour une famille de comparaisons corrigées ensemble, toutes chiffrées."""
+    m = len(finite)
+    valid = finite["n_valid"].to_numpy(dtype=float) if "n_valid" in finite else np.full(m, n_boot)
+    # Le cas le plus favorable, chaque p à son minimum : Holm ne peut pas descendre plus bas.
+    best = holm(2 / (valid + 1))
+    blocked = int((best >= alpha).sum())
     head = (
-        f"Holm sur {m} comparaisons, {n_boot} tirages ({n} valides au moins) : plus petite p "
-        f"atteignable {p_min:.4f}, seuil α/M = {alpha / m:.4f}"
+        f"Holm sur {m} comparaisons, {n_boot} tirages ({int(valid.min())} valides au moins) : plus "
+        f"petite p atteignable {2 / (valid.max() + 1):.4f}, seuil α/M = {alpha / m:.4f}"
     )
-    if p_min * m < alpha:
+    if not blocked:
         return head + ".", True
+    if blocked < m:
+        return (
+            f"{head} ; {blocked} d'entre elles ont trop peu de tirages valides (métrique indéfinie "
+            "sur les autres) pour pouvoir être significatives.",
+            True,
+        )
+    needed = int(np.ceil(2 * m / alpha))
     return (
         head + " : aucune comparaison ne peut être significative. Il faut benchmark.n_boot ≥ "
         f"{needed} au strict minimum, ≈ {10 * needed} pour de la marge.",

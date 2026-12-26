@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import streamlit as st
+import yaml
 
 from kit.application import projets
 
@@ -166,6 +167,27 @@ def _script(html: str) -> None:
         components.html(html, height=0)
 
 
+def restarting() -> bool:
+    """Pendant la relance du serveur (« Ouvrir » un autre projet, rouvrir celui-ci) : l'annonce, et
+    le script qui recharge l'onglet. Rend True : la page n'a rien d'autre à dessiner."""
+    name = st.session_state.get(KEY + "restarting")
+    if not name:
+        return False
+    st.info(
+        f"Ouverture de {name}… La page se recharge seule dans quelques secondes "
+        "(l'application redémarre sur ce projet)."
+    )
+    _script(RELOAD_WHEN_BACK)
+    return True
+
+
+def restart(name: str, page: str) -> None:
+    """Relance le serveur sur le projet `name`, ouvert à la page d'adresse `page` ; `restarting`
+    l'annonce au prochain affichage."""
+    projets.request_restart(name, first_page=page)
+    st.session_state[KEY + "restarting"] = name
+
+
 def _open(name: str, current: str | None) -> None:
     """Ouvre le projet `name` : le projet courant, on passe à sa première étape ; un autre, le
     serveur est relancé sur lui (superviseur)."""
@@ -179,8 +201,7 @@ def _open(name: str, current: str | None) -> None:
             f"{name}).",
         )
         return
-    projets.request_restart(name, first_page=STEPS[0].url)
-    st.session_state[KEY + "restarting"] = name
+    restart(name, STEPS[0].url)
 
 
 def _project_card(project: projets.Project, current: str | None) -> None:
@@ -209,15 +230,34 @@ def _project_card(project: projets.Project, current: str | None) -> None:
 
 def _creation_form(names: list[str]) -> None:
     with st.expander("Créer un projet", icon=":material/add:"):
+        # Hors du formulaire : le choisir redessine la page, et remplit le décalage horaire.
+        model = st.selectbox(
+            "Partir des réglages de", ["(aucun : réglages génériques)", *names],
+            help="Les réglages d'un projet proche (heure du site, contrôles, têtes), "
+            "recopiés ; jamais ses données.",
+        )  # fmt: skip
+        source = None if model.startswith("(") else model
+        start = projets.model_offset(source) if source else None
+        if start is not None and not projets.offset_in_bounds(start):
+            st.warning(
+                f"Le décalage horaire écrit dans {source} ({start:g} h) n'existe pas : donner "
+                "celui du site ci-dessous, et corriger le detecteur.yaml de ce projet."
+            )
+            start = None
         with st.form(KEY + "creation", border=False):
             name = st.text_input("Nom du projet (celui de son dossier)", placeholder="Surinamensis")
             espece = st.text_input("Cible : nom scientifique", placeholder="Genre espèce")
             code = st.text_input("Code de la cible (choisi une fois pour toutes)",
                                  placeholder="vide : tiré du nom (genre_espece)")  # fmt: skip
-            model = st.selectbox(
-                "Partir des réglages de", ["(aucun : réglages génériques)", *names],
-                help="Les réglages d'un projet proche (heure du site, contrôles, têtes), "
-                "recopiés ; jamais ses données.",
+            low, high = projets.OFFSET_BOUNDS
+            offset = st.number_input(
+                "Décalage horaire du site : heure locale moins UTC, en heures",
+                min_value=low, max_value=high, step=1.0, format="%g",
+                value=start,
+                placeholder="obligatoire : -3 en Guyane, 0 pour un site à l'heure UTC",
+                key=f"{KEY}creation-offset-{source or ''}",
+                help="Les heures et les jours locaux en dépendent (courbes d'activité, heures de "
+                "pic). C'est l'heure du site, pas le réglage de l'enregistreur.",
             )  # fmt: skip
             sent = st.form_submit_button("Créer et ouvrir")
         if not sent:
@@ -226,9 +266,7 @@ def _creation_form(names: list[str]) -> None:
             st.error("Le nom du projet et l'espèce sont nécessaires (le code peut rester vide).")
             return
         try:
-            folder, warnings = projets.create_project(
-                name, espece, code, None if model.startswith("(") else model
-            )
+            folder, warnings = projets.create_project(name, espece, code, source, offset)
         except (ValueError, OSError) as error:
             st.error(str(error))
             return
@@ -237,7 +275,8 @@ def _creation_form(names: list[str]) -> None:
             lines = "\n".join(f"- {line}" for line in warnings)
             flash(
                 "warning",
-                f"Projet créé : {folder}. À revoir dans son detecteur.yaml avant le clic 1 :\n\n"
+                f"Projet créé : {folder}. À revoir dans son detecteur.yaml avant "
+                "l'inventaire (page « Données et contrôles ») :\n\n"
                 f"{lines}\n\nPuis « Ouvrir » sur sa carte.",
             )
         else:
@@ -249,13 +288,7 @@ def page_projects() -> None:
     """Le menu des projets : ouvrir l'un d'eux, en créer un."""
     current = projets.process_project()
     st.title("Projets")
-    restarting = st.session_state.get(KEY + "restarting")
-    if restarting:
-        st.info(
-            f"Ouverture de {restarting}… La page se recharge seule dans quelques secondes "
-            "(l'application redémarre sur ce projet)."
-        )
-        _script(RELOAD_WHEN_BACK)
+    if restarting():
         return
     show_flash()
     st.caption(
@@ -272,11 +305,30 @@ def page_projects() -> None:
 
 
 def _step_page(step: Step) -> Callable[[], None]:
-    """La page de l'étape, dessinée par `pages.show` (importé ici : il lit les cibles)."""
+    """La page de l'étape, dessinée par `pages.show` (importé ici : il lit les cibles). Des cibles
+    refusées par le kit (YAML illisible, clé inconnue, code en double, fichier mal formé) sont
+    dites, sans trace ; Python ne garde pas un import échoué : le fichier corrigé, recharger la
+    page suffit."""
+
+    def refused(error: Exception) -> None:
+        st.title(step.title)
+        problem = projets.targets_problem(projets.detecteurs.detector_dir(), error)
+        st.error(f"{problem}\n\nCorriger le fichier, puis recharger la page.")
 
     def page() -> None:
-        from kit.application.pages import show
-
+        # Les cibles d'abord, seules : une AttributeError y vient d'un fichier mal formé ; venue
+        # d'un autre module, ce serait un défaut du kit, à ne pas mettre sur le compte du fichier.
+        try:
+            from kit.inputs import labels  # noqa: F401
+        except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError) as error:
+            refused(error)
+            return
+        # Le `try` s'arrête à l'import : `show` lève des exceptions de contrôle de Streamlit.
+        try:
+            from kit.application.pages import show
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            refused(error)
+            return
         show(step)
 
     page.__name__ = f"page_{step.url}"

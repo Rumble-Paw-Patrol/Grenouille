@@ -335,22 +335,32 @@ def _secondary_head_oof(
 # --- Matrice de fusion et scores hors-fold --------------------------------------------------------
 
 
+def without_gated(scores: np.ndarray) -> np.ndarray:
+    """Copie de scores où une fenêtre arrêtée par une porte (`GATED_SCORE`, −1e6) vaut NaN : la
+    fusion prend alors la moyenne de l'entrée. Gardé, −1e6 fausserait la moyenne et l'écart-type
+    qui standardisent l'entrée. La même règle à l'apprentissage (`design_matrix`) et au score
+    (`service.fused_scores`), pour la tête comme pour les autres sources."""
+    out = np.asarray(scores, dtype=float).copy()
+    out[out <= GATED_SCORE] = np.nan
+    return out
+
+
 def design_matrix(
     level1: Level1, position: list[str], cfg: dict, sources: list[str] | tuple[str, ...] = ()
 ) -> tuple[np.ndarray, list[str]]:
     """(entrées, noms) : la tête, les descripteurs de l'emplacement, les autres sources.
 
     Une fenêtre arrêtée par le seuillage en amont n'a pas de score de tête : NaN (la fusion
-    la remplace par la moyenne), puis la porte est réappliquée à la sortie."""
-    head = level1.head.values.astype(float).copy()
-    head[head <= GATED_SCORE] = np.nan
+    la remplace par la moyenne), puis la porte est réappliquée à la sortie. De même pour une
+    autre source arrêtée sur cette fenêtre, sans réappliquer sa porte à la sortie."""
+    head = without_gated(level1.head.values)
     columns = ["head", *seq_columns(position, cfg, level1.features.columns)]
     parts = [head] + [level1.features[c].to_numpy(dtype=float) for c in columns[1:]]
     for source in sources:
         kind, eid = _source_kind(source)
         name = f"{kind}:{eid}"
         columns.append(name)
-        parts.append(level1.sources[name].to_numpy(dtype=float))
+        parts.append(without_gated(level1.sources[name].to_numpy(dtype=float)))
     return np.column_stack(parts), columns
 
 

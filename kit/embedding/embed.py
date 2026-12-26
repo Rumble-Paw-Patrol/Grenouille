@@ -76,7 +76,9 @@ class EmbedReport:
     windows: int = 0
     audio_s: float = 0.0
     encode_s: float = 0.0
-    errors: int = 0
+    errors: int = 0  # fichiers non lus : introuvables (`not_found`) et illisibles
+    # Parmi `errors`, les fichiers introuvables : ni sous paths.raw ni sur un autre disque
+    not_found: int = 0
     # S67 : piste réglée (règle, `audio.channel`, piste écoutée) que le fichier n'a pas : ni
     # illisible ni encodé, compté à part ; `kit … embed` sort alors en erreur
     missing_track: int = 0
@@ -181,6 +183,7 @@ class _Audio:
     wav: np.ndarray | None = None
     sr: int = 0
     failed: bool = False  # fichier illisible
+    absent: bool = False  # fichier introuvable, sur tous les disques (`failed` aussi)
     memory: bool = False  # mémoire insuffisante pour le lire ou le découper (B9)
     missing: bool = False  # piste lue absente du fichier (S67)
     beyond: int = 0  # f_e du fichier trop basse pour le passe-bande en amont (B37), sinon 0
@@ -191,6 +194,14 @@ class _Audio:
     channel: int | str = 0  # piste lue (`recording_channel`)
     path: Path | None = None  # très long fichier, lu et encodé par tranches (`LONG_BYTES`)
     duration_s: float = 0.0  # sa durée (`wav` reste vide)
+
+
+def _on_disk(path: Path | None) -> bool:
+    """Le fichier existe-t-il ? Non pour un disque ou un partage qui ne répond pas."""
+    try:
+        return path is not None and path.is_file()
+    except OSError:
+        return False
 
 
 RESAMPLE_MODES = ("recording", "window")
@@ -451,9 +462,11 @@ def embed_recordings(
     pas encodée ; elle est rangée avec un embedding nul et `gated` vrai, pour que l'agrégation
     la compte (score le plus bas) et que l'entraînement l'ignore. Stock `<id>+g-…`.
 
-    Un stock déjà encodé avec un autre canal, un autre checkpoint ou d'autres transformations
-    en amont est refusé (`check_stock_identity`) : la reprise y ajouterait des embeddings qui
-    ne se comparent pas aux siens (DECISIONS n° 143).
+    Un stock déjà encodé avec un autre checkpoint, un autre réglage de l'encodeur ou d'autres
+    transformations en amont est refusé (`check_stock_identity`) : la reprise y ajouterait des
+    embeddings qui ne se comparent pas aux siens (DECISIONS n° 143). Le canal est jugé
+    enregistrement par enregistrement (ci-dessous) : un stock de fichiers mono se complète
+    après un changement de `audio.channel`, leur piste reste la même.
 
     Piste lue : celle qu'on a écoutée pour un enregistrement annoté (`annotation_channels`),
     sinon `rules` (`audio.channel_rules`) : piste lue par micro et par période, puis le repli du
@@ -482,7 +495,11 @@ def embed_recordings(
 
     `logits_only` (S112) : ne passe dans l'encodeur que les enregistrements déjà dans le stock à
     qui manque le logit d'une classe de `logit_classes`, et ne range que ces logits ; ni le
-    stock, ni sa piste, ni son débit mesuré ne changent."""
+    stock, ni sa piste, ni son débit mesuré ne changent.
+
+    Fichier introuvable (`not_found`, compris dans `errors`) ou illisible : compté, le passage
+    continue. `RuntimeError` en fin de passage si aucun fichier n'a été trouvé et que l'audio
+    entier semble absent (`_check_audio_there` : disque débranché, dossier renommé)."""
     if logits_only and not getattr(encoder, "logit_names", None):
         raise ValueError(f"{encoder.name} n'a pas de logit_classes : aucun logit à compléter")
     eid = stock_id(encoder, overlap)
@@ -597,16 +614,18 @@ def _embed(
         rate = getattr(rec, "sample_rate", None)
         if upstream is not None and pd.notna(rate) and upstream.beyond(int(rate)):
             return _Audio(failed=True, beyond=int(rate), channel=read)  # B37 : fichier pas relu
+        path = None
         try:
+            path = find(rec)
             if gates is None and _is_long(rec):
-                return read_long(rec, find(rec), read, known)
-            wav, sr = load_audio(find(rec), read)
+                return read_long(rec, path, read, known)
+            wav, sr = load_audio(path, read)
         except MissingTrack:
             return _Audio(failed=True, missing=True, channel=read)
         except MemoryError:  # B9 : pas un fichier illisible (`prepare`)
             raise
-        except Exception:  # fichier illisible : déjà signalé à l'inventaire
-            return _Audio(failed=True)
+        except Exception:  # illisible (déjà signalé à l'inventaire), ou introuvable
+            return _Audio(failed=True, absent=not _on_disk(path))
         if upstream is not None and upstream.beyond(sr):  # B37 : la bande n'y tient pas
             return _Audio(failed=True, beyond=sr, channel=read)
         audio = _Audio(wav, sr, channel=read)
@@ -710,6 +729,7 @@ def _embed(
             if audio.failed:
                 check_disk()
                 report.errors += 1
+                report.not_found += int(audio.absent)
                 continue
             wav, sr = audio.wav, audio.sr
             long = audio.path is not None
@@ -755,6 +775,7 @@ def _embed(
                     else:  # illisible au milieu, ou disque débranché
                         check_disk()
                         report.errors += 1
+                        report.not_found += int(not _on_disk(audio.path))
                     continue
             else:
                 start = perf_counter()
@@ -811,6 +832,9 @@ def _embed(
         _flush(store, con, metas, embs, dataset, site, month)
         store.consolidate(dataset, site, month)
 
+    if report.not_found and finder.last_root is None:  # rien trouvé : disque débranché ?
+        redone = set(recordings["recording_id"]) if logits_only else set()
+        _check_audio_there(con, finder, set(placed) - redone, report.not_found)
     if report.qc_checked:  # son étouffé : candidats rangés, jugés par suites (n° 194, 203)
         apply_audio_flags(con, qc_thresholds)
     report.wall_s = perf_counter() - began
@@ -822,11 +846,56 @@ def _embed(
     return report
 
 
+AUDIO_PROBES = 5  # enregistrements déjà encodés recherchés par `_check_audio_there`
+
+
+def _check_audio_there(
+    con: sqlite3.Connection, finder: RecordingFinder, encoded: set[str], lost: int
+) -> None:
+    """Aucun des `lost` fichiers cherchés pendant le passage n'a été trouvé : `RuntimeError` si
+    c'est l'audio entier qui manque, sinon rien (fichiers effacés, un seul suffit à revenir à
+    chaque reprise : ils ne doivent pas arrêter la chaîne). L'audio entier manque si
+    `AUDIO_PROBES` enregistrements déjà encodés (`encoded`), répartis dans le stock, sont
+    introuvables eux aussi, sous `paths.raw` et sur les autres disques (stock vide compris).
+    `paths.raw` absent ne suffit pas : l'audio peut être lu sur un autre disque."""
+    begin = f"aucun des {lost} enregistrements à encoder n'a été trouvé"
+    known = sorted(encoded)
+    ranks = np.unique(np.linspace(0, len(known) - 1, AUDIO_PROBES).astype(int)) if known else []
+    for i in ranks:
+        row = con.execute(
+            "SELECT path, sample_rate, duration_s FROM recordings WHERE recording_id = ?",
+            (known[i],),
+        ).fetchone()
+        try:
+            if row is not None and _on_disk(finder(*row)):
+                return
+        except OSError:  # lecteur ou partage qui ne répond pas
+            continue
+    try:
+        there = finder.raw.exists()
+    except OSError:
+        there = False
+    if not there:
+        raise RuntimeError(f"{begin}, {finder.raw} est inaccessible : disque branché ? Relancer")
+    also = ", ni aucun de ceux déjà encodés qu'on a recherchés" if known else ""
+    raise RuntimeError(
+        f"{begin} sous {finder.raw} ni sur un autre disque{also} : disque branché ? Relancer "
+        "(dossier renommé depuis l'inventaire : le déclarer dans audio.renamed)"
+    )
+
+
 # Réglage d'un stock rangé avant que ce réglage n'existe : la valeur d'alors.
 LEGACY_IDENTITY = {"resample": "window", "openvino_precision": "f32"}
 # Réglages de piste jugés enregistrement par enregistrement (`channels.check_stock_channels`) :
-# une règle changée ne compte que pour les enregistrements qu'elle touche.
-PER_RECORDING_KEYS = ("muffled_0_channel", "channel_rules")
+# un canal ou une règle changés ne comptent que pour les enregistrements qu'ils touchent, et
+# `kit … pistes --apply` puis la reprise suffisent à les réencoder.
+PER_RECORDING_KEYS = ("channel", "muffled_0_channel", "channel_rules")
+# Réglages rangés seulement s'ils existent, et dont l'absence dans le passage est un réglage
+# différent. Pas `weights_revision` : absente, elle est inconnue (`_weights_revision`).
+REFUSED_IF_ABSENT = ("checkpoint",)
+# Réglages que l'encodeur ne sait pas toujours dire : inconnus d'un passage, ceux déjà rangés avec
+# le stock sont gardés, pour que le passage suivant y soit encore comparé.
+KEPT_IF_ABSENT = ("weights_revision", "model")
 
 
 def stock_identity(
@@ -841,28 +910,32 @@ def stock_identity(
     et les règles de piste par micro et par période, `channels.channel_rules`),
     la durée de fenêtre (`window_s`, réglable pour avex), le checkpoint
     (bacpipe `birdmae_base`), la révision des poids chargés de Hugging Face
-    (`weights_revision`, S111 de l'audit de portabilité), la précision OpenVINO, les
-    transformations en amont avec tous leurs réglages, le rééchantillonnage (`resample_mode`),
-    les réglages `signal` des portes actives (ils décident des fenêtres encodées). Rangés avec
-    l'encodeur (`register_encoder`). `window_s` est rangé depuis toujours dans les paramètres de
-    l'encodeur ; la précision n'est lue que si l'encodeur garde ses réglages `openvino`."""
+    (`weights_revision`, S111 de l'audit de portabilité ; empreinte du fichier pour un paquet
+    ONNX), le modèle chargé (`model`, bacpipe et avex : une entrée peut en changer sans changer
+    de nom), la coupure du passe-bas (`lowpass_hz`, 0 sans passe-bas), la précision OpenVINO
+    (f32 sans OpenVINO), les transformations en amont avec tous leurs réglages, le
+    rééchantillonnage (`resample_mode`), les réglages `signal` des portes actives (ils décident
+    des fenêtres encodées). Rangés avec l'encodeur (`register_encoder`). `window_s` est rangé
+    depuis toujours dans les paramètres de l'encodeur. `lowpass_hz` et `openvino_precision` sont
+    toujours rangés : retirer le réglage se voit comme le changer."""
     identity: dict[str, Any] = {
         "channel": channel,
         "muffled_0_channel": MUFFLED_0_CHANNEL,
         "channel_rules": channel_rules(rules),
         "resample": resample,
         "window_s": encoder.window_s,
+        "lowpass_hz": _attr(encoder, "cutoff_hz") or 0,
+        "openvino_precision": (_attr(encoder, "openvino") or {}).get("precision", "f32"),
     }
-    inner = getattr(encoder, "inner", encoder)  # UpstreamEncoder, LowpassEncoder
-    checkpoint = getattr(encoder, "checkpoint", None) or getattr(inner, "checkpoint", None)
+    model = _attr(encoder, "model_name")  # bacpipe, avex
+    if model:
+        identity["model"] = model
+    checkpoint = _attr(encoder, "checkpoint")
     if checkpoint:
         identity["checkpoint"] = checkpoint
     revision = _attr(encoder, "weights_revision")  # S111 : poids de Hugging Face
     if revision:
         identity["weights_revision"] = revision
-    openvino = getattr(encoder, "openvino", None) or getattr(inner, "openvino", None)
-    if isinstance(openvino, dict) and openvino:
-        identity["openvino_precision"] = openvino.get("precision", "f32")
     upstream = getattr(encoder, "upstream", None)
     if upstream is not None and upstream.transforms:
         identity["transforms"] = upstream.transforms
@@ -885,15 +958,17 @@ def _attr(encoder: Encoder, key: str) -> Any:
 def check_stock_identity(con: sqlite3.Connection, eid: str, identity: dict[str, Any]) -> None:
     """ValueError si le stock `eid` a été encodé avec d'autres réglages (`stock_identity`). Un
     réglage absent de la base (stock d'avant ce contrôle) vaut `LEGACY_IDENTITY`, sinon n'est
-    pas comparé. Les réglages de piste (`PER_RECORDING_KEYS`) ne sont pas comparés ici, mais
-    pour chaque enregistrement du stock (`channels.check_stock_channels`)."""
+    pas comparé. Un réglage de `REFUSED_IF_ABSENT` rangé et absent du passage est refusé. Les
+    réglages de piste (`PER_RECORDING_KEYS`) ne sont pas comparés ici, mais pour chaque
+    enregistrement du stock (`channels.check_stock_channels`)."""
     row = con.execute(
         "SELECT params_json FROM models WHERE model_id = ? AND kind = 'encoder'", (eid,)
     ).fetchone()
     if row is None:
         return
     stored = json.loads(row[0] or "{}")
-    for key, value in identity.items():
+    gone = {k: None for k in REFUSED_IF_ABSENT if k not in identity}
+    for key, value in (identity | gone).items():
         if key in PER_RECORDING_KEYS:
             continue
         known = stored.get(key, LEGACY_IDENTITY.get(key))
@@ -959,14 +1034,17 @@ def _register_logit_classes(con: sqlite3.Connection, encoder: Encoder, eid: str)
     con.commit()
 
 
+def _stored_params(con: sqlite3.Connection, eid: str) -> dict[str, Any]:
+    """Paramètres rangés avec le stock `eid`, vides s'il est nouveau."""
+    row = con.execute("SELECT params_json FROM models WHERE model_id = ?", (eid,)).fetchone()
+    return json.loads(row[0]) if row and row[0] else {}
+
+
 def _add_totals(con: sqlite3.Connection, report: EmbedReport) -> dict[str, float]:
     """Cumul de tous les passages sur ce stock (durée réelle, enregistrements, fenêtres) :
     `last_run` ne garde que le dernier, et un encodage du corpus se fait en plusieurs passages.
     Sert au temps d'encodage du corpus affiché par le tableau de bord."""
-    row = con.execute(
-        "SELECT params_json FROM models WHERE model_id = ?", (report.encoder_id,)
-    ).fetchone()
-    old = json.loads(row[0]).get("totals", {}) if row and row[0] else {}
+    old = _stored_params(con, report.encoder_id).get("totals", {})
     return {
         "wall_s": round(old.get("wall_s", 0.0) + report.wall_s, 1),
         "recordings": int(old.get("recordings", 0) + report.recordings),
@@ -985,7 +1063,11 @@ def register_encoder(
     resample: str = "window",
     rules: list[dict[str, Any]] | None = None,
 ) -> None:
-    identity = stock_identity(encoder, channel, resample, gates, rules)
+    """Range avec le stock son identité, le débit du passage et les cumuls. Un réglage de
+    `KEPT_IF_ABSENT` inconnu de ce passage garde sa valeur rangée."""
+    stored = _stored_params(con, report.encoder_id)
+    kept = {key: stored[key] for key in KEPT_IF_ABSENT if key in stored}
+    identity = kept | stock_identity(encoder, channel, resample, gates, rules)
     params: dict[str, Any] = {
         **_static_params(encoder, hop_s, identity, gates),
         "last_run": asdict(report)

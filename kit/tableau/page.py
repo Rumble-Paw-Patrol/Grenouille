@@ -8,10 +8,11 @@ clés de widgets par `tenc-` (la séance est partagée avec les autres pages) ; 
 `habiller=False`, elle laisse l'habillage du poste à l'application, qui le pose une fois.
 
 Six onglets, calculés seulement quand on les ouvre (`st.tabs(on_change="rerun")`, `.open`) :
-vue d'ensemble, encodeurs comparés (bootstrap apparié recalculé, ≈ 40 s sur Blanci la
-première fois), têtes par encodeur, coût et stocks, licences, logits. Chaque calcul est gardé
-en mémoire tant que ses fichiers ne changent pas (`st.cache_data`, clé : dates de
-modification). Tout est lu en lecture seule (`donnees.py`) : la page n'écrit rien, nulle part.
+vue d'ensemble, encodeurs comparés (comparaison appariée par tirage avec remise, recalculée,
+≈ 40 s sur Blanci la première fois), têtes par encodeur, coût et stocks, licences, logits.
+Chaque calcul est gardé en mémoire tant que ses fichiers ne changent pas (`st.cache_data`, clé :
+dates de modification). Tout est lu en lecture seule (`donnees.py`) : la page n'écrit
+rien, nulle part.
 """
 
 from __future__ import annotations
@@ -30,6 +31,10 @@ from kit.inputs.labels import TARGET_CODES
 from kit.tableau import donnees as d
 from kit.tableau import graphiques as g
 
+# Où faire ce qui manque : la page est dans l'application (page Visualiser) et seule (lanceur
+# 5_visualiser), le texte vaut pour les deux.
+HEADS_PLACE = "page Têtes de l'application, ou lanceur 2_encodage_tetes"
+ENCODING_PLACE = "page Encodage de l'application, ou lanceur 2_encodage_tetes"
 TABS = (
     "Vue d'ensemble",
     "Encodeurs comparés",
@@ -268,8 +273,8 @@ def _overview(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     )
     if not report_stocks:
         st.info(
-            f"Aucun rapport de têtes sous {where.reports} : le clic 2 (2_encodage_tetes) ou "
-            "`kit <détecteur> heads` les écrit."
+            f"Aucun rapport de têtes sous {where.reports} : comparer d'abord les têtes "
+            f"({HEADS_PLACE})."
         )
         return
     level = st.radio(
@@ -306,7 +311,8 @@ def _overview(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     frame = pd.DataFrame(rows)
     st.subheader("AP de chaque encodeur, meilleure tête et tête de référence")
     st.caption(
-        f"IC 95 % bootstrap par micro, lu dans les rapports de têtes. En couleur : la tête de "
+        "IC 95 % par tirage avec remise des micros, lu dans les rapports de têtes. En couleur : "
+        "la tête de "
         f"référence (`head.reference` = {reference}), fixée d'avance ; en gris : la meilleure, "
         "choisie après coup (biais du gagnant). Chaque encodeur sur ses propres "
         "enregistrements : pour un écart apparié, onglet « Encodeurs comparés »."
@@ -343,7 +349,7 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     target = None
     if len(TARGET_CODES) > 1:  # S39 : une cible à la fois, jamais leur mélange
         target = st.selectbox("Cible du détecteur", TARGET_CODES, key="tenc-encodeurs_cible")
-    with st.spinner("Bootstrap apparié sur les scores hors fold (≈ 40 s la première fois)…"):
+    with st.spinner("Comparaison sur les mêmes tirages avec remise (≈ 40 s la première fois)…"):
         try:
             out = _comparison(_key(cfg), stamp, target, cfg)
         except ValueError as error:  # aucun enregistrement commun, référence inconnue
@@ -354,7 +360,8 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
             "Il faut au moins deux stocks avec des scores hors fold de la tête de référence "
             f"(`{(cfg.get('head') or {}).get('reference', 'logistic')}`)"
             f"{f' pour la cible {target}' if target else ''} sous "
-            f"{where.reports / 'oof'} : `kit <détecteur> heads` sur chaque encodeur les écrit."
+            f"{where.reports / 'oof'} : comparer les têtes sur chaque encodeur "
+            f"({HEADS_PLACE})."
         )
         return
     table, comparisons = out["table"], out["comparisons"]
@@ -366,8 +373,8 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
             ("positifs", _int(table["n_pos"].iloc[0]), "enregistrements"),
             ("référence", names.get(reference, reference),
              "choisie après coup" if out["reference_post_hoc"] else "fixée par la config"),
-            ("tirages bootstrap", _int(out["n_boot"]),
-             f"Holm sur {out['n_comparisons']} : au moins {_int(out['n_boot_holm'])}"),
+            ("tirages avec remise", _int(out["n_boot"]),
+             f"au moins {_int(out['n_boot_holm'])} pour {out['n_comparisons']} comparaison(s)"),
         ]
     )  # fmt: skip
     if out["reserved"]:
@@ -379,15 +386,17 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         )
     if out["n_boot"] < out["n_boot_holm"]:
         st.warning(
-            f"{out['n_boot']} tirages : la plus petite p atteignable, {_num(out['p_floor'])}, "
-            f"ne passe pas sous α/M avec {out['n_comparisons']} comparaisons ; Holm ne peut "
-            "rien conclure. Monter `benchmark.n_boot`."
+            f"{out['n_boot']} tirages avec remise, trop peu pour {out['n_comparisons']} "
+            "comparaisons : aucun écart ne peut être dit significatif. La plus petite p "
+            f"atteignable, {_num(out['p_floor'])}, reste au-dessus du seuil de la correction de "
+            "Holm, plus sévère quand on compare plusieurs fois. Monter `benchmark.n_boot` à "
+            f"{_int(out['n_boot_holm'])} au moins, dans detecteur.yaml."
         )
     stale = table[~table["up_to_date"].astype(bool)]
     if len(stale):
         st.warning(
             f"{len(stale)} source(s) calculée(s) sur d'autres labels qu'aujourd'hui (empreinte "
-            "changée depuis) : chiffres à relancer avec `kit <détecteur> heads`. Sources : "
+            f"changée depuis) : comparaison des têtes à relancer ({HEADS_PLACE}). Sources : "
             + ", ".join(stale["source"])
         )
     shown = table.assign(
@@ -396,8 +405,8 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     )
     st.subheader(f"AP par enregistrement, tête « {out['head']} »")
     st.caption(
-        "Mêmes enregistrements pour tous (score = maximum des fenêtres) ; IC 95 % bootstrap par "
-        "micro. En couleur : l'encodeur de référence."
+        "Mêmes enregistrements pour tous (score = maximum des fenêtres) ; IC 95 % par tirage avec "
+        "remise des micros. En couleur : l'encodeur de référence."
     )
     _chart(
         g.forest(
@@ -415,8 +424,9 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         diffs = comparisons.assign(encodeur=comparisons["source"].map(lambda s: names.get(s, s)))
         st.subheader(f"Écart apparié à {names.get(reference, reference)}")
         st.caption(
-            "AP(encodeur) − AP(référence) sur les mêmes rééchantillonnages ; IC 95 % ; Holm sur "
-            "toutes les comparaisons affichées. En couleur : significatif après Holm."
+            "AP(encodeur) − AP(référence) sur les mêmes tirages avec remise ; IC 95 % ; correction "
+            "de Holm (seuil plus sévère quand on compare plusieurs fois) sur toutes les "
+            "comparaisons affichées. En couleur : significatif après correction."
         )
         _chart(g.difference(diffs, "encodeur", theme=theme))
         st.dataframe(
@@ -495,17 +505,18 @@ def _heads(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     part["reference"] = part["head"] == reference
     st.subheader("AP de chaque tête")
     st.caption(
-        f"IC 95 % bootstrap par micro. En couleur : la tête de référence ({reference}). Classées "
-        "par AP : la première est choisie après coup."
+        "IC 95 % par tirage avec remise des micros. En couleur : la tête de référence "
+        f"({reference}). Classées par AP : la première est choisie après coup."
     )
     tips = ["head", "ap", "ap_lo", "ap_hi", "ap_fold_mean", "n_pos", "n_neg"]
     _chart(g.forest(part, "head", "ap", "ap_lo", "ap_hi", emphasis="reference",
                     tooltip=[t for t in tips if t in part], theme=theme))  # fmt: skip
     if report.selection:
-        st.info(f"Sélection honnête (R74, R80) : {report.selection}")
+        st.info(f"Sélection honnête : {report.selection}")
     if not report.comparisons.empty:
         st.subheader(f"Écart à {reference} (enregistrements)")
-        st.caption("Écarts appariés du rapport, IC 95 %, Holm sur toutes les têtes du rapport.")
+        st.caption("Écarts appariés du rapport, IC 95 %, correction de Holm sur toutes les têtes "
+                   "du rapport.")  # fmt: skip
         _chart(g.difference(report.comparisons, "head", theme=theme))
         st.dataframe(
             _verdicts(report.comparisons),
@@ -531,7 +542,8 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     st.subheader("Débit mesuré")
     if table.empty:
         st.info(f"Pas de mesure de débit ({where.reports / d.THROUGHPUT_FILE}) : "
-                "`kit <détecteur> throughput` la fait.")  # fmt: skip
+                "elle se fait hors de l'application, au terminal "
+                "(`kit <détecteur> throughput`).")  # fmt: skip
     else:
         st.caption(
             (machine or "Machine non dite.")
@@ -567,7 +579,8 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         )
     st.subheader("Stocks encodés")
     if stocks_db.empty:
-        st.info("Aucun stock d'encodeur en base (table `models`) : le clic 2 les encode.")
+        st.info("Aucun stock d'encodeur en base (table `models`) : encoder d'abord "
+                f"({ENCODING_PLACE}).")  # fmt: skip
         return
     with st.spinner("Lecture des partitions des stocks (métadonnées seulement)…"):
         full = _stocks(_key(cfg), d.modified(where.db), True, cfg)
@@ -583,10 +596,10 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         f"enregistrements {which} (inventaire moins les drapeaux qui écartent, comme "
         "`kit … embed`"
         + (
-            ") ; `pipeline.encode: annotated` : le clic 2 n'encode que les annotés, le clic 3 "
-            "tout le corpus pour les encodeurs qui scorent. Chaque stock se rapporte aux annotés "
-            "ou au corpus, celui dont il est le plus proche en rapport (au corpus dès que ses "
-            "fenêtres dépassent la moyenne géométrique des deux attendus), et le chiffre dit "
+            ") ; `pipeline.encode: annotated` : l'étape Encodage n'encode que les annotés, l'étape "
+            "Scores tout le corpus pour les encodeurs qui scorent. Chaque stock se rapporte aux "
+            "annotés ou au corpus, celui dont il est le plus proche en rapport (au corpus dès que "
+            "ses fenêtres dépassent la moyenne géométrique des deux attendus), et le chiffre dit "
             "lequel"
             if annotated
             else " ; `pipeline.encode: all` : tout le corpus)"
