@@ -73,12 +73,42 @@ class UnitRule:
         return f"{unit}-r{self.min_recall:g}"
 
 
+def decision_section(cfg: dict) -> dict[str, Any]:
+    """La section `decision` de la configuration, vide si elle manque. `unit:recording`, sans
+    espace après le deux-points, n'est pas un réglage pour YAML mais un mot : la section entière
+    devient ce mot. Refusé en le disant, au lieu d'un « 'str' object has no attribute 'get' »."""
+    decision = cfg.get("decision") or {}
+    if isinstance(decision, dict):
+        return decision
+    found = decision if isinstance(decision, str) else repr(decision)
+    raise ValueError(
+        f"section decision illisible dans detecteur.yaml : « {found} » n'est pas un réglage. Il "
+        "faut un nom, un deux-points, une espace, puis la valeur, un réglage par ligne ; par "
+        "exemple « unit: recording », et non « unit:recording »"
+    )
+
+
+def _number(decision: dict[str, Any], key: str) -> float | None:
+    """`decision.<key>` en nombre, None s'il est vide ; un texte est refusé en nommant la clé."""
+    value = decision.get(key)
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"decision.{key} : un nombre est attendu (point pour la virgule), « {value} » "
+            "est écrit dans detecteur.yaml"
+        ) from None
+
+
 def unit_rule(cfg: dict) -> UnitRule | None:
     """Règle par unité du détecteur (section `decision`), None si `decision.unit` est vide : le
-    seuil par fenêtre d'avant. Une exigence écrite sans unité est refusée : elle serait muette."""
-    decision = cfg.get("decision") or {}
+    seuil par fenêtre d'avant. Une exigence écrite sans unité est refusée : elle serait muette.
+    Une section ou un nombre illisible est refusé en le disant (`decision_section`, `_number`)."""
+    decision = decision_section(cfg)
     unit = decision.get("unit")
-    fp, recall = decision.get("max_false_positives"), decision.get("min_recall")
+    fp, recall = _number(decision, "max_false_positives"), _number(decision, "min_recall")
     if unit is None:
         if fp is not None or recall is not None:
             raise ValueError(
@@ -86,13 +116,8 @@ def unit_rule(cfg: dict) -> UnitRule | None:
                 "recording (enregistrement) ou extract (extrait)"
             )
         return None
-    extract_s = decision.get("extract_s")
-    return UnitRule(
-        str(unit),
-        None if fp is None else float(fp),
-        None if recall is None else float(recall),
-        EXTRACT_S if extract_s is None else float(extract_s),
-    )
+    extract_s = _number(decision, "extract_s")
+    return UnitRule(str(unit), fp, recall, EXTRACT_S if extract_s is None else extract_s)
 
 
 def _reachable(scores: np.ndarray) -> np.ndarray:
@@ -384,18 +409,19 @@ def unit_threshold_lines(decision: dict[str, Any], status: str) -> list[str]:
     """Le seuil par unité en clair (`service.threshold_lines` l'appelle) : chaque chiffre avec
     les unités sur lesquelles il est compté."""
     d = decision
+    length = f" de {d['extract_s']:g} s" if d["extract_s"] else ""
     name = UNITS[d["decision_unit"]]
-    if d["extract_s"]:
-        name += f" de {d['extract_s']:g} s"
+    names = f"{name}s{length}"  # « extraits de 30 s » : le s du pluriel suit le mot, pas la durée
     asked = (
-        f"au plus {d['max_false_positives']:g} faux positifs pour 100 {name}s sans la cible"
+        f"au plus {d['max_false_positives']:g} faux positifs pour 100 {names} sans la cible"
         if d["min_recall"] is None
-        else f"au moins {d['min_recall']:.0%} des {name}s avec la cible"
+        else f"au moins {d['min_recall']:.0%} des {names} avec la cible"
     )
     n_pos, n_neg = d["n_pos_units_decided"], d["n_neg_units_decided"]
     lines = [
-        f"seuil {d['threshold']:.3f}, choisi par {name} (score : meilleure fenêtre) pour {asked}",
-        f"sur les {name}s qui l'ont choisi : {round(d['recall'] * n_pos)} retrouvés sur {n_pos} "
+        f"seuil {d['threshold']:.3f}, choisi par {name}{length} (score : meilleure fenêtre) pour "
+        f"{asked}",
+        f"sur les {names} qui l'ont choisi : {round(d['recall'] * n_pos)} retrouvés sur {n_pos} "
         f"avec la cible, {round(d['false_positives'] / 100 * n_neg)} signalés à tort sur {n_neg} "
         "sans elle",
     ]

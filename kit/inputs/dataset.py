@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -55,6 +56,7 @@ from kit.inputs.labels import (
     TARGET_CODES,
     TARGET_SINCE,
     UNCERTAIN_LABELS,
+    UNKNOWN_PREFIX,
     config_for,
     edges_of,
     is_unknown,
@@ -898,6 +900,64 @@ def _union_by_recording(intervals: pd.DataFrame, eps: float = 1e-6) -> pd.DataFr
     )
 
 
+_SAID_UNDECLARED: set[str] = set()  # étiquettes non déclarées déjà dites par ce processus
+
+
+def _say_undeclared(
+    excluded: pd.DataFrame, spans: pd.DataFrame, intervals: pd.DataFrame, grid: pd.DataFrame
+) -> None:
+    """Dit, une fois par processus et par étiquette, combien de fenêtres écoutées une étiquette
+    reçue non déclarée (`inconnu_…`, `labels.is_unknown`) écarte de l'apprentissage, et comment la
+    déclarer ; sur la sortie d'erreur, comme les autres avertissements. Sans ce message, les
+    enregistrements sans l'espèce d'une table reçue (« rien ») ne servaient à rien sans que rien
+    ne le montre. `excluded` : fenêtres mises de côté (`interval_labels`) ; celles qu'un autre
+    doute écarte ne comptent pas. Ne change aucune fenêtre."""
+    from kit.inputs.externes import NO_LABEL
+
+    unknown = intervals[intervals["label"].map(is_unknown).astype(bool)]
+    unknown = unknown[~unknown["label"].isin(_SAID_UNDECLARED)]
+    excluded = excluded[excluded["label"] == UNKNOWN_EXCLUDED]
+    if unknown.empty or excluded.empty:
+        return
+    unknown = current_intervals(spans, unknown)
+    windows = excluded[["window_id", "recording_id", "offset_s"]].merge(
+        grid[["window_id", "dur_s"]].drop_duplicates("window_id"), on="window_id"
+    )
+    pairs = windows.merge(
+        unknown[["recording_id", "start_s", "end_s", "label", "comment"]], on="recording_id"
+    )
+    end = pairs["offset_s"] + pairs["dur_s"]
+    common = np.minimum(end, pairs["end_s"]) - np.maximum(pairs["offset_s"], pairs["start_s"])
+    pairs = pairs[common > 1e-6]
+    if pairs.empty:
+        return
+    details, names = [], []
+    for label, rows in pairs.groupby("label"):
+        _SAID_UNDECLARED.add(label)
+        # L'étiquette telle que la table l'écrit (commentaire posé par `externes`), sinon le nom
+        # simplifié : la correspondance compare sans accents ni majuscules.
+        notes = rows["comment"].dropna()
+        name = str(notes.iloc[0]) if len(notes) else label.removeprefix(UNKNOWN_PREFIX)
+        if label == NO_LABEL:  # case vide de la table : se déclare par une clé vide
+            name = ""
+        n, files = rows["window_id"].nunique(), rows["recording_id"].nunique()
+        s = "s" if files > 1 else ""
+        details.append(f"« {name or '(vide)'} » : {n} fenêtres, {files} enregistrement{s}")
+        names.append(f"    {json.dumps(name, ensure_ascii=False)}: background")
+    print(
+        f"Attention : {pairs['window_id'].nunique()} fenêtres écoutées ne servent pas à "
+        "l'apprentissage, ni comme chants ni comme exemples sans l'espèce, parce que leur "
+        f"étiquette n'est pas déclarée ({' ; '.join(details)}). Si elle veut dire « sans "
+        "l'espèce », écrire dans le detecteur.yaml du projet :\n"
+        "annotations:\n  correspondances:\n" + "\n".join(names) + "\n"
+        "(à la place de background : le code de la cible si c'est elle, custom_<nom> pour un "
+        "autre son ; si « annotations: » y est déjà, compléter cette section), puis lancer "
+        "kit <détecteur> import-annotations --relire",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
 def training_set(
     con: sqlite3.Connection,
     grid: pd.DataFrame,
@@ -923,6 +983,7 @@ def training_set(
     importées) ne sont pas des labels d'entraînement, sauf `detector_verdicts=True` (le jeu de
     Blancibird V0, qui les prenait) ; les chants qu'ils valident comptent seulement pour
     repérer les faux négatifs suspects.
+    Les fenêtres qu'une étiquette reçue non déclarée écarte sont dites (`_say_undeclared`).
     """
     grid = grid.reset_index(drop=True)
     if exclude_recordings:
@@ -937,6 +998,7 @@ def training_set(
         intervals = intervals[intervals["span_id"].isin(spans["span_id"])]
     from_intervals = interval_labels(spans, intervals, grid, durations=recording_durations(con))
     doubtful = from_intervals["label"].isin(EXCLUDED_LABELS)
+    _say_undeclared(from_intervals[doubtful], spans, intervals, grid)
     data = _merge_labelled(transfer_labels(annotations, grid), from_intervals[~doubtful])
     positive_parts = [
         positive_annotations(annotations, exclude_recordings),

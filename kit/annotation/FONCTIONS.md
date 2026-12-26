@@ -206,7 +206,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 
 ## Files d'écoute (`selection.py`)
 
-#### `queue_dir(cfg)` — [selection.py:955](selection.py#L955)
+#### `queue_dir(cfg)` — [selection.py:1023](selection.py#L1023)
 
 - Quand : tout ce qui lit ou écrit une file (`write_queue`, poste, `kit <détecteur> candidates`, `paquet`).
 - Changé : sans `paths.queues`, `files_ecoute/` du dossier d'annotations du détecteur de `cfg["detecteur"]`, pour tous ; une configuration sans détecteur (faite à la main) : `paths.reports/files/`. Avant le n° 228, Blanci gardait `paths.reports/files/` ; ses files du lot 1 sont dans `detecteurs/Blanci/annotations/files_ecoute/`. Les tests ne peuvent plus écrire une file sans `paths.queues` : `tests/conftest.py` refuse un `write_queue` dont le dossier est dans le dépôt.
@@ -221,7 +221,16 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Tout ce qui est demandé est au test : `coverage`, `cluster` et la carte lèvent une erreur qui le dit ; les autres méthodes rendent une file vide avec le compte. Un site sans stock ni enregistrement : file vide sans compte, ou « aucun embedding pour … ».
 - Testé par `test_no_queue_proposes_a_test_point` (une vérification par méthode), `test_groups_leave_the_test_points_out`, `test_the_map_shows_no_test_point`, `test_older_groups_are_not_labelled_on_test_points`, `test_an_unknown_site_gives_an_empty_queue`, `test_a_site_wholly_on_test_points_is_said`, `test_the_map_page_says_the_test_points_left_out`, `test_the_sample_never_exceeds_what_was_asked`, `test_the_search_widens_past_the_test_points`, `test_annotated_gaps_are_listened_again_on_test_points_too`.
 
-#### `phenology_candidates`, `negative_mining_candidates` — [selection.py:591](selection.py#L591), [selection.py:470](selection.py#L470)
+#### `build_queue(…, quota_point=None)`, `listening_points(rec, cfg)`, `quota_note(queue)` — [selection.py](selection.py)
+
+- Quand : `kit <détecteur> select --method active --quota-point 2`, par `active_candidates` puis `service.make_queue`. Le poste n'a pas ce réglage.
+- Fait (26/12/2026, n° 278) : au plus `quota_point` enregistrements par point d'écoute dans les deux parts qu'un score choisit (incertains et meilleurs scores), prises ensemble ; le suivant au classement prend la place, à score égal l'ordre du vivier. La part aléatoire n'est pas limitée et ne compense pas ce qui manque, comme la part « plan » de `scripts/strategie_ecoute/proposer_file.py`. Les enregistrements déjà écoutés ne comptent pas dans le quota : il vaut pour une file, comme dans ce script.
+- Sans l'option, aucun quota : `candidats.csv` est celui d'avant, octet pour octet. La valeur 2 proposée n'est pas encore validée par Léonard, d'où l'absence de valeur par défaut.
+- Point d'écoute (`listening_points`) : jeu, site, micro ; dans le jeu des stations du plan, la station garde ses enregistreurs successifs, lus par `plan.station_of`, la table que lit `plan.point_levels`. Un micro inconnu compte pour un seul point par site.
+- File plus courte : `attrs["quota_short"]` dit le quota et ce qui manque ; `quota_note` en fait une phrase, à l'écran et dans le `LISEZMOI.md`.
+- Testé par `test_without_a_quota_the_queue_file_is_unchanged`, `test_the_quota_keeps_the_best_scores_of_each_point`, `test_the_quota_holds_across_the_two_parts_a_score_chooses`, `test_a_queue_shortened_by_the_quota_says_by_how_much`, `test_a_listening_point_is_the_set_the_site_and_the_recorder`, `test_the_quota_of_a_queue_leaves_the_test_points_out`, `test_make_queue_counts_the_quota_by_listening_point`, `test_select_says_the_quota_and_what_it_leaves_out`.
+
+#### `phenology_candidates`, `negative_mining_candidates` — [selection.py:646](selection.py#L646), [selection.py:525](selection.py#L525)
 - Lot 9 de l'audit de portabilité (21/12/2026) (F30) : en mode `false_friends`, un faux ami est tout négatif étiqueté hors du fond (`named_negatives` : tout label hors `NOT_FRIENDS` et des doutes, `custom_…` compris, sauf `custom_fond`) ; avec `target`, les positifs des autres cibles en sont aussi. Avant : six étiquettes figées, et Gunshot, Rain, Kwata (tous leurs négatifs en `custom_…`) étaient refusés.
 
 - Quand : méthodes « phenology » et « negative_mining » du sélecteur.
@@ -234,7 +243,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - S37 (relecture, 23/12/2026) : `_unsearched_in(con, members)` dit ces cibles ; `cluster_proposals` ne propose plus un tel groupe au poste (sa légende le dit) ; `kit … cluster-label` dit un refus en une ligne, code 2 ; `conditions.forced` des labels est vrai dès que `force` a passé outre un refus, celui-ci compris (avant : seulement un groupe non homogène).
 - Files suivantes (audit du 25/12/2026) : `negative_mining` (modes `unlikely` et `false_friends`), `suspects`, `gaps` en mode `scores` et `phenology` retirent les fenêtres déjà écoutées avant de couper à `n` ou de remplir les quotas. Avant : après, donc une première file écoutée laissait la suivante courte ou vide (« Aucun extrait ») alors qu'il restait des candidats. `false_friends` élargit sa recherche (`_fill`) jusqu'à `n` enregistrements. `unlikely`, `false_friends` et `gaps` suivent la même règle : les fenêtres écoutées sortent d'abord, puis la meilleure de chaque enregistrement est gardée (`_best_unheard` pour `unlikely` et `gaps`) ; un trou écouté laisse donc la place au suivant du même enregistrement. `suspects` garde une seule fenêtre par enregistrement, celle de la détection à juger : écoutée, l'enregistrement ne revient pas. `unlikely` ne passe aux autres enregistrements sans positif que lorsque les improbables n'ont plus de fenêtre à écouter. La graine de la phénologie ne change pas : sans rien d'écouté, le tirage est celui d'avant. Testé par `test_a_second_queue_goes_on_after_the_first_is_heard`, `test_the_other_gaps_of_a_recording_come_after_the_first`, `test_unlikely_goes_on_inside_the_recordings_already_heard`, `test_unlikely_opens_to_the_others_once_exhausted`.
 
-#### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:758](selection.py#L758), [selection.py:715](selection.py#L715)
+#### `gap_candidates(con, cfg, mode="labels", …)`, `_interval_gaps(spans, intervals, min_s, radius)` — [selection.py:813](selection.py#L813), [selection.py:770](selection.py#L770)
 
 - Quand : méthode « trous » du sélecteur, mode `labels`.
 - Fait : les négatifs de fenêtre encadrés de positifs, comme avant, et (`_interval_gaps`) les trous entre deux intervalles positifs successifs d'un enregistrement, d'au moins une fenêtre w3, entièrement écoutés (`dataset._within_union` des extraits), qu'aucun intervalle de cible ne touche, encadrés de positifs (`surrounded_by_positives`, rayon `signal_processing.gap_radius_s`).
@@ -242,7 +251,7 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - Pourquoi (audit de portabilité, B2) : sans aucun label de fenêtre (Gunshot, Rain, Kwata, tout détecteur annoté par intervalles), la colonne `positive` d'`annotation_status` était vide et sans type, `~` levait TypeError, et la file ne pouvait de toute façon rien proposer. Le poste attrape aussi TypeError au « Générer la file » (`app._selection_panel`) : un message, pas une trace.
 - `negative_mining_candidates` (mode `unlikely`) : `activity.reference.low_months` facultatif ; avec une référence vide (valeur générique), seules les heures hors pic comptent. Testé par `test_negative_mining_without_an_activity_reference`.
 
-#### `suspect_candidates(con, cfg, encoder_id, n=50, version="default", target=None)` — [selection.py:683](selection.py#L683)
+#### `suspect_candidates(con, cfg, encoder_id, n=50, version="default", target=None)` — [selection.py:738](selection.py#L738)
 
 - Quand : méthode « suspects » du sélecteur (détections isolées, `status = 'suspect'` de la table `decisions`).
 - Changé (correctif du lot 2-D, resserré à l'intégration du lot 2) : seules les décisions dont le `threshold_id` commence exactement par celui de la logistique de la cible (`<enc>:head:<v>[:<cible>]:p`) ou de sa fusion (`<enc>:fusion:<v>[:<cible>]:p`) sont prises, par préfixe exact (`substr`, pas `LIKE`, dont le `_` des noms d'encodeurs serait un joker). Les décisions d'une autre tête de la même version (`<enc>:head-<méthode>:…`, écrites par `service.score_and_decide(..., method=<méthode>)`), d'une autre cible ou sous tout autre identifiant sont écartées, même avec une seule cible (l'ancien motif `%` prenait toute la version). Pourquoi : le noyau de la file (`_head_model`) est la logistique ; avant le registre des têtes, seules la logistique et la fusion écrivaient des décisions, donc rien ne change pour Blanci (sa base réelle n'a d'ailleurs aucune décision au 03/12/2026, relu en lecture seule). Testé par `test_suspects_ignore_the_decisions_of_another_head` et `test_suspects_keep_the_fusion_and_only_the_logistic_thresholds` (`tests/annotation/test_selection.py`).
@@ -308,7 +317,7 @@ Lit : `spans` et `intervals` (par `dataset.annotated_spans`) et, au besoin, des 
 
 ## Commandes (`cli.py`)
 
-#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3882](../cli.py#L3882), [cli.py:816](../cli.py#L816), [cli.py:869](../cli.py#L869), [cli.py:990](../cli.py#L990), [cli.py:961](../cli.py#L961)
+#### `annotate(ctx, port=None)`, `export_labels`, `import_labels`, `package`, `_annotation_db(cfg)` — [cli.py:3901](../cli.py#L3901), [cli.py:816](../cli.py#L816), [cli.py:869](../cli.py#L869), [cli.py:990](../cli.py#L990), [cli.py:961](../cli.py#L961)
 
 - Quand : `kit <détecteur> annotate | export-labels | import-labels | paquet`.
 - `annotate` ouvre le poste de n'importe quel détecteur ; sans `--port`, le port est 8501 s'il est libre, sinon celui du projet, toujours le même (`core/ports.py`, passé à Streamlit par `--server.port`) : deux postes s'ouvrent en même temps sans se mêler (jusqu'au 24/12/2026, tous deux sur 8501 sous Windows). `--port N` : ce port-là, ou un refus (code 1) s'il est pris. Le nom du détecteur et l'adresse sont écrits dans la fenêtre du lanceur. Un détecteur sans base (inventaire pas encore fait, ou disque de la base débranché), Blanci compris depuis le n° 228 : « Erreur : … », code 1 (`_annotation_db`), avant de lancer Streamlit ; idem pour `export-labels`, `import-labels` et `paquet`.

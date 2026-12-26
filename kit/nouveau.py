@@ -407,6 +407,7 @@ FIELD_SETTINGS = {
     ("recorder", "recording_id"): "identifiant des enregistrements (name : le nom du fichier ; "
     "deux cartes aux mêmes noms entrent en conflit ; path, le défaut, les distingue)",
     ("recorder", "filename_utc_offset_h"): "fuseau des noms de fichiers",
+    ("recorder", "filename_tz_h"): "horloge des enregistreurs, si elle n'est pas à l'heure du site",
     ("recorder", "dataset_utc_offset_h"): "fuseau par jeu",
     ("recorder", "clock_corrections"): "corrections d'horloge de micros du modèle",
     ("recorder", "mic_from"): "d'où vient le micro (série GUANO ou dossier)",

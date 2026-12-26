@@ -20,6 +20,15 @@ from typing import Any
 from kit.core import detecteurs, ports
 
 APP_FILE = Path(__file__).with_name("app.py")
+# Ce que Streamlit ajoute de lui-même, en anglais, et qui ne sert pas ici : la question sur
+# l'adresse mail au premier lancement (elle bloquait la fenêtre), le bouton « Deploy » et les
+# menus de développeur, la bulle « Help agents write better apps » (elle cachait des boutons ;
+# Streamlit la lie à son message d'accueil dans la console, que nos lanceurs remplacent).
+QUIET_ENV = {
+    "STREAMLIT_SERVER_SHOW_EMAIL_PROMPT": "false",
+    "STREAMLIT_CLIENT_TOOLBAR_MODE": "viewer",
+    "STREAMLIT_LOGGER_HIDE_WELCOME_MESSAGE": "true",
+}
 
 
 def command(config_file: Path | str | None = None, port: int | None = None) -> list[str]:
@@ -34,13 +43,12 @@ def command(config_file: Path | str | None = None, port: int | None = None) -> l
 
 
 def environment(cfg: dict[str, Any], base: dict[str, str] | None = None) -> dict[str, str]:
-    """Environnement du processus Streamlit : thème du poste, pas de question sur l'adresse mail
-    au premier lancement (elle bloquait la fenêtre), le détecteur de la commande."""
+    """Environnement du processus Streamlit : thème du poste, rien de Streamlit lui-même à
+    l'écran (`QUIET_ENV`), le détecteur de la commande."""
     from kit.annotation.style import theme_env
 
-    quiet = {"STREAMLIT_SERVER_SHOW_EMAIL_PROMPT": "false"}
     owner = {detecteurs.ENV_VAR: str(cfg["detecteur"]["dossier"])}
-    return {**theme_env(), **quiet, **(os.environ if base is None else base), **owner}
+    return {**theme_env(), **QUIET_ENV, **(os.environ if base is None else base), **owner}
 
 
 def open_dashboard(

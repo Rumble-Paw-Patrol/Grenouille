@@ -12,7 +12,7 @@
 - **Le quart par plan coûte 1 à 2 positifs sur 120 écoutes de 2026.** Il garde des sons ordinaires et peut montrer des chants que le score rate.
 - **Aucune façon de choisir ne donne à coup sûr un meilleur détecteur.** Sur une campagne jamais entendue, l'écart avec le hasard va de - 8 à + 8 points d'AP selon la règle, la campagne et l'encodeur. En moyenne sur les quatre campagnes jugées, il va de - 1 à + 3 points : les gains et les pertes se compensent. Le gain sûr porte sur le nombre de chants trouvés par heure d'écoute, pas sur la qualité du détecteur.
 
-**Avant d'utiliser `kit blanci select --method active`, attention** : cette commande n'écarte pas les points d'écoute de test (voir la dernière partie).
+**La commande `kit blanci select --method active` a maintenant un quota par point d'écoute, à demander** (`--quota-point 2`), et elle écarte les points d'écoute de test. Elle ne remplace pas encore le script qui a préparé la file (voir « Pourquoi pas une commande du kit »).
 
 ## Les mots employés
 
@@ -163,12 +163,23 @@ uv run --no-sync python scripts/strategie_ecoute/bilan_file.py              # ap
 
 ### Pourquoi pas une commande du kit
 
-La plus proche serait `kit blanci select --method active --mix 0,0.75,0.25 --n 120`. Elle ne convient pas aujourd'hui, pour deux raisons :
+La plus proche serait `kit blanci select --method active --mix 0,0.75,0.25 --n 120`. Avec le quota ajouté le 26/12/2026, elle devient `kit blanci select --method active --mix 0,0.75,0.25 --n 120 --quota-point 2`. Elle ne convient toujours pas aujourd'hui, pour trois raisons :
 
-- **Elle n'a pas de quota par point d'écoute.**
+- **Elle ne met de côté ni Mataroni en mai 2026, ni Gabaret et Pai.** Le script les écarte ; la commande n'écarte que les points d'écoute de test.
+- **Elle peut prendre deux enregistrements du même jour au même point d'écoute.** Le script n'en prend qu'un par jour.
 - **Elle s'arrête sur une erreur** : la tête BirdNET 2.4 enregistrée n'a aucun score en base (« lancer `kit <détecteur> score` »).
 
-Un troisième défaut est corrigé depuis le 26/12/2026 : la commande n'écartait pas les points d'écoute de test. Parmi les 40 enregistrements jamais écoutés aux scores les plus hauts du corpus, 21 viennent d'un tel point ; elle les retire maintenant avant le choix, et la file garde sa taille. Le quota par point d'écoute reste à ajouter dans `kit/annotation/selection.py` et `kit/service.py` (`make_queue`).
+Deux défauts sont corrigés depuis le 26/12/2026. Le premier : la commande n'écartait pas les points d'écoute de test. Parmi les 40 enregistrements jamais écoutés aux scores les plus hauts du corpus, 21 viennent d'un tel point ; elle les retire maintenant avant le choix, et la file garde sa taille.
+
+Le second : elle n'avait pas de quota par point d'écoute. L'option `--quota-point` l'ajoute :
+
+- **Sans l'option, rien ne change.** La valeur 2 est une proposition, pas encore validée : aucun quota ne s'applique tant qu'on ne le demande pas.
+- **Le quota limite les enregistrements choisis par un score**, incertains et meilleurs scores ensemble. La part au hasard n'est pas limitée, comme la part « plan » du script : un point d'écoute peut donc dépasser le quota par cette part.
+- **Les enregistrements déjà écoutés ne comptent pas**, comme dans le script : le quota vaut pour une file, et une nouvelle file repart de zéro.
+- **Un point d'écoute est un micro, sur un site, dans un jeu.** Une station de 2023 garde ses enregistreurs successifs. Sur les 191 triplets de la base, la commande et le script forment les mêmes 189 points d'écoute.
+- **Si le quota empêche de remplir la file, elle est plus courte**, et la commande dit de combien et pourquoi.
+
+**La commande et le script choisissent-ils pareil ?** Oui pour la part par scores, quand il n'y a qu'un enregistrement par jour : même choix dans 200 viviers fabriqués sur 200 (60 à 600 enregistrements, 5 à 60 points d'écoute, quota de 2). Quand un point d'écoute a plusieurs enregistrements le même jour, le choix diffère dans 157 viviers sur 200, à cause de la règle d'un seul par jour. Limite : ce sont des scores tirés au sort, qui vérifient la règle et ne disent rien du nombre de chants trouvés. La part au hasard n'est pas comparée : le script répartit entre sites et tranches horaires, la commande entre micros et heures.
 
 ## Rejouer
 

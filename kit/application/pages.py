@@ -23,7 +23,7 @@ import streamlit as st
 import yaml
 
 from kit import pipeline
-from kit.application import calculs, projets
+from kit.application import calculs, projets, refaire
 from kit.application import donnees as d
 from kit.application.etapes import KEY, Step, flash, restart, restarting, show_flash
 from kit.core import detecteurs
@@ -50,6 +50,10 @@ def show(step: Step) -> None:
     try:
         cfg = load_config()
         running = _job_panel(cfg)
+        if not running and (notice := pipeline.redo_notice(cfg)):
+            st.warning(f"**Inventaire à finir** : {notice} Avant cela, ne pas se fier "
+                       "aux heures ni aux courbes d'activité. Page Données et contrôles, "
+                       "bouton « Valider et lancer l'inventaire et les contrôles ».")  # fmt: skip
         BODIES[step.url](cfg, running)
     except EXPECTED_ERRORS as error:
         st.error(f"{error}" if isinstance(error, ValueError) else f"{type(error).__name__} : "
@@ -89,10 +93,25 @@ def _duration(job: calculs.Job) -> str:
     return pipeline._duration(job.seconds)
 
 
+REDO_STOP = (
+    "Attention : cet inventaire refait ne reprend pas là où il en était. Arrêté maintenant, il "
+    "laisse une partie des enregistrements à l'ancienne heure ; il faudra relancer l'inventaire, "
+    "qui relira tous les fichiers depuis le début."
+)
+
+
+def _redoing(job: calculs.Job, marker: Path) -> bool:
+    """Ce calcul est-il un inventaire refait qui relit encore les fichiers, le seul qui ne reprend
+    pas où il en était ? Le repère vide ne suffit pas : laissé par un arrêt, il est là aussi
+    pendant une comparaison de têtes ou un encodage."""
+    return "inventaire" in job.steps and pipeline.redo_state(marker) == {}
+
+
 @st.fragment(run_every=REFRESH_S)
-def _live(folder: str) -> None:
+def _live(folder: str, marker: str) -> None:
     """Suivi du calcul, relu toutes les `REFRESH_S` secondes sans redessiner la page ; à la
-    fin, la page entière est relue (résultats)."""
+    fin, la page entière est relue (résultats). `marker` : `pipeline.redo_marker`
+    (`_redoing`)."""
     job = calculs.status(Path(folder))
     if job is None or not job.running:
         st.rerun()
@@ -100,9 +119,11 @@ def _live(folder: str) -> None:
     with st.container(border=True):
         left, right = st.columns([4, 1], vertical_alignment="center")
         left.markdown(f"**Calcul en cours : {job.title}** · depuis {_duration(job)}")
+        redoing = _redoing(job, Path(marker))
         if right.button("Arrêter", key=KEY + "arreter", icon=":material/stop_circle:",
-                        help="Arrête le calcul tout de suite. Ce qui est déjà rangé reste : "
-                        "relancer l'étape reprend là où elle en était."):  # fmt: skip
+                        help="Arrête le calcul tout de suite. "
+                        + (REDO_STOP if redoing else "Ce qui est déjà rangé reste "
+                           ": relancer l'étape reprend là où elle en était.")):  # fmt: skip
             calculs.stop(Path(folder))
             st.caption("Arrêt demandé…")
         st.code(calculs.tail(job.log) or "(rien d'affiché pour l'instant)", language=None,
@@ -120,18 +141,47 @@ def _job_panel(cfg: dict[str, Any]) -> bool:
     if job is None:
         return False
     if job.running:
-        _live(str(folder))
+        _live(str(folder), str(pipeline.redo_marker(cfg)))
         return True
     when = f"{datetime.fromisoformat(job.started):%d/%m/%Y à %H:%M}"
     if job.state == calculs.LOST:
-        text = (f"{job.title}, lancé le {when}, a été interrompu (PC éteint ou processus tué) : "
-                "relancer l'étape, elle reprend là où elle en était.")  # fmt: skip
+        text = f"{job.title}, lancé le {when}, a été interrompu (PC éteint ou processus tué)"
+        redo = _redoing(job, pipeline.redo_marker(cfg))  # suite dite par `show`
+        text += "." if redo else " : relancer l'étape, elle reprend là où elle en était."
     else:
         link = "après" if job.state == calculs.STOPPED else "en"
         text = f"Dernier calcul : {job.title}, {job.state} {link} {_duration(job)} (le {when})."
-    show_as = {calculs.DONE: st.success, calculs.FAILED: st.error}.get(job.state, st.warning)
-    show_as(text)
     output = calculs.tail(job.log, 400)
+    unmeasured = d.unmeasured(output)
+    show_as = {calculs.DONE: st.success, calculs.FAILED: st.error}.get(job.state, st.warning)
+    if unmeasured and job.state == calculs.DONE:  # fini, mais sans la note attendue : pas de vert
+        show_as = st.warning
+        part = d.partly_measured(output)
+        text += (
+            " **Mais aucune note par enregistrement n'a pu être calculée :** le détail est dessous."
+            if part is None
+            else f" **Mais {part[0]} des {part[1]} comparaisons de têtes n'"
+            f"{'ont' if part[0] > 1 else 'a'} pas de note par enregistrement :** le détail est "
+            "dessous. Les autres en ont une."
+        )
+    nothing = d.nothing_compared(output)
+    if nothing and job.state == calculs.DONE:
+        show_as = st.warning
+        text += " **Mais aucune tête n'a été comparée :** voir dessous."
+    missing = d.missing_files(output)
+    if missing and job.state == calculs.DONE:  # dossier renommé : écoutes restées sur l'ancien
+        show_as = st.warning
+        text += " **Mais des fichiers déjà inventoriés sont introuvables :** voir dessous."
+    unreadable = d.unreadable_files(output)
+    if unreadable and job.state == calculs.DONE:
+        show_as = st.warning
+        text += " **Mais des fichiers n'ont pas pu être lus :** voir dessous."
+    if d.not_reread(output) and job.state == calculs.DONE:  # détail : `show`, tant que ça dure
+        show_as = st.warning
+        text += " **Mais des enregistrements déjà inventoriés n'ont pas été relus.**"
+    show_as(text)
+    for line in [*unmeasured, *nothing, *missing, *unreadable]:
+        st.warning(line.replace("<", "\\<"))
     notes, clock = d.job_notes(output)
     for line in notes:
         st.caption(line)
@@ -166,14 +216,19 @@ def _save(cfg: dict[str, Any], values: dict[str, Any], raison: str) -> bool:
 
 
 def _launch(
-    cfg: dict[str, Any], values: dict[str, Any], raison: str, steps: tuple[str, ...], title: str
+    cfg: dict[str, Any],
+    values: dict[str, Any],
+    raison: str,
+    steps: tuple[str, ...],
+    title: str,
+    argv: list[str] | None = None,
 ) -> None:
     """Valide les choix (écrits d'abord : le calcul relit `detecteur.yaml`), puis lance les
-    étapes et redessine la page."""
+    étapes (`argv` : une autre commande que celle des lanceurs) et redessine la page."""
     with _VALIDATE:  # écriture et départ d'un seul tenant
         if _save(cfg, values, raison):
             try:
-                argv = calculs.chain_command(cfg["detecteur"]["dossier"], steps)
+                argv = argv or calculs.chain_command(cfg["detecteur"]["dossier"], steps)
                 calculs.start(d.jobs_folder(cfg), argv, title, steps)
             except (OSError, RuntimeError) as error:
                 flash("error", f"Calcul non lancé : {error}")
@@ -272,10 +327,10 @@ def _plans(cfg: dict[str, Any], names: list[str], subset: bool, running: bool, k
 # --- Données et contrôles ------------------------------------------------------------------------
 
 
-def _site_time(cfg: dict[str, Any], running: bool, count: int) -> float | None:
-    """Décalage horaire du site : montré, et réglable avant l'inventaire, qui s'en sert pour lire
-    l'heure des noms de fichiers. Rend la valeur du champ si elle change celle des réglages, None
-    sinon : lancer l'inventaire sans toucher au champ n'écrit pas le décalage."""
+def _site_time(cfg: dict[str, Any], running: bool, count: int) -> dict[str, Any]:
+    """Décalage horaire du site et horloge des enregistreurs (`_recorder_clock`) : montrés, et
+    réglables avant l'inventaire, qui s'en sert pour lire l'heure des noms de fichiers. Rend les
+    réglages que les champs changent : lancer l'inventaire sans y toucher n'écrit rien."""
     st.subheader("Heure du site")
     current, declared = d.site_offset(cfg)
     written = d.setting(cfg, projets.OFFSET_KEY)
@@ -309,19 +364,72 @@ def _site_time(cfg: dict[str, Any], running: bool, count: int) -> float | None:
         placeholder="-3 en Guyane, 0 pour un site à l'heure UTC",
         key=f"{KEY}offset-{written if declared else ''}",
     )  # fmt: skip
+    clock = _recorder_clock(cfg, offset)
     if count:
-        name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
-        st.caption(
-            "Des enregistrements sont déjà inventoriés. Si leur heure vient du nom du fichier, "
-            "changer ce décalage demande de refaire l'inventaire de chaque jeu : "
-            f"`kit {name} ingest --dataset <jeu> --force`."
-        )
+        text = ("Des enregistrements sont déjà inventoriés. Si leur heure vient du nom du fichier, "
+                "changer ces réglages ne la corrige pas : il faut ensuite refaire ")  # fmt: skip
+        if pipeline.pipeline_settings(cfg)["ingest"] == "off":
+            name = detecteurs.cli_name(cfg["detecteur"]["dossier"])
+            text += f"l'inventaire de chaque jeu : `kit {name} ingest --dataset <jeu> --force`."
+        else:
+            text += "l'inventaire, avec le bouton « Refaire l'inventaire », plus bas."
+        st.caption(text)
     if st.button("Valider l'heure du site", key=KEY + "valider-heure", icon=":material/check:",
-                 disabled=running or offset is None):  # fmt: skip
+                 disabled=running or (offset is None and not clock)):  # fmt: skip
         with _VALIDATE:
-            _save(cfg, _offset_value(offset), "décalage horaire du site")
+            _save(cfg, {**_offset_value(offset), **clock}, "heure du site et des enregistreurs")
         st.rerun()
-    return None if offset == start else offset
+    return {**_offset_value(None if offset == start else offset), **clock}
+
+
+CLOCKS = {
+    "site": "à l'heure du site",
+    "utc": "à l'heure universelle (UTC), le réglage conseillé des AudioMoth",
+    "autre": "à une autre heure",
+}
+
+
+def _recorder_clock(cfg: dict[str, Any], offset: float | None) -> dict[str, Any]:
+    """À quelle heure était réglée l'horloge des enregistreurs (`recorder.filename_tz_h`), qui
+    donne l'heure des noms de fichiers. Rend le réglage à écrire s'il change, vide sinon.
+    `offset` : le décalage du site affiché, pour l'exemple."""
+    current, written = d.recorder_clock(cfg)
+    fits = current is not None and projets.offset_in_bounds(current)
+    if written is not None and not fits:
+        st.warning(f"Horloge des enregistreurs : `{d.RECORDER_KEY}: {written}` dans les réglages "
+                   "n'est pas un décalage possible. À corriger ci-dessous avant tout "
+                   "calcul.")  # fmt: skip
+    choices = list(CLOCKS)
+    start = "site" if written is None else "utc" if current == 0 else "autre"
+    chosen = st.radio(
+        "Horloge des enregistreurs : à quelle heure étaient-ils réglés pendant la pose ?",
+        choices, index=choices.index(start), format_func=CLOCKS.get,
+        key=f"{KEY}horloge-{written if written is not None else ''}",
+        help="Un enregistreur écrit dans le nom de chaque fichier l'heure de sa propre horloge. "
+        "Si le fichier porte aussi son fuseau (en-tête des Song Meter et des AudioMoth), c'est "
+        "lui qui est lu, et ce réglage ne change rien. Réglage écrit : " + d.RECORDER_KEY + ".",
+    )  # fmt: skip
+    clock = {"site": None, "utc": 0.0}.get(chosen)
+    if chosen == "autre":
+        low, high = projets.OFFSET_BOUNDS
+        clock = st.number_input(
+            "Horloge des enregistreurs moins UTC, en heures", min_value=low, max_value=high,
+            step=1.0, format="%g", value=current if fits and start == "autre" else None,
+            placeholder="1 pour des enregistreurs restés à l'heure d'hiver de Paris",
+            key=f"{KEY}horloge-heures-{written if written is not None else ''}",
+        )  # fmt: skip
+        if clock is None:
+            st.caption("Donner ce décalage pour que le choix soit écrit.")
+            return {}
+    if offset is not None:
+        st.caption(
+            f"Exemple : avec ces deux réglages, `{d.EXAMPLE_NAME}` (06:00 dans le nom) commence à "
+            f"**{d.example_hour(offset, clock)}**, heure du site. Si ce n'est pas ce que vous "
+            "savez de la pose, l'un des deux est faux."
+        )
+    if clock == current and (written is None or fits):
+        return {}
+    return {d.RECORDER_KEY: None if clock is None else projets.written_offset(clock)}
 
 
 def _offset_value(offset: float | None) -> dict[str, Any]:
@@ -330,7 +438,8 @@ def _offset_value(offset: float | None) -> dict[str, Any]:
 
 
 def _donnees(cfg: dict[str, Any], running: bool) -> None:
-    offset = _site_time(cfg, running, _read(cfg, d.recordings_count))
+    count = _read(cfg, d.recordings_count)
+    times = _site_time(cfg, running, count)
     there = _read(cfg, lambda con: d.deposit(con, cfg))
     st.subheader("1. Ce qui est déposé")
     if there.sets is None:
@@ -367,9 +476,10 @@ def _donnees(cfg: dict[str, Any], running: bool) -> None:
                    "(qc.expected_duration_s) n'est pas donnée dans detecteur.yaml.")  # fmt: skip
     if _launch_button("Valider et lancer l'inventaire et les contrôles", "lancer-inventaire",
                       running):  # fmt: skip
-        values = {"qc.checks": checks, **_offset_value(offset)}
-        _launch(cfg, values, "réglages de l'inventaire", ("inventaire",),
+        _launch(cfg, {"qc.checks": checks, **times}, "réglages de l'inventaire", ("inventaire",),
                 "inventaire et contrôles")  # fmt: skip
+    if count and there.ingest != "off":
+        _redo_inventory(cfg, running, bool(there.sets), {"qc.checks": checks, **times})
 
     st.subheader("3. Enregistrements écartés")
     if running:
@@ -385,6 +495,41 @@ def _donnees(cfg: dict[str, Any], running: bool) -> None:
     if report.is_file():
         with st.expander("Rapport d'inventaire", icon=":material/description:"):
             st.markdown(report.read_text(encoding="utf-8"))
+
+
+def _redo_inventory(
+    cfg: dict[str, Any], running: bool, sounds: bool, values: dict[str, Any]
+) -> None:
+    """Relire les fichiers déjà inventoriés (`refaire.py`) : ce que cela change et garde, puis le
+    bouton. `sounds` : y a-t-il des jeux dans le dossier des sons ?"""
+    with st.expander("Refaire l'inventaire des fichiers déjà lus", icon=":material/restart_alt:"):
+        st.markdown(
+            "L'inventaire ordinaire ne lit que les nouveaux fichiers. Celui-ci relit tous ceux du "
+            "dossier des sons. À faire après un changement d'heure (en haut de cette page).\n\n"
+            "- **Ce qui change** : l'heure et la durée de chaque enregistrement, et les contrôles "
+            "qui en dépendent.\n"
+            "- **Ce qui n'est pas corrigé** : un site ou un micro mal rangé. Leur nom vient des "
+            "dossiers. Ne pas renommer ni déplacer un dossier déjà inventorié : ses écoutes "
+            "resteraient attachées à l'ancien emplacement, et ses fichiers seraient comptés une "
+            "seconde fois ou écartés comme doublons. L'application n'a pas d'outil pour changer "
+            "un site après l'inventaire.\n"
+            "- **Ce qui est gardé** : toutes les écoutes, les sons déjà encodés, les têtes "
+            "entraînées, les enregistrements écartés à l'écoute et les contrôles du son déjà "
+            "faits. Les fichiers de son ne sont pas touchés. Un fichier absent ou "
+            "illisible garde ce que la base en disait, avec l'ancienne heure : la page le dit, et "
+            "il faut relancer l'inventaire quand le fichier est revenu ou réparé.\n"
+            "- **Durée** : celle du premier inventaire, car chaque fichier est relu en entier. "
+            "Le laisser finir : arrêté en route, il laisse deux heures mêlées dans la base, et il "
+            "faut relancer l'inventaire, qui repart alors du début.\n"
+            "- **Ensuite** : relancer la page Scores, car le tableau des points d'écoute et les "
+            "courbes d'activité gardent les anciennes heures jusque-là."
+        )
+        if not sounds:
+            st.caption("Aucun jeu dans le dossier des sons : rien à relire. Disque branché ?")
+        if st.button("Refaire l'inventaire", key=KEY + "refaire-inventaire",
+                     icon=":material/restart_alt:", disabled=running or not sounds):  # fmt: skip
+            _launch(cfg, values, "inventaire refait", ("inventaire",), "inventaire refait",
+                    refaire.command(cfg["detecteur"]["dossier"]))  # fmt: skip
 
 
 def _exclusions(cfg: dict[str, Any], flags: d.Flags) -> None:
@@ -541,7 +686,8 @@ def _tetes(cfg: dict[str, Any], running: bool) -> None:
     )  # fmt: skip
     compared = expand_methods(heads) if heads else list(METHODS)
     kind = "" if heads else " (liste par défaut ; celles à jetons seulement si l'encodeur en a)"
-    st.caption(f"{len(compared)} têtes{kind}, sur : {', '.join(settings['encoders']) or 'aucun'} "
+    count = f"{len(compared)} tête{'s' if len(compared) > 1 else ''}"
+    st.caption(f"{count}{kind}, sur : {', '.join(settings['encoders']) or 'aucun'} "
                "(encodeurs de la page Encodage).")  # fmt: skip
     picked = table[table["tête"].isin(compared)]
     st.dataframe(picked, hide_index=True)
@@ -559,7 +705,7 @@ def _tetes(cfg: dict[str, Any], running: bool) -> None:
     trained = ", ".join(settings["score_heads"]) or "aucune"
     st.caption(f"Après la comparaison, l'étape entraîne les têtes qui scorent ({trained}, choisies "
                "à la page Scores).")  # fmt: skip
-    ready = running or _ready_to_compare(cfg)
+    ready = running or (_ready_to_compare(cfg) and _tokens_there(cfg, compared if heads else []))
     if _launch_button("Valider et lancer la comparaison", "lancer-tetes", running, not ready):
         _launch(cfg, values, "étape Têtes", ("tetes",), "comparaison des têtes")
 
@@ -588,6 +734,26 @@ def _ready_to_compare(cfg: dict[str, Any]) -> bool:
     return bool(encoded)
 
 
+def _tokens_there(cfg: dict[str, Any], heads: list[str]) -> bool:
+    """Reste-t-il une tête à comparer une fois retirées celles à jetons des encodeurs qui n'en
+    donnent pas ? Dit ce que l'étape retirera."""
+    asked, without = d.without_tokens(cfg, heads)
+    if not without:
+        return True
+    names, tokens = ", ".join(without), ", ".join(asked)
+    if len(asked) < len(heads):
+        st.caption(f"Têtes à jetons ({tokens}) : non comparées avec {names}, qui ne donne pas de "
+                   "jetons.")  # fmt: skip
+        return True
+    left = len(without) < len(pipeline.pipeline_settings(cfg)["encoders"])
+    st.warning(
+        f"Les têtes choisies ({tokens}) ont toutes besoin de jetons, et {names} n'en donne pas : "
+        + ("rien ne sera comparé avec cet encodeur." if left else "il n'y aurait rien à comparer.")
+        + " Ajouter une tête sans jetons, par exemple logistic."
+    )
+    return left
+
+
 def _threshold_choice(cfg: dict[str, Any]) -> dict[str, float]:
     """Ce qui règle le seuil de décision, et le réglage à écrire : la précision demandée, ou rien
     si le seuil se choisit par enregistrement ou par extrait (`decision.unit`), où elle ne sert
@@ -603,8 +769,14 @@ def _threshold_choice(cfg: dict[str, Any]) -> dict[str, float]:
     floor = st.number_input(
         "Précision minimale", min_value=min(0.01, current), max_value=max(0.99, current),
         value=current, step=0.05, format="%.2f", key=KEY + "min_precision",
-        help="Part de vrais chants attendue parmi les détections, au moins. 0,10 si chaque "
-        "détection est réécoutée ; haut (0,80) si elles sont prises telles quelles.",
+        help="Part de vrais chants parmi les détections, au moins, **mesurée sur vos écoutes**. "
+        "0,10 : le détecteur signale beaucoup et manque peu. 0,80 : moins de détections à "
+        "réécouter, mais plus de chants manqués. Dans les deux cas, écouter les détections : "
+        "aucune valeur ne permet de les prendre telles quelles. Sur le terrain, cette part baisse "
+        "quand l'espèce est plus rare que dans vos écoutes : il y a moins de vrais chants à "
+        "trouver, et autant d'occasions de se tromper. Exemple, calculé et non mesuré (règle de "
+        "Bayes) : 0,80 dans des écoutes où 20 fenêtres sur 100 ont l'espèce devient environ 0,25 "
+        "si elle n'est que dans 2 fenêtres sur 100.",
     )  # fmt: skip
     prevalence = d.setting(cfg, "decision.prevalence")
     st.caption(
@@ -625,6 +797,8 @@ def _benchmark(bench: d.Benchmark) -> None:
     shown = rows[[c for c in names if c in rows]].rename(columns=names)
     formats = {c: st.column_config.NumberColumn(c, format="%.3f") for c in shown if "AP" in c}
     st.dataframe(shown, hide_index=True, column_config=formats)
+    if message := pipeline.no_measure_text(bench.report.table, bench.stock, bench.target):
+        st.warning(message)
     st.caption("AP (précision moyenne) par enregistrement, de la meilleure à la moins bonne ; "
                "bornes à 95 % par tirage avec remise, dont l'unité est dite dans le rapport. La "
                "première doit une part de sa place à la chance. Positifs : la cible y est "
@@ -666,8 +840,10 @@ def _scores(cfg: dict[str, Any], running: bool) -> None:
         heads = best_heads
     known = list(dict.fromkeys([*settings["encoders"], *settings["score_encoders"]]))
     chosen_encoders = st.multiselect("Encodeurs", known, default=encoders,
+                                     placeholder="choisir un encodeur",
                                      key=KEY + "score_encoders")  # fmt: skip
     chosen_heads = st.multiselect("Têtes", deployable_methods(), default=heads,
+                                  placeholder="choisir une tête",
                                   key=KEY + "score_heads")  # fmt: skip
     if best_heads:
         st.caption(f"Meilleure de la comparaison parmi celles qui peuvent scorer : "
@@ -695,7 +871,13 @@ def _scores(cfg: dict[str, Any], running: bool) -> None:
         return
     path = st.selectbox("Points classés", points, format_func=lambda p: p.stem.removeprefix(
         "points_"), key=KEY + "points")  # fmt: skip
-    st.dataframe(pd.read_csv(path), hide_index=True)
+    table = pd.read_csv(path)
+    order, texts = d.point_columns(table)
+    st.dataframe(
+        table, hide_index=True, column_order=order,
+        column_config={c: st.column_config.Column(text, help=tip or None)
+                       for c, (text, tip) in texts.items()},
+    )  # fmt: skip
     st.caption(f"Fichier : {path}")
     if curves:
         curve = st.selectbox("Courbes d'activité", curves, format_func=lambda p: p.stem

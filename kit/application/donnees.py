@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sqlite3
 from collections import Counter
 from collections.abc import Iterable
@@ -122,12 +123,11 @@ def unit_rule_text(cfg: dict[str, Any]) -> str | None:
     """La règle du seuil par enregistrement ou par extrait (`decision.unit`) en clair, None si le
     seuil se choisit par fenêtre, d'après `decision.min_precision`. `ValueError` si la règle est
     mal écrite : l'entraînement la refuserait aussi."""
-    keys = ("unit", "max_false_positives", "min_recall")
-    if all(setting(cfg, f"decision.{key}") is None for key in keys):
-        return None
     from kit.evaluation.seuil import UNITS, unit_rule
 
     rule = unit_rule(cfg)
+    if rule is None:
+        return None
     unit = UNITS[rule.unit] + (f" de {rule.extract_s:g} s" if rule.unit == "extract" else "")
     if rule.min_recall is None:
         wanted = (f"au plus {rule.max_false_positives:g} signalés à tort pour 100 écoutés en "
@@ -215,13 +215,99 @@ def site_offset(cfg: dict[str, Any]) -> tuple[float | None, bool]:
     return hours_of(setting(cfg, OFFSET_KEY) or 0.0), declared
 
 
+RECORDER_KEY = "recorder.filename_tz_h"
+# L'exemple de la page : un nom de fichier de Song Meter, enregistré à 06:00 à l'horloge du micro.
+EXAMPLE_NAME, EXAMPLE_HOUR = "N1_20260302_060000.wav", 6
+
+
+def recorder_clock(cfg: dict[str, Any]) -> tuple[float | None, Any]:
+    """(horloge des enregistreurs − UTC, en heures ; ce qui est écrit) d'après
+    `recorder.filename_tz_h`. Rien d'écrit : (None, None), l'horloge est à l'heure du site. Un
+    texte illisible : (None, ce texte)."""
+    written = setting(cfg, RECORDER_KEY)
+    return (None if written is None else hours_of(written)), written
+
+
+def example_hour(site: float, clock: float | None) -> str:
+    """Heure du site à laquelle commence `EXAMPLE_NAME` (« 03:00 »), avec ce décalage du site et
+    cette horloge d'enregistreur (None : celle du site) ; « la veille » ou « le lendemain » si le
+    jour change."""
+    minutes = round((EXAMPLE_HOUR - (site if clock is None else clock) + site) * 60)
+    day, minutes = divmod(minutes, 24 * 60)
+    where = {-1: ", la veille", 0: "", 1: ", le lendemain"}[max(-1, min(1, day))]
+    return f"{minutes // 60:02d}:{minutes % 60:02d}{where}"
+
+
+def unmeasured(output: str) -> list[str]:
+    """Lignes `pipeline.NO_MEASURE` de la sortie d'un calcul (`pipeline.no_measure_text`) : les
+    comparaisons finies sans note par enregistrement, à dire autrement qu'en vert."""
+    lines = dict.fromkeys(line.strip() for line in output.splitlines())
+    return [line for line in lines if line.startswith(pipeline.NO_MEASURE)]
+
+
+def nothing_compared(output: str) -> list[str]:
+    """Ligne `pipeline.NO_COMPARISON` de la sortie d'un calcul (`pipeline.no_comparison_text`) :
+    étape des têtes finie sans rien comparer, à dire autrement qu'en vert."""
+    lines = dict.fromkeys(line.strip() for line in output.splitlines())
+    return [line for line in lines if line.startswith(f"{pipeline.NO_COMPARISON} : ")]
+
+
+def without_tokens(cfg: dict[str, Any], heads: list[str]) -> tuple[list[str], list[str]]:
+    """(têtes à jetons parmi `heads`, encodeurs comparés qui n'en donnent pas) : l'étape des têtes
+    retire ces têtes pour ces encodeurs (`pipeline.ensure_tokens`)."""
+    from kit.evaluation.head_benchmark import is_token_method
+
+    asked = [h for h in heads if is_token_method(h)]
+    names = pipeline.pipeline_settings(cfg)["encoders"] if asked else []
+    return asked, [n for n in names if not pipeline.has_token_model(cfg, n)]
+
+
+def partly_measured(output: str) -> tuple[int, int] | None:
+    """(comparaisons sans note, comparaisons faites) quand une partie seulement est sans note
+    (`pipeline.StepResult.done`), None sinon : le bandeau ne dit pas « aucune » à tort."""
+    found = re.findall(rf"{pipeline.NO_MEASURE} pour (\d+) comparaisons? sur (\d+),", output)
+    return (int(found[-1][0]), int(found[-1][1])) if found else None
+
+
+def missing_files(output: str) -> list[str]:
+    """Lignes d'un inventaire sur les enregistrements dont le fichier n'est plus là (dossier
+    renommé ou déplacé, `ingest.ingest_notes`), précédées de leur jeu."""
+    return _set_lines(output, MISSING_FILES)
+
+
+def unreadable_files(output: str) -> list[str]:
+    """Lignes d'un inventaire sur les fichiers en erreur (illisibles, hors d'un jeu), précédées de
+    leur jeu."""
+    return _set_lines(output, f"{pipeline.UNREADABLE} : ")
+
+
+def not_reread(output: str) -> bool:
+    """Un inventaire refait a-t-il laissé des enregistrements pas relus (`pipeline.UNREAD`) ?"""
+    return any(line.startswith(f"{pipeline.UNREAD} : ") for line in output.splitlines())
+
+
+def _set_lines(output: str, text: str) -> list[str]:
+    """Lignes de l'inventaire qui contiennent `text`, précédées de leur jeu, sans doublon."""
+    dataset, found = "", []
+    for line in map(str.strip, output.splitlines()):
+        if match := re.match(r"(jeu .+?) : \d+ (?:relus ou )?ajoutés, ", line):
+            dataset = f"{match[1]} : "
+        elif text in line:
+            found.append(f"{dataset}{line}")
+    return list(dict.fromkeys(found))
+
+
+MISSING_FILES = "enregistrements du jeu en base sont introuvables"
+
+
 def job_notes(output: str) -> tuple[list[str], list[str]]:
     """Lignes de la sortie d'un calcul à montrer sans ouvrir le volet : (échecs, les cinq
-    derniers, puis encodeurs sautés ; fuseau des en-têtes autre que celui du site,
-    `ingest.header_tz_note`). Une ligne répétée n'est rendue qu'une fois."""
+    derniers, puis encodeurs sautés et têtes à jetons retirées ; fuseau des en-têtes autre que
+    celui du site, `ingest.header_tz_note`). Une ligne répétée n'est rendue qu'une fois."""
     lines = list(dict.fromkeys(line.strip() for line in output.splitlines()))
     failed = [line for line in lines if line.startswith("ÉCHEC")][-5:]
-    skipped = [line for line in lines if line.endswith(" : sauté")]
+    skipped = [line for line in lines
+               if line.endswith(" : sauté") or f" : {pipeline.TOKENS_POINTLESS} (" in line]
     clock = [line for line in lines if line.startswith("en-têtes à ") and "site déclaré à" in line]
     return failed + skipped, clock
 
@@ -499,6 +585,43 @@ def thresholds(
 
 
 # --- Résultats des scores ----------------------------------------------------------------------
+
+# Colonnes des points classés (`service.ranked_points`), dans l'ordre de l'écran : la conclusion
+# juste après le point d'écoute. Le CSV garde ses noms et son ordre.
+POINT_COLUMNS = {
+    "target": ("cible", ""),
+    "dataset": ("jeu", ""),
+    "site": ("site", ""),
+    "mic_id": ("micro", ""),
+    "status": (
+        "conclusion",
+        "Présence confirmée : quelqu'un y a entendu la cible. À vérifier : le détecteur la "
+        "signale, personne ne l'a encore entendue. Non détecté : ce n'est pas une absence.",
+    ),
+    "n_positive": ("signalés", "Enregistrements où le détecteur signale la cible."),
+    "n_verified": ("entendus", "Enregistrements où quelqu'un a entendu la cible."),
+    "n_annotated": ("déjà écoutés", "Enregistrements écoutés, dont le détecteur a appris."),
+    "n_recordings": ("enregistrements", "Enregistrements notés."),
+    "n_days_positive": ("jours signalés", "Jours avec au moins un signalement."),
+    "n_suspect": ("suspects", "Signal trop bref ou isolé pour la règle d'agrégation."),
+    "max_fraction": (
+        "part de fenêtres, au plus",
+        "Plus grande part de fenêtres signalées dans un même enregistrement.",
+    ),
+}
+
+
+def point_columns(points: pd.DataFrame) -> tuple[list[str], dict[str, tuple[str, str]]]:
+    """(ordre des colonnes, colonne → (en-tête, explication)) des points classés ; une colonne
+    inconnue suit, sous son nom."""
+    order = [c for c in POINT_COLUMNS if c in points]
+    order += [c for c in points.columns if c not in POINT_COLUMNS]
+    texts = {}
+    for name in order:
+        text, tip = POINT_COLUMNS.get(name, (name, ""))
+        source = f"Dans le fichier : {name}." if text != name else ""
+        texts[name] = (text, f"{tip} {source}".strip())
+    return order, texts
 
 
 def score_files(cfg: dict[str, Any], prefix: str, suffix: str) -> list[Path]:

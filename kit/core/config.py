@@ -79,12 +79,149 @@ def _merge(base: dict[str, Any], override: dict[str, Any], where: str = "") -> d
     return out
 
 
+class _DuplicateKey(yaml.MarkedYAMLError):
+    """Une clé écrite deux fois dans la même section."""
+
+
+class _Loader(yaml.SafeLoader):
+    """`SafeLoader` qui refuse une clé écrite deux fois dans une même section : PyYAML garde la
+    dernière et perd la première avec tout son contenu, sans un mot. Jugé à la lecture du texte,
+    avant les reprises d'ancre (`<<`), qui, elles, ont le droit de remplacer une valeur."""
+
+    def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
+        node = super().compose_mapping_node(anchor)
+        seen: dict[tuple[str, str], int] = {}
+        for key, _ in node.value:
+            if not isinstance(key, yaml.ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+                continue  # deux « << » : PyYAML les réunit, rien n'est perdu
+            line = key.start_mark.line + 1
+            first = seen.get((key.tag, key.value))
+            seen[key.tag, key.value] = line
+            if first is not None:
+                raise _DuplicateKey(
+                    problem=f"« {key.value} » est écrit deux fois, lignes {first} et {line}",
+                    problem_mark=key.start_mark,
+                )
+        return node
+
+
+# (fragment du message de PyYAML, cause fréquente et quoi faire), le premier qui convient. Cherché
+# dans `problem` et `context`, jamais dans la ligne du fichier que PyYAML recopie ; un fragment
+# compte plusieurs mots, car `problem` cite parfois une étiquette du fichier (« stage »).
+_BLOCK_START = "les lignes d'une même section commencent par le même nombre d'espaces"
+YAML_CAUSES = (
+    (
+        "'\\t' that cannot start any token",
+        "une touche Tabulation au début de la ligne. La remplacer par des espaces",
+    ),
+    (
+        "cannot start any token",
+        "une valeur qui commence par un signe réservé (%, @, `). La mettre entre guillemets "
+        "simples : 'valeur'",
+    ),
+    (
+        ("escape character", "escape sequence"),
+        "un chemin Windows entre guillemets doubles. L'écrire avec des / (D:/terrain/audio) ou "
+        "entre guillemets simples ('D:\\terrain\\audio') : entre guillemets doubles, "
+        "l'antislash commence un caractère spécial",
+    ),
+    (
+        "mapping values are not allowed",
+        f"une ligne mal alignée sur celle du dessus ({_BLOCK_START}), un deux-points oublié sur "
+        "la ligne du dessus, ou une valeur qui contient « : » et demande des guillemets",
+    ),
+    (
+        "expected '<document start>'",
+        "une ligne ajoutée au mauvais endroit, au-dessus de celle-ci : souvent un réglage en "
+        "retrait, sans le titre de sa section, au milieu des explications qui commencent par #. "
+        "Le déplacer sous le titre de sa section",
+    ),
+    (
+        "could not find expected ':'",
+        "une ligne sans deux-points au-dessus de celle-ci. Un réglage s'écrit « nom: valeur », "
+        "avec une espace après les deux-points",
+    ),
+    ("while scanning a quoted scalar", "un guillemet ouvert et jamais fermé"),
+    (
+        "expected ',' or",
+        "un crochet [ ou une accolade { jamais fermés, une virgule oubliée, ou une apostrophe "
+        "dans une valeur entre guillemets simples ('l'eau' : écrire \"l'eau\")",
+    ),
+    (
+        "expected <block end>, but found '<scalar>'",
+        "du texte après un guillemet ou un crochet fermant, souvent à cause d'une apostrophe dans "
+        "une valeur entre guillemets simples ('l'eau'). Mettre toute la valeur entre guillemets "
+        "doubles (\"l'eau\"), et rien après. Ou une ligne sans deux-points, à compléter",
+    ),
+    ("expected <block end>", f"une ligne mal alignée : {_BLOCK_START}"),
+    (
+        "special characters are not allowed",
+        "un caractère invisible, venu d'un copier-coller. Effacer la ligne et la retaper",
+    ),
+    (
+        "unhashable key",
+        "une valeur qui commence par {. La mettre entre guillemets simples : '{{site}}'",
+    ),
+    (
+        "expected a single document",
+        "une ligne faite de trois tirets (---) au milieu du fichier. L'effacer",
+    ),
+    (
+        ("scanning an alias", "scanning an anchor", "undefined alias"),
+        "une valeur qui commence par * ou &. La mettre entre guillemets simples : '*'",
+    ),
+    (
+        ("scanning a tag", "undefined tag handle", "constructor for the tag"),
+        "une valeur qui commence par !. La mettre entre guillemets simples : '!'",
+    ),
+)
+
+
+def _yaml_error(path: Path, text: str, error: Exception) -> ValueError:
+    """L'erreur de lecture en français simple : le fichier, la ligne, une cause fréquente et quoi
+    faire, puis le message de PyYAML (cité par le guide, étape 11). Une clé en double n'a pas
+    besoin de cause : elle est dite, avec ses deux lignes."""
+    if isinstance(error, _DuplicateKey):
+        return ValueError(
+            f"{path} : {error.problem}. Seule la dernière serait lue, et la première perdue avec "
+            "tout son contenu : réunir les deux sous un seul titre"
+        )
+    original = " ".join(str(error).split())
+    mark = getattr(error, "problem_mark", None)
+    line = None if mark is None else mark.line + 1
+    # Les mots de PyYAML seulement : `original` recopie aussi la ligne fautive du fichier.
+    said = " ".join(
+        str(part)
+        for part in (getattr(error, name, None) for name in ("context", "problem", "reason"))
+        if part
+    )
+    if "while scanning a quoted scalar" in said and "end of stream" in said:
+        line = error.context_mark.line + 1  # où le guillemet s'ouvre, pas la fin du fichier
+    if isinstance(error, yaml.reader.ReaderError):
+        line = text.count("\n", 0, error.position) + 1
+    if isinstance(error, yaml.YAMLError):
+        cause = next(
+            (
+                why
+                for parts, why in YAML_CAUSES
+                if any(part in said for part in ((parts,) if isinstance(parts, str) else parts))
+            ),
+            None,
+        )
+    else:  # PyYAML lit « 2026-13-45 » comme une date, sans dire où
+        cause = "une date ou un nombre impossible. L'écrire entre guillemets si c'est du texte"
+    where = "" if line is None else f", ligne {line}"
+    why = f". Cause fréquente : {cause}" if cause else ""
+    return ValueError(f"{path} : YAML illisible{where}{why}. Message d'origine : {original}")
+
+
 def _read_layer(path: Path, own_root: bool = False) -> dict[str, Any]:
     """Une couche. `own_root` (le fichier de `--config`) : une `paths.root` relative y part du
     dossier du fichier, pas de celui du détecteur (B18 de l'audit de portabilité). Fichier qui
     n'est pas en UTF-8 (réenregistré en ANSI par un vieil éditeur ou `Set-Content` de Windows
-    PowerShell 5.1) ou YAML invalide (chemin Windows entre guillemets doubles, « \\U ») :
-    ValueError qui nomme le fichier et dit quoi faire, au lieu d'une trace (F65)."""
+    PowerShell 5.1), YAML invalide (chemin Windows entre guillemets doubles, « \\U ») ou clé
+    écrite deux fois : ValueError qui nomme le fichier, la ligne et dit quoi faire, au lieu d'une
+    trace (F65, `_yaml_error`)."""
     try:
         text = Path(path).read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
@@ -94,14 +231,9 @@ def _read_layer(path: Path, own_root: bool = False) -> dict[str, Any]:
             "en UTF-8 (Bloc-notes : Enregistrer sous, Encodage UTF-8)"
         ) from error
     try:
-        data = yaml.safe_load(text) or {}
-    except yaml.YAMLError as error:
-        raise ValueError(
-            f"{path} : YAML illisible ({' '.join(str(error).split())}). Un chemin Windows "
-            "s'écrit avec des / (D:/terrain/audio) ou entre guillemets simples "
-            "('D:\\terrain\\audio') : entre guillemets doubles, l'antislash commence un "
-            "caractère spécial"
-        ) from error
+        data = yaml.load(text, Loader=_Loader) or {}
+    except (yaml.YAMLError, ValueError) as error:
+        raise _yaml_error(path, text, error) from error
     if not isinstance(data, dict):
         raise ValueError(f"{path} : une suite de clés « nom: valeur » est attendue")
     if "sequential" in data:  # ancien nom de la section signal_processing (n° 175)

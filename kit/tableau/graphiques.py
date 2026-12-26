@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 import altair as alt
+import numpy as np
 import pandas as pd
 
 FONT = "Hanken Grotesk, Segoe UI, system-ui, sans-serif"
@@ -81,6 +82,25 @@ def _configure(chart: alt.TopLevelMixin, theme: str | None) -> alt.TopLevelMixin
     )
 
 
+# Marge de part et d'autre d'une valeur unique (`_domain`), en AP, en part ou en écart.
+FLAT_PAD = 0.05
+
+
+def _domain(frame: pd.DataFrame, columns: list[str], within: bool = True) -> list[float] | None:
+    """Domaine de l'axe quand toutes les valeurs dessinées sont égales, None sinon (Vega le
+    choisit alors, comme avant). Sans lui, une AP de 1 à l'intervalle [1 ; 1] donnait un axe de
+    longueur nulle : le graphique restait vide. `within` : une valeur de 0 à 1 garde un axe qui
+    n'en sort pas (AP, part) ; faux pour un écart, qui peut être négatif."""
+    values = frame[columns].to_numpy(dtype=float)
+    values = values[np.isfinite(values)]
+    if not len(values) or values.max() - values.min() > 1e-9:
+        return None
+    lo, hi = float(values.min()) - FLAT_PAD, float(values.max()) + FLAT_PAD
+    if within and 0 <= values.min() and values.max() <= 1:
+        lo, hi = max(lo, 0.0), min(hi, 1.0)
+    return [lo, hi]
+
+
 def forest(
     frame: pd.DataFrame,
     label: str,
@@ -98,13 +118,16 @@ def forest(
     """Une ligne par élément : point (valeur) et trait (intervalle), triés par valeur
     décroissante, valeur écrite au bout du trait. `emphasis` : colonne booléenne, vraie pour
     les lignes à mettre en avant (couleur d'accent), les autres en gris. `fmt` : formats d3 de
-    l'axe et de la valeur écrite (AP par défaut ; `(".1%", ".2%")` pour une part)."""
+    l'axe et de la valeur écrite (AP par défaut ; `(".1%", ".2%")` pour une part). Valeurs toutes
+    égales (AP de 1 partout) : `_domain`. Sans intervalle, la valeur s'écrit à côté du point."""
     p = palette(theme)
     data = frame.copy()
     order = data.sort_values(value, ascending=False, kind="stable")[label].tolist()
     data["_mise"] = data[emphasis].astype(bool) if emphasis else True
     color = alt.condition(alt.datum._mise, alt.value(p["accent"]), alt.value(p["context"]))
-    scale = alt.Scale(domain=list(domain), zero=False) if domain else alt.Scale(zero=False)
+    data["_bout"] = data[hi].fillna(data[value])
+    domain = list(domain) if domain else _domain(data, [value, lo, hi])
+    scale = alt.Scale(domain=domain, zero=False) if domain else alt.Scale(zero=False)
     y = alt.Y(f"{label}:N", sort=order, title=None)
     tips = tooltip or [label, value, lo, hi]
     base = alt.Chart(data).encode(y=y, tooltip=[_tip(data, c) for c in tips])
@@ -117,7 +140,7 @@ def forest(
         x=alt.X(f"{value}:Q", scale=scale), color=color
     )
     labels = base.mark_text(align="left", dx=6, color=p["ink"], fontSize=12).encode(
-        x=alt.X(f"{hi}:Q", scale=scale), text=alt.Text(f"{value}:Q", format=fmt[1])
+        x=alt.X("_bout:Q", scale=scale), text=alt.Text(f"{value}:Q", format=fmt[1])
     )
     chart = (rules + points + labels).properties(height=_height(len(data)))
     return _configure(chart, theme)
@@ -137,10 +160,13 @@ def difference(
 ) -> alt.TopLevelMixin:
     """Écarts appariés à la référence, avec leur intervalle et la ligne du zéro : en couleur
     d'accent ceux qui restent significatifs après Holm, les autres en gris (le tableau
-    sous le graphique dit lesquels, en toutes lettres)."""
+    sous le graphique dit lesquels, en toutes lettres). Écarts tous nuls : `_domain`."""
     p = palette(theme)
     data = frame.copy()
     data["_mise"] = data[significant].astype(bool)
+    data["_bout"] = data[hi].fillna(data[diff])
+    flat = _domain(data.assign(_zero=0.0), [diff, lo, hi, "_zero"], within=False)
+    scale = alt.Scale(domain=flat) if flat else alt.Undefined
     order = data.sort_values(diff, ascending=False, kind="stable")[label].tolist()
     color = alt.condition(alt.datum._mise, alt.value(p["accent"]), alt.value(p["context"]))
     y = alt.Y(f"{label}:N", sort=order, title=None)
@@ -149,18 +175,18 @@ def difference(
     zero = (
         alt.Chart(pd.DataFrame({"x": [0.0]}))
         .mark_rule(color=p["axis"], strokeWidth=1, strokeDash=[4, 3])
-        .encode(x="x:Q")
+        .encode(x=alt.X("x:Q", scale=scale))
     )
     rules = base.mark_rule(strokeWidth=2, strokeCap="round").encode(
-        x=alt.X(f"{lo}:Q", title=title, axis=alt.Axis(format="+.2f", **AXIS)),
+        x=alt.X(f"{lo}:Q", scale=scale, title=title, axis=alt.Axis(format="+.2f", **AXIS)),
         x2=f"{hi}:Q",
         color=color,
     )
     points = base.mark_circle(size=80, opacity=1, stroke=p["surface"], strokeWidth=2).encode(
-        x=f"{diff}:Q", color=color
+        x=alt.X(f"{diff}:Q", scale=scale), color=color
     )
     labels = base.mark_text(align="left", dx=6, color=p["ink"], fontSize=12).encode(
-        x=f"{hi}:Q", text=alt.Text(f"{diff}:Q", format="+.3f")
+        x=alt.X("_bout:Q", scale=scale), text=alt.Text(f"{diff}:Q", format="+.3f")
     )
     chart = (zero + rules + points + labels).properties(height=_height(len(data)))
     return _configure(chart, theme)

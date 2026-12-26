@@ -53,14 +53,22 @@ from collections import Counter
 from collections.abc import Callable
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pandas as pd
 
 from kit.core.db import recording_key
 from kit.inputs.convertir import CONVERTIBLE_SUFFIXES, UNREADABLE_SUFFIXES
 from kit.inputs.ingest import AUDIO_SUFFIXES
-from kit.inputs.labels import TARGET_CODES, TARGETS, normalize, target_of
+from kit.inputs.labels import (
+    TARGET_CODES,
+    TARGETS,
+    UNCERTAIN_LABELS,
+    edges_of,
+    is_unknown,
+    normalize,
+    target_of,
+)
 
 RECEIVED_DIR_NAME = "annotations_recues"
 TABLE_SUFFIXES = (".txt", ".tsv", ".csv")
@@ -742,6 +750,18 @@ def _covers(s0: float, s1: float, a: float, b: float) -> bool:
     return s0 <= a + _ROUNDING_S and s1 >= b - _ROUNDING_S
 
 
+class _Heard(NamedTuple):
+    """Un extrait écouté : bornes, cibles cherchées (« a|b », None : toutes), piste écoutée (None :
+    inconnue), étiquette du reste de l'extrait, rang de version (`dataset.version_rank`)."""
+
+    start: float
+    end: float
+    searched: str | None = None
+    channel: int | None = None
+    other_label: str = "background"
+    rank: int = 0
+
+
 def _history(
     con: sqlite3.Connection, rid: str, annotator: str, length: float | None
 ) -> dict[str, Any]:
@@ -758,15 +778,21 @@ def _history(
     - `stored` : [((début, fin) au centième, marque, tables)] des intervalles de la famille
       encore valables (`dataset.current_intervals` sur tous les extraits de l'enregistrement) ;
       marque : `_mark` (étiquette, piste, bande) ; tables : celles de leur extrait ;
-    - `heard` : il a un extrait hors de la famille (poste, autre annotateur).
+    - `ever` : bornes (au centième) de tous les intervalles de la famille, corrigés compris ;
+    - `heard` : il a un extrait hors de la famille (poste, autre annotateur) ;
+    - `decisions` : extraits hors de la famille (`_Heard`) et leurs intervalles encore valables
+      [(début, fin, étiquette)], ceux du poste (`poste`) à part de ceux d'autres tables reçues
+      (`tables`), pour `_disagreement` ;
+    - `removed` : [(début, fin, cible, piste)] des intervalles corrigés depuis, de toute origine.
 
     Limite : sans durée en base (`length` None), un extrait de la famille ne passe pour partiel
     que s'il commence après 0."""
-    from kit.inputs.dataset import current_intervals
+    from kit.inputs.dataset import _searched, current_intervals, version_rank
+    from kit.service import _channel as stored_channel
 
     rows = con.execute(
-        "SELECT span_id, start_s, end_s, source, annotator, conditions, created_at FROM spans "
-        "WHERE recording_id = ? ORDER BY span_id",
+        "SELECT span_id, start_s, end_s, source, annotator, conditions, created_at, other_label "
+        "FROM spans WHERE recording_id = ? ORDER BY span_id",
         (rid,),
     ).fetchall()
     family = {r[0] for r in rows if _ours(r[3], r[4], r[5], annotator)}
@@ -790,6 +816,7 @@ def _history(
         columns=["span_id", "start_s", "end_s", "label", "channel", "f_min_hz", "f_max_hz"],
     )
     intervals["recording_id"] = rid
+    intervals["row"] = range(len(intervals))
     foreign = [
         (float(a), float(b))
         for s, a, b in intervals[["span_id", "start_s", "end_s"]].itertuples(index=False)
@@ -812,13 +839,172 @@ def _history(
         )
         for row in valid[valid["span_id"].isin(family)].itertuples(index=False)
     ]
+    decisions: dict[str, tuple[list, list]] = {"poste": ([], []), "tables": ([], [])}
+    who = {r[0]: "tables" if r[3] == SOURCE else "poste" for r in rows if r[0] not in family}
+    rank = version_rank(spans)
+    for r in rows:
+        if r[0] in who:
+            track = (json.loads(r[5]) if r[5] else {}).get("channel_listened")
+            decisions[who[r[0]]][0].append(
+                _Heard(
+                    start=float(r[1]),
+                    end=float(r[2]),
+                    searched=_searched(r[5], r[6]),
+                    channel=stored_channel(track, width and width[0]),
+                    other_label=r[7],
+                    rank=rank[r[0]],
+                )
+            )
+    for s, a, b, label in valid[["span_id", "start_s", "end_s", "label"]].itertuples(index=False):
+        if s in who:
+            decisions[who[s]][1].append((float(a), float(b), label))
+    own = intervals[intervals["span_id"].isin(family)]
+    lost = intervals[~intervals["row"].isin(valid["row"])]
     return {
         "stored": stored,
+        "ever": {
+            (round(float(a), 2), round(float(b), 2))
+            for a, b in own[["start_s", "end_s"]].itertuples(index=False)
+        },
+        "decisions": decisions,
+        "removed": [
+            (
+                float(row.start_s),
+                float(row.end_s),
+                target_of(row.label),
+                stored_channel(row.channel, width and width[0]),
+            )
+            for row in lost.itertuples(index=False)
+        ],
         "heard": len(family) < len(rows),
         "listened": len(family) < len(rows) or partial,
         "foreign": foreign,
         "imported": imported,
     }
+
+
+def _judged(a: float, b: float, start: float, end: float, label: str) -> bool:
+    """La plage écoutée [a, b] juge-t-elle une partie de l'intervalle [start, end] ? Oui si une
+    fenêtre entièrement écoutée pourrait en devenir positive : même seuil du bord coupé que
+    `dataset.interval_labels` (`labels.edges_of`, au plus la moitié de l'intervalle)."""
+    common = min(b, end) - max(a, start)
+    if common <= 0 or _covers(a, b, start, end) or (a > start and b < end):
+        return common > 0
+    first, last = edges_of(label)
+    return common >= min((end - start) / 2, first if a <= start else last) - 1e-6
+
+
+def _uncovered(a: float, b: float, traced: list[tuple[float, float]]) -> list[tuple]:
+    """Les morceaux de [a, b] qu'aucune plage de `traced` ne couvre."""
+    out, at = [], a
+    for i, j in [*_merged(traced), (b, b)]:
+        if i > at + _ROUNDING_S:
+            out.append((at, min(i, b)))
+        at = max(at, j)
+    return out
+
+
+def _contradicted(
+    extracts: list[_Heard], traced: list[tuple], start: float, end: float, label: str
+) -> str | None:
+    """Ce que des écoutes disent de l'intervalle reçu, plage écoutée par plage écoutée (extraits
+    qui se touchent réunis), même partielle. Du plus fort au plus faible :
+
+    - « contre » : sur une des plages, rien de la cible n'est tracé, ou seulement un doute là où
+      la table est sûre ;
+    - « bornes » : un chant y est tracé, mais l'intervalle reçu en déborde dans la plage écoutée ;
+    - « doute » : douteux des deux côtés, là où rien n'est tracé ;
+    - « accord » : tout ce qui a été écouté de l'intervalle est dans un chant tracé ;
+    - None : aucune écoute ne l'a jugé."""
+    code, unsure = target_of(label), label in UNCERTAIN_LABELS
+    same = [
+        (i, j)
+        for i, j, other in traced
+        if target_of(other) == code and (unsure or other not in UNCERTAIN_LABELS)
+    ]
+    said = set()
+    for a, b in _merged([(e.start, e.end) for e in extracts]):
+        if not _judged(a, b, start, end, label):
+            continue
+        p0, p1 = max(a, start), min(b, end)
+        common = [(i, j) for i, j in same if min(j, p1) > max(i, p0)]
+        said.add("accord" if common else None)
+        for q0, q1 in _uncovered(p0, p1, common):
+            # Reste très court entre le chant tracé et la limite de l'écoute : aucune fenêtre
+            # entièrement écoutée ne le voit sans voir aussi le chant tracé.
+            if common and (q0 == a or q1 == b) and q1 - q0 < min(edges_of(label)):
+                continue
+            # L'étiquette du reste de l'extrait, comme pour une fenêtre de fond : l'extrait qui en
+            # couvre le plus, le plus récent à égalité.
+            last = max(
+                extracts, key=lambda e: (round(min(e.end, q1) - max(e.start, q0), 2), e.rank)
+            )
+            rest = last.other_label
+            if unsure and (rest in (f"{code}_uncertain", "uncertain") or is_unknown(rest)):
+                said.add("doute")
+            else:
+                said.add("bornes" if common else "contre")
+    return next((v for v in ("contre", "bornes", "doute", "accord") if v in said), None)
+
+
+def _disagreement(
+    state: dict[str, Any], start: float, end: float, label: str, channel: int | None = None
+) -> str | None:
+    """Ce que les écoutes d'ailleurs disent de l'intervalle reçu [start, end] d'une cible, sûr ou
+    douteux, sur la piste `channel` (None : inconnue) :
+
+    - « poste » : une écoute au poste le contredit (`_contradicted`), même si elle n'en couvre
+      qu'une partie ;
+    - « bornes » : le poste y a tracé un chant, et l'intervalle reçu en déborde dans la partie
+      écoutée : le ranger rendrait positif ce que le poste a jugé sans l'espèce ;
+    - « doute » : douteux, là où le poste a répondu un doute pour le reste de l'extrait ;
+    - « tables », « bornes_tables » : les deux mêmes désaccords, avec une table reçue sous un
+      autre annotateur ;
+    - « piste » : le poste le contredit, mais n'a écouté qu'une autre piste ;
+    - None : rien à dire.
+
+    Une écoute qui cherchait une autre cible ne dit rien. Une écoute d'une autre piste non plus,
+    sauf si elle a déjà remplacé ce chant en base (`removed`) : `dataset.current_intervals` ne
+    regarde pas la piste, et un chant retiré ne revient pas. Une étiquette hors cibles n'est
+    jamais contredite : elle ne crée aucun positif. Le poste est lu d'abord ; s'il est d'accord,
+    les autres tables ne comptent pas."""
+    code = target_of(label)
+    if code is None:
+        return None
+
+    def same_track(other: int | None) -> bool:
+        return channel is None or other is None or other == channel
+
+    was_removed = any(
+        target == code and same_track(track) and min(b, end) > max(a, start)
+        for a, b, target, track in state["removed"]
+    )
+    elsewhere = None
+    for who in ("poste", "tables"):
+        extracts, traced = state["decisions"][who]
+        extracts = [e for e in extracts if e.searched is None or code in e.searched.split("|")]
+        here = [e for e in extracts if was_removed or same_track(e.channel)]
+        verdict = _contradicted(here, traced, start, end, label)
+        if verdict == "contre":
+            return who
+        if who == "tables":
+            return elsewhere or ("bornes_tables" if verdict == "bornes" else None)
+        if verdict is not None:
+            return None if verdict == "accord" else verdict
+        if _contradicted(extracts, traced, start, end, label) in ("contre", "bornes"):
+            elsewhere = "piste"
+    return elsewhere
+
+
+# Réponse de `_disagreement` et clé du rapport d'`import_external` où elle est comptée.
+_DISAGREEMENTS = (
+    ("poste", "conflits"),
+    ("bornes", "bornes_du_poste"),
+    ("tables", "desaccords"),
+    ("bornes_tables", "bornes_entre_tables"),
+    ("piste", "autres_pistes"),
+    ("doute", "doutes_connus"),
+)
 
 
 def _already(
@@ -872,7 +1058,8 @@ def _changed(
     (bornes, bande, piste, ligne retirée), import d'avant S99 (`custom_…`, négatif, au lieu
     d'`inconnu_…`, écarté). `state` : `_history` ; `reading` : {(début, fin) : marques lues} ;
     `gone` : `_gone`. Un intervalle absent de la base ne compte que si personne n'a réécouté
-    l'enregistrement ailleurs (sinon c'est une correction faite au poste)."""
+    l'enregistrement ailleurs (sinon c'est une correction faite au poste), ou s'il n'y a jamais
+    été rangé (ligne ajoutée à la table depuis : aucune écoute ne l'a corrigé)."""
 
     def names(marks: set[tuple]) -> str:
         return " ou ".join(sorted({m[0] for m in marks}))
@@ -885,7 +1072,7 @@ def _changed(
         had, old = stored.get(key, set()), dropped.get(key, set())
         new = reading.get(key, set()) - had
         if new and not had:
-            if not state["heard"]:
+            if not state["heard"] or key not in state["ever"]:
                 out += [(ABSENT, mark[0]) for mark in new]
             continue
         for mark in new:
@@ -995,6 +1182,21 @@ def import_external(
     Un extrait partiel qui couvrirait entièrement un intervalle encore valable (il le
     remplacerait) n'est pas rangé, compté (`chevauchements`) : intervalle tracé ailleurs, ou
     importé avant d'une autre table, sauf s'il reprend ses bornes (même intervalle réimporté).
+
+    Désaccords (`_disagreement`) : la dernière décision humaine sur l'extrait l'emporte. Une table
+    ne dit pas quand elle a été écrite, et sa date d'import n'est pas celle d'une écoute : un
+    chant reçu là où une écoute du poste n'a rien gardé de la cible n'est pas rangé, compté
+    (`conflits`) et dit à chaque import, jusqu'à une nouvelle écoute au poste ; de même s'il
+    dépasse de la plage écoutée (le ranger ferait des positifs dans la partie écoutée). Avant,
+    une table neuve ou renommée faisait revenir un chant retiré au poste, sans un mot. Un chant
+    que le poste a tracé plus court n'est pas rangé non plus : les bornes du poste sont gardées,
+    et c'est dit (`bornes_du_poste`). Face à une table d'un autre annotateur, aucune des deux
+    n'est connue comme la dernière : le chant est rangé, comme avant, et le désaccord est dit
+    (`desaccords`, `bornes_entre_tables`), une fois. Sur une piste que le
+    poste n'a pas écoutée : rangé et dit (`autres_pistes`). Douteux là où le poste doutait déjà
+    de tout l'extrait : rien à ranger (`doutes_connus`), ces fenêtres sont déjà écartées, et les
+    marges de l'extrait importé en feraient du fond.
+
     Les intervalles gardent leur bande (Hz) et leur piste ; l'étiquette reçue, si elle diffère
     de celle rangée, est gardée en commentaire de l'intervalle. Écrit par
     `service.append_span` (source `external`, annotateur `annotator`,
@@ -1050,9 +1252,14 @@ def import_external(
     fois, sélections Raven en double), `pistes_hors_fichier`
     (intervalles sur une piste que leur fichier n'a pas, rangés sans piste), `deja_annotes`
     (enregistrements écoutés ailleurs, importés en extraits partiels), `chevauchements`
-    (fichier → extraits non rangés), `erreurs` ([(tables, message)] : table illisible,
-    extrait refusé, export du poste dans un sous-dossier), `exports_du_poste` (exports du poste
-    à la racine, laissés à `service.import_answers`, S73). Jamais d'erreur muette.
+    (fichier → extraits non rangés), `conflits`, `bornes_du_poste`, `desaccords`,
+    `bornes_entre_tables`, `autres_pistes` et `doutes_connus`
+    (fichier → [« début-fin s étiquette »] : chants reçus que le poste contredit, non rangés ;
+    qui débordent du chant tracé au poste, non rangés ; qu'une autre table contredit, rangés ;
+    qui débordent du chant d'une autre table, rangés ; sur une piste que le poste n'a pas
+    écoutée, rangés ; douteux aussi au poste, non rangés), `erreurs` ([(tables, message)] :
+    table illisible, extrait refusé, export du poste dans un sous-dossier), `exports_du_poste`
+    (exports du poste à la racine, laissés à `service.import_answers`, S73). Jamais d'erreur muette.
     """
     from kit.service import append_span
 
@@ -1095,6 +1302,12 @@ def import_external(
         "pistes_hors_fichier": 0,
         "deja_annotes": 0,
         "chevauchements": {},
+        "conflits": {},
+        "bornes_du_poste": {},
+        "desaccords": {},
+        "bornes_entre_tables": {},
+        "autres_pistes": {},
+        "doutes_connus": {},
         "erreurs": [],
     }
     others, unknown, missing, ambiguous, overlaps, asked = (Counter() for _ in range(6))
@@ -1239,6 +1452,24 @@ def import_external(
             report["deja_importes"] += len(covering)
             intervals = [intervals[k] for k in fresh]
             sources, keys, marks = ([v[k] for k in fresh] for v in (sources, keys, marks))
+            # La dernière décision humaine l'emporte : un chant que le poste a écouté sans le
+            # garder n'est pas rangé. (`fresh` vaut tout le groupe si `redo`, jamais écouté.)
+            against = [
+                _disagreement(state, i[0], i[1], i[2], mark[1])
+                for i, mark in zip(intervals, marks, strict=True)
+            ]
+            for who_says, key in _DISAGREEMENTS:
+                said = [
+                    f"{i[0]:.1f}-{i[1]:.1f} s {i[2]}"
+                    for i, a in zip(intervals, against, strict=True)
+                    if a == who_says
+                ]
+                if said:
+                    report[key].setdefault(file, []).extend(said)
+            keep = [k for k, a in enumerate(against) if a not in ("poste", "bornes", "doute")]
+            intervals, sources, keys, marks = (
+                [v[k] for k in keep] for v in (intervals, sources, keys, marks)
+            )
             if not intervals:
                 continue
         if not partial:
@@ -1377,6 +1608,13 @@ def _on_disk(raw: Path | None, file: str) -> bool:
         return False
 
 
+def _places(found: dict[str, list[str]], limit: int = 20) -> str:
+    """« fichier (10.0-12.0 s blanci, …) ; … » des `limit` premiers fichiers, puis le reste."""
+    shown = [f"{file} ({', '.join(places)})" for file, places in list(found.items())[:limit]]
+    rest = len(found) - len(shown)
+    return " ; ".join(shown) + (f" ; et {rest} autres fichiers" if rest > 0 else "")
+
+
 def format_import_report(report: dict[str, Any]) -> str:
     """Le rapport d'`import_external` en quelques lignes de texte, à afficher."""
     targets = ", ".join(f"{k} {v}" for k, v in report.items() if k.startswith("n_"))
@@ -1492,6 +1730,55 @@ def format_import_report(report: dict[str, Any]) -> str:
         lines.append(
             "extraits non rangés, car ils couvriraient un intervalle déjà tracé ailleurs ou "
             "importé avant : " + json.dumps(report["chevauchements"], ensure_ascii=False)
+        )
+    if report.get("conflits"):
+        n = sum(len(places) for places in report["conflits"].values())
+        lines.append(
+            f"attention : {n} chants reçus sont contredits par une écoute au poste, qui a "
+            "couvert tout ou partie du passage et n'y a pas gardé l'espèce, ou seulement un "
+            "doute ; l'écoute du poste l'emporte, ils ne sont pas rangés. Si la table a raison, "
+            "réécouter ces passages en entier au poste et y tracer le chant : "
+            + _places(report["conflits"])
+        )
+    if report.get("bornes_du_poste"):
+        n = sum(len(places) for places in report["bornes_du_poste"].values())
+        lines.append(
+            f"attention : {n} chants reçus débordent des bornes d'un chant tracé au poste ; les "
+            "bornes du poste sont gardées et les chants reçus ne sont pas rangés. Si le chant est "
+            "vraiment plus long, réécouter le passage en entier au poste et le retracer : "
+            + _places(report["bornes_du_poste"])
+        )
+    if report.get("desaccords"):
+        n = sum(len(places) for places in report["desaccords"].values())
+        lines.append(
+            f"attention : {n} chants reçus sont absents d'une autre table déjà importée, d'un "
+            "autre annotateur, qui couvrait tout ou partie de ces passages ; ils sont rangés "
+            "et comptent comme chants. Écouter ces passages au poste pour trancher : "
+            + _places(report["desaccords"])
+        )
+    if report.get("bornes_entre_tables"):
+        n = sum(len(places) for places in report["bornes_entre_tables"].values())
+        lines.append(
+            f"{n} chants reçus débordent des bornes du même chant dans une autre table, d'un autre "
+            "annotateur ; les deux sont rangés, et tout ce que l'un ou l'autre couvre compte "
+            "comme chant. Écouter ces passages au poste pour trancher : "
+            + _places(report["bornes_entre_tables"])
+        )
+    if report.get("autres_pistes"):
+        n = sum(len(places) for places in report["autres_pistes"].values())
+        lines.append(
+            f"attention : {n} chants reçus sont sur une piste que l'écoute au poste n'a pas jugée "
+            "(elle portait sur une autre piste et n'y a pas gardé l'espèce, ou moins longtemps) ; "
+            "ils sont rangés et comptent comme chants. Pour trancher, écouter cette piste au "
+            "poste : "
+            + _places(report["autres_pistes"])
+        )
+    if report.get("doutes_connus"):
+        n = sum(len(places) for places in report["doutes_connus"].values())
+        lines.append(
+            f"{n} chants douteux reçus là où le poste doutait déjà de l'extrait : rien de neuf à "
+            "ranger, ces passages restent écartés de l'apprentissage : "
+            + _places(report["doutes_connus"])
         )
     lines += [f"erreur : {table} : {message}" for table, message in report["erreurs"]]
     return "\n".join(lines)

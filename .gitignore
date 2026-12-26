@@ -41,6 +41,7 @@ detecteurs/*/annotations/reannotations.csv
 detecteurs/*/annotations/*_reponses.json
 /detecteurs/Blanci/detecteur.yaml
 /detecteurs/Essai/
+/anuraset/benchmarks/2026-12-26_onf_encodeurs_tetes/
 /documentation/administratif/
 /documentation/biblio/Offre de stage_VF.pdf
 /documentation/prez/scripts/

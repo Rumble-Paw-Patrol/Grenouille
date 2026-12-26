@@ -10,6 +10,8 @@ Chaque étape a été déroulée le 25/12/2026 sur un ordinateur Windows 11, ave
 
 Quelques points ont été vérifiés le même jour par des commandes, sans passer par les écrans : une erreur d'heure à corriger (étapes 2 et 8), la table d'annotations mal reconnue ou renommée (étape 3), et ce qu'affiche le seuil choisi par enregistrement ou par extrait (étape 7). Les fichiers de plus de 5 minutes ont été essayés sur un second projet fabriqué, de 8 fichiers de 5 minutes et demie.
 
+**Les images datent du 25/12/2026, et quelques écrans ont changé le lendemain.** Le texte décrit les écrans d'aujourd'hui. Les différences sont celles-ci : sur la page « Données et contrôles » (étape 4), le choix de l'horloge des enregistreurs, avec son exemple, et le volet « Refaire l'inventaire » ne sont pas sur l'image ; sur les deux images de la page « Scores » (étapes 8 et 9), le tableau a encore ses titres en anglais et sa conclusion à droite ; sur toutes les pages, le bouton « Deploy » a disparu. Ces changements ont été essayés sur un petit projet fabriqué de 20 fichiers de 12 secondes.
+
 Trois choses n'ont pas été essayées. Elles sont rappelées à leur place :
 
 - l'installation complète sur un ordinateur vraiment neuf, avec ses téléchargements ;
@@ -83,23 +85,31 @@ La page « Projets » liste les détecteurs du dossier. Cliquer sur « Créer un
 
 Cliquer sur « Créer et ouvrir ». La page se recharge seule sur « Données et contrôles ». Le menu de gauche suit l'ordre du travail : « Données et contrôles », « Annoter », « Encodage », « Têtes », « Scores », « Visualiser ».
 
-Une bulle en anglais, « Help agents write better apps », peut apparaître et cacher un bouton. C'est une publicité de l'outil d'affichage : la fermer par sa croix.
-
 ### Vérifier l'heure
 
-L'heure du site **se vérifie avant le premier inventaire**. Elle est écrite en haut de la page « Données et contrôles » : « Heure du site : UTC-3 ». Si elle est fausse, corriger le champ dessous et cliquer sur « Valider l'heure du site ». Après l'inventaire, ce bouton ne suffit plus : les enregistrements déjà inventoriés gardent leur ancienne heure (étape 8).
+L'heure du site **se vérifie avant le premier inventaire**. Elle est écrite en haut de la page « Données et contrôles » : « Heure du site : UTC-3 ». Deux réglages comptent :
 
-Ce réglage suppose que l'horloge des enregistreurs était à l'heure du site. Si elle était à l'heure universelle, il faut le dire dans `detecteur.yaml` (voir « Écrire dans un fichier de réglages », plus bas) :
+1. **Le décalage du site** : l'heure locale moins l'heure universelle (UTC). C'est -3 en Guyane.
+2. **L'horloge des enregistreurs** : à quelle heure étaient-ils réglés pendant la pose ? Un enregistreur écrit dans le nom de chaque fichier l'heure de sa propre horloge. Elle peut être à l'heure du site, ou à l'heure universelle, le réglage conseillé des AudioMoth.
 
-1. Fermer l'application, ouvrir le fichier avec le Bloc-notes, descendre vers la fin et trouver la ligne `recorder:` qui ne commence pas par `#`. Le même mot apparaît plus haut, dans un exemple dont chaque ligne commence par `#` : ne rien écrire à cet endroit.
-2. Sous cette ligne `recorder:` se trouve `filename_utc_offset_h`, avec votre décalage. Ajouter juste dessous une ligne `filename_tz_h: 0`, alignée sur elle. On obtient, pour la Guyane (la ligne d'explication et sa date peuvent différer) :
+Un exemple, sous ces deux choix, dit ce qu'ils donnent. Le fichier `N1_20260302_060000.wav` porte 06:00 dans son nom. Si l'enregistreur était à l'heure du site, il commence à 06:00. S'il était à l'heure universelle, en Guyane, il commence à 03:00. Choisir ce qui correspond à la pose, puis cliquer sur « Valider l'heure du site ». Certains fichiers portent aussi leur fuseau à l'intérieur : c'est alors lui qui compte, et le second réglage ne change rien.
+
+L'application écrit ces choix elle-même dans `detecteur.yaml`. Pour la Guyane et des enregistreurs à l'heure universelle, on y trouve (la ligne d'explication et sa date peuvent différer) :
 
 ```yaml
 recorder:
-  # Choisi dans l'application le 26/12/2026 : décalage horaire du site, donné à la création.
+  # Choisi dans l'application le 26/12/2026 : heure du site et des enregistreurs.
   filename_utc_offset_h: -3
   filename_tz_h: 0
 ```
+
+Après l'inventaire, valider ne suffit plus : les enregistrements déjà inventoriés gardent leur ancienne heure. Il faut ensuite ouvrir « Refaire l'inventaire des fichiers déjà lus », plus bas sur la même page, et cliquer sur « Refaire l'inventaire ». Tous les fichiers sont relus, ce qui dure aussi longtemps que la première fois. Les heures et les durées sont corrigées. Les écoutes, les sons encodés et le détecteur sont gardés. Relancer ensuite la page « Scores ».
+
+Laisser ce calcul finir. Arrêté en route, il laisse une partie des enregistrements à la nouvelle heure et le reste à l'ancienne. L'application le dit alors sur chaque page (« Inventaire à finir »). Il suffit de relancer l'inventaire, avec l'un ou l'autre bouton : il relit tous les fichiers, depuis le début.
+
+Vérifier avant de cliquer que tous les sons sont là : disque branché, dossiers à leur place. Un fichier absent ou abîmé ne peut pas être relu, et garde l'ancienne heure alors que les autres ont la nouvelle. Le bandeau de fin est alors jaune (« des enregistrements déjà inventoriés n'ont pas été relus »), et chaque page affiche « Inventaire à finir » avec des exemples de ces fichiers. Remettre les fichiers à leur place, les réparer, ou fermer le programme qui les tenait ouverts, puis cliquer sur « Valider et lancer l'inventaire et les contrôles » : l'application voit qu'ils se lisent de nouveau et relit tout. Si le message revient alors que les fichiers sont bons, cliquer sur « Refaire l'inventaire » : ce bouton relit tout dans tous les cas. Si ces fichiers sont perdus pour de bon, le message reste, car leurs heures sont douteuses. Pour ne plus le voir, supprimer le fichier `inventaire_a_finir.json` du dossier `data/reports` du projet.
+
+Ce bouton ne corrige pas un site ou un micro mal rangé : leur nom vient des dossiers, et un dossier déjà inventorié ne se renomme pas (étape 3).
 
 ### Régler la bande de fréquences
 
@@ -116,11 +126,11 @@ Ce réglage est facultatif et peut attendre : il sert au confort d'écoute. Le p
 
 ### Écrire dans un fichier de réglages
 
-Les réglages du projet sont dans `detecteur.yaml`, au même endroit. Ce guide y ajoute quelques lignes, aux étapes 2, 3 et 7. Quatre règles pour ces fichiers :
+Les réglages du projet sont dans `detecteur.yaml`, au même endroit. Ce guide y ajoute quelques lignes, aux étapes 3 et 7. Quatre règles pour ces fichiers :
 
 - **Une ligne qui commence par `#` est une explication : l'application ne la lit pas.** Le début du fichier en est rempli, avec un exemple. Ne rien ajouter au milieu de ces lignes : écrire sous les vrais réglages, à la fin du fichier.
 - Les espaces au début des lignes comptent. Mettre des espaces, jamais la touche Tabulation, et une espace après les deux-points.
-- **Ne jamais écrire deux fois le même titre de section.** L'application écrit elle-même dans `detecteur.yaml`. Si le fichier contient déjà une ligne `decision:` sans `#` devant, par exemple, ajouter la vôtre dessous. Écrit deux fois, le premier titre est ignoré avec tout son contenu, sans message.
+- **Ne jamais écrire deux fois le même titre de section.** L'application écrit elle-même dans `detecteur.yaml`. Si le fichier contient déjà une ligne `decision:` sans `#` devant, par exemple, ajouter la vôtre dessous. Écrit deux fois, le fichier est refusé : le message donne le titre et ses deux lignes. Réunir alors les deux sous un seul titre.
 - Une faute dans le nom d'un réglage n'arrête rien : le réglage est ignoré. Relire après avoir écrit.
 
 ## 3. Déposer les sons
@@ -135,7 +145,7 @@ detecteurs/Demo/audio/campagne_essai/site_nord/N1/N1_20260302_060000.wav
 - Les formats lus sont WAV et FLAC. Un MP3 n'est pas pris.
 - Le nom du fichier porte la date et l'heure : année, mois, jour, `_`, heure, minutes, secondes. Les AudioMoth et les Song Meter nomment leurs fichiers ainsi.
 - Copier, et garder l'original ailleurs. L'application lit les sons et ne les modifie jamais.
-- **Ne plus déplacer ni renommer un fichier** après le premier inventaire : vos écoutes sont attachées à son emplacement.
+- **Ne plus déplacer ni renommer un fichier** après le premier inventaire : vos écoutes sont attachées à son emplacement. Cela vaut aussi pour les dossiers de site et de micro : les vérifier avant l'inventaire. Un dossier renommé ensuite est compté une seconde fois, ou écarté comme doublon, et ses écoutes restent sur l'ancien nom. Le bandeau de fin est alors jaune et parle de fichiers « introuvables » : redonner au dossier son ancien nom, puis relancer l'inventaire. Les écoutes retrouvent leurs sons, et si l'inventaire avait été refait entre-temps avec une autre heure, celle de ces fichiers est corrigée aussi. Les enregistrements déjà comptés deux fois restent en revanche dans la base, et le bandeau reste jaune : l'application n'a pas d'outil pour les retirer.
 
 ### Si vous avez déjà des annotations
 
@@ -165,21 +175,15 @@ Après l'inventaire, ouvrir « Ce que le calcul a affiché » et chercher la lig
 2. **Donner un autre nom à la table**, par exemple `annotations_2.csv` au lieu de `annotations.csv`. Relancer l'inventaire sans la renommer ne répare rien : l'application ne reprend pas une table déjà lue, et le dit par « pas reprises ».
 3. Relancer l'inventaire, puis vérifier la ligne de nouveau.
 
-**Ne renommer la table que si vous n'avez pas encore corrigé ses enregistrements au poste** (voir « Une table lue après des écoutes au poste », plus bas). Dans l'essai, renommer la table a suffi : les 16 enregistrements sans le sifflet ont été repris, et les 16 avec le sifflet n'ont pas été comptés deux fois (dernière version de chaque écoute, intervalle encore valable, cible sûre). Le message de l'écran propose à la place une commande, `import-annotations --relire` ; vous n'en avez pas besoin.
+Dans l'essai, renommer la table a suffi : les 16 enregistrements sans le sifflet ont été repris, et les 16 avec le sifflet n'ont pas été comptés deux fois (dernière version de chaque écoute, intervalle encore valable, cible sûre). Le message de l'écran propose à la place une commande, `import-annotations --relire` ; vous n'en avez pas besoin.
 
 Une table corrigée après coup doit, elle aussi, changer de nom pour être relue. Les tables de Raven et d'Audacity sont décrites dans le fichier `LISEZMOI.md` du dossier (non essayées ici).
 
-### Une table lue après des écoutes au poste peut annuler vos corrections
+### Une table lue après des écoutes au poste ne change pas vos corrections
 
-L'application prend une table neuve, ou renommée, pour une écoute plus récente que les vôtres. Si vous aviez retiré au poste un chant marqué à tort dans la table, **ce chant revient et compte de nouveau comme « avec l'espèce »**, sans message d'erreur. Un chant que vous avez ajouté au poste, lui, est gardé (les deux cas ont été essayés).
+Une table neuve, ou renommée, peut être déposée même après des écoutes au poste : **votre écoute l'emporte**. Un chant que vous avez retiré ne revient pas, un chant que vous avez raccourci garde vos bornes, et un chant que vous avez ajouté est gardé, même si la table dit que l'enregistrement est sans l'espèce (cas essayés). Il n'y a aucune ligne à retirer de la table.
 
-Avant de déposer ou de renommer une table alors que des écoutes ont été faites au poste :
-
-1. Ouvrir la table avec un tableur ou le Bloc-notes.
-2. Supprimer toutes les lignes des enregistrements réécoutés au poste.
-3. L'enregistrer en CSV sous son nouveau nom, puis relancer l'inventaire.
-
-Dans l'essai, la correction faite au poste a alors été conservée. Signe à chercher dans « Ce que le calcul a affiché » : une ligne « enregistrements déjà écoutés ailleurs ou importés en partiel » veut dire que la table contient encore des enregistrements déjà écoutés. Si c'est trop tard, réécouter ces enregistrements au poste et les valider de nouveau : la dernière écoute l'emporte (essayé).
+Chaque désaccord est compté dans « Ce que le calcul a affiché », sur une ligne qui commence par « attention » : « … chants reçus sont contredits par une écoute au poste », ou « … chants reçus débordent des bornes d'un chant tracé au poste ». Elle revient à chaque inventaire. L'application ne sait pas quand la table a été écrite : si c'est la table qui a raison, réécouter le passage en entier au poste et y tracer le chant.
 
 ## 4. Faire l'inventaire et les contrôles
 
@@ -187,13 +191,13 @@ Page « Données et contrôles ». Laisser les contrôles cochés et cliquer sur
 
 ![La page Données et contrôles avant l'inventaire](guide-utilisateur/03-donnees.png)
 
-Pendant un calcul, un cadre « Calcul en cours » donne la durée et un bouton « Arrêter ». À la fin, un bandeau vert l'annonce : « Dernier calcul : inventaire et contrôles, terminé en 30 s ». Un bandeau rouge dit « échec » et sa cause est écrite dessous.
+Pendant un calcul, un cadre « Calcul en cours » donne la durée et un bouton « Arrêter ». À la fin, un bandeau vert l'annonce : « Dernier calcul : inventaire et contrôles, terminé en 30 s ». Un bandeau rouge dit « échec » et sa cause est écrite dessous. Un bandeau jaune demande de lire la suite : le calcul est allé au bout, mais quelque chose manque.
 
 Lire ensuite « Enregistrements écartés ». Chaque ligne dit combien de fichiers un contrôle a signalés. Un enregistrement coché ici ne sert plus à rien ensuite, mais son fichier reste à sa place. Décocher une ligne si le contrôle se trompe pour votre espèce, puis cliquer sur « Valider ces exclusions ».
 
 ![Un enregistrement silencieux écarté sur 47](guide-utilisateur/04-enregistrements-ecartes.png)
 
-Dans l'essai, un fichier muet a été écarté : « 46 sur 47 » sont gardés. Un fichier vide a été refusé. Le volet « Ce que le calcul a affiché » le compte (« 1 erreurs ») et donne le fichier qui le nomme, avec ce message : « fichier vide (0 octet) : copie interrompue ? le recopier ».
+Dans l'essai, un fichier muet a été écarté : « 46 sur 47 » sont gardés. Un fichier vide a été refusé : le bandeau de fin est alors jaune (« des fichiers n'ont pas pu être lus ») et donne un exemple. Le volet « Ce que le calcul a affiché » le compte (« 1 erreurs ») et donne le fichier qui le nomme, avec ce message : « fichier vide (0 octet) : copie interrompue ? le recopier ».
 
 Vérifier enfin le tableau « Déjà dans la base » : le nombre d'enregistrements et de micros doit être celui que vous attendez.
 
@@ -227,7 +231,7 @@ Pour supprimer un rectangle, cliquer sur la petite croix de sa ligne. Les autres
 
 ![Le bilan des écoutes](guide-utilisateur/08-annoter.png)
 
-La page compte les enregistrements écoutés, avec et sans la cible. Elle ne compte que les fenêtres encore valables, dans la dernière version de chaque écoute, et où l'espèce est sûre. Si vous corrigez une écoute, l'ancienne n'est plus comptée. Attention : une table d'annotations déposée ou renommée ensuite peut annuler cette correction (étape 3).
+La page compte les enregistrements écoutés, avec et sans la cible. Elle ne compte que les fenêtres encore valables, dans la dernière version de chaque écoute, et où l'espèce est sûre. Si vous corrigez une écoute, l'ancienne n'est plus comptée. Une table d'annotations déposée ou renommée ensuite n'annule pas cette correction (étape 3).
 
 ### Combien écouter ?
 
@@ -266,7 +270,7 @@ Page « Têtes ». Laisser `logistic` dans « Têtes comparées » : c'est la pl
 - 0,10 si chaque détection sera réécoutée. Le détecteur signale beaucoup et manque peu.
 - 0,80 pour avoir moins de signalements à réécouter. Il se trompe moins, et manque davantage.
 
-**Aucune valeur ne permet de prendre les signalements tels quels, sans contrôle à l'écoute.** L'aide affichée par l'application le laisse croire pour 0,80. Voici ce que devient cette précision de 0,80 quand l'espèce est plus rare sur le terrain que dans les écoutes de l'essai, où 21 fenêtres sur 100 contenaient le sifflet :
+**Aucune valeur ne permet de prendre les signalements tels quels, sans contrôle à l'écoute.** L'aide du champ, sous le point d'interrogation, le rappelle avec un exemple. Voici ce que devient cette précision de 0,80 quand l'espèce est plus rare sur le terrain que dans les écoutes de l'essai, où 21 fenêtres sur 100 contenaient le sifflet :
 
 | Fenêtres avec l'espèce sur le terrain | Vrais chants parmi les fenêtres signalées |
 |---|---|
@@ -321,7 +325,7 @@ Après ce nouveau calcul, **les lignes de « Seuils de décision des têtes entr
 
 Le poste coupe ces fichiers en tranches de 5 minutes et n'en fait écouter qu'une à la fois. Un enregistrement compte comme « sans l'espèce » seulement si toutes ses tranches ont été écoutées. Les tranches déjà écoutées servent quand même à entraîner. Tant qu'aucun enregistrement sans l'espèce n'est écouté en entier, deux choses arrivent :
 
-- la note AP ne peut pas être calculée : « AP nan » dans « Ce que le calcul a affiché » ;
+- la note AP ne peut pas être calculée. Le bandeau de fin est jaune, avec une ligne « SANS NOTE PAR ENREGISTREMENT » qui dit ce qui manque et quoi faire. Si le projet cherche plusieurs espèces, cette ligne nomme celle qui n'a pas de note. Le détecteur est entraîné, et des mesures par fenêtre existent : une AP par fenêtre dans le rapport, et, avec la règle par fenêtre, le rappel et la précision du seuil dans « Ce que le calcul a affiché ». Elles ne portent que sur les passages écoutés, et ne disent pas ce que le détecteur vaut sur des enregistrements entiers ;
 - la règle par enregistrement arrête l'entraînement : « seuil par enregistrement : 16 enregistrements avec la cible et 0 sans elle écoutés en entier […] il faut des deux ».
 
 **Le remède le plus simple est d'écouter les autres tranches.**
@@ -330,7 +334,7 @@ Le poste coupe ces fichiers en tranches de 5 minutes et n'en fait écouter qu'un
 2. Recommencer jusqu'à ce que les enregistrements voulus soient complets. Le poste compte ceux qui le sont : « 4 enregistrements tout écoutés écartés du tirage ».
 3. Relancer la comparaison à la page « Têtes ».
 
-Essai sur 8 fichiers fabriqués de 5 minutes et demie, 4 avec le sifflet et 4 sans (dernière version de chaque écoute, intervalle encore valable, cible sûre). Après une première file, l'écran donnait « 4 positifs, 0 négatifs, AP nan ». Après une seconde file, qui a proposé les quatre fins de fichier manquantes : « 4 positifs, 4 négatifs, AP 1.000 ». La règle par enregistrement marche alors aussi.
+Essai sur 8 fichiers fabriqués de 5 minutes et demie, 4 avec le sifflet et 4 sans (dernière version de chaque écoute, intervalle encore valable, cible sûre). Après une première file, l'écran donnait « 4 positifs, 0 négatifs, AP nan » (le bandeau jaune a été ajouté après cet essai). Après une seconde file, qui a proposé les quatre fins de fichier manquantes : « 4 positifs, 4 négatifs, AP 1.000 ». La règle par enregistrement marche alors aussi.
 
 Avec des fichiers d'une heure, il faut écouter 12 tranches par enregistrement, et le tirage au hasard ne les donne pas dans l'ordre. Si c'est trop long, garder la « Précision minimale », ou choisir le seuil par extrait : écrire `unit: extract` au lieu de `unit: recording`. Les enregistrements sont alors découpés en extraits de 30 secondes, et la tolérance se compte pour 100 extraits. Un enregistrement de 10 minutes a 20 extraits, donc 20 occasions d'être signalé à tort : demander une tolérance plus basse. Ce choix règle le seuil, mais l'AP reste absente tant qu'aucun enregistrement sans l'espèce n'est écouté en entier.
 
@@ -348,33 +352,33 @@ Ne pas lancer cette page avant d'avoir annoté : elle encoderait tout le corpus 
 
 ### Lire le tableau « Points classés »
 
-Une ligne par point d'écoute. La colonne la plus utile, `status`, est la dernière : faire défiler le tableau vers la droite.
+Une ligne par point d'écoute. La colonne la plus utile, « conclusion », vient juste après le micro. Laisser la souris sur un titre de colonne affiche son explication.
 
-| Colonne | Sens |
-|---|---|
-| `dataset`, `site`, `mic_id` | Le jeu, le site, le micro |
-| `n_recordings` | Enregistrements notés |
-| `n_positive` | Enregistrements où l'espèce est signalée |
-| `n_suspect` | Toujours 0 avec les réglages de ce guide : une seule fenêtre au-dessus du seuil suffit à signaler l'enregistrement. **Les signaux brefs ou isolés ne sont donc pas mis à part** ; ils sont dans `n_positive` |
-| `n_verified` | Enregistrements où quelqu'un a entendu l'espèce |
-| `n_days_positive` | Nombre de jours avec un signalement |
-| `max_fraction` | Plus grande part de fenêtres signalées dans un enregistrement |
-| `n_annotated` | Enregistrements déjà écoutés |
-| `status` | La conclusion, ci-dessous |
+| Colonne à l'écran | Nom dans le fichier | Sens |
+|---|---|---|
+| jeu, site, micro | `dataset`, `site`, `mic_id` | Le jeu, le site, le micro |
+| conclusion | `status` | Ce que l'on peut dire, ci-dessous |
+| signalés | `n_positive` | Enregistrements où l'espèce est signalée |
+| entendus | `n_verified` | Enregistrements où quelqu'un a entendu l'espèce |
+| déjà écoutés | `n_annotated` | Enregistrements déjà écoutés |
+| enregistrements | `n_recordings` | Enregistrements notés |
+| jours signalés | `n_days_positive` | Nombre de jours avec un signalement |
+| suspects | `n_suspect` | Toujours 0 avec les réglages de ce guide : une seule fenêtre au-dessus du seuil suffit à signaler l'enregistrement. **Les signaux brefs ou isolés ne sont donc pas mis à part** ; ils sont dans « signalés » |
+| part de fenêtres, au plus | `max_fraction` | Plus grande part de fenêtres signalées dans un enregistrement |
 
-| `status` | Ce que l'on peut dire |
+| Conclusion | Ce que l'on peut dire |
 |---|---|
 | « présence confirmée » | Quelqu'un a entendu l'espèce à ce point d'écoute |
 | « à vérifier » | Le détecteur la signale, personne ne l'a encore entendue. **Ce n'est pas une présence** : écouter d'abord |
 | « non détecté » | Rien n'est signalé. **Ce n'est pas une absence** : l'espèce a pu ne pas chanter, être trop loin, ou être manquée |
 
-Pour les enregistrements déjà écoutés, le détecteur répète ce que vous lui avez appris. Ce sont les points d'écoute où `n_annotated` vaut 0 qui montrent ce qu'il apporte.
+Pour les enregistrements déjà écoutés, le détecteur répète ce que vous lui avez appris. Ce sont les points d'écoute où « déjà écoutés » vaut 0 qui montrent ce qu'il apporte.
 
 Le tableau est aussi un fichier `points_….csv`, dans `data/reports` du projet. Il s'ouvre avec un tableur. Le fermer avant de relancer les scores.
 
 ### Lire les courbes d'activité
 
-À gauche, la part des enregistrements où l'espèce est signalée, selon l'heure du site. À droite, la part des jours avec un signalement, mois par mois. Les zones claires montrent l'incertitude. Une courbe décalée d'un nombre fixe d'heures indique un réglage d'heure oublié ou faux (étape 2). Le corriger ne suffit pas : les enregistrements déjà inventoriés gardent leur ancienne heure, et l'application n'a pas de bouton pour la refaire. La page « Données et contrôles » donne la commande à lancer pour chaque jeu, qui se termine par `--force`. Demander à la personne qui entretient le dépôt de la lancer, puis relancer les scores. Dans l'essai, cette commande a bien corrigé les heures et gardé toutes les écoutes.
+À gauche, la part des enregistrements où l'espèce est signalée, selon l'heure du site. À droite, la part des jours avec un signalement, mois par mois. Les zones claires montrent l'incertitude. Une courbe décalée d'un nombre fixe d'heures indique un réglage d'heure oublié ou faux (étape 2). Le corriger ne suffit pas : il faut aussi refaire l'inventaire, avec le bouton de la page « Données et contrôles » (étape 2), puis relancer les scores. Dans un essai sur 20 fichiers fabriqués, ce bouton a bien corrigé les heures et gardé toutes les écoutes.
 
 La page « Visualiser » sert à comparer plusieurs encodeurs et plusieurs têtes. Avec un seul de chaque, elle n'apprend rien de plus.
 
@@ -409,7 +413,7 @@ Ne comparer cette ligne qu'entre deux entraînements faits avec la même règle 
 |---|---|
 | L'onglet a été fermé | Ouvrir de nouveau l'application. Un calcul en route a continué |
 | La fenêtre noire a été fermée | Double-cliquer de nouveau sur `Application.cmd`. L'encodage a continué, et le suivi reprend |
-| Un calcul a été arrêté avec « Arrêter » | Relancer la même étape : « 46 déjà faits », seul le reste est calculé |
+| Un calcul a été arrêté avec « Arrêter » | Relancer la même étape : « 46 déjà faits », seul le reste est calculé. Exception : « Refaire l'inventaire » arrêté en route repart du début (étape 2) |
 | L'ordinateur s'est éteint | Relancer la même étape. L'application est prévue pour dire que le calcul « a été interrompu ». Cette panne n'a pas été provoquée ici |
 | L'écoute a été coupée au milieu | Ouvrir le poste et choisir son nom. La file reprend au premier extrait non écouté. Un tracé pas encore validé est perdu |
 
@@ -431,16 +435,19 @@ Les écoutes sont précieuses et ne se recalculent pas. Une fois le poste et l'a
 | « fichier vide (0 octet) » | Recopier ce fichier depuis la carte ou l'original |
 | « rien d'annoté pour l'encodage » | Annoter d'abord (étape 5) |
 | « Rien d'encodé : passer d'abord par la page Encodage » | Faire l'encodage (étape 6). Le bouton de la page « Têtes » reste gris d'ici là |
+| « Les têtes choisies ont toutes besoin de jetons », ou « AUCUNE TÊTE COMPARÉE » | Certaines têtes (`attentive`, `proto_probe`, `cascade`) lisent des « jetons », le détail que certains encodeurs donnent à l'intérieur d'une fenêtre. BirdNET n'en donne pas. Ajouter `logistic` dans « Têtes comparées », puis relancer. La ligne « AUCUNE TÊTE COMPARÉE » apparaît aussi, avec sa raison, quand l'encodeur choisi n'a encore rien encodé |
 | « aucun stock (encodage pas encore fait) : sauté » | Un des encodeurs choisis n'est pas encodé : il n'a pas été entraîné, même si le bandeau est vert. Faire son encodage (étape 6) |
-| « étiquettes inconnues, rangées en inconnu_… » | Ces lignes de votre table ne servent pas. Ajouter la correspondance, renommer la table, relancer l'inventaire (étape 3). Si des écoutes ont été faites au poste depuis, en retirer d'abord les enregistrements réécoutés |
-| « tables déjà importées qui se lisent autrement maintenant […] pas reprises » | Renommer la table, puis relancer l'inventaire (étape 3). Si des écoutes ont été faites au poste depuis, en retirer d'abord les enregistrements réécoutés |
+| « étiquettes inconnues, rangées en inconnu_… » | Ces lignes de votre table ne servent pas. Ajouter la correspondance, renommer la table, relancer l'inventaire (étape 3). |
+| « tables déjà importées qui se lisent autrement maintenant […] pas reprises » | Renommer la table, puis relancer l'inventaire (étape 3). |
 | « seuil par enregistrement : … il faut des deux » | Écouter en entier d'autres enregistrements avec, ou sans, l'espèce. Fichiers de plus de 5 minutes : écouter les tranches qui manquent (étape 7) |
-| « AP nan » | Aucun enregistrement sans l'espèce n'a été écouté en entier : écouter les tranches qui manquent (étape 7) |
+| « SANS NOTE PAR ENREGISTREMENT », ou « AP nan » | Aucun enregistrement sans l'espèce n'a été écouté en entier : écouter les tranches qui manquent (étape 7) |
 | « précision lue à la part de positifs du jeu annoté » | Rien n'est cassé : la précision sur le terrain peut être plus basse (étape 7) |
 | « seuil PROVISOIRE » | Rien n'est cassé : moins de 30 enregistrements avec l'espèce. Annoter davantage |
 | « YAML illisible … cannot start any token » | Une tabulation dans un fichier de réglages : la remplacer par des espaces, à la ligne indiquée |
 | « YAML illisible … expected '<document start>' » | Une ligne a été ajoutée au milieu des explications, qui commencent par `#`. La faute est au-dessus de la ligne indiquée. Couper la ligne ajoutée et la coller sous le vrai réglage, à la fin du fichier (étape 2) |
 | « YAML illisible … mapping values are not allowed here » | Une ligne ajoutée n'est pas alignée sur celle du dessus : mettre le même nombre d'espaces au début des deux |
+| « … est écrit deux fois, lignes … et … » | Un titre de section est présent deux fois dans un fichier de réglages : réunir les deux contenus sous un seul titre (étape 2) |
+| « section decision illisible dans detecteur.yaml » | Il manque une espace après un deux-points : écrire `unit: recording`, et non `unit:recording` |
 | « decision.unit demande une exigence et une seule » | Garder `max_false_positives` ou `min_recall`, pas les deux |
 | « Rien n'est écrit, rien n'est lancé : un calcul de ce projet tourne déjà » | Attendre la fin, ou cliquer sur « Arrêter » en haut de la page |
 | « Choix déjà écrits dans detecteur.yaml : rien à changer » | Tout va bien : le calcul part quand même |

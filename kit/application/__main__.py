@@ -42,12 +42,13 @@ def server_command(port: int, open_browser: bool) -> list[str]:
 
 def server_env(project: str | None) -> dict[str, str]:
     """Environnement du serveur : thème du poste (`style.theme_env` ; une variable
-    STREAMLIT_THEME_… déjà posée garde la main), pas de question sur l'adresse mail au premier
-    lancement de Streamlit, la marque du superviseur, et `KIT_DETECTEUR` posée sur le dossier
+    STREAMLIT_THEME_… déjà posée garde la main), rien de Streamlit lui-même à l'écran
+    (`lancement.QUIET_ENV`), la marque du superviseur, et `KIT_DETECTEUR` posée sur le dossier
     du projet, ou retirée sans projet."""
     from kit.annotation.style import theme_env
+    from kit.tableau.lancement import QUIET_ENV
 
-    env = {**theme_env(), "STREAMLIT_SERVER_SHOW_EMAIL_PROMPT": "false", **os.environ}
+    env = {**theme_env(), **QUIET_ENV, **os.environ}
     env[projets.SUPERVISOR_ENV] = "1"
     env.pop(detecteurs.ENV_VAR, None)
     if project:

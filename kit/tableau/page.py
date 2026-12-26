@@ -44,6 +44,13 @@ TABS = (
     "Logits",
 )
 PAGE_TITLE = "Encodeurs et têtes"
+# Aucune AP à dessiner (`pipeline.no_measure_text` dit lequel des deux manque).
+NO_AP = (
+    "Aucune AP n'a pu être calculée à ce niveau, il n'y a donc rien à dessiner. Il faut des "
+    "écoutes avec la cible et d'autres sans elle ; un enregistrement ne compte comme « sans » que "
+    "s'il a été écouté en entier. Écouter ce qui manque au poste d'annotation, puis relancer la "
+    "comparaison des têtes."
+)
 # Enregistrements datés sous lesquels l'onglet Logits ne trace pas la lecture par heure, quand
 # des enregistrements sans heure de début s'y mêlent (`donnees.logit_hours_shown`).
 LOGIT_MIN_DATED = 20
@@ -131,6 +138,99 @@ def _verdicts(frame: pd.DataFrame) -> pd.DataFrame:
     for column in ("significant", "significant_holm"):
         if column in out:
             out[column] = out[column].map(lambda v: "✓ oui" if bool(v) else "✗ non")
+    return out
+
+
+# Colonnes des rapports et de la base (noms des fichiers, en anglais ou sans accent), telles que
+# l'écran les nomme ; les données gardent leur nom, l'infobulle de l'en-tête le rappelle.
+COLUMN_TEXTS = {
+    "encoder_id": "stock",
+    "encoder": "encodeur",
+    "head": "tête",
+    "level": "niveau",
+    "reference": "référence",
+    "role": "rôle",
+    "ap": "AP",
+    "ap_lo": "AP, borne basse",
+    "ap_hi": "AP, borne haute",
+    "ap_raw": "AP avant recalibration",
+    "ap_fold_mean": "AP moyenne par fold",
+    "n_folds_ap": "folds comptés",
+    "n_pos": "positifs",
+    "n_neg": "négatifs",
+    "n_neg_partial": "négatifs écoutés en partie, écartés",
+    "n_recordings": "enregistrements",
+    "n_units": "unités du tirage",
+    "n_boot_valid": "tirages valides",
+    "n_valid": "tirages valides",
+    "recall_source": "seuil du rappel choisi sur",
+    "diff": "écart",
+    "lo": "écart, borne basse",
+    "hi": "écart, borne haute",
+    "p": "p",
+    "p_holm": "p (Holm)",
+    "significant": "significatif sans correction",
+    "significant_holm": "significatif (Holm)",
+    "windows_per_s": "fenêtres/s",
+    "realtime_factor": "× temps réel",
+    "min_per_audio_hour": "minutes par heure d'audio",
+    "campaign_h": "heures pour la campagne",
+    "window_s": "fenêtre (s)",
+    "hop_s": "pas (s)",
+    "dim": "dimension",
+    "fenetres": "fenêtres",
+    "enregistrements_cumul": "enregistrements passés",
+    "fenetres_cumul": "fenêtres passées",
+    "heures_calcul": "heures de calcul",
+    "fenetres_disque": "fenêtres sur disque",
+    "go": "Go",
+    "encodables_annotes": "encodables annotés",
+    "fenetres_corpus": "fenêtres attendues, corpus",
+    "fenetres_annotes": "fenêtres attendues, annotés",
+    "fenetres_attendues": "fenêtres attendues",
+    "fenetres_par_s": "fenêtres/s",
+    "temps_reel": "× temps réel",
+    "au_dessus": "au-dessus du seuil",
+    "part": "part",
+    "part_lo": "part, borne basse",
+    "part_hi": "part, borne haute",
+    "min": "minimum",
+    "max": "maximum",
+}
+# `recall@p0.1_lo` : (début du nom, texte) ; la fin du nom suit (`_AT_ENDS`).
+_AT_TEXTS = {
+    "recall": "rappel à la précision",
+    "floor": "précision plancher appliquée pour",
+    "threshold": "seuil pour la précision",
+    "precision": "précision obtenue pour",
+}
+_AT_ENDS = {"_oracle": " (oracle)", "_lo": ", borne basse", "_hi": ", borne haute"}
+
+
+def column_text(name: str) -> str:
+    """Nom d'une colonne à l'écran ; une colonne inconnue garde le sien."""
+    if name in COLUMN_TEXTS:
+        return COLUMN_TEXTS[name]
+    if name.startswith("part_sup_"):
+        return f"part au-dessus de {name.removeprefix('part_sup_')}"
+    kind, _, floor = name.partition("@p")
+    if kind not in _AT_TEXTS or not floor:
+        return name
+    end = next((e for e in _AT_ENDS if floor.endswith(e)), "")
+    return f"{_AT_TEXTS[kind]} {floor.removesuffix(end)}{_AT_ENDS.get(end, '')}"
+
+
+def _columns(frame: pd.DataFrame, fmt: str = "%.3f", **formats: str) -> dict[str, Any]:
+    """`column_config` d'un tableau : en-têtes de `column_text`, le nom dans les fichiers en
+    infobulle, et `fmt` pour les décimaux (`formats` : colonne → autre format)."""
+    out = {}
+    for name in map(str, frame.columns):
+        text = column_text(name)
+        tip = f"Dans les fichiers : {name}" if text != name else None
+        if pd.api.types.is_float_dtype(frame[name]):
+            out[name] = st.column_config.NumberColumn(text, help=tip, format=formats.get(name, fmt))
+        else:
+            out[name] = st.column_config.Column(text, help=tip)
     return out
 
 
@@ -317,18 +417,21 @@ def _overview(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         "choisie après coup (biais du gagnant). Chaque encodeur sur ses propres "
         "enregistrements : pour un écart apparié, onglet « Encodeurs comparés »."
     )
-    _chart(
-        g.forest(
-            frame,
-            "ligne",
-            "ap",
-            "ap_lo",
-            "ap_hi",
-            emphasis="reference",
-            tooltip=["ligne", "role", "ap", "ap_lo", "ap_hi", "n_pos", "n_neg"],
-            theme=theme,
-        )  # fmt: skip
-    )
+    if frame["ap"].isna().all():
+        st.warning(NO_AP)
+    else:
+        _chart(
+            g.forest(
+                frame,
+                "ligne",
+                "ap",
+                "ap_lo",
+                "ap_hi",
+                emphasis="reference",
+                tooltip=["ligne", "role", "ap", "ap_lo", "ap_hi", "n_pos", "n_neg"],
+                theme=theme,
+            )  # fmt: skip
+        )
     st.dataframe(
         frame.drop(columns="reference"),
         hide_index=True,
@@ -444,16 +547,7 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
                 ]
             ],  # fmt: skip
             hide_index=True,
-            column_config={
-                "n_recordings": "enregistrements",
-                "diff": st.column_config.NumberColumn("écart", format="%+.3f"),
-                "lo": st.column_config.NumberColumn("IC bas", format="%+.3f"),
-                "hi": st.column_config.NumberColumn("IC haut", format="%+.3f"),
-                "p": st.column_config.NumberColumn("p", format="%.4f"),
-                "p_holm": st.column_config.NumberColumn("p (Holm)", format="%.4f"),
-                "significant_holm": "significatif (Holm)",
-                "n_valid": "tirages valides",
-            },
+            column_config=_columns(diffs, "%+.3f", p="%.4f", p_holm="%.4f"),
         )
     precisions = cfg["benchmark"]["precisions"]
     recall = [c for p in precisions for c in (f"recall@p{p}", f"recall@p{p}_lo", f"recall@p{p}_hi")]
@@ -466,7 +560,7 @@ def _encoders(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     st.dataframe(
         shown[[c for c in columns if c in shown]],
         hide_index=True,
-        column_config={c: st.column_config.NumberColumn(c, format="%.3f") for c in columns[3:]},
+        column_config=_columns(shown),
     )
     if isinstance(out["by_site"], pd.DataFrame) and not out["by_site"].empty:
         st.caption(f"Rappel par site, à la précision {min(precisions)} :")
@@ -509,29 +603,31 @@ def _heads(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         f"({reference}). Classées par AP : la première est choisie après coup."
     )
     tips = ["head", "ap", "ap_lo", "ap_hi", "ap_fold_mean", "n_pos", "n_neg"]
-    _chart(g.forest(part, "head", "ap", "ap_lo", "ap_hi", emphasis="reference",
-                    tooltip=[t for t in tips if t in part], theme=theme))  # fmt: skip
+    if part["ap"].isna().all():
+        st.warning(NO_AP)
+    else:
+        _chart(g.forest(part, "head", "ap", "ap_lo", "ap_hi", emphasis="reference",
+                        tooltip=[t for t in tips if t in part], theme=theme))  # fmt: skip
     if report.selection:
         st.info(f"Sélection honnête : {report.selection}")
     if not report.comparisons.empty:
         st.subheader(f"Écart à {reference} (enregistrements)")
         st.caption("Écarts appariés du rapport, IC 95 %, correction de Holm sur toutes les têtes "
                    "du rapport.")  # fmt: skip
-        _chart(g.difference(report.comparisons, "head", theme=theme))
+        if report.comparisons["diff"].notna().any():
+            _chart(g.difference(report.comparisons, "head", theme=theme))
+        else:
+            st.caption("Aucun écart n'a pu être calculé : les AP manquent.")
         st.dataframe(
             _verdicts(report.comparisons),
             hide_index=True,
-            column_config={
-                c: st.column_config.NumberColumn(c, format="%.4f")
-                for c in ("diff", "lo", "hi", "p", "p_holm")
-            },
+            column_config=_columns(report.comparisons, "%.4f"),
         )
-    numeric = [c for c in part.columns if pd.api.types.is_float_dtype(part[c])]
     st.subheader("Tableau du rapport")
     st.dataframe(
         part.drop(columns="reference"),
         hide_index=True,
-        column_config={c: st.column_config.NumberColumn(c, format="%.3f") for c in numeric},
+        column_config=_columns(part.drop(columns="reference")),
     )
 
 
@@ -571,11 +667,7 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
         st.dataframe(
             table,
             hide_index=True,
-            column_config={
-                c: st.column_config.NumberColumn(c, format="%.1f")
-                for c in table.columns
-                if pd.api.types.is_float_dtype(table[c])
-            },
+            column_config=_columns(table, "%.1f"),
         )
     st.subheader("Stocks encodés")
     if stocks_db.empty:
@@ -623,12 +715,7 @@ def _cost(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     st.dataframe(
         full,
         hide_index=True,
-        column_config={
-            "heures_calcul": st.column_config.NumberColumn("heures de calcul", format="%.1f"),
-            "go": st.column_config.NumberColumn("Go", format="%.2f"),
-            "fenetres_par_s": st.column_config.NumberColumn("fenêtres/s", format="%.1f"),
-            "temps_reel": st.column_config.NumberColumn("× temps réel", format="%.1f"),
-        },
+        column_config=_columns(full, "%.1f", go="%.2f", window_s="%g", hop_s="%g"),
     )
     with st.expander("Compter les enregistrements distincts d'un stock (lent)"):
         stock = st.selectbox("Stock", list(full["stock"]), key="tenc-stocks_compte")
@@ -643,7 +730,7 @@ def _licences(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     stocks_db = _stocks(_key(cfg), d.modified(where.db), False, cfg)
     table = d.licence_table(cfg, stock_names=list(stocks_db["encodeur"].dropna()))
     st.caption(
-        "Règle du projet (DECISIONS n° 156) : libre = poids publics et licence qui permet "
+        "Règle du projet : libre = poids publics et licence qui permet "
         "l'usage par l'ONF (EPIC) ; clause non commerciale ou licence absente = non libre. "
         "Registre : kit/tableau/licences.yaml (source et date de chaque relevé) ; rien n'y est "
         "vérifié à nouveau."
@@ -686,7 +773,7 @@ def _logit_tab(cfg: dict[str, Any], where: d.Places, theme: str | None) -> None:
     if classifiers.empty:
         st.info("Aucun classifieur d'origine gardé à l'encodage dans la base.")
     else:
-        st.dataframe(classifiers, hide_index=True)
+        st.dataframe(classifiers, hide_index=True, column_config=_columns(classifiers))
 
 
 def _logit_stock(
@@ -699,6 +786,7 @@ def _logit_stock(
     classes = d.logit_classes(stock)
     chosen = right.multiselect(
         "Classes", classes, default=d.default_logit_classes(stock, classes), max_selections=3,
+        placeholder="choisir une classe",
         key="tenc-lg_classes",  # F71 : la classe de la cible (cibles.yaml), sinon la première
         help="Trois au plus : chaque classe lue ajoute de l'ordre d'une minute sur un disque "
         "externe (colonnes seules).",
@@ -726,11 +814,7 @@ def _logit_stock(
     st.dataframe(
         summary,
         hide_index=True,
-        column_config={
-            c: st.column_config.NumberColumn(c, format="%.3f")
-            for c in summary.columns
-            if c not in ("classe", "fenetres", "enregistrements")
-        },
+        column_config=_columns(summary),
     )
     target = st.selectbox("Classe détaillée", chosen, key="tenc-lg_detail")
     quantile = st.select_slider(
@@ -790,11 +874,5 @@ def _logit_stock(
             theme=theme,
         )  # fmt: skip
     )
-    st.dataframe(
-        pd.concat([f for f in (hours, sites) if not f.empty], ignore_index=True),
-        hide_index=True,
-        column_config={
-            c: st.column_config.NumberColumn(c, format="%.4f")
-            for c in ("part", "part_lo", "part_hi", "seuil")
-        },
-    )
+    both = pd.concat([f for f in (hours, sites) if not f.empty], ignore_index=True)
+    st.dataframe(both, hide_index=True, column_config=_columns(both, "%.4f"))

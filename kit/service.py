@@ -1427,6 +1427,7 @@ def make_queue(
     version: str = "default",
     mix: tuple[float, float, float] | None = None,
     target: str | None = None,
+    quota_point: int | None = None,
 ) -> pd.DataFrame:
     """File d'apprentissage actif : 60 % incertains, 20 % meilleurs, 20 % aléatoire (§5), sur
     les scores d'une cible (`target`, facultative s'il n'y en a qu'une).
@@ -1435,8 +1436,11 @@ def make_queue(
     Les enregistrements des points d'écoute de test du plan (`frozen.reserved_recordings`) sont
     retirés avant le choix, et la file garde sa taille : les écouter ici userait le test sans
     servir à l'entraînement, qui les écarte. `plan.hold_out_test: false` lève la garde.
+    `quota_point` (défaut : aucun) : enregistrements au plus par point d'écoute parmi ceux qu'un
+    score choisit (`selection.build_queue`) ; `attrs["quota_short"]` si la file en est plus courte.
     """
-    from kit.annotation.selection import build_queue  # selection importe ce module
+    # `selection` importe ce module.
+    from kit.annotation.selection import build_queue, listening_points
 
     head, params = load_head(con, encoder_id, version, target, cfg=cfg)
     model_id = head_id(encoder_id, params["version"], params["target"])
@@ -1463,6 +1467,9 @@ def make_queue(
         recordings[["recording_id", "dataset", "mic_id", "start_utc"]], on="recording_id",
         how="left",
     )  # fmt: skip
+    if quota_point is not None:
+        points = listening_points(recordings, cfg).set_axis(recordings["recording_id"])
+        scores["point"] = scores["recording_id"].map(points)
     offsets = utc_offsets(cfg, scores["dataset"])  # décalage du site de chaque jeu
     scores["hour"] = (local_minutes(scores["start_utc"], offsets) // 60).astype("Int64")
 
@@ -1477,8 +1484,11 @@ def make_queue(
         mix=mix,
         threshold=params["threshold"],
         seed=cfg["head"]["seed"],
+        quota_point=quota_point,
     )
-    return queue.merge(recordings[["recording_id", "path", "site"]], on="recording_id", how="left")
+    out = queue.merge(recordings[["recording_id", "path", "site"]], on="recording_id", how="left")
+    out.attrs |= queue.attrs  # `merge` ne les garde pas toujours
+    return out
 
 
 # --- Annotation -------------------------------------------------------------------------------

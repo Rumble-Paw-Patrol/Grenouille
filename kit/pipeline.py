@@ -40,6 +40,7 @@ processus, avec un encodeur factice.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import shlex
@@ -294,10 +295,34 @@ class StepResult:
     results: list[str] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
     seconds: float = 0.0
+    # Stocks comparés sans aucune note (`no_measure_text`) : pas un échec (les têtes sont
+    # entraînées), mais l'étape ne finit pas sur un simple « terminé ».
+    unmeasured: list[str] = field(default_factory=list)
+    compared: int = 0  # comparaisons de têtes finies, avec ou sans note
+    # Étape des têtes finie sans échec et sans rien comparer (`no_comparison_text`).
+    nothing_compared: bool = False
+    unread: int = 0  # enregistrements qu'un inventaire refait n'a pas pu relire (`redo_state`)
 
     @property
     def ok(self) -> bool:
         return not self.failures
+
+    @property
+    def done(self) -> str:
+        """Fin d'une étape sans échec : « terminé » ; suivi de `NO_MEASURE` si aucune comparaison
+        n'a de note par enregistrement, ou de « … pour 1 comparaison sur 2 » ; de
+        `NO_COMPARISON` si rien n'a été comparé ; de « 8 enregistrements PAS RELUS » après un
+        inventaire refait incomplet."""
+        if self.unread:
+            return f"terminé, {_n_recordings(self.unread)} PAS RELU{'S' * (self.unread > 1)},"
+        if self.nothing_compared:
+            return f"terminé, {NO_COMPARISON},"
+        if not self.unmeasured:
+            return "terminé"
+        n = len(self.unmeasured)
+        if n >= self.compared:
+            return f"terminé, {NO_MEASURE},"
+        return f"terminé, {NO_MEASURE} pour {n} comparaison{'s' * (n > 1)} sur {self.compared},"
 
 
 @dataclass
@@ -321,6 +346,9 @@ class Chain:
     # Encodeurs dont l'encodage a échoué pendant ce passage (S59) : leurs têtes ne sont pas
     # entraînées sur un stock incomplet ou à pistes mêlées.
     failed_encoders: set[str] = field(default_factory=set)
+    # Relire aussi les fichiers déjà inventoriés (`kit … ingest --force`) : bouton « Refaire
+    # l'inventaire » de l'application, `application/refaire.py`.
+    reingest: bool = False
 
     def start(self, step: str) -> StepResult:
         """`StepResult` neuf de l'étape `step`, retenu comme étape en cours (`current`)."""
@@ -736,7 +764,7 @@ def ensure_tokens(
 
         chain.say(
             result,
-            f"{name} : têtes à jetons sans objet ({wanted} retirées pour cet encodeur : il "
+            f"{name} : {TOKENS_POINTLESS} ({wanted} retirées pour cet encodeur : il "
             f"n'expose pas de jetons ; modèles qui en ont : {', '.join(token_encoders())})",
         )
         return [m for m in methods if not is_token_method(m)]
@@ -1026,7 +1054,7 @@ def listened_text(con: sqlite3.Connection) -> str:
     without = len(heard - positive)
     text = (
         f"annotations : {len(heard)} enregistrements écoutés, {len(heard & positive)} avec une "
-        f"cible, {without} sans (les négatifs ne viennent que des fenêtres écoutées, n° 231)"
+        f"cible, {without} sans (les négatifs ne viennent que des fenêtres écoutées)"
     )
     if heard and not without:
         text += (
@@ -1115,6 +1143,92 @@ def ap_line(row: dict) -> str:
     return text
 
 
+NO_MEASURE = "SANS NOTE PAR ENREGISTREMENT"
+NO_COMPARISON = "AUCUNE TÊTE COMPARÉE"
+TOKENS_POINTLESS = "têtes à jetons sans objet"  # dit par `ensure_tokens`, montré par la page
+
+
+def no_comparison_text(skipped: dict[str, str]) -> str:
+    """Phrase `NO_COMPARISON` d'une étape des têtes finie sans rien comparer : pourquoi, et que
+    faire. `skipped` : encodeur → « jetons » (que des têtes à jetons, et il n'en a pas) ou
+    « stock » (pas encodé) ; vide, aucun encodeur n'est choisi."""
+    why, todo = [], []
+    without = [name for name, reason in skipped.items() if reason == "jetons"]
+    empty = [name for name, reason in skipped.items() if reason == "stock"]
+    if without:
+        from kit.service import token_encoders
+
+        why.append(
+            "les têtes choisies ont toutes besoin de jetons (le détail que certains encodeurs "
+            f"donnent à l'intérieur d'une fenêtre), et {', '.join(without)} n'en donne pas"
+        )
+        todo.append(
+            "ajouter une tête sans jetons, par exemple logistic, ou choisir un encodeur qui en "
+            f"donne ({', '.join(token_encoders())})"
+        )
+    if empty:
+        why.append(f"rien n'est encodé avec {', '.join(empty)}")
+        todo.append("lancer l'encodage")
+    if not skipped:
+        why.append("aucun encodeur n'est choisi (pipeline.encoders)")
+        todo.append("en choisir un et lancer l'encodage")
+    return (
+        f"{NO_COMPARISON} : aucune comparaison n'a été faite, et il n'y a pas de nouvelle note. "
+        f"Pourquoi : {' ; '.join(why)}. Que faire : {' ; '.join(todo)}, puis relancer la "
+        "comparaison des têtes."
+    )
+
+
+def no_measure_text(table: pd.DataFrame, stock: str, target: str | None = None) -> str | None:
+    """Phrase `NO_MEASURE` quand aucune tête du benchmark n'a d'AP par enregistrement (`nan`),
+    None sinon : ce qui manque, pourquoi, et quoi faire. L'AP range les enregistrements
+    avec la cible avant ceux sans elle : il en faut des deux, et un enregistrement ne compte
+    comme « sans » qu'écouté en entier (`evaluate.to_recordings`). `target` : la cible jugée,
+    nommée quand le détecteur en a plusieurs. L'AP par fenêtre du même tableau, si elle existe,
+    est dite, avec sa limite."""
+    part = table[table["level"] == "recording"]
+    if part.empty or part["ap"].notna().any():
+        return None
+    row = part.iloc[0]
+    n_pos, n_neg = int(row["n_pos"]), int(row["n_neg"])
+    partial = row.get("n_neg_partial")
+    partial = 0 if partial is None or pd.isna(partial) else int(partial)
+    which = f", cible {target}" if target else ""
+    head = (
+        f"{NO_MEASURE} : {stock}{which} : aucune note (AP) n'a pu être calculée par "
+        "enregistrement. "
+    )
+    end = " Puis relancer la comparaison des têtes. En attendant, une tête peut être entraînée"
+    if table.loc[table["level"] == "window", "ap"].notna().any():
+        end += (
+            ", et le rapport donne son AP par fenêtre. Cette mesure ne porte que sur les passages "
+            "écoutés : elle ne dit pas ce que la tête vaut sur des enregistrements entiers."
+        )
+    else:
+        end += ", mais aucune AP ne dit ce qu'elle vaut."
+    if n_pos and not n_neg:
+        why = (
+            f"Pourquoi : il faut des enregistrements avec la cible et d'autres sans elle, or "
+            f"{n_pos} avec la cible sont comptés et aucun sans elle"
+        )
+        why += (
+            f" ; {partial} où elle n'a pas été entendue n'ont été écoutés qu'en partie, et la "
+            "cible peut être dans le reste. "
+            if partial
+            else ". "
+        )
+        todo = (
+            "Que faire : écouter en entier des enregistrements sans la cible. Le poste coupe un "
+            "fichier long en passages de 5 minutes : son mode « Extraits au hasard » propose les "
+            "passages pas encore écoutés."
+        )
+        return head + why + todo + end
+    return head + (
+        f"Pourquoi : il faut des enregistrements avec la cible et d'autres sans elle ; le jeu en "
+        f"compte {n_pos} avec et {n_neg} sans. Que faire : annoter ce qui manque."
+    ) + end  # fmt: skip
+
+
 def head_benchmark_report(
     con: sqlite3.Connection,
     cfg: dict[str, Any],
@@ -1156,6 +1270,10 @@ def head_benchmark_report(
     if intra:
         text[-2] = f"{out.get('n_mics', '?')} enregistrements : {intra}."
     text += [f"Attention : {note}.\n" for note in out.get("notes") or []]  # S97
+    several = out["target"] if target_part(out["target"]) else None
+    unmeasured = no_measure_text(table, encoder, several)
+    if unmeasured:
+        text += [unmeasured, ""]
     for level in ("window", "recording"):
         part = table[table["level"] == level]
         text += [f"## Niveau {level}", "", to_markdown(part[[c for c in shown if c in part]]), ""]
@@ -1187,7 +1305,7 @@ def head_benchmark_report(
         lines.append(f"fond capté : {out['background']['verdict']}")
     if selection:
         lines.append(
-            f"sélection honnête (R74) : {selection['fold_ap_selection']:.3f} par fold contre "
+            f"sélection honnête : {selection['fold_ap_selection']:.3f} par fold contre "
             f"{selection['fold_ap_winner']:.3f} pour la gagnante {selection['winner']}"
         )
     if intra:
@@ -1200,8 +1318,12 @@ def head_benchmark_report(
             f"(il en faut au moins {MIN_UNITS})"
         )
     reach = holm_reach(out["comparisons"], cfg["benchmark"]["n_boot"])
-    if reach and not reach[1]:
+    # Comme `cli._warn_holm` : plusieurs niveaux corrigés à part, le booléen est vrai dès qu'un
+    # seul est atteignable, le texte dit les autres.
+    if reach and (not reach[1] or "aucune comparaison ne peut être significative" in reach[0]):
         lines.append(f"Attention : {reach[0]}")
+    if unmeasured:
+        lines.append(unmeasured)
     lines.append(f"rapport : {report}")
     return out, report, lines
 
@@ -1286,6 +1408,157 @@ def _import_received_answers(chain: Chain, result: StepResult, con, cfg, receive
         chain.say(result, f"  {line}")
 
 
+def redo_marker(cfg: dict[str, Any]) -> Path:
+    """Fichier présent tant qu'un inventaire refait n'a pas relu tous les enregistrements de la
+    base : arrêté en route (`ingest` range par paquets), ou fini sans avoir pu lire des fichiers
+    absents ou illisibles. Une partie des enregistrements a alors la nouvelle heure et le reste
+    l'ancienne, sans que rien d'autre ne le dise. Lu par `redo_state`."""
+    return config_path(cfg, "reports") / "inventaire_a_finir.json"
+
+
+def redo_state(marker: Path) -> dict[str, Any] | None:
+    """Ce que dit `redo_marker` : None, rien à finir ; vide, inventaire refait en cours ou arrêté
+    en route (fichier illisible compris : écriture coupée) ; sinon `unread`, les chemins pas
+    relus et leur signature d'alors (`_file_signature`), `blocked`, les fichiers et dossiers qui
+    ont empêché de les lire, et `recorder`, les réglages d'horloge de ce passage."""
+    if not marker.is_file():
+        return None
+    try:
+        state = json.loads(marker.read_text(encoding="utf-8"))
+        return state if state["unread"] and "recorder" in state else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def redo_notice(cfg: dict[str, Any]) -> str | None:
+    """Ce qui reste à finir d'un inventaire refait, et quoi faire ; None s'il n'y a rien."""
+    state = redo_state(redo_marker(cfg))
+    if state is None:
+        return None
+    return unread_text(list(state["unread"])) if state else REDO_PENDING
+
+
+def _n_recordings(n: int) -> str:
+    return f"{n} enregistrement{'s' * (n > 1)}"
+
+
+def unread_text(paths: list[str]) -> str:
+    """Les enregistrements qu'un inventaire refait n'a pas relus (trois exemples), et la suite."""
+    shown = ", ".join(paths[:3]) + (" …" if len(paths) > 3 else "")
+    return (
+        f"l'inventaire refait n'a pas pu relire {_n_recordings(len(paths))} (fichier absent, "
+        f"illisible ou écarté : {shown}). Leur heure et leur durée peuvent être encore les "
+        "anciennes, alors que les autres ont les nouvelles. Remettre ces fichiers à leur place, "
+        "les réparer, ou fermer le programme qui les tient ouverts, puis relancer l'inventaire : "
+        "il relira alors tous les fichiers. Si ce message revient alors que les fichiers sont "
+        "bons, le bouton « Refaire l'inventaire » de l'application relit tout dans tous les cas."
+    )
+
+
+UNREAD = "PAS RELUS"  # début de la ligne d'un inventaire refait incomplet (`unread_text`)
+UNREADABLE = "PAS LUS"  # début de la ligne des fichiers en erreur d'un jeu
+
+
+def _file_signature(path: Path) -> list[int] | None:
+    """Taille et date de modification d'un fichier, None s'il est absent ou inaccessible."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return [stat.st_size, stat.st_mtime_ns]
+
+
+def _reads_now(raw: Path, path: str, cfg: dict[str, Any]) -> bool:
+    """L'inventaire lirait-il aujourd'hui ce fichier (ou ouvrirait-il ce dossier) ? Même lecture
+    que la sienne (`ingest.describe_recording`, fichier entier) : ce qu'il refuserait encore ne
+    fait pas relire le corpus pour rien."""
+    from kit.inputs.ingest import describe_recording, folder_name_problem
+
+    where = raw / path
+    try:
+        if where.is_dir():
+            with os.scandir(where) as entries:
+                next(entries, None)
+            return True
+        row = describe_recording(
+            where, raw, path.split("/")[0], cfg, run_qc=False, hash_file=True, fill_missing=True
+        )
+    except Exception:  # noqa: BLE001  (toute erreur de lecture : l'inventaire la dirait aussi)
+        return False
+    return not folder_name_problem(str(row["site"] or ""))
+
+
+def _came_back(raw: Path, state: dict[str, Any], cfg: dict[str, Any]) -> bool:
+    """Un des fichiers pas relus est-il revenu, a-t-il changé, ou se lit-il de nouveau sans avoir
+    changé (`blocked` : il était tenu par un autre programme, ou son accès refusé) ? Un fichier
+    resté illisible ne fait pas relire tout le corpus à chaque inventaire."""
+    return any(
+        (now := _file_signature(raw / path)) is not None and now != before
+        for path, before in state["unread"].items()
+    ) or any(_reads_now(raw, path, cfg) for path in state.get("blocked") or [])
+
+
+def _blocking(reports: list, unread: list[str]) -> list[str]:
+    """Parmi les erreurs de l'inventaire, celles qui ont empêché de relire un enregistrement de
+    `unread` : le fichier lui-même, ou un dossier qui le contient (`ingest` donne le chemin d'un
+    dossier depuis son jeu, celui d'un fichier depuis la racine)."""
+    errors = {path for report in reports for path, _ in report.errors}
+    errors |= {
+        (Path(report.dataset) / path).as_posix() for report in reports for path, _ in report.errors
+    }
+    found = set()
+    for path in unread:
+        found |= errors & {path, *(p.as_posix() for p in Path(path).parents)}
+    return sorted(found)
+
+
+def _reingest(con, cfg: dict[str, Any], before: dict[str, Any] | None) -> tuple[list, list[str]]:
+    """Relit tous les fichiers (`ingest_tree(force=True)`) ; rend ses rapports et les chemins des
+    enregistrements de la base qui n'ont pas été relus. `redo_marker` est posé vide avant la
+    première écriture, puis ôté si tout est relu, sinon rempli de ce qui reste. `before` : l'état
+    d'avant (`redo_state`) ; aux mêmes réglages d'horloge, un enregistrement qui n'y figurait pas
+    était déjà à jour, et ne compte pas (double laissé par un dossier renommé puis rétabli).
+
+    Relu : la ligne de la base a été réécrite. Un déclencheur temporaire (propre à cette
+    connexion, rien dans le fichier de la base) le note, car le rapport d'`ingest` ne nomme pas
+    tout ce qu'il saute ; seul l'inventaire réécrit la colonne `path`."""
+    from kit.inputs.ingest import ingest_tree
+
+    marker, raw = redo_marker(cfg), config_path(cfg, "raw")
+    recorder = json.loads(json.dumps(cfg["recorder"], default=str))
+    known = con.execute("SELECT recording_id, path FROM recordings ORDER BY path").fetchall()
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("{}\n", encoding="utf-8")
+    con.execute("CREATE TEMP TABLE reread (recording_id TEXT)")
+    con.execute(
+        "CREATE TEMP TRIGGER note_reread AFTER UPDATE OF path ON main.recordings "
+        "BEGIN INSERT INTO reread VALUES (NEW.recording_id); END"
+    )
+    try:
+        reports = ingest_tree(con, cfg, run_qc=False, hash_file=True, force=True)
+        read = {row[0] for row in con.execute("SELECT recording_id FROM reread")}
+    finally:
+        con.execute("DROP TRIGGER note_reread")
+        con.execute("DROP TABLE reread")
+    unread = [path for rid, path in known if rid not in read]
+    if before and before["recorder"] == recorder:
+        unread = [path for path in unread if path in before["unread"]]
+    if unread:
+        state = {"recorder": recorder, "unread": {p: _file_signature(raw / p) for p in unread},
+                 "blocked": _blocking(reports, unread)}  # fmt: skip
+        marker.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+    else:
+        marker.unlink(missing_ok=True)
+    return reports, unread
+
+
+REDO_PENDING = (
+    "l'inventaire refait n'est pas allé au bout : une partie des enregistrements a été relue avec "
+    "les nouveaux réglages, le reste garde l'ancienne heure. Relancer l'inventaire : il relira "
+    "tous les fichiers, depuis le début."
+)
+
+
 def step_inventaire(chain: Chain) -> StepResult:
     """Inventaire, import des annotations reçues, contrôle audio, drapeaux, rapport.
 
@@ -1297,6 +1570,10 @@ def step_inventaire(chain: Chain) -> StepResult:
     puis le contrôle audio comme `kit … qc` (enregistrements pas encore contrôlés,
     exclusions `qc.excluding_flags` sans `muffled`, qui se rejuge) ; puis les drapeaux comme
     `kit … flag` ; puis `inventaire.inventory_report`, écrit dans `<reports>/inventaire.md`.
+    Un inventaire refait (`Chain.reingest`) arrêté en route est repris en entier au passage
+    suivant, même ordinaire (`redo_marker`) : un fichier « déjà inventorié » peut y avoir encore
+    l'ancienne heure. De même quand un fichier qu'il n'avait pas pu relire est revenu, réparé ou
+    de nouveau accessible (`_came_back`) ; tant qu'il manque, c'est dit à chaque inventaire.
     Base absente : créée, sauf si `paths.db` est hors du dossier du détecteur dans un dossier
     absent (disque débranché : `_unplugged`)."""
 
@@ -1345,7 +1622,15 @@ def step_inventaire(chain: Chain) -> StepResult:
         return result
     raw = config_path(cfg, "raw")
     reports = config_path(cfg, "reports")
-    if settings["ingest"] == "off":
+    state = redo_state(redo_marker(cfg))
+    back = bool(state) and _came_back(raw, state, cfg)
+    again = chain.reingest or state == {} or back
+    if again and settings["ingest"] != "off":
+        result.settings["fichiers déjà inventoriés"] = "relus (inventaire refait)"
+    if settings["ingest"] == "off" and chain.reingest:
+        chain.fail(result, "inventaire non refait : ce projet s'inventorie à la main "
+                           "(pipeline.ingest: off) ; kit <détecteur> ingest --force")  # fmt: skip
+    elif settings["ingest"] == "off":
         chain.say(
             result,
             "inventaire : rien n'est inventorié (pipeline.ingest: off ; à la main, relevé par "
@@ -1355,15 +1640,30 @@ def step_inventaire(chain: Chain) -> StepResult:
         chain.fail(result, f"dossier audio introuvable : {raw} (paths.raw) ; y déposer "
                            "audio/<jeu>/<site>/<micro>/*.wav")  # fmt: skip
     else:
-        for report in ingest_tree(con, cfg, run_qc=False, hash_file=True):
+        read = "relus ou ajoutés" if again else "ajoutés"
+        if again and not chain.reingest:
+            why = "des fichiers pas relus sont revenus" if back else "il s'était arrêté en route"
+            chain.say(result, f"un inventaire refait restait à finir ({why}) : tous les fichiers "
+                              "du dossier des sons sont relus")  # fmt: skip
+        if again:
+            inventoried, unread = _reingest(con, cfg, state)
+        else:
+            inventoried = ingest_tree(con, cfg, run_qc=False, hash_file=True)
+            unread = list(state["unread"]) if state else []
+        result.unread = len(unread)
+        for report in inventoried:
             chain.say(
                 result,
-                f"jeu {report.dataset} : {report.added} ajoutés, {report.skipped} déjà "
+                f"jeu {report.dataset} : {report.added} {read}, {report.skipped} déjà "
                 f"inventoriés, {report.relocated} déplacés, {len(report.duplicates)} doublons "
                 f"écartés, {len(report.conflicts)} conflits de noms, {len(report.errors)} erreurs",
             )
             for line in ingest_notes(report, cfg):  # S75, S76
                 chain.say(result, f"  {line}")
+            if report.errors:
+                path, reason = report.errors[0]
+                chain.say(result, f"  {UNREADABLE} : {len(report.errors)} en erreur, par exemple "
+                                  f"{path} ({reason})")  # fmt: skip
             stem = report.dataset.strip("()") or "racine"
             for kind, header, rows in (
                 ("errors", ("path", "error"), report.errors),
@@ -1375,6 +1675,8 @@ def step_inventaire(chain: Chain) -> StepResult:
                     out.parent.mkdir(parents=True, exist_ok=True)
                     pd.DataFrame(rows, columns=list(header)).to_csv(out, index=False)
                     chain.say(result, f"  détail : {out}")
+        if unread:
+            chain.say(result, f"{UNREAD} : {unread_text(unread)}")
     n = con.execute("SELECT COUNT(*) FROM recordings").fetchone()[0]
     if not n:
         con.close()
@@ -1610,6 +1912,23 @@ def train_heads(
     return True
 
 
+def _heads_count(n: int) -> str:
+    return f"{n} tête{'s' if n > 1 else ''}"
+
+
+def _decision_readable(chain: Chain, result: StepResult) -> bool:
+    """La section `decision` se lit-elle (`seuil.unit_rule`) ? Sinon, l'échec est dit avant tout
+    calcul, au lieu d'une erreur brute après des heures d'encodage ou de comparaison."""
+    from kit.evaluation.seuil import unit_rule
+
+    try:
+        unit_rule(chain.cfg)
+    except ValueError as error:
+        chain.fail(result, f"seuil de décision mal réglé : {error}")
+        return False
+    return True
+
+
 def step_tetes(chain: Chain) -> StepResult:
     """Benchmark des têtes COMPARÉES (`pipeline.heads`, groupes `classiques` et `toutes`
     développés par `head_benchmark.expand_methods`) sur le stock de chaque encodeur de
@@ -1617,7 +1936,8 @@ def step_tetes(chain: Chain) -> StepResult:
     meilleure tête et la façon de la déployer ; puis entraînement des têtes déployables de
     `pipeline.score_heads` (têtes ENTRAÎNÉES et qui scorent) pour chaque encodeur de
     `pipeline.score_encoders`. Stock absent ou vide : sauté, et dit. Plusieurs cibles : un
-    benchmark par cible et par stock (S43 de l'audit de portabilité)."""
+    benchmark par cible et par stock (S43 de l'audit de portabilité). Rien de comparé, sans
+    échec : dit en dernière ligne (`no_comparison_text`)."""
     from kit.evaluation.head_benchmark import expand_methods
     from kit.inputs.frozen import guard_message
     from kit.inputs.labels import TARGET_CODES
@@ -1625,12 +1945,14 @@ def step_tetes(chain: Chain) -> StepResult:
     cfg = chain.cfg
     settings = pipeline_settings(cfg)
     result = chain.start("tetes")
+    if not _decision_readable(chain, result):
+        return result
     methods = expand_methods(settings["heads"]) if settings["heads"] else None
     to_deploy, refused = deployable_heads(settings["score_heads"])
     result.settings = {
         "pipeline.heads (comparées)": ", ".join(settings["heads"])
         + (
-            f" ({len(methods)} têtes)"
+            f" ({_heads_count(len(methods))})"
             if methods
             else " (liste par défaut de kit <détecteur> heads)"
         ),
@@ -1655,14 +1977,17 @@ def step_tetes(chain: Chain) -> StepResult:
         chain.say(result, guard)
     # S43 : une cible à la fois (ses positifs contre tout le reste), jamais leur réunion.
     targets = TARGET_CODES if len(TARGET_CODES) > 1 else (None,)
+    skipped: dict[str, str] = {}
     for name in settings["encoders"]:
         stock = _usable_stock(chain, result, con, name)
         if stock is None:
+            skipped[name] = "stock"
             continue
         here = ensure_tokens(chain, result, name, methods)  # F5
         if methods and not here:  # que des têtes à jetons, sans objet ici (dit)
+            skipped[name] = "jetons"
             continue
-        count = f"{len(here)} têtes" if here else "liste par défaut de kit <détecteur> heads"
+        count = _heads_count(len(here)) if here else "liste par défaut de kit <détecteur> heads"
         for target in targets:
             which = f", cible {target}" if target else ""
             chain.say(result, f"benchmark des têtes de {stock} ({count}{which}) :")
@@ -1674,6 +1999,8 @@ def step_tetes(chain: Chain) -> StepResult:
                 continue
             for line in lines:
                 chain.say(result, line)
+            result.compared += 1
+            result.unmeasured += [line for line in lines if line.startswith(NO_MEASURE)]
             best = best_head(out["table"])
             if best is not None:
                 deployable = not deployable_heads([best["head"]])[1]
@@ -1688,6 +2015,7 @@ def step_tetes(chain: Chain) -> StepResult:
                     f"meilleure tête de {stock}{which} (enregistrements) : {best['head']}, "
                     f"{ap_line(best)} ; {how}",
                 )
+    result.nothing_compared = not result.compared and result.ok  # un échec dit déjà pourquoi
     if refused:
         chain.say(result, f"têtes de score_heads non déployables, ignorées : {', '.join(refused)}")
     for name in settings["score_encoders"]:
@@ -1698,6 +2026,8 @@ def step_tetes(chain: Chain) -> StepResult:
             continue
         chain.say(result, f"entraînement de {', '.join(to_deploy)} sur {stock} :")
         train_heads(chain, result, con, stock, to_deploy)
+    if result.nothing_compared:  # en dernier : la page ne lit que la fin de la sortie
+        chain.say(result, no_comparison_text(skipped))
     con.close()
     return result
 
@@ -1745,6 +2075,8 @@ def step_scores(chain: Chain) -> StepResult:
     cfg = chain.cfg
     settings = pipeline_settings(cfg)
     result = chain.start("scores")
+    if not _decision_readable(chain, result):
+        return result
     methods, refused = deployable_heads(settings["score_heads"])
     result.settings = {
         "pipeline.score_encoders": ", ".join(settings["score_encoders"]) or "aucun",
@@ -1761,6 +2093,8 @@ def step_scores(chain: Chain) -> StepResult:
     if con is None:
         chain.fail(result, _missing_database(cfg))
         return result
+    if notice := redo_notice(cfg):  # heures mêlées : les courbes d'activité seraient fausses
+        chain.say(result, f"attention : {notice}")
     incomplete: set[str] = set()
     encoded: list[str] = []
     plans = {n: encoding_plan(con, cfg, n, False) for n in settings["score_encoders"]}
@@ -1982,6 +2316,8 @@ def plan(
         elif raw.is_dir():
             sets = sorted(p.name for p in raw.iterdir() if p.is_dir() and p.name[0] != ".")
             lines.append(f"  inventaire de {len(sets)} jeux sous {raw} : {', '.join(sets)}")
+            if notice := redo_notice(cfg):
+                lines.append(f"  attention : {notice}")
         else:
             lines.append(f"  dossier audio introuvable : {raw}")
         received = received_dir(cfg)
@@ -2058,6 +2394,7 @@ def run_pipeline(
     config_file: Path | None = None,
     awake: Callable[[], contextlib.AbstractContextManager] | None = None,
     pause_s: float = RETRY_PAUSE_S,
+    reingest: bool = False,
 ) -> int:
     """Enchaîne les étapes demandées (`ordered_steps` ; aucune : toutes) et rend le code de
     sortie : 0 si aucune n'a échoué, 1 sinon. La machine est tenue éveillée de la première
@@ -2067,14 +2404,15 @@ def run_pipeline(
     l'encodage. Une étape qui échoue (ou lève une erreur inattendue : message, pas de trace)
     n'arrête pas les suivantes ; une erreur inattendue garde au journal ce que l'étape avait
     déjà lu et fait (`Chain.current`). Chaque étape est écrite au journal (`write_journal`) dès
-    qu'elle finit. `dry_run` : `plan` affiché, rien d'autre (pas de mise en éveil)."""
+    qu'elle finit. `dry_run` : `plan` affiché, rien d'autre (pas de mise en éveil). `reingest` :
+    l'étape `inventaire` relit aussi les fichiers déjà inventoriés (`Chain.reingest`)."""
     steps = ordered_steps(steps)
     pipeline_settings(cfg)  # erreur de config avant toute étape
     if dry_run:
         for line in plan(cfg, steps, config_file):
             echo(line)
         return 0
-    chain = Chain(cfg, echo, runner, config_file, awake, pause_s)
+    chain = Chain(cfg, echo, runner, config_file, awake, pause_s, reingest=reingest)
     failed = []
     with _awake(chain):
         for step in steps:
@@ -2094,7 +2432,7 @@ def run_pipeline(
             except OSError as error:
                 echo(f"journal impossible à écrire : {error}")
             else:
-                echo(f"{step} : {'terminé' if result.ok else 'ÉCHEC'} en "
+                echo(f"{step} : {result.done if result.ok else 'ÉCHEC'} en "
                      f"{_duration(result.seconds)} ; journal {journal}")  # fmt: skip
             if not result.ok:
                 failed.append(step)

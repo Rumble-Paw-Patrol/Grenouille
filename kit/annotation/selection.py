@@ -8,7 +8,8 @@ par `kit … annotate`. La colonne `source` suit la fenêtre jusqu'au label : on
 méthode a trouvé quoi.
 
 - `active` : file 60-20-20 (incertains, meilleurs scores, aléatoire stratifié micro × heure),
-  proportions réglables ; baseline, plus d'aléatoire en début d'entraînement ;
+  proportions réglables ; baseline, plus d'aléatoire en début d'entraînement ; `quota_point`,
+  facultatif, limite les enregistrements qu'un score choisit sur un même point d'écoute ;
 - `positive_mining` : fenêtres proches des positifs, moins les négatifs annotés ; positifs
   faciles, amorcer un nouveau site ;
 - `coverage` : les fenêtres les plus éloignées de tout ce qui est déjà annoté (k-centres) ;
@@ -247,6 +248,33 @@ def _best_windows(con: sqlite3.Connection, model_id: str, recording_ids) -> pd.D
 # --- Méthodes ----------------------------------------------------------------------------------
 
 
+def listening_points(rec: pd.DataFrame, cfg: dict) -> pd.Series:
+    """Point d'écoute de chaque enregistrement de `rec` (`dataset`, `site`, `mic_id`) : le triplet
+    (jeu, site, micro) ; dans le jeu des stations du plan, la station garde ses enregistreurs
+    successifs (`plan.station_of`, la table que lit `plan.point_levels`). Un micro inconnu compte
+    pour un seul point par site."""
+    from kit.annotation.plan import _nfc, plan_datasets, station_of
+
+    stations, stations_set = {}, None
+    if (cfg.get("plan") or {}).get("stations_2023"):
+        _points, stations_set = plan_datasets(cfg)
+        stations = {(_nfc(s), str(m)): point for (s, m), point in station_of(cfg).items()}
+    points = []
+    for dataset, site, mic in rec[["dataset", "site", "mic_id"]].fillna("?").astype(str).to_numpy():
+        point = f"{_nfc(site)}/{mic}"
+        if dataset == stations_set:
+            point = stations.get((_nfc(site), mic), point)
+        points.append(f"{dataset}/{point}")
+    return pd.Series(points, index=rec.index, dtype=object)
+
+
+def _within_quota(ranked: pd.DataFrame, n: int, quota: int, taken: pd.Series) -> pd.DataFrame:
+    """Les `n` premières lignes de `ranked`, `quota` au plus par point d'écoute (`point`), les
+    points déjà choisis (`taken`) compris."""
+    used = ranked["point"].map(taken.value_counts()).fillna(0)
+    return ranked[ranked.groupby("point").cumcount() + used < quota].head(n)
+
+
 def build_queue(
     scores: pd.DataFrame,
     labels: pd.DataFrame,
@@ -254,6 +282,7 @@ def build_queue(
     mix: tuple[float, float, float] = (0.6, 0.2, 0.2),
     threshold: float = 0.0,
     seed: int = 0,
+    quota_point: int | None = None,
 ) -> pd.DataFrame:
     """File de vérification pour l'apprentissage actif (§5) : `n` enregistrements non encore
     étiquetés, 60 % incertains, 20 % scores maximaux, 20 % aléatoire stratifié (micro, heure).
@@ -263,9 +292,17 @@ def build_queue(
     scores : recording_id, score, mic_id, hour (heure locale) ; labels : recording_id déjà vus.
     `threshold` : seuil de décision courant (0 pour un logit), les incertains en sont les plus
     proches. Colonne `reason` ∈ {uncertain, top, random}.
+
+    `quota_point` (défaut : aucun) : enregistrements au plus par point d'écoute (colonne `point`
+    de `scores`) dans les deux parts qu'un score choisit, prises ensemble. La part aléatoire n'est
+    pas limitée : elle garde son tirage, qui ne dépend d'aucun score. Les enregistrements déjà
+    écoutés ne comptent pas : le quota vaut pour cette file. S'il ne laisse pas assez
+    d'enregistrements, la file est plus courte, et `attrs["quota_short"]` dit de combien.
     """
     if abs(sum(mix) - 1) > 1e-9:
         raise ValueError("les proportions de la file doivent sommer à 1")
+    if quota_point is not None and quota_point < 1:
+        raise ValueError(f"quota par point d'écoute : {quota_point} (attendu : au moins 1)")
     rng = np.random.default_rng(seed)
     pool = scores[~scores["recording_id"].isin(labels["recording_id"])].copy()
     n = min(n, len(pool))
@@ -273,14 +310,28 @@ def build_queue(
     n_rand = n - n_unc - n_top
 
     pool["_dist"] = (pool["score"] - threshold).abs()
-    uncertain = pool.nsmallest(n_unc, "_dist").assign(reason="uncertain")
+    if quota_point is None:
+        uncertain = pool.nsmallest(n_unc, "_dist")
+    else:
+        ranked = pool.sort_values("_dist", kind="stable")
+        uncertain = _within_quota(ranked, n_unc, quota_point, pool["point"].iloc[:0])
     pool = pool.drop(uncertain.index)
-    top = pool.nlargest(n_top, "score").assign(reason="top")
+    if quota_point is None:
+        top = pool.nlargest(n_top, "score")
+    else:
+        ranked = pool.sort_values("score", ascending=False, kind="stable")
+        top = _within_quota(ranked, n_top, quota_point, uncertain["point"])
     pool = pool.drop(top.index)
+    uncertain, top = uncertain.assign(reason="uncertain"), top.assign(reason="top")
     random = _stratified_sample(pool, n_rand, rng).assign(reason="random")
 
     queue = pd.concat([uncertain, top, random]).drop(columns="_dist")
-    return queue.sample(frac=1.0, random_state=seed).reset_index(drop=True)  # ordre mélangé
+    queue = queue.sample(frac=1.0, random_state=seed).reset_index(drop=True)  # ordre mélangé
+    if quota_point is not None:
+        missing = n_unc + n_top - len(uncertain) - len(top)
+        if (short := min(missing, n - len(queue))) > 0:
+            queue.attrs["quota_short"] = {"quota": quota_point, "missing": short}
+    return queue
 
 
 def _stratified_sample(pool: pd.DataFrame, n: int, rng: np.random.Generator) -> pd.DataFrame:
@@ -303,11 +354,11 @@ def _stratified_sample(pool: pd.DataFrame, n: int, rng: np.random.Generator) -> 
 
 
 def active_candidates(
-    con, cfg, encoder_id, n=None, mix=None, version="default", target=None, **_
+    con, cfg, encoder_id, n=None, mix=None, version="default", target=None, quota_point=None, **_
 ) -> pd.DataFrame:
     """File 60-20-20 (proportions `mix`, défaut `active.mix`), unité l'enregistrement ; on
     écoute sa fenêtre de score maximal. `service.make_queue` retire elle-même les points
-    d'écoute de test."""
+    d'écoute de test. `quota_point` : voir `build_queue` ; aucun par défaut."""
     from kit.service import make_queue
 
     model_id, params = _head_model(con, encoder_id, version, target, cfg)
@@ -319,10 +370,14 @@ def active_candidates(
         params["version"],
         tuple(mix) if mix else None,
         params["target"],
+        quota_point,
     )
     best = _best_windows(con, model_id, queue["recording_id"])
     out = queue[["recording_id", "reason"]].merge(best, on="recording_id", how="inner")
-    return _finish(con, out, "active_" + out["reason"], "active")
+    out = _finish(con, out, "active_" + out["reason"], "active")
+    if short := queue.attrs.get("quota_short"):
+        out.attrs["quota_short"] = short
+    return out
 
 
 def positive_mining_candidates(
@@ -952,6 +1007,19 @@ def test_points_note(queue: pd.DataFrame) -> str:
     return f"{n} enregistrements des points d'écoute de test du plan écartés avant le choix"
 
 
+def quota_note(queue: pd.DataFrame) -> str:
+    """De combien le quota par point d'écoute raccourcit une file `active`, et pourquoi ; vide
+    sans quota, ou si la file est remplie."""
+    short = queue.attrs.get("quota_short")
+    if not short:
+        return ""
+    return (
+        f"file plus courte de {short['missing']} à cause du quota de {short['quota']} par point "
+        "d'écoute : pour les parts choisies par un score, chaque point d'écoute a donné son quota "
+        "ou tout ce qu'il lui restait à écouter"
+    )
+
+
 def queue_dir(cfg: dict) -> Path:
     """`paths.queues` (une file par dossier) ; à défaut, `files_ecoute/` du dossier d'annotations
     du détecteur (`detecteurs/<Nom>/annotations/files_ecoute/` : le poste de chaque détecteur a
@@ -994,7 +1062,7 @@ def _queue_readme(candidates: pd.DataFrame, name: str, about: dict | None) -> st
         lines += ["## Réglages", ""]
         lines += [f"- {key} : {value}" for key, value in about.items() if value not in (None, "")]
         lines.append("")
-    if note := test_points_note(candidates):
+    for note in filter(None, (test_points_note(candidates), quota_note(candidates))):
         lines += [f"{note}.", ""]
     for column, title in (("reason", "Motifs"), ("site", "Sites")):
         if column in candidates and candidates[column].notna().any():

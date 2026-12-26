@@ -3,8 +3,9 @@ d'écoute, et une part tirée par plan.
 
     uv run --no-sync python scripts/strategie_ecoute/proposer_file.py --n 120
 
-Aucune commande du kit ne le fait : `select --method active` n'a pas de quota par point d'écoute et
-n'écarte pas les points d'écoute de test. Ici sont écartés :
+`select --method active --quota-point 2` s'en approche depuis le 26/12/2026, mais peut prendre deux
+enregistrements du même jour et ne met pas de côté Mataroni en mai 2026, Gabaret et Pai. Ici sont
+écartés :
 
 - les points d'écoute de test (garde du kit, `inputs/frozen.reserved_recordings`) ;
 - Mataroni en mai 2026, gardé pour le contrôle après le choix du modèle ;

@@ -7,10 +7,10 @@ Le tableau de bord des encodeurs et des têtes d'un détecteur : l'étape 5 (`5_
 | Fichier | Lignes | Rôle |
 |---|---|---|
 | [`donnees.py`](donnees.py) | 781 | ce que montre chaque onglet, sans Streamlit : rapports de têtes, comparaison des encodeurs, débit et stocks, licences, logits |
-| [`graphiques.py`](graphiques.py) | 243 | les graphiques Altair (forêt d'intervalles, écarts appariés, barres classées, part par heure), aux couleurs du poste |
-| [`page.py`](page.py) | 800 | la page : `render(cfg)`, les six onglets, les calculs gardés en mémoire |
+| [`graphiques.py`](graphiques.py) | 269 | les graphiques Altair (forêt d'intervalles, écarts appariés, barres classées, part par heure), aux couleurs du poste |
+| [`page.py`](page.py) | 878 | la page : `render(cfg)`, les six onglets, les calculs gardés en mémoire |
 | [`app.py`](app.py) | 41 | le script Streamlit autonome : configuration de page, puis `render` |
-| [`lancement.py`](lancement.py) | 60 | la ligne de commande Streamlit et son environnement (`kit <détecteur> tableau`) |
+| [`lancement.py`](lancement.py) | 68 | la ligne de commande Streamlit et son environnement (`kit <détecteur> tableau`) |
 | [`licences.yaml`](licences.yaml) | 157 | le registre des licences des encodeurs : une entrée par encodeur de `encoders.models`, avec la source et la date du relevé |
 | [`__init__.py`](__init__.py) | 14 | une docstring, aucun code |
 
@@ -158,32 +158,36 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 
 Altair, rendu par `st.altair_chart(theme=None)` : les couleurs sont celles du poste d'annotation, pas celles de Streamlit. Règles de la compétence dataviz : une couleur d'accent pour ce qui est mis en avant (la référence, un écart significatif), du gris pour le reste ; traits de 2 px, points de 8 px cerclés de la couleur du fond, barres de 16 px aux bouts arrondis ; une infobulle sur chaque marque ; un tableau sous chaque graphique (en clair, le gris du contexte est sous 3:1 de contraste). Tests : [`tests/tableau/test_graphiques.py`](../../tests/tableau/test_graphiques.py).
 
-#### `PALETTES`, constantes de taille — [graphiques.py:24](graphiques.py#L24)
+#### `PALETTES`, constantes de taille — [graphiques.py:25](graphiques.py#L25)
 
 - `PALETTES` : sombre (par défaut, comme le poste) et clair : surface, encre, texte atténué, grille, axes, accent, contexte, et trois teintes de série vérifiées par le validateur de la compétence dataviz (`validate_palette.py --pairs all`, dans les deux modes).
 - `ROW_PX = 38` (hauteur d'une ligne de forêt), `BAR_PX = 16`, `MIN_HEIGHT = 110`, `PADDING` (64 px à droite pour la valeur écrite au bout du trait), `AXIS` (6 graduations au plus).
 
-#### `palette(theme)`, `_configure(chart, theme)` — [graphiques.py:59](graphiques.py#L59)
+#### `palette(theme)`, `_configure(chart, theme)` — [graphiques.py:60](graphiques.py#L60)
 
 - `palette` : la palette du thème, sombre pour tout autre valeur que « light ». `_configure` : fond transparent, police, couleurs des axes et de la grille, taille des libellés.
 
-#### `forest(frame, label, value, lo, hi, *, emphasis, title, domain, tooltip, fmt, theme)` — [graphiques.py:84](graphiques.py#L84)
+#### `forest(frame, label, value, lo, hi, *, emphasis, title, domain, tooltip, fmt, theme)` — [graphiques.py:104](graphiques.py#L104)
 
-- Dessine : une ligne par élément, point (valeur) et trait (intervalle), triées par valeur décroissante, la valeur écrite au bout du trait. `emphasis` : colonne booléenne des lignes en couleur d'accent. `fmt` : formats d3 de l'axe et de la valeur (AP : `.2f`, `.3f` ; part : `.1%`, `.2%`).
+- Dessine : une ligne par élément, point (valeur) et trait (intervalle), triées par valeur décroissante, la valeur écrite au bout du trait. `emphasis` : colonne booléenne des lignes en couleur d'accent. `fmt` : formats d3 de l'axe et de la valeur (AP : `.2f`, `.3f` ; part : `.1%`, `.2%`). Sans intervalle (NaN), la valeur s'écrit à côté du point.
 
-#### `difference(frame, label, diff, lo, hi, *, significant, title, tooltip, theme)` — [graphiques.py:126](graphiques.py#L126)
+#### `FLAT_PAD`, `_domain(frame, columns, within=True)` — [graphiques.py:86](graphiques.py#L86)
+
+- Domaine de l'axe quand toutes les valeurs dessinées sont égales, None sinon. Une AP de 1 à l'intervalle [1 ; 1] donnait un axe de longueur nulle et un graphique vide ; l'axe va maintenant de 0,95 à 1.
+
+#### `difference(frame, label, diff, lo, hi, *, significant, title, tooltip, theme)` — [graphiques.py:149](graphiques.py#L149)
 
 - Dessine : les écarts appariés à la référence, leur intervalle et la ligne du zéro en pointillé ; en accent ceux qui restent significatifs après Holm. Le tableau sous le graphique le dit en toutes lettres (« ✓ oui », « ✗ non »).
 
-#### `ranked_bars(frame, label, value, *, emphasis, title, fmt, tooltip, theme)` — [graphiques.py:169](graphiques.py#L169)
+#### `ranked_bars(frame, label, value, *, emphasis, title, fmt, tooltip, theme)` — [graphiques.py:195](graphiques.py#L195)
 
 - Dessine : des barres horizontales classées, une teinte (accent pour `emphasis`), la valeur au bout. Sert au débit des encodeurs, ceux du détecteur en accent.
 
-#### `share_by_hour(frame, *, x, part, lo, hi, title, theme)` — [graphiques.py:202](graphiques.py#L202)
+#### `share_by_hour(frame, *, x, part, lo, hi, title, theme)` — [graphiques.py:228](graphiques.py#L228)
 
 - Dessine : une part par heure locale (0 à 23), ligne de 2 px, bande de l'intervalle à 10 % d'opacité, marqueurs. Une seule série : le titre de la section la nomme, pas de légende.
 
-#### `_tip(frame, column)` — [graphiques.py:237](graphiques.py#L237)
+#### `_tip(frame, column)` — [graphiques.py:263](graphiques.py#L263)
 
 - L'infobulle d'une colonne : nombres à trois décimales, entiers tels quels, texte sinon.
 
@@ -199,7 +203,15 @@ Altair, rendu par `st.altair_chart(theme=None)` : les couleurs sont celles du po
 
 - `_theme` : clair ou sombre, d'après Streamlit (`st.context.theme.type`), pour les couleurs des graphiques. `_chart` : un graphique Altair sur toute la largeur, sans le thème de Streamlit. `_kpis` : une rangée de tuiles (libellé, valeur, note). `_meters` : une liste de jauges (nom, part, chiffre), la part arrêtée à 100 %. `_num`, `_int` : nombres à la française (virgule décimale, espace des milliers), « — » pour une valeur manquante. `_verdicts` : les colonnes de significativité en toutes lettres. `_oof_stamp` : la date du plus récent fichier de scores hors fold.
 
-#### `_key(cfg)` — [page.py:142](page.py#L142)
+#### `COLUMN_TEXTS`, `column_text(name)`, `_columns(frame, fmt, **formats)` — [page.py:146](page.py#L146)
+
+- Les en-têtes des tableaux en français ; les données gardent le nom du fichier, rappelé en infobulle. `column_text` compose aussi « rappel à la précision 0.1, borne basse » (`recall@p0.1_lo`). Une colonne inconnue garde son nom.
+
+#### `NO_AP` — [page.py:48](page.py#L48)
+
+- Le texte montré à la place du graphique quand aucune AP n'a pu être calculée.
+
+#### `_key(cfg)` — [page.py:242](page.py#L242)
 
 - La clé de cache d'un détecteur : son dossier et ses chemins (`donnees.places`). Deux détecteurs, ou le même avec une autre `--config`, n'ont jamais le même cache ; la config elle-même n'est pas hachée (argument `_cfg` des fonctions gardées en mémoire).
 
@@ -207,31 +219,31 @@ Altair, rendu par `st.altair_chart(theme=None)` : les couleurs sont celles du po
 
 - `_head_report`, `_comparison`, `_oof_sources`, `_stocks`, `_stock_count`, `_logits`, `_context`, `_classifiers` : les fonctions de `donnees.py` sous `st.cache_data`, clées par le détecteur et la date des fichiers qu'elles lisent (rapport, scores hors fold, base, lots de logits). Un fichier réécrit est relu ; sinon, l'onglet s'ouvre sans recalcul.
 
-#### `render(cfg, habiller=True)` — [page.py:223](page.py#L223)
+#### `render(cfg, habiller=True)` — [page.py:323](page.py#L323)
 
 - Fait : pose la feuille (l'habillage du poste en plus si `habiller`), le surtitre `kit <dossier> tableau · 5_visualiser`, le titre, les chemins lus (rapports, base en lecture seule, stocks), puis les onglets. Seul l'onglet ouvert est calculé (`st.tabs(on_change="rerun")` et `.open`) : la comparaison des encodeurs ou la lecture des logits ne se lancent pas à l'ouverture de la page.
 
-#### `_overview` — [page.py:258](page.py#L258)
+#### `_overview` — [page.py:358](page.py#L358)
 
 - Tuiles : encodeurs du détecteur, rapports de têtes, sources hors fold, encodeurs libres d'usage commercial. Puis, au niveau choisi, l'AP de chaque encodeur avec sa tête de référence (en accent) et sa meilleure tête (en gris, choisie après coup), lue dans les rapports. Chaque encodeur y est jugé sur ses propres enregistrements : l'écart apparié est dans l'onglet suivant.
 
-#### `_encoders` — [page.py:347](page.py#L347)
+#### `_encoders` — [page.py:450](page.py#L450)
 
 - Tuiles : enregistrements communs, positifs, référence (fixée par la config ou choisie après coup), tirages avec remise et minimum pour Holm. Avertissements : référence choisie après coup ; trop peu de tirages pour que Holm conclue ; sources calculées sur d'autres labels qu'aujourd'hui (empreinte changée : chiffres à relancer). Puis la forêt des AP, les écarts appariés avec Holm, le rappel aux précisions plancher et par site.
 
-#### `_heads` — [page.py:477](page.py#L477)
+#### `_heads` — [page.py:571](page.py#L571)
 
 - Le rapport de têtes d'un stock (sans les numéros R74 et R80 du titre du rapport) : tuiles (têtes comparées, positifs, négatifs, date du rapport), forêt des AP (la référence en accent), verdict de la sélection honnête, écarts à la référence avec Holm, tableau complet.
 
-#### `_cost` — [page.py:538](page.py#L538)
+#### `_cost` — [page.py:634](page.py#L634)
 
 - Le débit mesuré (barres, la machine de la mesure ; une mesure par encodeur, sans répétition : pas d'intervalle, et la page le dit), puis les stocks : une jauge par stock, fenêtres sur disque sur fenêtres attendues (en mode `annotated`, du corpus ou des annotés selon `gauge_reference`, et le chiffre dit lequel), et le tableau. Le compte des enregistrements distincts d'un stock se lance sur demande.
 
-#### `_licences` — [page.py:642](page.py#L642)
+#### `_licences` — [page.py:729](page.py#L729)
 
 - La règle du projet (DECISIONS n° 156 : poids publics et licence qui permet l'usage par l'ONF, EPIC), les tuiles par usage commercial, le registre ; par défaut les seuls encodeurs du détecteur.
 
-#### `_logit_tab`, `_logit_stock` — [page.py:667](page.py#L667)
+#### `_logit_tab`, `_logit_stock` — [page.py:754](page.py#L754)
 
 - Un stock de logits, trois classes au plus (chaque classe lue coûte de l'ordre d'une minute sur le disque externe) : tuiles, distribution des logits, puis pour une classe et un quantile (q99, q99,9, q99,99) la part des enregistrements au-dessus du seuil par heure locale et par site, avec Wilson. En bas, les classifieurs d'origine gardés à l'encodage, lus seulement si on le demande.
 
@@ -243,15 +255,19 @@ Même mécanique que le poste d'annotation (`kit … annotate`). Tests : [`tests
 
 - `config_file` : le `--config` passé après `--`, sinon `$KIT_CONFIG`, sinon None (la config du détecteur). `main` : charge la config du détecteur de `KIT_DETECTEUR`, pose la page (titre « Encodeurs et têtes · <détecteur> », pleine largeur) et appelle `render`. Appelée à l'import : c'est le script que lance Streamlit.
 
-#### `lancement.command(config_file=None, port=None)` — [lancement.py:25](lancement.py#L25)
+#### `lancement.command(config_file=None, port=None)` — [lancement.py:34](lancement.py#L34)
 
 - Renvoie : `python -m streamlit run app.py [--server.port <port>] -- [--config <fichier absolu>]`.
 
-#### `lancement.environment(cfg, base=None)` — [lancement.py:36](lancement.py#L36)
+#### `lancement.QUIET_ENV` — [lancement.py:27](lancement.py#L27)
+
+- Variables d'environnement qui retirent ce que Streamlit ajoute de lui-même : question sur l'adresse mail, bouton « Deploy », bulle « Help agents write better apps ». Reprises par l'application.
+
+#### `lancement.environment(cfg, base=None)` — [lancement.py:45](lancement.py#L45)
 
 - Renvoie : l'environnement de Streamlit : le thème du poste (`style.theme_env`) sous l'environnement existant (une variable `STREAMLIT_THEME_…` déjà posée garde la main), pas de question sur l'adresse mail au premier lancement, et `KIT_DETECTEUR` sur le dossier du détecteur de la commande, qui l'emporte sur une valeur héritée.
 
-#### `lancement.open_dashboard(cfg, config_file=None, port=None)` — [lancement.py:46](lancement.py#L46)
+#### `lancement.open_dashboard(cfg, config_file=None, port=None)` — [lancement.py:54](lancement.py#L54)
 
 - Fait : choisit et réserve le port (`core/ports.py` : 8501 s'il est libre, sinon celui du tableau de ce projet), écrit l'adresse, lance Streamlit et attend qu'il s'arrête (Ctrl+C, fenêtre fermée) ; renvoie son code de sortie. Un `port` demandé et déjà pris : message, code 1, rien n'est lancé. N'importe pas Streamlit : la CLI reste légère.
 

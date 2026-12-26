@@ -2751,7 +2751,7 @@ def benchmark_all(
 SELECT_OPTIONS = {
     "n": "--n", "mix": "--mix", "version": "--head", "dataset": "--dataset",
     "negatives": "--no-negatives", "mode": "--mode", "site": "--site", "sites": "--site",
-    "whole": "--whole",
+    "whole": "--whole", "quota_point": "--quota-point",
 }  # fmt: skip
 
 
@@ -2798,6 +2798,16 @@ def select(
     mix: Annotated[
         str | None, typer.Option(help="active : proportions incertains,top,aléatoire.")
     ] = None,
+    quota_point: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            help="active : enregistrements au plus par point d'écoute (jeu, site, micro ; une "
+            "station garde ses micros successifs) parmi ceux qu'un score choisit. La part "
+            "aléatoire et les enregistrements déjà écoutés ne comptent pas. La file peut en être "
+            "plus courte. Défaut : aucun quota.",
+        ),
+    ] = None,
     mode: Annotated[
         str | None,
         typer.Option(help="negative_mining : unlikely ou false_friends ; gaps : scores ou labels."),
@@ -2842,7 +2852,12 @@ def select(
     """Outil de sélection (DECISIONS n° 99) : une méthode, une file files/<nom>/ (candidats.csv,
     LISEZMOI.md) pour le poste d'annotation. Remplace `queue` (`--method active`) et `search`
     (`--method positive_mining`)."""
-    from kit.annotation.selection import select_candidates, test_points_note, write_queue
+    from kit.annotation.selection import (
+        quota_note,
+        select_candidates,
+        test_points_note,
+        write_queue,
+    )
 
     cfg = _cfg(ctx)
     options: dict[str, Any] = {"seed": seed}
@@ -2852,6 +2867,8 @@ def select(
         options["mix"] = [float(v) for v in _split(mix)]
         if len(options["mix"]) != 3:
             raise typer.BadParameter("--mix attend trois proportions, par exemple 0.6,0.2,0.2")
+    if quota_point is not None:
+        options["quota_point"] = quota_point
     if head:
         options["version"] = head
     if cible:
@@ -2882,6 +2899,8 @@ def select(
         what = "enregistrements tout écoutés" if method == "random" else "fenêtres déjà écoutées"
         typer.echo(f"  {skipped} {what} écartés du tirage (F52)")
     if note := test_points_note(queue):  # avant « aucun candidat », qu'elle peut expliquer
+        typer.echo(f"  {note}")
+    if note := quota_note(queue):
         typer.echo(f"  {note}")
     if queue.empty:
         typer.echo("aucun candidat")
