@@ -37,19 +37,19 @@ Aucun import de Streamlit : chaque fonction se teste seule. Tests : [`tests/tabl
 - `HEAD_PREFIX = "tetes_"`, `HEAD_COLUMNS` : un rapport de têtes est un `tetes_<stock>.csv` qui a au moins ces colonnes. `LEVELS` : niveaux enregistrement et fenêtre. `THROUGHPUT_FILE = "debit.csv"`.
 - `LOGIT_KEYS`, `LOGIT_LOTS` : colonnes de clé et fichiers d'un stock de logits (scripts/encodage/logits_perch_v2.py) ; le reste des colonnes est une classe par colonne. `LOGIT_QUANTILES`, `LOGIT_THRESHOLDS` : ce que dit le résumé des logits. `ALPHA = 0.05`.
 
-#### `Places`, `places(cfg)` — [donnees.py:69](donnees.py#L69)
+#### `Places`, `places(cfg)` — [donnees.py:68](donnees.py#L68)
 
 - Renvoie : les chemins où lit le tableau : rapports, stocks d'embeddings, base, et les dossiers de logits possibles, dans l'ordre (`<embeddings>/../logits`, puis le dossier au-dessus de celui de la base ; sans doublon). Pour Blanci, les deux donnent `data/logits/` sur le disque externe.
 - Lot 10 de l'audit de portabilité (21/12/2026) (B11) : une base à la racine d'un disque (`E:/detecteur.sqlite`) prend le dossier de la base (avant : `IndexError`, tout le tableau tombait) ; même garde dans `scripts/encodage/logits_perch_v2.py`. `default_logit_classes(stock, classes)` (F71) : la classe que `cibles.yaml` déclare pour chaque cible (`foundation`), présente dans le stock, est cochée dans l'onglet Logits (avant : la première colonne).
 
-#### `open_database(cfg)`, `modified(path)` — [donnees.py:94](donnees.py#L94)
+#### `open_database(cfg)`, `modified(path)` — [donnees.py:93](donnees.py#L93)
 
 - `open_database` : la base en lecture seule (`pipeline.read_only_database` : `mode=ro&immutable=1`, ni `-wal` ni `-shm` créés à côté d'une base fermée), ou None si elle n'existe pas.
 - `modified` : la date de modification d'un fichier (0 s'il manque) ; clé de cache, pour qu'un rapport réécrit soit relu.
 
-#### `read_licences(path=LICENCES_FILE)` — [donnees.py:114](donnees.py#L114)
+#### `read_licences(path=LICENCES_FILE)` — [donnees.py:113](donnees.py#L113)
 
-- Renvoie : le registre, contrôlé. Une entrée sans l'un des `LICENCE_FIELDS`, ou un `usage_commercial` hors de `COMMERCIAL_USES` : `ValueError`. Pourquoi : une faute de frappe ne doit pas afficher un encodeur libre par erreur.
+- Renvoie : le registre, contrôlé. Une entrée sans l'un des `LICENCE_FIELDS`, ou un `usage_commercial` hors de `COMMERCIAL_USES` : `ValueError`. Pourquoi : une faute de frappe ne doit pas afficher un encodeur libre par erreur. Lu par `core/config.read_yaml` (26/12/2026) : un encodeur écrit deux fois est refusé aussi, avec ses deux lignes.
 
 #### `used_encoders(cfg, stock_names=None)` — [donnees.py:133](donnees.py#L133)
 

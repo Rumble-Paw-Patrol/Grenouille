@@ -38,6 +38,7 @@ from kit.core.config import (
     config_path,
     config_warnings,
     default_user_config,
+    deferred_faults,
     detector_path,
     load_config,
     project_path,
@@ -75,7 +76,12 @@ from kit.inputs.dataset import (
     load_spans,
 )
 from kit.inputs.frozen import freeze as freeze_recordings
-from kit.inputs.ingest import apply_clock_corrections, ingest_notes, metadata_offsets
+from kit.inputs.ingest import (
+    IngestReport,
+    apply_clock_corrections,
+    ingest_notes,
+    metadata_offsets,
+)
 from kit.inputs.ingest import ingest as run_ingest
 from kit.inputs.labels import (
     POSITIVE_LABELS,
@@ -300,6 +306,8 @@ def main(
     # la variable KIT_DETECTEUR que lisent `load_config` et la suite.
     try:
         ctx.obj = load_config(config or default_user_config())
+        if faults := deferred_faults(ctx.obj):  # sections que `load_config` laisse à l'application
+            raise ValueError(" ; ".join(faults))
     except ValueError as error:  # F65 : fichier illisible, chemins d'un autre… sans trace
         typer.echo(f"Erreur de configuration : {error}", err=True)
         raise typer.Exit(2) from error
@@ -545,23 +553,41 @@ def ingest(
 
     Inventorier les relevés dans l'ordre chronologique : un fichier déjà vu sous un autre
     chemin (reste de carte SD) est écarté comme doublon, le premier inventorié l'emporte.
+    --force relit les fichiers déjà connus, après un changement d'heure par exemple. Arrêtée en
+    route, ou sans tous ses fichiers, cette relecture est dite partout jusqu'à ce qu'elle soit
+    finie, et l'inventaire suivant du même dossier la reprend.
     """
+    from kit.pipeline import UNREAD, _reingest, ingest_again, redo_marker, redo_notice, redo_state
+
     cfg = _cfg(ctx)
     con = _db(cfg, create=True)
-    report = run_ingest(
-        con,
-        config_path(cfg, "raw"),
-        dataset,
-        cfg,
-        run_qc=qc,
-        hash_file=hash_files,
-        force=force,
-        scan=folder,
-        site=site,
-        # S71 : comme le clic 1 (`ingest_tree`), jamais de site ni de micro vide (cartes
-        # vidées à plat : site = micro = jeu), dossiers cachés ou système ignorés.
-        tree_layout=True,
-    )
+    raw = config_path(cfg, "raw")
+
+    def run(force: bool) -> IngestReport:
+        return run_ingest(
+            con,
+            raw,
+            dataset,
+            cfg,
+            run_qc=qc,
+            hash_file=hash_files,
+            force=force,
+            scan=folder,
+            site=site,
+            # S71 : comme le clic 1 (`ingest_tree`), jamais de site ni de micro vide (cartes
+            # vidées à plat : site = micro = jeu), dossiers cachés ou système ignorés.
+            tree_layout=True,
+        )
+
+    scope = _under_raw(raw, folder if folder is not None else raw / dataset)
+    again = None if scope is None else ingest_again(con, cfg, scope, force)
+    if again is None:  # dossier hors de la racine : `ingest` le refuse avant d'écrire
+        report = run(force)
+    else:
+        if not force:
+            typer.echo(f"relecture à finir ({again}) : tous les fichiers du dossier sont relus")
+        before = redo_state(redo_marker(cfg))
+        report = _reingest(con, cfg, before, lambda: [run(True)], scope)[0][0]
     typer.echo(
         f"{report.added} ajoutés, {report.skipped} déjà inventoriés, "
         f"{report.relocated} déplacés, {len(report.duplicates)} doublons écartés, "
@@ -570,6 +596,8 @@ def ingest(
     )
     for line in ingest_notes(report, cfg):  # S75, S76
         typer.echo(line)
+    if notice := redo_notice(cfg):
+        typer.echo(f"{UNREAD} : {notice}")
     blank, no_site = con.execute(
         "SELECT COUNT(*), COALESCE(SUM(site IS NULL OR site = ''), 0) FROM recordings "
         "WHERE dataset = ? AND (site IS NULL OR site = '' OR mic_id IS NULL OR mic_id = '')",
@@ -613,6 +641,76 @@ def ingest(
             csv.writer(f).writerows([header, *rows])
         names = {"errors": "erreurs", "duplicates": "doublons", "conflicts": "conflits"}
         typer.echo(f"détail ({names[kind]}) : {out}")
+
+
+def _under_raw(raw: Path, folder: Path) -> str | None:
+    """`folder` relatif à la racine audio, en « / » ; None s'il n'est pas dessous."""
+    try:
+        return folder.resolve().relative_to(raw.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+@app.command("rattacher")
+def relink(
+    ctx: typer.Context,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Rattacher (sans cette option : montrer seulement).")
+    ] = False,
+    dossier: Annotated[
+        str | None,
+        typer.Option(
+            "--dossier", help="Ancien dossier, tel qu'en base (« 2026/site_nord ») : lui seulement."
+        ),
+    ] = None,
+    vers: Annotated[
+        str | None,
+        typer.Option(
+            "--vers", help="Son nouveau nom, sous paths.raw : confirme que c'est un renommage."
+        ),
+    ] = None,
+) -> None:
+    """Dossier de site ou de micro renommé après l'inventaire : rattache ses enregistrements,
+    leurs écoutes, leurs embeddings et leurs scores au nouveau nom, et retire les doubles.
+
+    Le même son se reconnaît à l'empreinte de son fichier. Sans --apply, rien n'est écrit : la
+    commande montre ce qui serait changé et ce qui est refusé. Faire une copie de la base avant
+    (`kit <détecteur> copier-base`). Les fichiers audio ne sont jamais touchés.
+    """
+    from kit.embedding.store import StockBusy
+    from kit.inputs.ingest import apply_relink, plan_relink, relink_lines
+    from kit.pipeline import read_only_database, relinked
+
+    if vers is not None and dossier is None:
+        raise typer.BadParameter("à donner avec --dossier, l'ancien nom", param_hint="--vers")
+    cfg = _cfg(ctx)
+    _annotation_db(cfg)  # base absente : dit, code 1
+    con = _db(cfg) if apply else read_only_database(cfg)
+    try:
+        plan = plan_relink(con, cfg, dossier, vers)
+        for line in relink_lines(plan, cfg):
+            typer.echo(line)
+        n = len(plan.links)
+        if not apply:
+            typer.echo(
+                f"essai à blanc : {n} enregistrements à rattacher, {len(plan.refused)} refusés, "
+                "rien n'a été changé"
+                + (" (--apply pour rattacher, après une copie de la base)" if n else "")
+            )
+            return
+        report = apply_relink(con, cfg, plan)
+        relinked(cfg, {link.old["path"] for link in plan.links})
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:  # partition illisible
+        busy = " (rien n'est changé)" if isinstance(error, StockBusy) else ""
+        typer.echo(f"Erreur : {error}{busy}", err=True)
+        raise typer.Exit(1) from error
+    finally:
+        con.close()
+    typer.echo(f"rattachement : {n} enregistrements rattachés, {len(plan.refused)} refusés")
+    if report is not None:
+        typer.echo(f"détail : {report}")
+        typer.echo("Ensuite : relancer les scores (tableau des points et courbes), et refaire les "
+                   "folds tirés avant, qui citent les anciens noms.")  # fmt: skip
 
 
 @app.command("copier-base")

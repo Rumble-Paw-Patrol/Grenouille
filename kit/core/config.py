@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -104,6 +105,15 @@ class _Loader(yaml.SafeLoader):
                 )
         return node
 
+    def construct_object(self, node: yaml.Node, deep: bool = False) -> Any:
+        """Une valeur impossible (date 2026-13-45) : PyYAML ne dit pas où, on le note."""
+        try:
+            return super().construct_object(node, deep)
+        except ValueError as error:
+            if getattr(error, "problem_mark", None) is None:
+                error.problem_mark = node.start_mark
+            raise
+
 
 # (fragment du message de PyYAML, cause fréquente et quoi faire), le premier qui convient. Cherché
 # dans `problem` et `context`, jamais dans la ligne du fichier que PyYAML recopie ; un fragment
@@ -177,6 +187,64 @@ YAML_CAUSES = (
 )
 
 
+# « unit:recording » : un nom, un deux-points et la valeur collée. Ni un disque (D:/terrain, D:\\x :
+# une seule lettre) ni une adresse (http://…). Le nom peut être entre guillemets (dossiers).
+_GLUED = re.compile(
+    r"\s*(?:- +)?(?![^\W\d]:[/\\])"
+    r"(?P<key>[^\W\d][\w.\-]*|\"[^\"]*\"|'[^']*'):(?!//)(?P<value>[^\s:].*)"
+)
+_GLUED_ERRORS = (
+    "mapping values are not allowed", "could not find expected ':'", "expected <block end>"
+)  # fmt: skip
+
+
+def _written_apart(match: re.Match[str]) -> str:
+    return f"« {match['key']}: {match['value'].rstrip()} »"
+
+
+def _forgotten_space(match: re.Match[str]) -> str:
+    return f"une espace oubliée après le deux-points. Écrire {_written_apart(match)}"
+
+
+def _stops_at(text: str) -> tuple[int, int] | None:
+    """(ligne, colonne), depuis 0, où la lecture de `text` s'arrête ; None s'il se lit."""
+    try:
+        yaml.compose(text, Loader=_Loader)
+    except yaml.MarkedYAMLError as error:
+        mark = error.problem_mark or error.context_mark
+        return (mark.line, mark.column) if mark else (0, 0)
+    return None
+
+
+def _glued_setting(text: str, stop: tuple[int, int]) -> tuple[int, str] | None:
+    """(ligne, cause) si l'erreur trouvée en `stop` (`_stops_at`) vient d'un réglage écrit sans
+    espace après son deux-points. YAML y lit du texte, et ne s'arrête qu'au deux-points suivant :
+    sur la même ligne si la valeur est entre accolades (« Kaw:{C: [x]} »), sinon au réglage
+    d'après, dont la ligne est juste, elle. Vérifié en remettant l'espace : la lecture doit aller
+    plus loin ; sinon la ligne essayée est correcte (« - S4A:2MA », texte sous « note: | ») et la
+    faute est ailleurs. Plusieurs lignes collées de suite : la première."""
+    lines = text.splitlines()
+    own = _GLUED.fullmatch(lines[stop[0]]) if stop[0] < len(lines) else None
+    if own is not None:
+        lines[stop[0]] = f"{lines[stop[0]][: own.start('value')]} {own['value']}"
+        stop = (stop[0], stop[1] + 1)  # l'espace remise décale la même erreur d'une colonne
+        now = _stops_at("\n".join(lines))
+        if now is None or now > stop:
+            return stop[0] + 1, _forgotten_space(own)
+    for index in range(min(stop[0], len(lines)) - 1, -1, -1):
+        content = lines[index].strip()
+        if not content or content.startswith("#"):
+            continue
+        match = _GLUED.fullmatch(lines[index])
+        if match is None:
+            return None
+        lines[index] = f"{lines[index][: match.start('value')]} {match['value']}"
+        now = _stops_at("\n".join(lines))
+        if now is None or now > stop:
+            return index + 1, _forgotten_space(match)
+    return None
+
+
 def _yaml_error(path: Path, text: str, error: Exception) -> ValueError:
     """L'erreur de lecture en français simple : le fichier, la ligne, une cause fréquente et quoi
     faire, puis le message de PyYAML (cité par le guide, étape 11). Une clé en double n'a pas
@@ -208,40 +276,147 @@ def _yaml_error(path: Path, text: str, error: Exception) -> ValueError:
             ),
             None,
         )
-    else:  # PyYAML lit « 2026-13-45 » comme une date, sans dire où
+        if mark is not None and any(part in said for part in _GLUED_ERRORS):
+            line, cause = _glued_setting(text, (mark.line, mark.column)) or (line, cause)
+    else:  # PyYAML lit « 2026-13-45 » comme une date
         cause = "une date ou un nombre impossible. L'écrire entre guillemets si c'est du texte"
     where = "" if line is None else f", ligne {line}"
     why = f". Cause fréquente : {cause}" if cause else ""
     return ValueError(f"{path} : YAML illisible{where}{why}. Message d'origine : {original}")
 
 
-def _read_layer(path: Path, own_root: bool = False) -> dict[str, Any]:
-    """Une couche. `own_root` (le fichier de `--config`) : une `paths.root` relative y part du
-    dossier du fichier, pas de celui du détecteur (B18 de l'audit de portabilité). Fichier qui
-    n'est pas en UTF-8 (réenregistré en ANSI par un vieil éditeur ou `Set-Content` de Windows
-    PowerShell 5.1), YAML invalide (chemin Windows entre guillemets doubles, « \\U ») ou clé
-    écrite deux fois : ValueError qui nomme le fichier, la ligne et dit quoi faire, au lieu d'une
-    trace (F65, `_yaml_error`)."""
+def not_utf8(path: Path, error: UnicodeDecodeError) -> ValueError:
+    """Fichier qui n'est pas en UTF-8 (réenregistré en ANSI par un vieil éditeur ou `Set-Content`
+    de Windows PowerShell 5.1) : l'erreur qui le nomme et dit quoi faire (F65)."""
+    return ValueError(
+        f"{path} n'est pas en UTF-8 (octet {error.object[error.start]:#x} à la position "
+        f"{error.start}, souvent un accent enregistré en ANSI) : le rouvrir et l'enregistrer "
+        "en UTF-8 (Bloc-notes : Enregistrer sous, Encodage UTF-8)"
+    )
+
+
+def parse_yaml(path: Path | str, text: str) -> Any:
+    """`text`, le contenu de `path` (nommé dans l'erreur), lu en YAML ; {} s'il est vide. YAML
+    invalide (chemin Windows entre guillemets doubles, « \\U ») ou clé écrite deux fois :
+    ValueError qui nomme le fichier, la ligne et dit quoi faire (`_yaml_error`)."""
+    try:
+        return yaml.load(text, Loader=_Loader) or {}
+    except (yaml.YAMLError, ValueError) as error:
+        raise _yaml_error(path, text, error) from error
+
+
+def read_yaml(path: Path | str) -> dict[str, Any]:
+    """Un fichier YAML écrit à la main (réglages, cibles, registre) : la lecture commune du kit,
+    à prendre au lieu de `yaml.safe_load`, qui garde sans un mot la dernière de deux clés de même
+    nom. ValueError qui nomme le fichier s'il ne se lit pas (`not_utf8`, `parse_yaml`) ou n'est
+    pas une suite de clés ; OSError s'il manque."""
     try:
         text = Path(path).read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
-        raise ValueError(
-            f"{path} n'est pas en UTF-8 (octet {error.object[error.start]:#x} à la position "
-            f"{error.start}, souvent un accent enregistré en ANSI) : le rouvrir et l'enregistrer "
-            "en UTF-8 (Bloc-notes : Enregistrer sous, Encodage UTF-8)"
-        ) from error
-    try:
-        data = yaml.load(text, Loader=_Loader) or {}
-    except (yaml.YAMLError, ValueError) as error:
-        raise _yaml_error(path, text, error) from error
+        raise not_utf8(path, error) from error
+    data = parse_yaml(path, text)
     if not isinstance(data, dict):
         raise ValueError(f"{path} : une suite de clés « nom: valeur » est attendue")
+    return data
+
+
+def _read_layer(path: Path, own_root: bool = False) -> dict[str, Any]:
+    """Une couche, lue par `read_yaml`. `own_root` (le fichier de `--config`) : une `paths.root`
+    relative y part du dossier du fichier, pas de celui du détecteur (B18 de l'audit de
+    portabilité)."""
+    data = read_yaml(path)
     if "sequential" in data:  # ancien nom de la section signal_processing (n° 175)
         data.setdefault("signal_processing", data.pop("sequential"))
     root = (data.get("paths") or {}).get("root") if isinstance(data.get("paths"), dict) else None
     if own_root and root and not Path(root).expanduser().is_absolute():
         resolved = Path(os.path.normpath(Path(path).resolve().parent / Path(root).expanduser()))
         data["paths"] = {**data["paths"], "root": str(resolved)}
+    return data
+
+
+# Sections que `default.yaml` n'a pas (`OPTIONAL_KEYS`), lues comme les autres.
+OPTIONAL_SECTIONS = ("plan", "anuraset")
+# Laissées par `load_config` : l'application s'ouvre, et sa page (Têtes, Données et contrôles) dit
+# la faute. Toute commande s'arrête avant de commencer, code 2 (`deferred_faults`, `cli.main`),
+# et le bouton « Refaire l'inventaire » de même, code 1 (`application/refaire.main`).
+SELF_CHECKED = ("decision", "recorder.dataset_utc_offset_h")
+
+
+def _value_in(node: Any, keys: tuple[str, ...]) -> Any:
+    """Ce qui est écrit sous `keys` (section, sous-section…) dans `node` ; None si rien."""
+    for key in keys:
+        node = node.get(key) if isinstance(node, dict) else None
+    return node
+
+
+def _keep_faults(below: dict[str, Any], merged: dict[str, Any]) -> None:
+    """Remet dans `merged` les sections de `SELF_CHECKED` fautives dans `below` (les couches du
+    dessous) et qu'une couche du dessus, correcte, vient de remplacer : la faute se perdrait sans
+    un mot, avec les valeurs par défaut de la section. Comme pour les autres sections, chaque
+    fichier doit être correct."""
+    for dotted in SELF_CHECKED:
+        *parents, last = dotted.split(".")
+        fault = _value_in(below, (*parents, last))
+        now = _value_in(merged, (*parents, last))
+        if fault is None or isinstance(fault, dict) or not (now is None or isinstance(now, dict)):
+            continue
+        node = merged
+        for key in parents:
+            node = node.setdefault(key, {})
+        node[last] = fault
+
+
+def _check_sections(
+    path: Path | str, data: dict[str, Any], known: dict[str, Any], skip: tuple[str, ...] = ()
+) -> None:
+    """ValueError si une section de réglages de `known` (un dictionnaire, à toute profondeur) est
+    dans `data`, lue de `path`, autre chose qu'une suite de réglages : « paths: » suivi du seul
+    « root:D:/audio » est du YAML valable, lu comme un texte, et le code qui y cherche un réglage
+    s'arrêtait en trace. Vide (null) : laissée, `_merge` garde celle d'en dessous. `skip` :
+    sections non jugées (`SELF_CHECKED`)."""
+
+    def walk(node: dict[str, Any], below: dict[str, Any], parents: tuple[str, ...]) -> None:
+        for key, value in node.items():
+            if value is None or not isinstance(below.get(key), dict):
+                continue
+            if not isinstance(value, dict):
+                if ".".join((*parents, key)) in skip:
+                    continue
+                raise _not_a_section(path, (*parents, key), value)
+            walk(value, below[key], (*parents, key))
+
+    walk(data, {**{name: {} for name in OPTIONAL_SECTIONS}, **known}, ())
+
+
+def _not_a_section(path: Path | str, keys: tuple[str, ...], value: Any) -> ValueError:
+    """L'erreur de `_check_sections` : le fichier, la ligne de la section `keys` et quoi écrire."""
+    text = Path(path).read_text(encoding="utf-8-sig")
+    lines = text.splitlines()
+    name = ".".join(str(key) for key in keys)
+    node = yaml.compose(text, Loader=_Loader)
+    for key in keys:  # la section, puis sa sous-section… ; introuvable (ancre) : sans ligne
+        pairs = node.value if isinstance(node, yaml.MappingNode) else []
+        node = next((v for k, v in pairs if k.value == str(key)), None)
+    where = "" if node is None else f", ligne {node.start_mark.line + 1}"
+    if node is not None and isinstance(node, yaml.ScalarNode):
+        match = _GLUED.fullmatch(lines[node.start_mark.line])
+        # Seule sur sa ligne : « paths: D:/x » (la valeur suit le titre) n'est pas cette faute.
+        if match and match["key"] != keys[-1] and node.value.startswith(f"{match['key']}:"):
+            return ValueError(
+                f"{path}{where} : une espace oubliée après le deux-points, dans la section "
+                f"« {name} ». Écrire {_written_apart(match)}"
+            )
+    return ValueError(
+        f"{path}{where} : « {name} » est une section, elle attend des réglages « nom: valeur », "
+        f"un par ligne sous son titre, en retrait ; lu : {str(value)[:80]!r}"
+    )
+
+
+def read_settings(path: Path | str) -> dict[str, Any]:
+    """Les réglages d'un fichier seul (le `detecteur.yaml` d'un modèle), refusés comme le ferait
+    `load_config` s'il ne se lit pas ou si une section n'en est pas une (`SELF_CHECKED` aussi)."""
+    data = _read_layer(Path(path))
+    _check_sections(path, data, _read_layer(DEFAULT_CONFIG))
     return data
 
 
@@ -295,14 +470,29 @@ def _say_missing_settings(folder: Path) -> None:
     )
 
 
-def _load(path: Path | None, folder: Path) -> dict[str, Any]:
-    """Les couches fusionnées du détecteur du dossier `folder`, sans la garde."""
+def _load(path: Path | None, folder: Path, check: bool = True) -> dict[str, Any]:
+    """Les couches fusionnées du détecteur du dossier `folder`, sans la garde ; une section qui
+    n'en est pas une est refusée (`_check_sections`, sauf `SELF_CHECKED`, dont la faute reste
+    dans le résultat même si une couche du dessus est correcte : `_keep_faults`). `check=False`
+    (`_written_paths`) : rien n'est refusé, pour que les chemins restent connus malgré une faute
+    ailleurs ; une section `paths` fautive est passée, ceux des couches du dessous restent."""
     _say_missing_settings(folder)
     cfg: dict[str, Any] = {}
+    generic: dict[str, Any] = {}
     explicit = Path(path).resolve() if path is not None else None
     for layer in config_layers(path, folder):
         own = explicit is not None and Path(layer).resolve() == explicit
-        cfg = _merge(cfg, _read_layer(layer, own_root=own))
+        data = _read_layer(layer, own_root=own)
+        # Comparé à default.yaml seul : `decision.prevalence` y est une valeur simple, qu'un
+        # détecteur peut écrire par cible et son `local.yaml` remplacer par un nombre.
+        generic = generic or data
+        if check:
+            _check_sections(layer, data, generic, SELF_CHECKED)
+        elif not isinstance(data.get("paths"), dict):
+            data.pop("paths", None)
+        below, cfg = cfg, _merge(cfg, data)
+        if check:
+            _keep_faults(below, cfg)
     cfg["detecteur"] = {"nom": folder.name, "dossier": str(folder)}
     return cfg
 
@@ -424,11 +614,36 @@ def unknown_keys(cfg: dict[str, Any]) -> list[tuple[str, str]]:
     return out
 
 
-def config_warnings(cfg: dict[str, Any]) -> list[str]:
-    """Avertissements sur la configuration chargée, une ligne chacun : clés retirées encore
-    écrites (`RETIRED_KEYS`), clés inconnues (`unknown_keys`), base sur un partage réseau (reste
-    de B35 : `locate.on_network`)."""
+def deferred_faults(cfg: dict[str, Any]) -> list[str]:
+    """Les sections de `SELF_CHECKED` qui n'en sont pas une dans `cfg`, une ligne chacune : le
+    fichier, la ligne et quoi écrire (`_not_a_section`). Fichier donné à `--config`, que `cfg` ne
+    nomme pas : la section et ce qui y est lu. Une faute que recouvre un fichier lu ensuite y est
+    encore (`_keep_faults`) ; la même section fautive dans deux fichiers : le dernier lu."""
+    owner = (cfg.get("detecteur") or {}).get("dossier")
     out = []
+    for dotted in SELF_CHECKED:
+        keys = tuple(dotted.split("."))
+        value = _value_in(cfg, keys)
+        if value is None or isinstance(value, dict):
+            continue
+        layers = reversed(config_layers(None, owner)) if owner else ()
+        layer = next((p for p in layers if _value_in(_read_layer(p), keys) == value), None)
+        if layer is not None:
+            out.append(str(_not_a_section(layer, keys, value)))
+        else:
+            out.append(
+                f"{dotted} : cette section attend des réglages « nom: valeur » (une espace après "
+                f"le deux-points), un par ligne ; lu : {str(value)[:80]!r}"
+            )
+    return out
+
+
+def config_warnings(cfg: dict[str, Any]) -> list[str]:
+    """Avertissements sur la configuration chargée, une ligne chacun : sections laissées au
+    chargement et illisibles (`deferred_faults`), clés retirées encore écrites (`RETIRED_KEYS`),
+    clés inconnues (`unknown_keys`), base sur un partage réseau (reste de B35 :
+    `locate.on_network`)."""
+    out = deferred_faults(cfg)
     for (section, key), why in RETIRED_KEYS.items():
         if key in ((cfg.get(section) or {}) if section else cfg):
             out.append(f"{section}.{key} : {why}".lstrip("."))
@@ -512,15 +727,16 @@ _WRITTEN: dict[str, tuple[tuple, dict[str, Path]]] = {}
 def _written_paths(folder: Path) -> dict[str, Path]:
     """Chemins écrits (`WRITTEN_PATHS`) de la configuration résolue du détecteur de `folder` sur
     cette machine (default.yaml, son detecteur.yaml, machine.yaml, son local.yaml ; sans la
-    garde : pas de récursion), gardés tant que ces fichiers ne changent pas. Configuration
-    illisible : {} (sa propre commande dira l'erreur)."""
+    garde : pas de récursion), gardés tant que ces fichiers ne changent pas. Une section fautive
+    ne les cache pas (`_load`, `check=False`) : sa base resterait sinon ouverte à un autre
+    détecteur. YAML illisible : {} (sa propre commande dira l'erreur)."""
     try:
         layers = config_layers(None, folder)
         stamp = tuple((str(p), p.stat().st_mtime_ns) for p in layers)
         known = _WRITTEN.get(str(folder))
         if known is not None and known[0] == stamp:
             return known[1]
-        cfg = _load(None, folder)
+        cfg = _load(None, folder, check=False)
         paths = {key: config_path(cfg, key) for key in WRITTEN_PATHS if cfg["paths"].get(key)}
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         return {}

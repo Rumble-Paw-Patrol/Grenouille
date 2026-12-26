@@ -48,7 +48,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -1420,7 +1420,9 @@ def redo_state(marker: Path) -> dict[str, Any] | None:
     """Ce que dit `redo_marker` : None, rien à finir ; vide, inventaire refait en cours ou arrêté
     en route (fichier illisible compris : écriture coupée) ; sinon `unread`, les chemins pas
     relus et leur signature d'alors (`_file_signature`), `blocked`, les fichiers et dossiers qui
-    ont empêché de les lire, et `recorder`, les réglages d'horloge de ce passage."""
+    ont empêché de les lire, et `recorder`, les réglages d'horloge de ce passage ; `stopped`, le
+    dossier dont `kit … ingest --force` n'a pas fini la relecture (`_reingest`, `scope`), « . »
+    pour tous."""
     if not marker.is_file():
         return None
     try:
@@ -1435,7 +1437,44 @@ def redo_notice(cfg: dict[str, Any]) -> str | None:
     state = redo_state(redo_marker(cfg))
     if state is None:
         return None
-    return unread_text(list(state["unread"])) if state else REDO_PENDING
+    text = unread_text(list(state["unread"])) if state else REDO_PENDING
+    if state and state.get("stopped"):
+        whole = state["stopped"] == "."
+        text = REDO_PENDING if whole else redo_stopped_text(state["stopped"])
+    if pipeline_settings(cfg)["ingest"] == "off":  # rien n'y est inventorié en un clic
+        text += (" Ce projet s'inventorie à la main (pipeline.ingest: off) : c'est `kit "
+                 "<détecteur> ingest --dataset <jeu> --force` qu'il faut relancer, avec les mêmes "
+                 "options que la première fois, jeu par jeu.")  # fmt: skip
+    return text
+
+
+def redo_stopped_text(folder: str) -> str:
+    """Un `kit … ingest --force` d'un seul dossier de sons ne s'est pas terminé, et la suite."""
+    return (
+        f"la relecture du dossier {folder} (`ingest --force`) n'est pas allée au bout : une partie "
+        "de ses enregistrements a été relue avec les réglages d'aujourd'hui, le reste garde "
+        "l'ancienne heure. Relancer l'inventaire : il relira tous les fichiers, depuis le début."
+    )
+
+
+def relinked(cfg: dict[str, Any], paths: Collection[str]) -> None:
+    """Oublie dans `redo_marker` les anciens chemins `paths` : leurs enregistrements ont été
+    rattachés à un fichier présent (`ingest.apply_relink`), dont ils ont pris l'heure."""
+    marker = redo_marker(cfg)
+    state = redo_state(marker)
+    if not state:  # rien à finir, ou inventaire refait arrêté en route : à relire de toute façon
+        return
+    state["unread"] = {p: sig for p, sig in state["unread"].items() if p not in paths}
+    _write_redo(marker, state)
+
+
+def _write_redo(marker: Path, state: dict[str, Any]) -> None:
+    """Range l'état d'un inventaire refait ; l'ôte s'il ne reste rien à relire."""
+    if state["unread"]:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+    else:
+        marker.unlink(missing_ok=True)
 
 
 def _n_recordings(n: int) -> str:
@@ -1468,21 +1507,30 @@ def _file_signature(path: Path) -> list[int] | None:
     return [stat.st_size, stat.st_mtime_ns]
 
 
+def _file_of(raw: Path, path: str, cfg: dict[str, Any]) -> Path:
+    """Fichier d'un enregistrement (ou dossier) sous `raw`, dossiers d'`audio.renamed` compris."""
+    from kit.core.locate import variants
+
+    names = variants(path, (cfg.get("audio") or {}).get("renamed"))
+    return next((raw / n for n in names if (raw / n).exists()), raw / path)
+
+
 def _reads_now(raw: Path, path: str, cfg: dict[str, Any]) -> bool:
     """L'inventaire lirait-il aujourd'hui ce fichier (ou ouvrirait-il ce dossier) ? Même lecture
     que la sienne (`ingest.describe_recording`, fichier entier) : ce qu'il refuserait encore ne
     fait pas relire le corpus pour rien."""
     from kit.inputs.ingest import describe_recording, folder_name_problem
 
-    where = raw / path
+    where = _file_of(raw, path, cfg)
     try:
         if where.is_dir():
             with os.scandir(where) as entries:
                 next(entries, None)
             return True
         row = describe_recording(
-            where, raw, path.split("/")[0], cfg, run_qc=False, hash_file=True, fill_missing=True
-        )
+            where, raw, where.relative_to(raw).parts[0], cfg, run_qc=False, hash_file=True,
+            fill_missing=True,
+        )  # fmt: skip
     except Exception:  # noqa: BLE001  (toute erreur de lecture : l'inventaire la dirait aussi)
         return False
     return not folder_name_problem(str(row["site"] or ""))
@@ -1493,63 +1541,139 @@ def _came_back(raw: Path, state: dict[str, Any], cfg: dict[str, Any]) -> bool:
     changé (`blocked` : il était tenu par un autre programme, ou son accès refusé) ? Un fichier
     resté illisible ne fait pas relire tout le corpus à chaque inventaire."""
     return any(
-        (now := _file_signature(raw / path)) is not None and now != before
+        (now := _file_signature(_file_of(raw, path, cfg))) is not None and now != before
         for path, before in state["unread"].items()
     ) or any(_reads_now(raw, path, cfg) for path in state.get("blocked") or [])
 
 
-def _blocking(reports: list, unread: list[str]) -> list[str]:
+def _blocking(reports: list, unread: list[str], cfg: dict[str, Any]) -> list[str]:
     """Parmi les erreurs de l'inventaire, celles qui ont empêché de relire un enregistrement de
     `unread` : le fichier lui-même, ou un dossier qui le contient (`ingest` donne le chemin d'un
-    dossier depuis son jeu, celui d'un fichier depuis la racine)."""
+    dossier depuis son jeu, celui d'un fichier depuis la racine). Un enregistrement d'un dossier
+    d'`audio.renamed` est cherché sous ses deux noms."""
+    from kit.core.locate import variants
+
     errors = {path for report in reports for path, _ in report.errors}
     errors |= {
         (Path(report.dataset) / path).as_posix() for report in reports for path, _ in report.errors
     }
     found = set()
-    for path in unread:
+    renamed = (cfg.get("audio") or {}).get("renamed")
+    for path in (name for p in unread for name in variants(p, renamed)):
         found |= errors & {path, *(p.as_posix() for p in Path(path).parents)}
     return sorted(found)
 
 
-def _reingest(con, cfg: dict[str, Any], before: dict[str, Any] | None) -> tuple[list, list[str]]:
+def _in_folder(path: str, scope: str | None, cfg: dict[str, Any]) -> bool:
+    """L'enregistrement est-il dans le dossier `scope` (relatif à `paths.raw` ; None ou « . » :
+    tous), sous son nom ou celui d'`audio.renamed` ?"""
+    from kit.core.heures import nfc_name
+    from kit.core.locate import variants
+
+    folder = "" if scope in (None, ".") else nfc_name(scope.strip("/")) + "/"
+    names = variants(path, (cfg.get("audio") or {}).get("renamed"))
+    return any(nfc_name(name).startswith(folder) for name in names)
+
+
+def _reingest(
+    con,
+    cfg: dict[str, Any],
+    before: dict[str, Any] | None,
+    read_files: Callable[[], list] | None = None,
+    scope: str | None = None,
+) -> tuple[list, list[str]]:
     """Relit tous les fichiers (`ingest_tree(force=True)`) ; rend ses rapports et les chemins des
-    enregistrements de la base qui n'ont pas été relus. `redo_marker` est posé vide avant la
-    première écriture, puis ôté si tout est relu, sinon rempli de ce qui reste. `before` : l'état
+    enregistrements de la base qui n'ont pas été relus. `redo_marker` est posé avant la première
+    écriture (vide), puis ôté si tout est relu, sinon rempli de ce qui reste. `before` : l'état
     d'avant (`redo_state`) ; aux mêmes réglages d'horloge, un enregistrement qui n'y figurait pas
     était déjà à jour, et ne compte pas (double laissé par un dossier renommé puis rétabli).
 
+    `read_files` et `scope` : `kit … ingest --force`, qui ne relit qu'un dossier (`scope`, relatif
+    à `paths.raw`). Le repère ne parle alors que de ce dossier, et garde ce qui restait à relire
+    ailleurs : après un inventaire refait arrêté en route, tous les autres enregistrements ; aux
+    mêmes réglages d'horloge, ceux déjà notés ; à d'autres, tous. Arrêtée en route, elle laisse
+    tout son dossier « à relire » (`stopped`).
+
     Relu : la ligne de la base a été réécrite. Un déclencheur temporaire (propre à cette
     connexion, rien dans le fichier de la base) le note, car le rapport d'`ingest` ne nomme pas
-    tout ce qu'il saute ; seul l'inventaire réécrit la colonne `path`."""
+    tout ce qu'il saute ; seul l'inventaire réécrit la colonne `path`. Une erreur avant la première
+    ligne relue (dossier mal écrit) rétablit le repère d'avant."""
     from kit.inputs.ingest import ingest_tree
 
     marker, raw = redo_marker(cfg), config_path(cfg, "raw")
     recorder = json.loads(json.dumps(cfg["recorder"], default=str))
     known = con.execute("SELECT recording_id, path FROM recordings ORDER BY path").fetchall()
+    asked = {path for _, path in known if _in_folder(path, scope, cfg)}
+    # Tous les autres sont-ils à l'ancienne heure ? Ce que dit l'état d'avant.
+    stale = before is not None and (not before or before["recorder"] != recorder)
+    noted = set(before["unread"]) if before else set()
+    pending = {path for _, path in known} if stale else asked | noted
+    previous = marker.read_text(encoding="utf-8", errors="replace") if marker.is_file() else None
     marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text("{}\n", encoding="utf-8")
+    if scope is None or before == {}:
+        marker.write_text("{}\n", encoding="utf-8")
+    else:
+        _write_redo(marker, {"recorder": recorder, "unread": dict.fromkeys(sorted(pending)),
+                             "blocked": [], "stopped": "." if stale else scope})  # fmt: skip
     con.execute("CREATE TEMP TABLE reread (recording_id TEXT)")
     con.execute(
         "CREATE TEMP TRIGGER note_reread AFTER UPDATE OF path ON main.recordings "
         "BEGIN INSERT INTO reread VALUES (NEW.recording_id); END"
     )
+    read: set[str] = set()
+    ended = False
     try:
-        reports = ingest_tree(con, cfg, run_qc=False, hash_file=True, force=True)
-        read = {row[0] for row in con.execute("SELECT recording_id FROM reread")}
+        if read_files is None:
+            reports = ingest_tree(con, cfg, run_qc=False, hash_file=True, force=True)
+        else:
+            reports = read_files()
+        ended = True
     finally:
+        read = {row[0] for row in con.execute("SELECT recording_id FROM reread")}
         con.execute("DROP TRIGGER note_reread")
         con.execute("DROP TABLE reread")
-    unread = [path for rid, path in known if rid not in read]
-    if before and before["recorder"] == recorder:
+        if not ended and not read:
+            if previous is None:
+                marker.unlink(missing_ok=True)
+            else:
+                marker.write_text(previous, encoding="utf-8")
+    unread = [path for rid, path in known if rid not in read and path in pending]
+    if scope is None and before and before["recorder"] == recorder:
         unread = [path for path in unread if path in before["unread"]]
-    if unread:
-        state = {"recorder": recorder, "unread": {p: _file_signature(raw / p) for p in unread},
-                 "blocked": _blocking(reports, unread)}  # fmt: skip
-        marker.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+    # Hors du dossier relu : signature d'avant, ou vide (« à relire dès que possible »).
+    signed = {} if stale or before is None else before["unread"]
+    state = {"recorder": recorder, "blocked": _blocking(reports, unread, cfg),
+             "unread": {p: _file_signature(_file_of(raw, p, cfg)) if p in asked else signed.get(p)
+                        for p in unread}}  # fmt: skip
+    if asked.issuperset(unread):
+        stopped = None
     else:
-        marker.unlink(missing_ok=True)
+        stopped = "." if stale else before.get("stopped")
+        state["blocked"] += [] if stale else before.get("blocked") or []
+    if stopped:
+        state["stopped"] = stopped
+    _write_redo(marker, state)
     return reports, unread
+
+
+def ingest_again(con, cfg: dict[str, Any], scope: str, force: bool) -> str | None:
+    """`kit … ingest` d'un dossier doit-il tout relire, et pourquoi ? None : non. Demandé
+    (`force`), ou une relecture de ces enregistrements restait à finir (arrêtée en route, ou
+    fichiers revenus) : comme l'inventaire en un clic, l'inventaire ordinaire la reprend."""
+    if force:
+        return "demandé"
+    state = redo_state(redo_marker(cfg))
+    if state is None:
+        return None
+    if not state:
+        return "une relecture s'était arrêtée en route"
+    here = {p: s for p, s in state["unread"].items() if _in_folder(p, scope, cfg)}
+    if here and state.get("stopped"):
+        return "une relecture s'était arrêtée en route"
+    raw = config_path(cfg, "raw")
+    blocked = [p for p in state.get("blocked") or [] if _in_folder(f"{p}/", scope, cfg)]
+    back = _came_back(raw, {"unread": here, "blocked": blocked}, cfg)
+    return "des fichiers pas relus sont revenus" if back else None
 
 
 REDO_PENDING = (
@@ -1624,7 +1748,8 @@ def step_inventaire(chain: Chain) -> StepResult:
     reports = config_path(cfg, "reports")
     state = redo_state(redo_marker(cfg))
     back = bool(state) and _came_back(raw, state, cfg)
-    again = chain.reingest or state == {} or back
+    stopped = state == {} or bool(state and state.get("stopped"))
+    again = chain.reingest or stopped or back
     if again and settings["ingest"] != "off":
         result.settings["fichiers déjà inventoriés"] = "relus (inventaire refait)"
     if settings["ingest"] == "off" and chain.reingest:
@@ -1636,13 +1761,16 @@ def step_inventaire(chain: Chain) -> StepResult:
             "inventaire : rien n'est inventorié (pipeline.ingest: off ; à la main, relevé par "
             "relevé : kit <détecteur> ingest, documentation/commandes.md)",
         )
+        if notice := redo_notice(cfg):
+            result.unread = len(state["unread"]) if state else 0
+            chain.say(result, f"{UNREAD} : {notice}")
     elif not raw.is_dir():
         chain.fail(result, f"dossier audio introuvable : {raw} (paths.raw) ; y déposer "
                            "audio/<jeu>/<site>/<micro>/*.wav")  # fmt: skip
     else:
         read = "relus ou ajoutés" if again else "ajoutés"
         if again and not chain.reingest:
-            why = "des fichiers pas relus sont revenus" if back else "il s'était arrêté en route"
+            why = "il s'était arrêté en route" if stopped else "des fichiers pas relus sont revenus"
             chain.say(result, f"un inventaire refait restait à finir ({why}) : tous les fichiers "
                               "du dossier des sons sont relus")  # fmt: skip
         if again:
@@ -2313,6 +2441,8 @@ def plan(
         lines.append("[inventaire]")
         if settings["ingest"] == "off":
             lines.append("  aucun inventaire (pipeline.ingest: off) : relevés à la main")
+            if notice := redo_notice(cfg):
+                lines.append(f"  attention : {notice}")
         elif raw.is_dir():
             sets = sorted(p.name for p in raw.iterdir() if p.is_dir() and p.name[0] != ".")
             lines.append(f"  inventaire de {len(sets)} jeux sous {raw} : {', '.join(sets)}")

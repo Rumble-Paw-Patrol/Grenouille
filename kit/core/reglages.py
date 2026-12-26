@@ -13,7 +13,9 @@ en ligne : `[birdnet, perch_v2]`), avec son commentaire de fin de ligne ; une li
 elle y est déjà. Une clé absente est ajoutée à la fin de sa section, une section absente à la
 fin du fichier. Les fins de ligne (CRLF de Blanci, LF des autres) et une éventuelle marque
 d'ordre d'octets sont gardées. Le texte produit est relu avant d'être écrit : il doit donner
-les mêmes réglages qu'avant, aux clés écrites près, sinon rien n'est écrit (`ValueError`).
+les mêmes réglages qu'avant, aux clés écrites près, sinon rien n'est écrit (`ValueError`). Un
+fichier que le kit refuse de lire (`config.parse_yaml` : YAML illisible, titre écrit deux fois)
+n'est jamais réécrit.
 
 Limites : seules les clés de sections en bloc (`pipeline:` puis des lignes indentées) sont
 reconnues ; une section écrite en ligne (`qc: {exclude: []}`) est refusée plutôt que réécrite.
@@ -33,6 +35,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from kit.core.config import not_utf8, parse_yaml
 
 MARK = "# Choisi dans l'application le"
 _KEY = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z0-9_][A-Za-z0-9_.\-]*)\s*:(?:\s+|$)(?P<rest>.*)$")
@@ -212,20 +216,26 @@ def choice_comment(raison: str | None = None, when: date | None = None) -> str:
 
 
 def updated_text(
-    text: str, values: dict[str, Any], raison: str | None = None, when: date | None = None
+    text: str,
+    values: dict[str, Any],
+    raison: str | None = None,
+    when: date | None = None,
+    source: str | Path = "detecteur.yaml",
 ) -> str:
     """`text` (un `detecteur.yaml`) avec chaque clé pointée de `values` (`"pipeline.encoders"`)
     mise à sa valeur. Fins de ligne et marque d'ordre d'octets gardées. `ValueError` si le
-    résultat ne se relit pas en YAML ou ne donne pas les réglages attendus (ceux d'avant, aux
-    clés écrites près)."""
+    texte est déjà illisible (`source` : le nom qu'en dit l'erreur), si le résultat ne se relit pas
+    ou ne donne pas les réglages attendus (ceux d'avant, aux clés écrites près). Une clé écrite
+    sous une forme que ce module ne reconnaît pas (`"pipeline":`, entre guillemets) serait
+    ajoutée une seconde fois : refusé aussi."""
     bom = "﻿" if text.startswith("﻿") else ""
     body = text[len(bom) :]
     newline = "\r\n" if "\r\n" in body else "\n"
     final = body.endswith(("\n", "\r"))
     lines = body.splitlines()
-    before = yaml.safe_load(body) or {}
+    before = parse_yaml(source, body)
     if not isinstance(before, dict):
-        raise ValueError("le fichier ne contient pas de sections YAML")
+        raise ValueError(f"{source} ne contient pas de sections YAML")
     expected = copy.deepcopy(before)
     comment = choice_comment(raison, when)
     for dotted, value in values.items():
@@ -236,9 +246,13 @@ def updated_text(
         _dotted(expected, path, value)
     out = newline.join(lines) + (newline if final or not body else "")
     try:
-        after = yaml.safe_load(out) or {}
-    except yaml.YAMLError as error:
-        raise ValueError(f"le fichier modifié ne se relit plus : {error}") from error
+        after = parse_yaml("texte modifié", out)
+    except ValueError as error:
+        raise ValueError(
+            f"{source} ne peut pas être modifié par l'application, rien n'est écrit : réglage à "
+            f"changer à la main ({', '.join(values)}). Une fois modifié, il ne se relirait "
+            f"plus ({error})"
+        ) from error
     if after != expected:
         raise ValueError(
             "le fichier modifié ne donne pas les réglages attendus : rien n'est écrit "
@@ -260,11 +274,14 @@ def write_settings(
     fichier n'est alors pas touché). Écriture par un fichier temporaire remplacé d'un coup :
     un plantage n'en laisse jamais la moitié. Une clé de `mark` reçoit la marque du choix même
     si sa valeur ne change pas : la confirmer est un choix (`chosen_in_application`).
-    `ValueError` (voir `updated_text`), rien d'écrit."""
+    Fichier illisible, titre écrit deux fois, ou `ValueError` de `updated_text` : rien d'écrit."""
     path = Path(path)
     raw = path.read_bytes() if path.exists() else b""
-    text = raw.decode("utf-8")
-    current = yaml.safe_load(text) or {}
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise not_utf8(path, error) from error
+    current = parse_yaml(path, text)
     changes, changed = [], {}
     for dotted, value in values.items():
         old: Any = current
@@ -277,7 +294,7 @@ def write_settings(
             changed[dotted] = value
     if not changed:
         return []
-    new = updated_text(text, changed, raison, when)
+    new = updated_text(text, changed, raison, when, path)
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_bytes(new.encode("utf-8"))

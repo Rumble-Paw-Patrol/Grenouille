@@ -23,7 +23,7 @@ import sqlite3
 import sys
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
@@ -89,6 +89,9 @@ class IngestReport:
     # Même nom, contenu différent : (écarté faute d'identifiant libre, conservé, raison).
     conflicts: list[tuple[str, str, str]] = field(default_factory=list)
     relocated: int = 0  # déjà connus sous un chemin qui n'existe plus : chemin mis à jour
+    # Déplacés, mais le point d'écoute changerait de rôle dans la partition du plan : laissés à
+    # leur ancien chemin (ancien chemin, nouveau, raison).
+    held: list[tuple[str, str, str]] = field(default_factory=list)
     flagged: dict[str, int] = field(default_factory=dict)  # drapeaux d'inventaire, total
     # Fichiers audio d'un format que l'inventaire ne lit pas, par extension (`kit … convertir`).
     other_formats: dict[str, int] = field(default_factory=dict)
@@ -139,13 +142,19 @@ def nfc(value: Any) -> Any:
     return unicodedata.normalize("NFC", value) if isinstance(value, str) else value
 
 
+def _kit_name(cfg: dict[str, Any]) -> str:
+    """Nom du détecteur de `cfg` tel qu'on le tape après `kit`."""
+    from kit.core import detecteurs
+
+    folder = (cfg.get("detecteur") or {}).get("dossier")
+    return detecteurs.cli_name(folder) if folder else "<détecteur>"
+
+
 def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
     """Ce qu'un inventaire a laissé de côté ou trouvé de douteux, en lignes à afficher (CLI et
     clic 1) : sons issus d'un format avec perte, fichiers d'un format que l'inventaire ne lit pas
     (à convertir : S75), dossiers <micro> aux séries mêlées (S76), fuseau des en-têtes autre que
     celui déclaré pour le jeu (S53 : `header_tz_note`). Vide : rien à dire."""
-    from kit.core import detecteurs
-
     lines = []
     if report.lossy:
         lines.append(
@@ -153,11 +162,9 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
         )
     if report.other_formats:
         counts = ", ".join(f"{n} {ext}" for ext, n in report.other_formats.items())
-        folder = (cfg.get("detecteur") or {}).get("dossier")
-        name = detecteurs.cli_name(folder) if folder else "<détecteur>"
         lines.append(
             f"ignorés, format que l'inventaire ne lit pas : {counts} ; les convertir d'abord "
-            f"(kit {name} convertir <dossier> <destination>)"
+            f"(kit {_kit_name(cfg)} convertir <dossier> <destination>)"
         )
     if report.missing:  # S94 : chemins morts, jamais effacés ni rattachés sans le dire
         pairs = report.moved_like
@@ -170,8 +177,17 @@ def ingest_notes(report: IngestReport, cfg: dict[str, Any]) -> list[str]:
         )
         lines.append(
             f"{report.missing} enregistrements du jeu en base sont introuvables sous la racine "
-            f"audio{same}. Remettre le dossier à son ancien nom, ou le déclarer dans "
-            "audio.renamed"
+            f"audio{same}. Dossier renommé : `kit {_kit_name(cfg)} rattacher` montre ce qui peut "
+            "être rattaché au nouveau nom, sans rien changer. Sinon, remettre le dossier à son "
+            "ancien nom, ou le déclarer dans audio.renamed"
+        )
+    held: dict[str, list[tuple[str, str]]] = {}
+    for old, new, why in report.held:
+        held.setdefault(why, []).append((old, new))
+    for why, pairs in held.items():
+        lines.append(
+            f"{len(pairs)} fichiers déplacés laissés à leur ancien chemin en base "
+            f"(ex. {pairs[0][0]} → {pairs[0][1]}) : {why} ; puis relancer l'inventaire"
         )
     for where, serials in report.mixed_series.items():
         lines.append(
@@ -935,6 +951,72 @@ def _vanished(
     return len(gone), pairs
 
 
+def _declared_names(
+    known: Collection[str], renamed: dict[str, str] | None
+) -> dict[str, list[str]]:
+    """{chemin sous le nouveau nom (NFC) : chemins en base} d'après `audio.renamed`. Vide sans
+    dossier déclaré ; ne lit pas le disque."""
+    from kit.core.locate import variants
+
+    found: dict[str, list[str]] = {}
+    for path in known if renamed else ():
+        for name in variants(path, renamed)[1:]:
+            if name != path:
+                found.setdefault(nfc(name), []).append(path)
+    return found
+
+
+def _reread_declared(
+    con: sqlite3.Connection,
+    path: Path,
+    root: Path,
+    home: str,
+    cfg: dict[str, Any],
+    run_qc: bool,
+    hash_file: bool,
+) -> dict[str, Any]:
+    """Ligne relue de l'enregistrement `home` (chemin en base), dont le fichier est `path` depuis
+    un dossier déclaré dans `audio.renamed` : heure, durée et contrôle relus ; identifiant,
+    chemin, jeu, site et micro d'origine gardés, comme partout où ce réglage est lu."""
+    stored = con.execute("SELECT * FROM recordings WHERE path = ?", (home,)).fetchone()
+    names = [c[1] for c in con.execute("PRAGMA table_info(recordings)")]
+    stored = dict(zip(names, stored, strict=True))
+    row = describe_recording(
+        path, root, stored["dataset"], cfg, run_qc, hash_file, site=stored["site"]
+    )
+    row.pop("_serial", None)
+    row |= {k: stored[k] for k in ("recording_id", "path", "dataset", "site", "mic_id")}
+    row["qc_flags"] = _with_kept_flags(row["qc_flags"], stored["qc_flags"], run_qc)
+    return row
+
+
+def _retired(con: sqlite3.Connection) -> dict[str, str]:
+    """{identifiant retiré par `apply_relink` : empreinte du son qui le portait}."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'retired_ids'").fetchone():
+        return {}
+    return dict(con.execute("SELECT recording_id, sha256 FROM retired_ids").fetchall())
+
+
+def spare_id(key: str, n: int) -> str:
+    """Le n-ième identifiant de secours d'une clé (`recording_key`) dont le premier est pris."""
+    return hashlib.sha256(f"{key}#{n}".encode()).hexdigest()[:16]
+
+
+def _free_id(
+    own: str, key: str, sha: str | None, path_of: dict[str, str], retired: dict[str, str]
+) -> str:
+    """Identifiant d'un fichier neuf : `own`, celui de son chemin, sauf s'il est pris ou s'il a
+    été retiré à un autre son (`apply_relink`), quand un dossier a repris un ancien nom. Pris :
+    il écraserait la ligne et les écoutes de l'occupant. Retiré : des fichiers hors de la base
+    (groupes, logits, caches des rapports) peuvent encore le citer, et ce qu'ils disent passerait
+    au nouveau son ; il ne revient donc qu'au même son (même empreinte)."""
+    rid, n = own, 2
+    while rid in path_of or retired.get(rid, sha) != sha:
+        rid = spare_id(key, n)
+        n += 1
+    return rid
+
+
 def _identical_homonym(path: Path, root: Path, homonyms: Sequence[str]) -> str | None:
     """Mode `path` : le premier homonyme (même nom, autre dossier, encore présent sous `root`)
     de même contenu que `path` (`same_signature`), sinon None. Un fichier illisible n'est le
@@ -987,7 +1069,9 @@ def ingest(
     déplacement : l'identifiant ne dépend que du nom de fichier, la ligne est mise à jour et
     labels, fenêtres et embeddings restent attachés. Sous un autre site, c'est la copie
     laissée sur une carte SD d'un relevé suivant, vue depuis un disque qui ne porte pas
-    l'original : un doublon, écarté, jamais rattaché au nouveau site.
+    l'original : un doublon, écarté, jamais rattaché au nouveau site. Déplacement qui ferait
+    changer le point d'écoute de rôle dans la partition du plan (micro ou jeu renommé) : la ligne
+    reste à l'ancien chemin (`report.held`), sinon des sons de test seraient appris.
 
     « Même nom » se lit selon `recorder.recording_id` (`core.db.recording_key`) : en mode
     `name`, le nom du fichier ; en mode `path`, le chemin sans extension (même dossier) : un
@@ -1006,6 +1090,10 @@ def ingest(
     déjà inventorié (`_known_serials` : en-têtes de deux de ses fichiers). `report.header_tz` :
     fuseaux des en-têtes lus, complétés jusqu'à `HEADER_SAMPLE` fichiers par des enregistrements
     déjà en base (S53 : un jeu mal déclaré est dit à chaque inventaire, pas au premier seulement).
+
+    Un fichier trouvé sous un dossier déclaré dans `audio.renamed` est l'enregistrement d'origine
+    (`_declared_names`) : sauté, ou relu avec `force` sans changer son chemin, son jeu, son site
+    ni son micro. Avant le 26/12/2026, il était ajouté une seconde fois ou écarté comme doublon.
     """
     root = Path(root)
     directory = Path(scan) if scan is not None else root / dataset
@@ -1024,6 +1112,10 @@ def ingest(
     mode = recording_id_mode(cfg)
     inventory = con.execute("SELECT path, site FROM recordings").fetchall()
     known = {row[0] for row in inventory}
+    # L'identifiant rangé fait foi : après `apply_relink`, ce n'est plus celui du chemin.
+    id_of = dict(con.execute("SELECT path, recording_id FROM recordings"))
+    path_of = {rid: p for p, rid in id_of.items()}
+    declared = _declared_names(known, (cfg.get("audio") or {}).get("renamed"))
     folders: dict[str, list[str]] = {}  # S76 : fichiers déjà en base de chaque « site/micro »
     for p, *where in con.execute(
         "SELECT path, site, mic_id FROM recordings WHERE dataset = ? ORDER BY path", (nfc(dataset),)
@@ -1036,6 +1128,8 @@ def ingest(
     if mode == "path":
         for p in sorted(known, key=lambda p: natural_key(Path(p))):
             by_name.setdefault(recording_key(p, "name"), []).append(p)
+    retired = _retired(con)
+    roles = functools.cache(lambda: _roles(cfg))  # lue au premier fichier déplacé
     report = IngestReport(dataset=dataset)
     columns = (
         "recording_id, path, dataset, site, mic_id, start_utc, duration_s, "
@@ -1060,6 +1154,21 @@ def ingest(
     header_tz: dict[str, float | None] = {}  # S53 : fuseau de chaque en-tête lu
     for n, path in enumerate(files, start=1):
         rel = path.relative_to(root).as_posix()
+        homes = [p for p in declared.get(nfc(rel), ()) if not (root / p).exists()]
+        if homes and not force:
+            report.skipped += 1
+            continue
+        for home in homes:  # dossier de `audio.renamed` : la ligne garde son nom d'origine
+            try:
+                row = _reread_declared(con, path, root, home, cfg, run_qc, hash_file)
+            except Exception as exc:  # comme plus bas : signalé, pas bloquant
+                report.errors.append((rel, f"{type(exc).__name__}: {exc}{long_path_note(path)}"))
+                continue
+            header_tz[rel] = row.pop("_header_tz", None)
+            con.execute(sql, tuple(row.values()))
+            report.added += 1
+        if homes and rel not in known:
+            continue
         if rel in known and not force:
             report.skipped += 1
             continue
@@ -1104,10 +1213,23 @@ def ingest(
             # Autre site : la copie d'un relevé précédent, pas un déplacement (DECISIONS n° 144).
             report.duplicates.append((rel, by_stem[stem]))
             continue
+        if moved and (why := _role_change(con, roles, by_stem[stem], row)):
+            report.held.append((by_stem[stem], rel, why))
+            continue
         if serial:
             series.setdefault(f"{row['site']}/{row['mic_id']}", set()).add(str(serial))
         header_tz[rel] = tz
         report.lossy += '"lossy_source": true' in (row["qc_flags"] or "")
+        former = rel if rel in id_of else by_stem.get(stem)
+        if former in id_of:
+            row["recording_id"] = id_of[former]
+        else:
+            row["recording_id"] = _free_id(
+                row["recording_id"], stem, row["sha256"], path_of, retired
+            )
+        for table, key, value in ((id_of, rel, row["recording_id"]),
+                                  (path_of, row["recording_id"], rel)):  # fmt: skip
+            table[key] = value
         stored = con.execute(
             "SELECT qc_flags FROM recordings WHERE recording_id = ?", (row["recording_id"],)
         ).fetchone()
@@ -1215,3 +1337,859 @@ def ingest_tree(
         if missing:
             reports.append(IngestReport(dataset=dataset, missing=missing, moved_like=pairs))
     return reports
+
+
+# --- Rattacher un dossier renommé après l'inventaire (26/12/2026) --------------------------------
+
+# Drapeaux posés à la main : jamais perdus, et deux valeurs contraires ne se fondent pas.
+MANUAL_FLAGS = (*CONFIRMED_FLAGS, KEEP_FLAG)
+# Tables qui citent un enregistrement ou une fenêtre et que `apply_relink` sait suivre.
+LINKED_TABLES = ("recordings", "windows", "labels", "spans", "scores", "decisions", "onsets",
+                 "stock_channels", "retired_ids")  # fmt: skip
+# Ce que l'enregistrement gardé prend à son nouvel emplacement.
+PLACE_COLUMNS = ("path", "dataset", "site", "mic_id", "start_utc", "duration_s", "sample_rate",
+                 "channels", "sha256")  # fmt: skip
+
+
+@dataclass
+class Relink:
+    """Un enregistrement à rattacher : `keep`, l'identifiant gardé (`_judge`), `drop`, celui qui
+    est retiré (None : aucun), `place`, les valeurs de `PLACE_COLUMNS` au nouvel emplacement.
+    `fresh` : `keep` n'est pas encore en base (fichier pas inventorié sous son nouveau nom)."""
+
+    keep: str
+    drop: str | None
+    old: dict[str, Any]
+    place: dict[str, Any]
+    qc_flags: str | None
+    heard: int = 0  # écoutes (extraits et labels) gardées
+    fresh: bool = False
+
+
+@dataclass
+class RelinkPlan:
+    links: list[Relink] = field(default_factory=list)
+    refused: list[tuple[str, str, str]] = field(default_factory=list)  # (ancien, nouveau, raison)
+    lost: list[str] = field(default_factory=list)  # aucun fichier de même empreinte sous la racine
+    version: int = 0  # `PRAGMA data_version` : la base a-t-elle changé depuis la lecture ?
+    cited: dict[Path, set[str]] = field(default_factory=dict)  # `_cited_ids`
+    logits: dict[Path, set[str]] = field(default_factory=dict)  # `_computed_ids`
+    clusters: dict[Path, set[str]] = field(default_factory=dict)
+
+
+def _folder_of(path: str) -> str:
+    return path.rpartition("/")[0]
+
+
+def _heard(con: sqlite3.Connection) -> dict[str, int]:
+    """Écoutes de chaque enregistrement : extraits (toutes versions) et labels de fenêtre."""
+    found: Counter[str] = Counter()
+    for query in (
+        "SELECT recording_id, COUNT(*) FROM spans GROUP BY recording_id",
+        "SELECT w.recording_id, COUNT(*) FROM labels l JOIN windows w USING (window_id) "
+        "GROUP BY w.recording_id",
+    ):
+        for rid, n in con.execute(query):
+            found[rid] += n
+    return dict(found)
+
+
+def _scored(con: sqlite3.Connection, rid: str) -> set[tuple[str, str]]:
+    """(fenêtre sans l'identifiant, modèle) des scores de l'enregistrement (« <id>: » : début de
+    la clé)."""
+    return {(w[len(rid):], m) for w, m in con.execute(
+        "SELECT window_id, model_id FROM scores WHERE window_id >= ? AND window_id < ?",
+        (f"{rid}:", f"{rid};"),
+    )}  # fmt: skip
+
+
+def _tracks(con: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    """{enregistrement : {encodeur : piste encodée}}."""
+    found: dict[str, dict[str, str]] = {}
+    for eid, rid, channel in con.execute(
+        "SELECT encoder_id, recording_id, channel FROM stock_channels"
+    ):
+        found.setdefault(rid, {})[eid] = channel
+    return found
+
+
+def _roles(cfg: dict[str, Any]) -> tuple[str, Callable[[dict[str, Any]], str]] | None:
+    """(nom du fichier de partition du plan, rôle d'un emplacement : niveau de test, ou
+    `entrainement`, y compris hors de la partition). None sans partition écrite."""
+    import pandas as pd
+
+    from kit.annotation.plan import LEVELS, TRAIN, point_levels, read_partition
+    from kit.inputs.frozen import partition_guard
+
+    guard = partition_guard(cfg)
+    if guard is None:
+        return None
+    partition = read_partition(guard[0])
+
+    @functools.cache
+    def level(dataset: str, site: str, mic_id: str | None) -> str:
+        where = pd.DataFrame([{"dataset": dataset, "site": site, "mic_id": mic_id}])
+        found = point_levels(where, partition, cfg).iloc[0]
+        return found if found in LEVELS else TRAIN
+
+    return guard[0].name, lambda place: level(place["dataset"], place["site"], place["mic_id"])
+
+
+def _role_clash(
+    roles: tuple[str, Callable[[dict[str, Any]], str]] | None,
+    old: dict[str, Any],
+    place: dict[str, Any],
+) -> str | None:
+    """Pourquoi le passage d'`old` à `place` ferait changer le point d'écoute de rôle dans la
+    partition du plan (`_roles`), et quoi y écrire ; None s'il garde son rôle."""
+    if not roles or (before := roles[1](old)) == (after := roles[1](place)):
+        return None
+    return (
+        f"le point d'écoute changerait de rôle dans la partition du plan ({roles[0]}) : "
+        f"{before} → {after}, car elle ne connaît que les noms. Des sons de test "
+        "seraient appris, ou l'inverse. Y mettre d'abord une ligne au nouveau nom "
+        f"(jeu {place['dataset']}, site {place['site']}, micro {place['mic_id']}), au "
+        f"niveau {before}"
+    )
+
+
+def _role_change(
+    con: sqlite3.Connection,
+    roles: Callable[[], tuple[str, Callable[[dict[str, Any]], str]] | None],
+    path: str,
+    place: dict[str, Any],
+) -> str | None:
+    """`_role_clash` de l'enregistrement rangé à `path` et retrouvé à `place` par l'inventaire.
+    Partition illisible : la raison aussi, car rien ne dit si le point est de test."""
+    where = con.execute("SELECT dataset, site, mic_id FROM recordings WHERE path = ?", (path,))
+    old = dict(zip(("dataset", "site", "mic_id"), where.fetchone(), strict=True))
+    if all(old[k] == place[k] for k in old):
+        return None
+    try:
+        return _role_clash(roles(), old, place)
+    except (OSError, ValueError) as error:
+        return f"partition du plan illisible ({error}) : la corriger"
+
+
+def _tables_citing(con: sqlite3.Connection) -> dict[str, set[str]]:
+    """{table inconnue du kit : enregistrements qu'elle cite} : rien n'est rattaché pour eux."""
+    found = {}
+    for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+        names = {c[1] for c in con.execute(f'PRAGMA table_info("{table}")')}
+        key = next((k for k in ("recording_id", "window_id") if k in names), None)
+        if table in LINKED_TABLES or key is None:
+            continue
+        values = con.execute(f'SELECT DISTINCT {key} FROM "{table}"')
+        found[table] = {str(v).split(":")[0] for (v,) in values}
+    return found
+
+
+def _stocks(cfg: dict[str, Any]) -> list[Any]:
+    """Stocks d'embeddings du détecteur (`EmbeddingStore`), un par encodeur."""
+    from kit.core.config import config_path
+    from kit.embedding.store import EmbeddingStore
+
+    root = config_path(cfg, "embeddings")
+    if not root.is_dir():
+        return []
+    return [EmbeddingStore(root, d.name) for d in sorted(root.iterdir())
+            if d.is_dir() and any(d.glob("*/*/*.parquet"))]  # fmt: skip
+
+
+def _placed(store: Any, wanted: set[str]) -> dict[str, list[Path]]:
+    """{enregistrement de `wanted` : fichiers du stock qui le contiennent}."""
+    import pyarrow.parquet as pq
+
+    found: dict[str, list[Path]] = {}
+    for path in store.fragments():
+        ids = pq.read_table(path, columns=["recording_id"]).column(0).unique().to_pylist()
+        for rid in wanted.intersection(ids):
+            found.setdefault(rid, []).append(path)
+    return found
+
+
+def _cited_ids(cfg: dict[str, Any]) -> dict[Path, set[str]]:
+    """{fichier d'annotation du détecteur : identifiants qu'il cite} : files d'écoute (dossier
+    `paths.queues` compris), exports, réponses reçues."""
+    from kit.annotation.selection import queue_dir
+    from kit.core import detecteurs
+    from kit.inputs.externes import received_dir
+
+    found: dict[Path, set[str]] = {}
+    owner = (cfg.get("detecteur") or {}).get("dossier")
+    folders = {detecteurs.annotations_dir(owner), received_dir(cfg)} if owner else set()
+    for folder in sorted(folders | {queue_dir(cfg)}):
+        for path in sorted(folder.rglob("*")) if folder.is_dir() else ():
+            if path.suffix.lower() not in (".csv", ".json", ".yaml", ".yml"):
+                continue
+            with contextlib.suppress(OSError):
+                if ids := _ids_in(path):
+                    found[path] = ids
+    return found
+
+
+def _ids_in(path: Path) -> set[str]:
+    """Identifiants d'enregistrement écrits dans un fichier texte."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return set(re.findall(r"\b[0-9a-f]{16}\b", text))
+
+
+def _computed_ids(cfg: dict[str, Any]) -> tuple[dict[Path, set[str]], dict[Path, set[str]]]:
+    """Calculs rangés par identifiant hors de la base : ({dossier de logits d'un stock :
+    identifiants}, {fichier de groupes : identifiants}). Logits : les lots, et l'ordre de
+    passage et les échecs, que la reprise du calcul relit (scripts/encodage/logits_perch_v2.py).
+    Un Parquet illisible arrête tout : ses identifiants seraient retirés sans qu'on le sache."""
+    import pyarrow.parquet as pq
+
+    from kit.annotation.selection import cluster_path
+    from kit.tableau.donnees import LOGIT_LOTS, places
+
+    def read(path: Path) -> set[str]:
+        if path.suffix != ".parquet":
+            return _ids_in(path)
+        try:
+            table = pq.read_table(path, columns=["recording_id"])
+        except (OSError, ValueError) as error:  # erreurs de pyarrow comprises
+            raise RuntimeError(
+                f"{path} est illisible : impossible de savoir quels sons il cite. Le refaire ou "
+                f"le retirer d'abord ({error})"
+            ) from error
+        return set(table.column(0).unique().to_pylist())
+
+    logits: dict[Path, set[str]] = {}
+    for folder in places(cfg).logits:
+        for name in (LOGIT_LOTS, "ordre.csv", "echecs.csv"):
+            for path in sorted(folder.glob(f"*/{name}")):
+                logits.setdefault(path.parent, set()).update(read(path))
+    groups = cluster_path(cfg, "x").parent
+    return logits, {path: read(path) for path in sorted(groups.glob("*.parquet"))}
+
+
+def _hash_or_none(path: Path) -> str | None:
+    try:
+        return _sha256(path, None)
+    except OSError:
+        return None
+
+
+def _merged_flags(keep: str | None, drop: str | None) -> tuple[str | None, str | None]:
+    """(drapeaux fondus, drapeau posé à la main qui se contredit ou None). Ceux de
+    l'enregistrement gardé l'emportent ; l'autre ne fait que compléter."""
+    kept, other = parse_flags(keep), parse_flags(drop)
+    for key in MANUAL_FLAGS:
+        if key in kept and key in other and kept[key] != other[key]:
+            return None, key
+    merged = other | kept
+    return (json.dumps(merged) if merged else None), None
+
+
+def _new_place(path: Path, root: Path, old: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    """Valeurs de `PLACE_COLUMNS` d'un fichier pas encore inventorié, comme les donnerait
+    `ingest_tree`. ValueError si son site ne se lit pas dans les dossiers."""
+    rel = path.relative_to(root).as_posix()
+    if not nfc(old["path"]).startswith(f"{old['dataset']}/") or rel.count("/") < 1:
+        raise ValueError(
+            "inventorié à la main (kit … ingest --site) : son nouveau site ne se lit pas dans les "
+            "dossiers. Déclarer l'ancien et le nouveau dossier dans audio.renamed"
+        )
+    row = describe_recording(path, root, rel.split("/")[0], cfg, False, False, fill_missing=True)
+    for what in ("dataset", "site"):
+        if problem := folder_name_problem(str(row[what] or "")):
+            raise ValueError(f"{what} {row[what]!r} : {problem}")
+    return {k: row[k] for k in PLACE_COLUMNS} | {"sha256": old["sha256"]}
+
+
+def plan_relink(
+    con: sqlite3.Connection,
+    cfg: dict[str, Any],
+    folder: str | None = None,
+    to: str | None = None,
+) -> RelinkPlan:
+    """Ce que `apply_relink` changerait, sans rien écrire : les enregistrements de la base dont
+    le fichier n'est plus sous `paths.raw` et dont le même son (empreinte SHA-256 du fichier
+    entier) se trouve sous un autre nom, déjà inventorié une seconde fois ou pas. `folder` : les
+    seuls enregistrements de cet ancien dossier ; avec `to`, son nouveau nom, donné par
+    l'utilisateur : le renommage est alors sûr.
+
+    Empreintes : celles de la base ; seuls sont lus les fichiers qui n'en ont pas et portent le
+    nom d'un disparu. Refusés, avec la raison : deux enregistrements écoutés tous les deux,
+    empreinte absente, plusieurs copies ou plusieurs disparus du même son, drapeaux posés à la
+    main contraires, scores calculés sur une autre piste, table inconnue du kit, un son gelé sous
+    un identifiant et écouté ou gelé sous l'autre, un point d'écoute qui changerait de rôle dans la
+    partition du plan (un point de test appris), et un nouveau dossier qui contient aussi d'autres
+    sons (la copie laissée sur la carte d'un relevé suivant, DECISIONS n° 144), sauf renommage dit
+    par `folder` et `to` ou par `audio.renamed`.
+
+    Limite : deux dossiers dont on a échangé les noms ne se voient pas (leurs chemins existent
+    toujours)."""
+    from kit.core.config import config_path
+    from kit.core.locate import variants
+
+    root = config_path(cfg, "raw")
+    if not root.is_dir():
+        raise FileNotFoundError(f"dossier audio introuvable : {root} (paths.raw), disque branché ?")
+    plan = RelinkPlan(version=con.execute("PRAGMA data_version").fetchone()[0])
+    renamed = (cfg.get("audio") or {}).get("renamed")
+    mode = recording_id_mode(cfg)
+    names = ("recording_id", *PLACE_COLUMNS, "qc_flags")
+    rows = [dict(zip(names, r, strict=True)) for r in con.execute(
+        f"SELECT {', '.join(names)} FROM recordings ORDER BY path")]  # fmt: skip
+    known = {r["path"] for r in rows}
+
+    def absent(path: str) -> bool:
+        if (root / path).exists():
+            return False
+        # Déclaré dans audio.renamed et inventorié une seule fois : trouvé, rien à rattacher.
+        return not any(v not in known and (root / v).exists() for v in variants(path, renamed))
+
+    gone = [r for r in rows if absent(r["path"])]
+    if not gone:
+        return plan
+    dead = {r["path"] for r in gone}
+    copies = Counter(r["sha256"] for r in gone if r["sha256"])
+    gone_names = {recording_key(r["path"], "name") for r in gone}
+    there: dict[str, list[tuple[str, dict[str, Any] | None]]] = {}
+    same_name: set[str] = set()  # noms de disparus portés par un fichier présent
+    # Tous les sons présents de chaque dossier : (chemin, identifiant en base, empreinte d'un
+    # disparu). `_others` y compte ceux qui ne viennent pas du dossier disparu.
+    held: dict[str, list[tuple[str, str | None, str | None]]] = {}
+    for r in rows:
+        name = recording_key(r["path"], "name")
+        if r["path"] in dead or not (root / r["path"]).exists():
+            continue
+        same_name |= {name} & gone_names
+        sha = r["sha256"] or (_hash_or_none(root / r["path"]) if name in gone_names else None)
+        if sha in copies:
+            there.setdefault(sha, []).append((r["path"], r))
+        held.setdefault(_folder_of(r["path"]), []).append(
+            (r["path"], r["recording_id"], sha if sha in copies else None)
+        )
+    suffixes = (cfg.get("audio") or {}).get("suffixes", AUDIO_SUFFIXES)
+    for path in iter_audio_files(root, suffixes, skip_hidden_dirs=True):
+        rel = path.relative_to(root).as_posix()
+        name = recording_key(rel, "name")
+        if rel in known:
+            continue
+        sha = None
+        if name in gone_names:
+            same_name.add(name)
+            if (sha := _hash_or_none(path)) in copies:
+                there.setdefault(sha, []).append((rel, None))
+            else:
+                sha = None
+        held.setdefault(_folder_of(rel), []).append((rel, None, sha))
+
+    prefix, new_prefix = (
+        None if f is None else nfc(f.replace("\\", "/").strip("/")) + "/" for f in (folder, to)
+    )
+    found = []
+    for old in gone:
+        if prefix is not None and not nfc(old["path"]).startswith(prefix):
+            continue
+        targets = there.get(old["sha256"] or "", [])
+        if not old["sha256"] and recording_key(old["path"], "name") in same_name:
+            why = ("empreinte absente de la base (inventorié avec --no-hash) : impossible de "
+                   "prouver que c'est le même son")  # fmt: skip
+            plan.refused.append((old["path"], "", why))
+        elif not targets:
+            plan.lost.append(old["path"])
+        elif len(targets) > 1 or copies[old["sha256"]] > 1:
+            why = (f"plusieurs copies du même son ({copies[old['sha256']]} disparues, "
+                   f"{len(targets)} présentes) : laquelle garder ne se devine pas")  # fmt: skip
+            plan.refused.append((old["path"], targets[0][0], why))
+        else:
+            found.append((old, *targets[0]))
+    sure = set()  # renommages dits par l'utilisateur
+    for old, path, _ in found:
+        said = [nfc(v) for v in variants(old["path"], renamed)[1:]]
+        if prefix is not None and new_prefix is not None:
+            said.append(new_prefix + nfc(old["path"])[len(prefix):])  # fmt: skip
+        if nfc(path) in said:
+            sure.add(old["path"])
+    origins: dict[str, set[str]] = {}  # dossiers disparus de chaque empreinte
+    for r in gone:
+        origins.setdefault(r["sha256"] or "", set()).add(_folder_of(r["path"]))
+
+    @functools.cache
+    def others(before: str, after: str) -> int:
+        """Sons du dossier `after` qui ne viennent pas du dossier disparu `before` : ni même
+        empreinte qu'un de ses disparus, ni enregistrement écouté déjà rattaché depuis lui (mode
+        `path` : son identifiant est encore celui de l'ancien chemin)."""
+        return sum(
+            not (sha and before in origins[sha])
+            and not (mode == "path" and rid is not None
+                     and rid == recording_id_for(f"{before}/{path.rpartition('/')[2]}", mode))
+            for path, rid, sha in held.get(after, ())
+        )  # fmt: skip
+
+    if found:
+        _judge(con, cfg, root, plan, found, others, sure)
+    return plan
+
+
+def _judge(
+    con: sqlite3.Connection,
+    cfg: dict[str, Any],
+    root: Path,
+    plan: RelinkPlan,
+    found: list[tuple[dict[str, Any], str, dict[str, Any] | None]],
+    others: Callable[[str, str], int],
+    sure: set[str],
+) -> None:
+    """Range chaque paire (disparu, présent) de `found` dans `plan` : à rattacher, ou refusée.
+    `others(ancien, nouveau)` : sons du nouveau dossier qui ne viennent pas de l'ancien ; `sure` :
+    disparus dont le renommage est déclaré.
+
+    L'identifiant gardé est celui dont dépend quelque chose qui ne se réécrit pas : une écoute
+    (tables en ajout seul), un jeu gelé (jamais réécrit), sinon un fichier d'annotation (file
+    d'écoute), sinon des logits (des jours de calcul), sinon des groupes. Si rien n'en dépend,
+    c'est celui du nouveau chemin : une autre machine qui inventorie le même dossier calcule le
+    même, et `import-labels` y retrouve les écoutes. Un identifiant retiré à un autre son n'est
+    jamais repris (`_free_id`)."""
+    from kit.inputs.frozen import frozen_versions
+
+    heard, citing, tracks, roles = _heard(con), _tables_citing(con), _tracks(con), _roles(cfg)
+    frozen: dict[str, list[str]] = {}
+    for version, table in frozen_versions(cfg).items():
+        for rid in table["recording_id"]:
+            frozen.setdefault(rid, []).append(version)
+    plan.cited = _cited_ids(cfg)
+    plan.logits, plan.clusters = _computed_ids(cfg)
+    cited = [set().union(*by.values()) for by in (plan.cited, plan.logits, plan.clusters)]
+    mode, retired = recording_id_mode(cfg), _retired(con)
+    in_base = {rid for (rid,) in con.execute("SELECT recording_id FROM recordings")}
+    for old, path, new in found:
+        def refuse(why: str, old: dict = old, path: str = path) -> None:
+            plan.refused.append((old["path"], path, why))
+
+        pair = [old["recording_id"], *([new["recording_id"]] if new else [])]
+        if new and heard.get(pair[0]) and heard.get(pair[1]):
+            refuse("les deux enregistrements ont été écoutés : leurs écoutes ne se fondent pas")
+            continue
+        tied = [rid for rid in pair if heard.get(rid) or rid in frozen]
+        if len(tied) > 1:
+            named = ", ".join(sorted({v for rid in tied for v in frozen.get(rid, ())}))
+            refuse(f"dans le jeu gelé {named} sous un de ses noms, écouté ou gelé sous l'autre : "
+                   "un des deux identifiants sortirait de la base, et un son mis de côté pour le "
+                   "test pourrait être appris")  # fmt: skip
+            continue
+        n = others(_folder_of(old["path"]), _folder_of(path))
+        if n and old["path"] not in sure:
+            refuse(f"le nouveau dossier contient aussi d'autres sons ({n}) : dossier renommé, "
+                   "ou copie laissée sur la carte d'un autre relevé ? Si c'est un renommage, le "
+                   f'dire : --dossier "{_folder_of(old["path"])}" --vers "{_folder_of(path)}"'
+            )  # fmt: skip
+            continue
+        if tables := [t for t, ids in citing.items() if ids.intersection(pair)]:
+            refuse(f"cité par une table que le kit ne connaît pas ({', '.join(tables)})")
+            continue
+        own = recording_id_for(path, mode)  # celui que donnerait l'inventaire du nouveau chemin
+        sha = old["sha256"]
+        fresh = new is None and own not in in_base and retired.get(own, sha) == sha
+        if fresh:
+            pair.append(own)
+        needed = [*tied, *(rid for ids in cited for rid in pair if rid in ids)]
+        keep = needed[0] if needed else own if own in pair else pair[0]
+        fresh = fresh and keep == own
+        if fresh:
+            in_base.add(own)
+            kept, dropped = {"recording_id": own, "qc_flags": None}, old
+        else:
+            kept, dropped = (new, old) if new and keep == new["recording_id"] else (old, new)
+        flags, clash = _merged_flags(kept["qc_flags"], dropped["qc_flags"] if dropped else None)
+        if clash:
+            refuse(f"drapeau posé à la main contraire d'un enregistrement à l'autre ({clash})")
+            continue
+        if dropped:
+            ids = kept["recording_id"], dropped["recording_id"]
+            mine, his = (tracks.get(rid, {}) for rid in ids)
+            differ = [e for e in mine if e in his and mine[e] != his[e]]
+            if differ and _scored(con, ids[1]) - _scored(con, ids[0]):
+                refuse(f"encodés sur deux pistes différentes ({', '.join(differ)}), et des scores "
+                       "n'existent que pour l'un : refaire les scores d'abord")  # fmt: skip
+                continue
+        try:
+            place = {k: new[k] for k in PLACE_COLUMNS} if new else _new_place(
+                root / path, root, old, cfg)  # fmt: skip
+        except Exception as error:  # noqa: BLE001  (fichier illisible : dit, les autres suivent)
+            refuse(str(error) or type(error).__name__)
+            continue
+        if why := _role_clash(roles, old, place):
+            refuse(why)
+            continue
+        plan.links.append(Relink(
+            kept["recording_id"], dropped["recording_id"] if dropped else None, old,
+            place | {"sha256": old["sha256"]}, flags, heard.get(kept["recording_id"], 0), fresh,
+        ))  # fmt: skip
+
+
+def _counted(n: int, one: str, many: str) -> str:
+    return f"{n} {many if n > 1 else one}"
+
+
+def relink_lines(plan: RelinkPlan, cfg: dict[str, Any]) -> list[str]:
+    """`plan` en clair : les rattachements par dossier, les refus par raison, puis ce qui reste à
+    vérifier à la main (réglages et fichiers qui citent un ancien nom ou un identifiant retiré)."""
+    lines = []
+    groups: dict[tuple[str, str], list[Relink]] = {}
+    for link in plan.links:
+        where = _folder_of(link.old["path"]), _folder_of(link.place["path"])
+        groups.setdefault(where, []).append(link)
+    for (before, after), links in sorted(groups.items()):
+        heard = [link for link in links if link.heard]
+        twice = sum(link.drop is not None and not link.fresh for link in links)
+        lines.append(
+            f"À RATTACHER : {before} → {after} : "
+            f"{_counted(len(links), 'enregistrement', 'enregistrements')}, dont {len(heard)} "
+            f"avec des écoutes ({sum(link.heard for link in heard)} en tout), "
+            f"{_counted(twice, 'ligne en double à retirer', 'lignes en double à retirer')}"
+        )
+    reasons: dict[str, list[tuple[str, str]]] = {}
+    for before, after, why in plan.refused:
+        reasons.setdefault(why, []).append((before, after))
+    for why, pairs in reasons.items():
+        before, after = pairs[0]
+        lines.append(
+            f"REFUSÉ : {_counted(len(pairs), 'enregistrement', 'enregistrements')} : {why} "
+            f"(ex. {before}{f' → {after}' if after else ''})"
+        )
+    if plan.lost:
+        lines.append(
+            f"INTROUVABLE : {_counted(len(plan.lost), 'enregistrement', 'enregistrements')} dont "
+            f"aucun fichier de même empreinte n'est sous la racine audio (ex. {plan.lost[0]}) : "
+            "disque débranché, fichier modifié ou converti ?"
+        )
+    if plan.links:
+        lines += _to_check(plan, cfg)
+    return lines or ["rien à rattacher : tous les fichiers de la base sont à leur place"]
+
+
+def _to_check(plan: RelinkPlan, cfg: dict[str, Any]) -> list[str]:
+    """Ce qu'`apply_relink` ne peut pas vérifier ou ne change pas : partition du plan absente,
+    réglages au nom d'un ancien jeu ou micro, écoutes qu'une autre machine ne retrouverait pas,
+    fichiers d'annotation qui citent un identifiant retiré."""
+    from kit.core.config import detector_path
+
+    lines = []
+    mode = recording_id_mode(cfg)
+    former = [link for link in plan.links
+              if link.keep != recording_id_for(link.place["path"], mode)]  # fmt: skip
+    away = [link for link in former if link.heard]
+    if later := len(former) - len(away):
+        n = _counted(later, "enregistrement jamais écouté garde",
+                     "enregistrements jamais écoutés gardent")  # fmt: skip
+        lines.append(
+            f"À VÉRIFIER : {n} aussi l'identifiant de l'ancien nom : un jeu gelé, une file "
+            "d'écoute, des logits ou des groupes déjà calculés le citent, ou l'identifiant du "
+            "nouveau nom a servi à un autre son. Rien ne manque ici. Même remarque que pour un "
+            "son écouté : `import-labels`, sur une autre machine, range ses écoutes d'après leur "
+            "chemin, donc juste seulement si les dossiers y portent les mêmes noms"
+        )
+    if away:
+        n = _counted(len(away), "enregistrement écouté garde", "enregistrements écoutés gardent")
+        lines.append(
+            f"À VÉRIFIER : {n} l'identifiant de l'ancien nom. Sur cette machine, rien ne manque. "
+            "Une autre machine qui a inventorié le nouveau nom n'a pas cet identifiant : "
+            "`import-labels` y range ces écoutes d'après leur chemin, et le dit. Si un nom de "
+            "dossier y désigne d'autres sons (noms échangés ou réutilisés), il en saute une "
+            "partie et peut ranger les autres sur le mauvais son : y porter alors toute la base "
+            "(`copier-base`), pas les CSV d'`export-labels`"
+        )
+    declared = (cfg.get("plan") or {}).get("partition_file")
+    if declared and not (path := detector_path(cfg, declared)).is_file():
+        lines.append(
+            f"À VÉRIFIER : partition du plan introuvable ({path}) : rien ne dit si un point "
+            "d'écoute de test passerait à l'entraînement. Si le plan est déjà tiré, la récupérer "
+            "avant de rattacher"
+        )
+    recorder = cfg.get("recorder") or {}
+    moved = {k: {l.old[k] for l in plan.links if l.old[k] != l.place[k]}  # noqa: E741
+             for k in ("dataset", "mic_id")}  # fmt: skip
+    mics = {str(c["mic_id"]) for c in recorder.get("clock_corrections") or ()} & moved["mic_id"]
+    sets = {nfc_name(s) for s in moved["dataset"]} & set(dataset_offsets(cfg))
+    for key, names in (("clock_corrections", mics), ("dataset_utc_offset_h", sets)):
+        if names:
+            lines.append(
+                f"À VÉRIFIER : recorder.{key} cite l'ancien nom {', '.join(sorted(names))} : y "
+                "mettre le nouveau, puis refaire l'inventaire (sinon les heures sont fausses)"
+            )
+    dropped = {link.drop for link in plan.links if link.drop}
+    for path, ids in plan.cited.items():
+        if n := len(dropped & ids):
+            lines.append(f"À VÉRIFIER : {path} cite {n} identifiant(s) à retirer : une file "
+                         "d'écoute préparée depuis le renommage est à refaire, et des réponses "
+                         "reçues sont à importer avant")  # fmt: skip
+    for path, ids in plan.logits.items():
+        if n := sum(link.drop in ids and link.keep not in ids for link in plan.links):
+            lines.append(f"À VÉRIFIER : {path} : logits de {n} enregistrement(s) rangés sous un "
+                         "identifiant à retirer : reprendre leur calcul "
+                         "(logits_perch_v2.py --etendre)")  # fmt: skip
+    for path, ids in plan.clusters.items():
+        if n := len(dropped & ids):
+            lines.append(f"À VÉRIFIER : {path} cite {n} identifiant(s) à retirer : refaire ces "
+                         "groupes (`select --method cluster`) avant d'étiqueter un groupe en "
+                         "bloc")  # fmt: skip
+    return lines
+
+
+def _swap_stock(store: Any, links: Sequence[Relink], done: list[str]) -> Any:
+    """Prépare le stock de `store` pour `links` : les lignes de l'enregistrement gardé vont dans la
+    partition du nouvel emplacement ; à défaut, celles du double, à son identifiant ; un double
+    de lignes disparaît. Écrit à côté (`*.rattache`, que rien ne lit) et rend la fonction qui met
+    en place, les nouveaux morceaux d'abord : coupée au milieu, rien ne manque, et relancer la
+    commande achève le travail. `done` reçoit les enregistrements repris du double.
+    Un fichier du stock en mémoire à la fois."""
+    import pyarrow.parquet as pq
+
+    from kit.embedding.embed import month_of
+    from kit.embedding.store import PART_MARK, WRITE_OPTIONS, _insist, _table
+
+    for left in store.directory.glob("*/*/*.rattache"):  # laissé par une coupure
+        left.unlink()
+    where = _placed(store, {rid for link in links for rid in (link.keep, link.drop) if rid})
+    takes: dict[Path, dict[str, tuple[str, Path]]] = {}  # fichier : {id lu : (id gardé, partition)}
+    drops: dict[Path, set[str]] = {}
+    for link in links:
+        mine, his = where.get(link.keep, []), where.get(link.drop or "", [])
+        if not mine and not his:
+            continue
+        place = link.place
+        source = link.keep if mine else link.drop
+        files = mine or his
+        target = files[0].with_name(f"{files[0].stem.split(PART_MARK)[0]}.parquet")
+        if place["site"]:  # sans site, `embed` n'a pas de partition où le ranger : il y reste
+            target = store.partition_path(
+                place["dataset"], place["site"], month_of(place["start_utc"])
+            )
+
+        def at_home(f: Path, target: Path = target) -> bool:
+            return f.parent == target.parent and f.stem.split(PART_MARK)[0] == target.stem
+
+        home = next((f for f in files if at_home(f)), files[0])
+        if not mine:
+            done.append(link.keep)
+        for rid, held in ((link.keep, mine), (link.drop, his)):
+            for f in held:
+                if rid == source and f == home:
+                    if rid == link.keep and at_home(f):
+                        continue  # déjà à sa place
+                    takes.setdefault(f, {})[rid] = (link.keep, target)
+                drops.setdefault(f, set()).add(rid)
+    arrivals: list[tuple[Path, Path]] = []
+    departures: list[tuple[Path | None, Path]] = []
+    numbers: dict[Path, int] = {}
+    for f, gone in drops.items():
+        meta, emb = store.read(f)
+        by_target: dict[Path, dict[str, str]] = {}
+        for rid, (keep, target) in takes.get(f, {}).items():
+            by_target.setdefault(target, {})[rid] = keep
+        for target, ids in by_target.items():
+            mask = meta["recording_id"].isin(ids).to_numpy()
+            part = meta[mask].reset_index(drop=True)
+            keeps = part["recording_id"].map(ids)
+            part["window_id"] = [keep + wid[len(rid):] for keep, wid, rid in zip(
+                keeps, part["window_id"], part["recording_id"], strict=True)]  # fmt: skip
+            part["recording_id"] = keeps
+            if target not in numbers:
+                parts = [p.name.split(PART_MARK)[1].split(".")[0]
+                         for p in target.parent.glob(f"{target.stem}{PART_MARK}*")]  # fmt: skip
+                numbers[target] = max((int(n) for n in parts if n.isdigit()), default=0)
+            numbers[target] += 1
+            final = target.with_name(f"{target.stem}{PART_MARK}{numbers[target]:06d}.parquet")
+            final.parent.mkdir(parents=True, exist_ok=True)
+            pq.write_table(_table(part, emb[mask]), final.with_suffix(".rattache"), **WRITE_OPTIONS)
+            arrivals.append((final.with_suffix(".rattache"), final))
+        stay = ~meta["recording_id"].isin(gone).to_numpy()
+        rest = None
+        if stay.any():
+            rest = f.with_suffix(".rattache")
+            pq.write_table(_table(meta[stay].reset_index(drop=True), emb[stay]), rest,
+                           **WRITE_OPTIONS)  # fmt: skip
+        departures.append((rest, f))
+
+    def swap() -> None:
+        for prepared, final in arrivals:
+            _insist(functools.partial(prepared.replace, final))
+        for rest, f in departures:
+            _insist(functools.partial(rest.replace, f) if rest else f.unlink)
+
+    return swap
+
+
+def _move_tokens(cfg: dict[str, Any], encoder_id: str, links: Sequence[Relink]) -> None:
+    """Jetons des fenêtres que le double est seul à avoir, recopiés au nom de l'enregistrement
+    gardé (`TokenStore`, ajout seul)."""
+    from kit.core.config import config_path
+    from kit.heads.attentive import TokenStore
+
+    tokens = TokenStore(config_path(cfg, "tokens"), encoder_id)
+    if not links or not tokens.exists():
+        return
+    keep = {link.drop: link.keep for link in links}
+    ids = tokens.window_ids()
+    have = set(ids)
+    moves = {w: keep[r] + w[len(r):] for w in ids if (r := w.split(":")[0]) in keep}
+    moves = {w: new for w, new in moves.items() if new not in have}
+    if moves:
+        tokens.write(list(moves.values()), tokens.load(list(moves)))
+
+
+def _move_rows(con: sqlite3.Connection, link: Relink) -> None:
+    """Dans la transaction ouverte : ce que le double est seul à avoir passe à l'enregistrement
+    gardé, le double est retiré, puis l'enregistrement gardé prend sa nouvelle place. Aucune
+    écoute n'est réécrite : c'est l'identifiant écouté qui est gardé."""
+    keep, drop = link.keep, link.drop
+    if link.fresh:
+        con.execute(
+            f"INSERT INTO recordings (recording_id, {', '.join(PLACE_COLUMNS)}) "
+            f"VALUES (?{', ?' * len(PLACE_COLUMNS)})",
+            (keep, *(link.place[k] for k in PLACE_COLUMNS)),
+        )  # fmt: skip
+    if drop:
+        span = (f"{drop}:", f"{drop};")
+        cut = len(drop) + 1
+        con.execute(
+            "INSERT OR IGNORE INTO windows (window_id, recording_id, offset_s, dur_s) "
+            "SELECT ? || substr(window_id, ?), ?, offset_s, dur_s FROM windows "
+            "WHERE recording_id = ?", (keep, cut, keep, drop),
+        )  # fmt: skip
+        con.execute(  # fenêtre par fenêtre : un score déjà là reste
+            "INSERT OR IGNORE INTO scores (window_id, model_id, score) "
+            "SELECT ? || substr(window_id, ?), model_id, score FROM scores "
+            "WHERE window_id >= ? AND window_id < ?", (keep, cut, *span),
+        )  # fmt: skip
+        con.execute("DELETE FROM scores WHERE window_id >= ? AND window_id < ?", span)
+        for table, columns in (("onsets", "target, channel, onsets_json, computed_at"),
+                               ("stock_channels", "encoder_id, channel")):  # fmt: skip
+            con.execute(
+                f"INSERT OR IGNORE INTO {table} (recording_id, {columns}) "
+                f"SELECT ?, {columns} FROM {table} WHERE recording_id = ?",
+                (keep, drop),
+            )
+            con.execute(f"DELETE FROM {table} WHERE recording_id = ?", (drop,))
+        con.execute("DELETE FROM windows WHERE recording_id = ?", (drop,))
+        con.execute("DELETE FROM recordings WHERE recording_id = ?", (drop,))
+        con.execute("INSERT OR REPLACE INTO retired_ids VALUES (?, ?)", (drop, link.old["sha256"]))
+    sets = ", ".join(f"{k} = ?" for k in (*PLACE_COLUMNS, "qc_flags"))
+    con.execute(
+        f"UPDATE recordings SET {sets} WHERE recording_id = ?",
+        (*(link.place[k] for k in PLACE_COLUMNS), link.qc_flags, keep),
+    )
+
+
+def _move_decisions(con: sqlite3.Connection, links: Sequence[Relink]) -> None:
+    """Décisions du double passées à l'enregistrement gardé, sauf celles qu'il a déjà pour la même
+    tête et le même seuil. En une passe : la table n'a pas d'index par enregistrement."""
+    con.execute("CREATE TEMP TABLE relinked (gone TEXT PRIMARY KEY, kept TEXT NOT NULL)")
+    con.executemany("INSERT INTO relinked VALUES (?, ?)",
+                    [(link.drop, link.keep) for link in links if link.drop])  # fmt: skip
+    con.execute(
+        "CREATE TEMP TABLE decided_already AS SELECT DISTINCT recording_id, encoder_id, "
+        "head_version, threshold_id FROM decisions "
+        "WHERE recording_id IN (SELECT kept FROM relinked)"
+    )
+    con.execute(
+        "INSERT INTO decisions (recording_id, encoder_id, head_version, threshold_id, fraction, "
+        "status, created_at) SELECT r.kept, d.encoder_id, d.head_version, d.threshold_id, "
+        "d.fraction, d.status, d.created_at FROM decisions d JOIN relinked r "
+        "ON r.gone = d.recording_id WHERE NOT EXISTS (SELECT 1 FROM decided_already a "
+        "WHERE a.recording_id = r.kept AND a.encoder_id = d.encoder_id "
+        "AND a.head_version = d.head_version AND a.threshold_id = d.threshold_id)"
+    )
+    con.execute("DELETE FROM decisions WHERE recording_id IN (SELECT gone FROM relinked)")
+    con.execute("DROP TABLE relinked")
+    con.execute("DROP TABLE decided_already")
+
+
+def _write_relinked(plan: RelinkPlan, folder: Path) -> Path:
+    """`<reports>/rattachement_<date>.csv` : ancien et nouvel emplacement de chaque enregistrement,
+    identifiant gardé et identifiant retiré (de quoi relire un vieux tableau)."""
+    import csv
+
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"rattachement_{datetime.now():%Y%m%d_%H%M%S_%f}.csv"
+    shown = ("path", "dataset", "site", "mic_id")
+    with out.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        names = [f"{when}_{k}" for when in ("ancien", "nouveau") for k in shown]
+        writer.writerow(["recording_id", "recording_id_retire", "ecoutes", *names])
+        for link in plan.links:
+            places = [row[k] for row in (link.old, link.place) for k in shown]
+            writer.writerow([link.keep, link.drop or "", link.heard, *places])
+    return out
+
+
+def apply_relink(con: sqlite3.Connection, cfg: dict[str, Any], plan: RelinkPlan) -> Path | None:
+    """Rattache les enregistrements de `plan` (`plan_relink`, sur la même connexion) et rend le
+    tableau des changements ; None s'il n'y a rien à faire. Jamais appelé par l'inventaire.
+
+    Tout ou rien : une seule transaction, validée après la mise en place des stocks ; la moindre
+    erreur annule tout dans la base. Écoutes et intervalles ne sont pas réécrits (ajout seul) :
+    l'identifiant écouté est gardé, son emplacement change. Leur nombre est vérifié avant de
+    valider. Les identifiants retirés vont dans la table `retired_ids`, pour n'être jamais donnés
+    à un autre son (`_free_id`). Les stocks sont sous verrou (`stock_lock`). `RuntimeError` si la
+    base a changé depuis le plan. Les drapeaux d'inventaire, qui dépendent de la série de chaque
+    micro, sont recalculés après, comme à chaque inventaire."""
+    from kit.core.config import config_path
+    from kit.embedding.store import stock_lock
+
+    if not plan.links:
+        return None
+    ids = {rid for link in plan.links for rid in (link.keep, link.drop) if rid}
+    tokens = config_path(cfg, "tokens")
+    encoders = {p.stem if p.is_file() else p.name for p in (
+        tokens.iterdir() if tokens.is_dir() else ())}  # fmt: skip
+    count = "SELECT (SELECT COUNT(*) FROM spans), (SELECT COUNT(*) FROM intervals), " \
+            "(SELECT COUNT(*) FROM labels)"  # fmt: skip
+    report = None
+    with contextlib.ExitStack() as locks:
+        stores = [s for s in _stocks(cfg) if _placed(s, ids)]
+        for store in stores:
+            locks.enter_context(stock_lock(store.directory))
+        con.commit()
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            if con.execute("PRAGMA data_version").fetchone()[0] != plan.version:
+                raise RuntimeError(
+                    "la base a changé depuis la lecture (poste, encodage ou inventaire en "
+                    "cours ?) : rien n'est changé, relancer"
+                )
+            before = tuple(con.execute(count).fetchone())
+            tracks = _tracks(con)
+            con.execute("CREATE TABLE IF NOT EXISTS retired_ids "
+                        "(recording_id TEXT PRIMARY KEY, sha256 TEXT NOT NULL)")  # fmt: skip
+            _move_decisions(con, plan.links)
+            for link in plan.links:
+                _move_rows(con, link)
+            if tuple(con.execute(count).fetchone()) != before:
+                raise RuntimeError("le nombre d'écoutes aurait changé : rien n'est changé")
+            report = _write_relinked(plan, config_path(cfg, "reports"))
+            swaps = []
+            taken: dict[str, list[str]] = {}  # encodeur : enregistrements encodés d'un seul côté
+            for store in stores:
+                swaps.append(_swap_stock(store, plan.links, taken.setdefault(store.encoder_id, [])))
+            for eid in sorted(encoders):
+
+                def same_track(link: Relink, eid: str = eid) -> bool:
+                    mine, his = (tracks.get(r or "", {}).get(eid) for r in (link.keep, link.drop))
+                    return mine is None or his is None or mine == his
+
+                _move_tokens(cfg, eid, [link for link in plan.links if link.drop and (
+                    link.keep in taken.get(eid, ()) or same_track(link))])  # fmt: skip
+            for swap in swaps:
+                swap()
+            con.commit()
+        except BaseException:
+            con.rollback()
+            if report is not None:
+                report.unlink(missing_ok=True)
+            raise
+        finally:
+            for store in stores:
+                for left in store.directory.glob("*/*/*.rattache"):
+                    left.unlink(missing_ok=True)
+    apply_clock_corrections(con, cfg["recorder"])
+    apply_metadata_flags(con, cfg["qc"], **metadata_offsets(cfg["recorder"]))
+    apply_audio_flags(con, cfg["qc"])
+    apply_annotation_flags(con)
+    return report

@@ -26,7 +26,14 @@ from kit import pipeline
 from kit.application import calculs
 from kit.application.projets import OFFSET_KEY
 from kit.core import detecteurs
-from kit.core.config import DEFAULT_CONFIG, _read_layer, config_layers, config_path, load_config
+from kit.core.config import (
+    DEFAULT_CONFIG,
+    _read_layer,
+    config_layers,
+    config_path,
+    deferred_faults,
+    load_config,
+)
 from kit.core.reglages import chosen_in_application, format_value, write_settings
 from kit.inputs.labels import (
     FLAG_NAMES,
@@ -119,12 +126,25 @@ def check_values(cfg: dict[str, Any], values: dict[str, Any]) -> None:
         raise ValueError(f"decision.min_precision : {floor} (attendu : entre 0 et 1, exclus)")
 
 
+def section_fault(cfg: dict[str, Any], section: str) -> str | None:
+    """Ce que toute commande dit d'une section mal formée (`config.deferred_faults`) : le fichier,
+    la ligne et quoi écrire. None si elle est bien formée."""
+    alone = setting(cfg, section)
+    for key in reversed(section.split(".")):
+        alone = {key: alone}
+    faults = deferred_faults({"detecteur": cfg.get("detecteur")} | alone)
+    return faults[0] if faults else None
+
+
 def unit_rule_text(cfg: dict[str, Any]) -> str | None:
     """La règle du seuil par enregistrement ou par extrait (`decision.unit`) en clair, None si le
     seuil se choisit par fenêtre, d'après `decision.min_precision`. `ValueError` si la règle est
-    mal écrite : l'entraînement la refuserait aussi."""
+    mal écrite : l'entraînement la refuserait aussi. Section mal formée : le fichier (celui du
+    projet ou `local.yaml`), la ligne et quoi écrire, comme la commande (`section_fault`)."""
     from kit.evaluation.seuil import UNITS, unit_rule
 
+    if fault := section_fault(cfg, "decision"):
+        raise ValueError(fault)
     rule = unit_rule(cfg)
     if rule is None:
         return None
@@ -284,6 +304,38 @@ def unreadable_files(output: str) -> list[str]:
 def not_reread(output: str) -> bool:
     """Un inventaire refait a-t-il laissé des enregistrements pas relus (`pipeline.UNREAD`) ?"""
     return any(line.startswith(f"{pipeline.UNREAD} : ") for line in output.splitlines())
+
+
+RELINK_LINES = ("À RATTACHER", "REFUSÉ", "INTROUVABLE", "À VÉRIFIER", "rien à rattacher",
+                "essai à blanc", "rattachement :")  # fmt: skip
+
+
+def relink_command(cfg: dict[str, Any], apply: bool) -> list[str]:
+    """`kit <projet> rattacher`, à blanc ou pour de bon."""
+    command = calculs.chain_command(cfg["detecteur"]["dossier"], ())[:-1]
+    return [*command, "rattacher", *(["--apply"] if apply else [])]
+
+
+def relink_lines(output: str) -> list[str]:
+    """Lignes de `kit … rattacher` à montrer sans ouvrir le volet (`ingest.relink_lines`)."""
+    lines = dict.fromkeys(line.strip() for line in output.splitlines())
+    return [line for line in lines if line.startswith(RELINK_LINES)]
+
+
+def relink_seen(cfg: dict[str, Any], job: calculs.Job | None) -> bool:
+    """Le dernier calcul est-il un essai à blanc réussi, qui a quelque chose à rattacher, et la
+    base n'a-t-elle pas changé depuis ? Sinon le bouton « Rattacher » reste gris."""
+    if job is None or job.running or job.state != calculs.DONE or job.title != RELINK_TRY:
+        return False
+    if not any(line.startswith("À RATTACHER") for line in relink_lines(calculs.tail(job.log, 400))):
+        return False
+    base = config_path(cfg, "db")
+    files = [base, base.with_name(base.name + "-wal")]
+    return all(f.stat().st_mtime <= job.log.stat().st_mtime for f in files if f.exists())
+
+
+RELINK_TRY = "essai à blanc du rattachement"
+RELINK_DONE = "rattachement des dossiers renommés"
 
 
 def _set_lines(output: str, text: str) -> list[str]:

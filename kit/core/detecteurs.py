@@ -46,7 +46,7 @@ COMMANDS = frozenset(
         "export-labels", "flag", "freeze", "fusion", "fusion-bench", "heads", "heads-curve",
         "import-annotations", "import-labels", "ingest", "inventaire", "nouveau", "onsets",
         "paquet", "pca", "pipeline", "pistes", "poids", "prevalence", "qc", "qc-calibrate",
-        "retrain", "score",
+        "rattacher", "retrain", "score",
         "select", "seuil", "sources", "status", "tableau", "throughput", "tokens", "train",
         "upstream-bench",
     }

@@ -109,7 +109,7 @@ Laisser ce calcul finir. Arrêté en route, il laisse une partie des enregistrem
 
 Vérifier avant de cliquer que tous les sons sont là : disque branché, dossiers à leur place. Un fichier absent ou abîmé ne peut pas être relu, et garde l'ancienne heure alors que les autres ont la nouvelle. Le bandeau de fin est alors jaune (« des enregistrements déjà inventoriés n'ont pas été relus »), et chaque page affiche « Inventaire à finir » avec des exemples de ces fichiers. Remettre les fichiers à leur place, les réparer, ou fermer le programme qui les tenait ouverts, puis cliquer sur « Valider et lancer l'inventaire et les contrôles » : l'application voit qu'ils se lisent de nouveau et relit tout. Si le message revient alors que les fichiers sont bons, cliquer sur « Refaire l'inventaire » : ce bouton relit tout dans tous les cas. Si ces fichiers sont perdus pour de bon, le message reste, car leurs heures sont douteuses. Pour ne plus le voir, supprimer le fichier `inventaire_a_finir.json` du dossier `data/reports` du projet.
 
-Ce bouton ne corrige pas un site ou un micro mal rangé : leur nom vient des dossiers, et un dossier déjà inventorié ne se renomme pas (étape 3).
+Ce bouton ne corrige pas un site ou un micro mal rangé : leur nom vient des dossiers. Pour cela, il y a un autre outil, « Dossier renommé après l'inventaire » (étape 3).
 
 ### Régler la bande de fréquences
 
@@ -145,7 +145,31 @@ detecteurs/Demo/audio/campagne_essai/site_nord/N1/N1_20260302_060000.wav
 - Les formats lus sont WAV et FLAC. Un MP3 n'est pas pris.
 - Le nom du fichier porte la date et l'heure : année, mois, jour, `_`, heure, minutes, secondes. Les AudioMoth et les Song Meter nomment leurs fichiers ainsi.
 - Copier, et garder l'original ailleurs. L'application lit les sons et ne les modifie jamais.
-- **Ne plus déplacer ni renommer un fichier** après le premier inventaire : vos écoutes sont attachées à son emplacement. Cela vaut aussi pour les dossiers de site et de micro : les vérifier avant l'inventaire. Un dossier renommé ensuite est compté une seconde fois, ou écarté comme doublon, et ses écoutes restent sur l'ancien nom. Le bandeau de fin est alors jaune et parle de fichiers « introuvables » : redonner au dossier son ancien nom, puis relancer l'inventaire. Les écoutes retrouvent leurs sons, et si l'inventaire avait été refait entre-temps avec une autre heure, celle de ces fichiers est corrigée aussi. Les enregistrements déjà comptés deux fois restent en revanche dans la base, et le bandeau reste jaune : l'application n'a pas d'outil pour les retirer.
+- **Ne plus déplacer ni renommer un fichier** après le premier inventaire : vos écoutes sont attachées à son emplacement. Cela vaut aussi pour les dossiers de site et de micro : les vérifier avant l'inventaire. Un dossier renommé ensuite est compté une seconde fois, ou écarté comme doublon, et ses écoutes restent sur l'ancien nom. Le bandeau de fin est alors jaune et parle de fichiers « introuvables ». Deux façons de réparer : si le nouveau nom est le bon, suivre la partie suivante ; si c'était une erreur, redonner au dossier son ancien nom, relancer l'inventaire, puis suivre aussi la partie suivante, qui retire les enregistrements restés au nom abandonné.
+
+### Si un dossier a été renommé après l'inventaire
+
+La page « Données et contrôles » a un volet « Dossier renommé après l'inventaire ». Il rattache les écoutes au nouveau nom et retire les enregistrements comptés deux fois.
+
+1. Fermer le poste d'annotation, et copier le dossier `data` du projet sur un autre disque. Le rattachement ne s'annule pas d'un clic. Si un collègue doit encore renvoyer des écoutes, attendre son fichier et l'importer avant.
+2. Cliquer sur « 1. Voir ce qui serait rattaché ». Rien n'est changé. La page liste chaque dossier, avec son ancien et son nouveau nom, et le nombre d'enregistrements écoutés.
+3. Lire cette liste. Si elle est juste, cliquer sur « 2. Rattacher ». Ce bouton reste gris tant que l'essai n'a rien trouvé, et se referme si la base a changé depuis.
+4. Relancer la page « Scores » : le tableau et les courbes portent encore les anciens noms.
+
+Le même son se reconnaît à l'empreinte de son fichier, un nombre calculé sur tout son contenu : deux fichiers identiques ont la même, un fichier modifié ou converti en a une autre. Les écoutes, les drapeaux posés à la main, les sons encodés et les scores sont gardés. Les fichiers de son ne sont pas touchés. Dans l'essai, sur un projet fabriqué de 20 fichiers dont 8 dans le dossier renommé, les 8 ont été rattachés, et la page « Annoter » comptait les mêmes écoutes avant et après.
+
+Les cas douteux sont refusés et listés en jaune, avec leur raison. Rien ne change pour eux :
+
+- le son a été écouté sous ses deux noms ;
+- il existe en plusieurs copies ;
+- son empreinte n'est pas dans la base ;
+- il a été mis de côté pour le test (jeu gelé) sous un de ses noms, et écouté sous l'autre ;
+- son point d'écoute est réservé au test dans le plan du projet, et le plan ne connaît pas le nouveau nom. Le détecteur apprendrait alors des sons gardés pour le juger. La ligne dit ce qu'il faut ajouter au fichier de partition. Un projet sans plan n'est pas concerné ;
+- le nouveau dossier contient aussi d'autres sons. Ce peut être une copie laissée sur la carte mémoire d'un autre relevé. Si c'est bien un renommage, la ligne donne ce qu'il faut ajouter à la commande `kit <projet> rattacher` pour le dire.
+
+Si vous partagez vos écoutes avec un autre ordinateur, lire la ligne « À VÉRIFIER » qui parle de l'identifiant de l'ancien nom. Dans un projet créé avec les réglages d'origine, un son écouté avant le renommage garde son ancien numéro. Sur votre ordinateur, rien ne manque. Un autre ordinateur, qui n'a vu que le nouveau nom, ne connaît pas ce numéro : l'import de vos écoutes y range alors l'écoute d'après l'emplacement du son, et dit combien il en a rangé ainsi. C'est juste si chaque nom de dossier désigne les mêmes sons sur les deux ordinateurs. Quand le numéro et l'emplacement ne s'accordent pas, ou que l'import ne peut pas savoir quel son a été écouté, il saute la ligne et dit combien. C'est ce qui arrive aux écoutes d'un ordinateur où le dossier porte encore l'ancien nom : y renommer le dossier de la même façon, lancer `kit <projet> rattacher`, puis renvoyer les écoutes. Il reste un cas qu'il ne peut pas voir, car le fichier d'écoutes ne contient pas l'empreinte des sons : si deux dossiers ont échangé leurs noms, ou si un nom a resservi à d'autres sons, une écoute peut aller sur le mauvais son, parfois sans aucun avertissement (quand les deux ordinateurs ont donné le même nom de dossier à des sons différents). Dans ce cas, donner à cet ordinateur la base entière (`kit <projet> copier-base`) et non les fichiers d'écoutes. Les sons jamais écoutés prennent le numéro du nouveau nom et ne sont pas concernés, sauf ceux qui attendent dans une file d'écoute ou dont un long calcul est déjà rangé sous l'ancien numéro : ils le gardent, pour que rien ne soit perdu, et la page les compte sur une ligne à part.
+
+Limite : l'outil ne voit pas deux dossiers dont on a échangé les noms. Ne jamais donner à un dossier le nom d'un autre dossier déjà inventorié.
 
 ### Si vous avez déjà des annotations
 
@@ -437,6 +461,7 @@ Les écoutes sont précieuses et ne se recalculent pas. Une fois le poste et l'a
 | « Rien d'encodé : passer d'abord par la page Encodage » | Faire l'encodage (étape 6). Le bouton de la page « Têtes » reste gris d'ici là |
 | « Les têtes choisies ont toutes besoin de jetons », ou « AUCUNE TÊTE COMPARÉE » | Certaines têtes (`attentive`, `proto_probe`, `cascade`) lisent des « jetons », le détail que certains encodeurs donnent à l'intérieur d'une fenêtre. BirdNET n'en donne pas. Ajouter `logistic` dans « Têtes comparées », puis relancer. La ligne « AUCUNE TÊTE COMPARÉE » apparaît aussi, avec sa raison, quand l'encodeur choisi n'a encore rien encodé |
 | « aucun stock (encodage pas encore fait) : sauté » | Un des encodeurs choisis n'est pas encodé : il n'a pas été entraîné, même si le bandeau est vert. Faire son encodage (étape 6) |
+| « enregistrements du jeu en base sont introuvables » | Disque débranché, ou dossier renommé après l'inventaire : brancher le disque, ou ouvrir le volet « Dossier renommé après l'inventaire » (étape 3) |
 | « étiquettes inconnues, rangées en inconnu_… » | Ces lignes de votre table ne servent pas. Ajouter la correspondance, renommer la table, relancer l'inventaire (étape 3). |
 | « tables déjà importées qui se lisent autrement maintenant […] pas reprises » | Renommer la table, puis relancer l'inventaire (étape 3). |
 | « seuil par enregistrement : … il faut des deux » | Écouter en entier d'autres enregistrements avec, ou sans, l'espèce. Fichiers de plus de 5 minutes : écouter les tranches qui manquent (étape 7) |

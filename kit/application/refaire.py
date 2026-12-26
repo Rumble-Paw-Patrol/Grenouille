@@ -32,11 +32,14 @@ def main(argv: list[str] | None = None) -> int:
     folder = detecteurs.detector_dir(argv[0])
     # Avant l'import de la chaîne : les cibles du projet sont lues à l'import des étiquettes.
     os.environ[detecteurs.ENV_VAR] = str(folder)
-    from kit.core.config import load_config
+    from kit.core.config import deferred_faults, load_config
     from kit.pipeline import run_pipeline
 
     try:
-        return run_pipeline(load_config(None, folder), ["inventaire"], reingest=True)
+        cfg = load_config(None, folder)
+        if faults := deferred_faults(cfg):  # comme `cli.main` : dit avant de commencer
+            raise ValueError(" ; ".join(faults))
+        return run_pipeline(cfg, ["inventaire"], reingest=True)
     except ValueError as error:  # réglage illisible : dit, sans trace
         print(f"ÉCHEC : {error}")
         return 1

@@ -149,30 +149,45 @@ class Project:
 
 def targets_problem(folder: Path, error: Exception) -> str:
     """L'erreur de lecture du `cibles.yaml` de `folder` en une ligne qui nomme le fichier : une
-    erreur de YAML ou d'encodage ne le dit pas, ni celle d'un fichier mal formé (`AttributeError`,
-    `TypeError` : « - blanci » au lieu de « - {code: blanci} ») ; les autres le disent déjà."""
+    erreur de YAML ou d'encodage ne le dit pas (écrite alors comme pour les réglages : ligne,
+    cause fréquente, `config._yaml_error`), ni une date impossible (`ValueError` de PyYAML), ni
+    celle d'un fichier mal formé (`AttributeError`, `TypeError` : « - blanci » au lieu de
+    « - {code: blanci} »)."""
+    from kit.core.config import _yaml_error, not_utf8, read_yaml
+
     path = folder / detecteurs.TARGETS_NAME
     if isinstance(error, UnicodeDecodeError):
-        return f"{path} n'est pas en UTF-8 : le rouvrir et l'enregistrer en UTF-8"
+        return str(not_utf8(path, error))
     if isinstance(error, yaml.YAMLError):
-        return f"{path} : YAML illisible ({' '.join(str(error).split())})"
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:  # effacé depuis : la ligne et la cause se disent sans lui
+            text = ""
+        return str(_yaml_error(path, text, error))
     if isinstance(error, (AttributeError, TypeError)):
         return (
             f"{path} : mal formé ; attendu, sous `cibles:`, une ligne "
             f"« - {{code: …, espece: …}} » par cible (détail : {error})"
         )
+    if isinstance(error, ValueError) and str(path) not in str(error):
+        try:  # erreur de lecture (date impossible) : la lecture commune la dit en entier
+            read_yaml(path)
+        except ValueError as clear:
+            return str(clear)
+        except OSError:
+            pass
+        return f"{path} : {error}"
     return str(error)
 
 
 def read_targets_text(folder: Path) -> list[str]:
     """Cibles du projet, lues dans son `cibles.yaml` : « A. blanci (blanci) », une par cible.
-    `ValueError` ou `OSError` si le fichier manque ou ne se lit pas (YAML illisible compris : la
-    barre latérale, dessinée avant toute page, ne doit jamais s'arrêter dessus)."""
-    try:
-        data = yaml.safe_load((folder / detecteurs.TARGETS_NAME).read_text(encoding="utf-8")) or {}
-    except (UnicodeDecodeError, yaml.YAMLError) as error:
-        raise ValueError(targets_problem(folder, error)) from error
-    targets = data.get("cibles") if isinstance(data, dict) else None
+    `ValueError` ou `OSError` si le fichier manque ou ne se lit pas (YAML illisible ou titre écrit
+    deux fois compris, `config.read_yaml` : la barre latérale, dessinée avant toute page, ne doit
+    jamais s'arrêter dessus)."""
+    from kit.core.config import read_yaml
+
+    targets = read_yaml(folder / detecteurs.TARGETS_NAME).get("cibles")
     if not isinstance(targets, list) or not targets:
         raise ValueError(f"aucune cible dans {folder / detecteurs.TARGETS_NAME}")
     out = []
@@ -214,7 +229,7 @@ def describe(name: str) -> Project:
         project.database = config_path(cfg, "db")
         project.has_database = project.database.is_file()
         entry = last_journal_entry(config_path(cfg, "reports") / JOURNAL_NAME)
-    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as error:
         project.problem = project.problem or f"configuration illisible : {error}"
         return project
     if entry is not None:

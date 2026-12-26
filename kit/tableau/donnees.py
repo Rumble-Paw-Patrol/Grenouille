@@ -35,9 +35,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import yaml
 
-from kit.core.config import config_path
+from kit.core.config import config_path, read_yaml
 
 LICENCES_FILE = Path(__file__).with_name("licences.yaml")
 # Valeurs permises de `usage_commercial` (licences.yaml), dans l'ordre d'affichage, avec leur
@@ -114,8 +113,9 @@ def modified(path: Path) -> float:
 def read_licences(path: Path = LICENCES_FILE) -> dict[str, dict[str, str]]:
     """Le registre des licences, contrôlé : chaque entrée a tous les champs de
     `LICENCE_FIELDS`, et `usage_commercial` est une valeur de `COMMERCIAL_USES` ; sinon
-    `ValueError` (une faute de frappe ne doit pas afficher un encodeur libre par erreur)."""
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    `ValueError` (une faute de frappe ne doit pas afficher un encodeur libre par erreur). Un
+    encodeur écrit deux fois est refusé aussi (`config.read_yaml`)."""
+    raw = read_yaml(path)
     out = {}
     for name, entry in raw.items():
         missing = [f for f in LICENCE_FIELDS if f not in (entry or {})]

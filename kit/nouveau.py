@@ -147,8 +147,9 @@ def _write_text(path: Path, text: str, crlf: bool = False) -> None:
 
 
 def _copied(source: Path, header: str) -> tuple[str, bool]:
-    """Texte de `source` précédé de `header` (lignes de commentaire), fins de ligne gardées."""
-    raw = source.read_bytes().decode("utf-8")
+    """Texte de `source` précédé de `header` (lignes de commentaire), fins de ligne gardées ; la
+    marque d'ordre d'octets du Bloc-notes, elle, ne se copie pas au milieu du texte."""
+    raw = source.read_bytes().decode("utf-8-sig")
     return header + raw.replace("\r\n", "\n"), "\r\n" in raw
 
 
@@ -247,7 +248,9 @@ def create(
     `targets` : [{espece, code}, …] ; vide, celles du modèle. `model` : un détecteur (nom ou
     dossier) dont reprendre `detecteur.yaml` et, sans `targets`, `cibles.yaml`. ValueError (dont
     `DetecteurInconnu`) : nom refusé ou déjà pris (casse ignorée), modèle inconnu, ni cible ni
-    modèle, code de cible refusé, configuration illisible ; le dossier n'est alors pas laissé."""
+    modèle, code de cible refusé, configuration illisible ; le dossier n'est alors pas laissé. Un
+    fichier du modèle illisible est nommé avant toute copie (dans la copie, retirée aussitôt, ni
+    le chemin ni la ligne ne diraient quoi corriger)."""
     parent = Path(parent).resolve() if parent is not None else detecteurs.DETECTORS_DIR
     name = normalize_name(name)
     if parent.is_dir():
@@ -260,6 +263,8 @@ def create(
     source = detecteurs.detector_dir(model) if model else None
     if not targets and source is None:
         raise ValueError("il faut au moins une cible (--espece, --code) ou un modèle (--modele)")
+    if source is not None:
+        _read_model(source, with_targets=not targets)
     folder = parent / name
     folder.mkdir(parents=True)
     try:
@@ -271,9 +276,18 @@ def create(
     return folder
 
 
-def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path | None) -> None:
-    import yaml
+def _read_model(source: Path, with_targets: bool) -> None:
+    """Lit les fichiers du modèle qui seront copiés, pour l'erreur seulement : fichier, ligne,
+    cause (`config.read_settings`, `_read_codes`)."""
+    from kit.core.config import read_settings
 
+    if (source / detecteurs.CONFIG_NAME).is_file():
+        read_settings(source / detecteurs.CONFIG_NAME)
+    if with_targets:
+        _read_codes(source)
+
+
+def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path | None) -> None:
     today = f"{date.today():%d/%m/%Y}"
     origin = f"detecteurs/{source.name}" if source else None
     header = (
@@ -288,12 +302,7 @@ def _fill(folder: Path, name: str, targets: list[dict[str, str]], source: Path |
     else:
         text, crlf = _copied(source / detecteurs.TARGETS_NAME, header.format("cibles.yaml"))
         _write_text(folder / detecteurs.TARGETS_NAME, text, crlf)
-        data = yaml.safe_load(text) or {}
-        targets = [
-            {"espece": str(t.get("espece") or t.get("code")), "code": str(t.get("code"))}
-            for t in (data.get("cibles") or [])
-            if t.get("code")
-        ]
+        targets = _read_codes(folder)
     if source is not None and (source / detecteurs.CONFIG_NAME).is_file():
         text, crlf = _copied(source / detecteurs.CONFIG_NAME, header.format("detecteur.yaml"))
         text = _drop_choice_marks(text)
@@ -388,13 +397,21 @@ def _drop_correspondences(text: str, model: str) -> str:
 
 
 def _read_codes(folder: Path) -> list[dict[str, str]]:
-    """[{espece, code}] du `cibles.yaml` écrit, pour la table affichée après la création."""
-    import yaml
+    """[{espece, code}] du `cibles.yaml` de `folder` : table du README et de la fin de la
+    création, comparaison au modèle. ValueError qui nomme le fichier si une cible n'en est pas
+    une (« - blanci » au lieu de « - {code: blanci} »)."""
+    from kit.core.config import read_yaml
 
-    data = yaml.safe_load((folder / detecteurs.TARGETS_NAME).read_text(encoding="utf-8")) or {}
+    path = folder / detecteurs.TARGETS_NAME
+    found = read_yaml(path).get("cibles") or []
+    if not isinstance(found, list) or not all(isinstance(t, dict) for t in found):
+        raise ValueError(
+            f"{path} : mal formé ; attendu, sous `cibles:`, une ligne "
+            "« - {code: …, espece: …} » par cible"
+        )
     return [
         {"espece": str(t.get("espece") or t.get("code")), "code": str(t.get("code"))}
-        for t in (data.get("cibles") or [])
+        for t in found
         if t.get("code")
     ]
 
@@ -447,8 +464,6 @@ def _same_targets(folder: Path, model: str | Path | None) -> bool:
     """Le détecteur a-t-il les cibles de `model` (mêmes espèces, mêmes codes) ? Sans modèle donné :
     non, ses réglages d'espèce sont alors à revoir. Un `cibles.yaml` absent ou mal formé : non
     aussi, sans erreur (le détecteur est déjà créé, et ne reprend pas ces cibles)."""
-    import yaml
-
     if model is None:
         return False
 
@@ -457,7 +472,7 @@ def _same_targets(folder: Path, model: str | Path | None) -> bool:
 
     try:
         return read(folder) == read(detecteurs.detector_dir(model))
-    except (OSError, ValueError, AttributeError, TypeError, yaml.YAMLError):
+    except (OSError, ValueError, AttributeError, TypeError):
         return False
 
 
@@ -468,18 +483,23 @@ def model_warnings(folder: Path, model: str | Path | None = None) -> list[str]:
     plan, heures de pic ; F36 de l'audit de portabilité), correspondances retirées (B17). Les
     réglages propres à l'espèce (`TARGET_SETTINGS` : activité, signal, descripteurs, agrégation…)
     ne sont dits que si les cibles diffèrent de celles de `model`."""
-    import yaml
+    from kit.core.config import parse_yaml
 
     path = folder / detecteurs.CONFIG_NAME
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
-    raw = yaml.safe_load(text) or {} if text else {}
+    raw = parse_yaml(path, text)
+
+    def setting(section: str, key: str) -> object:  # section mal formée (un mot) : rien à en dire
+        value = raw.get(section)
+        return value.get(key) if isinstance(value, dict) else None
+
     out = []
-    if ((raw.get("inventaire") or {}).get("datasets")) is not None:
+    if setting("inventaire", "datasets") is not None:
         out.append(
             "inventaire.datasets repris du modèle : seuls ces jeux seront comptés ; le remettre à "
             "null pour compter tous les jeux de audio/"
         )
-    if (raw.get("pipeline") or {}).get("ingest") == "off":
+    if setting("pipeline", "ingest") == "off":
         out.append("pipeline.ingest: off repris du modèle : le clic 1 n'inventoriera rien")
     if raw.get("paths"):
         out.append("section paths reprise du modèle : ses chemins partent de ce dossier")
@@ -493,9 +513,7 @@ def model_warnings(folder: Path, model: str | Path | None = None) -> list[str]:
         of_target = (section, key) in TARGET_SETTINGS
         if of_target and same:
             continue
-        value = raw.get(section)
-        if key is not None:  # section mal formée (un mot, une liste) : rien à en dire ici
-            value = value.get(key) if isinstance(value, dict) else None
+        value = raw.get(section) if key is None else setting(section, key)
         if value not in (None, [], {}):
             name = section if key is None else f"{section}.{key}"
             scope = "cette cible" if of_target else "ces enregistreurs et ces relevés"

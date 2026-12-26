@@ -182,6 +182,9 @@ def _job_panel(cfg: dict[str, Any]) -> bool:
     show_as(text)
     for line in [*unmeasured, *nothing, *missing, *unreadable]:
         st.warning(line.replace("<", "\\<"))
+    for line in d.relink_lines(output) if job.title in (d.RELINK_TRY, d.RELINK_DONE) else ():
+        (st.warning if line.startswith(("REFUSÉ", "À VÉRIFIER")) else st.info)(
+            line.replace("<", "\\<"))  # fmt: skip
     notes, clock = d.job_notes(output)
     for line in notes:
         st.caption(line)
@@ -347,10 +350,12 @@ def _site_time(cfg: dict[str, Any], running: bool, count: int) -> dict[str, Any]
                    "jours locaux (courbes d'activité, heures de pic) en dépendent.")  # fmt: skip
     others = d.setting(cfg, "recorder.dataset_utc_offset_h") or {}
     hours = {k: d.hours_of(v) for k, v in others.items()} if isinstance(others, dict) else None
-    if hours is None or None in hours.values():
+    if fault := d.section_fault(cfg, "recorder.dataset_utc_offset_h"):
+        st.warning(f"{fault}. À corriger avant tout calcul.")
+    elif hours is None or None in hours.values():
         st.warning(f"`recorder.dataset_utc_offset_h: {others}` dans les réglages : attendu, un "
-                   "nombre d'heures par jeu. À corriger dans detecteur.yaml avant tout "
-                   "calcul.")  # fmt: skip
+                   "nombre d'heures par jeu. À corriger avant tout calcul, dans detecteur.yaml, "
+                   "ou dans local.yaml si le réglage y est écrit.")  # fmt: skip
     elif hours:
         shown = ", ".join(f"{name} {d.utc_text(h)}" for name, h in hours.items())
         st.caption(f"Jeux d'un autre fuseau (recorder.dataset_utc_offset_h) : {shown}.")
@@ -480,6 +485,8 @@ def _donnees(cfg: dict[str, Any], running: bool) -> None:
                 "inventaire et contrôles")  # fmt: skip
     if count and there.ingest != "off":
         _redo_inventory(cfg, running, bool(there.sets), {"qc.checks": checks, **times})
+    if count:
+        _relink(cfg, running, there.sets is not None)
 
     st.subheader("3. Enregistrements écartés")
     if running:
@@ -509,10 +516,10 @@ def _redo_inventory(
             "- **Ce qui change** : l'heure et la durée de chaque enregistrement, et les contrôles "
             "qui en dépendent.\n"
             "- **Ce qui n'est pas corrigé** : un site ou un micro mal rangé. Leur nom vient des "
-            "dossiers. Ne pas renommer ni déplacer un dossier déjà inventorié : ses écoutes "
-            "resteraient attachées à l'ancien emplacement, et ses fichiers seraient comptés une "
-            "seconde fois ou écartés comme doublons. L'application n'a pas d'outil pour changer "
-            "un site après l'inventaire.\n"
+            "dossiers. Après avoir renommé un dossier déjà inventorié, passer par « Dossier "
+            "renommé après l'inventaire », plus bas : sans cela, ses écoutes restent attachées à "
+            "l'ancien emplacement, et ses fichiers sont comptés une seconde fois ou écartés "
+            "comme doublons.\n"
             "- **Ce qui est gardé** : toutes les écoutes, les sons déjà encodés, les têtes "
             "entraînées, les enregistrements écartés à l'écoute et les contrôles du son déjà "
             "faits. Les fichiers de son ne sont pas touchés. Un fichier absent ou "
@@ -530,6 +537,49 @@ def _redo_inventory(
                      icon=":material/restart_alt:", disabled=running or not sounds):  # fmt: skip
             _launch(cfg, values, "inventaire refait", ("inventaire",), "inventaire refait",
                     refaire.command(cfg["detecteur"]["dossier"]))  # fmt: skip
+
+
+def _relink(cfg: dict[str, Any], running: bool, sounds: bool) -> None:
+    """Dossier renommé après l'inventaire (`kit … rattacher`) : l'essai à blanc d'abord ; le
+    rattachement ne s'ouvre qu'après lui, tant que la base n'a pas changé."""
+    with st.expander("Dossier renommé après l'inventaire", icon=":material/drive_file_move:"):
+        st.markdown(
+            "Un dossier de site ou de micro a changé de nom, et ses écoutes sont restées sur "
+            "l'ancien. Cet outil les rattache au nouveau nom, et retire les enregistrements "
+            "comptés deux fois.\n\n"
+            "- **Comment** : le même son se reconnaît à l'empreinte de son fichier, calculée sur "
+            "tout son contenu. Un fichier modifié ou converti n'est donc pas reconnu.\n"
+            "- **Ce qui est gardé** : toutes les écoutes, les drapeaux posés à la main, les sons "
+            "encodés et les scores. Les fichiers de son ne sont pas touchés.\n"
+            "- **Ce qui est refusé** : les cas douteux, par exemple un son écouté sous ses deux "
+            "noms. Ils sont listés avec leur raison, et rien ne change pour eux.\n"
+            "- **Avant de rattacher** : fermer le poste d'annotation, et copier le dossier `data` "
+            "du projet. Le rattachement ne s'annule pas d'un clic.\n"
+            "- **Ensuite** : relancer la page Scores."
+        )
+        if not sounds:
+            st.caption("Dossier des sons introuvable. Disque branché ?")
+        job = calculs.status(d.jobs_folder(cfg))
+        ready = d.relink_seen(cfg, job)
+        left, right = st.columns(2)
+        chosen = None
+        if left.button("1. Voir ce qui serait rattaché", key=KEY + "rattacher-essai",
+                       icon=":material/search:", disabled=running or not sounds):  # fmt: skip
+            chosen = False
+        if right.button("2. Rattacher", key=KEY + "rattacher", icon=":material/link:",
+                        disabled=running or not sounds or not ready):  # fmt: skip
+            chosen = True
+        if not ready:
+            st.caption("Le second bouton s'ouvre après un essai à blanc qui a trouvé des "
+                       "enregistrements à rattacher.")  # fmt: skip
+        if chosen is not None:
+            with _VALIDATE:
+                try:
+                    calculs.start(d.jobs_folder(cfg), d.relink_command(cfg, chosen),
+                                  d.RELINK_DONE if chosen else d.RELINK_TRY)  # fmt: skip
+                except (OSError, RuntimeError) as error:
+                    flash("error", f"Calcul non lancé : {error}")
+            st.rerun()
 
 
 def _exclusions(cfg: dict[str, Any], flags: d.Flags) -> None:

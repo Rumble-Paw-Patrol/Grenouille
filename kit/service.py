@@ -17,6 +17,7 @@ import math
 import re
 import sqlite3
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -27,6 +28,7 @@ import pandas as pd
 from kit.combination.fusion import FusionWeights
 from kit.core.config import config_path
 from kit.core.db import (
+    RECORDING_ID_MODES,
     encoder_params,
     model_params,
     next_version,
@@ -110,6 +112,7 @@ from kit.inputs.frozen import (
     latest_frozen,
     reserved_recordings,
 )
+from kit.inputs.ingest import _retired, spare_id
 from kit.inputs.labels import (
     LABELS,
     POSITIVE_LABELS,
@@ -1860,13 +1863,16 @@ def import_annotations(con: sqlite3.Connection, folder: Path) -> dict[str, Any]:
     intervalles_annotes.csv dans `folder`, éventuellement précédés du nom de l'annotateur :
     « Benoît_extraits_annotes.csv », reçu par mail) dans une autre base, pour reprendre
     l'écoute sur une autre machine ou voir les réponses d'un autre annotateur. L'identifiant
-    d'enregistrement est la colonne `recording_id` ; sans elle (fichier refait à la main), la
-    ligne de la base de même chemin sous `paths.raw`, sinon l'identifiant tiré du nom
-    (`recording_id_for`, mode `name`) : le mode `path` d'un détecteur (F17 de l'audit de
-    portabilité) ne donne pas le même identifiant d'une machine à l'autre si les dossiers
-    diffèrent. Ajout seul et sans doublon : un extrait déjà présent (même
-    enregistrement, bornes, annotateur, date) est sauté, on peut relancer sans risque. Un
-    enregistrement absent de la base (pas encore inventorié ici) est compté, pas importé.
+    d'enregistrement est la colonne `recording_id` ; sans elle (fichier refait à la main) ou
+    inconnue ici (dossier renommé puis rattaché ailleurs), la ligne de la base de même chemin
+    sous `paths.raw`, sinon l'identifiant tiré du nom (`recording_id_for`, mode `name`) : le mode
+    `path` d'un détecteur (F17 de l'audit de portabilité) ne donne pas le même identifiant d'une
+    machine à l'autre si les dossiers diffèrent. Les deux ne s'accordent pas : ligne comptée
+    (`contradictory`), pas importée ; enregistrement déduit : compté (`deduced`) et dit
+    (`_recording_finder`).
+    Ajout seul et sans doublon : un extrait déjà présent (même enregistrement, bornes, annotateur,
+    date) est sauté, on peut relancer sans risque. Un enregistrement absent de la base (pas encore
+    inventorié ici) est compté, pas importé.
     `annotators` : les noms trouvés dans les fichiers."""
     with tempfile.TemporaryDirectory() as unpacked:
         _unpack_answers(folder, Path(unpacked))
@@ -1923,6 +1929,24 @@ def import_warnings(report: dict[str, Any]) -> list[str]:
     """Ce qu'un import d'annotations du poste (`import_annotations`, `import_answers`) a dû
     corriger ou n'a pas reconnu, en lignes à afficher (vide : rien à dire)."""
     lines = []
+    if report.get("contradictory"):  # R6
+        lines.append(
+            f"{report['contradictory']} lignes sautées : leur identifiant et leur chemin ne "
+            "désignent pas à coup sûr le même enregistrement de cette base (dossier renommé, et "
+            "ancien nom qui a pu resservir à d'autres sons, ici ou sur l'autre machine) ; rien ne "
+            "dit quel son a été écouté. Donner aux dossiers les mêmes noms sur les deux machines, "
+            "lancer `rattacher` sur les deux et renvoyer les écoutes ; sinon reprendre la base "
+            "entière de l'autre machine (`copier-base`), ou réécouter"
+        )
+    if report.get("deduced"):
+        lines.append(
+            f"{report['deduced']} extraits rangés par déduction, leur identifiant n'étant pas dans "
+            "cette base (d'après leur chemin, ou d'après l'empreinte du son qui portait cet "
+            "identifiant avant `rattacher`) ou y étant rangé sous un autre dossier (d'après "
+            "l'identifiant). À VÉRIFIER si un même nom de dossier ne contient pas "
+            "les mêmes sons sur les deux machines (noms échangés ou réutilisés) : ces écoutes "
+            "seraient alors sur un autre son"
+        )
     if report.get("beyond_file"):
         lines.append(
             f"{report['beyond_file']} extraits ou fenêtres au-delà de la fin du fichier : "
@@ -1954,14 +1978,18 @@ def import_warnings(report: dict[str, Any]) -> list[str]:
 
 def _import_report() -> dict[str, Any]:
     """Rapport vide d'un import : extraits et fenêtres importés, déjà en base, sur un
-    enregistrement absent ; `beyond_file` : extraits et fenêtres coupés ou retirés à la fin du
-    fichier (S22) ; `foreign_labels` : étiquettes telles que reçues, inconnues du détecteur,
-    rangées en `inconnu_…` et écartées (S20, S99, `_received_labels`) ; `older` : extraits
+    enregistrement absent ; `contradictory` : lignes dont l'identifiant et le chemin ne désignent
+    pas à coup sûr un même enregistrement, pas importées ; `deduced` : extraits importés dont
+    l'enregistrement est déduit (`_recording_finder`) ; `beyond_file` : extraits et fenêtres
+    coupés ou retirés à la fin du fichier (S22) ; `foreign_labels` : étiquettes telles que
+    reçues, inconnues du détecteur, rangées en `inconnu_…` et écartées (S20, S99,
+    `_received_labels`) ; `older` : extraits
     écoutés avant une écoute déjà en base qui les recouvre (S93 : ils ne la remplacent pas) ;
     `discarded` : enregistrements qu'un commentaire importé écarte en entier (S21, chemins ;
     identifiants dans le rapport d'un seul jeu, `_import_set`)."""
     return {
-        "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "annotators": [],
+        "spans": 0, "intervals": 0, "already": 0, "unknown": 0, "contradictory": 0,
+        "deduced": 0, "annotators": [],
         "beyond_file": 0, "foreign_labels": [], "older": 0, "discarded": [],
     }  # fmt: skip
 
@@ -1995,6 +2023,73 @@ def _received_labels(labels: pd.Series) -> dict[str, tuple[str, bool]]:
     return {label: resolve(label) for label in foreign}
 
 
+def _recording_finder(
+    con: sqlite3.Connection, known: dict[str, str], by_path: dict[str, str]
+) -> Callable[[str | None, str], tuple[str | None, str]]:
+    """(identifiant écrit, chemin écrit) d'une ligne importée → (enregistrement de cette base,
+    verdict) ; `known` : chemin de chaque identifiant de la base. L'identifiant d'abord : un
+    paquet d'écoute range l'audio à plat, sans le chemin d'origine. Verdicts, clés
+    d'`_import_report` :
+
+    - « » : l'identifiant est connu et le chemin ne le contredit pas, ou il n'est pas écrit ;
+    - `deduced` : identifiant inconnu ici, enregistrement trouvé par le chemin (dossier renommé
+      puis rattaché ailleurs, `ingest.apply_relink`) ; ou identifiant retiré ici par un
+      rattachement et chemin à plat (paquet d'écoute), même son par son empreinte ; ou
+      identifiant connu, rangé ici sous un autre dossier (renommé là-bas seulement). L'export
+      n'écrit pas l'empreinte du son : rangé, mais dit ;
+    - `contradictory` : le chemin désigne un autre enregistrement que l'identifiant, ou rien ne
+      dit que l'identifiant désigne encore le même son (identifiant de secours ; dossier renommé
+      ici, identifiant de l'ancien nom retiré ou gardé, et ligne écrite avec cet ancien nom, que
+      la base ne connaît plus : l'autre machine a pu y mettre d'autres sons, qui y reçoivent le
+      même identifiant). L'enregistrement rendu est celui de
+      l'identifiant, pour reconnaître une écoute déjà importée ; rien n'y est rangé."""
+    retired = _retired(con)
+    same_sound: dict[str, list[str]] = {}
+    if retired:
+        for rid, sha in con.execute("SELECT recording_id, sha256 FROM recordings"):
+            same_sound.setdefault(sha, []).append(rid)
+
+    def find(given: str | None, path: str) -> tuple[str | None, str]:
+        there = by_path.get(recording_key(path, "path"))
+        if given in known:
+            if there:
+                return given, "" if there == given else "contradictory"
+            return given, _renamed(given, path, known[given])
+        if given in retired:
+            heirs = same_sound.get(retired[given], [])
+            heir = heirs[0] if len(heirs) == 1 else None
+            if there:
+                return heir, "" if there == heir else "contradictory"
+            if "/" in path.replace("\\", "/"):
+                return heir, "contradictory"
+            return heir, "deduced"  # None (son absent, ou en plusieurs copies) : compté absent
+        if given and there:
+            return (None, "contradictory") if _reused_name(given, path) else (there, "deduced")
+        return there or given or recording_id_for(path), ""
+
+    return find
+
+
+def _renamed(given: str, path: str, stored: str) -> str:
+    """Verdict d'une ligne dont l'identifiant est connu et dont la base ne connaît pas le chemin
+    `path` ; `stored` : celui de cet identifiant ici. À plat (paquet d'écoute), ou identifiant du
+    nom de fichier (mode `name`) : le dossier ne dit rien. Identifiant calculé sur le chemin écrit :
+    renommé ici, l'ancien nom a pu resservir là-bas. Sinon : renommé là-bas."""
+    if "/" not in path.replace("\\", "/") or not stored:
+        return ""
+    if given == recording_id_for(path, "path") or _reused_name(given, path):
+        return "contradictory"
+    return "" if given == recording_id_for(path, "name") else "deduced"
+
+
+def _reused_name(given: str, path: str) -> bool:
+    """`given` est-il l'identifiant de secours d'`ingest._free_id` pour ce chemin ? Sur la machine
+    qui l'a écrit, ce nom de dossier avait déjà servi à d'autres sons : ceux que cette base
+    trouve au même chemin peuvent être les premiers."""
+    keys = {recording_key(path, mode) for mode in RECORDING_ID_MODES}
+    return any(given == spare_id(key, n) for key in keys for n in range(2, 12))
+
+
 def _import_set(
     con: sqlite3.Connection,
     extracts_csv: Path | None,
@@ -2011,7 +2106,8 @@ def _import_set(
     # F17 : sans colonne recording_id, l'enregistrement se retrouve par son chemin sous
     # `paths.raw` (identifiant en mode `path` ou `name`, sans extension), sinon par son nom.
     by_path = {recording_key(str(p), "path"): rid for rid, _, _, p in rows if p}
-    known = set(widths)
+    known = {rid: str(p or "") for rid, _, _, p in rows}
+    found = _recording_finder(con, known, by_path)
     report = _import_report()
     touched: set[str] = set()
 
@@ -2022,16 +2118,10 @@ def _import_set(
         by_span = dict(tuple(intervals.groupby("span_id"))) if len(intervals) else {}
         received = _received_labels(intervals["label"]) if len(intervals) else {}
         for row in extracts.itertuples(index=False):
-            # L'identifiant s'il est écrit (un paquet d'écoute range l'audio à plat, sans le
-            # chemin d'origine), sinon celui qui se déduit du chemin (exports d'avant).
             path = _text(getattr(row, "path", None)) or ""
-            rid = (
-                _text(getattr(row, "recording_id", None))
-                or by_path.get(recording_key(path, "path"))
-                or recording_id_for(path)
-            )
+            rid, verdict = found(_text(getattr(row, "recording_id", None)), path)
             if rid not in known:
-                report["unknown"] += 1
+                report["contradictory" if verdict == "contradictory" else "unknown"] += 1
                 continue
             start_s, end_s = round(float(row.start_s), 2), round(float(row.end_s), 2)
             sent_end = end_s
@@ -2048,6 +2138,10 @@ def _import_set(
                 (rid, start_s, end_s, sent_end, annotator, created_at),
             ).fetchone():
                 report["already"] += 1
+                continue
+            if verdict:
+                report[verdict] += 1
+            if verdict == "contradictory":
                 continue
             report["beyond_file"] += int(end_s < sent_end)
             newer = con.execute(  # S93 : une écoute plus récente recouvre déjà cet extrait
