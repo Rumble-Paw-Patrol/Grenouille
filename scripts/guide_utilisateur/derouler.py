@@ -1,18 +1,21 @@
 """Déroule le guide de l'utilisateur dans la vraie application, et en prend les images.
 
     uv run --no-sync --with playwright python scripts/guide_utilisateur/derouler.py \
-        <dossier de fabriquer.py> [étape…] [--images <dossier>]
+        <dossier de fabriquer.py> [étape…] [--images <dossier>] [--port <port>]
 
 Étapes, dans l'ordre (toutes par défaut) : `projet`, `donnees`, `annoter`, `encodage`, `tetes`,
 `scores`, `boucle`. Chacune part de l'état laissé sur le disque par la précédente : une étape
 coupée se relance seule. L'application est ouverte par `Application.cmd`, comme un double-clic, et
-fermée à la fin de chaque étape. Le navigateur est Microsoft Edge, sans fenêtre ; Playwright ne
-sert qu'à ce script et ne s'ajoute pas au projet.
+fermée à la fin de chaque étape. Avec `--port`, elle est lancée par la commande que contient ce
+fichier, sur le port donné : à utiliser quand quelqu'un travaille sur l'ordinateur, pour ne pas
+prendre le port que sa propre application ouvrirait. Le poste d'annotation s'ouvre toujours sur le
+port propre au projet d'essai (entre 20000 et 29999), jamais sur 8501. Le navigateur est Microsoft
+Edge, sans fenêtre ; Playwright ne sert qu'à ce script et ne s'ajoute pas au projet.
 
 Un clic qui n'aboutit pas ou un calcul en échec arrête le script : s'il finit, c'est que le guide
 se déroule. Les textes affichés par chaque page vont dans `<dossier>/textes/`, pour vérifier que
 le guide cite les vrais. Sur les images, le chemin du dossier d'essai est remplacé par
-`C:\\Grenouille` ; rien d'autre n'est retouché.
+`C:\\Grenouille`, celui de l'utilisateur par `C:\\Users\\vous` ; rien d'autre n'est retouché.
 """
 
 from __future__ import annotations
@@ -44,6 +47,12 @@ annotations:
 """
 DECISION = ("decision", "  unit: recording\n  max_false_positives: 5\n")
 
+# Titre amené sous le bandeau du haut (60 pixels), qui cacherait sinon la première ligne.
+CADRER = """(titre) => {
+  document.querySelector('[data-testid="stMain"]').scrollBy(
+    {top: titre.getBoundingClientRect().top - 75, behavior: 'instant'});
+}"""
+
 MASQUER_CHEMINS = """(paires) => {
   const noeuds = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (noeuds.nextNode()) {
@@ -54,11 +63,20 @@ MASQUER_CHEMINS = """(paires) => {
 }"""
 
 
+def lancement(depot: Path, port: int | None = None) -> list[str]:
+    """Commande qui ouvre l'application de la copie `depot` : son `Application.cmd` ou, avec
+    `port`, la ligne que ce fichier lance, sur ce port et sans ouvrir d'onglet."""
+    if port is None:
+        return [str(depot / "Application.cmd")]
+    return ["uv", "run", "--project", str(depot), "python", "-m", "kit.application",
+            "--port", str(port), "--sans-navigateur"]  # fmt: skip
+
+
 class Essai:
     """L'application ouverte sur le poste d'essai, et la page du navigateur qui la pilote."""
 
-    def __init__(self, dossier: Path, images: Path) -> None:
-        self.dossier, self.images = dossier.resolve(), images
+    def __init__(self, dossier: Path, images: Path, port: int | None = None) -> None:
+        self.dossier, self.images, self.port = dossier.resolve(), images, port
         self.projet = self.dossier / "depot" / "detecteurs" / PROJET
         self.textes = self.dossier / "textes"
         self.textes.mkdir(exist_ok=True)
@@ -71,7 +89,7 @@ class Essai:
         self.journal = open(self.dossier / "application.log", "w", encoding="utf-8")  # noqa: SIM115
         self.application = subprocess.Popen(
             ["cmd.exe", "/c", str(self.dossier / "essai.cmd"),
-             str(self.dossier / "depot" / "Application.cmd")],
+             *lancement(self.dossier / "depot", self.port)],
             stdin=subprocess.DEVNULL, stdout=self.journal, stderr=subprocess.STDOUT,
         )  # fmt: skip
         try:
@@ -104,8 +122,9 @@ class Essai:
         fin = time.time() + ATTENTE_S
         while time.time() < fin:
             texte = (self.dossier / "application.log").read_text(encoding="utf-8", errors="replace")
-            if trouve := re.search(r"URL: (http://localhost:\d+)", texte):
-                return trouve.group(1)
+            # Sans onglet à ouvrir (`--port`), Streamlit n'écrit que la seconde forme.
+            if trouve := re.search(r"(?:URL: http://|started on )(localhost:\d+)", texte):
+                return f"http://{trouve.group(1)}"
             if self.application.poll() is not None:
                 raise RuntimeError(f"l'application s'est fermée :\n{texte}")
             time.sleep(1)
@@ -156,13 +175,17 @@ class Essai:
         self.page.get_by_role("option", name=option).first.click()
         self.calme()
 
-    def image(self, nom: str, hauteur: int = 900) -> None:
-        """Garde le texte de la page, puis sa capture, chemins de l'essai masqués."""
+    def image(self, nom: str, hauteur: int = 900, haut: str | None = None) -> None:
+        """Garde le texte de la page, puis sa capture, chemins de l'essai masqués. `haut` : le
+        titre de la page à mettre en haut de l'image."""
         self.calme()
         self.fermer_bulle()
         (self.textes / f"{nom}.txt").write_text(self.lire(), encoding="utf-8")
         self.page.set_viewport_size({"width": 1300, "height": hauteur})
         time.sleep(2)
+        if haut:
+            self.page.get_by_role("heading", name=haut).first.evaluate(CADRER)
+            time.sleep(1)
         paires = [
             [str(self.dossier / "depot"), r"C:\Grenouille"],
             [str(self.dossier), r"C:\Grenouille"],
@@ -300,7 +323,7 @@ def projet(e: Essai) -> None:
     e.page.get_by_label("Cible : nom scientifique").fill("Sifflet")
     e.page.get_by_role("spinbutton", name="Décalage horaire du site").fill("-3")
     e.page.keyboard.press("Tab")
-    e.image("02-creer-un-projet", 1150)
+    e.image("02-creer-un-projet", 1250, haut="Projets")
     e.bouton("Créer et ouvrir")
     e.attendre("Ce qui est déposé")
     ajouter(e.projet / "cibles.yaml", CIBLE)
@@ -312,10 +335,9 @@ def projet(e: Essai) -> None:
 
 def donnees(e: Essai) -> None:
     e.attendre("Ce qui est déposé")
-    e.image("03-donnees", 1050)
+    e.image("03-donnees", 1300)
     e.calcul("Valider et lancer l'inventaire", "inventaire")
-    e.page.get_by_text("3. Enregistrements écartés").scroll_into_view_if_needed()
-    e.image("04-enregistrements-ecartes", 1500)
+    e.image("04-enregistrements-ecartes", 1600, haut="1. Ce qui est déposé")
     e.bouton("Valider ces exclusions")
     e.attendre("Choix déjà écrits|Écrit dans detecteur.yaml")
 
@@ -341,7 +363,7 @@ def annoter(e: Essai) -> None:
         e.calme()
         e.ecouter_file("06-poste-fenetre")
     e.fermer_poste()
-    e.image("08-annoter", 800)
+    e.image("08-annoter", 920)
 
 
 def encodage(e: Essai) -> None:
@@ -351,7 +373,7 @@ def encodage(e: Essai) -> None:
         if case.locator("input").is_checked():
             case.locator("label").click()
             e.calme()
-    e.image("09-encodage")
+    e.image("09-encodage", 1060)
     e.calcul("Valider et lancer l'encodage", "encodage")
 
 
@@ -369,7 +391,7 @@ def scores(e: Essai) -> None:
     e.calcul("Valider et lancer l'inventaire", "inventaire-2")
     e.aller("Scores", "3. Résultats")
     e.calcul("Valider et lancer les scores", "scores")
-    e.image("11-scores", 1900)
+    e.image("11-scores", 1600, haut="2. Ce qui score tout le corpus")
     e.aller("Visualiser", "Vue d'ensemble")
 
 
@@ -393,7 +415,7 @@ def boucle(e: Essai) -> None:
     e.calcul("Valider et lancer la comparaison", "tetes-2")
     e.aller("Scores", "3. Résultats")
     e.calcul("Valider et lancer les scores", "scores-2")
-    e.image("15-scores-apres", 1900)
+    e.image("15-scores-apres", 1600, haut="2. Ce qui score tout le corpus")
 
 
 ETAPES = {f.__name__: f for f in (projet, donnees, annoter, encodage, tetes, scores, boucle)}
@@ -404,11 +426,13 @@ def main() -> None:
     parser.add_argument("dossier", type=Path)
     parser.add_argument("etapes", nargs="*", choices=[*ETAPES, []], metavar="étape")
     parser.add_argument("--images", type=Path, default=IMAGES)
+    parser.add_argument("--port", type=int,
+                        help="port de l'application (défaut : celui que prend Application.cmd)")
     args = parser.parse_args()
     for nom in args.etapes or ETAPES:
         depart = time.time()
         print(f"{nom} :", flush=True)
-        with Essai(args.dossier, args.images) as essai:
+        with Essai(args.dossier, args.images, args.port) as essai:
             ETAPES[nom](essai)
         print(f"  fait en {time.time() - depart:.0f} s", flush=True)
 

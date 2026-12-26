@@ -6,11 +6,11 @@ Le principe tient en une phrase : vous écoutez une partie des sons et vous mont
 
 ## Comment ce guide a été vérifié
 
-Chaque étape a été déroulée le 25/12/2026 sur un ordinateur Windows 11, avec un projet fabriqué nommé `Demo`. Il contient 60 fichiers de 30 secondes faits par un programme : du bruit, et dans 26 d'entre eux un sifflet qui joue le rôle de l'espèce. Les textes entre guillemets sont ceux des écrans, et les images viennent de ce projet. Aucun vrai enregistrement n'y figure.
+Chaque étape a été déroulée le 25/12/2026 sur un ordinateur Windows 11, avec un projet fabriqué nommé `Demo`. Les étapes 2 à 9 ont été déroulées de nouveau le 26/12/2026, sauf le bouton « Refaire l'inventaire » de l'étape 2, essayé à part sur un projet plus petit (voir plus bas). L'étape 10, reprendre après une coupure, n'a pas été refaite ce jour-là. Le projet `Demo` contient 60 fichiers de 30 secondes faits par un programme : du bruit, et dans 26 d'entre eux un sifflet qui joue le rôle de l'espèce. Les textes entre guillemets sont ceux des écrans, et les images viennent de ce projet. Aucun vrai enregistrement n'y figure.
 
-Quelques points ont été vérifiés le même jour par des commandes, sans passer par les écrans : une erreur d'heure à corriger (étapes 2 et 8), la table d'annotations mal reconnue ou renommée (étape 3), et ce qu'affiche le seuil choisi par enregistrement ou par extrait (étape 7). Les fichiers de plus de 5 minutes ont été essayés sur un second projet fabriqué, de 8 fichiers de 5 minutes et demie.
+Quelques points ont été vérifiés le 25/12/2026 par des commandes, sans passer par les écrans : une erreur d'heure à corriger (étapes 2 et 8), la table d'annotations mal reconnue ou renommée (étape 3), et ce qu'affiche le seuil choisi par enregistrement ou par extrait (étape 7). Les fichiers de plus de 5 minutes ont été essayés sur un second projet fabriqué, de 8 fichiers de 5 minutes et demie.
 
-**Les images datent du 25/12/2026, et quelques écrans ont changé le lendemain.** Le texte décrit les écrans d'aujourd'hui. Les différences sont celles-ci : sur la page « Données et contrôles » (étape 4), le choix de l'horloge des enregistreurs, avec son exemple, et le volet « Refaire l'inventaire » ne sont pas sur l'image ; sur les deux images de la page « Scores » (étapes 8 et 9), le tableau a encore ses titres en anglais et sa conclusion à droite ; sur toutes les pages, le bouton « Deploy » a disparu. Ces changements ont été essayés sur un petit projet fabriqué de 20 fichiers de 12 secondes.
+**Les images datent du 26/12/2026.** Elles ont toutes été refaites ce jour-là, avec le même projet fabriqué, car les écrans avaient changé depuis la veille. Sur ces images, le vrai dossier de l'essai est remplacé par `C:\Grenouille` et celui de l'utilisateur par `C:\Users\vous` ; rien d'autre n'est retouché. Deux volets de la page « Données et contrôles » n'y sont vus que fermés : « Refaire l'inventaire des fichiers déjà lus », essayé sur un petit projet fabriqué de 20 fichiers de 12 secondes, et « Dossier renommé après l'inventaire », essayé sur ce petit projet puis sur le projet `Demo`.
 
 Trois choses n'ont pas été essayées. Elles sont rappelées à leur place :
 
@@ -87,10 +87,10 @@ Cliquer sur « Créer et ouvrir ». La page se recharge seule sur « Données et
 
 ### Vérifier l'heure
 
-L'heure du site **se vérifie avant le premier inventaire**. Elle est écrite en haut de la page « Données et contrôles » : « Heure du site : UTC-3 ». Deux réglages comptent :
+L'heure du site **se vérifie avant le premier inventaire**. Elle est écrite en haut de la page « Données et contrôles » : « Heure du site : UTC-3 » (image de l'étape 4). Deux réglages comptent :
 
 1. **Le décalage du site** : l'heure locale moins l'heure universelle (UTC). C'est -3 en Guyane.
-2. **L'horloge des enregistreurs** : à quelle heure étaient-ils réglés pendant la pose ? Un enregistreur écrit dans le nom de chaque fichier l'heure de sa propre horloge. Elle peut être à l'heure du site, ou à l'heure universelle, le réglage conseillé des AudioMoth.
+2. **L'horloge des enregistreurs** : à quelle heure étaient-ils réglés pendant la pose ? Un enregistreur écrit dans le nom de chaque fichier l'heure de sa propre horloge. Elle peut être à l'heure du site, ou à l'heure universelle, le réglage conseillé des AudioMoth. Un troisième choix, « à une autre heure », sert aux autres cas.
 
 Un exemple, sous ces deux choix, dit ce qu'ils donnent. Le fichier `N1_20260302_060000.wav` porte 06:00 dans son nom. Si l'enregistreur était à l'heure du site, il commence à 06:00. S'il était à l'heure universelle, en Guyane, il commence à 03:00. Choisir ce qui correspond à la pose, puis cliquer sur « Valider l'heure du site ». Certains fichiers portent aussi leur fuseau à l'intérieur : c'est alors lui qui compte, et le second réglage ne change rien.
 
@@ -153,10 +153,10 @@ La page « Données et contrôles » a un volet « Dossier renommé après l'inv
 
 1. Fermer le poste d'annotation, et copier le dossier `data` du projet sur un autre disque. Le rattachement ne s'annule pas d'un clic. Si un collègue doit encore renvoyer des écoutes, attendre son fichier et l'importer avant.
 2. Cliquer sur « 1. Voir ce qui serait rattaché ». Rien n'est changé. La page liste chaque dossier, avec son ancien et son nouveau nom, et le nombre d'enregistrements écoutés.
-3. Lire cette liste. Si elle est juste, cliquer sur « 2. Rattacher ». Ce bouton reste gris tant que l'essai n'a rien trouvé, et se referme si la base a changé depuis.
+3. Lire cette liste. Si elle est juste, ouvrir de nouveau le volet, qui a pu se refermer, et cliquer sur « 2. Rattacher ». Ce bouton reste gris tant que l'essai n'a rien trouvé, et se referme si la base a changé depuis.
 4. Relancer la page « Scores » : le tableau et les courbes portent encore les anciens noms.
 
-Le même son se reconnaît à l'empreinte de son fichier, un nombre calculé sur tout son contenu : deux fichiers identiques ont la même, un fichier modifié ou converti en a une autre. Les écoutes, les drapeaux posés à la main, les sons encodés et les scores sont gardés. Les fichiers de son ne sont pas touchés. Dans l'essai, sur un projet fabriqué de 20 fichiers dont 8 dans le dossier renommé, les 8 ont été rattachés, et la page « Annoter » comptait les mêmes écoutes avant et après.
+Le même son se reconnaît à l'empreinte de son fichier, un nombre calculé sur tout son contenu : deux fichiers identiques ont la même, un fichier modifié ou converti en a une autre. Les écoutes, les drapeaux posés à la main, les sons encodés et les scores sont gardés. Les fichiers de son ne sont pas touchés. Dans l'essai, sur un projet fabriqué de 20 fichiers dont 8 dans le dossier renommé, les 8 ont été rattachés, et la page « Annoter » comptait les mêmes écoutes avant et après. Un second essai, sur le projet `Demo`, a donné la même chose : 8 enregistrements rattachés, et 58 écoutés avant comme après, dont 26 avec le sifflet (dernière version de chaque écoute, intervalle encore valable, cible sûre).
 
 Les cas douteux sont refusés et listés en jaune, avec leur raison. Rien ne change pour eux :
 
@@ -215,15 +215,15 @@ Page « Données et contrôles ». Laisser les contrôles cochés et cliquer sur
 
 ![La page Données et contrôles avant l'inventaire](guide-utilisateur/03-donnees.png)
 
-Pendant un calcul, un cadre « Calcul en cours » donne la durée et un bouton « Arrêter ». À la fin, un bandeau vert l'annonce : « Dernier calcul : inventaire et contrôles, terminé en 30 s ». Un bandeau rouge dit « échec » et sa cause est écrite dessous. Un bandeau jaune demande de lire la suite : le calcul est allé au bout, mais quelque chose manque.
+Pendant un calcul, un cadre « Calcul en cours » donne la durée et un bouton « Arrêter ». À la fin, un bandeau l'annonce, par exemple : « Dernier calcul : inventaire et contrôles, terminé en 9 s ». Il est vert si tout s'est bien passé. Un bandeau rouge dit « échec » et sa cause est écrite dessous. Un bandeau jaune demande de lire la suite : le calcul est allé au bout, mais quelque chose manque. Le bandeau reste en haut des autres pages jusqu'au calcul suivant : c'est pourquoi on le voit sur les images des étapes 5 et 6.
 
 Lire ensuite « Enregistrements écartés ». Chaque ligne dit combien de fichiers un contrôle a signalés. Un enregistrement coché ici ne sert plus à rien ensuite, mais son fichier reste à sa place. Décocher une ligne si le contrôle se trompe pour votre espèce, puis cliquer sur « Valider ces exclusions ».
 
 ![Un enregistrement silencieux écarté sur 47](guide-utilisateur/04-enregistrements-ecartes.png)
 
-Dans l'essai, un fichier muet a été écarté : « 46 sur 47 » sont gardés. Un fichier vide a été refusé : le bandeau de fin est alors jaune (« des fichiers n'ont pas pu être lus ») et donne un exemple. Le volet « Ce que le calcul a affiché » le compte (« 1 erreurs ») et donne le fichier qui le nomme, avec ce message : « fichier vide (0 octet) : copie interrompue ? le recopier ».
+Dans l'essai, un fichier muet a été écarté : « 46 sur 47 » sont gardés. Un fichier vide a été refusé : le bandeau de fin est alors jaune (« des fichiers n'ont pas pu être lus »). Un second bandeau, dessous, dit combien de fichiers sont en erreur et en nomme un, avec la cause : « fichier vide (0 octet) : copie interrompue ? le recopier ». Le volet « Ce que le calcul a affiché » donne en plus l'emplacement de la liste complète, à la ligne « détail ».
 
-Vérifier enfin le tableau « Déjà dans la base » : le nombre d'enregistrements et de micros doit être celui que vous attendez.
+Vérifier enfin le tableau « Déjà dans la base », plus haut sur la page : le nombre d'enregistrements et de micros doit être celui que vous attendez.
 
 ## 5. Écouter et annoter
 
@@ -281,7 +281,7 @@ Page « Encodage ». L'ordinateur résume chaque fenêtre de son en nombres. C'e
 2. Laisser « les seuls enregistrements annotés : de quoi comparer encodeurs et têtes ».
 3. Cliquer sur « Valider et lancer l'encodage ».
 
-La ligne sous les choix dit combien d'enregistrements restent à faire. Dans l'essai, `birdnet` a traité le son environ 31 fois plus vite qu'il ne se joue : à cette vitesse, 100 heures de son demandent un peu plus de 3 heures. C'est une seule mesure, sur un ordinateur occupé à d'autres calculs.
+La ligne sous les choix dit combien d'enregistrements restent à faire. Dans les essais, `birdnet` a traité le son de 31 à 46 fois plus vite qu'il ne se joue : à cette vitesse, 100 heures de son demandent de 2 à 3 heures et quart. Ce sont trois mesures sur 23 minutes de son, sur un seul ordinateur, occupé ou non à d'autres calculs.
 
 On peut fermer l'onglet et l'application : le calcul continue, et le suivi reprend à la réouverture. L'ordinateur, lui, doit rester allumé.
 
@@ -376,7 +376,7 @@ Ne pas lancer cette page avant d'avoir annoté : elle encoderait tout le corpus 
 
 ### Lire le tableau « Points classés »
 
-Une ligne par point d'écoute. La colonne la plus utile, « conclusion », vient juste après le micro. Laisser la souris sur un titre de colonne affiche son explication.
+Une ligne par point d'écoute. La colonne la plus utile, « conclusion », vient juste après le micro. Laisser la souris sur un titre de colonne affiche son explication. Les deux dernières colonnes, « suspects » et « part de fenêtres, au plus », sont coupées ou cachées sur l'image : faire défiler le tableau vers la droite pour les lire.
 
 | Colonne à l'écran | Nom dans le fichier | Sens |
 |---|---|---|
@@ -402,7 +402,7 @@ Le tableau est aussi un fichier `points_….csv`, dans `data/reports` du projet.
 
 ### Lire les courbes d'activité
 
-À gauche, la part des enregistrements où l'espèce est signalée, selon l'heure du site. À droite, la part des jours avec un signalement, mois par mois. Les zones claires montrent l'incertitude. Une courbe décalée d'un nombre fixe d'heures indique un réglage d'heure oublié ou faux (étape 2). Le corriger ne suffit pas : il faut aussi refaire l'inventaire, avec le bouton de la page « Données et contrôles » (étape 2), puis relancer les scores. Dans un essai sur 20 fichiers fabriqués, ce bouton a bien corrigé les heures et gardé toutes les écoutes.
+À gauche, la part des enregistrements où l'espèce est signalée, selon l'heure du site. À droite, la part des jours avec un signalement, mois par mois. Les zones claires montrent l'incertitude. Quand un site n'a qu'un mois d'enregistrements, comme dans l'essai, le graphique de droite se réduit à un point par site, avec un trait vertical pour l'incertitude, et deux sites de même valeur se cachent l'un l'autre : `site_nord` est ici sous `site_sud`. Une courbe décalée d'un nombre fixe d'heures indique un réglage d'heure oublié ou faux (étape 2). Le corriger ne suffit pas : il faut aussi refaire l'inventaire, avec le bouton de la page « Données et contrôles » (étape 2), puis relancer les scores. Dans un essai sur 20 fichiers fabriqués, ce bouton a bien corrigé les heures et gardé toutes les écoutes.
 
 La page « Visualiser » sert à comparer plusieurs encodeurs et plusieurs têtes. Avec un seul de chaque, elle n'apprend rien de plus.
 
@@ -500,9 +500,9 @@ Le poste et le tableau de bord sont aussi joignables par les autres ordinateurs 
 
 ## Refaire l'essai de ce guide
 
-Pour qui entretient le dépôt. Le premier programme fabrique le projet d'essai dans un dossier temporaire, le second déroule les étapes 2 à 9 dans l'application et refait les images. Il faut Windows, Edge, et l'outil Playwright déjà en mémoire sur l'ordinateur. Compter environ 50 minutes sur un ordinateur occupé ; chaque étape se relance seule. Le code essayé est celui du dernier commit ; avec `--travail`, celui du dossier.
+Pour qui entretient le dépôt. Le premier programme fabrique le projet d'essai dans un dossier temporaire, le second déroule les étapes 2 à 9 dans l'application et refait les images. Il faut Windows, Edge, et l'outil Playwright déjà en mémoire sur l'ordinateur. Compter 10 à 15 minutes sur un ordinateur libre, et environ 50 sur un ordinateur occupé ; chaque étape se relance seule. Si quelqu'un se sert de l'application sur le même ordinateur, ajouter `--port` avec un numéro libre, par exemple 31870 : l'essai n'occupe alors pas le port habituel de l'application. Le code essayé est celui du dernier commit ; avec `--travail`, celui du dossier.
 
 ```
 uv run --no-sync python scripts/guide_utilisateur/fabriquer.py <dossier vide> --poids <dossier des modèles> [--travail]
-uv run --no-sync --offline --with playwright python scripts/guide_utilisateur/derouler.py <dossier>
+uv run --no-sync --offline --with playwright python scripts/guide_utilisateur/derouler.py <dossier> [--port <numéro>]
 ```
