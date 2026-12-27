@@ -153,7 +153,7 @@ La page « Données et contrôles » a un volet « Dossier renommé après l'inv
 
 1. Fermer le poste d'annotation, et copier le dossier `data` du projet sur un autre disque. Le rattachement ne s'annule pas d'un clic. Si un collègue doit encore renvoyer des écoutes, attendre son fichier et l'importer avant.
 2. Cliquer sur « 1. Voir ce qui serait rattaché ». Rien n'est changé. La page liste chaque dossier, avec son ancien et son nouveau nom, et le nombre d'enregistrements écoutés.
-3. Lire cette liste. Si elle est juste, ouvrir de nouveau le volet, qui a pu se refermer, et cliquer sur « 2. Rattacher ». Ce bouton reste gris tant que l'essai n'a rien trouvé, et se referme si la base a changé depuis.
+3. Lire cette liste. Si elle est juste, cliquer sur « 2. Rattacher », dans le même volet. Ce bouton reste gris tant que l'essai n'a rien trouvé, et se referme si la base a changé depuis.
 4. Relancer la page « Scores » : le tableau et les courbes portent encore les anciens noms.
 
 Le même son se reconnaît à l'empreinte de son fichier, un nombre calculé sur tout son contenu : deux fichiers identiques ont la même, un fichier modifié ou converti en a une autre. Les écoutes, les drapeaux posés à la main, les sons encodés et les scores sont gardés. Les fichiers de son ne sont pas touchés. Dans l'essai, sur un projet fabriqué de 20 fichiers dont 8 dans le dossier renommé, les 8 ont été rattachés, et la page « Annoter » comptait les mêmes écoutes avant et après. Un second essai, sur le projet `Demo`, a donné la même chose : 8 enregistrements rattachés, et 58 écoutés avant comme après, dont 26 avec le sifflet (dernière version de chaque écoute, intervalle encore valable, cible sûre).
@@ -219,6 +219,8 @@ Pendant un calcul, un cadre « Calcul en cours » donne la durée et un bouton �
 
 Lire ensuite « Enregistrements écartés ». Chaque ligne dit combien de fichiers un contrôle a signalés. Un enregistrement coché ici ne sert plus à rien ensuite, mais son fichier reste à sa place. Décocher une ligne si le contrôle se trompe pour votre espèce, puis cliquer sur « Valider ces exclusions ».
 
+Un enregistrement où l'espèce a été entendue dans ce projet n'est jamais écarté par ces cases. Une espèce notée seulement dans une table d'annotations reçue ne suffit pas : tant que personne ne l'a entendue ici, l'enregistrement peut être écarté. La page dit combien sont dans ce cas.
+
 ![Un enregistrement silencieux écarté sur 47](guide-utilisateur/04-enregistrements-ecartes.png)
 
 Dans l'essai, un fichier muet a été écarté : « 46 sur 47 » sont gardés. Un fichier vide a été refusé : le bandeau de fin est alors jaune (« des fichiers n'ont pas pu être lus »). Un second bandeau, dessous, dit combien de fichiers sont en erreur et en nomme un, avec la cause : « fichier vide (0 octet) : copie interrompue ? le recopier ». Le volet « Ce que le calcul a affiché » donne en plus l'emplacement de la liste complète, à la ligne « détail ».
@@ -256,6 +258,8 @@ Pour supprimer un rectangle, cliquer sur la petite croix de sa ligne. Les autres
 ![Le bilan des écoutes](guide-utilisateur/08-annoter.png)
 
 La page compte les enregistrements écoutés, avec et sans la cible. Elle ne compte que les fenêtres encore valables, dans la dernière version de chaque écoute, et où l'espèce est sûre. Si vous corrigez une écoute, l'ancienne n'est plus comptée. Une table d'annotations déposée ou renommée ensuite n'annule pas cette correction (étape 3).
+
+Ce compte comprend aussi les tables d'annotations reçues. S'il y en a, une ligne dit combien d'enregistrements n'ont pas encore été écoutés dans ce projet, et combien n'ont l'espèce que dans une table.
 
 ### Combien écouter ?
 

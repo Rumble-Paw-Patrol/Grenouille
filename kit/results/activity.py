@@ -453,7 +453,9 @@ def curve_correlation(
 
 
 def plot_activity(diel: pd.DataFrame, seasonal: pd.DataFrame, path: Path, by: str = "site"):
-    """Deux panneaux : indice horaire, probabilité journalière par mois (bandes de Wilson)."""
+    """Deux panneaux : indice horaire, probabilité journalière par mois (bandes de Wilson). Dans
+    le second, les groupes d'un même mois sont décalés autour de sa graduation, et l'axe dépasse
+    0 et 1 : deux groupes de même valeur, ou un point à 1, restent visibles."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -467,12 +469,15 @@ def plot_activity(diel: pd.DataFrame, seasonal: pd.DataFrame, path: Path, by: st
     left.set_title("Indice horaire")
     months = sorted(seasonal["month"].unique())
     position = {m: i for i, m in enumerate(months)}
-    for group, part in seasonal.groupby(by):
-        x = part["month"].map(position)
+    groups = list(seasonal.groupby(by))
+    step = min(0.2, 0.6 / max(len(groups) - 1, 1))  # en mois : 0,6 au plus d'un bord à l'autre
+    for rank, (group, part) in enumerate(groups):
+        x = part["month"].map(position) + step * (rank - (len(groups) - 1) / 2)
         line = right.plot(x, part["probability"], marker="o", label=str(group))[0]
         right.fill_between(x, part["lo"], part["hi"], alpha=0.15, color=line.get_color())
     right.set_xticks(range(len(months)), months, rotation=60, ha="right")
-    right.set(ylabel="part des jours avec détection", ylim=(0, 1))
+    right.set(ylabel="part des jours avec détection", ylim=(-0.04, 1.04))
+    right.set_xlim(-0.5, max(len(months), 1) - 0.5)
     right.set_title("Probabilité journalière, par mois")
     right.legend(fontsize=8, ncol=2)
     fig.tight_layout()

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
+from kit.core.config import read_yaml
 
 RACINE = Path(__file__).resolve().parents[2]
 REGISTRE = RACINE / "documentation" / "modeles" / "registre.yaml"
@@ -123,7 +123,7 @@ def fiche(m: dict) -> list[str]:
 
 
 def main() -> None:
-    reg = yaml.safe_load(REGISTRE.read_text(encoding="utf-8"))
+    reg = read_yaml(REGISTRE)
     controler(reg)
     out = [
         "# Registre des modèles",

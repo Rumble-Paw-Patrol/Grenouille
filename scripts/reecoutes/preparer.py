@@ -438,6 +438,7 @@ def ecrire_files(sortie: Path, choix: pd.DataFrame, infos: pd.DataFrame, cfg: di
     import yaml
 
     from kit.annotation.selection import write_queue
+    from kit.core.config import read_yaml
 
     dossier = sortie / "file"
     reglages = {"paths": {**cfg["paths"], "queues": str(dossier)}}
@@ -462,7 +463,7 @@ def ecrire_files(sortie: Path, choix: pd.DataFrame, infos: pd.DataFrame, cfg: di
             "saute pas les extraits déjà écoutés ; les menus restent modifiables",
         }))  # fmt: skip
     local = C.ROOT / "detecteurs" / "Blanci" / "local.yaml"
-    config = yaml.safe_load(local.read_text(encoding="utf-8")) if local.is_file() else {}
+    config = read_yaml(local) if local.is_file() else {}
     config.setdefault("paths", {})["queues"] = dossier.resolve().as_posix()
     # à l'ouverture : avis du collègue masqués, et aucun extrait sauté (presque tous ont déjà
     # été écoutés, le filtre les sauterait)

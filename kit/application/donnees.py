@@ -416,12 +416,14 @@ class Flags:
     """Drapeaux de tous les enregistrements de la base. `patterns` : combien d'enregistrements
     portent exactement cet ensemble de drapeaux, hors ceux que rien n'écarte (`protected` : une
     cible y a été entendue, ou `keep`). Les compter par ensemble rend le total immédiat quand
-    on coche une case, même sur 100 000 enregistrements."""
+    on coche une case, même sur 100 000 enregistrements. `received` : ceux que rien ne protège
+    alors qu'une table reçue d'un autre outil y note une cible (`qc.positive_recordings`)."""
 
     total: int
     raised: dict[str, int]
     patterns: dict[frozenset[str], int]
     protected: int
+    received: int = 0
 
     def excluded(self, keys: Iterable[str]) -> int:
         """Enregistrements écartés si `keys` écartent : la décision d'`embed.select_recordings`
@@ -432,10 +434,11 @@ class Flags:
 
 def read_flags(con: sqlite3.Connection) -> Flags:
     heard = positive_recordings(con, heard_only=True)
+    noted = positive_recordings(con, heard_only=False)
     names = [k for k in FLAG_NAMES if k not in (KEEP_FLAG, "annotated")]
     raised: Counter = Counter()
     patterns: Counter = Counter()
-    total = protected = 0
+    total = protected = received = 0
     for rid, qc in con.execute("SELECT recording_id, qc_flags FROM recordings"):
         total += 1
         flags = parse_flags(qc)
@@ -446,7 +449,8 @@ def read_flags(con: sqlite3.Connection) -> Flags:
             protected += 1
         else:
             patterns[here] += 1
-    return Flags(total, dict(raised), dict(patterns), protected)
+            received += rid in noted
+    return Flags(total, dict(raised), dict(patterns), protected, received)
 
 
 def excluding(cfg: dict[str, Any], chosen: Iterable[str]) -> tuple[str, ...]:
@@ -472,10 +476,32 @@ def computed_checks(cfg: dict[str, Any]) -> list[str]:
 # --- Annotations -------------------------------------------------------------------------------
 
 
-def annotation_summary(con: sqlite3.Connection) -> tuple[str, pd.DataFrame]:
-    """(phrase de la chaîne sur les enregistrements écoutés, `pipeline.listened_text` ;
-    intervalles encore valables par étiquette, dans la dernière version de chaque extrait :
-    `dataset.current_intervals`)."""
+def received_text(con: sqlite3.Connection) -> str:
+    """Part des tables reçues d'un autre outil dans le compte de `pipeline.listened_text`, qui
+    les mêle aux écoutes d'ici ; vide s'il n'y en a pas. Une cible notée seulement dans une table :
+    même règle que `read_flags` (`qc.positive_recordings`)."""
+    only = {
+        rid
+        for (rid,) in con.execute(
+            "SELECT recording_id FROM spans GROUP BY recording_id "
+            "HAVING MIN(source IS 'external') = 1 EXCEPT "
+            "SELECT w.recording_id FROM labels JOIN windows w USING (window_id)"
+        )
+    }
+    noted = positive_recordings(con) - positive_recordings(con, heard_only=True)
+    if not only and not noted:
+        return ""
+    return (
+        "Ce compte comprend les tables d'annotations reçues : "
+        f"{len(only)} de ces enregistrements n'ont pas encore été écoutés dans ce projet, et "
+        f"{len(noted)} ont une cible notée seulement dans une table."
+    )
+
+
+def annotation_summary(con: sqlite3.Connection) -> tuple[str, str, pd.DataFrame]:
+    """(phrase de la chaîne sur les enregistrements écoutés, `pipeline.listened_text` ; ce qui y
+    vient des tables reçues, `received_text` ; intervalles encore valables par étiquette, dans la
+    dernière version de chaque extrait : `dataset.current_intervals`)."""
     from kit.inputs.dataset import current_intervals, load_spans
 
     valid = current_intervals(*load_spans(con))
@@ -486,7 +512,8 @@ def annotation_summary(con: sqlite3.Connection) -> tuple[str, pd.DataFrame]:
         .rename(columns={"label": "étiquette"})
     )
     table["cible"] = table["étiquette"].isin(POSITIVE_LABELS).map({True: "positif sûr", False: ""})
-    return pipeline.listened_text(con), table.sort_values("fenêtres", ascending=False)
+    table = table.sort_values("fenêtres", ascending=False)
+    return pipeline.listened_text(con), received_text(con), table
 
 
 # --- Encodeurs et têtes ------------------------------------------------------------------------

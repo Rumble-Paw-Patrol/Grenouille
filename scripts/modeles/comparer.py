@@ -35,11 +35,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yaml
 from sklearn.metrics import average_precision_score, roc_auc_score
 
 os.environ.setdefault("KIT_DETECTEUR", "Blanci")  # détecteur du script (n° 228)
-from kit.core.config import config_path, default_user_config, load_config
+from kit.core.config import config_path, default_user_config, load_config, read_yaml
 
 RACINE = Path(__file__).resolve().parents[2]
 REGISTRE = RACINE / "documentation" / "modeles" / "registre.yaml"
@@ -49,7 +48,7 @@ BN = "BlanciNet"
 
 
 def modeles(reports: Path) -> list[tuple[str, Path]]:
-    reg = yaml.safe_load(REGISTRE.read_text(encoding="utf-8"))
+    reg = read_yaml(REGISTRE)
     out = []
     for m in reg["modeles"]:
         sortie = str(m["artefacts"].get("sorties", ""))

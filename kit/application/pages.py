@@ -165,20 +165,24 @@ def _job_panel(cfg: dict[str, Any]) -> bool:
             "dessous. Les autres en ont une."
         )
     nothing = d.nothing_compared(output)
-    if nothing and job.state == calculs.DONE:
-        show_as = st.warning
-        text += " **Mais aucune tête n'a été comparée :** voir dessous."
-    missing = d.missing_files(output)
-    if missing and job.state == calculs.DONE:  # dossier renommé : écoutes restées sur l'ancien
-        show_as = st.warning
-        text += " **Mais des fichiers déjà inventoriés sont introuvables :** voir dessous."
+    missing = d.missing_files(output)  # dossier renommé : écoutes restées sur l'ancien
     unreadable = d.unreadable_files(output)
-    if unreadable and job.state == calculs.DONE:
+    problems = [
+        said
+        for lines, said in (
+            (nothing, "aucune tête n'a été comparée"),
+            (missing, "des fichiers déjà inventoriés sont introuvables"),
+            (unreadable, "des fichiers n'ont pas pu être lus"),
+        )
+        if lines
+    ]
+    if problems and job.state == calculs.DONE:
         show_as = st.warning
-        text += " **Mais des fichiers n'ont pas pu être lus :** voir dessous."
+        text += f" **Mais {' et '.join(problems)} :** voir dessous."
     if d.not_reread(output) and job.state == calculs.DONE:  # détail : `show`, tant que ça dure
         show_as = st.warning
-        text += " **Mais des enregistrements déjà inventoriés n'ont pas été relus.**"
+        start = "Des" if problems else "Mais des"
+        text += f" **{start} enregistrements déjà inventoriés n'ont pas été relus.**"
     show_as(text)
     for line in [*unmeasured, *nothing, *missing, *unreadable]:
         st.warning(line.replace("<", "\\<"))
@@ -274,7 +278,9 @@ def _flags(db: str, stamp: tuple, _cfg: dict[str, Any]) -> d.Flags | None:
 
 
 @st.cache_data(show_spinner="Lecture des annotations…", max_entries=4)
-def _annotations(db: str, stamp: tuple, _cfg: dict[str, Any]) -> tuple[str, pd.DataFrame] | None:
+def _annotations(
+    db: str, stamp: tuple, _cfg: dict[str, Any]
+) -> tuple[str, str, pd.DataFrame] | None:
     con = pipeline.read_only_database(_cfg)
     if con is None:
         return None
@@ -541,8 +547,11 @@ def _redo_inventory(
 
 def _relink(cfg: dict[str, Any], running: bool, sounds: bool) -> None:
     """Dossier renommé après l'inventaire (`kit … rattacher`) : l'essai à blanc d'abord ; le
-    rattachement ne s'ouvre qu'après lui, tant que la base n'a pas changé."""
-    with st.expander("Dossier renommé après l'inventaire", icon=":material/drive_file_move:"):
+    rattachement ne s'ouvre qu'après lui, tant que la base n'a pas changé. L'état du volet est
+    suivi (`key`, `on_change`) : sans cela, il se refermait au premier clic, et cachait le second
+    bouton."""
+    with st.expander("Dossier renommé après l'inventaire", icon=":material/drive_file_move:",
+                     key=KEY + "volet-rattacher", on_change="rerun"):  # fmt: skip
         st.markdown(
             "Un dossier de site ou de micro a changé de nom, et ses écoutes sont restées sur "
             "l'ancien. Cet outil les rattache au nouveau nom, et retire les enregistrements "
@@ -611,6 +620,13 @@ def _exclusions(cfg: dict[str, Any], flags: d.Flags) -> None:
     if flags.protected:
         st.caption(f"{flags.protected} enregistrement(s) ne sont jamais écartés : une cible y a "
                    "été entendue, ou ils ont été gardés à l'écoute.")  # fmt: skip
+    if flags.received:
+        others = "autre(s) " if flags.protected else ""  # rien avant : « autre » ne renvoie à rien
+        st.caption(
+            f"{flags.received} {others}enregistrement(s) ont une cible notée dans une table "
+            "d'annotations reçue, et pas encore entendue dans ce projet : ils ne sont pas "
+            "protégés, et les cases ci-dessus peuvent les écarter."
+        )
     if st.button("Valider ces exclusions", key=KEY + "valider-exclusions", type="primary",
                  icon=":material/check:"):  # fmt: skip
         with _VALIDATE:
@@ -656,8 +672,10 @@ def _annoter(cfg: dict[str, Any], running: bool) -> None:
     if found is None:
         st.caption("Rien : pas encore de base.")
         return
-    text, table = found
+    text, received, table = found
     st.write(text[0].upper() + text[1:] + ".")
+    if received:
+        st.caption(received)
     if not table.empty:
         st.dataframe(table, hide_index=True)
         st.caption("Fenêtres tracées encore valables, dans la dernière version de chaque écoute. "
@@ -862,7 +880,8 @@ def _thresholds(cfg: dict[str, Any], stocks: list[str]) -> None:
     if lines:
         with st.expander("Seuils de décision des têtes entraînées", icon=":material/tune:"):
             for head, texts in lines:
-                st.markdown(f"**{head}**\n\n" + "\n".join(f"- {t}" for t in texts))
+                bullets = (f"- {t.removeprefix('· ')}" for t in texts)  # une note a déjà son point
+                st.markdown(f"**{head}**\n\n" + "\n".join(bullets))
 
 
 # --- Scores --------------------------------------------------------------------------------------
