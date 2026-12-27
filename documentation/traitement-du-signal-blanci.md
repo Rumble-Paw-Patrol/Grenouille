@@ -131,7 +131,7 @@ Mesurer la durée à 10 dB sous le sommet aide donc surtout les notes moyennes, 
 ## Proposition
 
 1. **Ne pas créer de nouveau module et ne rien activer en amont.** Le module existant reste une option.
-2. **Revoir la fusion du rythme prévue pour Blanci.** Ce que nous avons mesuré ne la soutient pas, mais ses colonnes exactes n'ont pas été testées ici : `kit blanci fusion-bench` est l'outil pour en juger, après le banc en cours.
+2. **Revoir la fusion du rythme prévue pour Blanci.** Ce que nous avons mesuré ne la soutient pas, mais ses colonnes exactes n'ont pas été testées ici : `kit blanci fusion-bench` est fait pour cela, mais pas en l'état. Examiné le 26/12/2026 sur 30 projets fabriqués sans aucun signal, il affiche une fausse amélioration dans 10. Il faut d'abord le corriger, puis découper par forêt.
 3. **Si une brique devait entrer dans le kit plus tard**, commencer par la périodicité, en parallèle et coupée par défaut. C'est la seule qui n'a pas fait baisser le score avec BirdNET 2.4, mais elle l'a fait baisser avec Perch 2.0. PCEN, l'hystérésis et les fenêtres candidates n'ont pas montré d'intérêt.
 4. **Réétudier un jour la mesure de durée du compteur de notes**, qui sert aussi au rythme. La mesure à 10 dB sous le sommet est une piste, pas une correction prête : elle n'accepte que 34 % des notes tracées et ne règle pas le cas des notes fortes. Il faudra des notes fortes d'autres lieux, et compter les fausses notes ajoutées.
 5. **Garder ces mesures pour expliquer** : un spectrogramme avec le contraste et les notes repérées aide à comprendre une détection, même si cela n'améliore pas le score.
