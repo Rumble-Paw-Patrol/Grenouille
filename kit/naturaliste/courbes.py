@@ -113,7 +113,11 @@ def empechement(vue: Vue, point: str) -> str | None:
     analyses = r[r["analyse"].fillna(False).astype(bool)]
     if vue.modele is not None and not vue.conclut:
         return "Pas de courbe : ce modèle ne permet pas de conclure."
-    if analyses.empty or vue.modele is None:
+    if vue.modele is None:
+        return "Pas encore de courbe : aucun modèle n'est en service."
+    if analyses.empty and (~r["reserve"] & ~r["ecarte"]).any() and not vue.garde.scores_masques:
+        return "Pas encore de courbe : les enregistrements de ce point ne sont pas analysés."
+    if analyses.empty:
         return "Pas de courbe : aucun résultat à montrer pour ce point."
     dates = int(analyses["debut_local"].notna().sum())
     if dates < MIN_DATED:

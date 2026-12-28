@@ -5,7 +5,7 @@ application, sur les projets d'exemple seulement (sons, lieux, positions et éco
         documentation/guide-naturalistes/capturer.py --maison <dossier vide>
 
 `--maison` remplace `~/.kit/` : un dossier vide hors du dépôt, à soi, que le script ne supprime pas.
-Les exemples s'y fabriquent au premier passage (dix minutes) ; un second passage les reprend, mais
+Les exemples s'y fabriquent au premier passage (un quart d'heure) ; un second les reprend, mais
 des images changent alors, car le script répond, analyse et importe des positions pour de vrai.
 `--etapes` n'en refait que quelques-unes.
 
@@ -222,15 +222,13 @@ def analyse(p: Page) -> None:
     p.voir("Analyse terminée", delai_s=600)
     p.image("11-resultat")
     p.clic("Voir sur la carte")
-    p.voir("Tout afficher")
+    p.voir("1 point d’écoute sans position")
     p.image("12-lieu-nouveau")
-    p.clic("Tout afficher")
-    p.page.get_by_text("Tout afficher", exact=True).wait_for(state="detached")
     p.clic("Fermer")
 
 
 def export(p: Page) -> None:
-    """Après `positions` : une carte limitée à un point sans position n'a pas « Pour QGIS »."""
+    """Après `positions`, comme dans le guide : le lieu nouveau y est avec les autres."""
     p.onglet("Carte")
     p.clic("Exporter")
     p.voir("Pour QGIS")

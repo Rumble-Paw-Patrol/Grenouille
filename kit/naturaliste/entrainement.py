@@ -91,9 +91,12 @@ class Ecoutes:
     dernier: Modele | None  # le modèle le plus récent, en service ou non
     reserves: int = 0  # enregistrements réservés, qu'aucun de ces nombres ne compte
     lieux_reserves: int = 0  # leurs emplacements
+    commences: int = 0  # longs enregistrements commencés, à finir (`ecoute.commences`)
 
 
 def ecoutes(vue: Vue) -> Ecoutes:
+    from kit.naturaliste.ecoute import commences
+
     projet, connus = vue.projet, modeles.lister(vue.projet, vue.cible)
     tous = vue.enregistrements
     rec = tous[~tous["reserve"] & ~tous["ecarte"]]
@@ -117,6 +120,7 @@ def ecoutes(vue: Vue) -> Ecoutes:
         int((~touches["id"].isin(prepares)).sum()), dernier,
         int(tous["reserve"].sum()), 
         len(tous.loc[tous["reserve"], ["site", "enregistreur"]].drop_duplicates()),
+        commences(vue),
     )  # fmt: skip
 
 
@@ -180,12 +184,15 @@ def refus(vue: Vue, e: Ecoutes) -> str | None:
     if vue.garde.scores_masques:
         return vue.garde.raison
     emplacements = vue.enregistrements[["site", "enregistreur"]].drop_duplicates()
+    manque = []  # tout d'un coup : une condition dite après l'autre ferait revenir pour rien
     if len(emplacements) < 2 and e.avec < 2:
-        return "Il faut d'abord au moins deux enregistrements où ce son est entendu."
-    if e.avec < 2 or (len(emplacements) > 1 and e.lieux < 2):
-        return "Il faut d'abord au moins une présence entendue à deux emplacements différents."
+        manque.append("deux enregistrements où ce son est entendu")
+    elif e.avec < 2 or (len(emplacements) > 1 and e.lieux < 2):
+        manque.append("une présence entendue à deux emplacements différents")
     if not e.sans:
-        return "Il faut d'abord au moins un enregistrement écouté en entier sans entendre ce son."
+        manque.append("un enregistrement écouté en entier sans entendre ce son")
+    if manque:
+        return f"Il faut d'abord au moins {', et au moins '.join(manque)}."
     if e.dernier and not e.nouvelles and not reglages_changes(vue.projet, e.dernier):
         return (
             "Aucune écoute nouvelle pour le prochain modèle : un nouvel entraînement donnerait le "
@@ -238,6 +245,13 @@ def conseil(vue: Vue, e: Ecoutes) -> Conseil:
             return Conseil("Entraînez un premier modèle : il dira ensuite quoi écouter.",
                            "Écouter quelques enregistrements", "parcourir",
                            entrainer=True)  # fmt: skip
+        if not e.dernier and not e.sans and (n := e.commences):
+            combien = "Un enregistrement est commencé" if n < 2 else \
+                f"{n} enregistrements sont commencés"  # fmt: skip
+            return Conseil(
+                f"{combien}, aucun n'est écouté en entier. Le plus utile maintenant : en finir un.",
+                "Finir un enregistrement commencé", "parcourir",
+            )  # fmt: skip
         ou = ", à des points d'écoute variés" if len(vue.points) > 1 else ""
         return Conseil(
             "Mettez d'abord un modèle en service, plus haut : il dira ensuite quelles écoutes lui "

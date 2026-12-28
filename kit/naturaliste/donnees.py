@@ -419,6 +419,15 @@ def _ecoutes(
     return entendus
 
 
+def relire_ecoutes(vue: Vue, rec: pd.DataFrame) -> pd.DataFrame:
+    """Ces enregistrements de la vue, avec leurs écoutes relues en base : pendant un calcul, la vue
+    de l'écran date d'avant les dernières."""
+    rec = rec.copy()
+    with vue.projet.lire() as con:
+        _ecoutes(con, rec, vue.cible, vue.modele)
+    return rec
+
+
 def _vides(extraits: pd.DataFrame, siens: pd.DataFrame, cible: str) -> pd.DataFrame:
     """Ceux de ces extraits où l'on dit n'avoir rien entendu. `siens` : les intervalles valables de
     la cible, sûrs ou non."""

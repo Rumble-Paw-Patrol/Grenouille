@@ -14,6 +14,7 @@ import streamlit as st
 from kit.core import detecteurs
 from kit.naturaliste import demo, preferences, textes
 from kit.naturaliste.fichiers import ecrire_json, lire_json, modifier_json
+from kit.naturaliste.morceaux import morceau
 
 _lance: subprocess.Popen | None = None  # le module n'est importé qu'une fois par serveur
 
@@ -78,7 +79,7 @@ def afficher(ouvrir: Callable[[Path], None]) -> None:
         st.session_state["nat_exemple_lance"] = True
     st.html('<p class="nat-second">' + textes.typo(
         "Des sons, des lieux et des écoutes inventés, fabriqués une seule fois sur cet "
-        "ordinateur. Comptez cinq à dix minutes.") + "</p>")  # fmt: skip
+        "ordinateur. Comptez jusqu'à un quart d'heure.") + "</p>")  # fmt: skip
     _suivre(dossier)
 
 
@@ -97,7 +98,7 @@ def _dire_les_gardes(dossier: Path) -> bool:
     return bool(gardes)
 
 
-@st.fragment(run_every=1.0)
+@morceau(run_every=1.0)
 def _suivre(dossier: Path) -> None:
     etat = lire_json(dossier / demo.AVANCEMENT)
     if demo.tout_pret(dossier):

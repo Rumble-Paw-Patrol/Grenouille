@@ -455,6 +455,22 @@ def _peu(p: Any, heures_favorables: Any) -> str:
     return peu_de_donnees(p, heures_favorables) + suite
 
 
+def reserve_en_entier(p: Any) -> str:
+    """Un point confirmé dont tout sert à évaluer le modèle : pourquoi rien n'y est proposé. Les
+    autres points réservés le disent dans leur phrase d'état."""
+    if p["etat"] != "confirmee" or not p["n_reserves"] or p["n_utilisables"]:
+        return ""
+    return ("Les enregistrements de ce point servent à évaluer le modèle : ils ne s'écoutent pas, "
+            "et leurs résultats ne sont pas montrés.")  # fmt: skip
+
+
+def a_analyser(p: Any) -> bool:
+    """Un point que le modèle n'a pas vu et qu'il peut voir. Il peut être confirmé, par l'écoute
+    d'enregistrements réservés."""
+    return p["etat"] == "non_analysee" or bool(
+        p["etat"] == "confirmee" and p["n_utilisables"] and not p["n_analyses"])  # fmt: skip
+
+
 def essentiel(p: Any, heures_favorables: Any = None) -> str:
     """La seule de ces précisions qui tienne dans le panneau de la carte : celle qui change le plus
     la lecture de l'état. La fiche les dit toutes (`precisions`)."""
@@ -469,13 +485,15 @@ def precisions(p: Any, heures_favorables: Any = None) -> list[str]:
     if p["n_detections"] and p["n_isoles"] and p["etat"] in ("a_verifier", "probable"):
         n = int(p["n_isoles"])
         sortie.append(f"Et {compte(n, 'signal isolé', 'signaux isolés')}.")
-    if p["n_entendus_reserves"] and p["etat"] == "confirmee":
+    if tout := reserve_en_entier(p):
+        sortie.append(tout)
+    elif p["n_entendus_reserves"] and p["etat"] == "confirmee":
         n = int(p["n_entendus_reserves"])
         sortie.append(f"Dont {nombre(n)} {'réservé' if n < 2 else 'réservés'} à l'évaluation.")
     if p["etat"] == "a_verifier" and p["n_analyses"] and not (p["n_detections"] or p["n_isoles"]):
         sortie.append("Le modèle n'y signale rien.")
     sortie += filter(None, (_reste_a_analyser(p), _peu(p, heures_favorables)))
-    if p["n_reserves"] and p["etat"] != "reservee" and p["etat"] != "masquee":
+    if p["n_reserves"] and not tout and p["etat"] != "reservee" and p["etat"] != "masquee":
         n = int(p["n_reserves"])
         sortie.append(
             f"{enregistrements(n)} {'réservé' if n < 2 else 'réservés'} à l'évaluation du "

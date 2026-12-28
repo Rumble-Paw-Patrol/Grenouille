@@ -49,6 +49,7 @@ CSS = f"""
   outline:1px solid {style.FILET}}}
 .image img {{width:100%;height:100%;display:block;pointer-events:none}}
 .image:focus-visible {{outline:2px solid {style.ACCENT};outline-offset:2px}}
+.image.demande {{cursor:crosshair;outline:2px solid {style.ACCENT}}}
 .tete {{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:{style.TEXTE};
   pointer-events:none}}
 .zone {{position:absolute;top:0;bottom:0;background:rgba(20,83,45,.14);pointer-events:none}}
@@ -72,6 +73,7 @@ button:focus-visible {{outline:2px solid {style.ACCENT};outline-offset:2px}}
 .aide {{margin-left:auto;font-size:13px}}
 .barre.attend button {{background:{style.ACCENT};border-color:{style.ACCENT};fill:{style.BLANC}}}
 .barre.attend .aide {{margin-left:0;font-size:15px;color:{style.TEXTE}}}
+.barre.demande .aide {{margin-left:0;font-size:17px;font-weight:600;color:{style.TEXTE}}}
 """
 
 JS = """
@@ -116,8 +118,12 @@ export default function ({ data, parentElement, setStateValue }) {
     }
     q(".aide").textContent = !data.etape ? data.aide
       : moi.zone ? "Déplacez les deux bords si besoin."
-      : "Cliquez là où vous l\\u2019entendez, ou appuyez sur Entrée à ce moment-là.";
+      : "Cliquez sur l\\u2019image là où vous l\\u2019entendez, "
+        + "ou appuyez sur Entrée à ce moment-là.";
     q(".barre").classList.toggle("attend", !!data.attend && !moi.lance);
+    // Sans moment, cliquer l'image est la seule chose à faire : la consigne et l'image le disent.
+    q(".barre").classList.toggle("demande", !!data.etape && !moi.zone);
+    image.classList.toggle("demande", !!data.etape && !moi.zone);
     // Sans zone, l'image prend la main : Entrée y pose le moment, à l'endroit de lecture.
     if (data.etape && !moi.zone) image.tabIndex = 0; else image.removeAttribute("tabindex");
   };

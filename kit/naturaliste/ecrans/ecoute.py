@@ -524,6 +524,8 @@ def _entete(etat: dict[str, Any], p: dict[str, Any]) -> None:
         ou = f"enregistrement entier, {textes.duree(p['fin_s'] - p['debut_s'])}"
     else:
         ou = f"passage de {_minutes(p['debut_s'])} à {_minutes(p['fin_s'])}"
+        if p["duree_s"] and p["duree_s"] > ecoute.LIMITE_S:  # ce qu'il reste à écouter se voit
+            ou += f", sur {textes.duree(p['duree_s'])}"
     retour_au_point = etat["point"] and _origine() == "point"  # son nom est déjà en haut
     lieu = "" if retour_au_point else f"{etat['noms'].get(p['point'], '')} · "
     sous = f"{lieu}{quand}, {ou} · {p['fichier']}"
@@ -608,15 +610,18 @@ def _repondre(
             if st.button("Annuler", key="nat_annuler", type="tertiary"):
                 _finir_correction(etat)
             return
-        if etat["objectif"] != "libre" and st.button("Passer", key=f"nat_passer_{cle}",
+        # Un long enregistrement se poursuit de lui-même : c'est lui qu'on quitte, pas le passage.
+        passer = "Autre enregistrement" if etat["objectif"] == "parcourir" and not entier \
+            else "Passer"  # fmt: skip
+        if etat["objectif"] != "libre" and st.button(passer, key=f"nat_passer_{cle}",
                                                      type="tertiary"):  # fmt: skip
             _passer(etat)
         if st.button("Écouter un exemple", key="nat_exemple_son", type="tertiary"):
             _exemple(etat, p)
-        if etat["objectif"] in ("libre", "parcourir"):
+        if etat["objectif"] == "libre":
             _suite(p)
-            if etat["objectif"] == "libre":
-                _enregistrement_suivant(etat, p)
+            _enregistrement_suivant(etat, p)
+        if etat["objectif"] in ("libre", "parcourir"):
             return
         a, b = ecoute.entier(contexte.projet(), p["debut_s"], p["fin_s"], p["duree_s"])
         if not entier and (a, b) != (p["debut_s"], p["fin_s"]) and st.button(
@@ -801,18 +806,20 @@ def _dater(etat: dict[str, Any], p: dict[str, Any], code: str,
            moment: tuple[float, float] | None, son: ecoute.Son) -> None:  # fmt: skip
     """« À quel moment ? » : sans cette question, tout ce qui a été joué passerait pour la cible."""
     choisi = None
-    with st.container(horizontal=True, horizontal_alignment="center", gap="medium"):
+    with st.container(horizontal=True, horizontal_alignment="center",
+                      vertical_alignment="center", gap="medium"):  # fmt: skip
         if st.button("Revenir", key=f"nat_revenir_{etat['tour']}"):
             _repartir(etat)
             st.rerun()
-        if st.button("Sur tout le passage", key=f"nat_tout_{etat['tour']}"):
-            choisi = (son.debut_s, son.fin_s)
         # Pas de raccourci Entrée : il répondrait aussi depuis « Revenir ». Le lecteur donne la
         # main à ce bouton, où Entrée marche comme partout.
         if st.button(textes.typo("C'est là"), key=f"nat_la_{etat['tour']}",
                      type="primary" if moment else "secondary",
                      disabled=moment is None):  # fmt: skip
             choisi = moment
+        # Discret et en dernier : pris par défaut, il apprendrait les silences au modèle.
+        if st.button("Du début à la fin", key=f"nat_tout_{etat['tour']}", type="tertiary"):
+            choisi = (son.debut_s, son.fin_s)
     if choisi is None:
         return
     etat["moments"][code] = choisi
@@ -853,10 +860,14 @@ def _enregistrer(etat: dict[str, Any], p: dict[str, Any]) -> None:
             etat["pause"] = None  # la présence vient d'être retirée : on reprend la file
         elif etat["objectif"] in PRESENCE and reponses.get(cible) == "entendu" and entendus == 1:
             etat["pause"] = "confirmee"
+        elif etat["objectif"] == "parcourir":
+            _poursuivre(etat, p)
         return
     if etat["objectif"] == "libre":
         return
     etat["i"] += 1
+    if etat["objectif"] == "parcourir":
+        _poursuivre(etat, p)
     if etat["objectif"] in PRESENCE:
         deja = int(etat["deja_entendu"]) + sum(
             r.get(cible) == "entendu" for r in etat["faites"].values()
@@ -866,6 +877,22 @@ def _enregistrer(etat: dict[str, Any], p: dict[str, Any]) -> None:
         etat["rien_depuis"] = etat["rien_depuis"] + 1 if reponses.get(cible) == "rien" else 0
         if etat["rien_depuis"] == RIEN_DE_SUITE:
             etat["pause"], etat["rien_depuis"] = "rien", 0
+
+
+def _poursuivre(etat: dict[str, Any], p: dict[str, Any]) -> None:
+    """Après une réponse, neuve ou corrigée : la suite du même enregistrement vient maintenant, ou
+    s'en va si elle n'apprendrait plus rien. Le compte à l'écran reste celui des enregistrements."""
+    file, i = etat["file"], etat["i"]
+    passes = [k for k in etat["passes"] if file[k]["id"] == p["id"]]
+    tranche = ecoute.a_poursuivre(contexte.projet(), p)
+    if tranche is None:
+        reste = [x for x in file[i:] if x["id"] != p["id"]]
+        etat["avant"] += len(file) - i - len(reste)
+        file[i:] = reste
+        etat["passes"] = [k for k in etat["passes"] if k not in passes]
+    elif not passes and all(x["id"] != p["id"] for x in file[i:]):  # ni passée, ni déjà là
+        file.insert(i, {**p, "debut_s": tranche[0], "fin_s": tranche[1]})
+        etat["avant"] -= 1
 
 
 def _finir_correction(etat: dict[str, Any], relancer: bool = True) -> None:

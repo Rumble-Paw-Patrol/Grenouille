@@ -6,7 +6,8 @@ fois ou plus, puis les mieux notés. « mieux » : les mieux notés de ce qu'il 
 par jour et par point d'abord, sinon les dix premiers sont souvent la même averse. « douteux » : les
 « Pas sûr » seuls, rejoués tels quels. « aider » : les plus proches du seuil. « hasard » : un tirage
 parmi ce que le modèle écarte, rangé sur le disque par `kit.evaluation.elusion` et repris là où on
-l'a laissé (`tirer`, `bilan`). « parcourir » : un tirage simple, quand aucun modèle n'est passé.
+l'a laissé (`tirer`, `bilan`). « parcourir » : un tirage simple, quand aucun modèle n'est passé,
+après les longs enregistrements déjà commencés : seul un enregistrement fini sert d'absence.
 « confirmes » : les passages déjà entendus, à réécouter ; on n'y répond pas.
 Aucune file ne contient un enregistrement réservé à l'évaluation, ni un écarté par le contrôle des
 sons.
@@ -130,12 +131,12 @@ def file(vue: Vue, objectif: str, point: str | None = None, n: int = TAILLE) -> 
         tirage = tirage_en_cours(vue, point)
         return _entiers(vue, tirage.a_ecouter if tirage else [], objectif)
     if objectif == "parcourir":
-        rec = _choisissables(vue, point)
-        # Relu en base : pendant une analyse, la vue de l'écran date d'avant les dernières écoutes.
+        rec = donnees.relire_ecoutes(vue, _choisissables(vue, point))
         ecoutes = _extraits(vue.projet, vue.cible)
         rec = rec[~rec["ecoute_entiere"]].sample(frac=1, random_state=0)
-        # Les jamais écoutés d'abord, puis ceux dont il reste une tranche.
-        entames = rec["id"].isin(ecoutes) | (rec["ecoute"] != "")
+        # Les longs déjà commencés, puis les jamais écoutés, puis ceux dont il reste un morceau.
+        entames = (rec["id"].isin(ecoutes) | (rec["ecoute"] != "")).astype(float)
+        entames.update(_commences(rec, ecoutes) - 1)
         rec = rec.loc[entames.sort_values(kind="stable").index]
         trouves: list[pd.DataFrame] = []
         for i in range(0, len(rec), n):  # par lots : un grand projet n'est pas décrit en entier
@@ -315,6 +316,48 @@ def _entiers(vue: Vue, ids: Iterable[str], objectif: str) -> pd.DataFrame:
             "signale": _signale(vue, r),
         })  # fmt: skip
     return pd.DataFrame(lignes, columns=COLONNES)
+
+
+def _commences(rec: pd.DataFrame, ecoutes: dict[str, list[tuple[float, float]]]) -> pd.Series:
+    """Les enregistrements de plus de cinq minutes dont la première tranche a été écoutée sans y
+    entendre la cible, et pas la suite : par ligne de `rec`, la part écoutée, en négatif (le plus
+    près de la fin d'abord)."""
+    rec = rec[(rec["ecoute"] == "partiel") & (rec["duree_s"] > LIMITE_S)]
+    parts = {}
+    for i, rid, duree in zip(rec.index, rec["id"], rec["duree_s"], strict=True):
+        morceaux = donnees.reunir(ecoutes.get(rid, []))
+        if donnees.dans(morceaux, 0.0, LIMITE_S):
+            parts[i] = -sum(b - a for a, b in morceaux) / duree
+    return pd.Series(parts, dtype=float)
+
+
+def commences(vue: Vue) -> int:
+    """Combien de longs enregistrements sont commencés, sans la cible jusqu'ici, et à finir."""
+    rec = _choisissables(vue, None)
+    rec = rec[rec["duree_s"] > LIMITE_S]
+    if rec.empty:
+        return 0
+    return len(_commences(donnees.relire_ecoutes(vue, rec), _extraits(vue.projet, vue.cible)))
+
+
+def a_poursuivre(projet: Projet, passage: Mapping[str, Any]) -> tuple[float, float] | None:
+    """La tranche à écouter ensuite dans le même enregistrement, après une réponse : la première
+    jamais écoutée, tant qu'il y a une cible pour laquelle on n'a répondu que « Rien ». Une fois
+    entendue ou douteuse partout, la suite n'apprendrait rien de plus. None aussi à la fin, ou à
+    moins de `PASSAGE_S` d'elle : l'enregistrement compte déjà comme écouté en entier (95 %)."""
+    dites = reponses(projet, passage["id"])
+    for code in {c for r in dites for c in r.reponses}:
+        siennes = [r for r in dites if code in r.reponses]
+        if any(r.reponses[code] != "rien" for r in siennes):
+            continue
+        morceaux = donnees.reunir((r.debut_s, r.fin_s) for r in siennes)
+        duree = passage["duree_s"]
+        tranche = entier(projet, 0.0, min(duree, LIMITE_S), duree)
+        while tranche is not None and donnees.dans(morceaux, *tranche):
+            tranche = tranche_suivante(tranche[1], duree)
+        if tranche is not None and duree - tranche[0] >= PASSAGE_S:
+            return tranche
+    return None
 
 
 def _a_finir(file: pd.DataFrame, ecoutes: dict[str, list[tuple[float, float]]]) -> pd.DataFrame:

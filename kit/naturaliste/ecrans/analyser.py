@@ -28,12 +28,16 @@ from kit.naturaliste.erreurs import ErreurClaire
 from kit.naturaliste.projet import Projet
 
 CHOIX, SAISIE, REFUS = "nat_ana_choix", "nat_ana_saisie", "nat_ana_refus"
+VIDE = "nat_ana_vide"  # le dernier dossier où il n'y avait rien à lancer
+DIRECT = "nat_ana_direct"  # l'analyse à lancer dès que sa lecture est finie : on l'a demandée
 LIEUX_VUS = 5  # au-delà, la liste des lieux défile seule, haute de ce qui reste sous les autres
 HAUTEUR_LIEUX, AUTOUR_DES_LIEUX = 150, 600
 
 
 def afficher() -> None:
     projet = contexte.projet()
+    if st.session_state.get("nat_arrivee"):
+        st.session_state.pop(VIDE, None)
     with composants.colonne():
         if projet.lecture_seule:
             composants.titre("Aucun dossier ne peut être ajouté ici")  # le bandeau a dit pourquoi
@@ -60,7 +64,7 @@ def afficher() -> None:
             composants.erreur(lecture.erreur)
             _bouton_choisir("Choisir un autre dossier", principal=True)
             _saisie(projet)
-        elif (bilan := dossiers.bilan(projet)) is not None:
+        elif (bilan := _bilan(projet)) is not None:
             _retour(projet)
             _verifier(projet, bilan)
         elif en_vue is not None:
@@ -69,10 +73,25 @@ def afficher() -> None:
             _choisir(projet)
 
 
+def _bilan(projet: Projet) -> dossiers.Bilan | None:
+    """La lecture à montrer. Celle où il n'y a rien à lancer ne reste pas sur le disque : elle se
+    lit une fois, et recharger la page ramène au choix d'un dossier."""
+    bilan = dossiers.bilan(projet)
+    if bilan is not None:
+        st.session_state.pop(VIDE, None)
+        if not bilan.a_analyser and bilan.moteurs == tuple(dossiers.moteurs(projet)):
+            st.session_state[VIDE] = bilan
+            dossiers.abandonner_bilan(projet)
+    elif (vide := st.session_state.get(VIDE)) is not None:
+        if vide.moteurs == tuple(dossiers.moteurs(projet)):
+            return vide
+        del st.session_state[VIDE]  # dit d'un modèle qui n'est plus en service
+    return bilan
+
+
 def commencer(vue: Vue, point: str | None = None) -> None:
-    """Depuis la carte ou une fiche : va vérifier et lancer l'analyse de ce seul point, ou de tout
-    ce qui attend dans le projet (`restants`). Pendant une autre analyse, l'écran montre
-    celle-là."""
+    """Depuis la carte ou une fiche : analyse ce seul point, ou tout ce qui attend dans le projet
+    (`restants`). Pendant une autre analyse, l'écran montre celle-là."""
     calcul = contexte.analyse()
     if calcul is None or not calcul.en_cours:
         st.session_state.pop(REFUS, None)
@@ -83,7 +102,7 @@ def commencer(vue: Vue, point: str | None = None) -> None:
             ids = list(rec.loc[~rec["analyse"].fillna(False).astype(bool), "id"])
             voulus = textes.nom_point(vue.point(point)), ids
         try:
-            dossiers.lancer_bilan(vue.projet, None, voulus)
+            st.session_state[DIRECT] = dossiers.lancer_bilan(vue.projet, None, voulus)
         except ErreurClaire as e:
             st.session_state[REFUS] = e
     contexte.aller("analyser")
@@ -124,8 +143,8 @@ def _retour(projet: Projet) -> None:
     if st.button("Analyser", icon=":material/chevron_left:", type="tertiary",
                  key="nat_retour_analyser"):  # fmt: skip
         dossiers.abandonner_bilan(projet)
-        st.session_state.pop(REFUS, None)
-        st.session_state.pop(SAISIE, None)
+        for cle in (REFUS, SAISIE, VIDE):
+            st.session_state.pop(cle, None)
         st.rerun()
 
 
@@ -171,23 +190,26 @@ def _en_retard(projet: Projet) -> None:
     if not n:
         return
     composants.filet()
-    fait, faire, qui = ("analysé", "analyser", " par le modèle en service") \
-        if dossiers.modeles_en_service(projet) else ("préparé", "préparer", "")  # fmt: skip
+    fait, seul, tous, qui = \
+        ("analysé", "L'analyser", "Les analyser", " par le modèle en service") \
+        if dossiers.modeles_en_service(projet) else \
+        ("préparé", "Le préparer", "Les préparer", "")  # fmt: skip
     composants.texte(
         f"{textes.enregistrements(n)} du projet {'n’a' if n < 2 else 'n’ont'} pas encore été "
         f"{fait if n < 2 else fait + 's'}{qui}."
     )
-    if st.button(_texte_bouton(f"L'{faire}" if n < 2 and faire[0] == "a" else
-                               f"{'Le' if n < 2 else 'Les'} {faire}"),
-                 key="nat_ana_retard"):  # fmt: skip
+    if st.button(_texte_bouton(seul if n < 2 else tous), key="nat_ana_retard"):
         _lire(projet, None, (dossiers.DU_PROJET, ids))
 
 
 def _lire(projet: Projet, dossier: Any, voulus: tuple[str, list[str]] | None = None) -> None:
     st.session_state.pop(REFUS, None)
     try:
-        dossiers.lancer_bilan(projet, dossier, voulus)
-        st.session_state.pop(SAISIE, None)
+        travail = dossiers.lancer_bilan(projet, dossier, voulus)
+        for cle in (SAISIE, VIDE):
+            st.session_state.pop(cle, None)
+        if voulus is not None:  # « Les analyser » : c'est déjà l'avoir demandé
+            st.session_state[DIRECT] = travail
     except ErreurClaire as e:
         st.session_state[REFUS] = e
     st.rerun()
@@ -290,6 +312,9 @@ def _verifier(projet: Projet, bilan: dossiers.Bilan) -> None:
             dossiers.abandonner_bilan(projet)
             st.session_state[REFUS] = e
         st.rerun()
+    if st.session_state.pop(DIRECT, None) == bilan.analyse and _sans_reserve(bilan):
+        _lancer(projet, bilan.analyse.name, {})
+        st.rerun()  # l'analyse en cours, ou ce qui l'a empêchée
     sans_modele = not dossiers.modeles_en_service(projet)
     composants.titre(bilan.nom, None if bilan.du_projet else _chemin(bilan.dossier))
     lisibles = (bilan.a_analyser, bilan.deja_analyses, bilan.ecartes, bilan.doubles,
@@ -331,6 +356,13 @@ def _verifier(projet: Projet, bilan: dossiers.Bilan) -> None:
         _bouton_choisir("Choisir un autre dossier")
     _saisie(projet)
     _remarques(bilan)
+
+
+def _sans_reserve(bilan: dossiers.Bilan) -> bool:
+    """Rien à lire avant de lancer une analyse demandée d'un bouton : ni fichier introuvable, ni son
+    que la cible ne peut pas habiter."""
+    return bool(bilan.du_projet and bilan.a_analyser
+                and not bilan.illisibles and not bilan.trop_aigus)  # fmt: skip
 
 
 def _d_ou_viennent_les_noms(bilan: dossiers.Bilan) -> str | None:
@@ -773,7 +805,8 @@ def _sur_la_carte(a: analyse.Analyse) -> None:
     from kit.naturaliste.ecrans import carte
 
     contexte.actualiser()
-    carte.limiter(a.nom, analyse.points(contexte.vue(), a))
+    vue = contexte.vue()
+    carte.limiter(a.nom, analyse.points(vue, a), vue.points)
     contexte.aller("carte")
 
 

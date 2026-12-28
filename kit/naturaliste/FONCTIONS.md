@@ -7,7 +7,7 @@ L'application s'adresse à un naturaliste qui ne connaît ni l'apprentissage aut
 | Fichier | Rôle |
 |---|---|
 | [`Ouvrir.cmd`](Ouvrir.cmd), [`Ouvrir.command`](Ouvrir.command) | lanceurs à double-cliquer, Windows et macOS ou Linux ; les options passent à l'application |
-| [`Ouvrir les exemples.cmd`](<Ouvrir les exemples.cmd>), [`Ouvrir les exemples.command`](<Ouvrir les exemples.command>) | les mêmes, avec `--demo` : quatre projets inventés, fabriqués au premier lancement en cinq à dix minutes |
+| [`Ouvrir les exemples.cmd`](<Ouvrir les exemples.cmd>), [`Ouvrir les exemples.command`](<Ouvrir les exemples.command>) | les mêmes, avec `--demo` : quatre projets inventés, fabriqués au premier lancement, jusqu'à un quart d'heure (8 à 14 minutes mesurées le 28/12/2026 sur une machine chargée) |
 | [`.gitattributes`](.gitattributes) | fins de ligne des lanceurs : CRLF pour Windows, LF pour les autres |
 | [`__main__.py`](__main__.py) | le superviseur, `python -m kit.naturaliste` : lance Streamlit sur le dernier projet et le relance quand on en change |
 | [`app.py`](app.py) | la page servie : bandeau, trois onglets, menu des projets, premier lancement |
@@ -36,6 +36,7 @@ L'application s'adresse à un naturaliste qui ne connaît ni l'apprentissage aut
 | [`entrainement.py`](entrainement.py) | entraîner, comparer, mettre en service, revenir |
 | [`contexte.py`](contexte.py) | ce que les écrans partagent pendant une session ; la navigation |
 | [`composants.py`](composants.py) | les éléments communs à l'écran |
+| [`morceaux.py`](morceaux.py) | dire une erreur, et les morceaux de page qui se relisent seuls, sans import de cible |
 | [`figures.py`](figures.py) | la carte sans réseau, la carte sur plan en ligne, les courbes |
 | [`style.py`](style.py) | couleurs, signes, feuille de style, thème |
 | [`textes.py`](textes.py) | les mots communs, les nombres, les dates, les phrases d'état |
@@ -63,11 +64,11 @@ Lecture : `a → b` veut dire « `a` appelle `b` ».
 - **Lancement** : `Ouvrir.cmd` ou `Ouvrir.command` → `uv run --project <dépôt> python -m kit.naturaliste` → `__main__.main` → `preferences.dernier` ; `core/ports.reserved` ; `superviser` → `commande`, `environnement` (→ `style.theme`) → `streamlit run app.py`, avec `KIT_DETECTEUR` posée sur le dossier du projet.
 - **Premier lancement** : `app.sans_projet` → `lignes_projets`, « Nouveau projet » → `creation.demander` → `creer`, `autre_dossier`, ou « Essayer avec un exemple » → `exemple.demander`, `exemple.afficher` → `python -m kit.naturaliste.demo` dans un processus à part, puis ouverture du premier exemple. Avec `--demo`, la même page prépare les exemples, puis mène au choix du projet.
 - **Changer de projet** : `app.ouvrir_projet` → `preferences.demander_ouverture` → sortie avec le code `RELANCE` ; `superviser` relance le serveur sur le même port, l'onglet se recharge seul. Un calcul en cours continue : il est détaché.
-- **Chaque affichage** : `app.avec_projet` → `st.navigation` ; `choix_projet` → `_bandeau_calcul` ; `composants.protegee` autour de l'écran, `composants.morceau` autour de ce qui se relit seul : une erreur se dit en français, sans trace Python.
+- **Chaque affichage** : `app.avec_projet` → `st.navigation` ; `choix_projet` → `_bandeau_calcul` ; `composants.protegee` autour de l'écran, `morceaux.morceau` autour de ce qui se relit seul : une erreur se dit en français, sans trace Python.
 - **Carte** : `ecrans/carte.afficher` → `contexte.vue` → `donnees.charger` → `projet.lire_garde`, `positions.charger`, `points.resumer` (→ `positions.placer`) ; `filtrer` ; `figures.etendue`, `figures.carte` ; `textes.phrase_presence`, `composants.legende` ; `_exporter` → `export.octets`.
 - **Fiche d'un point** : `ecrans/point.afficher` → `points.protocole` ; `courbes.par_heure`, `par_jour`, `par_mois` → `figures.selon_l_heure`, `selon_le_jour`, `selon_le_mois`.
 - **Écouter** : `ecrans/ecoute.afficher` → `ecoute.file` ; `ecoute.son` → `Garde.verifier` ; `lecteur.afficher` ; `ecoute.repondre` ou `corriger` → `service.append_span`. Une présence confirmée arrête la file du point et propose le suivant, parmi ceux que la carte affichait.
-- **Analyser un dossier** : `ecrans/analyser` → `machine.choisir_dossier` ; `dossiers.lancer_bilan` (processus) → `dossiers.bilan` ; `analyse.lancer` → `application/calculs.start` → `python -m kit.naturaliste.analyse` → `executer` → `dossiers.rattacher`, encodage, scores ; `suivi.lire` pour l'avancement ; « Voir sur la carte » → `analyse.points`, `ecrans/carte.limiter`.
+- **Analyser un dossier** : `ecrans/analyser` → `machine.choisir_dossier` ; `dossiers.lancer_bilan` (processus) → `dossiers.bilan` ; `analyse.lancer` → `application/calculs.start` → `python -m kit.naturaliste.analyse` → `executer` → `dossiers.rattacher`, encodage, scores ; `suivi.lire` pour l'avancement ; « Voir sur la carte » → `analyse.points`, `ecrans/carte.limiter`. Une analyse demandée d'un bouton (« Les analyser », ou depuis la carte et la fiche) se lance dès sa lecture finie, sans second clic, sauf s'il y a quelque chose à lire avant : un fichier introuvable, un son trop aigu.
 - **Changer de modèle** : `ecrans/modeles` → `entrainement.ecoutes`, `refus`, `conseil` ; `entrainer` (processus) ; `comparer` → `qualite.mesurer` sur les enregistrements réservés, sinon sur les écoutes que les deux modèles ont apprises ; `mettre_en_service` → `modeles.retenir_en_service`, puis `passer` (processus) ; `historique` pour revenir.
 
 L'analyse et l'entraînement tiennent le même verrou : un seul calcul à la fois par projet.
@@ -104,39 +105,39 @@ La page servie par Streamlit : bandeau, trois onglets, choix du projet. Lancée 
 
 Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.py).
 
-#### `attente(texte)` — [app.py:41](app.py#L41)
+#### `attente(texte)` — [app.py:42](app.py#L42)
 
 - « Ouverture de … », en gris, pendant une relance ou la première lecture.
 
-#### `ouverture(dossier)` — [app.py:45](app.py#L45)
+#### `ouverture(dossier)` — [app.py:46](app.py#L46)
 
 - `attente`, avec le nom du projet qui s'ouvre.
 
-#### `ouvrir_projet(dossier)` — [app.py:49](app.py#L49)
+#### `ouvrir_projet(dossier)` — [app.py:50](app.py#L50)
 
 - Remplace la page par « Ouverture de … », puis relance le serveur sur ce projet.
 
-#### `lignes_projets(ouvert)` — [app.py:55](app.py#L55)
+#### `lignes_projets(ouvert)` — [app.py:56](app.py#L56)
 
 - Le menu des projets, une ligne cliquable chacun : nom, cible en gris, coche sur celui qui est ouvert, en tête ; les exemples à la fin. Sans projet ouvert, une flèche.
 
-#### `autre_dossier()` — [app.py:89](app.py#L89)
+#### `autre_dossier()` — [app.py:90](app.py#L90)
 
 - Ouvrir un projet rangé hors de `detecteurs/`, par la fenêtre du système (`machine.choisir_dossier`) ; son chemin s'écrit à la main si elle ne peut pas s'ouvrir.
 
-#### `sans_projet()` — [app.py:135](app.py#L135)
+#### `sans_projet()` — [app.py:136](app.py#L136)
 
 - Premier lancement, ou dernier projet disparu.
 
-#### `choix_projet(page)` — [app.py:205](app.py#L205)
+#### `choix_projet(page)` — [app.py:206](app.py#L206)
 
-- À droite du bandeau : le calcul en cours ou fini (`_bandeau_calcul`, relu toutes les 5 s par `composants.morceau` : une panne s'y dit et laisse le menu) et le menu des projets.
+- À droite du bandeau : le calcul en cours ou fini (`_bandeau_calcul`, relu toutes les 5 s par `morceaux.morceau` : une panne s'y dit et laisse le menu) et le menu des projets.
 
-#### `premier_chargement()` — [app.py:236](app.py#L236)
+#### `premier_chargement()` — [app.py:237](app.py#L237)
 
 - Les bibliothèques et la première lecture du projet prennent quelques secondes : on le dit au lieu d'une page blanche. Une erreur sera montrée par la page elle-même.
 
-#### `avec_projet()` — [app.py:252](app.py#L252)
+#### `avec_projet()` — [app.py:253](app.py#L253)
 
 - La navigation d'un projet ouvert : trois onglets, plus la fiche et l'écoute, sans onglet.
 
@@ -156,11 +157,11 @@ Tests : [`tests/naturaliste/test_carte_et_fiche.py`](../../tests/naturaliste/tes
 
 - Les points gardés. `etats` (des `textes.NOMS`), `sites` : listes, vides = tout ; `periode` : (début, fin), un point reste s'il a enregistré pendant une partie de ces dates ; `analyse` : (nom, points).
 
-#### `limiter(nom, points)` — [ecrans/carte.py:108](ecrans/carte.py#L108)
+#### `limiter(nom, points, tous)` — [ecrans/carte.py:108](ecrans/carte.py#L108)
 
-- Ne montrer que les points d'une analyse ; appelé par l'écran « Analyser ».
+- Ne montrer que les points d'une analyse ; appelé par l'écran « Analyser ». Quand aucun d'eux n'a de position et que d'autres en ont (`tous` : la table des points), la carte reste entière et ils s'ouvrent à côté : limitée à eux, elle serait vide. Importer des positions, ou donner la sienne à un point, lève aussi ce filtre.
 
-#### `afficher()` — [ecrans/carte.py:609](ecrans/carte.py#L609)
+#### `afficher()` — [ecrans/carte.py:616](ecrans/carte.py#L616)
 
 - L'écran. Sans aucune position, la carte s'ouvre sur la liste ; si les points affichés n'en ont pas, elle montre la liste à la place d'un fond vide (`_sans_positions`). Quand des sons attendent, un seul bouton : « Mettre la carte à jour » s'ils sont préparés, « Reprendre l'analyse » si une analyse arrêtée s'en charge, sinon « Analyser un dossier ».
 
@@ -196,11 +197,11 @@ Tests : [`tests/naturaliste/test_carte_et_fiche.py`](../../tests/naturaliste/tes
 
 #### `afficher()` — [ecrans/point.py:28](ecrans/point.py#L28)
 
-- L'écran. Un point réservé n'a ni nombre, ni courbe, ni score.
+- L'écran. Un point réservé n'a ni nombre, ni courbe, ni score, et le dit ; un point pas encore analysé dit pourquoi il n'a pas de courbe (`courbes.empechement`).
 
-#### `donner_la_position(vue, p)` — [ecrans/point.py:123](ecrans/point.py#L123)
+#### `donner_la_position(vue, p)` — [ecrans/point.py:126](ecrans/point.py#L126)
 
-- La fenêtre « Donner sa position » d'un point : latitude et longitude écrites à la main, rangées par `positions.poser`. Ouverte par la carte et par la fiche.
+- La fenêtre « Donner sa position » d'un point : latitude et longitude écrites à la main, rangées par `positions.poser`. Une première position lève le filtre d'une analyse (`carte.limiter`) ; en corriger une le laisse. Ouverte par la carte et par la fiche.
 
 ## `ecrans/ecoute.py` : l'écoute guidée, une réponse à la fois
 
@@ -238,19 +239,19 @@ Tests : [`tests/naturaliste/test_carte_et_fiche.py`](../../tests/naturaliste/tes
 
 Tests : [`tests/naturaliste/test_analyser.py`](../../tests/naturaliste/test_analyser.py).
 
-#### `afficher()` — [ecrans/analyser.py:35](ecrans/analyser.py#L35)
+#### `afficher()` — [ecrans/analyser.py:37](ecrans/analyser.py#L37)
 
 - L'écran. `_sur_la_carte` mène à la carte limitée aux points de l'analyse.
 
-#### `commencer(vue, point=None)` — [ecrans/analyser.py:72](ecrans/analyser.py#L72)
+#### `commencer(vue, point=None)` — [ecrans/analyser.py:92](ecrans/analyser.py#L92)
 
-- Depuis la carte ou une fiche : va vérifier et lancer l'analyse de ce seul point, ou, sans `point`, de tout ce qui attend dans le projet (`restants`). Pendant une analyse, y mène.
+- Depuis la carte ou une fiche : analyse ce seul point, ou, sans `point`, tout ce qui attend dans le projet (`restants`). Pendant une analyse, y mène.
 
-#### `inachevees(projet)` — [ecrans/analyser.py:98](ecrans/analyser.py#L98)
+#### `inachevees(projet)` — [ecrans/analyser.py:117](ecrans/analyser.py#L117)
 
 - Les dossiers de travail des analyses qui n'ont pas de résultat : en cours, ou à reprendre.
 
-#### `restants(projet)` — [ecrans/analyser.py:92](ecrans/analyser.py#L92)
+#### `restants(projet)` — [ecrans/analyser.py:111](ecrans/analyser.py#L111)
 
 - Les enregistrements du projet qui attendent le modèle en service (après un changement de modèle, par exemple). Pas ceux d'une analyse inachevée : « Reprendre » s'en charge.
 
@@ -366,31 +367,35 @@ Tests : [`tests/naturaliste/test_points_et_garde.py`](../../tests/naturaliste/te
 
 - Les `n` meilleurs passages d'un enregistrement, sans recouvrement, le mieux noté d'abord : `debut_s, fin_s, score, note, signale`. `sauf` : des morceaux déjà écoutés, dont les passages ne comptent plus. Lève `EnregistrementReserve` pour un réservé.
 
-#### `signales_restants(projet, modele, cible, ids)` — [donnees.py:429](donnees.py#L429)
+#### `signales_restants(projet, modele, cible, ids)` — [donnees.py:438](donnees.py#L438)
 
 - `recording_id, start_s` des passages signalés, sans ceux où une écoute n'a rien entendu. Lit des scores : à n'appeler que sur des enregistrements que la garde laisse montrer.
 
-#### `cherches(extraits, intervalles, cible)` — [donnees.py:455](donnees.py#L455)
+#### `cherches(extraits, intervalles, cible)` — [donnees.py:464](donnees.py#L464)
 
 - Les extraits où cette cible a été cherchée : ceux qui la nomment dans `conditions.targets` (ou ne nomment rien), et ceux qui portent un de ses intervalles.
 
-#### `en_vigueur(extraits)` — [donnees.py:467](donnees.py#L467)
+#### `en_vigueur(extraits)` — [donnees.py:476](donnees.py#L476)
 
 - Sans les extraits qu'un plus récent couvre en entier : une correction les a remplacés. C'est la règle de `dataset.current_intervals`, appliquée à l'extrait lui-même.
 
-#### `sans_avis(etiquette, cible)` — [donnees.py:486](donnees.py#L486)
+#### `sans_avis(etiquette, cible)` — [donnees.py:495](donnees.py#L495)
 
 - Un extrait sans intervalle dont l'étiquette ne tranche pas sur la cible (« pas sûr ») : il ne vaut pas « rien entendu ».
 
-#### `moments_entendus(projet, cible, ids)` — [donnees.py:495](donnees.py#L495)
+#### `relire_ecoutes(vue, rec)` — [donnees.py:422](donnees.py#L422)
+
+- Ces enregistrements de la vue, avec leurs écoutes relues en base : pendant un calcul, la `Vue` de l'écran date d'avant les dernières.
+
+#### `moments_entendus(projet, cible, ids)` — [donnees.py:504](donnees.py#L504)
 
 - `recording_id, start_s, end_s, annotator, created_at` : là où la cible a été entendue, sans doute et sans correction depuis, dans ces enregistrements, par qui et quand. Une annotation d'avant les intervalles ne dit pas à quel moment : elle n'y est pas.
 
-#### `reunir(morceaux)` — [donnees.py:526](donnees.py#L526)
+#### `reunir(morceaux)` — [donnees.py:535](donnees.py#L535)
 
 - Les mêmes morceaux d'enregistrement, ceux qui se touchent n'en faisant qu'un.
 
-#### `dans(morceaux, a, b)` — [donnees.py:537](donnees.py#L537)
+#### `dans(morceaux, a, b)` — [donnees.py:546](donnees.py#L546)
 
 - Un de ces morceaux couvre-t-il tout le passage, à 0,05 s près ?
 
@@ -467,35 +472,35 @@ Tests : [`tests/naturaliste/test_carte_et_fiche.py`](../../tests/naturaliste/tes
 
 - Pourquoi ce point n'a pas de courbe, en une phrase ; None s'il peut en avoir une.
 
-#### `rien(p, heures, jours)` — [courbes.py:126](courbes.py#L126)
+#### `rien(p, heures, jours)` — [courbes.py:130](courbes.py#L130)
 
 - La phrase qui remplace des courbes nulles, avec l'effort.
 
-#### `par_heure(vue, point)` — [courbes.py:141](courbes.py#L141)
+#### `par_heure(vue, point)` — [courbes.py:145](courbes.py#L145)
 
 - `heure, k, n, jours, part, bas, haut`, 24 lignes. `part` = k / n ; NaN sans enregistrement ; `bas` et `haut` NaN sous `MIN_JOURS` jours.
 
-#### `par_jour(vue, point)` — [courbes.py:151](courbes.py#L151)
+#### `par_jour(vue, point)` — [courbes.py:155](courbes.py#L155)
 
 - `jour, k, n, jours, part, bas, haut`, du premier au dernier jour, sans intervalle : un jour seul ne se répète pas.
 
-#### `par_mois(vue, point)` — [courbes.py:163](courbes.py#L163)
+#### `par_mois(vue, point)` — [courbes.py:167](courbes.py#L167)
 
 - `mois, k, n, jours, part, bas, haut` : part des **jours** avec au moins une détection (`n` = `jours`), mois du calendrier dans l'ordre. Une phrase quand la période est trop courte.
 
-#### `effort_inegal(vue, point)` — [courbes.py:179](courbes.py#L179)
+#### `effort_inegal(vue, point)` — [courbes.py:183](courbes.py#L183)
 
 - Le nombre d'enregistrements par jour varie-t-il du simple au double d'un mois à l'autre ? Un jour très échantillonné a plus de chances d'avoir une détection.
 
-#### `niveau_fausses_alertes(vue, point)` — [courbes.py:190](courbes.py#L190)
+#### `niveau_fausses_alertes(vue, point)` — [courbes.py:194](courbes.py#L194)
 
 - Part des enregistrements que des fausses alertes seules peuvent signaler : le nombre de la phrase d'état (`alertes_attendues`) rapporté aux enregistrements analysés ; None si le modèle n'a pas été mesuré ainsi, ou si les fichiers sont découpés par heure.
 
-#### `niveau_par_jour(vue, point)` — [courbes.py:200](courbes.py#L200)
+#### `niveau_par_jour(vue, point)` — [courbes.py:204](courbes.py#L204)
 
 - Part des jours que des fausses alertes seules peuvent marquer : il suffit d'une dans la journée. Pour un jour ordinaire du point (nombre médian d'enregistrements), en supposant les fausses alertes sans lien entre elles.
 
-#### `heures_du_lieu(vue, jeu)` — [courbes.py:209](courbes.py#L209)
+#### `heures_du_lieu(vue, jeu)` — [courbes.py:213](courbes.py#L213)
 
 - « heure locale (UTC−3) », ou l'aveu que le décalage du lieu n'est pas réglé.
 
@@ -674,7 +679,7 @@ Tests : [`tests/naturaliste/test_carte_et_fiche.py`](../../tests/naturaliste/tes
 
 L'écoute : quels passages proposer, le son à jouer, les réponses à ranger.
 
-**Files** (`file`). « confirmer » : ce que le modèle signale et que personne n'a écouté, puis ce qui touche une écoute déjà faite, puis les « Pas sûr » dits une seule fois ; à défaut, ceux dits deux fois ou plus, puis les mieux notés. « mieux » : les mieux notés de ce qu'il ne signale pas. Un par jour et par point d'abord, sinon les dix premiers sont souvent la même averse. « aider » : les plus proches du seuil. « hasard » : un tirage parmi ce que le modèle écarte, rangé sur le disque par `kit.evaluation.elusion` et repris là où on l'a laissé (`tirer`, `bilan`). « parcourir » : un tirage simple, quand aucun modèle n'est passé. « confirmes » : les passages déjà entendus, à réécouter ; on n'y répond pas. Aucune file ne contient un enregistrement réservé à l'évaluation, ni un écarté par le contrôle des sons.
+**Files** (`file`). « confirmer » : ce que le modèle signale et que personne n'a écouté, puis ce qui touche une écoute déjà faite, puis les « Pas sûr » dits une seule fois ; à défaut, ceux dits deux fois ou plus, puis les mieux notés. « mieux » : les mieux notés de ce qu'il ne signale pas. Un par jour et par point d'abord, sinon les dix premiers sont souvent la même averse. « aider » : les plus proches du seuil. « hasard » : un tirage parmi ce que le modèle écarte, rangé sur le disque par `kit.evaluation.elusion` et repris là où on l'a laissé (`tirer`, `bilan`). « parcourir » : un tirage simple, quand aucun modèle n'est passé, après les longs enregistrements déjà commencés : seul un enregistrement fini sert d'absence. « confirmes » : les passages déjà entendus, à réécouter ; on n'y répond pas. Aucune file ne contient un enregistrement réservé à l'évaluation, ni un écarté par le contrôle des sons.
 
 **Réponses** (`repondre`, `corriger`). Une réponse nourrira le prochain modèle, donc elle ne dit que ce que la personne a dit :
 
@@ -686,147 +691,155 @@ L'écoute : quels passages proposer, le son à jouer, les réponses à ranger.
 
 Tests : [`tests/naturaliste/test_ecoute.py`](../../tests/naturaliste/test_ecoute.py), [`tests/naturaliste/test_assemblage.py`](../../tests/naturaliste/test_assemblage.py).
 
-#### `etendue(debut_s, fin_s, duree_s)` — [ecoute.py:91](ecoute.py#L91)
+#### `etendue(debut_s, fin_s, duree_s)` — [ecoute.py:92](ecoute.py#L92)
 
 - Ce qu'on joue autour d'un passage : `PASSAGE_S`, ou le passage s'il est plus long, sans sortir de l'enregistrement ; tout l'enregistrement s'il est court (`ENTIER_S`).
 
-#### `entier(projet, debut_s, fin_s, duree_s)` — [ecoute.py:103](ecoute.py#L103)
+#### `entier(projet, debut_s, fin_s, duree_s)` — [ecoute.py:104](ecoute.py#L104)
 
 - L'enregistrement entier ; trop long, la tranche de cinq minutes qui contient le passage.
 
-#### `file(vue, objectif, point=None, n=TAILLE)` — [ecoute.py:119](ecoute.py#L119)
+#### `file(vue, objectif, point=None, n=TAILLE)` — [ecoute.py:120](ecoute.py#L120)
 
-- Les `n` passages à écouter (`COLONNES`), dans l'ordre. `note` ne se montre qu'après la réponse ; `pas_sur` : combien de fois ce passage a déjà reçu « Pas sûr ». « hasard » rend ce qui reste du tirage en cours, vide s'il n'y en a pas. « parcourir » relit les écoutes dans la base : la `Vue` est figée pendant une analyse ; les jamais écoutés viennent d'abord, puis les longs enregistrements à leur première tranche jamais écoutée.
+- Les `n` passages à écouter (`COLONNES`), dans l'ordre. `note` ne se montre qu'après la réponse ; `pas_sur` : combien de fois ce passage a déjà reçu « Pas sûr ». « hasard » rend ce qui reste du tirage en cours, vide s'il n'y en a pas. « parcourir » relit les écoutes dans la base : la `Vue` est figée pendant une analyse ; les longs enregistrements commencés sans rien entendre viennent d'abord, le plus près de la fin en tête, puis les jamais écoutés, puis les autres ; chacun à sa première tranche jamais écoutée.
 
-#### `suite(vue, point=None)` — [ecoute.py:181](ecoute.py#L181)
+#### `suite(vue, point=None)` — [ecoute.py:182](ecoute.py#L182)
 
 - L'objectif d'une nouvelle série, après une série de « confirmer » : « confirmer » s'il reste à écouter de ce que le modèle signale ; « douteux », des « Pas sûr » dits une seule fois ; « mieux », rien que des passages qu'il ne signale pas ; None : plus rien.
 
-#### `incertaines(vue, point=None)` — [ecoute.py:246](ecoute.py#L246)
+#### `incertaines(vue, point=None)` — [ecoute.py:247](ecoute.py#L247)
 
 - Reste-t-il ici une écoute « Pas sûr » à reprendre ?
 
-#### `a_confirmes(vue, point)` — [ecoute.py:336](ecoute.py#L336)
+#### `commences(vue)` — [ecoute.py:334](ecoute.py#L334)
+
+- Combien d'enregistrements de plus de cinq minutes sont commencés, sans la cible jusqu'ici, et à finir. Relu dans la base, comme la file. L'onglet « Modèles » le dit tant qu'aucun n'est écouté en entier.
+
+#### `a_poursuivre(projet, passage)` — [ecoute.py:343](ecoute.py#L343)
+
+- La tranche à écouter ensuite dans le même enregistrement, après une réponse : la première jamais écoutée, tant qu'il y a une cible pour laquelle on n'a répondu que « Rien ». Entendue ou douteuse, la suite n'apprendrait rien de plus : None, comme à la fin. None aussi quand il reste moins de `PASSAGE_S` (10 s) : l'enregistrement compte déjà comme écouté en entier (95 % de sa durée). L'écran l'insère dans la file de « parcourir », et l'en retire si une réponse corrigée la rend inutile.
+
+#### `a_confirmes(vue, point)` — [ecoute.py:379](ecoute.py#L379)
 
 - Ce point a-t-il un passage confirmé qu'on ait le droit d'écouter ?
 
-#### `Exemple` — [ecoute.py:364](ecoute.py#L364)
+#### `Exemple` — [ecoute.py:407](ecoute.py#L407)
 
 - Un passage à montrer dans la fenêtre « Exemple » : où il commence et finit, le moment où la cible y est entendue, et qui l'a entendue.
 
-#### `exemple(vue, cible, sauf=(), personne='')` — [ecoute.py:372](ecoute.py#L372)
+#### `exemple(vue, cible, sauf=(), personne='')` — [ecoute.py:415](ecoute.py#L415)
 
 - Un passage du projet où une oreille a entendu `cible`, pour se souvenir du son qu'on cherche ; None s'il n'y en a pas. Celui d'une autre oreille que `personne` d'abord : la sienne ne lui apprend rien si elle s'est trompée. Puis le mieux noté si `cible` est celle de la vue, puis le plus ancien. `sauf` : ce qu'on écoute et ce qu'on vient d'y répondre. Jamais un réservé.
 
-#### `tranche_suivante(fin_s, duree_s)` — [ecoute.py:393](ecoute.py#L393)
+#### `tranche_suivante(fin_s, duree_s)` — [ecoute.py:436](ecoute.py#L436)
 
 - La suite d'un enregistrement trop long pour être joué d'un coup ; None s'il est fini.
 
-#### `un_enregistrement(vue, identifiant)` — [ecoute.py:400](ecoute.py#L400)
+#### `un_enregistrement(vue, identifiant)` — [ecoute.py:443](ecoute.py#L443)
 
 - Un enregistrement choisi dans une liste, joué en entier ; None s'il n'est plus là. Lève `EnregistrementReserve` pour un réservé.
 
-#### `points_suivants(vue, sauf=(), points=None)` — [ecoute.py:411](ecoute.py#L411)
+#### `points_suivants(vue, sauf=(), points=None)` — [ecoute.py:454](ecoute.py#L454)
 
 - Ceux de ces points (tous par défaut) où une écoute peut confirmer une présence, le plus prometteur d'abord. Un point où le modèle ne signale rien, mais où une écoute laisse un doute, passe après les détections.
 
-#### `Tirage` — [ecoute.py:428](ecoute.py#L428)
+#### `Tirage` — [ecoute.py:471](ecoute.py#L471)
 
 - Un tirage de « Vérifier au hasard », rangé sur le disque.
 
-#### `Bilan` — [ecoute.py:441](ecoute.py#L441)
+#### `Bilan` — [ecoute.py:484](ecoute.py#L484)
 
 - Ce qu'un tirage écouté jusqu'au bout permet de dire de ce que le modèle écarte.
 
-#### `tirage_en_cours(vue, point=None)` — [ecoute.py:487](ecoute.py#L487)
+#### `tirage_en_cours(vue, point=None)` — [ecoute.py:530](ecoute.py#L530)
 
 - Le dernier tirage de ce modèle ici, fini ou non.
 
-#### `abandonner(projet, tirage)` — [ecoute.py:507](ecoute.py#L507)
+#### `abandonner(projet, tirage)` — [ecoute.py:550](ecoute.py#L550)
 
 - Le tirage n'est plus proposé, pour pouvoir en faire un autre. Rien n'est effacé, et les réponses déjà données restent.
 
-#### `laisser_de_cote(projet, enregistrement)` — [ecoute.py:514](ecoute.py#L514)
+#### `laisser_de_cote(projet, enregistrement)` — [ecoute.py:557](ecoute.py#L557)
 
 - Le son ne se lit pas : l'enregistrement est écarté du projet, et le tirage au hasard qui l'attendait peut se finir (`elusion` le retire du tirage et le compte).
 
-#### `tirables(vue, point=None)` — [ecoute.py:553](ecoute.py#L553)
+#### `tirables(vue, point=None)` — [ecoute.py:596](ecoute.py#L596)
 
 - Combien d'enregistrements un tirage peut proposer ici ; compté jusqu'au plus grand choix.
 
-#### `hasard_possible(vue, point=None, sons=True)` — [ecoute.py:565](ecoute.py#L565)
+#### `hasard_possible(vue, point=None, sons=True)` — [ecoute.py:608](ecoute.py#L608)
 
 - None si l'on peut tirer au hasard ici, sinon pourquoi pas. `sons=False` : sans aller voir sur le disque si les sons y sont.
 
-#### `hasard_utile(vue, point=None)` — [ecoute.py:585](ecoute.py#L585)
+#### `hasard_utile(vue, point=None)` — [ecoute.py:628](ecoute.py#L628)
 
 - « Vérifier au hasard » mène-t-il ici à quelque chose : un tirage à faire, à reprendre ou à relire ? Sinon les écrans ne le proposent pas.
 
-#### `tirer(vue, point, n, graine=None)` — [ecoute.py:593](ecoute.py#L593)
+#### `tirer(vue, point, n, graine=None)` — [ecoute.py:636](ecoute.py#L636)
 
 - Tire `n` enregistrements parmi ceux que le modèle écarte et range le tirage ; rend celui qui n'est pas fini, s'il y en a un (un double clic). La règle qu'il faut écrire avant d'écouter est « au plus un écarté sur dix cache la cible ».
 
-#### `bilan(projet, tirage)` — [ecoute.py:625](ecoute.py#L625)
+#### `bilan(projet, tirage)` — [ecoute.py:668](ecoute.py#L668)
 
 - À n'appeler que sur un tirage fini : avant, s'arrêter quand le chiffre plaît le fausserait (`elusion_report` le refuse aussi).
 
-#### `Son` — [ecoute.py:650](ecoute.py#L650)
+#### `Son` — [ecoute.py:693](ecoute.py#L693)
 
 - Le son, son image, la bande de la cible, le ralenti éventuel.
 
-#### `chemin(projet, enregistrement)` — [ecoute.py:664](ecoute.py#L664)
+#### `chemin(projet, enregistrement)` — [ecoute.py:707](ecoute.py#L707)
 
 - Le fichier de l'enregistrement : là où l'application le sait (`dossiers.fichier_son`), sinon sur les autres disques, comme le kit.
 
-#### `groupes(projet, sans=())` — [ecoute.py:697](ecoute.py#L697)
+#### `groupes(projet, sans=())` — [ecoute.py:740](ecoute.py#L740)
 
 - Les cibles à chercher d'une même écoute : celles que l'oreille entend, puis celles qu'il faut ralentir. Une seule vitesse ne ferait pas entendre les deux.
 
-#### `impossibles(projet, enregistrement)` — [ecoute.py:707](ecoute.py#L707)
+#### `impossibles(projet, enregistrement)` — [ecoute.py:750](ecoute.py#L750)
 
 - Les cibles trop aiguës pour cet enregistreur : « Rien » y serait faux, on ne les demande pas.
 
-#### `son(projet, enregistrement, debut_s, fin_s, cibles=(), encodeur=None)` — [ecoute.py:719](ecoute.py#L719)
+#### `son(projet, enregistrement, debut_s, fin_s, cibles=(), encodeur=None)` — [ecoute.py:762](ecoute.py#L762)
 
 - Le son et son image, faits pour y chercher `cibles` (toutes par défaut). `encodeur` : on joue alors la piste que le modèle a entendue. Le niveau est relevé, de 30 dB au plus, pour qu'un son faible s'entende.
 
-#### `spectrogramme(onde, f_e, haut_hz)` — [ecoute.py:756](ecoute.py#L756)
+#### `spectrogramme(onde, f_e, haut_hz)` — [ecoute.py:799](ecoute.py#L799)
 
 - PNG en gris sur blanc. L'échelle est propre à chaque passage : du bruit de fond (blanc) au son le plus fort (noir), par des quantiles. Une image fait au plus `LARGEUR` colonnes ; au-delà on garde le plus fort de chaque groupe, pour qu'un son bref ne disparaisse pas.
 
-#### `repondre(projet, passage, reponses, personne, moment=None)` — [ecoute.py:841](ecoute.py#L841)
+#### `repondre(projet, passage, reponses, personne, moment=None)` — [ecoute.py:884](ecoute.py#L884)
 
 - Range la réponse à `passage` (une ligne de `file`, où `debut_s` et `fin_s` sont ce qui a été joué) et rend le numéro de l'extrait. `reponses` : `{code de cible: réponse}`, toutes les cibles. `moment` : `(début, fin)` dans l'enregistrement, ou un par cible entendue.
 
-#### `trouve_par_un_modele(source, raison, cible)` — [ecoute.py:858](ecoute.py#L858)
+#### `trouve_par_un_modele(source, raison, cible)` — [ecoute.py:901](ecoute.py#L901)
 
 - Cet extrait a-t-il été écouté là où un modèle signalait `cible` ? Les écoutes d'avant que l'application le note ne le disent que par leur `source`, qu'elles partagent avec « mieux ».
 
-#### `corriger(projet, extrait, reponses, personne, moment=None)` — [ecoute.py:867](ecoute.py#L867)
+#### `corriger(projet, extrait, reponses, personne, moment=None)` — [ecoute.py:910](ecoute.py#L910)
 
 - Remplace la réponse de `extrait` : un nouvel extrait de même étendue, car plus court il n'annulerait pas l'ancien. L'ancien reste en base.
 
-#### `Reponse` — [ecoute.py:889](ecoute.py#L889)
+#### `Reponse` — [ecoute.py:932](ecoute.py#L932)
 
 - La dernière écoute d'un passage.
 
-#### `reponses(projet, enregistrement)` — [ecoute.py:901](ecoute.py#L901)
+#### `reponses(projet, enregistrement)` — [ecoute.py:944](ecoute.py#L944)
 
 - Les écoutes de cet enregistrement, la plus récente d'abord, sans celles qu'une plus récente couvre en entier.
 
-#### `derniere(projet, enregistrement, debut_s, fin_s)` — [ecoute.py:927](ecoute.py#L927)
+#### `derniere(projet, enregistrement, debut_s, fin_s)` — [ecoute.py:970](ecoute.py#L970)
 
 - La dernière écoute qui couvre tout ce passage, avec ses intervalles ; None si aucune. Un « pas sûr » sans intervalle est rendu comme tel, pas comme « rien ».
 
-#### `reste_entendu(projet, enregistrement, cible)` — [ecoute.py:960](ecoute.py#L960)
+#### `reste_entendu(projet, enregistrement, cible)` — [ecoute.py:1003](ecoute.py#L1003)
 
 - La cible compte-t-elle encore comme entendue dans cet enregistrement ? Après une correction vers « Rien », oui si une autre écoute, ou une annotation d'avant les intervalles, la dit.
 
-#### `derniere_personne(projet)` — [ecoute.py:972](ecoute.py#L972)
+#### `derniere_personne(projet)` — [ecoute.py:1015](ecoute.py#L1015)
 
 - Le nom proposé à « Qui écoute ? ».
 
-#### `retenir_personne(projet, nom)` — [ecoute.py:977](ecoute.py#L977)
+#### `retenir_personne(projet, nom)` — [ecoute.py:1020](ecoute.py#L1020)
 
 - Le garde pour la fois suivante.
 
@@ -836,15 +849,15 @@ Le lecteur de l'écoute : le spectrogramme, une ligne qui avance avec le son, et
 
 Tests : [`tests/naturaliste/test_ecoute.py`](../../tests/naturaliste/test_ecoute.py).
 
-#### `joue(marque)` — [lecteur.py:356](lecteur.py#L356)
+#### `joue(marque)` — [lecteur.py:362](lecteur.py#L362)
 
 - Ce son a-t-il été lancé pendant cette séance ? Lancé, et non joué jusqu'au bout : son image montre tout le passage.
 
-#### `tout_joue(marque)` — [lecteur.py:361](lecteur.py#L361)
+#### `tout_joue(marque)` — [lecteur.py:367](lecteur.py#L367)
 
 - Ce son a-t-il été joué du début à la fin (à une demi-seconde ou 2 % près, sauts exclus) ? « Rien » attend ce moment : il vaut une absence sur toute la durée, et l'entraînement l'apprend.
 
-#### `afficher(son, cle, etape=None, propose=None, reperes=(), signale=False, demarrer=True, aide='', vue='', marque='', attend=False)` — [lecteur.py:366](lecteur.py#L366)
+#### `afficher(son, cle, etape=None, propose=None, reperes=(), signale=False, demarrer=True, aide='', vue='', marque='', attend=False)` — [lecteur.py:372](lecteur.py#L372)
 
 - Montre et joue `son`. `cle` change avec le passage. `etape` : on demande le moment, et ce nom change à chaque demande ; rend alors la zone choisie, en secondes de l'enregistrement (`propose` tant qu'on n'y a pas touché). `reperes` : en trait vert, là où une oreille a entendu la cible ; en tirets gris (`signale`), là où le modèle la signale. `vue` : les cibles dont on montre la hauteur ; en changer refait l'image sans relancer le son.
 
@@ -954,51 +967,51 @@ Tests : [`tests/naturaliste/test_analyser.py`](../../tests/naturaliste/test_anal
 
 - Les enregistrements, déjà dans le projet, dont ces analyses se chargeront.
 
-#### `cle_machine()` — [dossiers.py:1003](dossiers.py#L1003)
+#### `cle_machine()` — [dossiers.py:1005](dossiers.py#L1005)
 
 - Ce qui distingue cet ordinateur, pour ne reprendre une vitesse mesurée que sur la même machine.
 
-#### `manque(projet, octets)` — [dossiers.py:1068](dossiers.py#L1068)
+#### `manque(projet, octets)` — [dossiers.py:1070](dossiers.py#L1070)
 
 - Octets à libérer avant d'écrire `octets` (il en faut le double, par prudence, et un peu de marge) ; 0 si la place suffit.
 
-#### `duree_mesuree(projet, stock, durees)` — [dossiers.py:1052](dossiers.py#L1052)
+#### `duree_mesuree(projet, stock, durees)` — [dossiers.py:1054](dossiers.py#L1054)
 
 - Secondes de calcul pour des sons de ces durées, l'encodeur une fois chargé, à la vitesse déjà mesurée sur cet ordinateur ; None sans mesure.
 
-#### `noms_reserves(projet, noms)` — [dossiers.py:1127](dossiers.py#L1127)
+#### `noms_reserves(projet, noms)` — [dossiers.py:1129](dossiers.py#L1129)
 
 - Ces (lieu, enregistreur) désignent-ils un point réservé à l'évaluation ?
 
-#### `rattacher(projet, travail, noms)` — [dossiers.py:1186](dossiers.py#L1186)
+#### `rattacher(projet, travail, noms)` — [dossiers.py:1188](dossiers.py#L1188)
 
 - Ajoute au projet les nouveaux enregistrements du bilan et rend leurs identifiants. Reprend sans rien doubler : un son déjà ajouté, sous ce nom de dossier ou un autre, est seulement rendu. `noms` : pour chaque ligne du bilan (`Bilan.points`, site et enregistreur), ceux choisis à l'écran.
 
-#### `lieux(projet)` — [dossiers.py:1269](dossiers.py#L1269)
+#### `lieux(projet)` — [dossiers.py:1271](dossiers.py#L1271)
 
 - Les lieux et les enregistreurs déjà connus du projet, tels qu'ils y sont écrits.
 
-#### `comme_connu(nom, connus)` — [dossiers.py:1281](dossiers.py#L1281)
+#### `comme_connu(nom, connus)` — [dossiers.py:1283](dossiers.py#L1283)
 
 - `nom` comme le projet l'écrit déjà, quand seuls la casse ou les accents changent : « parcelle a » n'est pas un autre lieu que « Parcelle A ».
 
-#### `noms_choisis(projet, lieu, micro)` — [dossiers.py:1293](dossiers.py#L1293)
+#### `noms_choisis(projet, lieu, micro)` — [dossiers.py:1295](dossiers.py#L1295)
 
 - Un lieu et un enregistreur écrits à l'écran, prêts à entrer dans le projet ; `ErreurClaire` s'ils ne peuvent pas servir de nom.
 
-#### `se_renomme(projet, garde, rec)` — [dossiers.py:1318](dossiers.py#L1318)
+#### `se_renomme(projet, garde, rec)` — [dossiers.py:1320](dossiers.py#L1320)
 
 - Ces enregistrements (lignes de `Vue.enregistrements`) peuvent-ils changer de lieu ? Pas s'ils sont réservés à l'évaluation, ou si leur nom est celui d'un point qui l'est : la réserve les reconnaît à lui.
 
-#### `renommer(projet, ids, lieu, micro)` — [dossiers.py:1332](dossiers.py#L1332)
+#### `renommer(projet, ids, lieu, micro)` — [dossiers.py:1334](dossiers.py#L1334)
 
 - Corrige le lieu et l'enregistreur de ces enregistrements, et de leur position. Les écoutes et les scores tiennent à l'enregistrement : ils ne bougent pas. Rien n'entre dans la réserve d'évaluation ni n'en sort : ses points gardent leur nom, et aucun autre ne le prend. Le nom et la table des positions changent ensemble : si la table ne peut pas s'écrire, le nom ne change pas ; une position posée au même moment dans un autre onglet est gardée (`_deplacer_positions`, sous verrou).
 
-#### `dossier_perdu(dossier)` — [dossiers.py:1384](dossiers.py#L1384)
+#### `dossier_perdu(dossier)` — [dossiers.py:1386](dossiers.py#L1386)
 
 - L'erreur « ce dossier n'est plus accessible » (carte retirée, disque débranché).
 
-#### `main(argv)` — [dossiers.py:1391](dossiers.py#L1391)
+#### `main(argv)` — [dossiers.py:1393](dossiers.py#L1393)
 
 - Le bilan, dans son processus.
 
@@ -1299,107 +1312,107 @@ Tests : [`tests/naturaliste/test_modeles.py`](../../tests/naturaliste/test_model
 
 - Ce que le prochain entraînement peut apprendre, réservés et écartés exclus. `nouvelles` : préparés, et dont le dernier modèle n'a pas pu apprendre l'écoute ; sans modèle, tout ce qui est écouté. `a_preparer` : écoutés, mais pas préparés, donc hors de `nouvelles`.
 
-#### `ecoutes(vue)` — [entrainement.py:96](entrainement.py#L96)
+#### `ecoutes(vue)` — [entrainement.py:97](entrainement.py#L97)
 
 - Compte les écoutes utilisables, dernière version de chacune. Est « préparé » ce que le stock de l'encodeur contient vraiment (`_prepares`), pas ce que la base en dit : un arrêt a pu en perdre. Un enregistrement écouté avant un modèle et préparé après lui est une écoute nouvelle (`_ecoutes_depuis`).
 
-#### `refus(vue, e)` — [entrainement.py:177](entrainement.py#L177)
+#### `refus(vue, e)` — [entrainement.py:181](entrainement.py#L181)
 
 - Pourquoi un entraînement est impossible ou inutile, en une phrase ; None s'il peut partir. Le kit vérifie encore tout lui-même avant d'écrire.
 
-#### `reglages_changes(projet, modele)` — [entrainement.py:197](entrainement.py#L197)
+#### `reglages_changes(projet, modele)` — [entrainement.py:204](entrainement.py#L204)
 
 - Le seuil du projet se règle-t-il autrement que lors de l'entraînement de ce modèle ?
 
-#### `Conseil` — [entrainement.py:216](entrainement.py#L216)
+#### `Conseil` — [entrainement.py:223](entrainement.py#L223)
 
 - Une phrase, et le bouton qui y mène : une écoute (`objectif`), sinon `page`. `entrainer` : il est temps d'entraîner, et ce bouton-là est le vert.
 
-#### `conseil(vue, e)` — [entrainement.py:225](entrainement.py#L225)
+#### `conseil(vue, e)` — [entrainement.py:232](entrainement.py#L232)
 
 - L'écoute la plus utile maintenant. D'abord des présences, à des endroits variés : une mesure avec moins de 30 présences ou de 10 endroits est fragile, quel que soit le modèle. Les enregistrements où le modèle hésite viennent ensuite. Quand la présence est déjà confirmée partout, il conseille d'ajouter des enregistrements d'autres endroits. Un projet vide renvoie à l'onglet Analyser ; un projet sans modèle, à l'écoute de quelques enregistrements.
 
-#### `Fiche` — [entrainement.py:312](entrainement.py#L312)
+#### `Fiche` — [entrainement.py:326](entrainement.py#L326)
 
 - Un modèle et ce qu'on en sait. `reglages` : les conditions, pour le détail replié.
 
-#### `fiche(projet, modele)` — [entrainement.py:323](entrainement.py#L323)
+#### `fiche(projet, modele)` — [entrainement.py:337](entrainement.py#L337)
 
 - Ne mesure rien : lit ce que l'entraînement et les comparaisons ont rangé.
 
-#### `MiseEnService` — [entrainement.py:342](entrainement.py#L342)
+#### `MiseEnService` — [entrainement.py:356](entrainement.py#L356)
 
 - Une ligne de l'historique.
 
-#### `historique(projet, cible)` — [entrainement.py:349](entrainement.py#L349)
+#### `historique(projet, cible)` — [entrainement.py:363](entrainement.py#L363)
 
 - Les mises en service de la cible, la plus ancienne d'abord, d'après les adoptions inscrites dans la base ; deux de suite du même modèle n'en font qu'une.
 
-#### `Comparaison` — [entrainement.py:380](entrainement.py#L380)
+#### `Comparaison` — [entrainement.py:394](entrainement.py#L394)
 
 - Les deux modèles sur les mêmes enregistrements. `verdict` porte sur le nouveau. Trois écarts sont jugés, chacun par le même tirage avec remise des points d'écoute : les fausses alertes et les présences signalées, au réglage de chaque modèle, et le classement (les enregistrements avec la cible passent-ils devant les autres ?), qui ne dit rien du réglage.
 
-#### `Ecart` — [entrainement.py:404](entrainement.py#L404)
+#### `Ecart` — [entrainement.py:418](entrainement.py#L418)
 
 - Nouveau moins ancien, de 0 à 1. `sens` : 1, le nouveau fait mieux ; -1, moins bien ; 0, rien n'est démontré.
 
-#### `lieux_necessaires()` — [entrainement.py:414](entrainement.py#L414)
+#### `lieux_necessaires()` — [entrainement.py:428](entrainement.py#L428)
 
 - Emplacements avec la cible, et sans elle, sous lesquels aucun verdict n'est rendu : les présences signalées ne varient qu'entre les premiers, les fausses alertes qu'entre les autres.
 
-#### `deja_comparees(projet, modele)` — [entrainement.py:596](entrainement.py#L596)
+#### `deja_comparees(projet, modele)` — [entrainement.py:610](entrainement.py#L610)
 
 - Une comparaison de ce modèle a-t-elle conclu ? Sans verdict, ou sans différence démontrée, il attend toujours : d'autres écoutes peuvent encore le départager.
 
-#### `departageables(projet, ancien, nouveau)` — [entrainement.py:689](entrainement.py#L689)
+#### `departageables(projet, ancien, nouveau)` — [entrainement.py:703](entrainement.py#L703)
 
 - Y a-t-il assez d'emplacements écoutés pour qu'une comparaison conclue ? Ne mesure rien.
 
-#### `comparer(projet, ancien, nouveau)` — [entrainement.py:697](entrainement.py#L697)
+#### `comparer(projet, ancien, nouveau)` — [entrainement.py:711](entrainement.py#L711)
 
 - Compare les deux modèles sur les mêmes enregistrements, ou relit la comparaison déjà faite : sur le jeu réservé ; à défaut, ou s'il couvre trop peu d'emplacements, sur les écoutes que les deux ont apprises (`_sur_quoi`). Un jeu réservé où ce son ne vient que d'un point ne donne aucun nombre : ce serait le résultat de ce point, qui doit rester caché. Le résultat s'ajoute à la liste relue au moment d'écrire : une autre page a pu en finir une entre-temps.
 
-#### `mettre_en_service(projet, modele, personne=None)` — [entrainement.py:820](entrainement.py#L820)
+#### `mettre_en_service(projet, modele, personne=None)` — [entrainement.py:834](entrainement.py#L834)
 
 - Fait servir `modele`, dans la base (une ligne d'historique) puis dans l'application. Les écoutes et les présences confirmées n'en dépendent pas. Revenir en arrière : la même fonction sur l'ancien modèle.
 
-#### `Reste` — [entrainement.py:863](entrainement.py#L863)
+#### `Reste` — [entrainement.py:877](entrainement.py#L877)
 
 - Enregistrements montrables que ce modèle n'a pas encore vus.
 
-#### `reste(vue)` — [entrainement.py:870](entrainement.py#L870)
+#### `reste(vue)` — [entrainement.py:884](entrainement.py#L884)
 
 - D'après la vue de ce modèle (`donnees.charger` pour un modèle qui n'est pas en service). `prets` : ceux que le stock contient vraiment (`_prepares`).
 
-#### `Travail` — [entrainement.py:887](entrainement.py#L887)
+#### `Travail` — [entrainement.py:901](entrainement.py#L901)
 
 - Le dernier entraînement, ou le dernier passage d'un modèle sur les enregistrements.
 
-#### `travail(projet)` — [entrainement.py:903](entrainement.py#L903)
+#### `travail(projet)` — [entrainement.py:917](entrainement.py#L917)
 
 - None aussi pour un projet en lecture seule, où l'on ne calcule rien.
 
-#### `entrainer(projet, cible)` — [entrainement.py:983](entrainement.py#L983)
+#### `entrainer(projet, cible)` — [entrainement.py:997](entrainement.py#L997)
 
 - Lance l'entraînement d'un nouveau modèle de `cible`, qui n'est pas mis en service.
 
-#### `passer(projet, modele)` — [entrainement.py:988](entrainement.py#L988)
+#### `passer(projet, modele)` — [entrainement.py:1002](entrainement.py#L1002)
 
 - Lance `modele` sur tous les enregistrements déjà préparés pour lui, sans relire les sons.
 
-#### `mesurer(projet, modele)` — [entrainement.py:993](entrainement.py#L993)
+#### `mesurer(projet, modele)` — [entrainement.py:1007](entrainement.py#L1007)
 
 - Refait, dans son propre processus, la mesure d'un modèle dont l'entraînement a été coupé après son inscription et avant sa mesure. Proposé seulement si aucune écoute n'est venue depuis : avec d'autres, les scores refaits ne seraient plus ceux de son entraînement.
 
-#### `arreter(projet)` — [entrainement.py:998](entrainement.py#L998)
+#### `arreter(projet)` — [entrainement.py:1012](entrainement.py#L1012)
 
 - Demande l'arrêt du calcul en cours.
 
-#### `mesurer_a_l_entrainement(con, projet, modele, lue=None)` — [entrainement.py:1057](entrainement.py#L1057)
+#### `mesurer_a_l_entrainement(con, projet, modele, lue=None)` — [entrainement.py:1071](entrainement.py#L1071)
 
 - Range la qualité du modèle tout juste entraîné, par enregistrement, et la table dont elle vient, qui servira à le comparer au suivant. `lue` : la dernière écoute qu'il a apprise.
 
-#### `main(argv=None)` — [entrainement.py:1148](entrainement.py#L1148)
+#### `main(argv=None)` — [entrainement.py:1162](entrainement.py#L1162)
 
 - Le calcul, dans son processus.
 
@@ -1455,105 +1468,115 @@ Les éléments communs à l'écran. Un écran ne pose pas de style lui-même : i
 
 Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.py), [`tests/naturaliste/test_assemblage.py`](../../tests/naturaliste/test_assemblage.py).
 
-#### `titre(texte, sous=None, niveau=1)` — [composants.py:30](composants.py#L30)
+#### `titre(texte, sous=None, niveau=1)` — [composants.py:29](composants.py#L29)
 
 - Un titre, et la phrase grise qui le suit.
 
-#### `texte(contenu, genre='texte')` — [composants.py:36](composants.py#L36)
+#### `texte(contenu, genre='texte')` — [composants.py:35](composants.py#L35)
 
 - Un paragraphe. `genre` : `texte`, `second` (gris), `petit` (gris, 13 px), `erreur`.
 
-#### `filet()` — [composants.py:41](composants.py#L41)
+#### `filet()` — [composants.py:40](composants.py#L40)
 
 - Un trait gris entre deux parties.
 
-#### `etat(ligne, phrase=None)` — [composants.py:45](composants.py#L45)
+#### `etat(ligne, phrase=None)` — [composants.py:44](composants.py#L44)
 
 - La phrase d'état d'un point, avec son signe.
 
-#### `signes(cles)` — [composants.py:57](composants.py#L57)
+#### `signes(cles)` — [composants.py:56](composants.py#L56)
 
 - Met le signe de l'état devant le texte de boutons : Streamlit n'accepte pas d'image dans leur libellé. `cles` : clé du bouton → ligne de `Vue.points`.
 
-#### `legende(points)` — [composants.py:68](composants.py#L68)
+#### `legende(points)` — [composants.py:67](composants.py#L67)
 
 - Signe, nom et nombre de points de chaque état. Un état vide ne s'affiche pas, sauf la présence confirmée : zéro est alors une réponse.
 
-#### `nombres(valeurs)` — [composants.py:86](composants.py#L86)
+#### `nombres(valeurs)` — [composants.py:85](composants.py#L85)
 
 - Une rangée de grands nombres : (« 1 240 », « enregistrements analysés »).
 
-#### `remonter(cle)` — [composants.py:92](composants.py#L92)
+#### `remonter(cle)` — [composants.py:91](composants.py#L91)
 
 - Remet la page en haut quand `cle` change : une nouvelle vue à la même adresse s'ouvrait à mi-hauteur.
 
-#### `script(code, cle='haut')` — [composants.py:99](composants.py#L99)
+#### `script(code, cle='haut')` — [composants.py:98](composants.py#L98)
 
 - Un script de la page. Son conteneur vide ne prend pas de place : il décalait les titres. Entre accolades : rejoué, il redéclarerait ses constantes.
 
-#### `donner_la_main(cle, vers=BOUTON_VERT)` — [composants.py:109](composants.py#L109)
+#### `donner_la_main(cle, vers=BOUTON_VERT)` — [composants.py:108](composants.py#L108)
 
 - Le bouton vert de la page, ou l'élément `vers` (sélecteur CSS), prend la main : après une réponse au clavier, Entrée continue.
 
-#### `retour_du_navigateur()` — [composants.py:151](composants.py#L151)
+#### `retour_du_navigateur()` — [composants.py:150](composants.py#L150)
 
 - Le bouton Retour du navigateur, là où Streamlit s'arrête en chemin. Il refait la page avec les paramètres d'avant (`?modele=`, `?point=`) : on lui rend ceux de l'adresse. Et pour ouvrir un autre écran il ajoute deux étapes à l'historique, dont une fausse (l'ancien écran, les nouveaux paramètres) : la seconde prend la place de la première.
 
-#### `acces()` — [composants.py:162](composants.py#L162)
+#### `acces()` — [composants.py:161](composants.py#L161)
 
 - Ce que Streamlit laisse de côté pour qui n'a pas de souris ou n'y voit pas : un menu ouvert au clavier donne la main à son premier élément, les icônes sont tues au lecteur d'écran, la croix des fenêtres et la flèche des listes portent un nom français.
 
-#### `clavier_des_tables()` — [composants.py:197](composants.py#L197)
+#### `clavier_des_tables()` — [composants.py:196](composants.py#L196)
 
 - Dans une table, Tab changeait de case, donc ouvrait une ligne. Tab en sort désormais, les flèches haut et bas choisissent la ligne depuis la marge, et Entrée l'ouvre.
 
-#### `proposer_noms(noms, *cles)` — [composants.py:214](composants.py#L214)
+#### `proposer_noms(noms, *cles)` — [composants.py:213](composants.py#L213)
 
 - Ces noms se proposent pendant la frappe dans les champs de clé `cles`, par la liste du navigateur : celle de Streamlit écrirait « Add: » devant un nom nouveau.
 
-#### `ecoutes(p)` — [composants.py:234](composants.py#L234)
+#### `ecoutes(p)` — [composants.py:233](composants.py#L233)
 
 - Ce qu'on a déjà écouté d'un point analysé, en une phrase ; vide si la phrase d'état l'a dit.
 
-#### `colonne()` — [composants.py:245](composants.py#L245)
+#### `colonne()` — [composants.py:244](composants.py#L244)
 
 - La colonne centrée de 640 px (Analyser, messages).
 
-#### `page_large()` — [composants.py:250](composants.py#L250)
+#### `page_large()` — [composants.py:249](composants.py#L249)
 
 - La page centrée de 1 100 px (fiche d'un point, Modèles).
 
-#### `retour(vers, libelle, **parametres)` — [composants.py:255](composants.py#L255)
+#### `retour(vers, libelle, **parametres)` — [composants.py:254](composants.py#L254)
 
 - « ‹ Carte », en haut à gauche d'un écran de second niveau.
 
-#### `choix_cible()` — [composants.py:262](composants.py#L262)
+#### `choix_cible()` — [composants.py:261](composants.py#L261)
 
 - Le sélecteur de cible, seulement si le projet en a plusieurs : boutons accolés jusqu'à trois, liste au-delà.
 
-#### `bandeau_lecture_seule()` — [composants.py:284](composants.py#L284)
+#### `bandeau_lecture_seule()` — [composants.py:283](composants.py#L283)
 
 - La phrase en tête des écrans d'un projet en lecture seule.
 
-#### `erreur(e)` — [composants.py:289](composants.py#L289)
-
-- Ce qui s'est passé, quoi faire, et le détail replié, à copier.
-
-#### `morceau(run_every)` — [composants.py:311](composants.py#L311)
-
-- `st.fragment` pour un écran : relancé seul, il n'est plus sous `protegee`, et son erreur s'afficherait en trace Python. Elle se dit à sa place, jusqu'au prochain passage.
-
-#### `protegee(afficher)` — [composants.py:328](composants.py#L328)
+#### `protegee(afficher)` — [composants.py:288](composants.py#L288)
 
 - L'écran, entouré : une erreur prévue se dit, une erreur imprévue aussi, sans trace Python, avec « Réessayer ». Dans son propre conteneur (`nat_erreur`) : l'écran a pu ouvrir déjà sa colonne.
 
-#### `avec_marge(table)` — [composants.py:354](composants.py#L354)
+#### `avec_marge(table)` — [composants.py:314](composants.py#L314)
 
 - La table, avec une colonne vide en tête (`MARGE`). La grille choisit d'elle-même la case du coin au premier clic sur un titre et à l'arrivée du clavier : sans cette marge, trier ouvrait la première ligne.
 
-#### `ligne_choisie(cases)` — [composants.py:359](composants.py#L359)
+#### `ligne_choisie(cases)` — [composants.py:319](composants.py#L319)
 
 - Le rang de la ligne cliquée ; None pour la marge.
+
+## `morceaux.py` : dire une erreur, et les morceaux de page qui se relisent seuls
+
+À part de `composants.py`, qui les reprend : aucun import de cible, pour que les pages sans projet (`app.py`, `exemple.py`) s'en servent aussi. Aucun autre fichier n'appelle `st.fragment` ; un test le vérifie.
+
+Tests : [`tests/naturaliste/test_retours_10.py`](../../tests/naturaliste/test_retours_10.py), [`tests/naturaliste/test_retours_13.py`](../../tests/naturaliste/test_retours_13.py).
+
+#### `erreur(e)` — [morceaux.py:22](morceaux.py#L22)
+
+- Ce qui s'est passé, quoi faire, et le détail replié, à copier.
+
+#### `claire(e)` — [morceaux.py:32](morceaux.py#L32)
+
+- Une erreur prévue telle quelle ; une erreur imprévue, avec sa trace à transmettre.
+
+#### `morceau(run_every)` — [morceaux.py:42](morceaux.py#L42)
+
+- `st.fragment` pour un écran : relancé seul, il n'est plus sous `composants.protegee`, et son erreur s'afficherait en trace Python. Elle se dit à sa place, jusqu'au prochain passage.
 
 ## `figures.py` : la carte sans réseau, la carte sur plan en ligne, les courbes
 
@@ -1790,19 +1813,27 @@ Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.p
 
 - Combien des détections d'un point à vérifier peuvent n'être que des erreurs du modèle ; vide s'il n'y a rien à en dire.
 
-#### `essentiel(p, heures_favorables=None)` — [textes.py:458](textes.py#L458)
+#### `reserve_en_entier(p)` — [textes.py:458](textes.py#L458)
+
+- Pourquoi rien n'est proposé à un point confirmé dont tout sert à évaluer le modèle ; vide pour les autres.
+
+#### `a_analyser(p)` — [textes.py:467](textes.py#L467)
+
+- Le point a des enregistrements que le modèle peut voir et n'a pas vus. Il peut être confirmé, par l'écoute d'enregistrements réservés.
+
+#### `essentiel(p, heures_favorables=None)` — [textes.py:474](textes.py#L474)
 
 - La seule de ces précisions qui tienne dans le panneau de la carte : celle qui change le plus la lecture de l'état. La fiche les dit toutes (`precisions`).
 
-#### `precisions(p, heures_favorables=None)` — [textes.py:465](textes.py#L465)
+#### `precisions(p, heures_favorables=None)` — [textes.py:481](textes.py#L481)
 
 - Ce qui nuance l'état sans le changer, une phrase chacune. `heures_favorables` : celles de la cible (`Vue.heures`).
 
-#### `sans_modele(vue)` — [textes.py:500](textes.py#L500)
+#### `sans_modele(vue)` — [textes.py:518](textes.py#L518)
 
 - « Pas encore de modèle » ; à plusieurs cibles, la phrase nomme la sienne, car une autre peut avoir le sien.
 
-#### `protocole(p)` — [textes.py:507](textes.py#L507)
+#### `protocole(p)` — [textes.py:525](textes.py#L525)
 
 - La ligne de protocole, d'après `points.protocole` ; None si l'on ne peut rien en dire. La période du point s'écrit à côté (`periode`).
 
@@ -2035,15 +2066,15 @@ Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.p
 
 La page qui prépare les projets d'exemple, la première fois. Le travail est celui de `demo.py`, dans un processus à part ; cette page ne fait qu'en lire l'avancement. Aucun import de cible.
 
-#### `demander()` — [exemple.py:50](exemple.py#L50)
+#### `demander()` — [exemple.py:51](exemple.py#L51)
 
 - « Essayer avec un exemple » : la page suivante prépare les exemples, puis en ouvre un.
 
-#### `a_montrer()` — [exemple.py:55](exemple.py#L55)
+#### `a_montrer()` — [exemple.py:56](exemple.py#L56)
 
 - Faut-il montrer cette page plutôt que le choix d'un projet ? Aussi, avec `--demo`, tant que personne n'a lu où est l'ancien exemple gardé (`gardes`, dans `fabrication.json`).
 
-#### `afficher(ouvrir)` — [exemple.py:65](exemple.py#L65)
+#### `afficher(ouvrir)` — [exemple.py:66](exemple.py#L66)
 
 - L'avancement de la fabrication, puis l'ouverture du premier exemple. Si d'anciens exemples ont été gardés, elle dit où et attend un clic, une seule fois.
 

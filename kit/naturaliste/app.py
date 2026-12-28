@@ -16,6 +16,7 @@ from kit.application.etapes import RELOAD_WHEN_BACK
 from kit.core import detecteurs
 from kit.naturaliste import creation, machine, preferences, style, textes
 from kit.naturaliste.erreurs import ErreurClaire
+from kit.naturaliste.morceaux import morceau
 
 st.set_page_config(page_title="Points d'écoute", layout="wide", initial_sidebar_state="collapsed")
 st.html(style.CSS)
@@ -125,7 +126,7 @@ def _essayer(dossier: Path) -> None:
                                "qui porte le nom du projet.")  # fmt: skip
 
 
-@st.fragment(run_every=0.5)
+@morceau(run_every=0.5)
 def _attendre_fenetre() -> None:
     choix = st.session_state.get(CHOIX)
     if choix is None or choix.etat != machine.ATTEND:
@@ -213,7 +214,7 @@ def choix_projet(page: str) -> None:
             st.session_state.pop(SUIVI)
     with st.container(key="nat_projet", horizontal=True, vertical_alignment="center"):
         if not projet.lecture_seule:
-            composants.morceau(run_every=5)(_bandeau_calcul)(page)
+            morceau(run_every=5)(_bandeau_calcul)(page)
         with st.popover(textes.litteral(projet.nom), type="tertiary", key="nat_menu_projets"):
             lignes_projets(projet.dossier)
             if not preferences.en_demo():

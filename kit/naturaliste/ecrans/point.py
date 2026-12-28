@@ -44,6 +44,9 @@ def afficher() -> None:
             _nombres(vue, p)
             composants.filet()
             _courbes(vue, p)
+        elif p["n_utilisables"] and (raison := courbes.empechement(vue, p["id"])):
+            composants.filet()
+            composants.texte(raison, "second")
         composants.filet()
         _enregistrements(vue, p)
 
@@ -74,10 +77,10 @@ def _entete(vue: Vue, p: pd.Series) -> None:
             if st.button(textes.action_ecoute(p), type="primary", width="stretch",
                          key="nat_fiche_ecouter"):  # fmt: skip
                 contexte.aller("ecoute", point=p["id"], objectif="confirmer")
-        elif p["etat"] == "non_analysee" and contexte.carte_en_retard():
+        elif textes.a_analyser(p) and contexte.carte_en_retard():
             composants.texte("Ce point attend le passage du nouveau modèle.", "second")
         elif (
-            p["etat"] == "non_analysee"
+            textes.a_analyser(p)
             and vue.modele is not None
             and not vue.projet.lecture_seule
             and st.button("Analyser", type="primary", width="stretch", key="nat_fiche_analyser")
@@ -149,6 +152,8 @@ def donner_la_position(vue: Vue, p: pd.Series) -> None:
         return
     del st.session_state["nat_position_ecrite"]
     contexte.actualiser()
+    if not placee:  # comme à l'import : le filtre d'une analyse cacherait les autres points placés
+        st.session_state.get("nat_filtres", {}).pop("analyse", None)
     st.rerun()
 
 

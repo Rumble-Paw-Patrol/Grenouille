@@ -805,7 +805,8 @@ def _faire_du_projet(projet: Projet, travail: Path) -> None:
         voulus &= set(etat["voulus"])
     with projet.lire() as con:
         lignes = [dict(x, id=x["recording_id"]) for x in con.execute(
-            "SELECT recording_id, path, duration_s FROM recordings") if x[0] in voulus]  # fmt: skip
+            "SELECT recording_id, path, duration_s, sample_rate FROM recordings")
+            if x[0] in voulus]  # fmt: skip
     ecrire_json(travail / LECTURE, etat | {"trouves": len(lignes)})
     a_faire = [x for x in lignes if fichier_son(projet, x["path"]) is not None]
     duree, mesuree_ici, octets = _estimer(projet, a_faire)
@@ -814,6 +815,7 @@ def _faire_du_projet(projet: Projet, travail: Path) -> None:
         "moteurs": moteurs(projet), "trouves": len(lignes),
         "nouveaux": [], "connus": [x["id"] for x in a_faire], "deja_analyses": 0, "ecartes": 0,
         "doubles": 0, "conflits": [], "autres_formats": {}, "sans_date": 0, "points": [],
+        "trop_aigus": _trop_aigus(projet, a_faire),
         "illisibles": [(x["path"], "fichier introuvable") for x in lignes if x not in a_faire],
         "secondes_de_son": sum(x["duration_s"] or 0 for x in a_faire),
         "duree_estimee_s": duree, "duree_mesuree_ici": mesuree_ici, "octets_necessaires": octets,

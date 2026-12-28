@@ -3,7 +3,6 @@ ici. Tout texte passe par `textes.typo`, et tout ce qui vient d'un projet par `h
 
 from __future__ import annotations
 
-import functools
 import json
 import re
 from collections.abc import Callable, Iterable, Sequence
@@ -16,7 +15,7 @@ import pandas as pd
 import streamlit as st
 
 from kit.naturaliste import contexte, style, textes
-from kit.naturaliste.erreurs import ErreurClaire
+from kit.naturaliste.morceaux import claire, erreur, morceau  # noqa: F401  (repris par les écrans)
 
 
 def _html(corps: str) -> None:
@@ -286,45 +285,6 @@ def bandeau_lecture_seule() -> None:
         _html(f'<p class="nat-second nat-ligne">{_texte(textes.LECTURE_SEULE)}</p>')
 
 
-def erreur(e: ErreurClaire) -> None:
-    """Ce qui s'est passé, quoi faire, et le détail replié, à copier."""
-    texte(e.quoi)
-    if e.que_faire:
-        texte(e.que_faire, "second")
-    if e.detail:
-        with st.expander(textes.typo("Détail à transmettre")):
-            st.code(e.detail, language=None, wrap_lines=True)
-
-
-def _claire(e: Exception) -> ErreurClaire:
-    """Une erreur prévue telle quelle ; une erreur imprévue, avec sa trace à transmettre."""
-    import traceback
-
-    if isinstance(e, ErreurClaire):
-        return e
-    return ErreurClaire(
-        "Cette page n'a pas pu s'afficher.", "Vos écoutes sont enregistrées.",
-        "".join(traceback.format_exception(e)[-6:]),
-    )  # fmt: skip
-
-
-def morceau(run_every: float) -> Callable[[Callable[..., None]], Callable[..., None]]:
-    """`st.fragment` pour un écran : relancé seul, il n'est plus sous `protegee`, et son erreur
-    s'afficherait en trace Python. Elle se dit à sa place, jusqu'au prochain passage."""
-
-    def entourer(fonction: Callable[..., None]) -> Callable[..., None]:
-        @functools.wraps(fonction)
-        def corps(*args: Any, **kwargs: Any) -> None:
-            try:
-                fonction(*args, **kwargs)
-            except Exception as e:
-                erreur(_claire(e))
-
-        return st.fragment(corps, run_every=run_every)
-
-    return entourer
-
-
 def protegee(afficher: Callable[[], None]) -> Callable[[], None]:
     """L'écran, entouré : une erreur prévue se dit, une erreur imprévue aussi, sans trace Python."""
 
@@ -337,7 +297,7 @@ def protegee(afficher: Callable[[], None]) -> Callable[[], None]:
         except Exception as e:
             # Pas `colonne()` : l'écran l'a peut-être ouverte, et sa clé ne sert qu'une fois.
             with st.container(key="nat_erreur", gap="medium"):
-                erreur(_claire(e))
+                erreur(claire(e))
                 st.button("Réessayer", key="nat_reessayer")
 
     page.__name__ = afficher.__module__.rsplit(".", 1)[-1]

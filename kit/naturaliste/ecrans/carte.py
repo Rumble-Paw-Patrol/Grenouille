@@ -105,10 +105,17 @@ def filtrer(points: pd.DataFrame, filtres: dict) -> pd.DataFrame:
     return points[garde]
 
 
-def limiter(nom: str, points: Sequence[str]) -> None:
-    """Ne montrer que les points d'une analyse ; appelé par l'écran « Analyser »."""
+def limiter(nom: str, points: Sequence[str], tous: pd.DataFrame) -> None:
+    """Ne montrer que les points d'une analyse ; appelé par l'écran « Analyser ». Quand aucun d'eux
+    n'a de position et que d'autres en ont (`tous` : la table des points), la carte reste entière et
+    ils s'ouvrent à côté : limitée à eux, elle serait vide."""
     _tout_afficher()
     _fermer()
+    places = tous["latitude"].notna()
+    if points and places.any() and not (places & tous["id"].isin(points)).any():
+        st.session_state["nat_vue_voulue"] = CARTE
+        choisir(tuple(points))
+        return
     if points:
         _filtres()["analyse"] = (nom, tuple(points))
     if len(points) == 1:
@@ -533,7 +540,7 @@ def _panneau_point(vue: Vue, p: pd.Series) -> None:
                      niveau=2)  # fmt: skip
     composants.etat(p)
     nuances = [composants.ecoutes(p) if p["n_analyses"] else "",
-               textes.essentiel(p, vue.heures)]  # fmt: skip
+               textes.essentiel(p, vue.heures), textes.reserve_en_entier(p)]  # fmt: skip
     if p["position"] == positions.INVENTEE:
         nuances.append("Sa position est inventée.")
     if p["position"] == positions.ABSENTE:
@@ -548,9 +555,9 @@ def _panneau_point(vue: Vue, p: pd.Series) -> None:
         if st.button(textes.action_ecoute(p), type="primary", width="stretch",
                      key="nat_point_ecouter"):  # fmt: skip
             contexte.aller("ecoute", point=p["id"], objectif="confirmer")
-    elif p["etat"] == "non_analysee" and contexte.carte_en_retard():
+    elif textes.a_analyser(p) and contexte.carte_en_retard():
         composants.texte("Ce point attend le passage du nouveau modèle.", "second")
-    elif p["etat"] == "non_analysee" and vue.modele is not None and not vue.projet.lecture_seule:
+    elif textes.a_analyser(p) and vue.modele is not None and not vue.projet.lecture_seule:
         if st.button("Analyser", type="primary", width="stretch", key="nat_point_analyser"):
             analyser.commencer(vue, p["id"])
     if st.button("Voir la fiche du point", width="stretch", key="nat_point_fiche"):

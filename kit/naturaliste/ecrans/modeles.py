@@ -266,7 +266,8 @@ def _conseiller(vue: Vue, connus: list[Modele], a_comparer: bool, e: entrainemen
     c = entrainement.conseil(vue, e)
     with st.container(gap="xsmall"):
         composants.texte(c.raison)
-        if refus is not None and (connus or e.avec or e.sans):  # avant, le conseil suffit
+        # Avant la première écoute, le conseil suffit.
+        if refus is not None and (connus or e.avec or e.sans or e.commences):
             composants.texte(refus, "second")
     # Un seul bouton vert par page : ce qu'on conseille, sauf s'il y a d'abord un modèle à choisir.
     choisir_d_abord = a_comparer or (vue.modele is None and bool(connus))
@@ -543,8 +544,9 @@ def _titre_du_verdict(c: entrainement.Comparaison) -> tuple[str, str | None]:
     if not constats:
         return ("Pas de différence démontrée.", "Des écoutes à d'autres emplacements rendraient la "
                 "comparaison plus nette.")  # fmt: skip
-    if c.verdict == entrainement.MEILLEUR:
-        return (f"{c.nouveau.nom} est meilleur que {c.ancien.nom}.",
+    if c.verdict in (entrainement.MEILLEUR, entrainement.MOINS_BON):
+        mot = "meilleur" if c.verdict == entrainement.MEILLEUR else "moins bon"
+        return (f"{c.nouveau.nom} est {mot} que {c.ancien.nom}.",
                 f"Il {' et '.join(constats)}.")  # fmt: skip
     suite = f"Il {' et '.join(constats[1:])}." if constats[1:] else None
     return f"{c.nouveau.nom} {constats[0]}.", suite

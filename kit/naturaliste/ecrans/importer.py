@@ -120,6 +120,8 @@ def ouvrir() -> None:
                 composants.erreur(e)
                 return
             contexte.actualiser()
+            # Les points d'une analyse étaient seuls à l'écran faute de position : elle est là.
+            st.session_state.get("nat_filtres", {}).pop("analyse", None)
             # Un dessin neuf : le point ouvert le reste, et son cercle le suit à sa nouvelle place.
             st.session_state["nat_tour"] = st.session_state.get("nat_tour", 0) + 1
             st.rerun()

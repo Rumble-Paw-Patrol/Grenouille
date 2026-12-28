@@ -72,7 +72,7 @@ Descendez jusqu'à « Détections ».
 - La ligne en tirets est le niveau que les erreurs du modèle pourraient atteindre à elles seules. Sous cette ligne, les détections du modèle ne prouvent rien à elles seules. Mais les courbes comptent aussi les présences entendues à l'oreille : un son confirmé par une écoute reste une preuve, même sous la ligne.
 - Les barres grises du bas comptent ce qui a été analysé. Une valeur tirée de peu d'enregistrements est fragile.
 
-**Tous les points n'ont pas de courbes**, et ce n'est pas une panne. Si le modèle n'a rien signalé, ou si ses détections ont été écartées à l'écoute, une phrase le dit à la place des courbes, avec le nombre d'enregistrements analysés. Si le point n'est pas encore analysé, ou s'il est réservé au contrôle du modèle, la fiche n'a pas de partie « Détections » : elle passe directement à la liste des enregistrements.
+**Tous les points n'ont pas de courbes**, et ce n'est pas une panne. Si le modèle n'a rien signalé, ou si ses détections ont été écartées à l'écoute, une phrase le dit à la place des courbes, avec le nombre d'enregistrements analysés. Si le point n'est pas encore analysé, ou s'il est réservé au contrôle du modèle, la fiche le dit aussi.
 
 « Voir les nombres », sous les courbes, donne les valeurs exactes. Plus bas, la partie « Enregistrements » en donne la liste : « Cliquez sur une ligne pour l'écouter. »
 
@@ -81,7 +81,7 @@ Descendez jusqu'à « Détections ».
 Revenez à l'onglet « Carte » et cliquez sur un losange vert clair, par exemple celui de la Parcelle F (l'enregistreur E13), puis sur « Écouter les détections ». Choisissez bien un losange pour commencer, car le nom du bouton vert change selon le point :
 
 - Un losange propose le plus souvent « Écouter les détections » : c'est là que vos réponses sont le plus utiles.
-- Un rond vert foncé propose le plus souvent « Écouter les passages confirmés ». Il vous fait réentendre le son là où il a déjà été reconnu, ce qui aide à se former l'oreille. On n'y donne pas de nouvelle réponse : on peut seulement changer l'ancienne, avec « Corriger ».
+- Un rond vert foncé propose le plus souvent « Écouter les passages confirmés ». Il vous fait réentendre le son là où il a déjà été reconnu, ce qui aide à se former l'oreille. On n'y donne pas de nouvelle réponse : on peut seulement changer l'ancienne, avec « Corriger ». Si ses enregistrements servent à évaluer le modèle, ils ne s'écoutent pas, et le point le dit.
 - Un rond beige propose « Écouter les mieux notés » : ce sont des enregistrements que le modèle n'a pas signalés, en commençant par les meilleures notes. Vous y répondez de la même façon.
 - Un carré gris propose « Analyser » : le modèle doit d'abord lire ces enregistrements.
 
@@ -103,9 +103,9 @@ Après « Entendu », l'application demande à quel moment.
 
 La zone verte est la proposition de l'application. Déplacez ses deux bords si besoin, puis cliquez sur « C'est là ».
 
-**S'il n'y a pas de zone verte**, « C'est là » reste gris : l'application n'a rien à proposer, et c'est à vous de montrer le moment. Cliquez sur l'image, là où vous entendez le son. Une zone verte apparaît à cet endroit : ajustez ses deux bords, puis cliquez sur « C'est là ».
+**S'il n'y a pas de zone verte**, l'application n'a rien à proposer, et c'est à vous de montrer le moment. Cliquez sur l'image, là où vous entendez le son : la zone verte apparaît à cet endroit.
 
-Ne choisissez « Sur tout le passage » que si le son dure vraiment du début à la fin. Sinon, le modèle apprendrait que les silences et les autres bruits du passage sont aussi le son cherché.
+Ne choisissez « Du début à la fin » que si le son dure vraiment tout ce temps. Sinon, le modèle apprendrait que les silences et les autres bruits du passage sont aussi le son cherché.
 
 Vos réponses sont enregistrées au fur et à mesure : vous pouvez vous arrêter quand vous voulez. Pour revenir sur la dernière réponse, cliquez sur « Corriger ».
 
@@ -115,7 +115,7 @@ Une seule écoute sûre suffit à confirmer la présence. L'application le dit, 
 
 **Avant de commencer.** Copiez le contenu de la carte mémoire sur l'ordinateur ou sur un disque dur, dans un dossier par lieu, avec un sous-dossier par enregistreur. Ne déplacez plus ce dossier ensuite : l'application ne copie pas les sons, elle va les relire là où ils sont. Elle lit les fichiers `.wav` et `.flac`.
 
-Ouvrez l'onglet « Analyser » et cliquez sur « Choisir un dossier ». Une fenêtre de l'ordinateur s'ouvre, parfois derrière le navigateur. Si l'écran annonce aussi des enregistrements du projet pas encore analysés, vous pourrez les traiter ensuite.
+Ouvrez l'onglet « Analyser » et cliquez sur « Choisir un dossier ». Une fenêtre de l'ordinateur s'ouvre, parfois derrière le navigateur. Si l'écran annonce aussi des enregistrements du projet pas encore analysés, un clic sur « Les analyser » suffit.
 
 ![L'onglet Analyser](guide-naturalistes/08-analyser.png)
 
@@ -133,11 +133,11 @@ L'application compte les enregistrements à analyser, ceux qu'elle connaît déj
 
 ![Le résultat de l'analyse](guide-naturalistes/11-resultat.png)
 
-Un fichier illisible est souvent un enregistrement coupé quand la pile s'est vidée : les autres sont analysés quand même. Cliquez sur « Voir sur la carte » pour retrouver les points de ce dossier, et eux seuls.
+Un fichier illisible est souvent un enregistrement coupé quand la pile s'est vidée : les autres sont analysés quand même. Cliquez sur « Voir sur la carte » pour retrouver les points de ce dossier.
 
-![Le point d'un lieu nouveau : une liste à la place de la carte](guide-naturalistes/12-lieu-nouveau.png)
+![Le point d'un lieu nouveau, ouvert à côté de la carte des autres points](guide-naturalistes/12-lieu-nouveau.png)
 
-Si le lieu est nouveau, l'application ne sait pas encore où il se trouve : une liste remplace la carte. **Cliquez sur « Tout afficher »** pour retrouver tous vos autres points, et la carte si leurs positions sont connues. Le point nouveau n'y sera dessiné qu'une fois sa position donnée : c'est l'étape suivante.
+Si le lieu est nouveau, l'application ne sait pas encore où il se trouve : son point s'ouvre à côté de la carte, et n'y sera dessiné qu'une fois sa position donnée. Tant qu'aucun point du projet n'a de position, une liste des points de ce dossier remplace la carte ; « Tout afficher » ramène les autres. Donner les positions est l'étape suivante.
 
 ## 6. Donner les positions GPS
 
@@ -156,7 +156,7 @@ Enregistrez la table, fermez Excel, puis donnez le fichier à l'application avec
 
 ![La vérification des positions avant de les enregistrer](guide-naturalistes/13-positions.png)
 
-L'application résume la zone et demande si c'est bien là. Si les deux colonnes ont été inversées, activez « Échanger latitude et longitude ». Cliquez enfin sur « Enregistrer les positions ». Si la carte ne montre ensuite qu'une partie de vos points, cliquez sur « Tout afficher », au-dessus d'elle. Pour un seul point, le plus simple est d'ouvrir sa fiche et de cliquer sur « Donner sa position ».
+L'application résume la zone et demande si c'est bien là. Si les deux colonnes ont été inversées, activez « Échanger latitude et longitude ». Cliquez enfin sur « Enregistrer les positions ». Pour un seul point, le plus simple est d'ouvrir sa fiche et de cliquer sur « Donner sa position ».
 
 Tant qu'un projet d'exemple garde ses positions d'origine, la carte affiche « Positions inventées : ne pas s'y fier. »
 
@@ -181,7 +181,7 @@ Donnez un nom au projet et décrivez le son cherché en quelques mots. « Préci
 Un projet neuf n'a pas encore de modèle : c'est vous qui allez lui apprendre le son, en cinq temps.
 
 1. Ajoutez un dossier d'enregistrements, comme à l'étape 5. Le bouton s'appelle ici « Préparer les sons ».
-2. Cliquez sur « Écouter quelques enregistrements » et répondez, comme à l'étape 4. Une différence : sans modèle, l'application ne propose pas de zone verte. Après « Entendu », **cliquez sur l'image là où vous entendez le son**, ajustez les deux bords de la zone qui apparaît, puis cliquez sur « C'est là ».
+2. Cliquez sur « Écouter quelques enregistrements » et répondez, comme à l'étape 4. Sans modèle, l'application ne propose pas de zone verte : après « Entendu », **cliquez sur l'image là où vous entendez le son**.
 3. Continuez jusqu'à avoir entendu le son dans une dizaine d'enregistrements, à deux endroits au moins. Il faut aussi des enregistrements écoutés en entier où il n'est pas : le modèle apprend par comparaison.
 4. Dans l'onglet « Modèles », cliquez sur « Entraîner le modèle » et attendez la fin du calcul.
 5. **Cliquez sur « Mettre en service »**, à côté du nouveau modèle. Sans ce clic, il ne sert à rien : la carte dit « Modèle 1 est prêt, mais pas encore en service. » et les points que personne n'a confirmés à l'oreille restent des carrés gris. Le modèle lit alors les sons déjà préparés. Quand il a fini, revenez à l'onglet « Carte » : les points préparés y ont pris un autre signe. Si le modèle a signalé des sons, « Écouter les détections » vous y mène.
@@ -190,7 +190,7 @@ Ce premier modèle est fragile, mais il vous aide à choisir quoi écouter ensui
 
 Si le son est rare, commencez par des enregistrements où vous savez qu'il se trouve.
 
-**Si vos enregistrements durent plus de cinq minutes**, l'application les joue par morceaux de cinq minutes, et votre réponse ne vaut que pour le morceau joué. Elle passe ensuite à un autre enregistrement : aucun n'est alors écouté en entier, et l'étape 4 reste bloquée. Pour en finir un, ouvrez la fiche de son point et cliquez sur sa ligne, dans la partie « Enregistrements ». Répondez, cliquez sur « Écouter la suite », et recommencez jusqu'au dernier morceau. Si vous le pouvez, réglez plutôt vos enregistreurs pour qu'ils fassent des fichiers de cinq minutes au plus.
+**Si vos enregistrements durent plus de cinq minutes**, l'application les joue par morceaux de cinq minutes, et votre réponse ne vaut que pour le morceau joué. Après « Rien », la suite du même enregistrement arrive d'elle-même, jusqu'au dernier morceau : c'est ainsi qu'il est écouté en entier. « Autre enregistrement » permet de le laisser ; il reviendra en premier la prochaine fois. Si vous le pouvez, réglez plutôt vos enregistreurs pour qu'ils fassent des fichiers de cinq minutes au plus.
 
 **Si le projet cherche plusieurs sons**, l'écran d'écoute demande « Qu'entendez-vous ? » et montre une ligne par son. Répondez sur chaque ligne, puis cliquez sur « Enregistrer » : tant qu'il manque une réponse, rien n'est gardé. L'application demande ensuite le moment de chaque son entendu, l'un après l'autre. Si vous n'avez entendu aucun des sons, un seul clic sur « Rien de tout cela » suffit. Chaque son a son propre modèle : choisissez le son en haut de l'onglet « Modèles », et refaites les étapes 3 à 5 pour chacun.
 
@@ -209,7 +209,7 @@ Deux nombres disent ce que vaut le modèle. Le premier compte, sur 100 enregistr
 L'image met face à face le modèle en service et un modèle plus ancien ; l'écran est le même pour un nouveau. Lisez d'abord la phrase en gras, et non les nombres : deux modèles peuvent afficher des nombres différents par simple hasard.
 
 - Si l'application écrit que le nouveau modèle est meilleur, cliquez sur « Mettre en service ».
-- Si elle ne lui trouve que des défauts, par exemple qu'il « signale plus à tort » ou « retrouve moins de présences », il est moins bon : cliquez sur « Garder Modèle 2 », c'est-à-dire l'ancien.
+- Si elle écrit qu'il est moins bon, cliquez sur « Garder Modèle 2 », c'est-à-dire l'ancien.
 - Si elle cite un défaut puis un avantage, le choix vous revient : préférez-vous manquer moins de sons, ou écouter moins d'erreurs ?
 - « Pas de différence démontrée. » : gardez l'ancien, rien ne justifie d'en changer.
 - « Trop peu d'emplacements pour les départager. » : gardez l'ancien et écoutez ailleurs. Il faut le son entendu à 6 emplacements, et des enregistrements sans lui à 6 emplacements.
