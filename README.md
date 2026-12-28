@@ -62,7 +62,7 @@ Réentraînement <─ Poste d'annotation <─ File de vérification
 | Poste d'annotation | écoute dans le navigateur, spectrogramme zoomable, chant délimité à la souris | `annotation/app.py` | `annotate`, `clips-export` |
 | Réentraînement | apprend une nouvelle tête sur tous les labels, l'adopte seulement si elle n'est pas moins bonne sur le jeu gelé | `service.py` | `retrain` |
 
-Hors de la chaîne : `core/` (réglages, base de données, lecture de l'audio), `exploration/` (fonctions et graphiques d'exploration), `tableau/` (tableau de bord), `application/` (l'application ci-dessous), `nouveau.py` et `modele/` (création d'un détecteur).
+Hors de la chaîne : `core/` (réglages, base de données, lecture de l'audio), `exploration/` (fonctions et graphiques d'exploration), `tableau/` (tableau de bord), `application/` et `naturaliste/` (les deux applications ci-dessous), `nouveau.py` et `modele/` (création d'un détecteur).
 
 La commande `kit <détecteur> <commande>` (`lanceur.py`, puis `cli.py`) donne accès à toutes les étapes. Quelques emplacements sont réservés pour plus tard : réglage fin des encodeurs, distillation, modèle maison, export ONNX.
 
@@ -71,6 +71,8 @@ La commande `kit <détecteur> <commande>` (`lanceur.py`, puis `cli.py`) donne ac
 Le dépôt est un template de détecteur bioacoustique, dont *A. blanci* est le cas d'étude : un dossier par détecteur sous `detecteurs/` (cibles, réglages, audio et annotations reçues), et cinq lanceurs en un clic par dossier (inventaire et contrôles, encodage et têtes, scores, annotation, visualisation), qui appellent `uv run kit <dossier du détecteur> …` (la forme de toutes les commandes : `kit <détecteur> <commande>`) : `pipeline <étapes>` pour les clics 1, 2, 3 et 5, `annotate` pour le clic 4. Mode d'emploi, création d'un détecteur et liste des détecteurs : **[detecteurs/README.md](detecteurs/README.md)**. Guide pas à pas pour un naturaliste, sans écrire de code : **[documentation/guide-utilisateur.md](documentation/guide-utilisateur.md)**.
 
 **Application (prototype)** : `Application.cmd` (Windows) ou `Application.command` (macOS, Linux), à la racine du dépôt, ouvre dans le navigateur la même chaîne page par page : projets, données et contrôles, annotation, encodage, têtes, scores, visualisation. Chaque page montre ses choix, attend une validation, les écrit dans le `detecteur.yaml` du projet, puis lance le calcul dans un processus à part qu'on peut suivre et arrêter. Fiche : [kit/application/FONCTIONS.md](kit/application/FONCTIONS.md).
+
+**Application pour les naturalistes (prototype)** : `kit/naturaliste/Ouvrir.cmd` (Windows) ou `Ouvrir.command` (macOS, Linux) ; `Ouvrir les exemples` l'ouvre sur des projets inventés, fabriqués au premier lancement. Trois onglets : la carte des points d'écoute, avec la fiche de chaque point et l'écoute guidée ; l'analyse d'un dossier d'enregistrements, sans réencoder ce qui l'a déjà été ; les modèles, à comparer, nommer et réentraîner. Un projet cherche un ou plusieurs sons : une espèce, des coups de feu, la pluie. Un point sans détection n'est jamais dit « absent », et aucun score des enregistrements réservés à l'évaluation n'est affiché. Cahier des charges : [documentation/application-cahier-des-charges.md](documentation/application-cahier-des-charges.md) ; fiche : [kit/naturaliste/FONCTIONS.md](kit/naturaliste/FONCTIONS.md).
 
 ## Données
 
