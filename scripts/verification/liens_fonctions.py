@@ -1,6 +1,6 @@
-"""Liens `fichier.py#L<n>` des fiches `FONCTIONS.md` du paquet `kit` : chacun doit pointer sur la
-définition qu'il cite (D13 de l'audit de portabilité : des liens restés 80 à 120 lignes trop haut
-après des ajouts dans `service.py`).
+"""Liens `fichier.py#L<n>` des fiches `FONCTIONS.md` du paquet `kit` et de ses tests (`tests/`) :
+chacun doit pointer sur la définition qu'il cite (D13 de l'audit de portabilité : des
+liens restés 80 à 120 lignes trop haut après des ajouts dans `service.py`).
 
 Le nom cité est lu dans le texte du lien (« [`service._decide`](../service.py#L753) ») ou, si le
 texte n'est que « fichier.py:N », dans les noms du titre de la fiche (« #### `aggregate(…)`
@@ -8,13 +8,15 @@ texte n'est que « fichier.py:N », dans les noms du titre de la fiche (« #### 
 accolés au lien (« (`nom`, [x.py:N](…)) », « `NOM` = 0,95 ([x.py:N](…)) »). Sa définition : `def`,
 `class` ou une affectation en tête de ligne (`NOM = …`, `NOM: …`). Un lien dont le nom ne se lit
 pas (nom suivi d'une phrase : le lien montre une ligne de code), ou n'est défini nulle part dans le
-fichier lié, n'est pas jugé ; mais un lien vers une ligne vide ou hors du fichier est signalé.
+fichier lié, n'est pas jugé : après un ajout de lignes, le relire à la main. Un lien vers une ligne
+vide ou hors du fichier est signalé.
 
     uv run python scripts/verification/liens_fonctions.py            # liste les liens décalés
     uv run python scripts/verification/liens_fonctions.py --corriger # les recale (n° et texte)
 
-Après tout changement de code sous `kit/`, lancer `--corriger` avant le commit : le test qui le
-vérifie (`tests/interfaces/test_documentation.py`) n'est pas dans les tests ciblés de `kit/`.
+Après tout changement de code sous `kit/` ou `tests/`, lancer `--corriger` avant le commit : le
+test qui le vérifie (`tests/interfaces/test_documentation.py`) n'est pas dans les tests ciblés de
+`kit/`.
 Code de sortie : 1 s'il reste des liens décalés ou dans le vide (sans --corriger), 0 sinon.
 """
 
@@ -48,7 +50,9 @@ class Lien:
 
 def fiches(racine: Path = DEPOT) -> list[Path]:
     """Fiches du paquet : les `.md` de `kit/` suivis par git (pas un chantier non suivi) qui
-    lient des lignes ; hors d'un dépôt git, tous ceux de `kit/`."""
+    lient des lignes ; hors d'un dépôt git, tous ceux de `kit/`. Fiches des tests :
+    `tests/*/FONCTIONS.md`, lues sur le disque : le dépôt public ne les suit pas, et elles
+    manquent sur un poste qui n'a que lui."""
     try:
         suivis = subprocess.run(
             ["git", "ls-files", "kit"], cwd=racine, capture_output=True, text=True, check=True
@@ -56,6 +60,7 @@ def fiches(racine: Path = DEPOT) -> list[Path]:
         chemins = [racine / p for p in [*suivis, *PRIVEES] if p.endswith(".md")]
     except (OSError, subprocess.CalledProcessError):
         chemins = list((racine / "kit").rglob("*.md"))
+    chemins += (racine / "tests").glob("*/FONCTIONS.md")
     return sorted(p for p in chemins if p.is_file() and "#L" in p.read_text("utf-8"))
 
 
@@ -93,8 +98,9 @@ def _jugements(fiche: Path, ligne: str, sources: dict[Path, list[str]]):
     """(début du lien dans la ligne, cible, nom, ligne citée, ligne de la définition) de chaque
     lien jugeable de `ligne`. Titre de fiche (« #### `a(…)`, `b(…)` — [x.py:1](…), [x.py:9](…) ») :
     un lien vaut s'il pointe sur la définition d'un des noms du titre ; sinon il est recalé sur
-    celle du nom de même rang (autant de liens que de noms), ou sur la plus proche qu'aucun autre
-    lien du titre ne cite."""
+    celle du nom de même rang (autant de liens que de noms), sur la première du fichier (un seul
+    lien pour plusieurs noms : l'usage des fiches), ou sur la plus proche qu'aucun autre lien du
+    titre ne cite."""
 
     def defs_of(cible: Path, nom: str) -> list[int]:
         if cible not in sources:
@@ -126,7 +132,9 @@ def _jugements(fiche: Path, ligne: str, sources: dict[Path, list[str]]):
                 libres = [(d, n) for n, ds in par_nom.items() for d in ds if d not in cites | pris]
                 if not libres:
                     continue
-                vraie, nom = min(libres, key=lambda x: abs(x[0] - cite))
+                # un seul lien : « la plus proche » menait au second nom après un décalage
+                seul = len(matches) == 1
+                vraie, nom = min(libres, key=lambda x: x[0] if seul else abs(x[0] - cite))
             pris.add(vraie)
             yield m, cible, nom, cite, vraie
         return

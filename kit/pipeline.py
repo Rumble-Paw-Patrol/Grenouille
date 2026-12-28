@@ -1043,11 +1043,25 @@ def band_warnings(
     return out
 
 
-def listened_text(con: sqlite3.Connection) -> str:
+def received_only(con: sqlite3.Connection) -> int:
+    """Enregistrements que `annotated_recordings` compte comme écoutés alors que tous leurs
+    extraits viennent d'une table reçue d'un autre outil (`source` « external »), sans aucun
+    label de fenêtre : personne ne les a encore écoutés dans ce projet."""
+    query = (
+        "SELECT recording_id FROM spans GROUP BY recording_id "
+        "HAVING MIN(source IS 'external') = 1 EXCEPT "
+        "SELECT w.recording_id FROM labels JOIN windows w USING (window_id)"
+    )
+    return len(con.execute(query).fetchall())
+
+
+def listened_text(con: sqlite3.Connection, received: bool = True) -> str:
     """Enregistrements écoutés, avec et sans cible (`workbench.annotated_recordings`) : depuis le
     n° 231, les négatifs ne viennent que de ce qui a été écouté. Sans aucun enregistrement
     écouté sans cible, le dire : les seuls négatifs possibles sont les parties écoutées autour
-    des chants, et un clip non listé ne compte plus."""
+    des chants, et un clip non listé ne compte plus. Le compte comprend les tables reçues d'un
+    autre outil : la phrase dit combien d'enregistrements n'y sont que par elles
+    (`received_only`), sauf avec `received=False` (la page Annoter le dit elle-même)."""
     from kit.annotation.workbench import annotated_recordings
 
     heard, positive = annotated_recordings(con)
@@ -1056,6 +1070,11 @@ def listened_text(con: sqlite3.Connection) -> str:
         f"annotations : {len(heard)} enregistrements écoutés, {len(heard & positive)} avec une "
         f"cible, {without} sans (les négatifs ne viennent que des fenêtres écoutées)"
     )
+    if received and (only := received_only(con)):
+        text += (
+            " ; parmi eux, pas encore écoutés dans ce projet et connus seulement par une table "
+            f"d'annotations reçue : {only}"
+        )
     if heard and not without:
         text += (
             " ; aucun enregistrement écouté sans cible : seules les parties écoutées autour des "

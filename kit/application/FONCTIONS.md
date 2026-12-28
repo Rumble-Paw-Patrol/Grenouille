@@ -192,25 +192,26 @@ Aucun calcul ni aucune règle ici : tout vient de `donnees.py`, de la chaîne et
 #### `_redo_inventory(cfg, running, sounds, values)` — [pages.py:513](pages.py#L513)
 
 - Volet « Refaire l'inventaire des fichiers déjà lus », dès qu'il y a des enregistrements en base et que le projet s'inventorie seul (`pipeline.ingest` différent de `off`). Il dit ce qui change (heure, durée), ce qui n'est pas corrigé (un site ou un micro mal rangé : leur nom vient du dossier ; après un renommage, passer par `_relink`), ce qui est gardé (écoutes, sons encodés, têtes, contrôles du son, enregistrements écartés à l'écoute), la durée et ce qu'il faut relancer ensuite (Scores). Les choix affichés au-dessus sont écrits avant, comme au lancement ordinaire.
+- Le volet garde son état (`key`, `on_change="rerun"`), comme celui de `_relink` : avant, il se refermait dès le clic (vu dans un navigateur le 28/12/2026).
 
-#### `_relink(cfg, running, sounds)` — [pages.py:548](pages.py#L548)
+#### `_relink(cfg, running, sounds)` — [pages.py:550](pages.py#L550)
 
 - Volet « Dossier renommé après l'inventaire », dès qu'il y a des enregistrements en base (26/12/2026). Deux boutons, lancés par le gardien des calculs : l'essai à blanc (`kit <projet> rattacher`), puis « Rattacher » (`--apply`), gris tant que le dernier calcul n'est pas un essai à blanc qui a trouvé quelque chose, ou si la base a changé depuis (`donnees.relink_seen`). Les lignes de la commande sont montrées sous le bilan (`donnees.relink_lines`), refus et vérifications en jaune.
 - Le volet garde son état (`key`, `on_change="rerun"`) : avant, il se refermait au premier clic et cachait « Rattacher » (vu dans Edge le 26/12/2026).
 - Limite : confirmer un renommage douteux (`--dossier`, `--vers`) ne se fait qu'en ligne de commande.
 
-#### `_annoter(cfg, running)`, `_open_poste(cfg, folder)` — [pages.py:641](pages.py#L641)
+#### `_annoter(cfg, running)`, `_open_poste(cfg, folder)` — [pages.py:643](pages.py#L643)
 
 - Le poste d'annotation tel quel, dans un autre onglet : `kit <projet> annotate --port <port du projet>` (`__main__.poste_port`), par le même gardien que les calculs (`calculs.POSTE`), à côté d'un calcul s'il y en a un. Puis les annotations de la base (dernière version de chaque écoute, intervalles encore valables), avec la part des tables reçues (`donnees.received_text`).
 
-#### `_encodage(cfg, running)`, `_tetes(cfg, running)`, `_scores(cfg, running)` — [pages.py:711](pages.py#L711)
+#### `_encodage(cfg, running)`, `_tetes(cfg, running)`, `_scores(cfg, running)` — [pages.py:713](pages.py#L713)
 
 - `_encodage` : encodeurs (`pipeline.encoders`) et ce qui est encodé (`pipeline.encode`).
 - `_tetes` : têtes comparées (`pipeline.heads`, vide = la liste par défaut) avec leur coût, avertissement si `benchmark.n_boot` ne permet pas de conclure après la correction de Holm, précision demandée au seuil (`decision.min_precision`), ou la règle par enregistrement ou par extrait à la place si le projet règle `decision.unit` (`_threshold_choice`, `donnees.unit_rule_text`) : la précision ne sert alors pas et n'est pas écrite ; puis la comparaison, la sélection honnête et les seuils des têtes entraînées. Rien d'encodé (`_ready_to_compare`) : bouton grisé ; un encodeur manque : la page le nomme, l'étape le sautera. Que des têtes à jetons avec des encodeurs qui n'en donnent pas (`_tokens_there`, `donnees.without_tokens`) : bouton grisé aussi, avec la raison ; une partie seulement : la page dit ce qui ne sera pas comparé.
 - L'aide de la précision minimale dit qu'elle est mesurée sur les écoutes et qu'elle baisse quand l'espèce est plus rare sur le terrain, avec un exemple calculé par la règle de Bayes (refait par un test). Une comparaison sans aucune AP est dite sous son tableau.
 - `_scores` : têtes et encodeurs qui scorent, choisis à la main (`pipeline.score_heads`, `pipeline.score_encoders`) ; tant que rien n'a été validé ici, la meilleure tête qui peut scorer est cochée d'avance. Puis points d'écoute classés (en-têtes français et conclusion juste après le micro, `donnees.point_columns` ; le CSV garde ses noms) et courbes d'activité.
 
-#### `_visualiser(cfg, running)` — [pages.py:961](pages.py#L961)
+#### `_visualiser(cfg, running)` — [pages.py:963](pages.py#L963)
 
 - `tableau/page.render(cfg, habiller=False)` : le tableau de bord des encodeurs et des têtes, sans son habillage, déjà posé.
 
@@ -246,15 +247,15 @@ Base ouverte en lecture seule ; seule écriture, `save`. Tests : [`tests/applica
 - `received_text` : ce qui, dans le compte des enregistrements écoutés de la chaîne, vient des tables reçues d'un autre outil : ceux que personne n'a écoutés dans ce projet, et ceux dont la cible n'est notée que dans une table (même règle que `Flags.received`, mais un enregistrement gardé à l'écoute y compte aussi). Vide sans table reçue.
 - `annotation_summary` : la phrase de la chaîne, celle-ci, et les intervalles encore valables par étiquette.
 
-#### `known_encoders(cfg)`, `encoder_plan(cfg, name, subset)` — [donnees.py:522](donnees.py#L522)
+#### `known_encoders(cfg)`, `encoder_plan(cfg, name, subset)` — [donnees.py:515](donnees.py#L515)
 
 - Les encodeurs du projet d'abord, puis les autres et les paquets ONNX du dossier des poids ; ce qu'il reste à encoder (`pipeline.encoding_plan`) et l'état des poids.
 
-#### `encoded_encoders(con, cfg)` — [donnees.py:549](donnees.py#L549)
+#### `encoded_encoders(con, cfg)` — [donnees.py:542](donnees.py#L542)
 
 - (encodés, pas encore) parmi `pipeline.encoders` et `pipeline.score_encoders`, avec la règle de la chaîne : un stock sans aucune partition est vide, même inscrit en base.
 
-#### `benchmarks(con, cfg)`, `best_choice(found)`, `thresholds(con, stocks)` — [donnees.py:609](donnees.py#L609)
+#### `benchmarks(con, cfg)`, `best_choice(found)`, `thresholds(con, stocks)` — [donnees.py:602](donnees.py#L602)
 
 - `benchmarks` : les rapports `tetes_<stock>.csv`, lus par le tableau de bord (`head_report`).
 - `best_choice` : par cible, l'encodeur et la tête déployable à la plus grande AP par enregistrement. Limite : la première d'un tableau doit une part de sa place à la chance ; ce n'est qu'une case cochée d'avance.
@@ -276,7 +277,7 @@ Base ouverte en lecture seule ; seule écriture, `save`. Tests : [`tests/applica
 
 - La commande du rattachement, ses lignes à montrer, et si l'essai à blanc vaut encore : dernier calcul réussi à ce titre (`RELINK_TRY`), au moins une ligne « À RATTACHER », base pas modifiée depuis la fin de sa sortie.
 
-#### `POINT_COLUMNS`, `point_columns(points)` — [donnees.py:670](donnees.py#L670)
+#### `POINT_COLUMNS`, `point_columns(points)` — [donnees.py:663](donnees.py#L663)
 
 - L'ordre et les en-têtes des points classés à l'écran, avec une explication par colonne. Une colonne inconnue suit, sous son nom.
 

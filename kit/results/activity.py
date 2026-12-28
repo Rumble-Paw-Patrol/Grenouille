@@ -453,9 +453,10 @@ def curve_correlation(
 
 
 def plot_activity(diel: pd.DataFrame, seasonal: pd.DataFrame, path: Path, by: str = "site"):
-    """Deux panneaux : indice horaire, probabilité journalière par mois (bandes de Wilson). Dans
-    le second, les groupes d'un même mois sont décalés autour de sa graduation, et l'axe dépasse
-    0 et 1 : deux groupes de même valeur, ou un point à 1, restent visibles."""
+    """Deux panneaux : indice horaire, probabilité journalière par mois (bandes de Wilson).
+    Les deux axes dépassent 0 et 1 : un point à 0 ou à 1 n'est pas coupé par le bord. Dans le
+    second, les groupes d'un même mois sont décalés autour de sa graduation : deux groupes de
+    même valeur restent visibles."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -465,7 +466,8 @@ def plot_activity(diel: pd.DataFrame, seasonal: pd.DataFrame, path: Path, by: st
     for group, part in diel.groupby(by):
         line = left.plot(part["hour"], part["index"], marker="o", label=str(group))[0]
         left.fill_between(part["hour"], part["lo"], part["hi"], alpha=0.15, color=line.get_color())
-    left.set(xlabel="heure locale", ylabel="part des enregistrements détectés", ylim=(0, 1))
+    left.set(xlabel="heure locale", ylabel="part des enregistrements détectés")
+    left.set_ylim(-0.04, 1.04)
     left.set_title("Indice horaire")
     months = sorted(seasonal["month"].unique())
     position = {m: i for i, m in enumerate(months)}

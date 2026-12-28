@@ -480,20 +480,13 @@ def received_text(con: sqlite3.Connection) -> str:
     """Part des tables reçues d'un autre outil dans le compte de `pipeline.listened_text`, qui
     les mêle aux écoutes d'ici ; vide s'il n'y en a pas. Une cible notée seulement dans une table :
     même règle que `read_flags` (`qc.positive_recordings`)."""
-    only = {
-        rid
-        for (rid,) in con.execute(
-            "SELECT recording_id FROM spans GROUP BY recording_id "
-            "HAVING MIN(source IS 'external') = 1 EXCEPT "
-            "SELECT w.recording_id FROM labels JOIN windows w USING (window_id)"
-        )
-    }
+    only = pipeline.received_only(con)
     noted = positive_recordings(con) - positive_recordings(con, heard_only=True)
     if not only and not noted:
         return ""
     return (
         "Ce compte comprend les tables d'annotations reçues : "
-        f"{len(only)} de ces enregistrements n'ont pas encore été écoutés dans ce projet, et "
+        f"{only} de ces enregistrements n'ont pas encore été écoutés dans ce projet, et "
         f"{len(noted)} ont une cible notée seulement dans une table."
     )
 
@@ -513,7 +506,7 @@ def annotation_summary(con: sqlite3.Connection) -> tuple[str, str, pd.DataFrame]
     )
     table["cible"] = table["étiquette"].isin(POSITIVE_LABELS).map({True: "positif sûr", False: ""})
     table = table.sort_values("fenêtres", ascending=False)
-    return pipeline.listened_text(con), received_text(con), table
+    return pipeline.listened_text(con, received=False), received_text(con), table
 
 
 # --- Encodeurs et têtes ------------------------------------------------------------------------

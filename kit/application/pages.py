@@ -514,8 +514,10 @@ def _redo_inventory(
     cfg: dict[str, Any], running: bool, sounds: bool, values: dict[str, Any]
 ) -> None:
     """Relire les fichiers déjà inventoriés (`refaire.py`) : ce que cela change et garde, puis le
-    bouton. `sounds` : y a-t-il des jeux dans le dossier des sons ?"""
-    with st.expander("Refaire l'inventaire des fichiers déjà lus", icon=":material/restart_alt:"):
+    bouton. `sounds` : y a-t-il des jeux dans le dossier des sons ? L'état du volet est suivi,
+    comme celui de `_relink` : sans cela, il se refermait au clic."""
+    with st.expander("Refaire l'inventaire des fichiers déjà lus", icon=":material/restart_alt:",
+                     key=KEY + "volet-refaire", on_change="rerun"):  # fmt: skip
         st.markdown(
             "L'inventaire ordinaire ne lit que les nouveaux fichiers. Celui-ci relit tous ceux du "
             "dossier des sons. À faire après un changement d'heure (en haut de cette page).\n\n"

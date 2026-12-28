@@ -91,16 +91,16 @@ Fiche ouverte le 03/12/2026 au lot 3-A2 du template de détecteurs (le dossier n
 
 #### `plot_activity(diel, seasonal, path, by="site")` — [activity.py:455](activity.py#L455)
 
-- Deux panneaux (indice horaire, probabilité journalière par mois) avec les bandes de Wilson ; demande matplotlib (groupe `app`). Dans le second, les groupes d'un même mois sont décalés de part et d'autre de la graduation (0,2 mois entre deux groupes, 0,6 au plus en tout) et l'axe va de -0,04 à 1,04 : un point à 1 n'est plus coupé, deux sites de même valeur se voient tous les deux. Le décalage est un choix de dessin, sans sens de date.
+- Deux panneaux (indice horaire, probabilité journalière par mois) avec les bandes de Wilson ; demande matplotlib (groupe `app`). Les deux axes vont de -0,04 à 1,04 : un point à 0 ou à 1 n'est pas coupé par le bord (panneau de droite le 26/12/2026, panneau de gauche le 28/12/2026). Dans le second, les groupes d'un même mois sont décalés de part et d'autre de la graduation (0,2 mois entre deux groupes, 0,6 au plus en tout) : deux sites de même valeur se voient tous les deux. Le décalage est un choix de dessin, sans sens de date.
 
-#### `write_activity_report(directory, stem, diel, seasonal, checks, correlations, min_correlation, description, notes=None)` — [activity.py:510](activity.py#L510)
+#### `write_activity_report(directory, stem, diel, seasonal, checks, correlations, min_correlation, description, notes=None)` — [activity.py:512](activity.py#L512)
 
 - Quand : par `cli.activity` et l'étape `scores` de `pipeline.py` (`score_one`), qui passent `stem`, `description` et `notes` tels que `service.activity_curves` les rend : le rapport d'un détecteur sans référence dit ce qui n'est pas jugé.
 - Écrit : `<stem>_horaire.csv`, `<stem>_mensuel.csv`, `<stem>_controles.csv`, `<stem>.png` (si matplotlib), `<stem>_correlations.csv` (si corrélations), `<stem>.md`.
-- Lot 3-A2 : `notes` (ce qui n'est pas jugé, `reference_notes`) s'écrit en puces sous le titre ; un patron non jugé s'écrit « — » et « non jugé » dans le tableau (`_cell`, `_found`, [activity.py:490](activity.py#L490)). Sans `notes` et avec une référence complète, le Markdown est octet pour octet celui d'avant (vérifié sur données synthétiques).
+- Lot 3-A2 : `notes` (ce qui n'est pas jugé, `reference_notes`) s'écrit en puces sous le titre ; un patron non jugé s'écrit « — » et « non jugé » dans le tableau (`_cell`, [activity.py:492](activity.py#L492), et `_found`). Sans `notes` et avec une référence complète, le Markdown est octet pour octet celui d'avant (vérifié sur données synthétiques).
 - F29 (lot 3b) : à plusieurs cibles, `activity_curves` ajoute une colonne `target` en dernier aux courbes et aux contrôles (donc aux trois CSV) et nomme la cible dans `description` ; les points classés reçoivent `target` en première colonne (CLI `score`, étape `scores`). Une seule cible : colonnes d'avant.
 - S44 (reprise du lot 3b) : `min_correlation` vient de `activity_curves` (`out["min_correlation"]`, celui de la cible : bloc `ecologie.activity` de `cibles.yaml`, sinon `activity.min_correlation`) ; `cli.activity` et l'étape `scores` le passent tel quel (avant : la configuration globale, la cible ignorée).
-- Audit du 25/12/2026 : une corrélation vide s'écrit « r non calculable (cause) », avec l'alerte dès 3 points, sans alerte en dessous (`_correlation_line`, [activity.py:499](activity.py#L499)) ; `SPLIT_RULE` s'ajoute aux notes quand l'une d'elles parle de `activity.split_s` ; la figure se trace aussi par point (avant : `KeyError` sur la colonne `site`, et `--by mic_id` s'arrêtait sans rapport Markdown).
+- Audit du 25/12/2026 : une corrélation vide s'écrit « r non calculable (cause) », avec l'alerte dès 3 points, sans alerte en dessous (`_correlation_line`, [activity.py:501](activity.py#L501)) ; `SPLIT_RULE` s'ajoute aux notes quand l'une d'elles parle de `activity.split_s` ; la figure se trace aussi par point (avant : `KeyError` sur la colonne `site`, et `--by mic_id` s'arrêtait sans rapport Markdown).
 
 ## Fonctions de `service.py` changées au lot 3-A2
 
