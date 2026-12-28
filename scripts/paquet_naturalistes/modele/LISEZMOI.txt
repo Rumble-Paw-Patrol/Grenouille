@@ -1,0 +1,39 @@
+APPLICATION POUR LES NATURALISTES
+Version $version
+
+Elle dit à quels points d'écoute une espèce, ou un autre son, a été entendue. Rien ne s'installe, et il ne faut pas être administrateur de l'ordinateur. Vos sons, vos écoutes et vos résultats restent sur l'ordinateur. L'application ne va sur internet que si vous choisissez vous-même « Plan en ligne (IGN) » comme fond de carte : le site de l'IGN sait alors quelle zone vous regardez, donc à peu près où sont vos points d'écoute.
+
+
+OUVRIR
+
+1. Copiez ce dossier en entier sur votre ordinateur, par exemple dans vos Documents. Il prend $taille. Il marche aussi depuis une clé USB, mais plus lentement.
+2. Double-cliquez sur « Ouvrir l'application ». Une fenêtre noire s'ouvre, puis l'application apparaît dans votre navigateur. La première fois, comptez une minute ou deux.
+3. Gardez la fenêtre noire ouverte tant que vous travaillez. La fermer ferme l'application. Une analyse en cours, elle, continue.
+
+« Ouvrir les exemples » montre l'application avec des sons et des lieux inventés, pour l'essayer sans risque.
+
+
+OÙ SONT VOS PROJETS
+
+Dans le dossier « Projets acoustiques », à côté de vos Documents. Vos écoutes et vos modèles y sont. C'est ce dossier qu'il faut sauvegarder. Vos enregistrements restent où ils sont : l'application les lit et ne les modifie pas.
+
+
+METTRE À JOUR
+
+1. Fermez l'application et attendez la fin d'une analyse en cours.
+2. Supprimez l'ancien dossier de l'application, et lui seul.
+3. Copiez le nouveau à la place. Vos projets s'y retrouvent, car ils sont rangés ailleurs.
+
+
+SI CELA NE MARCHE PAS
+
+- « Windows a protégé votre ordinateur » : prévenez votre service informatique, qui décide.
+- Rien ne s'ouvre, ou un message parle d'une stratégie ou d'un administrateur : l'ordinateur interdit les programmes copiés. Seul le service informatique peut l'autoriser.
+- Windows dit qu'un nom est trop long, ou saute des fichiers pendant la copie : copiez le dossier plus haut, par exemple directement dans vos Documents.
+- La page ne vient pas : dans la fenêtre noire, recopiez l'adresse qui commence par http://localhost dans votre navigateur.
+- Autre message : prenez la fenêtre noire en photo et envoyez-la à la personne qui vous a donné l'application.
+
+
+CE QU'ELLE CONTIENT
+
+Pour écouter les sons à votre place : $encodeurs. Il faut Windows 10 ou 11, 64 bits. Les licences sont dans moteur\LICENCES.txt : lisez-les avant de donner l'application à quelqu'un d'autre.
