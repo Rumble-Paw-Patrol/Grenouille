@@ -2,15 +2,17 @@
 
 Ce guide s'adresse à un naturaliste qui a des enregistrements de terrain et une espèce à y chercher. Il va d'un ordinateur neuf à la liste des points d'écoute où l'espèce a été détectée. Presque tout se fait par des doubles-clics et dans le navigateur. Il y a deux exceptions, expliquées pas à pas : une ligne à copier dans une fenêtre de commande, une seule fois, à l'installation ; et quelques réglages à écrire dans un fichier texte.
 
+**Une application plus simple existe pour les naturalistes**, encore à l'état de prototype : une carte des points d'écoute, l'écoute guidée, l'analyse d'un dossier et le choix du modèle, sans réglage technique. Choisissez-la, avec [son propre guide](guide-naturalistes.md), si vous voulez surtout savoir où un son a été entendu. Gardez l'application décrite ici si vous voulez régler chaque étape vous-même : les contrôles, l'encodeur, la tête et le seuil. Les deux demandent aujourd'hui la même installation (étape 1).
+
 Le principe tient en une phrase : vous écoutez une partie des sons et vous montrez où est l'espèce, l'ordinateur apprend de vos écoutes, puis il note tous les autres enregistrements.
 
 ## Comment ce guide a été vérifié
 
-Chaque étape a été déroulée le 25/12/2026 sur un ordinateur Windows 11, avec un projet fabriqué nommé `Demo`. Les étapes 2 à 9 ont été déroulées de nouveau le 26/12/2026, sauf le bouton « Refaire l'inventaire » de l'étape 2, essayé à part sur un projet plus petit (voir plus bas). L'étape 10, reprendre après une coupure, n'a pas été refaite ce jour-là. Le projet `Demo` contient 60 fichiers de 30 secondes faits par un programme : du bruit, et dans 26 d'entre eux un sifflet qui joue le rôle de l'espèce. Les textes entre guillemets sont ceux des écrans, et les images viennent de ce projet. Aucun vrai enregistrement n'y figure.
+Chaque étape a été déroulée le 25/12/2026 sur un ordinateur Windows 11, avec un projet fabriqué nommé `Demo`. Les étapes 2 à 9 ont été déroulées de nouveau le 26/12/2026 puis le 28/12/2026, sauf le bouton « Refaire l'inventaire » de l'étape 2, essayé à part sur un projet plus petit (voir plus bas). L'étape 10, reprendre après une coupure, n'a pas été refaite ces jours-là. Le projet `Demo` contient 60 fichiers de 30 secondes faits par un programme : du bruit, et dans 26 d'entre eux un sifflet qui joue le rôle de l'espèce. Les textes entre guillemets sont ceux des écrans, et les images viennent de ce projet. Aucun vrai enregistrement n'y figure.
 
 Quelques points ont été vérifiés le 25/12/2026 par des commandes, sans passer par les écrans : une erreur d'heure à corriger (étapes 2 et 8), la table d'annotations mal reconnue ou renommée (étape 3), et ce qu'affiche le seuil choisi par enregistrement ou par extrait (étape 7). Les fichiers de plus de 5 minutes ont été essayés sur un second projet fabriqué, de 8 fichiers de 5 minutes et demie.
 
-**Les images datent du 26/12/2026.** Elles ont toutes été refaites ce jour-là, avec le même projet fabriqué, car les écrans avaient changé depuis la veille. Sur ces images, le vrai dossier de l'essai est remplacé par `C:\Grenouille` et celui de l'utilisateur par `C:\Users\vous` ; rien d'autre n'est retouché. Deux volets de la page « Données et contrôles » n'y sont vus que fermés : « Refaire l'inventaire des fichiers déjà lus », essayé sur un petit projet fabriqué de 20 fichiers de 12 secondes, et « Dossier renommé après l'inventaire », essayé sur ce petit projet puis sur le projet `Demo`.
+**Les images datent du 28/12/2026.** Elles ont toutes été refaites ce jour-là, avec le même projet fabriqué, car les écrans avaient changé depuis le 26/12/2026. Sur ces images, le vrai dossier de l'essai est remplacé par `C:\Grenouille` et celui de l'utilisateur par `C:\Users\vous` ; rien d'autre n'est retouché. Deux volets de la page « Données et contrôles » n'y sont vus que fermés : « Refaire l'inventaire des fichiers déjà lus », essayé sur un petit projet fabriqué de 20 fichiers de 12 secondes, et « Dossier renommé après l'inventaire », essayé sur ce petit projet puis sur le projet `Demo`.
 
 Trois choses n'ont pas été essayées. Elles sont rappelées à leur place :
 
@@ -285,7 +287,7 @@ Page « Encodage ». L'ordinateur résume chaque fenêtre de son en nombres. C'e
 2. Laisser « les seuls enregistrements annotés : de quoi comparer encodeurs et têtes ».
 3. Cliquer sur « Valider et lancer l'encodage ».
 
-La ligne sous les choix dit combien d'enregistrements restent à faire. Dans les essais, `birdnet` a traité le son de 31 à 46 fois plus vite qu'il ne se joue : à cette vitesse, 100 heures de son demandent de 2 à 3 heures et quart. Ce sont trois mesures sur 23 minutes de son, sur un seul ordinateur, occupé ou non à d'autres calculs.
+La ligne sous les choix dit combien d'enregistrements restent à faire. Dans les essais, `birdnet` a traité le son de 18 à 46 fois plus vite qu'il ne se joue : à cette vitesse, 100 heures de son demandent de 2 heures et quart à 5 heures et demie. Ce sont cinq mesures, quatre sur 23 minutes de son et une sur 6 minutes, sur un seul ordinateur. Les plus lentes ont été faites pendant que d'autres calculs l'occupaient.
 
 On peut fermer l'onglet et l'application : le calcul continue, et le suivi reprend à la réouverture. L'ordinateur, lui, doit rester allumé.
 
@@ -406,7 +408,7 @@ Le tableau est aussi un fichier `points_….csv`, dans `data/reports` du projet.
 
 ### Lire les courbes d'activité
 
-À gauche, la part des enregistrements où l'espèce est signalée, selon l'heure du site. À droite, la part des jours avec un signalement, mois par mois. Les zones claires montrent l'incertitude. Quand un site n'a qu'un mois d'enregistrements, comme dans l'essai, le graphique de droite se réduit à un point par site, avec un trait vertical pour l'incertitude, et deux sites de même valeur se cachent l'un l'autre : `site_nord` est ici sous `site_sud`. Une courbe décalée d'un nombre fixe d'heures indique un réglage d'heure oublié ou faux (étape 2). Le corriger ne suffit pas : il faut aussi refaire l'inventaire, avec le bouton de la page « Données et contrôles » (étape 2), puis relancer les scores. Dans un essai sur 20 fichiers fabriqués, ce bouton a bien corrigé les heures et gardé toutes les écoutes.
+À gauche, la part des enregistrements où l'espèce est signalée, selon l'heure du site. À droite, la part des jours avec un signalement, mois par mois. Les zones claires montrent l'incertitude. Quand un site n'a qu'un mois d'enregistrements, comme dans l'essai, le graphique de droite se réduit à un point par site, avec un trait vertical pour l'incertitude. Les sites d'un même mois y sont écartés les uns des autres pour rester visibles, comme `site_nord` et `site_sud` ici, tous deux en mars : cet écart est un choix de dessin et ne dit rien de la date. Une courbe décalée d'un nombre fixe d'heures indique un réglage d'heure oublié ou faux (étape 2). Le corriger ne suffit pas : il faut aussi refaire l'inventaire, avec le bouton de la page « Données et contrôles » (étape 2), puis relancer les scores. Dans un essai sur 20 fichiers fabriqués, ce bouton a bien corrigé les heures et gardé toutes les écoutes.
 
 La page « Visualiser » sert à comparer plusieurs encodeurs et plusieurs têtes. Avec un seul de chaque, elle n'apprend rien de plus.
 
@@ -504,7 +506,7 @@ Le poste et le tableau de bord sont aussi joignables par les autres ordinateurs 
 
 ## Refaire l'essai de ce guide
 
-Pour qui entretient le dépôt. Le premier programme fabrique le projet d'essai dans un dossier temporaire, le second déroule les étapes 2 à 9 dans l'application et refait les images. Il faut Windows, Edge, et l'outil Playwright déjà en mémoire sur l'ordinateur. Compter 10 à 15 minutes sur un ordinateur libre, et environ 50 sur un ordinateur occupé ; chaque étape se relance seule. Si quelqu'un se sert de l'application sur le même ordinateur, ajouter `--port` avec un numéro libre, par exemple 31870 : l'essai n'occupe alors pas le port habituel de l'application. Le code essayé est celui du dernier commit ; avec `--travail`, celui du dossier.
+Pour qui entretient le dépôt. Le premier programme fabrique le projet d'essai dans un dossier temporaire, le second déroule les étapes 2 à 9 dans l'application et refait les images. Il faut Windows, Edge, et l'outil Playwright déjà en mémoire sur l'ordinateur. Compter 10 à 15 minutes sur un ordinateur libre, et de 25 à 50 sur un ordinateur occupé ; chaque étape se relance seule. Si quelqu'un se sert de l'application sur le même ordinateur, ajouter `--port` avec un numéro libre, par exemple 31870 : l'essai n'occupe alors pas le port habituel de l'application. Le code essayé est celui du dernier commit ; avec `--travail`, celui du dossier.
 
 ```
 uv run --no-sync python scripts/guide_utilisateur/fabriquer.py <dossier vide> --poids <dossier des modèles> [--travail]

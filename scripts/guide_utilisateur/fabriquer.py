@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
 import shutil
 import subprocess
 import tarfile
@@ -200,6 +201,19 @@ def ecrire_environnement(dossier: Path, poids: Path) -> None:
     (dossier / "essai.cmd").write_bytes("\r\n".join(texte).encode("utf-8"))
 
 
+def verifier_poids(poids: Path) -> Path:
+    """Le chemin complet des modèles. Un modèle absent y serait téléchargé pendant l'essai : ni le
+    dépôt (`--poids ""` désigne le dossier courant), ni un lien qui en part (`data/`), ni un
+    dossier vide ou absent."""
+    ecrit, reel = Path(os.path.abspath(poids)), poids.resolve()
+    if ecrit.is_relative_to(DEPOT) or reel.is_relative_to(DEPOT):
+        raise SystemExit(f"Erreur : le dossier de modèles {ecrit} est dans le dépôt, "
+                         "en donner un autre")  # fmt: skip
+    if not reel.is_dir() or not any(reel.iterdir()):
+        raise SystemExit(f"Erreur : le dossier de modèles {ecrit} est vide ou absent")
+    return reel
+
+
 def fabriquer(dossier: Path, poids: Path, code: bool = True, travail: bool = False) -> list[dict]:
     """Tout le poste d'essai ; `code=False` : les sons et la table seulement. `travail` : voir
     `copier_code`."""
@@ -208,6 +222,8 @@ def fabriquer(dossier: Path, poids: Path, code: bool = True, travail: bool = Fal
         raise SystemExit(f"Erreur : {dossier} est dans le dépôt, choisir un dossier temporaire")
     if dossier.exists() and any(dossier.iterdir()):
         raise SystemExit(f"Erreur : {dossier} n'est pas vide")
+    if code:
+        poids = verifier_poids(poids)
     dossier.mkdir(parents=True, exist_ok=True)
     lignes = ecrire_sons(dossier / "sons")
     ecrire_table(dossier / "annotations_a_deposer" / "annotations_partenaire.csv", lignes)
@@ -226,7 +242,7 @@ def main() -> None:
                         help="copier le code du dossier, modifications non committées "
                         "comprises, au lieu du dernier commit")  # fmt: skip
     args = parser.parse_args()
-    lignes = fabriquer(args.dossier, args.poids.resolve(), travail=args.travail)
+    lignes = fabriquer(args.dossier, args.poids, travail=args.travail)
     avec = sum(bool(ligne["chants"]) for ligne in lignes)
     print(f"{len(lignes)} fichiers sons, dont {avec} avec le sifflet, dans {args.dossier}")
 

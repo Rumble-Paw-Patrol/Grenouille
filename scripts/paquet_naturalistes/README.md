@@ -2,6 +2,8 @@
 
 Fabrique, à partir de ce dépôt, un dossier à copier sur une clé USB ou un dossier partagé : l'application pour les naturalistes (`kit/naturaliste`) s'y ouvre d'un double-clic sous Windows, sans installation, sans droits d'administrateur et sans internet.
 
+**Aucun paquet n'est distribué à ce jour (28/12/2026).** Avant d'en donner un, il faut un essai sur un poste de l'ONF, l'accord du service informatique, la lecture des licences et l'accord de Léonard.
+
 ## Fabriquer, puis essayer
 
 ```bash
@@ -25,7 +27,7 @@ Rien n'est téléchargé. Python est celui que gère uv, les bibliothèques cell
 | `moteur/encodeurs/` | les encodeurs, en ONNX |
 | `moteur/LICENCES.txt`, `moteur/CONTENU.csv`, `moteur/VERSION.json` | licences déclarées, origine et empreinte de chaque fichier, version |
 
-Les projets de la personne sont dans `Projets acoustiques`, dans son dossier personnel, et la mémoire de l'application dans `.kit-naturaliste`. Le dossier de l'application n'est jamais modifié : une mise à jour consiste à le supprimer et à copier le nouveau.
+Les projets de la personne sont dans `Projets acoustiques`, dans son dossier personnel, et la mémoire de l'application dans `.kit-naturaliste`. Au démarrage, `modele/demarrer.py` le dit au kit par deux variables d'environnement : `KIT_PROJETS` pour le dossier des projets (déjà posée sur l'ordinateur, elle est respectée) et `KIT_MACHINE` pour le fichier de réglages qui donne l'emplacement des encodeurs, réécrit à chaque ouverture dans `.kit-naturaliste/installations`. Le dossier de l'application n'est jamais modifié : une mise à jour consiste à le supprimer et à copier le nouveau.
 
 ## Les fichiers de cet outil
 
