@@ -209,44 +209,14 @@ def _egal(a: str, b: str) -> bool:
 
 # --- Retouches ------------------------------------------------------------------------------------
 
-# (module, ligne du dépôt, ligne du paquet, variable). Les deux premières : des chemins que le kit
-# met dans son propre dossier. Dans le paquet, ce dossier est jeté à chaque mise à jour, et peut
-# être en lecture seule : le lanceur les donne par l'environnement. Le jour où le dépôt lit ces
-# variables lui-même, elles y sont nommées, et la retouche se saute.
-PROJETS_ENV, MACHINE_ENV = "KIT_PROJETS", "KIT_MACHINE"
+# (module, ligne du dépôt, ligne du paquet). Où sont les projets et les réglages du poste ne se
+# retouche pas : le kit lit `KIT_PROJETS` et `KIT_MACHINE`, que `modele/demarrer.py` pose.
 LANCEURS = 'LAUNCHERS = tuple(f"{step}.{ext}" for step in STEPS for ext in ("cmd", "command"))'
 RETOUCHES = (
-    (
-        "kit.core.detecteurs",
-        'DETECTORS_DIR = PROJECT_ROOT / "detecteurs"',
-        f'DETECTORS_DIR = Path(os.environ.get("{PROJETS_ENV}") or PROJECT_ROOT / "detecteurs")',
-        PROJETS_ENV,
-    ),
-    (
-        "kit.core.config",
-        'MACHINE_CONFIG = PROJECT_ROOT / "config" / "machine.yaml"',
-        f'MACHINE_CONFIG = Path(os.environ.get("{MACHINE_ENV}") or '
-        'PROJECT_ROOT / "config" / "machine.yaml")',
-        MACHINE_ENV,
-    ),
     # Les lanceurs « 1_inventaire_qc.cmd »… demandent uv et le dépôt.
-    ("kit.nouveau", LANCEURS, "LAUNCHERS = ()", None),
+    ("kit.nouveau", LANCEURS, "LAUNCHERS = ()"),
     # Les noms d'une personne ; vide, chacun n'a que le sien.
-    ("kit.annotation.workbench", 'MY_NAMES = ("Léonard", "L")', "MY_NAMES = ()", None),
-    # Deux commentaires dans le SQL : SQLite les garde dans la base de chaque projet neuf.
-    (
-        "kit.core.db",
-        "        other_label  TEXT NOT NULL,          "
-        "-- label des fenêtres sans A. blanci (« rien »…)",
-        "        other_label  TEXT NOT NULL,",
-        None,
-    ),
-    (
-        "kit.core.db",
-        "        label       TEXT NOT NULL            -- blanci, blanci_chorus, blanci_uncertain,",
-        "        label       TEXT NOT NULL",
-        None,
-    ),
+    ("kit.annotation.workbench", 'MY_NAMES = ("Léonard", "L")', "MY_NAMES = ()"),
 )
 # En-tête du `cibles.yaml` d'un projet neuf. Celui du dépôt renvoie à des détecteurs du projet et à
 # des commandes que le paquet n'a pas.
@@ -280,10 +250,9 @@ def _retoucher_les_cibles(texte: str) -> str:
 
 
 def retoucher(nom: str, texte: str) -> str:
-    """`texte` du module `nom`, prêt pour le paquet. ValueError si la ligne attendue n'y est plus :
-    sans elle, les projets des naturalistes iraient dans le dossier de l'application."""
-    for module, avant, apres, variable in RETOUCHES:
-        if module != nom or (variable and variable in texte):
+    """`texte` du module `nom`, prêt pour le paquet. ValueError si la ligne attendue manque."""
+    for module, avant, apres in RETOUCHES:
+        if module != nom:
             continue
         if texte.count(f"\n{avant}\n") != 1:
             raise ValueError(f"{nom} : ligne introuvable, à revoir dans RETOUCHES : {avant}")

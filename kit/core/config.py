@@ -39,7 +39,7 @@ from kit.core.locate import on_network
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.yaml"
-MACHINE_CONFIG = PROJECT_ROOT / "config" / "machine.yaml"
+MACHINE_CONFIG = Path(os.environ.get("KIT_MACHINE") or PROJECT_ROOT / "config" / "machine.yaml")
 
 
 def default_user_config(detecteur: str | Path | None = None) -> Path | None:

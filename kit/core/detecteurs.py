@@ -25,7 +25,8 @@ import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DETECTORS_DIR = PROJECT_ROOT / "detecteurs"
+# `KIT_PROJETS` : les projets rangés ailleurs que dans le code (dossier sans installation).
+DETECTORS_DIR = Path(os.environ.get("KIT_PROJETS") or PROJECT_ROOT / "detecteurs")
 ENV_VAR = "KIT_DETECTEUR"
 CONFIG_NAME = "detecteur.yaml"
 TARGETS_NAME = "cibles.yaml"

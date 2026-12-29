@@ -42,7 +42,7 @@ Lit la configuration en couches, chacune fusionnée clé par clé sur la précé
 
 #### `PROJECT_ROOT`, `DEFAULT_CONFIG`, `MACHINE_CONFIG` — [config.py:40](config.py#L40)
 
-- Constantes calculées à l'import : la racine du projet (deux dossiers au-dessus de `config.py`, donc `Grenouille/`), `config/default.yaml`, `config/machine.yaml` (réglages de la machine communs à tous les détecteurs, ignoré par git, modèle `config/machine.example.yaml` ; les tests le remplacent). `LOCAL_CONFIG` (`config/local.yaml`, le fichier local de Blanci) a disparu au n° 228 : le fichier local de chaque détecteur, Blanci compris, est `detecteurs/<Nom>/local.yaml` (`detecteurs.local_file`).
+- Constantes calculées à l'import : la racine du projet (deux dossiers au-dessus de `config.py`, donc `Grenouille/`), `config/default.yaml`, `config/machine.yaml` (réglages de la machine communs à tous les détecteurs, ignoré par git, modèle `config/machine.example.yaml` ; un autre fichier si `KIT_MACHINE` en donne le chemin, ce que fait l'application sans installation ; les tests le remplacent). `LOCAL_CONFIG` (`config/local.yaml`, le fichier local de Blanci) a disparu au n° 228 : le fichier local de chaque détecteur, Blanci compris, est `detecteurs/<Nom>/local.yaml` (`detecteurs.local_file`).
 - `PROJECT_ROOT` sert aussi à `annotation/bandeau.py` ; `DEFAULT_CONFIG` à `annotation/app._setup`, qui regarde sa date de modification pour savoir s'il faut relire la configuration (`config_layers` donne toutes les couches à surveiller).
 
 #### `default_user_config(detecteur=None)` — [config.py:45](config.py#L45)
@@ -104,7 +104,7 @@ Lit la configuration en couches, chacune fusionnée clé par clé sur la précé
 
 - Lot 12b de l'audit de portabilité (21/12/2026), B35, B36 : URI `file:` d'une base pour `sqlite3.connect(…, uri=True)` : chemin absolu sans résoudre les lecteurs (`os.path.abspath` : U: reste U:), caractères cités (« # », « % », espace), chemin UNC en `file:////serveur/partage/…` (la seule forme que SQLite accepte). Appelée par `pipeline.read_only_database`, `explore.open_readonly`, `scripts/encodage/logits_perch_v2.py` et les trois scripts de `scripts/tirs_pluie_kwata/` (avant : `file:{db.as_posix()}`, où « # » coupait le chemin, et `resolve().as_uri()`, autorité refusée sur un partage).
 
-#### `copy_database(source, target)` — [db.py:243](db.py#L243)
+#### `copy_database(source, target)` — [db.py:245](db.py#L245)
 
 - Quand : `kit <détecteur> copier-base <destination>` ([`cli.copy_base`](../cli.py#L717)).
 - Reçoit : la base et un fichier à créer, ou un dossier existant. Renvoie : le chemin de la copie, un seul fichier.
@@ -120,32 +120,32 @@ Lit la configuration en couches, chacune fusionnée clé par clé sur la précé
 
 Un détecteur = un dossier `detecteurs/<Nom>/` (`cibles.yaml`, `detecteur.yaml`, `local.yaml` facultatif, `annotations/`, `audio/`, `data/`). Tous suivent les mêmes règles, Blanci compris : aucun détecteur par défaut, aucun cas à part (n° 228). Un processus travaille sur un seul détecteur, choisi par la variable `KIT_DETECTEUR` (posée par le lanceur `kit <détecteur> <commande>`, [`lanceur.py`](../lanceur.py)) avant tout import, car les cibles sont lues à l'import de `inputs/labels.py` ; un script ou un notebook la pose lui-même (`os.environ.setdefault("KIT_DETECTEUR", "Blanci")` avant d'importer `kit`), la suite de tests aussi (`tests/conftest.py`). `kit <nom> nouveau` crée un détecteur ([`nouveau.py`](../nouveau.py)). N'importe pas `config.py` au chargement (`config` l'importe). N'écrit rien. Tests : [`tests/core/test_detecteurs.py`](../../tests/core/test_detecteurs.py).
 
-#### `DETECTORS_DIR`, `ENV_VAR`, `CONFIG_NAME`, `TARGETS_NAME`, `ANNOTATIONS_NAME`, `LOCAL_NAME` — [detecteurs.py:28](detecteurs.py#L28)
+#### `DETECTORS_DIR`, `ENV_VAR`, `CONFIG_NAME`, `TARGETS_NAME`, `ANNOTATIONS_NAME`, `LOCAL_NAME` — [detecteurs.py:29](detecteurs.py#L29)
 
-- `detecteurs/` à la racine du dépôt, `KIT_DETECTEUR`, et les noms des fichiers et du dossier d'annotations d'un détecteur (`detecteur.yaml`, `cibles.yaml`, `annotations`, `local.yaml` ; les tests remplacent ce dernier par un nom absent). `DEFAULT_DETECTOR` (`Blanci`) a disparu au n° 228.
+- `detecteurs/` à la racine du dépôt (ou le dossier donné par `KIT_PROJETS`, lu à l'import : l'application sans installation y met les projets de la personne), `KIT_DETECTEUR`, et les noms des fichiers et du dossier d'annotations d'un détecteur (`detecteur.yaml`, `cibles.yaml`, `annotations`, `local.yaml` ; les tests remplacent ce dernier par un nom absent). `DEFAULT_DETECTOR` (`Blanci`) a disparu au n° 228.
 
-#### `COMMANDS`, `check_name(name)` — [detecteurs.py:40](detecteurs.py#L40)
+#### `COMMANDS`, `check_name(name)` — [detecteurs.py:41](detecteurs.py#L41)
 
 - `COMMANDS` : les noms des commandes de `cli.py`, groupes compris, plus `nouveau`, que le lanceur passe à `kit/nouveau.py` sans importer la CLI (un test vérifie qu'elle leur est égale). Un détecteur ne peut pas porter l'un d'eux, casse ignorée, sinon `kit <nom> …` serait ambigu.
-- `check_name` ([detecteurs.py:61](detecteurs.py#L61)) : lève `DetecteurInconnu` si `name` est le nom d'une commande (« renommer son dossier »). Appelée par `detector_dir`, donc au chargement de tout détecteur, par `kit <détecteur> detecteurs` pour chaque dossier listé, et par `nouveau.normalize_name` avant de créer un dossier.
+- `check_name` ([detecteurs.py:62](detecteurs.py#L62)) : lève `DetecteurInconnu` si `name` est le nom d'une commande (« renommer son dossier »). Appelée par `detector_dir`, donc au chargement de tout détecteur, par `kit <détecteur> detecteurs` pour chaque dossier listé, et par `nouveau.normalize_name` avant de créer un dossier.
 
-#### `current()` — [detecteurs.py:71](detecteurs.py#L71)
+#### `current()` — [detecteurs.py:72](detecteurs.py#L72)
 
 - Renvoie : la valeur de `KIT_DETECTEUR` (nom ou chemin de dossier). Absente ou vide : `DetecteurInconnu` « aucun détecteur choisi : lancer `kit <détecteur> <commande>`, ou poser la variable KIT_DETECTEUR (…) avant d'importer kit », avec la liste des détecteurs. Tout ce qui prend le détecteur du processus par défaut (`detector_dir()`, `local_file()`, `annotations_dir()`, `load_config()`…) lève donc la même erreur sans la variable.
 - Avant le n° 228 : sans la variable, `Blanci` (`DEFAULT_DETECTOR`) ; un script, un notebook ou un test qui ne nommait pas son détecteur travaillait donc sur Blanci sans le dire.
 
-#### `detector_dir(name=None)`, `detector_name(name=None)`, `list_detectors()` — [detecteurs.py:104](detecteurs.py#L104)
+#### `detector_dir(name=None)`, `detector_name(name=None)`, `list_detectors()` — [detecteurs.py:97](detecteurs.py#L97)
 
-- `detector_dir` : le dossier du détecteur `name` (défaut : `current()`) : un nom de `detecteurs/`, insensible à la casse, ou un chemin de dossier (contient `/` ou `\`, ou un `Path` ; relatif : au dossier courant). Introuvable : `DetecteurInconnu` (une `ValueError`), qui liste les détecteurs connus ; même erreur pour un dossier au nom d'une commande (`check_name`). La recherche elle-même est dans `_find` ([detecteurs.py:114](detecteurs.py#L114)) : un chemin est résolu (liens, jonctions et lecteurs subst suivis), et un chemin vers un dossier de `detecteurs/` reprend le nom exact du dossier, quelle que soit la casse tapée (`./detecteurs/blanci` → « Blanci »).
+- `detector_dir` : le dossier du détecteur `name` (défaut : `current()`) : un nom de `detecteurs/`, insensible à la casse, ou un chemin de dossier (contient `/` ou `\`, ou un `Path` ; relatif : au dossier courant). Introuvable : `DetecteurInconnu` (une `ValueError`), qui liste les détecteurs connus ; même erreur pour un dossier au nom d'une commande (`check_name`). La recherche elle-même est dans `_find` ([detecteurs.py:115](detecteurs.py#L115)) : un chemin est résolu (liens, jonctions et lecteurs subst suivis), et un chemin vers un dossier de `detecteurs/` reprend le nom exact du dossier, quelle que soit la casse tapée (`./detecteurs/blanci` → « Blanci »).
 
-- `cli_name(folder)` ([detecteurs.py:147](detecteurs.py#L147)) : le nom à taper après `kit` : celui du dossier en minuscules s'il est dans `detecteurs/` (`kit kwata …`), sinon son chemin entre guillemets (`kit "C:/…/Neuf" …`). Utilisé par `pipeline.dashboard_lines`, le bandeau du tableau de bord (`tableau/page.py`) et le message de fin de `nouveau.create`. Pourquoi (audit de portabilité, F44) : `kit neuf tableau` pour un détecteur créé hors de `detecteurs/` est refusé par le lanceur.
-- `detector_name` ([detecteurs.py:137](detecteurs.py#L137)) : le nom de son dossier ; `list_detectors` ([detecteurs.py:96](detecteurs.py#L96)) : les dossiers de `detecteurs/` qui ont un `detecteur.yaml` ou un `cibles.yaml`. `is_default` (est-ce `detecteurs/Blanci` ?) a disparu au n° 228 : plus aucun code ne fait de cas d'un détecteur.
+- `cli_name(folder)` ([detecteurs.py:148](detecteurs.py#L148)) : le nom à taper après `kit` : celui du dossier en minuscules s'il est dans `detecteurs/` (`kit kwata …`), sinon son chemin entre guillemets (`kit "C:/…/Neuf" …`). Utilisé par `pipeline.dashboard_lines`, le bandeau du tableau de bord (`tableau/page.py`) et le message de fin de `nouveau.create`. Pourquoi (audit de portabilité, F44) : `kit neuf tableau` pour un détecteur créé hors de `detecteurs/` est refusé par le lanceur.
+- `detector_name` ([detecteurs.py:138](detecteurs.py#L138)) : le nom de son dossier ; `list_detectors` ([detecteurs.py:97](detecteurs.py#L97)) : les dossiers de `detecteurs/` qui ont un `detecteur.yaml` ou un `cibles.yaml`. `is_default` (est-ce `detecteurs/Blanci` ?) a disparu au n° 228 : plus aucun code ne fait de cas d'un détecteur.
 
-#### `targets_file`, `config_file`, `local_file`, `annotations_dir`, `inside` — [detecteurs.py:159](detecteurs.py#L159)
+#### `targets_file`, `config_file`, `local_file`, `annotations_dir`, `inside` — [detecteurs.py:160](detecteurs.py#L160)
 
-- `targets_file` : `<dossier>/cibles.yaml` (lu par `inputs/labels.py`) ; `config_file` ([detecteurs.py:164](detecteurs.py#L164)) : `<dossier>/detecteur.yaml` (couche 2 de `load_config`).
-- `local_file` ([detecteurs.py:169](detecteurs.py#L169)) : `<dossier>/local.yaml` pour tous les détecteurs, Blanci compris : ce qui est propre à cette machine (où sont l'audio, la base, les stocks quand ils ne sont pas dans le dossier du détecteur ; réglages de l'encodeur). Ignoré par git ; il peut ne pas exister. `annotations_dir` ([detecteurs.py:176](detecteurs.py#L176)) : `<dossier>/annotations` (`ANNOTATIONS_NAME`) pour tous : étiquettes, annotateurs, files d'écoute, en-tête du poste, exports d'annotations versionnés.
-- `inside(path, name=None)` ([detecteurs.py:182](detecteurs.py#L182)) : `path` est-il le dossier du détecteur ou dedans (chemins rendus absolus, casse normalisée sous Windows, liens non suivis) ? Un chemin hors du dossier vient de son `local.yaml` (disque externe, autre dossier de la machine) : absent, il veut dire un disque non branché plutôt qu'un détecteur neuf. Appelée par `pipeline._unplugged` (base jamais créée sur un disque débranché) et `annotation/workbench.require_database` (message « disque de données branché ? »).
+- `targets_file` : `<dossier>/cibles.yaml` (lu par `inputs/labels.py`) ; `config_file` ([detecteurs.py:165](detecteurs.py#L165)) : `<dossier>/detecteur.yaml` (couche 2 de `load_config`).
+- `local_file` ([detecteurs.py:170](detecteurs.py#L170)) : `<dossier>/local.yaml` pour tous les détecteurs, Blanci compris : ce qui est propre à cette machine (où sont l'audio, la base, les stocks quand ils ne sont pas dans le dossier du détecteur ; réglages de l'encodeur). Ignoré par git ; il peut ne pas exister. `annotations_dir` ([detecteurs.py:177](detecteurs.py#L177)) : `<dossier>/annotations` (`ANNOTATIONS_NAME`) pour tous : étiquettes, annotateurs, files d'écoute, en-tête du poste, exports d'annotations versionnés.
+- `inside(path, name=None)` ([detecteurs.py:183](detecteurs.py#L183)) : `path` est-il le dossier du détecteur ou dedans (chemins rendus absolus, casse normalisée sous Windows, liens non suivis) ? Un chemin hors du dossier vient de son `local.yaml` (disque externe, autre dossier de la machine) : absent, il veut dire un disque non branché plutôt qu'un détecteur neuf. Appelée par `pipeline._unplugged` (base jamais créée sur un disque débranché) et `annotation/workbench.require_database` (message « disque de données branché ? »).
 - Pourquoi : jusqu'au n° 228, Blanci gardait son fichier local `config/local.yaml` et ses annotations `annotations/` à la racine du dépôt (chemins d'avant le template). Depuis, l'ancien `annotations/` est `detecteurs/Blanci/annotations/` (la partition `config/plan/partition_v1.csv` y est devenue `plan/partition_v1.csv`) et son fichier local `detecteurs/Blanci/local.yaml` : chaque détecteur a tout dans son dossier.
 
 ## `heures.py` : plages d'heures et fuseau (lot 4 de l'audit de portabilité, 20/12/2026)
@@ -190,7 +190,7 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 - Détail qui ne se voit pas : `labels`, `spans` et `intervals` portent des déclencheurs SQL qui refusent toute modification et toute suppression (`labels are append-only`…). C'est la base elle-même, pas le code Python, qui garantit qu'une annotation n'est jamais écrasée : une correction est une nouvelle ligne.
 
-#### `connect(path)` — [db.py:227](db.py#L227)
+#### `connect(path)` — [db.py:229](db.py#L229)
 
 - Quand : au début de 44 commandes de `cli.py` (`connect(config_path(cfg, "db"))`), dans le poste d'annotation ([`app._setup`](../annotation/app.py#L221) à chaque rafraîchissement, [`app._export_job`](../annotation/app.py#L1099)), dans les programmes de `anuraset/`, et dans 61 fonctions de tests.
 - Reçoit : le chemin de la base. Renvoie : une connexion `sqlite3` prête, schéma à jour.
@@ -198,55 +198,55 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 - Pourquoi : `embed` et le poste d'annotation écrivent dans la même base ; on attend le verrou d'écriture plutôt que d'échouer au bout des 5 s par défaut (commentaire du code). Le code ne dit pas pourquoi le mode WAL.
 - À savoir : même une commande qui ne fait que lire (`status`) passe par l'étape 1. Si `paths.db` pointe au mauvais endroit, une base vide y est créée : c'est le cas décrit au n° 144, que `project_path` évite.
 
-#### `migrate(con)` — [db.py:297](db.py#L297)
+#### `migrate(con)` — [db.py:299](db.py#L299)
 
 - Quand : à chaque `connect`, seul appelant.
 - Reçoit : la connexion. Renvoie : rien ; met le schéma à la dernière version.
 - Fait : tant que la version de la base (`PRAGMA user_version`) est sous le nombre de migrations, exécute la migration suivante et le nouveau numéro de version dans une seule transaction (`BEGIN IMMEDIATE … COMMIT`). Si SQLite refuse, annule ; si la version a bougé entre-temps (un autre processus a migré), repart de cette version ; sinon l'erreur remonte.
 - Pourquoi (docstring) : un échec ne laisse pas de demi-migration, et deux processus qui ouvrent la base en même temps ne migrent pas deux fois.
-- `_user_version(con)` ([db.py:313](db.py#L313)) : lit `PRAGMA user_version`.
+- `_user_version(con)` ([db.py:315](db.py#L315)) : lit `PRAGMA user_version`.
 
-#### `model_params(con, model_id, kind=None)` — [db.py:317](db.py#L317)
+#### `model_params(con, model_id, kind=None)` — [db.py:319](db.py#L319)
 
 - Quand : pour relire ce qu'on a rangé sur un modèle ; appelée par `encoder_params` et par quatre fonctions de `service.py` : [`load_head`](../service.py#L877) (paramètres de la tête, dont le dossier où elle est sauvée), [`score_and_decide`](../service.py#L1152) (paramètres de la fusion), [`compute_tokens`](../service.py#L3077) (réglage `resample` du stock), `activity_curves`.
 - Reçoit : l'identifiant du modèle, et au besoin sa sorte (`kind`). Renvoie : le dictionnaire relu de `params_json`.
 - Fait : une requête sur `models` ; aucune ligne lève `ValueError` (« inconnu dans la table models »).
 
-#### `encoder_params(con, encoder_id)` — [db.py:331](db.py#L331)
+#### `encoder_params(con, encoder_id)` — [db.py:333](db.py#L333)
 
 - Quand : dès qu'une étape a besoin de la durée de fenêtre, du pas ou de la dimension d'un stock d'embeddings : 20 fonctions, dans `service.py` (8, dont `train_and_register`, `score_and_decide`, `evaluate_frozen`), `annotation/selection.py`, `combination/`, `evaluation/`, `exploration/explore.py`.
 - Reçoit : l'identifiant du stock. Renvoie : les paramètres rangés par `embed`.
 - Fait : `model_params` avec `kind="encoder"` ; si l'encodeur est inconnu, l'erreur dit quoi faire : « lancer `kit <détecteur> embed` ».
 - Détail : ces lignes ne sont pas écrites par `register_model` mais par `embedding/embed.py`, avec ses propres requêtes (`_register_identity`, `register_encoder`).
 
-#### `register_model(con, model_id, kind, name, version, params, sha256=None)` — [db.py:341](db.py#L341)
+#### `register_model(con, model_id, kind, name, version, params, sha256=None)` — [db.py:343](db.py#L343)
 
 - Quand : à la fin d'un entraînement ou d'une adoption ; appelée par [`service.train_and_register`](../service.py#L405) (sortes `head` puis `threshold`), [`service.train_fusion`](../service.py#L2792) (`fusion`) et [`service.adopt_head`](../service.py#L3231) (`adoption`).
 - Reçoit : l'identifiant, la sorte, le nom, la version, les paramètres. Écrit : une ligne de `models`, puis valide (`commit`).
 - Détail : si l'identifiant existe déjà, seuls `params_json` et `sha256` sont remplacés ; la sorte, le nom, la version et la date de création restent ceux de la première écriture.
 
-#### `next_version(con, kind, name)` — [db.py:360](db.py#L360)
+#### `next_version(con, kind, name)` — [db.py:362](db.py#L362)
 
 - Quand : juste avant d'enregistrer une nouvelle tête ; un seul appelant, [`service.train_and_register`](../service.py#L405), avec `kind="head"` et `name` = l'identifiant de l'encodeur. Les têtes sont donc numérotées par encodeur.
 - Reçoit : la sorte et le nom. Renvoie : `v1`, `v2`…
 - Fait : lit les versions déjà en base pour ce couple, garde celles de la forme `v<nombre>`, renvoie le plus grand numéro plus un. Rien n'est effacé : les versions précédentes restent en base (docstring).
 
-#### `recording_id_for(path, mode="name")` — [db.py:411](db.py#L411)
+#### `recording_id_for(path, mode="name")` — [db.py:413](db.py#L413)
 
 - Quand : à l'inventaire, pour chaque fichier ([`inputs/ingest.describe_recording`](../inputs/ingest.py#L813)) ; à l'import d'annotations faites sur une autre machine (`service._import_set`), quand le fichier reçu ne donne pas l'identifiant.
 - Reçoit : un chemin. Renvoie : 16 caractères hexadécimaux.
 - Fait : `recording_key` réduit le chemin au nom du fichier, sans dossier ni extension, en minuscules ; l'identifiant est le début du SHA-256 de ce nom.
 - Pourquoi (docstring de `recording_key`) : `<série>_<AAAAMMJJ>_<HHMMSS>` est unique pour un enregistreur et survit à la copie sur un autre disque, à une réorganisation des dossiers et au passage WAV ↔ FLAC. Conséquence : deux fichiers de même nom dans deux dossiers ont le même identifiant ; c'est l'inventaire qui tranche entre déplacement, doublon et conflit.
-- `recording_key(path, mode="name")` ([db.py:388](db.py#L388)) : la partie « nom du fichier » ci-dessus ; accepte les `\` de Windows. Appelée par `recording_id_for`, et par `inputs/ingest.ingest` et `inputs/externes` pour comparer des chemins.
-- Template (02/12/2026) : `mode` = `recorder.recording_id` (`recording_id_mode(cfg)`, [db.py:378](db.py#L378), `ValueError` hors de `RECORDING_ID_MODES`). `name` (défaut, Blanci) : la règle ci-dessus, inchangée (testé contre les identifiants d'avant). `path` : le chemin relatif à `paths.raw`, sans extension, en minuscules, séparateurs « / », en Unicode NFC, même hachage. Pourquoi : un AudioMoth nomme ses fichiers `AAAAMMJJ_HHMMSS`, le même sur chaque carte ; le NFC rend le même identifiant à un dossier accentué lu sous macOS (NFD) et sous Windows. Limite : en mode `path`, un fichier déplacé de dossier devient un autre enregistrement.
+- `recording_key(path, mode="name")` ([db.py:390](db.py#L390)) : la partie « nom du fichier » ci-dessus ; accepte les `\` de Windows. Appelée par `recording_id_for`, et par `inputs/ingest.ingest` et `inputs/externes` pour comparer des chemins.
+- Template (02/12/2026) : `mode` = `recorder.recording_id` (`recording_id_mode(cfg)`, [db.py:380](db.py#L380), `ValueError` hors de `RECORDING_ID_MODES`). `name` (défaut, Blanci) : la règle ci-dessus, inchangée (testé contre les identifiants d'avant). `path` : le chemin relatif à `paths.raw`, sans extension, en minuscules, séparateurs « / », en Unicode NFC, même hachage. Pourquoi : un AudioMoth nomme ses fichiers `AAAAMMJJ_HHMMSS`, le même sur chaque carte ; le NFC rend le même identifiant à un dossier accentué lu sous macOS (NFD) et sous Windows. Limite : en mode `path`, un fichier déplacé de dossier devient un autre enregistrement.
 
-#### `window_id_for(recording_id, offset_s, dur_s=3.0)` — [db.py:422](db.py#L422)
+#### `window_id_for(recording_id, offset_s, dur_s=3.0)` — [db.py:424](db.py#L424)
 
 - Quand : chaque fois qu'une fenêtre est créée ou retrouvée : à l'encodage ([`embed.embed_recordings`](../embedding/embed.py#L432)), au poste d'annotation (`workbench._window_ids`, position des candidats de la file), pour les baselines (`heads/baselines.evaluation_windows`), la calibration du contrôle qualité (`evaluation/qc_calibration._span_grid`) et l'exploration (`explore.py`).
 - Reçoit : l'identifiant de l'enregistrement, le décalage et la durée en secondes. Renvoie : `<enregistrement>:<décalage>` pour une fenêtre de 3 s, `<enregistrement>:<décalage>/<durée>` pour toute autre durée (deux décimales).
-- Pourquoi (DECISIONS n° 65) : sans la durée, une fenêtre de 5 s et une annotation de 3 s au même décalage partageaient une ligne de `windows`, et la seconde héritait de la durée de la première. Les fenêtres de 3 s gardent la forme d'origine pour que les identifiants déjà en base ne changent pas ; c'est le rôle de la constante `LEGACY_WINDOW_S` ([db.py:419](db.py#L419)).
+- Pourquoi (DECISIONS n° 65) : sans la durée, une fenêtre de 5 s et une annotation de 3 s au même décalage partageaient une ligne de `windows`, et la seconde héritait de la durée de la première. Les fenêtres de 3 s gardent la forme d'origine pour que les identifiants déjà en base ne changent pas ; c'est le rôle de la constante `LEGACY_WINDOW_S` ([db.py:421](db.py#L421)).
 
-#### `utc_now()` — [db.py:434](db.py#L434)
+#### `utc_now()` — [db.py:436](db.py#L436)
 
 - Quand : pour dater tout ce qui s'écrit : extraits annotés et labels posés en bloc (`service.append_span`, `service._import_set`, `append_labels_bulk`), modèles (`register_model`, `embed.register_encoder`), décisions (`service.score_and_decide`), débuts de notes (`signal_processing.store_onsets`), jeu gelé (`inputs/frozen.freeze`).
 - Renvoie : l'heure UTC en texte, à la seconde, sous la forme `2026-11-10T14:03:00Z`.
