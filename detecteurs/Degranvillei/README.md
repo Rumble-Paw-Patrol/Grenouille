@@ -1,6 +1,6 @@
 # Degranvillei : Anomaloglossus degranvillei
 
-Détecteur d'Anomaloglossus degranvillei, grenouille diurne et territoriale des berges de criques rocheuses de quelques massifs du centre de la Guyane, « en danger critique » proposé. Tous les réglages sont des réglages de départ, chacun avec sa source dans `cibles.yaml` et `detecteur.yaml` : à revoir sur les premières annotations.
+Détecteur d'Anomaloglossus degranvillei, grenouille diurne et territoriale des berges de criques rocheuses de quelques massifs du centre de la Guyane, classée « en danger critique » par l'UICN (2019). Tous les réglages sont des réglages de départ, chacun avec sa source dans `cibles.yaml` et `detecteur.yaml` : à revoir sur les premières annotations.
 
 ## Cible et sources
 
@@ -16,6 +16,57 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 - agrégation : au moins 3 fenêtres positives étalées sur 10 s (reprise d'A. blanci, non sourcée pour cette espèce) ;
 - heures de pic : toute la journée (heures et saison inconnues) ;
 - toutes les têtes comparées (`pipeline.heads: [toutes]`, `benchmark.n_boot: 10000`, ≈ 10 × 2M/α pour Holm sur M = 25) ; seule la logistique est entraînée et score (`pipeline.score_heads`, défaut), à compléter par la meilleure du benchmark.
+
+## Fiche de démarrage
+
+État au 01/01/2027 : aucun enregistrement ni annotation dans ce projet. Tout ce qui suit vient de la littérature ou de sons fabriqués.
+
+### Ce qu'on sait du chant
+
+Très peu. Une note de 0,158 s en moyenne (0,157 à 0,160 s), vers 3,60–3,62 kHz, mesurée sur **deux** chants seulement (n = 2, sans que l'unité soit dite ; Fouquet et al. 2018, valeurs relues dans la [description d'A. blanci](https://zenodo.org/records/5987733), qui les cite et écrit par erreur « s » au lieu de « kHz » ; l'article complet n'a pas été relu). Des bornes aussi serrées viennent du petit effectif, pas de la régularité de l'espèce. L'intervalle entre notes n'est pas donné ; les 50 à 100 notes par minute du réglage viennent d'une source ancienne (Marty & Gaucher 1999, citée par Fouquet et al. 2015), qui n'a pas pu être revérifiée.
+
+**À ne pas confondre avec** : A. dewynteri chante à la même hauteur, avec une note plus longue (0,228 s). Avant 2018, A. blanci, A. dewynteri et des A. surinamensis étaient enregistrées sous le nom « degranvillei » : un son ancien à ce nom peut être de l'une d'elles.
+
+### Où et quand la chercher
+
+Bords de criques rocheuses, et non les passages sableux ou marécageux (fiche UICN de 2019 et Lescure 1975, cités par [Wikipédia](https://en.wikipedia.org/wiki/Anomaloglossus_degranvillei) ; les deux textes d'origine n'ont pas été relus). Deux lieux connus, dans des massifs du centre de la Guyane, l'un au-dessus de 400 m et l'autre au-dessus de 300 m ([Amphibian Species of the World](https://amphibiansoftheworld.amnh.org/Amphibia/Anura/Dendrobatoidea/Aromobatidae/Anomaloglossinae/Anomaloglossus/Anomaloglossus-degranvillei)). L'espèce semble avoir fortement décliné en dix ans, et les auteurs avaient proposé de la classer « en danger critique » (Fouquet et al. 2018) ; l'UICN l'a classée ainsi en 2019 ([statut repris par GBIF](https://api.gbif.org/v1/species/2426230/iucnRedListCategory), année d'après Wikipédia ; fiche de l'UICN non relue). Ses heures et sa saison de chant ne sont pas publiées. Ses proches parentes chantent le jour : enregistrer de 5 h à 19 h, en saison des pluies d'abord, puis le reste de l'année si rien n'est entendu (choix par analogie). Une visite sur place dérange une espèce menacée : passer par les gestionnaires et le [plan national d'actions](https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/pdf/pna_anomalo_et_harttiela_de_guyane_light.pdf) (document repéré, pas lu).
+
+### Ce qu'il faut réunir
+
+L'unité qui compte est le **point d'écoute**, pas l'enregistrement : cent extraits d'un même micro font entendre les mêmes individus et le même fond sonore.
+
+- **Pour commencer** : cinq points d'écoute où l'espèce a été entendue, et autant de points voisins écoutés sans l'entendre. Cinq est le nombre de groupes de la validation croisée du kit : avec moins, chaque groupe n'a pas son point positif. Viser une dizaine d'enregistrements positifs par point, pris à des jours différents (ordre de grandeur choisi, pas une norme).
+- **Pour mesurer** : tenir d'autres points à l'écart. La précision du résultat dépend de leur nombre : 8 points retrouvés sur 10 donnent un rappel compris entre 49 % et 94 % (intervalle de Wilson à 95 %), et 16 sur 20 entre 58 % et 92 %.
+- **Une absence ne se prouve pas par le silence** : n'avoir rien trouvé sur 30 points laisse possible une présence sur un point sur dix (règle de trois, 3/30), et seulement si l'espèce chante et s'entend à chaque fois.
+- **Ici** : Cinq points indépendants n'existent peut-être pas pour cette espèce. Dans ce cas, ne pas entraîner de détecteur : garder le tri par bande et durée de note, et tout vérifier à l'oreille.
+
+### Quels sons publics demander
+
+Recherche du 01/01/2027 dans le catalogue [GBIF](https://api.gbif.org/v1/occurrence/search?scientificName=Anomaloglossus%20degranvillei&mediaType=Sound) ; rien n'a été téléchargé ni écouté.
+
+- **Aucun son public sûr.** Le seul résultat est un enregistrement de 2014 de la collection sonore de l'[Institut Humboldt](https://www.gbif.org/occurrence/4979109643) (IAvH-CSA-18696, CC BY-NC 4.0), noté « cf. », c'est-à-dire douteux, et pris hors de l'aire connue aujourd'hui. Ne pas l'étiqueter `degranvillei` sans l'avis d'un spécialiste.
+- **Auteurs des descriptions** : c'est la voie la plus sûre, car leurs sons ont servi aux mesures publiées. L'article ([doi.org/10.11646/zootaxa.4379.1.1](https://doi.org/10.11646/zootaxa.4379.1.1)) donne l'auteur à qui écrire. Demander le fichier d'origine, la date, l'heure, la température, l'animal vu ou non, et l'accord écrit pour entraîner un détecteur.
+- **Guide sonore des amphibiens anoures de Guyane** (Marty & Gaucher 1999, Centre bioacoustique alpin, disque compact sous droits) : il contient une plage à ce nom d'après un catalogue de disques. Demander aux auteurs où elle a été enregistrée avant de s'en servir.
+
+### Ce que les encodeurs connaissent
+
+Ni Perch 2.0, ni BirdNET 2.4, ni la préversion 3.1 de BirdNET 3.0 n'ont de classe pour cette espèce ; la liste de la version finale 3.0.1 n'est pas sur ce poste. Aucun modèle ne peut donc classer les enregistrements à écouter : il reste la bande, la durée des notes et l'écoute.
+
+### Essai des réglages sur des chants inventés
+
+Sur des chants de synthèse 20 dB au-dessus du bruit, les réglages trouvent 30 enregistrements sur 30 (intervalle de Wilson à 95 % : 89 à 100 %), et aucun de ceux des cinq autres chants essayés ni du bruit seul. Ce bon résultat est fragile. À 10 dB, 2 sur 20 seulement sont trouvés, parce que les pulsations supposées coupent la note en morceaux (20 sur 20 sans pulsations). Surtout, si les notes s'allongent d'un facteur deux pour 10 °C de moins (hypothèse, aucune mesure sur cette espèce), 3 °C de moins suffisent pour n'en trouver aucun sur 20, et les réglages d'A. dewynteri en prennent alors 11 sur 20. **La durée de la note ne suffit donc pas à séparer les deux espèces : noter la température et le massif.** Ces sons sont fabriqués avec les mêmes chiffres publiés que les réglages : l'essai trouve des défauts de réglage, il ne mesure aucune détection et ne dit rien du terrain. Pour le refaire : `uv run --no-sync python scripts/grenouilles_sans_annotation/essai_reglages.py confusion` (puis `bruit`, `temperature`, `reverberation`, `pulsation`, `lecture`).
+
+### Première semaine, pas à pas
+
+Commandes à lancer depuis la racine du dépôt. Celles des étapes 2 à 4 ont été essayées le 01/01/2027 sur des sons de synthèse, dans une copie du détecteur Surinamensis rangée hors du dépôt ; les suivantes demandent de vraies annotations et ne l'ont pas été.
+
+1. **Jour 1, demander et ranger.** Écrire aux sources ci-dessus. Ranger ce qui arrive dans `audio/<jeu>/<site>/<micro>/`, avec un dossier par provenance. Régler l'heure des enregistreurs dans `detecteur.yaml` (`recorder.filename_tz_h`) avant la suite.
+2. **Jour 1, inventaire.** `uv run kit degranvillei pipeline inventaire`, puis lire `data/reports/inventaire.md` : nombre de points, heures couvertes, fichiers écartés et pourquoi.
+3. **Jour 2, débuts de notes.** `uv run kit degranvillei onsets`. Zéro début de note ne veut pas dire absence : les bornes de durée (0,12 à 0,19 s) sont étroites, regarder aussi le spectrogramme entre 3,3 et 3,9 kHz.
+4. **Jour 2, file d'écoute au hasard.** `uv run kit degranvillei candidates --entiers 20 --random 0 --name semaine1` : vingt enregistrements à écouter en entier, tirés sans regarder aucun score. C'est la seule file qui permet ensuite d'estimer une fréquence de présence. Si les enregistreurs tournent jour et nuit, environ 8 écoutes sur 20 tombent entre 19 h et 5 h, car le tirage se répartit sur toutes les heures : les programmer de 5 h à 19 h.
+5. **Jours 3 et 4, écouter.** `uv run kit degranvillei annotate`. Tracer chaque note nette, choisir l'étiquette « douteux » au moindre doute, et faire confirmer les premiers positifs par une personne qui connaît l'espèce.
+6. **Jour 5, corriger les réglages.** `uv run kit degranvillei check-grid`, puis comparer les notes tracées aux bornes de `cibles.yaml` (bande, durée, intervalle). Deux chants seulement fondent ces bornes : la première dizaine de notes tracées les remplacera.
+7. **Ensuite seulement** : `uv run kit degranvillei pipeline encodage tetes`, quand les positifs viennent d'au moins cinq points d'écoute. Avant, les têtes n'ont rien à apprendre de fiable.
 
 ## Ce qu'il faut déposer, et où
 

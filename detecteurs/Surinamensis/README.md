@@ -17,6 +17,56 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 - heures de pic : toute la journée (aucune heure de chant publiée) ;
 - toutes les têtes comparées (`pipeline.heads: [toutes]`, `benchmark.n_boot: 10000`, ≈ 10 × 2M/α pour Holm sur M = 25) ; seule la logistique est entraînée et score (`pipeline.score_heads`, défaut), à compléter par la meilleure du benchmark.
 
+## Fiche de démarrage
+
+État au 01/01/2027 : aucun enregistrement ni annotation dans ce projet. Tout ce qui suit vient de la littérature ou de sons fabriqués.
+
+### Ce qu'on sait du chant
+
+Une note brève et pure (« tonale »), de 0,032 s en moyenne (0,028 à 0,037 s), répétée toutes les 0,573 s en moyenne (0,372 à 0,825 s), vers 4,89 kHz (4,55 à 5,35 kHz), n = 20 sans que l'unité (individus ou notes) soit dite (Fouquet et al. 2018, valeurs relues dans les [descriptions d'A. blanci](https://zenodo.org/records/5987733) et d'[A. dewynteri](https://zenodo.org/records/5987735), qui les citent ; l'article complet n'a pas été relu). À cette cadence, on compte environ 100 notes par minute. Les 50 à 100 notes par minute attribuées à Fouquet et al. 2015 n'ont pas pu être revérifiées. Aucune différence nette de chant n'est signalée d'une population à l'autre ([Fouquet, Vidal & Dewynter 2019](https://zenodo.org/records/3729324), d'après Vacher et al. 2017).
+
+**À ne pas confondre avec** : A. blanci a la même hauteur, mais une note trois fois plus longue (0,094 s) et deux fois et demie plus espacée (1,414 s). Les auteurs ne connaissent pas de lieu où les deux vivent ensemble. A. baeobatrachus, plus répandue, chante en trilles rapides (16 notes par seconde, 5,39 kHz ; [Fouquet et al. 2019](https://zenodo.org/records/3717697), n = 9). A. dewynteri partage un massif avec A. surinamensis, mais pas les mêmes criques, et chante plus grave (3,5 kHz).
+
+### Où et quand la chercher
+
+Têtes de criques en forêt, au Suriname et en Guyane à l'ouest de l'Approuague ; l'espèce n'est pas connue à l'est de ce fleuve (Fouquet, Vidal & Dewynter 2019). Aucune étude publiée trouvée ne donne ses heures ni sa saison de chant. Les quatre sons publics ont été pris entre 13 h et 16 h, en janvier, avril et mai : cela prouve qu'elle chante l'après-midi, pas qu'elle se tait le matin. Enregistrer donc toute la journée, de 5 h à 19 h.
+
+### Ce qu'il faut réunir
+
+L'unité qui compte est le **point d'écoute**, pas l'enregistrement : cent extraits d'un même micro font entendre les mêmes individus et le même fond sonore.
+
+- **Pour commencer** : cinq points d'écoute où l'espèce a été entendue, et autant de points voisins écoutés sans l'entendre. Cinq est le nombre de groupes de la validation croisée du kit : avec moins, chaque groupe n'a pas son point positif. Viser une dizaine d'enregistrements positifs par point, pris à des jours différents (ordre de grandeur choisi, pas une norme).
+- **Pour mesurer** : tenir d'autres points à l'écart. La précision du résultat dépend de leur nombre : 8 points retrouvés sur 10 donnent un rappel compris entre 49 % et 94 % (intervalle de Wilson à 95 %), et 16 sur 20 entre 58 % et 92 %.
+- **Une absence ne se prouve pas par le silence** : n'avoir rien trouvé sur 30 points laisse possible une présence sur un point sur dix (règle de trois, 3/30), et seulement si l'espèce chante et s'entend à chaque fois.
+
+### Quels sons publics demander
+
+Recherche du 01/01/2027 dans le catalogue [GBIF](https://api.gbif.org/v1/occurrence/search?scientificName=Anomaloglossus%20surinamensis&mediaType=Sound) ; rien n'a été téléchargé ni écouté.
+
+- **Xeno-canto, quatre enregistrements** : [XC928969](https://xeno-canto.org/928969), [XC928968](https://xeno-canto.org/928968) et [XC890540](https://xeno-canto.org/890540) (Guyane, 2023-2024, licence CC BY-NC-SA 4.0 : pas d'usage commercial, partage à l'identique, auteur cité) ; [XC882673](https://xeno-canto.org/882673) (Suriname, 1975, CC BY 4.0), déposé à l'origine sous le nom « Colostethus degranvillei ». L'animal n'a été vu dans aucun des trois sons de Guyane : les faire confirmer à l'oreille.
+- **Auteurs des descriptions** : c'est la voie la plus sûre, car leurs sons ont servi aux mesures publiées. L'article ([doi.org/10.11646/zootaxa.4379.1.1](https://doi.org/10.11646/zootaxa.4379.1.1)) donne l'auteur à qui écrire. Demander le fichier d'origine, la date, l'heure, la température, l'animal vu ou non, et l'accord écrit pour entraîner un détecteur.
+- **Limite** : Perch 2.0 a une classe pour cette espèce, sans doute apprise sur ces mêmes sons publics. Ils servent à régler la bande et le rythme, jamais à juger Perch.
+
+### Ce que les encodeurs connaissent
+
+Perch 2.0 a une classe « Anomaloglossus surinamensis » ; BirdNET 2.4 n'a aucun Anomaloglossus. La préversion 3.1 de BirdNET 3.0 n'a qu'A. baeobatrachus ; la liste de la version finale 3.0.1 n'est pas sur ce poste, la question reste ouverte pour elle. Une classe présente permet de **classer** des enregistrements à écouter, pas de dire que l'espèce est là.
+
+### Essai des réglages sur des chants inventés
+
+Sur des chants de synthèse 20 dB au-dessus du bruit, les réglages de ce dossier trouvent 30 enregistrements sur 30 (intervalle de Wilson à 95 % : 89 à 100 %), et aucun de ceux des cinq autres chants essayés ni du bruit seul. Ils tiennent jusqu'à 5 dB (20 sur 20) et ne trouvent plus rien à 0 dB. Le point faible est le rythme : si la température allonge ou raccourcit notes et silences d'un facteur deux pour 10 °C (hypothèse, aucune mesure sur cette espèce), 3 °C de moins font tomber à 13 sur 20. Ces sons sont fabriqués avec les mêmes chiffres publiés que les réglages : l'essai trouve des défauts de réglage, il ne mesure aucune détection et ne dit rien du terrain. Pour le refaire : `uv run --no-sync python scripts/grenouilles_sans_annotation/essai_reglages.py confusion` (puis `bruit`, `temperature`, `reverberation`, `pulsation`, `lecture`).
+
+### Première semaine, pas à pas
+
+Commandes à lancer depuis la racine du dépôt. Celles des étapes 2 à 4 ont été essayées le 01/01/2027 sur des sons de synthèse, dans une copie du détecteur Surinamensis rangée hors du dépôt ; les suivantes demandent de vraies annotations et ne l'ont pas été.
+
+1. **Jour 1, demander et ranger.** Écrire aux sources ci-dessus. Ranger ce qui arrive dans `audio/<jeu>/<site>/<micro>/`, avec un dossier par provenance. Régler l'heure des enregistreurs dans `detecteur.yaml` (`recorder.filename_tz_h`) avant la suite.
+2. **Jour 1, inventaire.** `uv run kit surinamensis pipeline inventaire`, puis lire `data/reports/inventaire.md` : nombre de points, heures couvertes, fichiers écartés et pourquoi.
+3. **Jour 2, débuts de notes.** `uv run kit surinamensis onsets`. Une note trouvée n'est pas une présence : regarder si les intervalles se groupent entre 0,37 et 0,86 s.
+4. **Jour 2, file d'écoute au hasard.** `uv run kit surinamensis candidates --entiers 20 --random 0 --name semaine1` : vingt enregistrements à écouter en entier, tirés sans regarder aucun score. C'est la seule file qui permet ensuite d'estimer une fréquence de présence. Si les enregistreurs tournent jour et nuit, environ 8 écoutes sur 20 tombent entre 19 h et 5 h, car le tirage se répartit sur toutes les heures : les programmer de 5 h à 19 h.
+5. **Jours 3 et 4, écouter.** `uv run kit surinamensis annotate`. Tracer chaque note nette, choisir l'étiquette « douteux » au moindre doute, et faire confirmer les premiers positifs par une personne qui connaît l'espèce.
+6. **Jour 5, corriger les réglages.** `uv run kit surinamensis check-grid`, puis comparer les notes tracées aux bornes de `cibles.yaml` (bande, durée, intervalle). Un intervalle hors de 0,37–0,86 s est probable si la température diffère de celle des mesures publiées : élargir alors `ioi_range_s`.
+7. **Ensuite seulement** : `uv run kit surinamensis pipeline encodage tetes`, quand les positifs viennent d'au moins cinq points d'écoute. Avant, les têtes n'ont rien à apprendre de fiable.
+
 ## Ce qu'il faut déposer, et où
 
 **L'audio** dans `audio/`, un dossier par jeu (campagne, relevé, partenaire) : `audio/<jeu>/<site>/<micro>/*.wav` (ou `.flac`, `audio.suffixes`). Les sous-dossiers plus profonds sont lus et rattachés à ce site et à ce micro. Arborescences plus courtes, avec repli : `audio/<jeu>/<site>/*.wav` (micro lu dans l'en-tête GUANO d'un Song Meter ou le préfixe du nom de fichier, sinon le site) ; `audio/<jeu>/*.wav` (site = jeu). Un fichier posé directement dans `audio/` n'appartient à aucun jeu : il n'est pas inventorié et le rapport le signale. Dossiers et fichiers cachés ignorés ; rien n'est jamais écrit dans `audio/`.
@@ -62,7 +112,7 @@ Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un no
 
 ## Limites
 
-- Faux ami principal : A. blanci, dans la même bande (note de 0,094 s pulsée, intervalle de 1,41 s) ; la pluie monte aussi dans 4,4–5,6 kHz (Metcalf et al. 2020). La description originale (Ouboter & Jairam 2012) n'a pas été lue.
+- Faux ami possible : A. blanci, dans la même bande (note de 0,094 s pulsée, intervalle de 1,41 s), mais aucun lieu commun aux deux espèces n'est connu (Fouquet et al. 2018) ; la pluie monte aussi dans 4,4–5,6 kHz (Metcalf et al. 2020). La description originale (Ouboter & Jairam 2012) n'a pas été lue.
 - Réglages de départ : bande, durées et agrégation sont à vérifier sur les premières annotations (`kit <dossier> onsets`, `check-grid`, notebooks d'exploration) ; le seuil des débuts de notes (`onset_k_mad`) n'est sourcé pour aucune cible.
 
 ## Ce qui n'est jamais committé

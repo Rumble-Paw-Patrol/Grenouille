@@ -17,6 +17,56 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 - heures de pic : toute la journée (aucune heure publiée) ;
 - toutes les têtes comparées (`pipeline.heads: [toutes]`, `benchmark.n_boot: 10000`, ≈ 10 × 2M/α pour Holm sur M = 25) ; seule la logistique est entraînée et score (`pipeline.score_heads`, défaut), à compléter par la meilleure du benchmark.
 
+## Fiche de démarrage
+
+État au 01/01/2027 : aucun enregistrement ni annotation dans ce projet. Tout ce qui suit vient de la littérature ou de sons fabriqués.
+
+### Ce qu'on sait du chant
+
+Une note pulsée de 0,228 s en moyenne (0,221 à 0,237 s), qui monte d'environ 0,2 kHz, vers 3,52 kHz (3,45 à 3,59 kHz), avec un intervalle entre notes de 0,761 s (0,600 à 0,883 s), sur **trois** mâles enregistrés à environ un mètre, entre 21 et 24 °C ([Fouquet et al. 2018](https://zenodo.org/records/5987735)). Le même texte donne n = 4 pour la fréquence dans sa comparaison entre espèces. L'article ne dit pas si l'intervalle est le silence entre deux notes ou l'écart entre deux débuts ; les réglages acceptent les deux.
+
+**À ne pas confondre avec** : A. degranvillei, à la même hauteur mais à la note plus courte (0,158 s, deux chants), connue d'autres massifs. A. surinamensis vit sur le même massif, mais pas le long des mêmes criques ; elle chante plus aigu (4,9 kHz) avec des notes de 0,03 s.
+
+### Où et quand la chercher
+
+Connue seulement de deux criques rocheuses voisines du massif d'Itoupé, vers 600 m, dans le sud-est de la Guyane. Les mâles chantent le jour, depuis la litière ou les berges, et davantage après la pluie. Beaucoup d'individus avaient été vus en 2010, et quatre seulement en 2016, malgré huit jours de recherche par quatre spécialistes (même source). Les mois de chant ne sont pas publiés ; les spécimens datent de janvier et d'avril. Enregistrer de 5 h à 19 h, en saison des pluies. Passer par le gestionnaire du massif et le [plan national d'actions](https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/pdf/pna_anomalo_et_harttiela_de_guyane_light.pdf) (document repéré, pas lu) : l'espèce est classée « en danger critique » par l'UICN depuis 2019 ([statut repris par GBIF](https://api.gbif.org/v1/species/9717423/iucnRedListCategory), année d'après [Wikipédia](https://en.wikipedia.org/wiki/Anomaloglossus_dewynteri) ; fiche de l'UICN non relue).
+
+### Ce qu'il faut réunir
+
+L'unité qui compte est le **point d'écoute**, pas l'enregistrement : cent extraits d'un même micro font entendre les mêmes individus et le même fond sonore.
+
+- **Pour commencer** : cinq points d'écoute où l'espèce a été entendue, et autant de points voisins écoutés sans l'entendre. Cinq est le nombre de groupes de la validation croisée du kit : avec moins, chaque groupe n'a pas son point positif. Viser une dizaine d'enregistrements positifs par point, pris à des jours différents (ordre de grandeur choisi, pas une norme).
+- **Pour mesurer** : tenir d'autres points à l'écart. La précision du résultat dépend de leur nombre : 8 points retrouvés sur 10 donnent un rappel compris entre 49 % et 94 % (intervalle de Wilson à 95 %), et 16 sur 20 entre 58 % et 92 %.
+- **Une absence ne se prouve pas par le silence** : n'avoir rien trouvé sur 30 points laisse possible une présence sur un point sur dix (règle de trois, 3/30), et seulement si l'espèce chante et s'entend à chaque fois.
+- **Ici** : Cinq points indépendants n'existent peut-être pas pour cette espèce. Dans ce cas, ne pas entraîner de détecteur : garder le tri par bande et durée de note, et tout vérifier à l'oreille.
+
+### Quels sons publics demander
+
+Recherche du 01/01/2027 dans le catalogue [GBIF](https://api.gbif.org/v1/occurrence/search?scientificName=Anomaloglossus%20dewynteri&mediaType=Sound) : **aucun son public** de cette espèce.
+
+- **Auteurs des descriptions** : c'est la voie la plus sûre, car leurs sons ont servi aux mesures publiées. L'article ([doi.org/10.11646/zootaxa.4379.1.1](https://doi.org/10.11646/zootaxa.4379.1.1)) donne l'auteur à qui écrire. Demander le fichier d'origine, la date, l'heure, la température, l'animal vu ou non, et l'accord écrit pour entraîner un détecteur.
+- **Sons anciens nommés « degranvillei »** pris sur ce massif avant 2018 : ils peuvent être de cette espèce. À demander aux mêmes auteurs.
+
+### Ce que les encodeurs connaissent
+
+Ni Perch 2.0, ni BirdNET 2.4, ni la préversion 3.1 de BirdNET 3.0 n'ont de classe pour cette espèce ; la liste de la version finale 3.0.1 n'est pas sur ce poste. Aucun modèle ne peut donc classer les enregistrements à écouter : il reste la bande, la durée des notes et l'écoute.
+
+### Essai des réglages sur des chants inventés
+
+Sur des chants de synthèse 20 dB au-dessus du bruit, les réglages trouvent 30 enregistrements sur 30 (intervalle de Wilson à 95 % : 89 à 100 %), et aucun de ceux des cinq autres chants essayés ni du bruit seul. À 15 dB, ils en trouvent 20 sur 20 ; à 10 dB, aucun sur 20, parce que les pulsations coupent la note en morceaux (20 sur 20 sans pulsations ; leur cadence n'est pas publiée, elle est supposée). Si les notes se raccourcissent d'un facteur deux pour 10 °C de plus (hypothèse, aucune mesure sur cette espèce), 3 °C de plus font tomber à 7 sur 20, et les réglages d'A. degranvillei en prennent alors 14 sur 20. **La durée de la note ne suffit donc pas à séparer les deux espèces : noter la température et le massif.** Ces sons sont fabriqués avec les mêmes chiffres publiés que les réglages : l'essai trouve des défauts de réglage, il ne mesure aucune détection et ne dit rien du terrain. Pour le refaire : `uv run --no-sync python scripts/grenouilles_sans_annotation/essai_reglages.py confusion` (puis `bruit`, `temperature`, `reverberation`, `pulsation`, `lecture`).
+
+### Première semaine, pas à pas
+
+Commandes à lancer depuis la racine du dépôt. Celles des étapes 2 à 4 ont été essayées le 01/01/2027 sur des sons de synthèse, dans une copie du détecteur Surinamensis rangée hors du dépôt ; les suivantes demandent de vraies annotations et ne l'ont pas été.
+
+1. **Jour 1, demander et ranger.** Écrire aux sources ci-dessus. Ranger ce qui arrive dans `audio/<jeu>/<site>/<micro>/`, avec un dossier par provenance. Régler l'heure des enregistreurs dans `detecteur.yaml` (`recorder.filename_tz_h`) avant la suite.
+2. **Jour 1, inventaire.** `uv run kit dewynteri pipeline inventaire`, puis lire `data/reports/inventaire.md` : nombre de points, heures couvertes, fichiers écartés et pourquoi.
+3. **Jour 2, débuts de notes.** `uv run kit dewynteri onsets`. Zéro début de note ne veut pas dire absence : un chant à moins de 15 dB au-dessus du bruit peut échapper au compteur, regarder aussi le spectrogramme entre 3,2 et 3,8 kHz.
+4. **Jour 2, file d'écoute au hasard.** `uv run kit dewynteri candidates --entiers 20 --random 0 --name semaine1` : vingt enregistrements à écouter en entier, tirés sans regarder aucun score. C'est la seule file qui permet ensuite d'estimer une fréquence de présence. Si les enregistreurs tournent jour et nuit, environ 8 écoutes sur 20 tombent entre 19 h et 5 h, car le tirage se répartit sur toutes les heures : les programmer de 5 h à 19 h.
+5. **Jours 3 et 4, écouter.** `uv run kit dewynteri annotate`. Tracer chaque note nette, choisir l'étiquette « douteux » au moindre doute, et faire confirmer les premiers positifs par une personne qui connaît l'espèce.
+6. **Jour 5, corriger les réglages.** `uv run kit dewynteri check-grid`, puis comparer les notes tracées aux bornes de `cibles.yaml` (bande, durée, intervalle). Trois mâles seulement fondent ces bornes : la première dizaine de notes tracées les remplacera.
+7. **Ensuite seulement** : `uv run kit dewynteri pipeline encodage tetes`, quand les positifs viennent d'au moins cinq points d'écoute. Avant, les têtes n'ont rien à apprendre de fiable.
+
 ## Ce qu'il faut déposer, et où
 
 **L'audio** dans `audio/`, un dossier par jeu (campagne, relevé, partenaire) : `audio/<jeu>/<site>/<micro>/*.wav` (ou `.flac`, `audio.suffixes`). Les sous-dossiers plus profonds sont lus et rattachés à ce site et à ce micro. Arborescences plus courtes, avec repli : `audio/<jeu>/<site>/*.wav` (micro lu dans l'en-tête GUANO d'un Song Meter ou le préfixe du nom de fichier, sinon le site) ; `audio/<jeu>/*.wav` (site = jeu). Un fichier posé directement dans `audio/` n'appartient à aucun jeu : il n'est pas inventorié et le rapport le signale. Dossiers et fichiers cachés ignorés ; rien n'est jamais écrit dans `audio/`.
