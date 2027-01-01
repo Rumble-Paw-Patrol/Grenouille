@@ -1,0 +1,696 @@
+{
+ "note": "secondes d'un tour du plan principal, réglages internes compris, un fil de calcul, machine partagée avec d'autres calculs au moment de la mesure",
+ "mesures": {
+  "perch_v2-bacpipe1.3.5|exemplar": {
+   "secondes": 0.05,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 444
+  },
+  "perch_v2-bacpipe1.3.5|simple_prototype": {
+   "secondes": 0.21,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 407
+  },
+  "perch_v2-bacpipe1.3.5|prototype": {
+   "secondes": 0.26,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 438
+  },
+  "perch_v2-bacpipe1.3.5|knn": {
+   "secondes": 0.41,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 438
+  },
+  "perch_v2-bacpipe1.3.5|nearest_centroid": {
+   "secondes": 0.93,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 540
+  },
+  "perch_v2-bacpipe1.3.5|gaussian_nb": {
+   "secondes": 0.54,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 532
+  },
+  "perch_v2-bacpipe1.3.5|exemplar_medoid": {
+   "secondes": 0.24,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 532
+  },
+  "perch_v2-bacpipe1.3.5|lda_shrunk": {
+   "secondes": 6.88,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 532
+  },
+  "perch_v2-bacpipe1.3.5|lda": {
+   "secondes": 4.92,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 532
+  },
+  "perch_v2-bacpipe1.3.5|qda": {
+   "secondes": 7.64,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 550
+  },
+  "perch_v2-bacpipe1.3.5|ridge": {
+   "secondes": 24.52,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 619
+  },
+  "perch_v2-bacpipe1.3.5|logistic": {
+   "secondes": 9.61,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 619
+  },
+  "birdnet-bacpipe1.3.5|exemplar": {
+   "secondes": 0.13,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 540
+  },
+  "birdnet-bacpipe1.3.5|simple_prototype": {
+   "secondes": 0.13,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 409
+  },
+  "birdnet-bacpipe1.3.5|prototype": {
+   "secondes": 0.17,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 430
+  },
+  "birdnet-bacpipe1.3.5|knn": {
+   "secondes": 0.2,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 430
+  },
+  "birdnet-bacpipe1.3.5|nearest_centroid": {
+   "secondes": 0.21,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 540
+  },
+  "birdnet-bacpipe1.3.5|gaussian_nb": {
+   "secondes": 0.24,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 500
+  },
+  "birdnet-bacpipe1.3.5|exemplar_medoid": {
+   "secondes": 0.17,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 500
+  },
+  "birdnet-bacpipe1.3.5|lda_shrunk": {
+   "secondes": 2.32,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 500
+  },
+  "birdnet-bacpipe1.3.5|lda": {
+   "secondes": 1.5,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 500
+  },
+  "birdnet-bacpipe1.3.5|qda": {
+   "secondes": 2.48,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 508
+  },
+  "birdnet-bacpipe1.3.5|ridge": {
+   "secondes": 11.72,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 549
+  },
+  "birdnet-bacpipe1.3.5|logistic": {
+   "secondes": 8.4,
+   "fenetres": 3998,
+   "dimensions": 1024,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 549
+  },
+  "birdnet_v3_0-3.0.1|exemplar": {
+   "secondes": 0.28,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 449
+  },
+  "birdnet_v3_0-3.0.1|simple_prototype": {
+   "secondes": 0.2,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 449
+  },
+  "birdnet_v3_0-3.0.1|prototype": {
+   "secondes": 0.31,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 451
+  },
+  "birdnet_v3_0-3.0.1|knn": {
+   "secondes": 0.36,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 451
+  },
+  "birdnet_v3_0-3.0.1|nearest_centroid": {
+   "secondes": 2.03,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 538
+  },
+  "birdnet_v3_0-3.0.1|gaussian_nb": {
+   "secondes": 0.43,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 538
+  },
+  "birdnet_v3_0-3.0.1|exemplar_medoid": {
+   "secondes": 0.42,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 538
+  },
+  "birdnet_v3_0-3.0.1|lda_shrunk": {
+   "secondes": 5.45,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 538
+  },
+  "birdnet_v3_0-3.0.1|lda": {
+   "secondes": 4.12,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 538
+  },
+  "birdnet_v3_0-3.0.1|qda": {
+   "secondes": 6.76,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 541
+  },
+  "birdnet_v3_0-3.0.1|ridge": {
+   "secondes": 28.46,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 606
+  },
+  "birdnet_v3_0-3.0.1|logistic": {
+   "secondes": 16.2,
+   "fenetres": 3998,
+   "dimensions": 1280,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 606
+  },
+  "perch_v2-bacpipe1.3.5|logistic_to_prototype": {
+   "secondes": 29.85,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 496
+  },
+  "perch_v2-bacpipe1.3.5|svm_linear": {
+   "secondes": 77.88,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 551
+  },
+  "perch_v2-bacpipe1.3.5|multiclass": {
+   "secondes": 33.72,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 551
+  },
+  "perch_v2-bacpipe1.3.5|gated": {
+   "secondes": 74.27,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 551
+  },
+  "perch_v2-bacpipe1.3.5|dann": {
+   "secondes": 13.99,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 594
+  },
+  "perch_v2-bacpipe1.3.5|decision_tree": {
+   "secondes": 51.0,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 594
+  },
+  "perch_v2-bacpipe1.3.5|random_forest": {
+   "secondes": 36.32,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 594
+  },
+  "perch_v2-bacpipe1.3.5|extra_trees": {
+   "secondes": 12.63,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 594
+  },
+  "perch_v2-bacpipe1.3.5|svm_rbf": {
+   "secondes": 48.11,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 644
+  },
+  "perch_v2-bacpipe1.3.5|adaboost": {
+   "secondes": 111.9,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 644
+  },
+  "perch_v2-bacpipe1.3.5|logistic+R13": {
+   "secondes": 12.08,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 644
+  },
+  "perch_v2-bacpipe1.3.5|logistic+R17": {
+   "secondes": 12.15,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 644
+  },
+  "perch_v2-bacpipe1.3.5|logistic+R18": {
+   "secondes": 2.43,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 644
+  },
+  "perch_v2-bacpipe1.3.5|logistic+R21": {
+   "secondes": 9.09,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 667
+  },
+  "perch_v2-bacpipe1.3.5|logistic+R36=0.5": {
+   "secondes": 9.03,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 667
+  },
+  "perch_v2-bacpipe1.3.5|logistic+R79": {
+   "secondes": 14.01,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 667
+  },
+  "perch_v2-bacpipe1.3.5|gated+R42": {
+   "secondes": 150.1,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 667
+  },
+  "perch_v2-bacpipe1.3.5|knn:k=5": {
+   "secondes": 0.17,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 667
+  },
+  "perch_v2-bacpipe1.3.5|exemplar:k=5": {
+   "secondes": 0.1,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 667
+  },
+  "perch_v2-bacpipe1.3.5|mlp": {
+   "secondes": 209.04,
+   "fenetres": 3648,
+   "dimensions": 1536,
+   "projet": "Gunshot",
+   "tour": "ecarte=albufera",
+   "memoire_mo": 667
+  },
+  "birdnet-bacpipe1.3.5|extra_trees": {
+   "secondes": 31.73,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|extra_trees": {
+   "secondes": 15.47,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|random_forest": {
+   "secondes": 21.11,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|logistic_to_prototype": {
+   "secondes": 40.17,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|svm_rbf": {
+   "secondes": 67.09,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|random_forest": {
+   "secondes": 12.66,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|multiclass": {
+   "secondes": 54.78,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|logistic_to_prototype": {
+   "secondes": 89.23,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|svm_rbf": {
+   "secondes": 223.63,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|decision_tree": {
+   "secondes": 80.92,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|multiclass": {
+   "secondes": 113.37,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|gated": {
+   "secondes": 68.29,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|decision_tree": {
+   "secondes": 21.29,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|svm_linear": {
+   "secondes": 169.63,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|gated": {
+   "secondes": 63.67,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|svm_linear": {
+   "secondes": 86.86,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|adaboost": {
+   "secondes": 124.05,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|adaboost": {
+   "secondes": 61.01,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|mlp": {
+   "secondes": 330.82,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|mlp": {
+   "secondes": 446.07,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "perch_v2-bacpipe1.3.5|gradient_boosting": {
+   "secondes": 696.68,
+   "fenetres": 3232,
+   "dimensions": 1536,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|gradient_boosting": {
+   "secondes": 534.61,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|gradient_boosting": {
+   "secondes": 383.68,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "perch_v2-bacpipe1.3.5|logistic_l1": {
+   "secondes": 2399.48,
+   "fenetres": 3232,
+   "dimensions": 1536,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "perch_v2-bacpipe1.3.5|logistic_elasticnet": {
+   "secondes": 2545.31,
+   "fenetres": 3232,
+   "dimensions": 1536,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|logistic_l1": {
+   "secondes": 1765.57,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5|logistic_elasticnet": {
+   "secondes": 2064.5,
+   "fenetres": 5858,
+   "dimensions": 1024,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|logistic_elasticnet": {
+   "secondes": 2039.33,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet_v3_0-3.0.1|logistic_l1": {
+   "secondes": 1931.79,
+   "fenetres": 5815,
+   "dimensions": 1280,
+   "projet": "Blanci (journal du banc, décembre 2026)",
+   "tour": "moyenne des cinq tours du plan point"
+  },
+  "birdnet-bacpipe1.3.5+perch_v2-bacpipe1.3.5+birdnet_v3_0-3.0.1|lda_shrunk": {
+   "secondes": 81.9,
+   "fenetres": 6429,
+   "dimensions": 3840,
+   "projet": "Rain",
+   "tour": "ecarte=coarsesoundnet",
+   "memoire_mo": 1247
+  },
+  "birdnet-bacpipe1.3.5+perch_v2-bacpipe1.3.5+birdnet_v3_0-3.0.1|logistic": {
+   "secondes": 45.56,
+   "fenetres": 6429,
+   "dimensions": 3840,
+   "projet": "Rain",
+   "tour": "ecarte=coarsesoundnet",
+   "memoire_mo": 1247
+  },
+  "birdnet_v3_0-3.0.1|logistic|centre-jeu": {
+   "secondes": 25.28,
+   "fenetres": 7197,
+   "dimensions": 1280,
+   "projet": "Rain",
+   "tour": "ecarte=coarsesoundnet",
+   "memoire_mo": 672
+  },
+  "birdnet_v3_0-3.0.1|lda_shrunk|sans-plafond": {
+   "secondes": 25.11,
+   "fenetres": 44251,
+   "dimensions": 1280,
+   "projet": "Rain",
+   "tour": "ecarte=coarsesoundnet",
+   "memoire_mo": 1786
+  },
+  "birdnet_v3_0-3.0.1|logistic|sans-plafond": {
+   "secondes": 130.33,
+   "fenetres": 44251,
+   "dimensions": 1280,
+   "projet": "Rain",
+   "tour": "ecarte=coarsesoundnet",
+   "memoire_mo": 1786
+  }
+ }
+}
