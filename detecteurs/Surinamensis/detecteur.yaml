@@ -35,9 +35,9 @@ qc:
 
 aggregate:
   # Règle enregistrement : moins de 3 fenêtres positives, ou étalées sur moins de 5 s, et
-  # l'enregistrement est « suspect ». Non sourcée. 5 s contiennent 4 à 8 notes d'après Fouquet
-  # et al. 2015 (50-100 notes/min), 6 à 13 d'après les intervalles de Fouquet et al. 2018
-  # (0,37-0,86 s, n = 20, `ioi_range_s` de cibles.yaml) : les deux sources divergent, la règle de
+  # l'enregistrement est « suspect ». Non sourcée. 5 s contiennent 6 à 13 notes d'après les
+  # intervalles de Fouquet et al. 2018 (0,37-0,86 s, n = 20, `ioi_range_s` de cibles.yaml), 4 à 8
+  # d'après les 50-100 notes/min attribuées à Fouquet et al. 2015, non retrouvées : la règle de
   # 3 fenêtres sur 5 s tient dans les deux cas. Une fenêtre isolée est plus probablement un faux
   # ami (A. blanci dans la même bande, pluie dans 4,4-5,6 kHz). À calibrer sur les
   # enregistrements écoutés.

@@ -6,7 +6,7 @@ Détecteur du kwata (Ateles paniscus, atèle noir de Guyane), primate protégé 
 
 | Espèce ou taxon | Code | Nom court | Bande | Note | Rythme | Sources | Confiance |
 |---|---|---|---|---|---|---|---|
-| Ateles paniscus | `kwata` | kwata | 300–5 300 Hz (A. geoffroyi) | 0,4–3,5 s (A. geoffroyi) | pas de rythme (réponses en 0,44–3,30 s) | Ordóñez-Gómez et al. 2019 (566 cris, 35 adultes, A. geoffroyi) | faible |
+| Ateles paniscus | `kwata` | kwata | 300–5 300 Hz (A. geoffroyi) | 0,4–3,5 s (A. geoffroyi) | pas de rythme (1,87 ± 1,43 s entre deux cris d'un échange) | Ordóñez-Gómez et al. 2019 (566 cris, 35 adultes, A. geoffroyi) | faible |
 
 Détail, références complètes et divergences tranchées : en commentaire de `cibles.yaml`. Le code se choisit au début : le changer rendrait les étiquettes déjà posées inconnues.
 
@@ -40,6 +40,18 @@ Le fichier audio se retrouve par son nom sans extension ; si plusieurs enregistr
 
 Sur le PC du stage, ce détecteur ne lit pas `audio/` ni `data/` de ce dossier : son `local.yaml` (non versionné) pose une `paths.root` absolue, `F:/data/detecteurs/Kwata/`, sous laquelle sont l'audio, la base, les stocks, les rapports et les têtes. L'audio y est celui de jeux annotés publics (147 enregistrements), rangés par `scripts/tirs_pluie_kwata/preparer_jeux.py --projet Kwata` (lien dur, nom refait, table `annotations_recues/<jeu>.csv`, provenance) ; jeux retenus, licences et règles : `documentation/tirs-pluie-kwata/jeux-importes.md`. Sur une autre machine : télécharger les jeux sous `data/external/` (le `SOURCE.md` de chacun), relancer ce script avec `--appliquer`, puis le clic 1. Comparaison des encodeurs et des concurrents : `documentation/tirs-pluie-kwata/comparaison/Kwata.md`.
 
+## Ce que les sons publics permettent de dire
+
+Étude du 01/01/2027 ([`scripts/etude_kwata/RAPPORT.md`](../../scripts/etude_kwata/RAPPORT.md), décision n° 301, à relire par Léonard). Un positif est un fichier que sa fiche dit être un atèle (*Ateles*), dernière version de l'étiquette, intervalle encore valable, douteux exclus. Personne du projet n'a réécouté ces sons et aucun ne vient de nos enregistreurs.
+
+- **39 positifs sûrs, et non 43.** Quatre des 43 positifs de la base sont des extraits montés de bandes d'archive déjà présentes, dont trois classées douteuses. Sept seulement sont des *A. paniscus*, dont trois pris en forêt.
+- **Les 74 fichiers M4A d'iNaturalist se décodent sans ffmpeg**, avec Windows seul (`scripts/etude_kwata/decoder_m4a.ps1`). On passe alors à 85 positifs et 117 négatifs, 51 points positifs et 12 *A. paniscus*. Ils ne sont pas encore dans la base.
+- **Une tête apprise sur les atèles de zoo ne reconnaît pas le kwata de terrain** : la chance de classer un *A. paniscus* au-dessus d'un autre primate est de 0,53 [0,25 ; 0,78] (pile ou face : 0,50), sur 8 sons, contre 0,91 pour *A. geoffroyi*. Un chiffre « genre *Ateles* » s'accompagne donc toujours de celui d'*A. paniscus* seul.
+- **Les sorties déjà nommées des modèles répondent** : 0,97 [0,84 ; 1,00] pour la classe *A. paniscus* de Perch 2.0 et 0,97 [0,91 ; 1,00] pour celle de BirdNET 3.0.1, sur les mêmes 8 sons. C'est optimiste : les deux modèles ont sans doute appris ces sons. Pour *A. paniscus*, sa propre classe de Perch fait mieux que le maximum des six *Ateles* (0,90) ; celle de BirdNET 3.0.1 peut servir à tirer une seconde file.
+- **Confusions à craindre** : capucins, saki (4 points seulement) et, avec Perch, le hurleur.
+- **Un témoin par corrélation à comparer aux têtes.** [Passos et al. 2026](https://doi.org/10.1002/ajp.70234) comparent cinq outils sur les hennissements d'*A. geoffroyi* (71 cris de test, autre espèce que le kwata) : une corrélation avec huit templates par type de cri a un rappel et une précision de 0,59, un réseau appris de zéro 0,31 et 0,28. Chaque minute de leur test contient un cri : leur précision est optimiste. Détail : `documentation/biblio/veille-janvier-2027-autres-cibles.md`.
+- **Combien il en faut** : 60 positifs de points différents pour un rappel à ± 10 points s'il est de 0,8, et 93 s'il est de 0,5 (intervalle de Wilson) ; viser 93 tant qu'il est inconnu. La prochaine étape est d'écouter la file `kwata_perch_v1` en entier, puis de décider par la règle du protocole (§6) avec `scripts/tirs_pluie_kwata/estimer.py`.
+
 ## Les cinq clics
 
 Chaque lanceur existe en `.cmd` (Windows, double-clic) et en `.command` (macOS, double-clic dans le Finder ; Linux, depuis un terminal). Il retrouve seul ce dossier et la racine du dépôt, lance `uv run --project <dépôt> kit <ce dossier> …`, affiche le code de sortie, « Terminé » ou « Échec », et attend une touche. Il faut [uv](https://docs.astral.sh/uv/getting-started/installation/) ; le premier lancement installe l'environnement du dépôt (plusieurs Go). Tout ce qu'ils produisent va sous `data/` de ce dossier.
@@ -68,7 +80,7 @@ Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un no
 
 ## Limites
 
-- Transposer A. geoffroyi au kwata est une hypothèse. Sept enregistrements publics d'A. paniscus seulement (iNaturalist, 02/12/2026). Le seul détecteur d'Ateles publié a une précision de 53 % sur trois sites de test et d'environ 5 % en déploiement (Lawson et al. 2023) : prévoir l'écoute de chaque positif. 591 hennissements ont demandé 600 h d'écoute à Osa (Rizos et al. 2021) ; ils seront plus rares là où l'on chasse. Faux amis supposés : Alouatta, Sapajus, Saimiri, oiseaux à cris modulés, sifflets humains. Perch 2.0 et BirdNET+ V3.0 ont une sortie `Ateles paniscus`. Perch 2.0 : logits de la cible par `uv run python scripts/lancer.py kwata perch_v2 logit` (bloc `modeles_fondation` de `cibles.yaml`), hors des cinq clics, qui n'en gardent que les embeddings ; BirdNET+ V3.0 : sortie présente, pas encore d'extracteur.
+- Transposer A. geoffroyi au kwata est une hypothèse. Très peu de sons publics d'A. paniscus : 12 avec les M4A, dont 8 de terrain par 6 auteurs (section « Ce que les sons publics permettent de dire »). Le seul détecteur d'Ateles dont nous connaissons la précision en déploiement, appris sur A. geoffroyi, passe de 53 % sur trois sites de test à environ 5 % sur le terrain (Lawson et al. 2023) : prévoir l'écoute de chaque positif. 591 hennissements ont demandé 600 h d'écoute à Osa (Rizos et al. 2021) ; ils seront plus rares là où l'on chasse. Faux amis supposés : Alouatta, Sapajus, Saimiri, oiseaux à cris modulés, sifflets humains. Perch 2.0 et BirdNET+ V3.0 ont une sortie `Ateles paniscus`. Perch 2.0 : logits de la cible par `uv run python scripts/lancer.py kwata perch_v2 logit` (bloc `modeles_fondation` de `cibles.yaml`), hors des cinq clics, qui n'en gardent que les embeddings ; BirdNET 3.0.1 : quatre sorties *Ateles* (A. belzebuth, A. chamek, A. geoffroyi, A. paniscus ; indices 1104 à 1107), pas encore d'extracteur pour `scripts/lancer.py` ; `scripts/etude_kwata/encoder.py birdnet` les a lues pour l'étude.
 - Réglages de départ : bande, durées et agrégation sont à vérifier sur les premières annotations (`kit <dossier> onsets`, `check-grid`, notebooks d'exploration) ; le seuil des débuts de notes (`onset_k_mad`) n'est sourcé pour aucune cible.
 
 ## Ce qui n'est jamais committé

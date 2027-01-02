@@ -13,8 +13,8 @@ Détail, références complètes et divergences tranchées : en commentaire de `
 Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default.yaml`) :
 
 - heure de Guyane, UTC−3 (`recorder.filename_utc_offset_h: -3`) ;
-- heures de pic : 5 h–7 h et 18 h–20 h, heure locale (chant vers 5 h 30–6 h 30 et 18 h–19 h, Fouquet et al. 2013, arrondi avec une marge) ;
-- courbes d'activité (`activity.reference`) : mois forts janvier–mars, mois creux juillet–novembre (« cesse apparemment en juin » ; décembre inconnu) ;
+- heures de pic : 5 h–7 h et 17 h–20 h, heure locale (chant vers 5 h 30–6 h 30 et 18 h–19 h, Fouquet et al. 2013, arrondi avec une marge ; le soir commence à 17 h parce qu'un son public commence à 17 h 58 et que le tirage écarte un fichier commencé avant la plage) ;
+- courbes d'activité (`activity.reference`) : mois forts janvier–mars, mois creux juillet–octobre (« cesse apparemment en juin » ; novembre et décembre hors des deux listes, car des sons publics y sont datés) ;
 - agrégation : au moins 3 fenêtres positives étalées sur 4,5 s (non sourcée : deux grappes au moins) ;
 - toutes les têtes comparées (`pipeline.heads: [toutes]`, `benchmark.n_boot: 10000`, ≈ 10 × 2M/α pour Holm sur M = 25) ; seule la logistique est entraînée et score (`pipeline.score_heads`, défaut), à compléter par la meilleure du benchmark.
 
@@ -33,6 +33,8 @@ Une grappe de 0,33 s (0,24 à 0,5 s) de 4 notes le plus souvent (3 à 5), chaque
 Forêt entre 200 et 700 m, sur les massifs qui dépassent 400 m ; neuf populations connues à la description, séparées par les basses terres. Les mâles chantent la tête en bas sur les troncs, entre 0,5 et 2 m de haut, seulement au crépuscule et à l'aube : vers 18 h–19 h et 5 h 30–6 h 30. Le chant est le plus intense de janvier à mars, puis décline et semble cesser en juin (même source).
 
 **Deux écarts avec les sons publics** : sur cinq, un est daté de novembre et deux de décembre, hors de la saison forte ; et l'un des deux de décembre commence à 17 h 58. Le chant reprend donc avant janvier. Ne pas traiter novembre comme un mois sans chant, et enregistrer dès 17 h 30.
+
+**Un plan de pose déjà essayé** : [Courtois et al. 2016](https://www.cambridge.org/core/journals/oryx/article/taking-the-lead-on-climate-change-modelling-and-monitoring-the-fate-of-an-amazonian-frog/8BB9E432BCC20CCB82AEB546025F233C) ont suivi l'espèce sur 35 points d'écoute, de 130 à 330 m d'altitude, en quatre sessions de trois jours entre janvier et juin 2013, de 5 h à 7 h et de 17 h 30 à 19 h 30. Là où elle était présente, de janvier à avril, l'enregistrement de 2 h d'un seul soir la détectait avec une chance de 0,88, et celui d'un seul matin avec une chance de 0,71 ; en juin, cette chance tombait presque à zéro. Il faut donc poser les micros de janvier à avril. Deux soirs suffisent alors pour dépasser 0,95 (1 − 0,12 × 0,12 = 0,99 si les soirs sont indépendants) ; avec les seuls matins, il en faut trois (calcul de nous). L'article parle de deux « recording sessions », mais son calcul part de la chance d'un soir, et non d'une session de trois jours. Elle était presque absente à 130 m et presque partout au-dessus de 280 m. Limites : une seule étude, une seule saison, et une page lue deux fois par un outil de synthèse : l'article ne définit pas clairement l'unité de ces chances, à relire dans le texte avant de les citer.
 
 ### Ce qu'il faut réunir
 
@@ -55,7 +57,7 @@ Les licences « NC » interdisent l'usage commercial ; toutes demandent de citer
 
 ### Ce que les encodeurs connaissent
 
-Perch 2.0 a une classe « Pristimantis espedeus », et aussi P. inguinalis, P. chiastonotus, P. gutturalis et P. zeuctotylus, ses voisins de Guyane. La préversion 3.1 de BirdNET 3.0 a aussi l'espèce ; la liste de la version finale 3.0.1 n'est pas sur ce poste. BirdNET 2.4 n'a aucun Pristimantis. Une classe présente permet de **classer** des enregistrements à écouter, pas de dire que l'espèce est là.
+Perch 2.0 a une classe « Pristimantis espedeus », et aussi P. inguinalis, P. chiastonotus, P. gutturalis et P. zeuctotylus, ses voisins de Guyane. BirdNET 3.0 a aussi l'espèce, mais apprise sur moins de 3 minutes de son (0,046 h, taxonomie officielle lue le 01/01/2027, qui ne précise pas la version 3.0.1). BirdNET 2.4 n'a aucun Pristimantis. Une classe présente permet de **classer** des enregistrements à écouter, pas de dire que l'espèce est là : une fois l'audio inventorié, `uv run python scripts/lancer.py espedeus perch_v2 logit` donne ce score (bloc `modeles_fondation` de `cibles.yaml` ; commande pas encore essayée sur de vrais sons de ce projet).
 
 ### Essai des réglages sur des chants inventés
 
@@ -68,7 +70,7 @@ Commandes à lancer depuis la racine du dépôt. Celles des étapes 2 et 3 ont �
 1. **Jour 1, demander et ranger.** Écrire aux sources ci-dessus. Ranger ce qui arrive dans `audio/<jeu>/<site>/<micro>/`, avec un dossier par provenance. Régler l'heure des enregistreurs dans `detecteur.yaml` (`recorder.filename_tz_h`) avant la suite.
 2. **Jour 1, inventaire.** `uv run kit espedeus pipeline inventaire`, puis lire `data/reports/inventaire.md` : nombre de points, heures couvertes, fichiers écartés et pourquoi.
 3. **Jour 2, débuts de notes.** `uv run kit espedeus onsets`. Regarder si les notes viennent par grappes de 3 à 5, à 0,06–0,15 s l'une de l'autre : une note isolée n'est pas cette espèce.
-4. **Jour 2, file d'écoute au hasard, aux heures de chant.** `uv run kit espedeus candidates --random 20 --name semaine1` : vingt enregistrements tirés sans regarder aucun score, parmi ceux qui commencent aux heures de `peak_hours_local` (5 h–7 h et 18 h–20 h). Le poste fait écouter chacun en entier, jusqu'à 5 minutes. Cette file permet d'estimer une fréquence de présence **à ces heures-là**, pas sur la journée. Ne pas prendre ici `--entiers`, qui tire à toutes les heures : avec des enregistreurs qui tournent jour et nuit, deux ou trois écoutes sur vingt seulement tomberaient aux heures de chant, et une semaine sans rien entendre ne dirait rien de l'espèce. Un fichier qui commence avant 18 h ou dont l'heure est inconnue n'est pas tiré : programmer des fichiers courts (quelques minutes), de 17 h 30 à 19 h 30 et de 5 h à 7 h, et avancer à 17 h la plage du soir de `peak_hours_local` dans `detecteur.yaml` pour garder ceux de 17 h 30.
+4. **Jour 2, file d'écoute au hasard, aux heures de chant.** `uv run kit espedeus candidates --random 20 --name semaine1` : vingt enregistrements tirés sans regarder aucun score, parmi ceux qui commencent aux heures de `peak_hours_local` (5 h–7 h et 17 h–20 h). Le poste fait écouter chacun en entier, jusqu'à 5 minutes. Cette file permet d'estimer une fréquence de présence **à ces heures-là**, pas sur la journée. Ne pas prendre ici `--entiers`, qui tire à toutes les heures : avec des enregistreurs qui tournent jour et nuit, deux ou trois écoutes sur vingt seulement tomberaient aux heures de chant, et une semaine sans rien entendre ne dirait rien de l'espèce. Un fichier qui commence avant 17 h ou dont l'heure est inconnue n'est pas tiré : programmer des fichiers courts (quelques minutes), de 17 h 30 à 19 h 30 et de 5 h à 7 h. Avec des enregistreurs qui tournent sans arrêt, une partie des fichiers tirés entre 17 h et 17 h 30 tombera avant le chant.
 5. **Jours 3 et 4, écouter.** `uv run kit espedeus annotate`. Tracer chaque note nette, choisir l'étiquette « douteux » au moindre doute, et faire confirmer les premiers positifs par une personne qui connaît l'espèce.
 6. **Jour 5, corriger les réglages.** `uv run kit espedeus check-grid`, puis comparer les notes tracées aux bornes de `cibles.yaml` (bande, durée, intervalle). La température n'est pas publiée pour cette espèce : la noter à chaque enregistrement.
 7. **Ensuite seulement** : `uv run kit espedeus pipeline encodage tetes`, quand les positifs viennent d'au moins cinq points d'écoute. Avant, les têtes n'ont rien à apprendre de fiable.
@@ -118,7 +120,7 @@ Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un no
 
 ## Limites
 
-- Trois enregistrements ; les heures et la saison viennent d'une description, pas d'un suivi. Des notes de 0,02 s se séparent peut-être mal dans les débuts de notes (lissage de 0,01 s) : à vérifier avec `kit espedeus onsets` avant d'utiliser le rythme. Faux amis (même source) : P. inguinalis (une note vers 3 kHz toutes les 3–5 s), Pristimantis sp. 1 (grappes de 7–10 notes vers 4 kHz) ; P. chiastonotus, P. zeuctotylus et P. gutturalis, syntopiques, n'ont pas été comparés.
+- Trois enregistrements ; les heures et la saison viennent d'une description, pas d'un suivi. Des notes de 0,02 s se séparent bien sur des chants de synthèse peu bruités, beaucoup moins à 5 dB ou avec une forte réverbération : à vérifier sur de vrais sons avec `kit espedeus onsets` avant d'utiliser le rythme. Faux amis (même source) : P. inguinalis (une note vers 3 kHz toutes les 3–5 s), Pristimantis sp. 1 (grappes de 7–10 notes vers 4 kHz) ; P. chiastonotus, P. zeuctotylus et P. gutturalis, syntopiques, n'ont pas été comparés.
 - Réglages de départ : bande, durées et agrégation sont à vérifier sur les premières annotations (`kit <dossier> onsets`, `check-grid`, notebooks d'exploration) ; le seuil des débuts de notes (`onset_k_mad`) n'est sourcé pour aucune cible.
 
 ## Ce qui n'est jamais committé

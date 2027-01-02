@@ -1,0 +1,6 @@
+programme,heures_par_jour,"tout_lu, deux pics","30_min_lues, deux pics","tout_lu, milieu de journée","30_min_lues, milieu de journée","tout_lu, régulier","30_min_lues, régulier",go_par_jour,"Song Meter Mini 2, 8 piles AA alcalines","Song Meter Mini 2, 6 accus lithium-ion","AudioMoth, 3 piles AA alcalines"
+"jour et nuit, sans arrêt",24.0,1.0,0.926,1.0,0.885,1.0,0.993,8.29,11.8,29.6,5.4
+"5 h-19 h, sans arrêt",14.0,1.0,0.993,1.0,0.984,1.0,1.0,4.84,19.9,49.8,9.1
+"5 h-19 h, 2 min sur 10",2.8,1.0,0.995,1.0,0.984,1.0,1.0,0.97,85.5,214.6,40.5
+"5 h-19 h, 2 min sur 30",0.93,0.997,0.993,0.99,0.981,1.0,1.0,0.32,190.7,478.5,95.7
+"ciblé 6 h-9 h et 15 h-17 h, sans arrêt",5.0,1.0,1.0,0.991,0.92,1.0,1.0,1.73,51.8,130.1,24.1

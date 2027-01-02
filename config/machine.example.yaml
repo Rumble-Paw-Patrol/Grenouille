@@ -2,6 +2,10 @@
 # config/machine.yaml (ignoré par git) et adapter. Pris d'office s'il existe, après le
 # detecteur.yaml du détecteur et avant son fichier local (detecteurs/<Nom>/local.yaml) ou le
 # fichier de --config, qui l'emportent.
+# Deux variables d'environnement, lues au démarrage du kit (elles ne s'écrivent pas ici ; donner
+# des chemins complets) :
+# - KIT_MACHINE : un autre fichier que config/machine.yaml ; absent, il est ignoré sans message ;
+# - KIT_PROJETS : le dossier des projets, à la place de detecteurs/ (il ne s'y ajoute pas).
 # Ce qui est propre à un détecteur sur cette machine (racine de ses enregistrements, sa base)
 # va dans son fichier local, pas ici.
 

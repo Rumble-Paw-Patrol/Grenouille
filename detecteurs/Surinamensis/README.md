@@ -6,7 +6,7 @@ Détecteur d'Anomaloglossus surinamensis, petite grenouille diurne des têtes de
 
 | Espèce ou taxon | Code | Nom court | Bande | Note | Rythme | Sources | Confiance |
 |---|---|---|---|---|---|---|---|
-| Anomaloglossus surinamensis | `surinamensis` | A. surinamensis | 4 450–5 450 Hz | 0,028–0,037 s, une note tonale | 0,37–0,86 s entre notes (70–160 notes/min ; 50–100 d'après Fouquet et al. 2015, divergence non tranchée) | Fouquet et al. 2018 (n = 20) ; Fouquet et al. 2015 | moyenne |
+| Anomaloglossus surinamensis | `surinamensis` | A. surinamensis | 4 450–5 450 Hz | 0,028–0,037 s, une note tonale | 0,37–0,86 s entre notes (environ 100 notes/min en moyenne, 70–150 aux bornes ; les 50–100 attribuées à Fouquet et al. 2015 n'ont pas été retrouvées) | Fouquet et al. 2018 (n = 20) ; Fouquet et al. 2015 | moyenne |
 
 Détail, références complètes et divergences tranchées : en commentaire de `cibles.yaml`. Le code se choisit au début : le changer rendrait les étiquettes déjà posées inconnues.
 
@@ -49,7 +49,7 @@ Recherche du 01/01/2027 dans le catalogue [GBIF](https://api.gbif.org/v1/occurre
 
 ### Ce que les encodeurs connaissent
 
-Perch 2.0 a une classe « Anomaloglossus surinamensis » ; BirdNET 2.4 n'a aucun Anomaloglossus. La préversion 3.1 de BirdNET 3.0 n'a qu'A. baeobatrachus ; la liste de la version finale 3.0.1 n'est pas sur ce poste, la question reste ouverte pour elle. Une classe présente permet de **classer** des enregistrements à écouter, pas de dire que l'espèce est là.
+Perch 2.0 a une classe « Anomaloglossus surinamensis » ; BirdNET 2.4 n'a aucun Anomaloglossus. BirdNET 3.0 n'a pas de classe pour elle : sa taxonomie officielle indique 0,078 h de son et ne dit pas pourquoi l'espèce n'a pas été gardée (lue le 01/01/2027 ; elle ne précise pas la version 3.0.1). La durée seule ne l'explique pas : P. espedeus a une classe avec 0,046 h. Une classe présente permet de **classer** des enregistrements à écouter, pas de dire que l'espèce est là : une fois l'audio inventorié, `uv run python scripts/lancer.py surinamensis perch_v2 logit` donne ce score (bloc `modeles_fondation` de `cibles.yaml` ; commande pas encore essayée sur de vrais sons de ce projet).
 
 ### Essai des réglages sur des chants inventés
 

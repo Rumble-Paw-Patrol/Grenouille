@@ -1,0 +1,1009 @@
+cas,quand,mois,points,jours,poses,chance_jours_communs,chance_jours_a_part
+comme l'étude,soir,janvier-avril,1,1,1,0.882,0.882
+comme l'étude,soir,janvier-avril,1,1,2,0.986,0.986
+comme l'étude,soir,janvier-avril,3,1,1,0.993,0.998
+comme l'étude,soir,janvier-avril,3,1,2,1.0,1.0
+comme l'étude,soir,janvier-avril,5,1,1,0.999,1.0
+comme l'étude,soir,janvier-avril,5,1,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",1,1,1,0.441,0.441
+comme l'étude,soir,"novembre, décembre, mai",1,1,2,0.688,0.688
+comme l'étude,soir,"novembre, décembre, mai",3,1,1,0.497,0.825
+comme l'étude,soir,"novembre, décembre, mai",3,1,2,0.747,0.969
+comme l'étude,soir,"novembre, décembre, mai",5,1,1,0.5,0.945
+comme l'étude,soir,"novembre, décembre, mai",5,1,2,0.75,0.997
+comme l'étude,soir,janvier-avril,1,2,1,0.976,0.976
+comme l'étude,soir,janvier-avril,1,2,2,0.999,0.999
+comme l'étude,soir,janvier-avril,3,2,1,1.0,1.0
+comme l'étude,soir,janvier-avril,3,2,2,1.0,1.0
+comme l'étude,soir,janvier-avril,5,2,1,1.0,1.0
+comme l'étude,soir,janvier-avril,5,2,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",1,2,1,0.665,0.665
+comme l'étude,soir,"novembre, décembre, mai",1,2,2,0.888,0.888
+comme l'étude,soir,"novembre, décembre, mai",3,2,1,0.722,0.962
+comme l'étude,soir,"novembre, décembre, mai",3,2,2,0.923,0.999
+comme l'étude,soir,"novembre, décembre, mai",5,2,1,0.725,0.996
+comme l'étude,soir,"novembre, décembre, mai",5,2,2,0.924,1.0
+comme l'étude,soir,janvier-avril,1,3,1,0.993,0.993
+comme l'étude,soir,janvier-avril,1,3,2,1.0,1.0
+comme l'étude,soir,janvier-avril,3,3,1,1.0,1.0
+comme l'étude,soir,janvier-avril,3,3,2,1.0,1.0
+comme l'étude,soir,janvier-avril,5,3,1,1.0,1.0
+comme l'étude,soir,janvier-avril,5,3,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",1,3,1,0.788,0.788
+comme l'étude,soir,"novembre, décembre, mai",1,3,2,0.955,0.955
+comme l'étude,soir,"novembre, décembre, mai",3,3,1,0.835,0.991
+comme l'étude,soir,"novembre, décembre, mai",3,3,2,0.973,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,3,1,0.837,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,3,2,0.973,1.0
+comme l'étude,soir,janvier-avril,1,5,1,0.999,0.999
+comme l'étude,soir,janvier-avril,1,5,2,1.0,1.0
+comme l'étude,soir,janvier-avril,3,5,1,1.0,1.0
+comme l'étude,soir,janvier-avril,3,5,2,1.0,1.0
+comme l'étude,soir,janvier-avril,5,5,1,1.0,1.0
+comme l'étude,soir,janvier-avril,5,5,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",1,5,1,0.904,0.904
+comme l'étude,soir,"novembre, décembre, mai",1,5,2,0.991,0.991
+comme l'étude,soir,"novembre, décembre, mai",3,5,1,0.932,0.999
+comme l'étude,soir,"novembre, décembre, mai",3,5,2,0.995,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,5,1,0.933,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,5,2,0.996,1.0
+comme l'étude,soir,janvier-avril,1,7,1,1.0,1.0
+comme l'étude,soir,janvier-avril,1,7,2,1.0,1.0
+comme l'étude,soir,janvier-avril,3,7,1,1.0,1.0
+comme l'étude,soir,janvier-avril,3,7,2,1.0,1.0
+comme l'étude,soir,janvier-avril,5,7,1,1.0,1.0
+comme l'étude,soir,janvier-avril,5,7,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",1,7,1,0.951,0.951
+comme l'étude,soir,"novembre, décembre, mai",1,7,2,0.998,0.998
+comme l'étude,soir,"novembre, décembre, mai",3,7,1,0.968,1.0
+comme l'étude,soir,"novembre, décembre, mai",3,7,2,0.999,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,7,1,0.968,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,7,2,0.999,1.0
+comme l'étude,soir,janvier-avril,1,10,1,1.0,1.0
+comme l'étude,soir,janvier-avril,1,10,2,1.0,1.0
+comme l'étude,soir,janvier-avril,3,10,1,1.0,1.0
+comme l'étude,soir,janvier-avril,3,10,2,1.0,1.0
+comme l'étude,soir,janvier-avril,5,10,1,1.0,1.0
+comme l'étude,soir,janvier-avril,5,10,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",1,10,1,0.979,0.979
+comme l'étude,soir,"novembre, décembre, mai",1,10,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",3,10,1,0.987,1.0
+comme l'étude,soir,"novembre, décembre, mai",3,10,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,10,1,0.987,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,10,2,1.0,1.0
+comme l'étude,soir,janvier-avril,1,14,1,1.0,1.0
+comme l'étude,soir,janvier-avril,1,14,2,1.0,1.0
+comme l'étude,soir,janvier-avril,3,14,1,1.0,1.0
+comme l'étude,soir,janvier-avril,3,14,2,1.0,1.0
+comme l'étude,soir,janvier-avril,5,14,1,1.0,1.0
+comme l'étude,soir,janvier-avril,5,14,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",1,14,1,0.992,0.992
+comme l'étude,soir,"novembre, décembre, mai",1,14,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",3,14,1,0.995,1.0
+comme l'étude,soir,"novembre, décembre, mai",3,14,2,1.0,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,14,1,0.995,1.0
+comme l'étude,soir,"novembre, décembre, mai",5,14,2,1.0,1.0
+comme l'étude,matin,janvier-avril,1,1,1,0.711,0.711
+comme l'étude,matin,janvier-avril,1,1,2,0.916,0.916
+comme l'étude,matin,janvier-avril,3,1,1,0.956,0.976
+comme l'étude,matin,janvier-avril,3,1,2,0.998,0.999
+comme l'étude,matin,janvier-avril,5,1,1,0.99,0.998
+comme l'étude,matin,janvier-avril,5,1,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",1,1,1,0.355,0.355
+comme l'étude,matin,"novembre, décembre, mai",1,1,2,0.585,0.585
+comme l'étude,matin,"novembre, décembre, mai",3,1,1,0.478,0.732
+comme l'étude,matin,"novembre, décembre, mai",3,1,2,0.728,0.928
+comme l'étude,matin,"novembre, décembre, mai",5,1,1,0.495,0.889
+comme l'étude,matin,"novembre, décembre, mai",5,1,2,0.745,0.988
+comme l'étude,matin,janvier-avril,1,2,1,0.896,0.896
+comme l'étude,matin,janvier-avril,1,2,2,0.989,0.989
+comme l'étude,matin,janvier-avril,3,2,1,0.994,0.999
+comme l'étude,matin,janvier-avril,3,2,2,1.0,1.0
+comme l'étude,matin,janvier-avril,5,2,1,0.999,1.0
+comme l'étude,matin,janvier-avril,5,2,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",1,2,1,0.566,0.566
+comme l'étude,matin,"novembre, décembre, mai",1,2,2,0.812,0.812
+comme l'étude,matin,"novembre, décembre, mai",3,2,1,0.704,0.918
+comme l'étude,matin,"novembre, décembre, mai",3,2,2,0.912,0.993
+comme l'étude,matin,"novembre, décembre, mai",5,2,1,0.72,0.985
+comme l'étude,matin,"novembre, décembre, mai",5,2,2,0.922,1.0
+comme l'étude,matin,janvier-avril,1,3,1,0.956,0.956
+comme l'étude,matin,janvier-avril,1,3,2,0.998,0.998
+comme l'étude,matin,janvier-avril,3,3,1,0.999,1.0
+comme l'étude,matin,janvier-avril,3,3,2,1.0,1.0
+comme l'étude,matin,janvier-avril,5,3,1,1.0,1.0
+comme l'étude,matin,janvier-avril,5,3,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",1,3,1,0.698,0.698
+comme l'étude,matin,"novembre, décembre, mai",1,3,2,0.909,0.909
+comme l'étude,matin,"novembre, décembre, mai",3,3,1,0.821,0.972
+comme l'étude,matin,"novembre, décembre, mai",3,3,2,0.968,0.999
+comme l'étude,matin,"novembre, décembre, mai",5,3,1,0.834,0.997
+comme l'étude,matin,"novembre, décembre, mai",5,3,2,0.972,1.0
+comme l'étude,matin,janvier-avril,1,5,1,0.99,0.99
+comme l'étude,matin,janvier-avril,1,5,2,1.0,1.0
+comme l'étude,matin,janvier-avril,3,5,1,1.0,1.0
+comme l'étude,matin,janvier-avril,3,5,2,1.0,1.0
+comme l'étude,matin,janvier-avril,5,5,1,1.0,1.0
+comme l'étude,matin,janvier-avril,5,5,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",1,5,1,0.84,0.84
+comme l'étude,matin,"novembre, décembre, mai",1,5,2,0.975,0.975
+comme l'étude,matin,"novembre, décembre, mai",3,5,1,0.924,0.996
+comme l'étude,matin,"novembre, décembre, mai",3,5,2,0.994,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,5,1,0.932,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,5,2,0.995,1.0
+comme l'étude,matin,janvier-avril,1,7,1,0.997,0.997
+comme l'étude,matin,janvier-avril,1,7,2,1.0,1.0
+comme l'étude,matin,janvier-avril,3,7,1,1.0,1.0
+comme l'étude,matin,janvier-avril,3,7,2,1.0,1.0
+comme l'étude,matin,janvier-avril,5,7,1,1.0,1.0
+comme l'étude,matin,janvier-avril,5,7,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",1,7,1,0.908,0.908
+comme l'étude,matin,"novembre, décembre, mai",1,7,2,0.992,0.992
+comme l'étude,matin,"novembre, décembre, mai",3,7,1,0.963,0.999
+comme l'étude,matin,"novembre, décembre, mai",3,7,2,0.999,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,7,1,0.967,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,7,2,0.999,1.0
+comme l'étude,matin,janvier-avril,1,10,1,0.999,0.999
+comme l'étude,matin,janvier-avril,1,10,2,1.0,1.0
+comme l'étude,matin,janvier-avril,3,10,1,1.0,1.0
+comme l'étude,matin,janvier-avril,3,10,2,1.0,1.0
+comme l'étude,matin,janvier-avril,5,10,1,1.0,1.0
+comme l'étude,matin,janvier-avril,5,10,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",1,10,1,0.955,0.955
+comme l'étude,matin,"novembre, décembre, mai",1,10,2,0.998,0.998
+comme l'étude,matin,"novembre, décembre, mai",3,10,1,0.985,1.0
+comme l'étude,matin,"novembre, décembre, mai",3,10,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,10,1,0.987,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,10,2,1.0,1.0
+comme l'étude,matin,janvier-avril,1,14,1,1.0,1.0
+comme l'étude,matin,janvier-avril,1,14,2,1.0,1.0
+comme l'étude,matin,janvier-avril,3,14,1,1.0,1.0
+comme l'étude,matin,janvier-avril,3,14,2,1.0,1.0
+comme l'étude,matin,janvier-avril,5,14,1,1.0,1.0
+comme l'étude,matin,janvier-avril,5,14,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",1,14,1,0.98,0.98
+comme l'étude,matin,"novembre, décembre, mai",1,14,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",3,14,1,0.994,1.0
+comme l'étude,matin,"novembre, décembre, mai",3,14,2,1.0,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,14,1,0.995,1.0
+comme l'étude,matin,"novembre, décembre, mai",5,14,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,1,1,1,0.966,0.966
+comme l'étude,soir et matin,janvier-avril,1,1,2,0.999,0.999
+comme l'étude,soir et matin,janvier-avril,3,1,1,0.999,1.0
+comme l'étude,soir et matin,janvier-avril,3,1,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,1,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,1,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",1,1,1,0.483,0.483
+comme l'étude,soir et matin,"novembre, décembre, mai",1,1,2,0.733,0.733
+comme l'étude,soir et matin,"novembre, décembre, mai",3,1,1,0.5,0.862
+comme l'étude,soir et matin,"novembre, décembre, mai",3,1,2,0.75,0.981
+comme l'étude,soir et matin,"novembre, décembre, mai",5,1,1,0.5,0.963
+comme l'étude,soir et matin,"novembre, décembre, mai",5,1,2,0.75,0.999
+comme l'étude,soir et matin,janvier-avril,1,2,1,0.996,0.996
+comme l'étude,soir et matin,janvier-avril,1,2,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,2,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,2,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,2,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,2,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",1,2,1,0.708,0.708
+comme l'étude,soir et matin,"novembre, décembre, mai",1,2,2,0.915,0.915
+comme l'étude,soir et matin,"novembre, décembre, mai",3,2,1,0.725,0.975
+comme l'étude,soir et matin,"novembre, décembre, mai",3,2,2,0.924,0.999
+comme l'étude,soir et matin,"novembre, décembre, mai",5,2,1,0.725,0.998
+comme l'étude,soir et matin,"novembre, décembre, mai",5,2,2,0.924,1.0
+comme l'étude,soir et matin,janvier-avril,1,3,1,0.999,0.999
+comme l'étude,soir et matin,janvier-avril,1,3,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,3,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,3,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,3,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,3,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",1,3,1,0.824,0.824
+comme l'étude,soir et matin,"novembre, décembre, mai",1,3,2,0.969,0.969
+comme l'étude,soir et matin,"novembre, décembre, mai",3,3,1,0.837,0.995
+comme l'étude,soir et matin,"novembre, décembre, mai",3,3,2,0.973,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,3,1,0.837,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,3,2,0.974,1.0
+comme l'étude,soir et matin,janvier-avril,1,5,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,1,5,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,5,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,5,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,5,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,5,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",1,5,1,0.926,0.926
+comme l'étude,soir et matin,"novembre, décembre, mai",1,5,2,0.995,0.995
+comme l'étude,soir et matin,"novembre, décembre, mai",3,5,1,0.933,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",3,5,2,0.996,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,5,1,0.934,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,5,2,0.996,1.0
+comme l'étude,soir et matin,janvier-avril,1,7,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,1,7,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,7,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,7,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,7,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,7,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",1,7,1,0.964,0.964
+comme l'étude,soir et matin,"novembre, décembre, mai",1,7,2,0.999,0.999
+comme l'étude,soir et matin,"novembre, décembre, mai",3,7,1,0.968,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",3,7,2,0.999,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,7,1,0.968,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,7,2,0.999,1.0
+comme l'étude,soir et matin,janvier-avril,1,10,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,1,10,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,10,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,10,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,10,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,10,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",1,10,1,0.986,0.986
+comme l'étude,soir et matin,"novembre, décembre, mai",1,10,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",3,10,1,0.987,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",3,10,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,10,1,0.987,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,10,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,1,14,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,1,14,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,14,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,3,14,2,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,14,1,1.0,1.0
+comme l'étude,soir et matin,janvier-avril,5,14,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",1,14,1,0.995,0.995
+comme l'étude,soir et matin,"novembre, décembre, mai",1,14,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",3,14,1,0.995,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",3,14,2,1.0,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,14,1,0.995,1.0
+comme l'étude,soir et matin,"novembre, décembre, mai",5,14,2,1.0,1.0
+dix fois moins de mâles,soir,janvier-avril,1,1,1,0.192,0.192
+dix fois moins de mâles,soir,janvier-avril,1,1,2,0.348,0.348
+dix fois moins de mâles,soir,janvier-avril,3,1,1,0.437,0.473
+dix fois moins de mâles,soir,janvier-avril,3,1,2,0.683,0.723
+dix fois moins de mâles,soir,janvier-avril,5,1,1,0.583,0.656
+dix fois moins de mâles,soir,janvier-avril,5,1,2,0.826,0.882
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,1,1,0.096,0.096
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,1,2,0.183,0.183
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,1,1,0.219,0.262
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,1,2,0.39,0.455
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,1,1,0.291,0.397
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,1,2,0.498,0.636
+dix fois moins de mâles,soir,janvier-avril,1,2,1,0.332,0.332
+dix fois moins de mâles,soir,janvier-avril,1,2,2,0.554,0.554
+dix fois moins de mâles,soir,janvier-avril,3,2,1,0.634,0.702
+dix fois moins de mâles,soir,janvier-avril,3,2,2,0.866,0.911
+dix fois moins de mâles,soir,janvier-avril,5,2,1,0.766,0.867
+dix fois moins de mâles,soir,janvier-avril,5,2,2,0.945,0.982
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,2,1,0.178,0.178
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,2,2,0.324,0.324
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,2,1,0.371,0.445
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,2,2,0.605,0.691
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,2,1,0.473,0.625
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,2,2,0.722,0.859
+dix fois moins de mâles,soir,janvier-avril,1,3,1,0.437,0.437
+dix fois moins de mâles,soir,janvier-avril,1,3,2,0.683,0.683
+dix fois moins de mâles,soir,janvier-avril,3,3,1,0.741,0.822
+dix fois moins de mâles,soir,janvier-avril,3,3,2,0.933,0.968
+dix fois moins de mâles,soir,janvier-avril,5,3,1,0.848,0.944
+dix fois moins de mâles,soir,janvier-avril,5,3,2,0.977,0.997
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,3,1,0.248,0.248
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,3,2,0.435,0.435
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,3,1,0.482,0.575
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,3,2,0.732,0.819
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,3,1,0.593,0.76
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,3,2,0.834,0.942
+dix fois moins de mâles,soir,janvier-avril,1,5,1,0.583,0.583
+dix fois moins de mâles,soir,janvier-avril,1,5,2,0.826,0.826
+dix fois moins de mâles,soir,janvier-avril,3,5,1,0.848,0.927
+dix fois moins de mâles,soir,janvier-avril,3,5,2,0.977,0.995
+dix fois moins de mâles,soir,janvier-avril,5,5,1,0.919,0.987
+dix fois moins de mâles,soir,janvier-avril,5,5,2,0.994,1.0
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,5,1,0.362,0.362
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,5,2,0.593,0.593
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,5,1,0.629,0.74
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,5,2,0.863,0.933
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,5,1,0.736,0.894
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,5,2,0.931,0.989
+dix fois moins de mâles,soir,janvier-avril,1,7,1,0.677,0.677
+dix fois moins de mâles,soir,janvier-avril,1,7,2,0.895,0.895
+dix fois moins de mâles,soir,janvier-avril,3,7,1,0.899,0.966
+dix fois moins de mâles,soir,janvier-avril,3,7,2,0.99,0.999
+dix fois moins de mâles,soir,janvier-avril,5,7,1,0.949,0.996
+dix fois moins de mâles,soir,janvier-avril,5,7,2,0.997,1.0
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,7,1,0.45,0.45
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,7,2,0.698,0.698
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,7,1,0.72,0.834
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,7,2,0.922,0.972
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,7,1,0.815,0.95
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,7,2,0.966,0.997
+dix fois moins de mâles,soir,janvier-avril,1,10,1,0.766,0.766
+dix fois moins de mâles,soir,janvier-avril,1,10,2,0.945,0.945
+dix fois moins de mâles,soir,janvier-avril,3,10,1,0.937,0.987
+dix fois moins de mâles,soir,janvier-avril,3,10,2,0.996,1.0
+dix fois moins de mâles,soir,janvier-avril,5,10,1,0.97,0.999
+dix fois moins de mâles,soir,janvier-avril,5,10,2,0.999,1.0
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,10,1,0.55,0.55
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,10,2,0.797,0.797
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,10,1,0.804,0.909
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,10,2,0.961,0.992
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,10,1,0.88,0.981
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,10,2,0.986,1.0
+dix fois moins de mâles,soir,janvier-avril,1,14,1,0.836,0.836
+dix fois moins de mâles,soir,janvier-avril,1,14,2,0.973,0.973
+dix fois moins de mâles,soir,janvier-avril,3,14,1,0.961,0.996
+dix fois moins de mâles,soir,janvier-avril,3,14,2,0.998,1.0
+dix fois moins de mâles,soir,janvier-avril,5,14,1,0.982,1.0
+dix fois moins de mâles,soir,janvier-avril,5,14,2,1.0,1.0
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,14,1,0.643,0.643
+dix fois moins de mâles,soir,"novembre, décembre, mai",1,14,2,0.873,0.873
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,14,1,0.866,0.955
+dix fois moins de mâles,soir,"novembre, décembre, mai",3,14,2,0.982,0.998
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,14,1,0.924,0.994
+dix fois moins de mâles,soir,"novembre, décembre, mai",5,14,2,0.994,1.0
+dix fois moins de mâles,matin,janvier-avril,1,1,1,0.117,0.117
+dix fois moins de mâles,matin,janvier-avril,1,1,2,0.22,0.22
+dix fois moins de mâles,matin,janvier-avril,3,1,1,0.285,0.311
+dix fois moins de mâles,matin,janvier-avril,3,1,2,0.489,0.525
+dix fois moins de mâles,matin,janvier-avril,5,1,1,0.4,0.462
+dix fois moins de mâles,matin,janvier-avril,5,1,2,0.64,0.711
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,1,1,0.058,0.058
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,1,2,0.113,0.113
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,1,1,0.143,0.165
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,1,2,0.265,0.303
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,1,1,0.2,0.26
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,1,2,0.36,0.452
+dix fois moins de mâles,matin,janvier-avril,1,2,1,0.21,0.21
+dix fois moins de mâles,matin,janvier-avril,1,2,2,0.375,0.375
+dix fois moins de mâles,matin,janvier-avril,3,2,1,0.445,0.506
+dix fois moins de mâles,matin,janvier-avril,3,2,2,0.692,0.756
+dix fois moins de mâles,matin,janvier-avril,5,2,1,0.574,0.691
+dix fois moins de mâles,matin,janvier-avril,5,2,2,0.819,0.905
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,2,1,0.11,0.11
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,2,2,0.208,0.208
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,2,1,0.251,0.295
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,2,2,0.439,0.504
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,2,1,0.338,0.442
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,2,2,0.562,0.689
+dix fois moins de mâles,matin,janvier-avril,1,3,1,0.285,0.285
+dix fois moins de mâles,matin,janvier-avril,1,3,2,0.489,0.489
+dix fois moins de mâles,matin,janvier-avril,3,3,1,0.548,0.635
+dix fois moins de mâles,matin,janvier-avril,3,3,2,0.796,0.866
+dix fois moins de mâles,matin,janvier-avril,5,3,1,0.671,0.813
+dix fois moins de mâles,matin,janvier-avril,5,3,2,0.892,0.965
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,3,1,0.156,0.156
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,3,2,0.288,0.288
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,3,1,0.336,0.4
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,3,2,0.558,0.64
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,3,1,0.438,0.573
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,3,2,0.684,0.818
+dix fois moins de mâles,matin,janvier-avril,1,5,1,0.4,0.4
+dix fois moins de mâles,matin,janvier-avril,1,5,2,0.64,0.64
+dix fois moins de mâles,matin,janvier-avril,3,5,1,0.671,0.784
+dix fois moins de mâles,matin,janvier-avril,3,5,2,0.892,0.954
+dix fois moins de mâles,matin,janvier-avril,5,5,1,0.775,0.922
+dix fois moins de mâles,matin,janvier-avril,5,5,2,0.949,0.994
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,5,1,0.236,0.236
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,5,2,0.416,0.416
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,5,1,0.46,0.554
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,5,2,0.708,0.801
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,5,1,0.572,0.739
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,5,2,0.817,0.932
+dix fois moins de mâles,matin,janvier-avril,1,7,1,0.484,0.484
+dix fois moins de mâles,matin,janvier-avril,1,7,2,0.734,0.734
+dix fois moins de mâles,matin,janvier-avril,3,7,1,0.742,0.863
+dix fois moins de mâles,matin,janvier-avril,3,7,2,0.934,0.981
+dix fois moins de mâles,matin,janvier-avril,5,7,1,0.83,0.963
+dix fois moins de mâles,matin,janvier-avril,5,7,2,0.971,0.999
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,7,1,0.301,0.301
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,7,2,0.512,0.512
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,7,1,0.546,0.659
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,7,2,0.793,0.884
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,7,1,0.656,0.833
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,7,2,0.882,0.972
+dix fois moins de mâles,matin,janvier-avril,1,10,1,0.574,0.574
+dix fois moins de mâles,matin,janvier-avril,1,10,2,0.819,0.819
+dix fois moins de mâles,matin,janvier-avril,3,10,1,0.806,0.923
+dix fois moins de mâles,matin,janvier-avril,3,10,2,0.962,0.994
+dix fois moins de mâles,matin,janvier-avril,5,10,1,0.876,0.986
+dix fois moins de mâles,matin,janvier-avril,5,10,2,0.985,1.0
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,10,1,0.381,0.381
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,10,2,0.616,0.616
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,10,1,0.634,0.762
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,10,2,0.866,0.944
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,10,1,0.736,0.909
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,10,2,0.93,0.992
+dix fois moins de mâles,matin,janvier-avril,1,14,1,0.655,0.655
+dix fois moins de mâles,matin,janvier-avril,1,14,2,0.881,0.881
+dix fois moins de mâles,matin,janvier-avril,3,14,1,0.855,0.959
+dix fois moins de mâles,matin,janvier-avril,3,14,2,0.979,0.998
+dix fois moins de mâles,matin,janvier-avril,5,14,1,0.909,0.995
+dix fois moins de mâles,matin,janvier-avril,5,14,2,0.992,1.0
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,14,1,0.462,0.462
+dix fois moins de mâles,matin,"novembre, décembre, mai",1,14,2,0.711,0.711
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,14,1,0.71,0.844
+dix fois moins de mâles,matin,"novembre, décembre, mai",3,14,2,0.916,0.976
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,14,1,0.8,0.955
+dix fois moins de mâles,matin,"novembre, décembre, mai",5,14,2,0.96,0.998
+dix fois moins de mâles,soir et matin,janvier-avril,1,1,1,0.287,0.287
+dix fois moins de mâles,soir et matin,janvier-avril,1,1,2,0.491,0.491
+dix fois moins de mâles,soir et matin,janvier-avril,3,1,1,0.595,0.637
+dix fois moins de mâles,soir et matin,janvier-avril,3,1,2,0.836,0.868
+dix fois moins de mâles,soir et matin,janvier-avril,5,1,1,0.745,0.815
+dix fois moins de mâles,soir et matin,janvier-avril,5,1,2,0.935,0.966
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,1,1,0.143,0.143
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,1,2,0.266,0.266
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,1,1,0.297,0.371
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,1,2,0.506,0.605
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,1,1,0.373,0.539
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,1,2,0.606,0.787
+dix fois moins de mâles,soir et matin,janvier-avril,1,2,1,0.471,0.471
+dix fois moins de mâles,soir et matin,janvier-avril,1,2,2,0.72,0.72
+dix fois moins de mâles,soir et matin,janvier-avril,3,2,1,0.792,0.852
+dix fois moins de mâles,soir et matin,janvier-avril,3,2,2,0.957,0.978
+dix fois moins de mâles,soir et matin,janvier-avril,5,2,1,0.895,0.958
+dix fois moins de mâles,soir et matin,janvier-avril,5,2,2,0.989,0.998
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,2,1,0.258,0.258
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,2,2,0.45,0.45
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,2,1,0.486,0.592
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,2,2,0.735,0.834
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,2,1,0.581,0.776
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,2,2,0.825,0.95
+dix fois moins de mâles,soir et matin,janvier-avril,1,3,1,0.595,0.595
+dix fois moins de mâles,soir et matin,janvier-avril,1,3,2,0.836,0.836
+dix fois moins de mâles,soir et matin,janvier-avril,3,3,1,0.878,0.934
+dix fois moins de mâles,soir et matin,janvier-avril,3,3,2,0.985,0.996
+dix fois moins de mâles,soir et matin,janvier-avril,5,3,1,0.946,0.989
+dix fois moins de mâles,soir et matin,janvier-avril,5,3,2,0.997,1.0
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,3,1,0.352,0.352
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,3,2,0.58,0.58
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,3,1,0.611,0.728
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,3,2,0.848,0.926
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,3,1,0.707,0.886
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,3,2,0.914,0.987
+dix fois moins de mâles,soir et matin,janvier-avril,1,5,1,0.745,0.745
+dix fois moins de mâles,soir et matin,janvier-avril,1,5,2,0.935,0.935
+dix fois moins de mâles,soir et matin,janvier-avril,3,5,1,0.946,0.983
+dix fois moins de mâles,soir et matin,janvier-avril,3,5,2,0.997,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,5,5,1,0.979,0.999
+dix fois moins de mâles,soir et matin,janvier-avril,5,5,2,1.0,1.0
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,5,1,0.494,0.494
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,5,2,0.744,0.744
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,5,1,0.76,0.871
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,5,2,0.942,0.983
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,5,1,0.841,0.967
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,5,2,0.975,0.999
+dix fois moins de mâles,soir et matin,janvier-avril,1,7,1,0.828,0.828
+dix fois moins de mâles,soir et matin,janvier-avril,1,7,2,0.97,0.97
+dix fois moins de mâles,soir et matin,janvier-avril,3,7,1,0.971,0.995
+dix fois moins de mâles,soir et matin,janvier-avril,3,7,2,0.999,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,5,7,1,0.99,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,5,7,2,1.0,1.0
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,7,1,0.595,0.595
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,7,2,0.836,0.836
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,7,1,0.84,0.934
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,7,2,0.974,0.996
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,7,1,0.904,0.989
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,7,2,0.991,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,1,10,1,0.895,0.895
+dix fois moins de mâles,soir et matin,janvier-avril,1,10,2,0.989,0.989
+dix fois moins de mâles,soir et matin,janvier-avril,3,10,1,0.986,0.999
+dix fois moins de mâles,soir et matin,janvier-avril,3,10,2,1.0,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,5,10,1,0.995,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,5,10,2,1.0,1.0
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,10,1,0.7,0.7
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,10,2,0.91,0.91
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,10,1,0.904,0.973
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,10,2,0.991,0.999
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,10,1,0.949,0.998
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,10,2,0.997,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,1,14,1,0.939,0.939
+dix fois moins de mâles,soir et matin,janvier-avril,1,14,2,0.996,0.996
+dix fois moins de mâles,soir et matin,janvier-avril,3,14,1,0.993,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,3,14,2,1.0,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,5,14,1,0.998,1.0
+dix fois moins de mâles,soir et matin,janvier-avril,5,14,2,1.0,1.0
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,14,1,0.787,0.787
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",1,14,2,0.955,0.955
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,14,1,0.945,0.99
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",3,14,2,0.997,1.0
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,14,1,0.974,1.0
+dix fois moins de mâles,soir et matin,"novembre, décembre, mai",5,14,2,0.999,1.0
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,1,1,0.192,0.192
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,1,2,0.348,0.348
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,1,1,0.374,0.473
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,1,2,0.608,0.723
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,1,1,0.467,0.656
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,1,2,0.716,0.882
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,1,1,0.096,0.096
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,1,2,0.183,0.183
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,1,1,0.187,0.262
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,1,2,0.339,0.455
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,1,1,0.233,0.397
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,1,2,0.412,0.636
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,2,1,0.301,0.301
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,2,2,0.512,0.512
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,2,1,0.5,0.659
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,2,2,0.75,0.884
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,2,1,0.586,0.833
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,2,2,0.829,0.972
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,2,1,0.165,0.165
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,2,2,0.303,0.303
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,2,1,0.293,0.418
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,2,2,0.5,0.662
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,2,1,0.354,0.595
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,2,2,0.583,0.836
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,3,1,0.374,0.374
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,3,2,0.608,0.608
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,3,1,0.569,0.754
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,3,2,0.814,0.94
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,3,1,0.647,0.904
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,3,2,0.876,0.991
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,3,1,0.218,0.218
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,3,2,0.389,0.389
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,3,1,0.364,0.522
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,3,2,0.596,0.772
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,3,1,0.43,0.708
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,3,2,0.675,0.915
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,5,1,0.467,0.467
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,5,2,0.716,0.716
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,5,1,0.647,0.849
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,5,2,0.876,0.977
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,5,1,0.715,0.957
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,5,2,0.919,0.998
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,5,1,0.296,0.296
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,5,2,0.505,0.505
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,5,1,0.457,0.652
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,5,2,0.705,0.879
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,5,1,0.525,0.828
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,5,2,0.774,0.97
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,7,1,0.527,0.527
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,7,2,0.776,0.776
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,7,1,0.693,0.894
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,7,2,0.906,0.989
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,7,1,0.753,0.976
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,7,2,0.939,0.999
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,7,1,0.352,0.352
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,7,2,0.581,0.581
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,7,1,0.516,0.728
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,7,2,0.766,0.926
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,7,1,0.583,0.886
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,7,2,0.826,0.987
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,10,1,0.586,0.586
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,10,2,0.829,0.829
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,10,1,0.736,0.929
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,10,2,0.93,0.995
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,10,1,0.788,0.988
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,10,2,0.955,1.0
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,10,1,0.414,0.414
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,10,2,0.656,0.656
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,10,1,0.576,0.798
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,10,2,0.82,0.959
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,10,1,0.639,0.931
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,10,2,0.87,0.995
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,14,1,0.638,0.638
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,1,14,2,0.869,0.869
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,14,1,0.771,0.952
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,3,14,2,0.948,0.998
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,14,1,0.817,0.994
+"dix fois moins de mâles, jours très liés",soir,janvier-avril,5,14,2,0.967,1.0
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,14,1,0.471,0.471
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",1,14,2,0.72,0.72
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,14,1,0.628,0.852
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",3,14,2,0.861,0.978
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,14,1,0.687,0.959
+"dix fois moins de mâles, jours très liés",soir,"novembre, décembre, mai",5,14,2,0.902,0.998
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,1,1,0.117,0.117
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,1,2,0.22,0.22
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,1,1,0.24,0.311
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,1,2,0.422,0.525
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,1,1,0.31,0.462
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,1,2,0.524,0.711
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,1,1,0.058,0.058
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,1,2,0.113,0.113
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,1,1,0.12,0.165
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,1,2,0.226,0.303
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,1,1,0.155,0.26
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,1,2,0.286,0.452
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,2,1,0.189,0.189
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,2,2,0.342,0.342
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,2,1,0.335,0.466
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,2,2,0.558,0.715
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,2,1,0.407,0.649
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,2,2,0.648,0.877
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,2,1,0.102,0.102
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,2,2,0.194,0.194
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,2,1,0.193,0.276
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,2,2,0.349,0.476
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,2,1,0.241,0.417
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,2,2,0.423,0.66
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,3,1,0.24,0.24
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,3,2,0.422,0.422
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,3,1,0.392,0.561
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,3,2,0.631,0.807
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,3,1,0.462,0.746
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,3,2,0.71,0.936
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,3,1,0.137,0.137
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,3,2,0.256,0.256
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,3,1,0.244,0.358
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,3,2,0.429,0.587
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,3,1,0.298,0.522
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,3,2,0.507,0.771
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,5,1,0.31,0.31
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,5,2,0.524,0.524
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,5,1,0.462,0.671
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,5,2,0.71,0.892
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,5,1,0.526,0.843
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,5,2,0.776,0.975
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,5,1,0.191,0.191
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,5,2,0.345,0.345
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,5,1,0.314,0.47
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,5,2,0.529,0.719
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,5,1,0.372,0.653
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,5,2,0.606,0.879
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,7,1,0.357,0.357
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,7,2,0.587,0.587
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,7,1,0.505,0.734
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,7,2,0.755,0.929
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,7,1,0.566,0.89
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,7,2,0.811,0.988
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,7,1,0.231,0.231
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,7,2,0.408,0.408
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,7,1,0.361,0.545
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,7,2,0.592,0.793
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,7,1,0.421,0.731
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,7,2,0.664,0.927
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,10,1,0.407,0.407
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,10,2,0.648,0.648
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,10,1,0.548,0.791
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,10,2,0.796,0.956
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,10,1,0.604,0.927
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,10,2,0.843,0.995
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,10,1,0.276,0.276
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,10,2,0.476,0.476
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,10,1,0.411,0.621
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,10,2,0.653,0.856
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,10,1,0.47,0.801
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,10,2,0.719,0.96
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,14,1,0.453,0.453
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,1,14,2,0.7,0.7
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,14,1,0.586,0.836
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,3,14,2,0.828,0.973
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,14,1,0.638,0.951
+"dix fois moins de mâles, jours très liés",matin,janvier-avril,5,14,2,0.869,0.998
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,14,1,0.321,0.321
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",1,14,2,0.538,0.538
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,14,1,0.456,0.686
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",3,14,2,0.704,0.902
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,14,1,0.514,0.855
+"dix fois moins de mâles, jours très liés",matin,"novembre, décembre, mai",5,14,2,0.764,0.979
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,1,1,0.287,0.287
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,1,2,0.491,0.491
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,1,1,0.518,0.637
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,1,2,0.768,0.868
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,1,1,0.623,0.815
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,1,2,0.858,0.966
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,1,1,0.143,0.143
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,1,2,0.266,0.266
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,1,1,0.259,0.371
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,1,2,0.451,0.605
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,1,1,0.311,0.539
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,1,2,0.526,0.787
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,2,1,0.43,0.43
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,2,2,0.675,0.675
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,2,1,0.657,0.815
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,2,2,0.883,0.966
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,2,1,0.742,0.94
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,2,2,0.934,0.996
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,2,1,0.24,0.24
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,2,2,0.422,0.422
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,2,1,0.395,0.561
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,2,2,0.634,0.807
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,2,1,0.459,0.747
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,2,2,0.708,0.936
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,3,1,0.518,0.518
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,3,2,0.768,0.768
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,3,1,0.726,0.888
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,3,2,0.925,0.987
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,3,1,0.798,0.974
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,3,2,0.959,0.999
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,3,1,0.311,0.311
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,3,2,0.525,0.525
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,3,1,0.481,0.673
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,3,2,0.731,0.893
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,3,1,0.548,0.845
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,3,2,0.796,0.976
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,5,1,0.623,0.623
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,5,2,0.858,0.858
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,5,1,0.798,0.946
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,5,2,0.959,0.997
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,5,1,0.853,0.992
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,5,2,0.978,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,5,1,0.411,0.411
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,5,2,0.653,0.653
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,5,1,0.587,0.795
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,5,2,0.829,0.958
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,5,1,0.651,0.929
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,5,2,0.878,0.995
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,7,1,0.685,0.685
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,7,2,0.901,0.901
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,7,1,0.836,0.969
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,7,2,0.973,0.999
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,7,1,0.881,0.997
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,7,2,0.986,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,7,1,0.478,0.478
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,7,2,0.728,0.728
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,7,1,0.65,0.858
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,7,2,0.878,0.98
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,7,1,0.711,0.961
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,7,2,0.916,0.999
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,10,1,0.742,0.742
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,10,2,0.934,0.934
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,10,1,0.869,0.983
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,10,2,0.983,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,10,1,0.906,0.999
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,10,2,0.991,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,10,1,0.549,0.549
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,10,2,0.797,0.797
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,10,1,0.711,0.908
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,10,2,0.916,0.992
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,10,1,0.766,0.981
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,10,2,0.945,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,14,1,0.789,0.789
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,1,14,2,0.956,0.956
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,14,1,0.894,0.991
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,3,14,2,0.989,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,14,1,0.924,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,janvier-avril,5,14,2,0.994,1.0
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,14,1,0.612,0.612
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",1,14,2,0.849,0.849
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,14,1,0.761,0.942
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",3,14,2,0.943,0.997
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,14,1,0.81,0.991
+"dix fois moins de mâles, jours très liés",soir et matin,"novembre, décembre, mai",5,14,2,0.964,1.0
+trente fois moins de mâles,soir,janvier-avril,1,1,1,0.069,0.069
+trente fois moins de mâles,soir,janvier-avril,1,1,2,0.133,0.133
+trente fois moins de mâles,soir,janvier-avril,3,1,1,0.146,0.192
+trente fois moins de mâles,soir,janvier-avril,3,1,2,0.271,0.348
+trente fois moins de mâles,soir,janvier-avril,5,1,1,0.193,0.3
+trente fois moins de mâles,soir,janvier-avril,5,1,2,0.349,0.51
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,1,1,0.034,0.034
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,1,2,0.068,0.068
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,1,1,0.073,0.1
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,1,2,0.141,0.189
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,1,1,0.097,0.16
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,1,2,0.184,0.295
+trente fois moins de mâles,soir,janvier-avril,1,2,1,0.114,0.114
+trente fois moins de mâles,soir,janvier-avril,1,2,2,0.214,0.214
+trente fois moins de mâles,soir,janvier-avril,3,2,1,0.211,0.304
+trente fois moins de mâles,soir,janvier-avril,3,2,2,0.377,0.515
+trente fois moins de mâles,soir,janvier-avril,5,2,1,0.262,0.453
+trente fois moins de mâles,soir,janvier-avril,5,2,2,0.455,0.7
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,2,1,0.061,0.061
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,2,2,0.118,0.118
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,2,1,0.12,0.172
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,2,2,0.225,0.314
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,2,1,0.153,0.27
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,2,2,0.282,0.467
+trente fois moins de mâles,soir,janvier-avril,1,3,1,0.146,0.146
+trente fois moins de mâles,soir,janvier-avril,1,3,2,0.271,0.271
+trente fois moins de mâles,soir,janvier-avril,3,3,1,0.251,0.378
+trente fois moins de mâles,soir,janvier-avril,3,3,2,0.439,0.613
+trente fois moins de mâles,soir,janvier-avril,5,3,1,0.302,0.547
+trente fois moins de mâles,soir,janvier-avril,5,3,2,0.513,0.795
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,3,1,0.083,0.083
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,3,2,0.158,0.158
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,3,1,0.153,0.228
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,3,2,0.283,0.404
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,3,1,0.191,0.35
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,3,2,0.346,0.578
+trente fois moins de mâles,soir,janvier-avril,1,5,1,0.193,0.193
+trente fois moins de mâles,soir,janvier-avril,1,5,2,0.349,0.349
+trente fois moins de mâles,soir,janvier-avril,3,5,1,0.302,0.475
+trente fois moins de mâles,soir,janvier-avril,3,5,2,0.513,0.724
+trente fois moins de mâles,soir,janvier-avril,5,5,1,0.353,0.658
+trente fois moins de mâles,soir,janvier-avril,5,5,2,0.581,0.883
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,5,1,0.117,0.117
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,5,2,0.22,0.22
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,5,1,0.201,0.311
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,5,2,0.361,0.525
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,5,1,0.243,0.462
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,5,2,0.427,0.711
+trente fois moins de mâles,soir,janvier-avril,1,7,1,0.226,0.226
+trente fois moins de mâles,soir,janvier-avril,1,7,2,0.401,0.401
+trente fois moins de mâles,soir,janvier-avril,3,7,1,0.336,0.536
+trente fois moins de mâles,soir,janvier-avril,3,7,2,0.559,0.785
+trente fois moins de mâles,soir,janvier-avril,5,7,1,0.385,0.722
+trente fois moins de mâles,soir,janvier-avril,5,7,2,0.622,0.923
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,7,1,0.143,0.143
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,7,2,0.265,0.265
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,7,1,0.234,0.37
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,7,2,0.413,0.603
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,7,1,0.278,0.537
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,7,2,0.479,0.785
+trente fois moins de mâles,soir,janvier-avril,1,10,1,0.262,0.262
+trente fois moins de mâles,soir,janvier-avril,1,10,2,0.455,0.455
+trente fois moins de mâles,soir,janvier-avril,3,10,1,0.37,0.597
+trente fois moins de mâles,soir,janvier-avril,3,10,2,0.604,0.838
+trente fois moins de mâles,soir,janvier-avril,5,10,1,0.418,0.781
+trente fois moins de mâles,soir,janvier-avril,5,10,2,0.661,0.952
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,10,1,0.173,0.173
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,10,2,0.316,0.316
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,10,1,0.27,0.434
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,10,2,0.467,0.68
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,10,1,0.315,0.613
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,10,2,0.531,0.85
+trente fois moins de mâles,soir,janvier-avril,1,14,1,0.296,0.296
+trente fois moins de mâles,soir,janvier-avril,1,14,2,0.504,0.504
+trente fois moins de mâles,soir,janvier-avril,3,14,1,0.402,0.65
+trente fois moins de mâles,soir,janvier-avril,3,14,2,0.642,0.878
+trente fois moins de mâles,soir,janvier-avril,5,14,1,0.448,0.826
+trente fois moins de mâles,soir,janvier-avril,5,14,2,0.695,0.97
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,14,1,0.204,0.204
+trente fois moins de mâles,soir,"novembre, décembre, mai",1,14,2,0.366,0.366
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,14,1,0.303,0.495
+trente fois moins de mâles,soir,"novembre, décembre, mai",3,14,2,0.515,0.745
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,14,1,0.349,0.68
+trente fois moins de mâles,soir,"novembre, décembre, mai",5,14,2,0.577,0.897
+trente fois moins de mâles,matin,janvier-avril,1,1,1,0.041,0.041
+trente fois moins de mâles,matin,janvier-avril,1,1,2,0.079,0.079
+trente fois moins de mâles,matin,janvier-avril,3,1,1,0.088,0.117
+trente fois moins de mâles,matin,janvier-avril,3,1,2,0.168,0.22
+trente fois moins de mâles,matin,janvier-avril,5,1,1,0.118,0.187
+trente fois moins de mâles,matin,janvier-avril,5,1,2,0.221,0.339
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,1,1,0.02,0.02
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,1,2,0.04,0.04
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,1,1,0.044,0.06
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,1,2,0.086,0.116
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,1,1,0.059,0.097
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,1,2,0.114,0.185
+trente fois moins de mâles,matin,janvier-avril,1,2,1,0.068,0.068
+trente fois moins de mâles,matin,janvier-avril,1,2,2,0.131,0.131
+trente fois moins de mâles,matin,janvier-avril,3,2,1,0.129,0.19
+trente fois moins de mâles,matin,janvier-avril,3,2,2,0.241,0.344
+trente fois moins de mâles,matin,janvier-avril,5,2,1,0.162,0.296
+trente fois moins de mâles,matin,janvier-avril,5,2,2,0.299,0.504
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,2,1,0.036,0.036
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,2,2,0.071,0.071
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,2,1,0.073,0.105
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,2,2,0.14,0.199
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,2,1,0.094,0.168
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,2,2,0.179,0.308
+trente fois moins de mâles,matin,janvier-avril,1,3,1,0.088,0.088
+trente fois moins de mâles,matin,janvier-avril,1,3,2,0.168,0.168
+trente fois moins de mâles,matin,janvier-avril,3,3,1,0.155,0.242
+trente fois moins de mâles,matin,janvier-avril,3,3,2,0.287,0.425
+trente fois moins de mâles,matin,janvier-avril,5,3,1,0.19,0.369
+trente fois moins de mâles,matin,janvier-avril,5,3,2,0.344,0.602
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,3,1,0.049,0.049
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,3,2,0.096,0.096
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,3,1,0.094,0.141
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,3,2,0.179,0.262
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,3,1,0.119,0.224
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,3,2,0.223,0.397
+trente fois moins de mâles,matin,janvier-avril,1,5,1,0.118,0.118
+trente fois moins de mâles,matin,janvier-avril,1,5,2,0.221,0.221
+trente fois moins de mâles,matin,janvier-avril,3,5,1,0.19,0.313
+trente fois moins de mâles,matin,janvier-avril,3,5,2,0.344,0.528
+trente fois moins de mâles,matin,janvier-avril,5,5,1,0.225,0.465
+trente fois moins de mâles,matin,janvier-avril,5,5,2,0.399,0.714
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,5,1,0.07,0.07
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,5,2,0.136,0.136
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,5,1,0.124,0.196
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,5,2,0.233,0.354
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,5,1,0.153,0.305
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,5,2,0.282,0.517
+trente fois moins de mâles,matin,janvier-avril,1,7,1,0.139,0.139
+trente fois moins de mâles,matin,janvier-avril,1,7,2,0.259,0.259
+trente fois moins de mâles,matin,janvier-avril,3,7,1,0.213,0.362
+trente fois moins de mâles,matin,janvier-avril,3,7,2,0.381,0.592
+trente fois moins de mâles,matin,janvier-avril,5,7,1,0.248,0.527
+trente fois moins de mâles,matin,janvier-avril,5,7,2,0.434,0.776
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,7,1,0.087,0.087
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,7,2,0.166,0.166
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,7,1,0.146,0.238
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,7,2,0.27,0.419
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,7,1,0.176,0.364
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,7,2,0.321,0.596
+trente fois moins de mâles,matin,janvier-avril,1,10,1,0.162,0.162
+trente fois moins de mâles,matin,janvier-avril,1,10,2,0.299,0.299
+trente fois moins de mâles,matin,janvier-avril,3,10,1,0.237,0.413
+trente fois moins de mâles,matin,janvier-avril,3,10,2,0.419,0.655
+trente fois moins de mâles,matin,janvier-avril,5,10,1,0.272,0.588
+trente fois moins de mâles,matin,janvier-avril,5,10,2,0.47,0.83
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,10,1,0.106,0.106
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,10,2,0.2,0.2
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,10,1,0.17,0.285
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,10,2,0.311,0.489
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,10,1,0.201,0.428
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,10,2,0.362,0.673
+trente fois moins de mâles,matin,janvier-avril,1,14,1,0.185,0.185
+trente fois moins de mâles,matin,janvier-avril,1,14,2,0.336,0.336
+trente fois moins de mâles,matin,janvier-avril,3,14,1,0.26,0.459
+trente fois moins de mâles,matin,janvier-avril,3,14,2,0.453,0.708
+trente fois moins de mâles,matin,janvier-avril,5,14,1,0.294,0.641
+trente fois moins de mâles,matin,janvier-avril,5,14,2,0.502,0.871
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,14,1,0.126,0.126
+trente fois moins de mâles,matin,"novembre, décembre, mai",1,14,2,0.235,0.235
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,14,1,0.193,0.331
+trente fois moins de mâles,matin,"novembre, décembre, mai",3,14,2,0.348,0.553
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,14,1,0.225,0.489
+trente fois moins de mâles,matin,"novembre, décembre, mai",5,14,2,0.399,0.738
+trente fois moins de mâles,soir et matin,janvier-avril,1,1,1,0.107,0.107
+trente fois moins de mâles,soir et matin,janvier-avril,1,1,2,0.202,0.202
+trente fois moins de mâles,soir et matin,janvier-avril,3,1,1,0.221,0.287
+trente fois moins de mâles,soir et matin,janvier-avril,3,1,2,0.392,0.491
+trente fois moins de mâles,soir et matin,janvier-avril,5,1,1,0.286,0.431
+trente fois moins de mâles,soir et matin,janvier-avril,5,1,2,0.49,0.676
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,1,1,0.053,0.053
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,1,2,0.104,0.104
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,1,1,0.11,0.151
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,1,2,0.208,0.28
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,1,1,0.143,0.239
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,1,2,0.266,0.421
+trente fois moins de mâles,soir et matin,janvier-avril,1,2,1,0.173,0.173
+trente fois moins de mâles,soir et matin,janvier-avril,1,2,2,0.316,0.316
+trente fois moins de mâles,soir et matin,janvier-avril,3,2,1,0.31,0.435
+trente fois moins de mâles,soir et matin,janvier-avril,3,2,2,0.524,0.68
+trente fois moins de mâles,soir et matin,janvier-avril,5,2,1,0.378,0.613
+trente fois moins de mâles,soir et matin,janvier-avril,5,2,2,0.613,0.851
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,2,1,0.094,0.094
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,2,2,0.178,0.178
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,2,1,0.178,0.255
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,2,2,0.324,0.445
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,2,1,0.223,0.388
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,2,2,0.396,0.625
+trente fois moins de mâles,soir et matin,janvier-avril,1,3,1,0.221,0.221
+trente fois moins de mâles,soir et matin,janvier-avril,1,3,2,0.392,0.392
+trente fois moins de mâles,soir et matin,janvier-avril,3,3,1,0.364,0.526
+trente fois moins de mâles,soir et matin,janvier-avril,3,3,2,0.596,0.776
+trente fois moins de mâles,soir et matin,janvier-avril,5,3,1,0.431,0.712
+trente fois moins de mâles,soir et matin,janvier-avril,5,3,2,0.676,0.917
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,3,1,0.126,0.126
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,3,2,0.236,0.236
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,3,1,0.226,0.332
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,3,2,0.401,0.554
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,3,1,0.277,0.489
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,3,2,0.477,0.739
+trente fois moins de mâles,soir et matin,janvier-avril,1,5,1,0.286,0.286
+trente fois moins de mâles,soir et matin,janvier-avril,1,5,2,0.49,0.49
+trente fois moins de mâles,soir et matin,janvier-avril,3,5,1,0.431,0.636
+trente fois moins de mâles,soir et matin,janvier-avril,3,5,2,0.676,0.868
+trente fois moins de mâles,soir et matin,janvier-avril,5,5,1,0.493,0.814
+trente fois moins de mâles,soir et matin,janvier-avril,5,5,2,0.743,0.966
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,5,1,0.175,0.175
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,5,2,0.32,0.32
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,5,1,0.291,0.439
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,5,2,0.498,0.686
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,5,1,0.347,0.619
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,5,2,0.574,0.855
+trente fois moins de mâles,soir et matin,janvier-avril,1,7,1,0.331,0.331
+trente fois moins de mâles,soir et matin,janvier-avril,1,7,2,0.552,0.552
+trente fois moins de mâles,soir et matin,janvier-avril,3,7,1,0.473,0.7
+trente fois moins de mâles,soir et matin,janvier-avril,3,7,2,0.722,0.91
+trente fois moins de mâles,soir et matin,janvier-avril,5,7,1,0.532,0.866
+trente fois moins de mâles,soir et matin,janvier-avril,5,7,2,0.781,0.982
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,7,1,0.213,0.213
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,7,2,0.38,0.38
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,7,1,0.336,0.512
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,7,2,0.559,0.762
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,7,1,0.393,0.697
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,7,2,0.632,0.908
+trente fois moins de mâles,soir et matin,janvier-avril,1,10,1,0.378,0.378
+trente fois moins de mâles,soir et matin,janvier-avril,1,10,2,0.613,0.613
+trente fois moins de mâles,soir et matin,janvier-avril,3,10,1,0.515,0.76
+trente fois moins de mâles,soir et matin,janvier-avril,3,10,2,0.764,0.942
+trente fois moins de mâles,soir et matin,janvier-avril,5,10,1,0.57,0.907
+trente fois moins de mâles,soir et matin,janvier-avril,5,10,2,0.815,0.991
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,10,1,0.255,0.255
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,10,2,0.445,0.445
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,10,1,0.383,0.587
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,10,2,0.62,0.829
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,10,1,0.441,0.771
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,10,2,0.687,0.947
+trente fois moins de mâles,soir et matin,janvier-avril,1,14,1,0.422,0.422
+trente fois moins de mâles,soir et matin,janvier-avril,1,14,2,0.666,0.666
+trente fois moins de mâles,soir et matin,janvier-avril,3,14,1,0.552,0.807
+trente fois moins de mâles,soir et matin,janvier-avril,3,14,2,0.799,0.963
+trente fois moins de mâles,soir et matin,janvier-avril,5,14,1,0.604,0.935
+trente fois moins de mâles,soir et matin,janvier-avril,5,14,2,0.843,0.996
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,14,1,0.297,0.297
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",1,14,2,0.506,0.506
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,14,1,0.427,0.653
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",3,14,2,0.672,0.879
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,14,1,0.483,0.829
+trente fois moins de mâles,soir et matin,"novembre, décembre, mai",5,14,2,0.733,0.971

@@ -62,7 +62,9 @@ aggregate:
 
 # Fusion avec le traitement du signal : coupée. Pas de rythme (un tir isolé), et les
 # descripteurs de persistance (part de fenêtres positives, plus longue suite) jugeraient
-# « isolé » ce qui est justement la cible. `kit gunshot fusion-bench` peut le vérifier plus tard.
+# « isolé » ce qui est justement la cible. Confirmé le 01/01/2027 sur quatre jeux publics, un jeu
+# tenu à l'écart à la fois : aucune des trois fusions essayées avec Perch 2.0 ne montre de gain
+# (scripts/signal_tirs/RAPPORT.md, n° 299).
 signal_processing:
   position: []
 

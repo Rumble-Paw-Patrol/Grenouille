@@ -33,20 +33,25 @@ qc:
 
 # Heures locales à traiter en priorité, [début, fin[ : chant au crépuscule et à l'aube, vers
 # 05 h 30-06 h 30 et 18 h 00-19 h 00 (Fouquet et al. 2013, description de l'espèce, trois
-# enregistrements), arrondi à l'heure avec une marge. Limite : heures de la description, pas
-# d'un suivi en continu ; à vérifier sur les courbes d'activité.
-peak_hours_local: [[5, 7], [18, 20]]
+# enregistrements), arrondi à l'heure avec une marge. Le soir commence à 17 h (n° 303) : un son
+# public commence à 17 h 58, le suivi de Courtois et al. 2016 (Oryx 50(3) : 450-459, 35 points
+# d'écoute) enregistrait de 5 h à 7 h et de 17 h 30 à 19 h 30, et le tirage aux heures de pic
+# écarte tout fichier commencé avant la plage. Limite : des heures de description et de
+# programme, pas un suivi en continu ; à vérifier sur les courbes d'activité.
+peak_hours_local: [[5, 7], [17, 20]]
 
 # Courbes d'activité : patrons de référence (`kit espedeus activity`), d'après la même description :
 # chant le plus intense en début de saison des pluies (janvier-mars), en baisse ensuite, qui
-# cesse apparemment en juin. Mois creux déduits (juillet-novembre) ; avril-juin (en baisse) et
-# décembre (inconnu) hors des deux listes. Limite : une phrase de description, pas une
-# phénologie mesurée. Les mois creux servent aussi au tirage de négatifs (`selection`).
+# cesse apparemment en juin. Mois creux déduits (juillet-octobre). Hors des deux listes :
+# avril-juin (en baisse), novembre et décembre (un son public du 21/11/2020 et deux de décembre
+# 2014 : elle chante déjà, sans qu'on sache combien ; n° 303). Limite : une phrase de
+# description et trois sons, pas une phénologie mesurée. Les mois creux servent aussi au tirage
+# de négatifs (`selection`) : un mois où elle chante n'a rien à y faire.
 activity:
   reference:
-    peak_hours: [[5, 7], [18, 20]]
+    peak_hours: [[5, 7], [17, 20]]
     high_months: [1, 2, 3]
-    low_months: [7, 8, 9, 10, 11]
+    low_months: [7, 8, 9, 10]
 
 aggregate:
   # Règle enregistrement : moins de 3 fenêtres positives, ou étalées sur moins de 4,5 s, et

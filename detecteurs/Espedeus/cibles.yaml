@@ -34,8 +34,10 @@ tampons_s:
 # fondamentale 2,68-2,84 kHz, harmoniques à 5,4 et 8,2 kHz. Le rythme se règle DANS la grappe.
 # Faux amis (même source) : P. inguinalis (une note vers 3 kHz toutes les 3-5 s), Pristimantis
 # sp. 1 (grappes de 7-10 notes vers 4 kHz) ; P. chiastonotus, P. zeuctotylus, P. gutturalis
-# syntopiques, non comparés. Confiance moyenne (n = 3). À vérifier : des notes de 0,02 s se
-# séparent-elles malgré le lissage de 0,01 s des débuts de notes (`kit espedeus onsets`) ?
+# syntopiques, non comparés. Confiance moyenne (n = 3). Des notes de 0,02 s se séparent malgré
+# le lissage de 0,01 s des débuts de notes sur des chants de synthèse peu bruités (30 sur 30,
+# README.md) ; à vérifier sur de vrais sons (`kit espedeus onsets`).
+# Plan de pose et chances de détection : Courtois et al. 2016, Oryx 50(3) : 450-459.
 cibles:
   - espece: Pristimantis espedeus
     code: espedeus
@@ -47,3 +49,14 @@ cibles:
       note_dur_s: [0.012, 0.04]   # marge autour de 0,019-0,025 s, non sourcée
       ioi_range_s: [0.06, 0.15]   # dans la grappe : 0,066-0,124 s + note (Fouquet 2013)
       onset_k_mad: 4.0            # repris d'A. blanci, non sourcé : à régler (kit espedeus onsets)
+    # Classes des modèles de fondation qui disent la cible, lues sans entraînement
+    # (`labels.foundation_classes`) : sans ce bloc, `scripts/lancer.py espedeus perch_v2 logit`
+    # refuse les logits. Noms vérifiés dans labels.txt de Perch 2.0 le 01/01/2027. Un score
+    # sert à choisir quoi écouter, il ne dit pas que l'espèce est là.
+    # BirdNET+ V3.0 a aussi l'espèce, apprise sur 0,046 h de son (taxonomie officielle v0.6) : pas
+    # inscrite ici, car la liste de la version 3.0.1 n'a pas été lue et aucun extracteur n'existe.
+    modeles_fondation:
+      perch_v2:
+        classe: Pristimantis espedeus              # ligne 11114 de labels.txt
+        voisines: [Pristimantis inguinalis, Pristimantis chiastonotus, Pristimantis gutturalis,
+                   Pristimantis zeuctotylus]

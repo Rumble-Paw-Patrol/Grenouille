@@ -49,7 +49,7 @@ Recherche du 01/01/2027 dans le catalogue [GBIF](https://api.gbif.org/v1/occurre
 
 ### Ce que les encodeurs connaissent
 
-Ni Perch 2.0, ni BirdNET 2.4, ni la préversion 3.1 de BirdNET 3.0 n'ont de classe pour cette espèce ; la liste de la version finale 3.0.1 n'est pas sur ce poste. Aucun modèle ne peut donc classer les enregistrements à écouter : il reste la bande, la durée des notes et l'écoute.
+Ni Perch 2.0, ni BirdNET 2.4, ni BirdNET 3.0 n'ont de classe pour cette espèce (pour BirdNET 3.0 : absente de sa taxonomie officielle, lue le 01/01/2027, qui ne précise pas la version 3.0.1). Aucun modèle ne peut donc classer les enregistrements à écouter : il reste la bande, la durée des notes et l'écoute.
 
 ### Essai des réglages sur des chants inventés
 

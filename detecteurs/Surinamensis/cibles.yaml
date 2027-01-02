@@ -31,10 +31,13 @@ tampons_s:
 # Fouquet A., Vacher J.-P., Courtois E.A. et al. 2018, Zootaxa 4379(1) : 1-23 (notes tonales
 # non pulsées, n = 20, individus ou notes : non dit) ; Fouquet et al. 2015, Zootaxa 3926(2) :
 # 191-210 (une seule note, 50-100 notes/min). Description originale (Ouboter & Jairam 2012) non
-# lue. Faux amis : A. blanci (même bande, note de 0,094 s pulsée, intervalle 1,41 s),
-# A. baeobatrachus (trilles), pluie (4,4-5,6 kHz, Metcalf et al. 2020). Confiance moyenne.
-# Rythme : les intervalles de Fouquet 2018 (n = 20) donnent 70-160 notes/min, plus que les
-# 50-100 de Fouquet 2015 ; divergence non tranchée, `ioi_range_s` suit la mesure de 2018.
+# lue. Faux amis : A. blanci (même bande, note de 0,094 s pulsée, intervalle 1,41 s ; connue
+# d'aucun lieu commun avec elle), A. baeobatrachus (trilles), pluie (4,4-5,6 kHz, Metcalf et
+# al. 2020). Confiance moyenne.
+# Rythme : l'intervalle moyen de Fouquet 2018 (0,573 s, n = 20) plus la note (0,032 s) donne
+# environ 100 notes/min, et ses bornes 70-150 ; les 50-100 attribués à Fouquet 2015 n'ont pas
+# été retrouvés (01/01/2027). L'écart porte donc surtout sur les bornes ; `ioi_range_s` suit la
+# mesure de 2018.
 cibles:
   - espece: Anomaloglossus surinamensis
     code: surinamensis
@@ -44,5 +47,15 @@ cibles:
       band_hz: [4450, 5450]       # FD 4,55-5,35 kHz, n = 20 (Fouquet 2018), ± 0,1 kHz
       note_max_s: 0.037           # note 0,028-0,037 s, n = 20 (Fouquet 2018)
       note_dur_s: [0.02, 0.06]    # marge autour de 0,028-0,037 s, non sourcée
-      ioi_range_s: [0.37, 0.86]   # intervalle 0,372-0,825 s + note, n = 20 (Fouquet 2018)
+      ioi_range_s: [0.37, 0.86]   # intervalle 0,372 s seul à 0,825 s + note, n = 20 (Fouquet 2018)
       onset_k_mad: 4.0            # repris d'A. blanci, non sourcé : à régler (kit surinamensis onsets)
+    # Classes des modèles de fondation qui disent la cible, lues sans entraînement
+    # (`labels.foundation_classes`) : sans ce bloc, `scripts/lancer.py surinamensis perch_v2 logit`
+    # refuse les logits. Noms vérifiés dans labels.txt de Perch 2.0 le 01/01/2027. Un score
+    # sert à choisir quoi écouter, il ne dit pas que l'espèce est là.
+    # BirdNET : aucune classe (2.4 : aucun Anomaloglossus ; V3.0 : sa taxonomie officielle
+    # v0.6 indique 0,078 h de son, sans dire pourquoi l'espèce n'a pas de classe).
+    modeles_fondation:
+      perch_v2:
+        classe: Anomaloglossus surinamensis        # ligne 733 de labels.txt
+        voisines: [Anomaloglossus baeobatrachus, Anomaloglossus stepheni]

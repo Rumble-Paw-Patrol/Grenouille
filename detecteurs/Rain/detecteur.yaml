@@ -58,8 +58,9 @@ aggregate:
   # l'enregistrement est « suspect ». Soit environ 15 s de pluie : 5 fenêtres de 5 s au pas de
   # 2,5 s (Perch 2.0), 8 fenêtres de 3 s au pas de 1,5 s (BirdNET). L'unité de 15 s est celle des
   # fichiers de hardRain (Metcalf et al. 2020) ; la règle elle-même n'est pas sourcée. Une
-  # averse dure des minutes ; une fenêtre isolée est plus probablement de l'égouttement, un
-  # insecte ou un ruisseau. Limite : des enregistrements de moins de 15 s seraient tous suspects.
+  # averse dure des minutes ; une fenêtre isolée est plus probablement un insecte, un ruisseau
+  # ou quelques gouttes (l'égouttement compte comme pluie, n° 302, à confirmer).
+  # Limite : des enregistrements de moins de 15 s seraient tous suspects.
   min_positive_windows: 5
   min_span_s: 10.0
 

@@ -30,9 +30,13 @@ tampons_s:
 # Sources (recherche du 02/12/2026, valeurs de départ à revoir sur les premières annotations) :
 # Fouquet A., Vacher J.-P., Courtois E.A. et al. 2018, Zootaxa 4379(1) : 1-23 (description de
 # l'espèce : note pulsée unique, harmonique, légère montée d'environ 0,2 kHz ; trois individus,
-# 21-24 °C). Faux ami : A. degranvillei (3,60-3,62 kHz, note de 0,16 s ; allopatrique).
-# Confiance moyenne à faible (n = 3). À vérifier : l'intervalle publié est-il le silence entre
-# notes (0,60-0,88 s) ou d'un début de note au suivant ? `ioi_range_s` couvre les deux lectures.
+# 21-24 °C ; l'effectif de la fréquence est de 3 ou 4 selon le passage de l'article). Faux ami :
+# A. degranvillei (3,60-3,62 kHz, note de 0,16 s ; allopatrique). A. surinamensis vit sur le même
+# massif, le long d'autres criques, et chante plus aigu (4,9 kHz, notes de 0,03 s). La durée de
+# la note ne suffit pas à séparer A. degranvillei : elle change sans doute avec la température,
+# à noter avec le massif (n° 303). Confiance moyenne à faible (n = 3). À vérifier : l'intervalle
+# publié est-il le silence entre notes (0,60-0,88 s) ou d'un début de note au suivant ?
+# `ioi_range_s` couvre les deux lectures.
 cibles:
   - espece: Anomaloglossus dewynteri
     code: dewynteri

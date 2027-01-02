@@ -2,6 +2,11 @@
 
 `uv run kit <détecteur> [--config <fichier>] <commande>` : le détecteur d'abord, nom d'un dossier de `detecteurs/` (casse ignorée : `kit blanci qc`, `kit kwata annotate`) ou chemin de dossier ; une commande sans détecteur (`kit qc`) est refusée. `kit --help` liste les détecteurs et les commandes, `kit <détecteur> <commande> --help` les options de chacune. Sans `--config`, un détecteur lit le `local.yaml` de son dossier, Blanci (*A. blanci*) compris (n° 228).
 
+Deux variables d'environnement, lues au démarrage du kit, changent l'endroit où il cherche ; donner des chemins complets :
+
+- `KIT_PROJETS` : le dossier des projets, à la place de `detecteurs/` (il ne s'y ajoute pas ; `nouveau` y crée les siens) ;
+- `KIT_MACHINE` : le fichier de réglages du poste, à la place de `config/machine.yaml` ; un fichier absent est ignoré sans message.
+
 ## Template de détecteurs
 
 - `nouveau` : crée le dossier d'un détecteur (`kit <Nom> nouveau --espece "<espèce>" [--code <code>]`, ou `--modele <détecteur>`) ; passe avant la recherche du détecteur, qui n'existe pas encore (`kit/lanceur.py`, `kit/nouveau.py`)
@@ -15,7 +20,7 @@
 ## Données
 
 - `ingest` : inventaire des enregistrements d'un dossier (`<jeu>/<site>/<micro>/…` ; une carte vidée à plat prend le jeu pour site et pour micro, pas un dossier pris hors de `<racine>/<jeu>` ; dossiers système d'un disque ignorés ; le micro est le dossier <micro>, ou la série GUANO avec `recorder.mic_from: serie`) ; dit les fichiers d'un format à convertir (`convertir`), les fichiers vides, les dossiers <micro> aux séries mêlées, un jeu dont les en-têtes sont à un autre fuseau que celui déclaré et les enregistrements sans site ou sans micro (sans micro : hors du classement des points ; sans site : jamais encodés)
-- `convertir` : convertit en WAV les MP3, OGG, AIFF… que l'inventaire ne lit pas (décodage entier, origine gardée dans l'en-tête, drapeau `lossy_source`) ; M4A, AAC et WMA aussi si ffmpeg est sur la machine (dans le PATH, ou `uv run --with imageio-ffmpeg kit <détecteur> convertir …`), sinon comptés ; l'original n'est jamais touché
+- `convertir` : convertit en WAV les MP3, OGG, AIFF… que l'inventaire ne lit pas (décodage entier, origine gardée dans l'en-tête, drapeau `lossy_source`) ; M4A, AAC et WMA aussi si ffmpeg est sur la machine (dans le PATH, ou `uv run --with imageio-ffmpeg kit <détecteur> convertir …`), sinon comptés ; l'original n'est jamais touché ; sans ffmpeg, Windows sait décoder des M4A : `scripts/etude_kwata/decoder_m4a.ps1` (plus bas) les écrit en WAV dans un autre dossier
 - `qc` : contrôle audio de tout le corpus avant l'encodage (`--controles` : d'autres contrôles que `qc.checks`, pour ce passage ; les drapeaux de la base suivent ce passage, un contrôle absent n'y pose plus le sien, jusqu'au prochain `flag`, clic 1 ou `qc` sans option) ; dit les enregistrements étouffés écartés et les micros retenus étouffés à plus de 90 % ; un fichier dont la moitié de la f_e ne dépasse pas `qc.muffled_hf_hz` n'est jamais jugé étouffé ; au-delà de deux pistes, étouffé veut dire toutes ; `qc.muffled_hf_hz` changé : tout est remesuré, une fois
 - `qc-calibrate` : mesure les seuils du contrôle qualité, sans les points d'écoute de test du plan (à la coupure `qc.muffled_hf_hz` du détecteur, chaque fenêtre sur la piste de son enregistrement ; un fichier n'est compté étouffé que si toutes ses pistes le sont, hors pistes muettes) ; `--grille` : essaie d'autres réglages du son étouffé (référence et h de la carte CUSUM, coupure du rapport) sur les écoutes du détecteur, dit celui qui retient le plus d'étouffés sans toucher un enregistrement à cibles, à lancer pour un autre enregistreur que les Song Meter de l'ONF (demande des enregistrements étiquetés `artefact_muffled`) ; sans aucune fenêtre étiquetée, dit d'annoter d'abord, code 1 ; les enregistrements introuvables ou illisibles sont comptés
 - `flag` : recalcule les drapeaux d'enregistrement
@@ -83,8 +88,19 @@
 - `scripts/tirs_pluie_kwata/comparer.py --detecteur <d>` : concurrents sur les jeux importés ; plusieurs cibles : un rapport par cible (`<nom>_<code>.md`), ou celle de `--cible` ; une cible en échec est dite, les autres sont faites, code 1 ; `--sortie` (défaut : `<rapports>/comparaison/<nom>.md`, `documentation/tirs-pluie-kwata/comparaison/` pour Gunshot, Rain, Kwata) ; provenance des jeux déclarée dans `annotations.provenances` du `detecteur.yaml`
 - `scripts/tirs_pluie_kwata/tirer_files.py --detecteur <d> --plans <json>` : files tirées sur les logits Perch du détecteur (base, stock du manifeste des logits, dossier de l'extracteur, files et plans du détecteur ; `--stock`, `--logits`, `--db`, `--dossier`, `--tirages`, `--exclure` pour les changer)
 - `scripts/tirs_pluie_kwata/explorer_logits.py --detecteur <d>` : premier regard sur ces logits (dossier de l'extracteur par défaut)
+- `scripts/tirs_pluie_kwata/estimer.py [--cible coup_de_feu|pluie|kwata] [--palier 50|100]` : une fois les files écoutées, prévalence, précision et rappel du score de Perch 2.0, corrigés du tirage, avec intervalles à 95 % (Clopper–Pearson par strate, combinés par simulation) ; base ouverte en lecture seule ; ne conclut rien s'il manque une écoute et dit lesquelles ; `--annotateur`, `--sans-qualite egout` (pluie sans l'égouttement), `--nom`, `--db`, `--tirages`, `--sortie` (défaut : `rapports/tirs-pluie-kwata/estimations/`)
+- `scripts/tirs_pluie_kwata/simuler_estimateurs.py` : contrôle du précédent sur des corpus inventés, dont la vérité est connue : combien de fois l'intervalle la contient (`--tirages`, `--n-sim`, `--graine` ; moins d'une minute)
 - `scripts/verification/tirage_verification.py <nom> --n <n> --detecteur <d>` : extraits déjà écoutés à faire vérifier ; hors Blanci, toutes les sources sauf `flag` et tous les annotateurs par défaut
 - `scripts/modeles/comparer.py` : propre à Blanci (registre, test_v1, BlanciNet), refusé ailleurs
+
+## Études des autres projets (janvier 2027)
+
+Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre grenouilles sans annotation. Deux d'entre elles lisent aussi des données réelles de Blanci : `pluie_mesures.py --source Blanci` (des sons) et `etiquettes_base.py` (la base ; sa sortie situe des enregistrements réels et ne se publie pas). Toutes lisent les bases et les stocks sans y écrire, et rangent leurs tableaux dans `rapports/swarm-janvier/` (non versionné). Les lancer dans l'ordre, par `uv run --no-sync python`. Durées relevées le 01/01/2027 sur un seul ordinateur, souvent chargé.
+
+- `scripts/signal_tirs/` : le traitement du signal aide-t-il Perch 2.0 à trouver les tirs ? (non) ; `tirs_descripteurs.py` (environ 23 min), `tirs_perch.py` (environ 10 min), `tirs_etude.py`, `tirs_apres_coup.py`, `tirs_figures.py` (quelques minutes en tout) ; résultats dans `RAPPORT.md`
+- `scripts/signal_pluie/` : reconnaître la pluie sans réseau de neurones, et le prix d'un filtre ; `pluie_mesures.py --source Rain|Gunshot|Kwata|Blanci` (12, 9, 2 et 2 min), qui calcule aussi le niveau entre 0,6 et 1,2 kHz, puis `pluie_etude.py` (5 à 6 min) et `pluie_figures.py` ; résultats dans `RAPPORT.md`
+- `scripts/etude_kwata/` : ce que les sons publics d'atèles permettent de conclure ; `decoder_m4a.ps1 -Source <dossier> -Sortie <dossier>` (M4A en WAV avec Windows seul, sans ffmpeg), `audit.py`, `encoder.py perch|birdnet`, `etiquettes.py`, `confusions.py instants|especes|stocks`, `effectifs.py` ; résultats dans `RAPPORT.md`
+- `scripts/grenouilles_sans_annotation/` : réglages des quatre grenouilles sans son, essayés sur des chants de synthèse ; `essai_reglages.py confusion|bruit|temperature|reverberation|pulsation|lecture` (1 à 4 min), `classes_encodeurs.py --poids <dossier>` (les espèces que nomment les encodeurs), `etiquettes_base.py --base <base.sqlite>` ; un essai de réglage, pas une mesure de détection
 
 ## AnuraSet (archivé)
 

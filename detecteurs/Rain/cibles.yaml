@@ -28,8 +28,9 @@ tampons_s:
   fin: 0.2
 
 # Taxon non biologique : la pluie, pour l'analyse phénologique des grenouilles (la pluie
-# déclenche les chœurs : Ulloa et al. 2019, montagne de Kaw, dix épisodes) et comme contrôle
-# (elle masque environ 3 dB de détectabilité : Rouch et al. 2025). Code `pluie` : `rain` est
+# déclenche les chœurs : Ulloa et al. 2019, montagne de Kaw, dix épisodes) et comme covariable
+# notée à côté de chaque son, jamais comme filtre (scripts/signal_pluie/RAPPORT.md, n° 300 ;
+# elle masque environ 3 dB de détectabilité : Rouch et al. 2025). Code `pluie` : `rain` est
 # déjà une étiquette hors cibles et un drapeau d'écoute (README.md). Sources : recherche du
 # 02/12/2026 et documentation/biblio/etat-de-l-art-coups-de-feu-pluie-kwata.md, section 2.
 # hardRain (Metcalf et al. 2020, Ecol. Indic. 109 : 105793) : densité spectrale et rapport
@@ -38,12 +39,17 @@ tampons_s:
 # fichiers tirés au hasard ; cible = pluie forte (la pluie faible se confond avec le fond).
 # Bedoya et al. 2017 : 0,6-1,2 kHz seulement (chiffres de seconde main). Les bandes informatives
 # changent d'un site à l'autre (6-8 kHz en Australie, Brown 2019 ; 0,2-0,5 kHz en Amazonie,
-# Xavier 2026, prépublication). Faux amis : chœurs de cigales et d'insectes, égouttement après
-# l'averse, ruisseau, vent. Pas de notes ni de rythme : les clés du signal autres que la bande
-# sont sans objet (valeurs génériques). Confiance moyenne.
+# Xavier 2026, prépublication). Faux amis : chœurs de cigales et d'insectes, ruisseau, vent.
+# L'égouttement après l'averse compte comme pluie, avec la qualité « egout » (protocole.md de
+# documentation/tirs-pluie-kwata/, n° 302 ; à confirmer par Léonard). Pas de notes ni de rythme :
+# les clés du signal autres que la bande sont sans objet (valeurs génériques). Confiance moyenne.
 # Divergence tranchée : la recherche des cibles proposait la bande de Bedoya (0,6-1,2 kHz) ;
 # gardée : l'enveloppe des deux bandes de hardRain, la seule méthode validée en forêt
 # amazonienne. Limite : elle recouvre la bande d'A. blanci et d'A. surinamensis (4,4-5,5 kHz).
+# Pour noter un NIVEAU de pluie, prendre 0,6-1,2 kHz seulement (n° 300) : sur deux sites
+# d'Amazonie à pluviomètre, son AP est de 0,71 et 0,73, contre 0,14 et 0,04 pour 4,4-5,6 kHz
+# (hasard 0,04). `band_hz` ci-dessous garde l'enveloppe : elle ne sert pas à ce niveau, que
+# calcule scripts/signal_pluie/pluie_mesures.py.
 cibles:
   - espece: pluie
     code: pluie

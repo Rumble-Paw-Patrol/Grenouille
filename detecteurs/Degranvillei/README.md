@@ -50,7 +50,7 @@ Recherche du 01/01/2027 dans le catalogue [GBIF](https://api.gbif.org/v1/occurre
 
 ### Ce que les encodeurs connaissent
 
-Ni Perch 2.0, ni BirdNET 2.4, ni la préversion 3.1 de BirdNET 3.0 n'ont de classe pour cette espèce ; la liste de la version finale 3.0.1 n'est pas sur ce poste. Aucun modèle ne peut donc classer les enregistrements à écouter : il reste la bande, la durée des notes et l'écoute.
+Ni Perch 2.0, ni BirdNET 2.4, ni BirdNET 3.0 n'ont de classe pour cette espèce (pour BirdNET 3.0 : absente de sa taxonomie officielle, lue le 01/01/2027, qui ne précise pas la version 3.0.1). Aucun modèle ne peut donc classer les enregistrements à écouter : il reste la bande, la durée des notes et l'écoute.
 
 ### Essai des réglages sur des chants inventés
 
@@ -113,7 +113,7 @@ Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un no
 
 ## Limites
 
-- Note et fréquence mesurées sur DEUX individus ; l'intervalle entre notes est déduit d'un nombre de notes par minute. Avant 2017–2018, A. blanci et A. dewynteri étaient rangées sous « degranvillei » : un chant ancien publié sous ce nom peut être de l'une d'elles. Faux ami : A. dewynteri (3,45–3,59 kHz, note de 0,22–0,24 s), allopatrique (Itoupé).
+- Note et fréquence mesurées sur DEUX chants (l'article ne dit pas si ce sont deux individus) ; l'intervalle entre notes est déduit d'un nombre de notes par minute. Avant 2017–2018, A. blanci et A. dewynteri étaient rangées sous « degranvillei » : un chant ancien publié sous ce nom peut être de l'une d'elles. Faux ami : A. dewynteri (3,45–3,59 kHz, note de 0,22–0,24 s), allopatrique (Itoupé).
 - Réglages de départ : bande, durées et agrégation sont à vérifier sur les premières annotations (`kit <dossier> onsets`, `check-grid`, notebooks d'exploration) ; le seuil des débuts de notes (`onset_k_mad`) n'est sourcé pour aucune cible.
 
 ## Ce qui n'est jamais committé

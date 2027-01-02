@@ -19,6 +19,18 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 - heures de pic : toute la journée (aucun cycle journalier sourcé) ; pas de `activity.reference` (saisons de Météo-France en commentaire de `detecteur.yaml`) ;
 - toutes les têtes comparées (`pipeline.heads: [toutes]`, `benchmark.n_boot: 10000`, ≈ 10 × 2M/α pour Holm sur M = 25) ; seule la logistique est entraînée et score (`pipeline.score_heads`, défaut), à compléter par la meilleure du benchmark.
 
+## La pluie se note à côté du son, elle n'écarte rien
+
+Étude du 01/01/2027 ([`scripts/signal_pluie/RAPPORT.md`](../../scripts/signal_pluie/RAPPORT.md), décision n° 300, à relire par Léonard). Aucun son de Guyane n'y a été écouté pour la pluie.
+
+- **Aucun filtre.** La règle fixée d'avance demandait de trouver au moins 80 % de la pluie en perdant au plus 5 % des autres sons partout : aucune méthode ne la tient. Un seuil réglé sur un enregistreur ne se transporte pas à un autre.
+- **Une covariable**, c'est-à-dire un nombre noté à côté de chaque son : la réponse « Rain » de Perch 2.0 si le son est déjà encodé, sinon le niveau sonore entre 0,6 et 1,2 kHz. Ce niveau ne se compare qu'entre enregistreurs du même modèle et du même gain.
+- **Pourquoi 0,6–1,2 kHz et pas 4,4–5,6 kHz** : sur deux sites d'Amazonie équipés d'un pluviomètre (6 308 et 3 027 fichiers, environ 4 % de pluie), l'AP du niveau grave est de 0,71 et 0,73, celle du niveau aigu de 0,14 et 0,04 (hasard : 0,04). Le niveau grave trouve 89 et 88 % de la pluie en prenant à tort 5 % des fichiers secs, avec un seuil réglé sur le site lui-même. Porté sur un autre enregistreur de l'étude, le même seuil trouve de 77 à 95 % de la pluie et prend de 2 à 23 % des fichiers secs. Les jeux d'Europe et d'Alaska disent l'inverse : la bande aiguë y est la meilleure.
+- **hardRain** (Metcalf et al. 2020), réécrit d'après sa description, retrouve les chiffres de ses auteurs sur leurs données quand **les quatre mesures** atteignent leur seuil (100,0 et 99,9 % d'exactitude équilibrée au seuil « min »), mais pas au second seuil publié, « Q2 » (55,6 et 56,5 % pour 69,36 et 71,31 % publiés) : la règle est déduite, le code des auteurs n'a pas été lu. Sur trois jeux publics tenus à l'écart (2 924 fichiers, 1 153 de pluie), son AP est de 0,66, contre 0,69 pour la réponse « Rain » de Perch et 0,74 pour une logistique sur Perch (hasard : 0,33) ; l'écart entre les deux premiers n'est pas établi.
+- **Un seuil « il pleut » pour la Guyane se règle sur place**, après l'écoute de la file `pluie_perch_v1`.
+- **L'égouttement après l'averse compte comme pluie**, avec la qualité « egout », parce qu'aucune étude ne dit comment le séparer à l'oreille d'une pluie faible (`documentation/tirs-pluie-kwata/protocole.md`, décision n° 302, **à confirmer par Léonard**). `scripts/tirs_pluie_kwata/estimer.py --cible pluie --sans-qualite egout` refait les chiffres sans lui.
+- **On annonce « pluie entendue au point d'écoute », pas des millimètres** (décision n° 304) : un enregistreur sous les arbres n'est pas un pluviomètre.
+
 ## Ce qu'il faut déposer, et où
 
 **L'audio** dans `audio/`, un dossier par jeu (campagne, relevé, partenaire) : `audio/<jeu>/<site>/<micro>/*.wav` (ou `.flac`, `audio.suffixes`). Les sous-dossiers plus profonds sont lus et rattachés à ce site et à ce micro. Arborescences plus courtes, avec repli : `audio/<jeu>/<site>/*.wav` (micro lu dans l'en-tête GUANO d'un Song Meter ou le préfixe du nom de fichier, sinon le site) ; `audio/<jeu>/*.wav` (site = jeu). Un fichier posé directement dans `audio/` n'appartient à aucun jeu : il n'est pas inventorié et le rapport le signale. Dossiers et fichiers cachés ignorés ; rien n'est jamais écrit dans `audio/`.
@@ -69,7 +81,7 @@ Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un no
 ## Limites
 
 - **Doublon de sens `rain` / `pluie`.** Le code de la cible est `pluie`, car `rain` est déjà une étiquette hors cibles (la classe « pluie » du poste) et un drapeau d'écoute. Dans le poste, la cible `pluie` passe en premier et la classe `rain` reste connue sous un autre nom (`annotation/workbench.meaning_duplicates` renvoie `{"rain": "pluie"}`) : pour ce détecteur, toujours répondre avec la cible. Le drapeau d'écoute `rain` ne doit jamais entrer dans `qc.exclude` : il écarterait les positifs.
-- La bande gardée (l'enveloppe des deux bandes de hardRain) recouvre celle d'A. blanci et d'A. surinamensis ; les bandes informatives de la pluie changent d'un site à l'autre (6–8 kHz en Australie, 0,2–0,5 kHz sur des sites amazoniens). hardRain vise la pluie forte : la pluie faible se confond avec le fond. Faux amis : chœurs de cigales et d'insectes, égouttement après l'averse, ruisseau, vent.
+- La bande gardée (l'enveloppe des deux bandes de hardRain) recouvre celle d'A. blanci et d'A. surinamensis ; les bandes informatives de la pluie changent d'un site à l'autre (6–8 kHz en Australie, 0,2–0,5 kHz sur des sites amazoniens). hardRain vise la pluie forte : la pluie faible se confond avec le fond. Faux amis : chœurs de cigales et d'insectes, ruisseau, vent. L'égouttement après l'averse n'en est plus un : il compte comme pluie, avec sa qualité à part (à confirmer par Léonard).
 - Réglages de départ : bande, durées et agrégation sont à vérifier sur les premières annotations (`kit <dossier> onsets`, `check-grid`, notebooks d'exploration) ; le seuil des débuts de notes (`onset_k_mad`) n'est sourcé pour aucune cible.
 
 ## Ce qui n'est jamais committé

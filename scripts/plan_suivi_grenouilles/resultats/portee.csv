@@ -1,0 +1,10 @@
+espece,scenario,bruit_db,portee_m,portee_compteur_m,berge_m,male_a_portee
+surinamensis,défavorable,49.3,3.3,1.1,2.9,0.029
+surinamensis,central,42.6,19.3,7.0,38.2,0.682
+surinamensis,favorable,38.5,61.8,28.0,123.4,1.0
+degranvillei,défavorable,46.9,4.4,1.4,6.5,0.032
+degranvillei,central,34.3,43.7,17.0,87.2,0.729
+degranvillei,favorable,26.5,148.2,80.2,296.3,1.0
+dewynteri,défavorable,47.1,4.3,1.4,6.2,0.031
+dewynteri,central,34.7,42.2,16.3,84.2,0.717
+dewynteri,favorable,26.6,149.4,80.4,298.8,1.0

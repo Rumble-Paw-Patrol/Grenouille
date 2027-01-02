@@ -1,0 +1,16 @@
+# Planche d'essai : réponses
+
+À ouvrir après avoir noté les dix extraits de [planche.md](planche.md). La colonne « selon les auteurs » recopie l'étiquette publiée avec le son ; personne ne l'a réécoutée pour ce guide, et elle peut être fausse. La colonne « chez nous » applique le protocole à cette étiquette. Si votre oreille n'est pas d'accord, gardez votre réponse et notez pourquoi : c'est un cas à discuter, pas une faute. Les parenthèses donnent ce que les auteurs disent de plus : un autre son, ou le titre du son d'origine. Noter aussi un autre son qui s'entend n'est pas une erreur, même si les auteurs ne l'annoncent pas.
+
+| Extrait | Ce que c'est, selon les auteurs | Ce qu'on noterait chez nous | Source et licence | Fichier d'origine |
+|---|---|---|---|---|
+| 1 | vent, sans pluie | rien pour la cible ; « faux ami », code `vent`. Le fichier a aussi 7 trous, 27 ms au plus, mesurés ici et non annoncés par les auteurs : un intervalle ne porte qu'un code, celui du son annoncé ; un deuxième intervalle, code `artefact`, n'est pas une erreur | Çoban et al. 2022 (EDANSA), Alaska, CC BY 4.0 | `S4A10288_20190808_231602_47m_20s__47m_30s.wav` |
+| 2 | pluie et vent | `pluie` ; le vent ne change rien, l'intensité se juge sur la pluie | Çoban et al. 2022 (EDANSA), Alaska, CC BY 4.0 | `S4A10327_20190721_160000_Geo_Rain03_splt-0.wav` |
+| 3 | eau, sans pluie, vent ni insecte (étiqueté aussi : oiseau) | « faux ami », code `crique` ; `pluie douteuse` si l'on hésite vraiment | Çoban et al. 2022 (EDANSA), Alaska, CC BY 4.0 | `S4A10258_20190621_000000_0m_0s__0m_10s.wav` |
+| 4 | pluie, sans vent ni animal ni activité humaine | `pluie` ; la qualité se juge à l'oreille, les auteurs ne la donnent pas | Çoban et al. 2022 (EDANSA), Alaska, CC BY 4.0 | `S4A10437_20190417_062755_0m_40s__0m_50s.wav` |
+| 5 | gouttes d'eau (titre : « Water Drops ») | en forêt, des gouttes isolées se notent `pluie`, qualité `egout` ; ici le titre ne parle ni de pluie ni d'arbres : l'extrait sert à reconnaître le son d'une goutte | Piczak 2015 (ESC-50), son 168155 de ultradust sur Freesound, CC BY | `4-168155-A-15.wav` |
+| 6 | insecte, sans pluie ni vent | rien pour la cible ; « faux ami », code `insecte` | Çoban et al. 2022 (EDANSA), Alaska, CC BY 4.0 | `S4A10272_20210727_160003_32m_10s__32m_20s.wav` |
+| 7 | « Clear » : sans pluie forte (une pluie faible reste possible) | rien pour la cible si aucune goutte ne s'entend ; `pluie`, qualité `faible`, si des impacts s'entendent : l'étiquette des auteurs le permet. Elle ne dit rien des animaux : un insecte entendu se note en plus, « faux ami », code `insecte` | Metcalf et al. 2020 (hardRain), Santarém (Brésil), CC BY 4.0 | `Clear_B160T10_2018-06-14_19-09-00.wav` |
+| 8 | pluie forte | `pluie`, qualité `forte` | Metcalf et al. 2020 (hardRain), Java (Indonésie), CC BY 4.0 | `B06_2018-12-06_00-28-00.wav` |
+| 9 | grillons (titre : « Wind, Soft. Crickets.wav ») | rien pour la cible ; « faux ami », code `insecte` ; un autre son annoncé par le titre, comme du vent, se note en plus s'il s'entend | Piczak 2015 (ESC-50), son 163607 de Leandros.Ntounis sur Freesound, CC BY | `3-163607-B-13.wav` |
+| 10 | pluie forte | `pluie`, qualité `forte` | Metcalf et al. 2020 (hardRain), Santarém (Brésil), CC BY 4.0 | `B260T1_2018-06-20_05-27-52.wav` |

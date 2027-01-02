@@ -38,6 +38,10 @@ tampons_s:
 # Divergence tranchée : la recherche des cibles proposait une bande de 800 à 5 500 Hz, sans
 # source pour 800 Hz ; l'état de l'art et Ordóñez-Gómez et al. 2019 donnent 0,3-5,3 kHz : gardé.
 # (Nagle et al. 2023, 2-6 kHz : A. fusciceps en captivité, prépublication, moins sûr.)
+# Ce que les sons publics permettent de dire : 39 positifs sûrs et non 43 (étiquette de la fiche,
+# dernière version, intervalle valable, douteux exclus), 85 avec les M4A, décodables sans ffmpeg ;
+# scripts/etude_kwata/RAPPORT.md, n° 301. Cinq outils comparés sur A. geoffroyi : Passos et al.
+# 2026, Am. J. Primatol. (documentation/biblio/veille-janvier-2027-autres-cibles.md).
 cibles:
   - espece: Ateles paniscus
     code: kwata
@@ -47,7 +51,10 @@ cibles:
       band_hz: [300, 5300]        # whinny d'A. geoffroyi 0,3-5,3 kHz, n = 566 (Ordóñez-Gómez 2019)
       note_max_s: 3.5             # whinny 0,4-3,5 s (ibid.) : plus long qu'une fenêtre de 3 s
       note_dur_s: [0.3, 4.0]      # marge autour de 0,4-3,5 s, non sourcée
-      ioi_range_s: [0.4, 5.0]     # réponse 0,44-3,30 s, écart 1,87 ± 1,43 s (ibid.) : pas de rythme
+      # Entre deux cris d'un échange : 1,87 ± 1,43 s (ibid., d'après Ordóñez-Gómez et al. 2018,
+      # Am. J. Primatol. 80(4)). « 0,44-3,30 s » est cette moyenne plus ou moins un écart-type, pas
+      # une étendue observée : des réponses plus tardives existent. Pas de rythme.
+      ioi_range_s: [0.4, 5.0]
       onset_k_mad: 4.0            # non sourcé : à régler (kit kwata onsets)
     # Classes des modèles de fondation qui disent la cible, lues sans entraînement
     # (`labels.foundation_classes`) : `scripts/lancer.py <détecteur> <encodeur> logit` en tire les
@@ -63,13 +70,17 @@ cibles:
       perch_v2:
         classe: Ateles paniscus                    # ligne 1297 de labels.txt
         # Le plus haut des six Ateles : Perch a peu entendu A. paniscus, ses cris peuvent sortir
-        # sous un autre Ateles.
+        # sous un autre Ateles. Sur 8 sons de terrain d'A. paniscus, sa classe seule fait pourtant
+        # mieux (AUC 0,97 contre 0,90 ; optimiste, sons sans doute appris ; n° 301) : trier par elle
+        # quand on cherche A. paniscus.
         variante:
           max: [Ateles paniscus, Ateles belzebuth, Ateles chamek, Ateles fusciceps,
                 Ateles geoffroyi, Ateles marginatus]
         voisines: [Alouatta macconnelli, Sapajus apella, Cebus olivaceus, Saimiri sciureus,
                    Saguinus midas, Pithecia pithecia, Chiropotes satanas]
       birdnet_v3_0:
+        # Quatre Ateles en sortie (indices 1104 à 1107). AUC de 0,97 sur les mêmes 8 sons, sans
+        # entraînement, optimiste elle aussi (n° 301) : un second score pour tirer une file.
         classe: Ateles paniscus                    # indice 1107, « Guiana Spider Monkey »
         variante: {max: [Ateles paniscus, Ateles belzebuth, Ateles chamek, Ateles geoffroyi]}
         voisines: [Alouatta macconnelli, Saguinus midas, Sapajus apella, Cebus olivaceus,

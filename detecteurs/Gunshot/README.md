@@ -14,11 +14,21 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 
 - heure de Guyane, UTC−3 (`recorder.filename_utc_offset_h: -3`) ;
 - **une fenêtre suffit** : agrégation à 1 fenêtre positive, sans durée minimale (une impulsion tient dans une ou deux fenêtres ; exiger plus ne garderait que les rafales) ;
-- fusion avec le traitement du signal coupée (`signal_processing.position: []`) : pas de rythme, et la persistance jugerait « isolé » ce qui est justement la cible ;
+- fusion avec le traitement du signal coupée (`signal_processing.position: []`) : pas de rythme, et la persistance jugerait « isolé » ce qui est justement la cible ; l'essai du 01/01/2027 confirme ce choix (section suivante) ;
 - seulement des sons de fond écoutés comme négatifs (n° 231) ; leur volume compte : au Belize, 597 tirs pour 28 195 sons de fond donnent une précision de 0,85, 600 sons de fond 0,05 (Katsis et al. 2022) ;
 - étiquettes reçues « gunshot », « gun » et « tir » lues comme `coup_de_feu` (`annotations.correspondances`) ;
 - heures de pic : toute la journée (braconnage nocturne au Belize et à Korup, rien de publié pour la Guyane) ;
 - toutes les têtes comparées (`pipeline.heads: [toutes]`, `benchmark.n_boot: 10000`, ≈ 10 × 2M/α pour Holm sur M = 25) ; seule la logistique est entraînée et score (`pipeline.score_heads`, défaut), à compléter par la meilleure du benchmark.
+
+## Traitement du signal : essayé, non retenu
+
+Étude du 01/01/2027 ([`scripts/signal_tirs/RAPPORT.md`](../../scripts/signal_tirs/RAPPORT.md), décision n° 299, à relire par Léonard). Méthode : 11 452 fichiers de quatre jeux publics, dont 1 088 avec un tir (une seule écoute par fichier, encore valable), 552 points, un jeu tenu à l'écart à la fois ; précision moyenne (AP) calculée dans chaque jeu puis moyennée.
+
+- **La référence reste la sortie « coup de feu » de Perch 2.0, sans entraînement** : AP de 0,77, contre 0,58 pour une logistique sur ses embeddings, 0,47 pour sept mesures du son apprises ensemble et 0,14 au hasard.
+- **Ajouter ces mesures à Perch ne montre aucun gain**, dans aucune des trois fusions prévues d'avance.
+- **Pas de premier tri par le signal non plus** : en laissant passer la moitié des sons sans tir, il ne retrouve que 85 % des tirs du Belize et 70 % des extraits de tirs de la savane, contre 99 % et 100 % pour Perch.
+- **À rouvrir** si les écoutes de nos sites montrent que Perch rate des tirs forts et secs : à Albufera, une simple double fenêtre (20 ms comparées aux 500 ms d'avant) fait mieux que lui, 0,91 contre 0,55.
+- **Limites** : quatre jeux, aucun de Guyane ; au Belize, les sons sans tir ont été choisis par un détecteur d'énergie, ce qui défavorise le signal. La précision de Perch sur nos sites n'est pas connue : elle viendra de l'écoute de la file `coup_de_feu_perch_v1`, estimée par `scripts/tirs_pluie_kwata/estimer.py` (décision n° 302).
 
 ## Ce qu'il faut déposer, et où
 

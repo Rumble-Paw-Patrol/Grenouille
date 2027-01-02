@@ -56,13 +56,13 @@ aggregate:
   # Règle enregistrement : moins de 2 fenêtres positives et l'enregistrement est « suspect » ;
   # pas de durée minimale. Un hennissement de 1 à 3,5 s couvre 2 à 3 fenêtres au pas de 1,5 s ;
   # les cris se répondent (écart 1,87 ± 1,43 s, Ordóñez-Gómez et al. 2019). Non sourcée pour le
-  # kwata. À passer à 3 si les faux positifs pèsent : le seul détecteur d'Ateles publié a une
+  # kwata. À passer à 3 si les faux positifs pèsent : un détecteur d'A. geoffroyi a une
   # précision de 53 % sur des sites de test et d'environ 5 % en déploiement (Lawson et al. 2023).
   min_positive_windows: 2
   min_span_s: 0.0
 
-# Fusion avec le traitement du signal : coupée. Pas de rythme exploitable (réponses en
-# 0,44-3,30 s, écarts très variables), et chaque descripteur de persistance demande ~10
+# Fusion avec le traitement du signal : coupée. Pas de rythme exploitable (1,87 ± 1,43 s entre
+# deux cris d'un échange, écarts très variables), et chaque descripteur de persistance demande ~10
 # enregistrements positifs indépendants ; les cris seront rares (591 hennissements pour 600 h
 # d'écoute à Osa, Rizos et al. 2021), d'autant plus là où l'on chasse. La tête seule d'abord ;
 # `kit kwata fusion-bench` compare les emplacements quand les positifs seront assez nombreux.

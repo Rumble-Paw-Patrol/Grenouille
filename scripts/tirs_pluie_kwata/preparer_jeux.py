@@ -6,7 +6,9 @@ prépare pour chaque détecteur ce que le clic 1 (`kit <détecteur> pipeline inv
 - l'audio sous `<paths.root>/audio/<jeu>/<site>/<micro>/` (F:, `detecteurs/<Nom>/local.yaml`) :
   lien dur pour un WAV (même volume que data/external, aucune copie), FLAC décodé pour un MP3 (les
   formats inventoriés sont WAV et FLAC). Un M4A, un AAC ou un WMA aussi si ffmpeg est sur la
-  machine (`kit.inputs.convertir.external_decoder`), sinon compté, sauté ;
+  machine (`kit.inputs.convertir.external_decoder`) ou si `--decodes <dossier>` en tient le WAV
+  (même nom ; `scripts/etude_kwata/decoder_m4a.ps1` les fait sous Windows, sans ffmpeg), sinon
+  compté, sauté ;
 - une table `detecteurs/<Nom>/annotations_recues/<jeu>.csv` (`fichier, debut, fin, label`),
   importée par le clic 1 comme fichier annoté en entier (`kit/inputs/externes.py`) ;
 - la provenance de chaque fichier (`<paths.root>/provenance/<jeu>.csv` : source, empreinte).
@@ -14,7 +16,8 @@ prépare pour chaque détecteur ce que le clic 1 (`kit <détecteur> pipeline inv
 Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sources) :
 - un jeu public = un dossier `<jeu>` ; site et micro choisis pour que le point (`site/micro`),
   unité des folds de la validation croisée, soit l'unité de fuite du jeu (jour, enregistrement,
-  enregistreur, auteur) ;
+  enregistreur, auteur) ; jamais une classe ni un paquet de livraison (corrections du 01/01/2027 :
+  « Clear » de hardRain, paquets de HTS-Forest), et deux noms d'un même appareil font un point ;
 - nom de fichier refait `<jeu>-<chemin d'origine>`, `_` remplacés par `-` : unique dans tout le
   détecteur (l'inventaire tient deux noms égaux sous deux sites pour un doublon) et hors du motif
   Song Meter (`kit/inputs/ingest.SONGMETER_NAME`), qui prendrait un préfixe pour le micro ;
@@ -26,7 +29,8 @@ Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sourc
   comptées « doublon contradictoire » (S31). De même pour un même son sous deux formes sans perte
   (WAV et FLAC, WAV aux métadonnées réécrites) : mêmes échantillons une fois décodés
   (`doublons_de_son`, S32). Un son réencodé avec perte (MP3 republié à un autre débit), recoupé
-  ou rééchantillonné n'a pas les mêmes échantillons : il n'est pas détecté ;
+  ou rééchantillonné n'a pas les mêmes échantillons : il n'est pas détecté, sauf quand la fiche
+  le dit (`copies_d_archive` : extraits du Tierstimmenarchiv, écartés par `Fichier.ecarte`) ;
 - deux sources au même nom refait (noms qui ne diffèrent que par _, -, espace, point ou accent)
   : la seconde prend un suffixe `-2`, comptée « collision de nom » (S27). Une destination déjà
   rangée par un passage précédent n'est reprise que si elle tient le même contenu (octets ;
@@ -35,11 +39,11 @@ Règles (documentation/tirs-pluie-kwata/jeux-importes.md, qui en donne les sourc
 - un fichier déjà rangé n'est jamais effacé par un passage à blanc, ni par un passage qui ne
   l'a pas posé (S30) ; ceux qu'un passage précédent a rangés et que celui-ci ne range plus
   (point renommé) sont comptés, à retirer à la main ;
-- sur demande (`--duree-fixe vietnam=3`), les clips plus longs d'un jeu sont recoupés à cette
-  durée, quelle que soit leur étiquette (S87 : la durée seule séparait tirs et bruits du
-  Vietnam). La fenêtre gardée tient le moment le plus fort du clip et au moins un tiers de sa
-  durée après lui ; sa place est tirée au hasard, rejouable, pour que la position du son ne
-  remplace pas la durée comme indice.
+- les clips du Vietnam sont recoupés à 3 s (`DUREES_FIXES`), comme ceux de tout jeu nommé par
+  `--duree-fixe <jeu>=<s>` (0 : durées d'origine), quelle que soit leur étiquette (S87 : la durée
+  seule y séparait tirs et bruits). La fenêtre gardée tient le moment le plus fort du clip et au
+  moins un tiers de sa durée après lui ; sa place est tirée au hasard, rejouable, pour que la
+  position du son ne remplace pas la durée comme indice.
 
 Sans `--appliquer`, rien n'est écrit : le script compte ce qu'il ferait.
 
@@ -50,7 +54,7 @@ façon (lien dur, empreinte, nom refait, tables, provenance) les fichiers d'un m
 
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Rain
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Tous --appliquer
-    uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Gunshot --duree-fixe vietnam=3
+    uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --projet Kwata --decodes <wav>
     uv run python scripts/tirs_pluie_kwata/preparer_jeux.py --manifeste jeux.csv --detecteur Strix
 """
 
@@ -83,6 +87,12 @@ GRAINE = 20261207  # tirages (fond de Belize, orages de Savane) rejouables
 BELIZE_FONDS_PAR_TIR = 10
 # Orages de Savane : 21 204 extraits de 2 s décalés de 1 s, dans 6 enregistrements ; un sur 10.
 SAVANE_ORAGE_PAS = 10
+# Durée commune des clips d'un jeu où la durée seule sépare les classes (S87) : au Vietnam, les
+# 642 bruits font 3,00 s et les 87 tirs de 3,36 à 6,85 s. Changée par `--duree-fixe`.
+DUREES_FIXES = {"Gunshot": {"vietnam": 3.0}}
+# Deux noms de hardRain Brésil pour un même enregistreur : aux 79 heures où les deux existent, les
+# deux fichiers sont identiques à l'octet près. Le vrai nom n'est pas connu.
+HARDRAIN_MEME_ENREGISTREUR = {"B261T8": "B261T8-ou-T9", "B261T9": "B261T8-ou-T9"}
 BLOC_S = 0.05  # pas de la recherche du moment le plus fort d'un clip recoupé (`debut_recoupe`)
 # Sosies de la pluie dans ESC-50 (bruits d'eau, de crépitement, de souffle, d'insectes).
 ESC50_SOSIES = (
@@ -114,6 +124,7 @@ class Fichier:
     micro: str
     lignes: list[tuple[float, float | None, str]] = field(default_factory=list)
     base: Path | None = None  # dossier d'origine du jeu, pour refaire le nom
+    ecarte: str | None = None  # pourquoi la recette ne le range pas (compté, jamais rangé)
 
 
 def slug(texte: str | None) -> str:
@@ -132,12 +143,25 @@ def entier(label: str) -> list[tuple[float, float | None, str]]:
     return [(0.0, None, label)]
 
 
+AUDIOMOTH = re.compile(rb"by AudioMoth ([0-9A-Fa-f]{16})")
+
+
+def serie_audiomoth(src: Path) -> str | None:
+    """Numéro de série qu'un AudioMoth écrit dans l'en-tête de son WAV ; None s'il n'y est pas."""
+    if src.suffix.lower() != ".wav" or not src.is_file():
+        return None
+    with src.open("rb") as fh:
+        m = AUDIOMOTH.search(fh.read(4096))
+    return m.group(1).decode().upper() if m else None
+
+
 # --- Gunshot -----------------------------------------------------------------------------
 
 
 def belize() -> Iterator[Fichier]:
     """Katsis et al. 2022 : clips de 4 s, classe par dossier ; point = jour (horodatage hexadécimal
-    des 8 premiers caractères du nom), seule unité lisible (ni site ni enregistreur)."""
+    des 8 premiers caractères du nom), seule unité lisible (ni site ni enregistreur). Un fond
+    daté de la même seconde qu'un tir (un autre enregistreur, pendant ce tir) est douteux."""
     base = EXT / "coups_de_feu" / "belize" / "x48cwz364j-3"
     tirs, fonds = [], []
     for f in sorted(base.glob("*/*/*.WAV")):
@@ -152,8 +176,10 @@ def belize() -> Iterator[Fichier]:
     fonds = sorted(rng.sample(fonds, min(len(fonds), BELIZE_FONDS_PAR_TIR * len(tirs))))
     for f in tirs:
         yield Fichier(f, "belize", "belize", jour(f), entier("coup_de_feu"), base)
+    secondes = {f.name[:8].upper() for f in tirs}
     for f in fonds:
-        yield Fichier(f, "belize", "belize", jour(f), entier("custom_fond"), base)
+        label = "coup_de_feu_uncertain" if f.name[:8].upper() in secondes else "custom_fond"
+        yield Fichier(f, "belize", "belize", jour(f), entier(label), base)
 
 
 def vietnam() -> Iterator[Fichier]:
@@ -178,7 +204,10 @@ def albufera() -> Iterator[Fichier]:
 def savane() -> Iterator[Fichier]:
     """Wirén et Nordenram 2025 : tirs par arme et distance (fenêtres de 2 s décalées de 1 s :
     une sur deux, sans recouvrement) ; orages en sosies, un extrait sur 10 par enregistrement.
-    Point = dossier arme × distance (un enregistrement long chacun), ou enregistrement d'orage."""
+    Point = séance. Les appareils à 10 et 50 m ont enregistré les mêmes tirs (décalage constant de
+    239 à 241 s pour les trois armes), ceux à 150 et 350 m d'autres tirs (124 à 125 s) : deux
+    séances, `tirs-pres` et `tirs-loin`, et non douze points. Orages : un point par date écrite
+    dans le nom. Arme et distance restent lisibles dans le nom du fichier rangé."""
     base = EXT / "coups_de_feu" / "savane"
     for d in sorted(p for p in base.iterdir() if p.is_dir() and p.name != "storm"):
         fichiers = []
@@ -187,15 +216,18 @@ def savane() -> Iterator[Fichier]:
             if m:
                 fichiers.append((int(m.group(1)), f))
         dernier = None
+        distance = int(re.search(r"(\d+)m$", d.name).group(1))
+        site = "tirs-pres" if distance < 100 else "tirs-loin"
         for debut, f in sorted(fichiers):
             if dernier is not None and debut < dernier + 2:
                 continue
             dernier = debut
-            yield Fichier(f, "savane", slug(d.name), slug(d.name), entier("coup_de_feu"), base)
+            yield Fichier(f, "savane", site, site, entier("coup_de_feu"), base)
     for f in sorted((base / "storm").glob("*.wav")):
         m = re.match(r"(.+)_segment_(\d+)$", f.stem)
         if m and int(m.group(2)) % SAVANE_ORAGE_PAS == 0:
-            site = "orage-" + slug(m.group(1))
+            date = re.search(r"(\d+)oct", m.group(1))
+            site = "orage-" + (f"{date.group(1)}oct" if date else slug(m.group(1)))
             yield Fichier(f, "savane", site, site, entier("custom_orage"), base)
 
 
@@ -204,13 +236,15 @@ def savane() -> Iterator[Fichier]:
 
 def hardrain(pays: str) -> Iterator[Fichier]:
     """Metcalf et al. 2020 : fichiers de 15 s, `heavy_rain` ou `clear` (manifeste.tsv) ; point =
-    préfixe du nom (site d'enregistrement)."""
+    enregistreur lu dans le nom. Au Brésil, les fichiers secs s'appellent
+    « Clear_<enregistreur>_<date> » : « Clear » est leur classe, pas un lieu."""
     base = EXT / "pluie" / "hardrain"
     man = pd.read_csv(base / "manifeste.tsv", sep="\t")
     jeu = {"Brazil": "hardrain-bresil", "Java": "hardrain-java"}[pays]
     for row in man[man.pays == pays].itertuples():
         f = base / row.chemin
-        site = slug(f.name.split("_")[0])
+        enregistreur = slug(f.name.removeprefix("Clear_").split("_")[0])
+        site = HARDRAIN_MEME_ENREGISTREUR.get(enregistreur, enregistreur)
         label = "pluie" if row.etiquette == "heavy_rain" else "custom_fond"
         yield Fichier(f, jeu, site, site, entier(label), base)
 
@@ -236,7 +270,9 @@ def edansa() -> Iterator[Fichier]:
 
 def coarsesoundnet(jeu: str) -> Iterator[Fichier]:
     """BE-Ambient et HTS-Forest (CoarseSoundNet) : clips à étiquettes Anth/Bio/Geo/Sil. Geo = 1
-    sans dossier « Rain » (vent, eau, pluie mêlés) : sauté. Point = parcelle ou paquet."""
+    sans dossier « Rain » (vent, eau, pluie mêlés) : sauté. Point = parcelle (BE-Ambient). Les
+    paquets de HTS-Forest sont des lots d'annotation, pas des lieux (les mêmes minutes reviennent
+    d'un paquet à l'autre) et rien ne dit l'enregistreur : un seul point."""
     base = EXT / "pluie" / "coarsesoundnet" / jeu
     table = pd.concat([pd.read_csv(base / f"{p}.csv") for p in ("train", "dev", "test")])
     nom = {"BEambient": "beambient", "HTSforest": "htsforest"}[jeu]
@@ -254,7 +290,7 @@ def coarsesoundnet(jeu: str) -> Iterator[Fichier]:
         if nom == "beambient":
             site = f"parcelle-{row.plot}"
         else:
-            site = "paquet-" + re.search(r"package_(\d+)", dossier).group(1)
+            site = "enregistreur-inconnu"
         yield Fichier(f, nom, site, site, entier(label), base / "default")
 
 
@@ -289,23 +325,87 @@ def label_primate(espece: str, lieu: str = "") -> str:
     return f"custom_{genre}"
 
 
+INAT = ("inat_ateles_paniscus", "inat_ateles", "inat_confusions", "obsorg_alouatta_macconnelli")
+
+
+def points_d_auteurs() -> dict[Path, tuple[str, str]]:
+    """{son : (pays, auteur)} de tous les dossiers d'iNaturalist et d'observation.org. Une fiche
+    sans pays prend celui de l'auteur s'il n'en a qu'un. Deux comptes dont des sons portent le
+    même numéro d'AudioMoth font un seul point, le premier par ordre alphabétique : mêmes
+    appareils, donc pas indépendants."""
+    lots = []
+    for dossier in INAT:
+        table = EXT / "kwata" / dossier / "observations.csv"
+        if table.is_file():
+            obs = pd.read_csv(table).dropna(subset=["fichier_local"])
+            lots += [(table.parent / r.fichier_local, r.pays, slug(r.auteur))
+                     for r in obs.itertuples()]  # fmt: skip
+    pays_de: dict[str, set[str]] = {}
+    for _, pays, auteur in lots:
+        if slug(pays) != "inconnu":
+            pays_de.setdefault(auteur, set()).add(slug(pays))
+    points, appareils = {}, {}
+    for src, pays, auteur in lots:
+        connus = pays_de.get(auteur, set())
+        if slug(pays) == "inconnu" and len(connus) == 1:
+            pays = next(iter(connus))
+        points[src] = (slug(pays), auteur)
+        if serie := serie_audiomoth(src):
+            appareils.setdefault(serie, set()).add(points[src])
+    for serie in sorted(appareils):
+        # relus à chaque appareil : un point peut déjà avoir été réuni à un autre
+        lies = appareils[serie]
+        garde = min(lies)
+        points = {src: garde if p in lies else p for src, p in points.items()}
+        appareils = {k: {garde if p in lies else p for p in v} for k, v in appareils.items()}
+    return points
+
+
 def inat(dossier: str) -> Iterator[Fichier]:
-    """iNaturalist et observation.org : un son par observation ; point = pays / auteur."""
+    """iNaturalist et observation.org : un son par observation ; point = pays / auteur
+    (`points_d_auteurs`)."""
     base = EXT / "kwata" / dossier
     obs = pd.read_csv(base / "observations.csv")
+    points = points_d_auteurs()
+    jeu = "observation-org" if dossier.startswith("obsorg") else "inaturalist"
     for row in obs.dropna(subset=["fichier_local"]).itertuples():
         f = base / row.fichier_local
-        site = slug(str(row.pays))
-        jeu = "observation-org" if dossier.startswith("obsorg") else "inaturalist"
-        yield Fichier(f, jeu, site, slug(str(row.auteur)), entier(label_primate(row.espece)), base)
+        yield Fichier(f, jeu, *points[f], entier(label_primate(row.espece)), base)
+
+
+_ORIGINAL = re.compile(r"Original:.*?([VS])_?(\d+)_(\d+)")
+_PRISE = re.compile(r"_([VS])_(\d+)_(\d+)(?:_|$)")
+
+
+def copies_d_archive(fiches: pd.DataFrame) -> dict[str, str]:
+    """{cote d'un extrait monté du Tierstimmenarchiv : cote de son original}, quand l'original
+    que nomme sa fiche (« Mastered Recording - Original: B: V1803_19_Pos_24_20 ») est aussi dans
+    le jeu (« TSA:Ateles_geoffroyi_V_1803_19_1 »)."""
+
+    def prise(m: re.Match | None) -> tuple[str, int, int] | None:
+        return (m.group(1), int(m.group(2)), int(m.group(3))) if m else None
+
+    originaux: dict[tuple[str, int, int], str] = {}
+    for uid in fiches["uid"]:
+        if p := prise(_PRISE.search(str(uid))):
+            originaux.setdefault(p, str(uid))
+    if "notes" not in fiches:
+        return {}
+    lus = {str(u): prise(_ORIGINAL.search(str(n))) for u, n in zip(fiches["uid"], fiches["notes"],
+                                                                 strict=True)}  # fmt: skip
+    return {u: originaux[p] for u, p in lus.items() if p in originaux and originaux[p] != u}
 
 
 def tierstimmenarchiv() -> Iterator[Fichier]:
     """Tierstimmenarchiv (Berlin) : enregistrements de zoo ; point = zoo / bande (V_2119…). Fiche
     sans lieu : point « lieu-inconnu-<auteur> », pour garder ensemble une même séance (S29 : ces
-    fiches allaient sous nan/nan)."""
+    fiches allaient sous nan/nan). Un extrait monté dont la bande d'origine est dans le jeu
+    (`copies_d_archive`) est écarté, au point de cette bande et douteux : compté deux fois
+    sinon, et parfois positif quand l'original est douteux (Dresde)."""
     base = EXT / "kwata" / "tierstimmenarchiv"
     fiches = pd.read_csv(base / "fiches.csv")
+    copies = copies_d_archive(fiches)
+    sortis = {}
     for row in fiches.itertuples():
         lieu = "" if pd.isna(row.lieu) else str(row.lieu)
         bande = re.search(r"_([VS]_\d+)_", str(row.uid))
@@ -316,15 +416,26 @@ def tierstimmenarchiv() -> Iterator[Fichier]:
             site = "lieu-inconnu" + ("" if slug(auteur) == "inconnu" else "-" + slug(auteur))
         micro = bande.group(1) if bande else site
         lignes = entier(label_primate(row.espece, lieu))
-        yield Fichier(base / row.fichier_local, "tierstimmenarchiv", site, micro, lignes, base)
+        sortis[str(row.uid)] = Fichier(
+            base / row.fichier_local, "tierstimmenarchiv", site, micro, lignes, base
+        )
+    for uid, f in sortis.items():
+        if uid in copies:
+            original = sortis[copies[uid]]
+            f.site, f.micro, f.lignes = original.site, original.micro, entier("kwata_uncertain")
+            f.ecarte = "extrait d'une bande déjà dans le jeu"
+        yield f
 
 
 def sauim() -> Iterator[Fichier]:
-    """Sauim (parc do Mindú, Manaus) : Saguinus bicolor et fond, hors aire des Ateles."""
+    """Sauim (Manaus) : Saguinus bicolor et fond, hors aire des Ateles. Trois lieux d'après la
+    fiche : `Sauim.wav` vient du Bosque da Ciência, les fichiers « Mindu » du parc do Mindú ;
+    celui de `Background.wav` n'est pas donné."""
     base = EXT / "kwata" / "sauim" / "records"
     for f in sorted(base.rglob("*.wav")):
         label = "custom_fond" if f.stem == "Background" else "custom_saguinus"
-        yield Fichier(f, "sauim", "manaus-mindu", "sauim", entier(label), base)
+        lieu = {"Background": "manaus-lieu-inconnu", "Sauim": "manaus-bosque-da-ciencia"}
+        yield Fichier(f, "sauim", lieu.get(f.stem, "manaus-mindu"), "sauim", entier(label), base)
 
 
 PROJETS: dict[str, list[Callable[[], Iterator[Fichier]]]] = {
@@ -428,9 +539,18 @@ def a_decoder(src: Path) -> bool:
     return src.suffix.lower() == ".mp3" or par_ffmpeg(src)
 
 
-def lire_son(src: Path) -> tuple[np.ndarray, int]:
+def deja_decode(src: Path, decodes: Path | None) -> Path | None:
+    """WAV d'une source que seul ffmpeg lit, décodée d'avance dans `decodes` sous le même nom ;
+    None s'il n'y est pas."""
+    wav = decodes / f"{src.stem}.wav" if decodes and par_ffmpeg(src) else None
+    return wav if wav and wav.is_file() else None
+
+
+def lire_son(src: Path, decodes: Path | None = None) -> tuple[np.ndarray, int]:
     """(échantillons, f_e) d'une source entière ; un M4A, un AAC ou un WMA (`par_ffmpeg`) est
-    décodé par ffmpeg (`ValueError` s'il échoue)."""
+    lu dans `decodes` (`deja_decode`), sinon décodé par ffmpeg (`ValueError` s'il échoue)."""
+    if wav := deja_decode(src, decodes):
+        return sf.read(wav, always_2d=True)
     if par_ffmpeg(src):
         from kit.inputs.convertir import decode_external
 
@@ -450,13 +570,15 @@ def debut_recoupe(son: np.ndarray, sr: int, duree: float, graine: str) -> int:
     return random.Random(graine).randint(bas, haut)
 
 
-def a_recouper(f: Fichier, duree: float, bilan: Counter) -> bool:
+def a_recouper(
+    f: Fichier, duree: float, bilan: Counter, decodes: Path | None = None
+) -> bool:
     """Vrai si le clip dépasse `duree` et porte son étiquette d'un bout à l'autre ; compte ce
     que la durée fixe ne peut pas égaliser : clip plus court, intervalles datés (gardé entier,
     leurs bornes ne vaudraient plus)."""
     try:
         if par_ffmpeg(f.src):
-            son, sr = lire_son(f.src)
+            son, sr = lire_son(f.src, decodes)
             frames = len(son)
         else:
             info = sf.info(f.src)
@@ -475,13 +597,18 @@ def a_recouper(f: Fichier, duree: float, bilan: Counter) -> bool:
     return True
 
 
-def poser(src: Path, dest: Path, recoupe: tuple[float, str] | None = None) -> float:
+def poser(
+    src: Path,
+    dest: Path,
+    recoupe: tuple[float, str] | None = None,
+    decodes: Path | None = None,
+) -> float:
     """Range `src` en `dest` (lien dur, copie à défaut ; `a_decoder` et clip recoupé, `recoupe`
     = (durée, graine) : FLAC) ; rend la durée."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     if recoupe is not None or a_decoder(src):
         if not dest.exists():
-            data, sr = lire_son(src)
+            data, sr = lire_son(src, decodes)
             subtype = "PCM_16"
             if recoupe is not None:
                 debut = debut_recoupe(data, sr, *recoupe)
@@ -571,6 +698,8 @@ def ecrire_manifeste(fichiers: Iterable[Fichier], chemin: Path) -> int:
     Rend le nombre de fichiers."""
     lignes, n = [], 0
     for f in fichiers:
+        if f.ecarte:
+            continue
         n += 1
         for debut, fin, label in f.lignes:
             lignes.append(
@@ -595,10 +724,11 @@ def preparer(
     appliquer: bool,
     fichiers: Iterable[Fichier] | None = None,
     durees: dict[str, float] | None = None,
+    decodes: Path | None = None,
 ) -> Counter:
     """Range les fichiers de la recette du détecteur `projet` (`PROJETS`), ou `fichiers` (un
     manifeste, F46), et écrit ses tables. `durees` : {jeu: durée fixe en s} (`--duree-fixe`,
-    S87). Rend le bilan (compteur)."""
+    S87). `decodes` : dossier des WAV déjà décodés (`--decodes`). Rend le bilan (compteur)."""
     sys.path.insert(0, str(REPO))
     from kit.core import detecteurs
 
@@ -622,8 +752,11 @@ def preparer(
     premier: dict[str, tuple[Fichier, frozenset[str]]] = {}
     contradictoires: set[str] = set()
     for f in fichiers:
+        if f.ecarte:
+            bilan[f"{f.jeu} : {f.ecarte} (écarté)"] += 1
+            continue
         ext = f.src.suffix.lower()
-        if par_ffmpeg(f.src) and not ffmpeg:
+        if par_ffmpeg(f.src) and not ffmpeg and not deja_decode(f.src, decodes):
             bilan[f"{f.jeu} : {ext[1:]} sauté (sans ffmpeg)"] += 1
             continue
         if not f.src.exists() or f.src.stat().st_size == 0:
@@ -655,7 +788,7 @@ def preparer(
     prov: dict[str, list[tuple[str, str, str]]] = {}
     for f, h in retenus:
         fixe = (durees or {}).get(f.jeu)
-        recoupe = (fixe, f"{GRAINE}:{h}") if fixe and a_recouper(f, fixe, bilan) else None
+        recoupe = (fixe, f"{GRAINE}:{h}") if fixe and a_recouper(f, fixe, bilan, decodes) else None
         decode = recoupe is not None or a_decoder(f.src)
         suffixe = ".flac" if decode else ".wav"
         dossier_rel = f"{f.jeu}/{slug(f.site)}/{slug(f.micro)}"
@@ -675,11 +808,11 @@ def preparer(
         existait = dest.exists()
         try:
             if appliquer:
-                duree = poser(f.src, dest, recoupe)
+                duree = poser(f.src, dest, recoupe, decodes)
             elif recoupe:
                 duree = recoupe[0]
             elif par_ffmpeg(f.src):
-                son, sr = lire_son(f.src)
+                son, sr = lire_son(f.src, decodes)
                 duree = len(son) / sr
             else:
                 info = sf.info(f.src)
@@ -725,15 +858,15 @@ def preparer(
 
 def lire_durees(valeurs: Iterable[str]) -> dict[str, float]:
     """{jeu: durée en s} des options `--duree-fixe <jeu>=<s>` ; `ValueError` si l'une est mal
-    écrite (moins de 0,5 s compris)."""
+    écrite (moins de 0,5 s compris). 0 : durées d'origine, défaut de `DUREES_FIXES` annulé."""
     durees = {}
     for valeur in valeurs:
         jeu, _, duree = valeur.partition("=")
         try:
             durees[jeu] = float(duree.replace(",", "."))
         except ValueError:
-            durees[jeu] = 0.0
-        if not jeu or not 0.5 <= durees[jeu] < float("inf"):
+            durees[jeu] = -1.0
+        if not jeu or not (durees[jeu] == 0 or 0.5 <= durees[jeu] < float("inf")):
             raise ValueError(f"{valeur!r} : attendu <jeu>=<secondes>, 0,5 s au moins")
     return durees
 
@@ -757,7 +890,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--duree-fixe", action="append", default=[], metavar="JEU=SECONDES",
         help="recouper à cette durée les clips plus longs du jeu (répétable), quand la durée "
-        "seule sépare la cible du fond",
+        "seule sépare la cible du fond ; défaut : vietnam=3 ; 0 : durées d'origine",
+    )  # fmt: skip
+    ap.add_argument(
+        "--decodes", type=Path, metavar="DOSSIER",
+        help="dossier des WAV décodés d'avance (M4A, AAC, WMA), un par source, sous le même nom",
     )  # fmt: skip
     ap.add_argument("--appliquer", action="store_true", help="écrire (sinon : compter)")
     args = ap.parse_args(argv)
@@ -765,6 +902,8 @@ def main(argv: list[str] | None = None) -> None:
         durees = lire_durees(args.duree_fixe)
     except ValueError as exc:
         ap.error(f"--duree-fixe {exc}")
+    if args.decodes and not args.decodes.is_dir():
+        ap.error(f"--decodes : dossier introuvable : {args.decodes}")
     if args.manifeste:
         if not args.detecteur:
             ap.error("--manifeste demande --detecteur")
@@ -779,7 +918,8 @@ def main(argv: list[str] | None = None) -> None:
             return
         travaux = [(projet, None) for projet in projets]
     for projet, fichiers in travaux:
-        bilan = preparer(projet, args.appliquer, fichiers, durees)
+        fixes = (DUREES_FIXES.get(projet, {}) if fichiers is None else {}) | durees
+        bilan = preparer(projet, args.appliquer, fichiers, fixes, args.decodes)
         connus = {cle.split(" : ")[0] for cle in bilan}
         for jeu in sorted(set(durees) - connus):
             print(f"--duree-fixe : aucun fichier du jeu {jeu} dans {projet}", file=sys.stderr)
