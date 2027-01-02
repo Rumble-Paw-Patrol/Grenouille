@@ -1,0 +1,13 @@
+scenario,cris_entendus_par_jour,part_jours_avec_cri,part_jours_confirmes,confirme_sachant_la_veille,ecart_type_entre_points,points_jamais_confirmes_28_jours
+central,2.804,0.4464,0.4186,0.4464,0.1103,5.556e-05
+portée 50 m,0.7188,0.1705,0.154,0.1647,0.07061,0.01361
+portée 200 m,10.61,0.7815,0.763,0.7914,0.1252,0
+"0,5 cri par heure",1.402,0.3066,0.2796,0.3008,0.09366,0.0007222
+3 cris par heure,8.427,0.6095,0.5963,0.6287,0.122,0
+groupe de 10,1.405,0.2574,0.2386,0.2751,0.09065,0.002056
+un tiers du domaine,2.929,0.3167,0.304,0.7396,0.3672,0.5363
+3 h par jour,0.7014,0.1472,0.1409,0.1518,0.06917,0.01844
+détecteur faible,2.804,0.4458,0.3051,0.3293,0.09735,0.0002778
+sosies,2.802,0.4459,0.3637,0.389,0.1038,0.0001111
+défavorable,0.3747,0.09521,0.05366,0.1481,0.0821,0.6291
+favorable,31.85,0.8519,0.8476,0.8703,0.1132,0

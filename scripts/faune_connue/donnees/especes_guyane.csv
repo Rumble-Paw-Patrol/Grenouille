@@ -1,0 +1,670 @@
+groupe,ordre,famille,cd_nom,nom,noms_francais,noms_locaux,autres_noms,statut,en_guyane,source
+amphibien,Gymnophiona,Typhlonectidae,436937,Typhlonectes compressicauda,Typhlonecte à queue comprimée|Cécilie à queue comprimée,,Caecilia compressicauda|Coecilia compressicauda|Nectocaecilia ladigesi|Typhlonectes anguillaformis|Typhlonectes compressicaudus|Typhlonectes cunhai|Typhlonectes obesus,,native,TAXREF
+amphibien,Gymnophiona,Typhlonectidae,887208,Potamotyphlus kaupii,Typhlonecte de Kaup|Cécilie des fleuves,,Caecilia dorsalis|Caecilia kaupii|Chthonerpeton microcephalum|Potomotyphlus kaupii|Potomotyphlus melanochrus|Thyphlonectes dorsalis|Typhlonectes dorsalis|Typhlonectus kaupii,,native,TAXREF
+amphibien,Gymnophiona,Siphonopidae,436933,Microcaecilia unicolor,Microcécilie unicolore|Cécilie unicolore,,Gymnopis unicolor|Rhinatrema concolor|Rhinatrema unicolor,,native,TAXREF
+amphibien,Gymnophiona,Siphonopidae,929191,Microcaecilia rochai,Microcécilie de Rocha|Cécilie de Rocha,,,,native,TAXREF
+amphibien,Gymnophiona,Siphonopidae,699505,Microcaecilia dermatophaga,Microcécilie de la Nouvelle-Angoulême|Cécilie de la Mana,,,,endémique,TAXREF
+amphibien,Gymnophiona,Rhinatrematidae,436938,Rhinatrema bivittatum,Rhinatrème à deux bandes|Cécilie à deux bandes,,Caecilia bivittata|Coecilia bivitatum,,native,TAXREF
+amphibien,Gymnophiona,Caeciliidae,436932,Caecilia tentaculata,Cécilie tentaculée,,Amphiumophis andicola|Caecilia ibiara|Caecilia lenticulata,,native,TAXREF
+amphibien,Gymnophiona,Caeciliidae,894332,Caecilia museugoeldi,Cécilie du Musée Goeldi,,Caecilia albiventris,,endémique,TAXREF
+amphibien,Gymnophiona,Caeciliidae,436931,Caecilia gracilis,Cécilie gracile|Cécilie lombricoïde,,Caecilia lumbricoidaea|Caecilia vermiformis,,native,TAXREF
+amphibien,Anura,Ranidae,436930,Lithobates palmipes,Grenouille de l'Amazone|Grenouille de Spix,,Hylarana brevipalmata|Pohlia palmipes|Rana affinis|Rana copii|Rana juninensis|Rana nigrilatus|Rana palmipes|Ranula affinis|Ranula brevipalmata|Ranula gollmeri|Ranula nigrilatus|Ranula palmipes,,native,TAXREF
+amphibien,Anura,Pipidae,528754,Pipa snethlageae,Pipa molle|Pipa de Snethlage,,,,native,TAXREF
+amphibien,Anura,Pipidae,436929,Pipa pipa,Pipa américaine,,Asterodactylus pipa|Bufo pipa|Pipa americana|Pipa cururu|Pipa pernigra|Pipa surinamensis|Pipa tedo|Rana dorsigera|Rana pipa,,native,TAXREF
+amphibien,Anura,Pipidae,436928,Pipa aspera,Pipa rugueuse,,Protopipa aspera,,native,TAXREF
+amphibien,Anura,Phyllomedusidae,823490,Pithecopus hypochondrialis,Phylloméduse à lèvres blanches,,Bradymedusa hypochondrialis|Calamita hypochondrialis|Hyla hypochondrialis|Hyla hypocondrialis|Phrynomedusa hypochondrialis|Phyllomedusa hypochondrialis|Phyllomedusa hypocondrialis,,native,TAXREF
+amphibien,Anura,Phyllomedusidae,436896,Phyllomedusa vaillantii,Phylloméduse de Vaillant|Phylloméduse carénée,,Phyllomedusa blombergi|Phyllomedusa feltoni|Phyllomedusa perlata|Pithecopus vaillanti,,native,TAXREF
+amphibien,Anura,Phyllomedusidae,436893,Phyllomedusa bicolor,Phylloméduse bicolore,,Calamita bicolor|Hyla bicolor|Phyllomedusa boiei|Pithecopus scleroderma|Rana bicolor,,native,TAXREF
+amphibien,Anura,Phyllomedusidae,823488,Callimedusa tomopterna,Phylloméduse tigrée|Phylloméduse de Cope|Phylloméduse tigrine,,Phyllomedusa tomopterna|Pithecopus tomopterna|Pithecopus tomopternus,,native,TAXREF
+amphibien,Anura,Microhylidae,988206,Synapturanus zombie,Synapturan zombi,,,,subendémique,TAXREF
+amphibien,Anura,Microhylidae,436923,Synapturanus mirandaribeiroi,Synapturan de Miranda-Ribeiro,,,,native,TAXREF
+amphibien,Anura,Microhylidae,436922,Otophryne pyburni,Otophryne hurlante|Otophryne de Pyburn,,Otophryne robusta,,native,TAXREF
+amphibien,Anura,Microhylidae,436927,Hamptophryne boliviana,Hamptophryne de Guyane|Hamptophryne bolivienne|Hamptophryne bolivien,,Chiasmocleis boliviana,,native,TAXREF
+amphibien,Anura,Microhylidae,436926,Elachistocleis surinamensis,Élachistocle ovale|Élachistocle du Suriname,,Bufo surinamensis|Elachistocleis ovalis|Rana bufonia,,native,TAXREF
+amphibien,Anura,Microhylidae,436924,Ctenophryne geayi,Cténophryne de Guyane|Cténophryne de Geay,,Ctenophryne geagi,,native,TAXREF
+amphibien,Anura,Microhylidae,436921,Chiasmocleis shudikarensis,Chiasmocle de Shudikar,,,,native,TAXREF
+amphibien,Anura,Microhylidae,1018436,Chiasmocleis jacki,Chiasmocle de Jack,,,,native,TAXREF
+amphibien,Anura,Microhylidae,436920,Chiasmocleis hudsoni,Chiasmocle minuscule|Chiasmocle d’Hudson,,Syncope hudsoni,,native,TAXREF
+amphibien,Anura,Microhylidae,783188,Chiasmocleis haddadi,Chiasmocle de Kotika|Chiasmocle d'Haddad,,,,subendémique,TAXREF
+amphibien,Anura,Leptodactylidae,521699,Lithodytes lineatus,Lithodyte rayé,,Bufo albonatus|Bufo albonotatus|Leptodactylus hemidactyloides|Leptodactylus lineatus|Rana castanea|Rana lineata|Rana schneideri,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436918,Leptodactylus stenodema,Leptodactyle étroit,,Leptodactylus vilarsi,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436917,Leptodactylus rhodomystax,Leptodactyle rougeâtre,,Leptodactylus stictigularis,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436916,Leptodactylus petersii,Leptodactyle de Peters,,Leptodactylus brevipes|Leptodactylus intermedius|Platymantis petersii,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436915,Leptodactylus pentadactylus,Leptodactyle géant,,Cystignathus pentadactylus|Doryphoros gigas|Gnathophysa gigas|Leptodactylus goliath|Leptodactylus macroblepharus|Rana coriacea|Rana gigas|Rana pentadactyla,,native,TAXREF
+amphibien,Anura,Leptodactylidae,820608,Leptodactylus nesiotus,Leptodactyle des marais|Leptodactyle de Trinidad,,Leptodactylus nesiotes,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436912,Leptodactylus mystaceus,Leptodactyle à moustache|Leptodactyle à lèvres blanches,,Cystignathus mystaceus|Leptodactylus amazonicus|Rana mystacea,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436911,Leptodactylus myersi,Leptodactyle de Myers,,,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436910,Leptodactylus macrosternum,Leptodactyle à grand sternum,,Leptodactylus chaquensis,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436909,Leptodactylus longirostris,Leptodactyle à museau long|Leptodactyle à long museau,,,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436906,Leptodactylus knudseni,Leptodactyle de Knudsen,,,,native,TAXREF
+amphibien,Anura,Leptodactylidae,1014112,Leptodactylus intermedius,,,Cystignathus podicipinus|Leptodactylus brevipes|Leptodactylus podicipinus|Platymantis petersii,,native,TAXREF
+amphibien,Anura,Leptodactylidae,715384,Leptodactylus guianensis,Leptodactyle des Guyanes,,Leptodactylus bolivianus,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436903,Leptodactylus fuscus,Leptodactyle galonné,,Cystignathus fuscus|Cystignathus schomburgkii|Cystignathus sibilatrix|Leptodactylus gualambensis|Leptodactylus raniformis|Leptodactylus sybilator|Leptodactylus sybilatrix|Rana fusca|Rana sibilatrix,,native,TAXREF
+amphibien,Anura,Leptodactylidae,1014114,Leptodactylus fremitus,Leptodactyle grogneur,,Eleutherodactylus leptodactyloides|Leptodactylus leptodactyloides,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436900,Hydrolaetare schmidti,Hydrolétare de Schmidt|Hydrolaetare de Schmidt,,Limnomedusa schmidti,,native,TAXREF
+amphibien,Anura,Leptodactylidae,521716,Adenomera hylaedactyla,Adénomère hylédactyle|Adénomère de Cope|Adénomère des herbes,,Cystignathus hylaedactylus|Leptodactylus hololius|Leptodactylus hylaedactylus|Leptodactylus melini|Leptodactylus minutus|Leptodactylus poeppigi,,native,TAXREF
+amphibien,Anura,Leptodactylidae,643519,Adenomera heyeri,Adénomère de Heyer,,Leptodactylus heyeri,,native,TAXREF
+amphibien,Anura,Leptodactylidae,521698,Adenomera andreae,Adénomère familière|Adénomère commune|Adénomère de Müller,,Leptodactylus andreae,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436898,Physalaemus ephippifer,Physalème fer à cheval,,Gomphobates ephippifer|Leiuperus ephippifer|Physolaemus ephippiger,,native,TAXREF
+amphibien,Anura,Leptodactylidae,436897,Engystomops petersi,Physalème de Peters|Engystomops de Peters|Physaleme de Peters,,Eupemphix paraensis|Eupemphix schereri|Physalaemus paraensis|Physalaemus petersi|Physalaemus schereri,,native,TAXREF
+amphibien,Anura,Hylidae,891023,Boana xerophylla,Rainette feuille-morte|Rainette crépitante,,Boana fuentei|Hyla crepitans|Hyla doumercii|Hyla fuentei|Hyla indris|Hyla levaillanti|Hyla levaillantii|Hyla xerophylla|Hypsiboas crepitans|Hypsiboas doumericii|Hypsiboas fuentei|Hypsiboas indris|Hypsiboas levaillantii|Hypsiboas xerophyllum|Hypsiboas xerophyllus,,native,TAXREF
+amphibien,Anura,Hylidae,891022,Boana semilineata,Rainette à flancs étoilés,,Cophomantis punctillata|Hyla punctillata|Hyla semilineata|Hypsiboas semilineatus,,native,TAXREF
+amphibien,Anura,Hylidae,891021,Boana raniceps,Rainette raniforme|Rainette de Cope|Rainette des pripris,,Hyla goodfellowi|Hyla raniceps|Hyla roeschmanni|Hyla spegazzinii|Hypsiboas raniceps,,native,TAXREF
+amphibien,Anura,Hylidae,891020,Boana punctata,Rainette ponctuée,,Auletris variolosa|Calamita punctatus|Hyla papillaris|Hyla pearsei|Hyla punctata|Hyla rhodoporus|Hyla rubeola|Hyla variolosa|Hylella pearsei|Hypsiboas punctatus|Hysaplesia punctata|Scinax variolosa,,native,TAXREF
+amphibien,Anura,Hylidae,891019,Boana ornatissima,Rainette très ornée|Rainette ornée,,Hyla ornatissima|Hypsiboas ornatissimus,,native,TAXREF
+amphibien,Anura,Hylidae,891018,Boana multifasciata,Rainette à bandes|Rainette de Daudin,,Hyla multifasciata|Hypsiboas multifasciatus,,native,TAXREF
+amphibien,Anura,Hylidae,891015,Boana diabolica,Rainette diable-rouge,,Hypsiboas diabolicus,,subendémique,TAXREF
+amphibien,Anura,Hylidae,891014,Boana dentei,Rainette des bas-fonds|Rainette de Dente,,Hyla dentei|Hypsiboas dentei,,subendémique,TAXREF
+amphibien,Anura,Hylidae,982223,Boana courtoisae,Rainette de Courtois,,Boana fasciata|Hyla fasciata|Hypsiboas fasciatus,,native,TAXREF
+amphibien,Anura,Hylidae,891013,Boana cinerascens,Rainette centrolène|Rainette cendrée|Rainette granosa,,Boana gracilis|Boana granosa|Hyla cinerascens|Hyla granosa|Hyla inornata|Hypsiboas cinerascens|Hypsiboas granosus,,native,TAXREF
+amphibien,Anura,Hylidae,891012,Boana calcarata,Rainette éperonnée|Rainette à éperons|Rainette de Troschel,,Hyla calcarata|Hyla leptoscelis|Hypsiboas calcaratus,,native,TAXREF
+amphibien,Anura,Hylidae,891011,Boana boans,Rainette patte d'oie,,Calamita boans|Calamita maximus|Calamita palmatus|Cinclidium granulatum|Hyla boans|Hyla daudini|Hyla maxima|Hyla palmata|Hypsiboas boans|Hypsiboas palmatus|Lobipes palmata|Rana boans|Rana maxima|Rana zebra,,native,TAXREF
+amphibien,Anura,Hylidae,783190,Dendropsophus walfordi,Rainette naine|Rainette de walford,,Dendropsophus nanus|Hyla nana|Hyla walfordi,,native,TAXREF
+amphibien,Anura,Hylidae,436861,Dendropsophus minutus,Rainette menue,,Dendropsophus goughi|Hyla bivittata|Hyla emrichi|Hyla goughi|Hyla minuta|Hyla pallens|Hyla suturata|Hyla velata,,native,TAXREF
+amphibien,Anura,Hylidae,436860,Dendropsophus minusculus,Rainette minuscule,,Hyla minuscula,,native,TAXREF
+amphibien,Anura,Hylidae,436858,Dendropsophus melanargyreus,Rainette frangée|Rainette marbrée noire,,Hyla melanargyrea,,native,TAXREF
+amphibien,Anura,Hylidae,436855,Dendropsophus leucophyllatus,Rainette à bandeau,,Calamita leucophyllata|Dendropsophus frontalis|Hyla bufoides|Hyla frontalis|Hyla leucophylla|Hyla leucophyllata|Hypsiboas leucophyllatus|Rana leucophyllata,,native,TAXREF
+amphibien,Anura,Hylidae,783194,Dendropsophus leali,Rainette à œil rouge,,Hyla leali,,native,TAXREF
+amphibien,Anura,Hylidae,436854,Dendropsophus gaucheri,Rainette de Gaucher,,Hyla gaucheri,,subendémique,TAXREF
+amphibien,Anura,Hylidae,813285,Dendropsophus counani,Rainette de Counani|Rainette camuse,,Dendropsophus brevifrons|Hyla brevifrons,,subendémique,TAXREF
+amphibien,Anura,Hylidae,1019492,Dendropsophus amicorum,Rainette des amis,,Hyla amicorum,,native,TAXREF
+amphibien,Anura,Hylidae,1037102,Scarthyla goinorum,Scarthyle des Goin,,Hyla goinorum|Ololygon goinorum|Scarthyla ostinodactyla|Scinax goinorum,,native,TAXREF
+amphibien,Anura,Hylidae,783115,Trachycephalus typhonius,Trachycéphale réticulé|Rainette réticulaire,,Argenteohyla altamazonica|Auletris tibiatrix|Bufo typhonius|Calamita tibicen|Cystignathus typhonius|Dendrohyas tibiatrix|Hyla adenoderma|Hyla bufonia|Hyla intermixta|Hyla lichenosa|Hyla palpebrogranulata|Hyla tibiatrix|Hyla variegata|Hyla venulosa|Hyla viridifusca|Hyla wettsteini|Hyla zonalis|Hyla zonata|Hypsiboas bufonia|Hypsiboas venulosa|Hypsiboas zonata|Leptodactylus typhonius|Osilophus typhonius|Otilophus typhonius|Oxyrhynchus typhonius|Phrynohyas hebes|Phrynohyas ingens|Phrynohyas venulosa|Phrynohyas zonata|Rana meriana|Rana reticularis|Rana typhonia|Rana venulosa|Rana vesicaria|Scytopis hebes|Scytopis venulosus|Trachycephalus venulosus,,native,TAXREF
+amphibien,Anura,Hylidae,436891,Trachycephalus resinifictrix,Trachycéphale Kunawalu|Rainette Kunawalu,,Hyla resinifictrix|Phrynohyas resinifictrix,,native,TAXREF
+amphibien,Anura,Hylidae,436890,Trachycephalus hadroceps,Trachycéphale métronome|Rainette marteau,,Hyla hadroceps|Phrynohyas hadroceps,,native,TAXREF
+amphibien,Anura,Hylidae,521725,Trachycephalus coriaceus,Trachycéphale coriace|Rainette coriace,,Hyla coriacea|Phrynohyas coriacea,,native,TAXREF
+amphibien,Anura,Hylidae,436879,Osteocephalus taurinus,Ostéocéphale taurin,,Hyla depressa|Hyla taurina|Osteocephalus flavolineatus|Trachycephalus flavolineatus|Trachycephalus taurinus,,native,TAXREF
+amphibien,Anura,Hylidae,436878,Osteocephalus oophagus,Ostéocéphale oophage,,,,native,TAXREF
+amphibien,Anura,Hylidae,436877,Osteocephalus leprieurii,Ostéocéphale de Leprieur,,Hyla leprieurii|Hypsiboas leprieurii|Osteocephalus ayarzaguenai|Osteocephalus britti,,native,TAXREF
+amphibien,Anura,Hylidae,783121,Osteocephalus helenae,Ostéocéphale à flancs bleus,,Hyla buckleyi|Hyla helenae|Osteocephalus buckleyi|Osteocephalus germani,,native,TAXREF
+amphibien,Anura,Hylidae,436876,Osteocephalus cabrerai,Ostéocéphale lichen|Ostéocéphale de Cabrera,,Hyla cabrerai,,native,TAXREF
+amphibien,Anura,Hylidae,436880,Pseudis paradoxa,Pseudis paradoxal|Pseudis de Mérian|Grenouille paradoxale,,Batrachythys paradoxa|Proteus raninus|Pseudes paradoxa|Pseudis merianae|Rana jackia|Rana paradoxa|Rana piscatrix|Rana piscis,,native,TAXREF
+amphibien,Anura,Hylidae,436889,Sphaenorhynchus lacteus,Sphénorhynque lacté|Rainette lactée,,Auletris aurantiaca|Calamita aurantiacus|Calamita lacteus|Dendropsophus aurantiacus|Dryomelictes aurantiacus|Dryomelictes lactea|Hyla aurantiaca|Hyla lactea|Rana aurantia|Scytopis aurantiacus|Sphaenorhynchus aurantiacus|Sphaenorhynchus eurhostus|Sphoenohyla aurantiaca,,native,TAXREF
+amphibien,Anura,Hylidae,436888,Scinax x-signatus,Scinax x-signé|Rainette à tâches orange|Rainette X-signée,,Auletris coerulea|Hyla affinis|Hyla coerulea|Hyla x-signata|Ololygon x-signata,,native,TAXREF
+amphibien,Anura,Hylidae,436887,Scinax ruber,Scinax des maisons|Rainette des maisons|Rainette des jardins,,Auletris rubra|Calamita ruber|Dendrohyas rubra|Hyla conirostris|Hyla lateristriga|Hyla lineomaculata|Hyla robersimoni|Hyla rubra|Ololygon alleni|Ololygon rubra|Phyllomedusa cryptanthus|Scinax alleni|Scinax rubra|Scytopis alleni|Scytopis cryptanthus|Scytopis ruber|Scytopsis cryptanthus|Scytopsis ruber,,native,TAXREF
+amphibien,Anura,Hylidae,436885,Scinax proboscideus,Scinax proboscidienne|Scinax proboscidien|Rainette proboscidienne,,Hyla proboscidea|Ololygon proboscidea,,native,TAXREF
+amphibien,Anura,Hylidae,436884,Scinax nebulosus,Scinax nébuleux|Rainette nébuleuse|Scinax des savanes,,Hyla cyanocephala|Hyla cynocephala|Hyla egleri|Hyla nebulosa|Ololygon cynocephala|Ololygon egleri|Scinax cynocephala,,native,TAXREF
+amphibien,Anura,Hylidae,436883,Scinax jolyi,Scinax de Joly|Rainette de Joly,,,,native,TAXREF
+amphibien,Anura,Hylidae,436882,Scinax cruentommus,Rainette de Duellman,,Hyla cruentomma|Ololygon cruentoma,,native,TAXREF
+amphibien,Anura,Hylidae,436881,Scinax boesemani,Scinax de Boeseman|Rainette de Boeseman,,Hyla boesemani|Ololygon boesemani,,native,TAXREF
+amphibien,Anura,Eleutherodactylidae,350749,Eleutherodactylus johnstonei,Éleuthérodactyle de Johnstone|Hylode de Johnstone,,Eleutherodactylus barbudensis|Eleutherodactylus johnstoni|Eleutherodactylus johnstonii|Hyla barbudensis|Hylodes johnstonei,,introduite,TAXREF
+amphibien,Anura,Dendrobatidae,1014101,Ranitomeya variabilis,,,Dendrobates amazonicus|Dendrobates quinquevittatus|Dendrobates variabilis|Dendrobates ventrimaculatus|Ranitomeya amazonica|Ranitomeya ventrimaculata,,native,TAXREF
+amphibien,Anura,Dendrobatidae,436851,Dendrobates tinctorius,Dendrobate à tapirer|Dendrobate teint,,Calamita tinctorius|Dendrobates azureus|Dendrobates machadoi|Dendrobates tinctorum|Hyla tinctoria|Hylaplesia tinctoria|Rana tinctoria,,native,TAXREF
+amphibien,Anura,Dendrobatidae,436849,Ameerega hahneli,Dendrobate d'Hahnel|Épipedobate d’Hahnel|Dendrobate cliquetant,,Dendrobates hahneli|Epipedobates hahneli,,native,TAXREF
+amphibien,Anura,Craugastoridae,459455,Pristimantis zeuctotylus,Pristimante zeuctotyle|Éleutherodactyle zeuctotyle|Hylode zeuctotyle,,Eleutherodactylus zeuctotylus,,native,TAXREF
+amphibien,Anura,Craugastoridae,459454,Pristimantis marmoratus,Éleutherodactyle marbré,,Eleutherodactylus grandoculis|Eleutherodactylus marmoratus|Hylodes grandoculis|Hylodes marmoratus|Pristimantis grandoculis,,native,TAXREF
+amphibien,Anura,Craugastoridae,459453,Pristimantis inguinalis,Pristimante inguinal|Éleuthérodactyle inguinal|Hylode inguinale,,Eleutherodactylus inguinalis,,native,TAXREF
+amphibien,Anura,Craugastoridae,459452,Pristimantis gutturalis,Pristimante à bande gutturale|Éleuthérodactyle à bande gutturale|Hylode à bande gutturale,,Eleutherodactylus gutturalis,,subendémique,TAXREF
+amphibien,Anura,Craugastoridae,782907,Pristimantis espedeus,Pristimante des Brumes|Hylode des brumes,,,,subendémique,TAXREF
+amphibien,Anura,Craugastoridae,1014100,Pristimantis crepitaculus,Pristimante crépitant,,,,native,TAXREF
+amphibien,Anura,Craugastoridae,459451,Pristimantis chiastonotus,Pristimante porte-X|Éleuthérodactyle porte-X|Hylode porte-X,,Eleutherodactylus chiastonotus,,subendémique,TAXREF
+amphibien,Anura,Ceratophryidae,436848,Ceratophrys cornuta,Cératophrys cornu,,Buffo cornuta|Bufo cornutus|Ceratophris daudini|Ceratophris spixii|Ceratophrys megastoma|Phrynoceros vaillanti|Pipa cornata|Rana cornuta|Rana megastoma|Stombus cornutus|Stombus megastomus,,native,TAXREF
+amphibien,Anura,Centrolenidae,721375,Hyalinobatrachium tricolor,Centrolène tricolore|Centrolenelle tricolore,,,,endémique,TAXREF
+amphibien,Anura,Centrolenidae,436847,Hyalinobatrachium taylori,Centrolène de Taylor|Centrolenelle de taylor,,Centrolenella taylori,,native,TAXREF
+amphibien,Anura,Centrolenidae,721372,Hyalinobatrachium mondolfii,Centrolène siffleuse|Centrolenelle de Mondolfi,,,,native,TAXREF
+amphibien,Anura,Centrolenidae,715320,Hyalinobatrachium kawense,Centrolène de Kaw|Centrolenelle de Kaw,,,,subendémique,TAXREF
+amphibien,Anura,Centrolenidae,721373,Hyalinobatrachium iaspidiense,Centrolène de Yuruani|Centrolenelle de Yuruani|Centrolenelle des Nouragues,,Centrolene iaspidiensis|Centrolenella iaspidiensis|Hyalinobatrachium nouraguense|Hyalinobatrachium nouraguensis,,native,TAXREF
+amphibien,Anura,Centrolenidae,715317,Hyalinobatrachium cappellei,Centrolène ponctuée|Centrolenelle ponctuée,,Centrolenella cappellei|Hyalinobatrachium crurifasciatum|Hyalinobatrachium eccentricum|Hyalinobatrachium ignioculus|Hyla cappellei|Hylella cappellei,,native,TAXREF
+amphibien,Anura,Centrolenidae,783111,Vitreorana ritae,Centrolène des Oyampis|Centrolenelle de Rita|Centrolenelle des Oyampis|Cochranelle des Oyampis,,Centrolene ritae|Centrolenella ametarsia|Centrolenella oyampiensis|Centrolenella ritae|Cochranella ametarsia|Cochranella oyampiensis|Cochranella ritae|Vitreorana oyampiensis,,native,TAXREF
+amphibien,Anura,Centrolenidae,715325,Teratohyla midas,Centrolène à points jaunes|Centrolenelle à points jaunes,,Centrolenella midas|Cochranella midas,,native,TAXREF
+amphibien,Anura,Centrolenidae,820613,Cochranella geijskesi,Centrolène splendide|Centrolenelle de Geijkes|Centrolenelle splendide,,Centrolenella geijskesi,,native,TAXREF
+amphibien,Anura,Bufonidae,899187,Amazophrynella teko,Amazophrynelle des Tekos,,Amazonella minuta|Amazophrynella minuta|Dendrophryniscus minutus,,native,TAXREF
+amphibien,Anura,Bufonidae,783119,Atelopus hoogmoedi,Atélope d’Hoogmoed,,,,native,TAXREF
+amphibien,Anura,Bufonidae,436836,Atelopus flavescens,Atélope jaunâtre|Atélope de Guyane,,Atelopus franciscus|Atelopus ventrimaculatus|Atelopus vermiculatus|Phryniscus flavescens,,subendémique,TAXREF
+amphibien,Anura,Bufonidae,436842,Rhaebo guttatus,Crapaud tacheté|Crapaud de Leschenault,,Bufo anderssoni|Bufo guttatus|Bufo leschenaultii|Bufo melini|Phrynomorphus leschenaulti|Rhaebo anderssoni|Rhaebo leschenaultii,,native,TAXREF
+amphibien,Anura,Bufonidae,528782,Rhinella merianae,Crapaud granuleux|Crapaud de Merian,,Bufo granulosus,,native,TAXREF
+amphibien,Anura,Bufonidae,528752,Rhinella martyi,Crapaud de Marty,,,,native,TAXREF
+amphibien,Anura,Bufonidae,444467,Rhinella marina,Crapaud bœuf|Crapaud agua|Crapaud géant,,Bombinator horridus|Bombinator maculatus|Bufo albicans|Bufo brasiliensis|Bufo horridus|Bufo humeralis|Bufo lazarus|Bufo maculiventris|Bufo marinis|Bufo marinus|Bufo pithecodactylus|Bufo pythecodactylus|Chaunus marinus|Docidophryne lazarus|Rana brasiliana|Rana gigas|Rana humeris-armata|Rana humerisarmata|Rana marina|Rana maxima,,native,TAXREF
+amphibien,Anura,Bufonidae,436843,Rhinella margaritifera,Crapaud perlé,,Bufo margaritifer|Bufo margaritifera|Bufo mitrata|Bufo naricus|Bufo nasutus|Bufo perlatus|Bufo pleuropterus|Bufo typhonius|Otilophus margaritifer|Otolophus margaritifer|Rana gemmata|Rana margaritifera|Rhinella margaritifer|Trachycara fusca,,native,TAXREF
+amphibien,Anura,Bufonidae,528751,Rhinella lescurei,Crapaud de Lescure,,,,subendémique,TAXREF
+amphibien,Anura,Bufonidae,983034,Rhinella dapsilis,Crapaud somptueux,,Bufo dapsilis,,native,TAXREF
+amphibien,Anura,Bufonidae,783241,Rhinella castaneotica,Crapaud feuille,,Bufo castaneoticus,,native,TAXREF
+amphibien,Anura,Aromobatidae,820611,Anomaloglossus surinamensis,Anomaloglosse du Suriname,,,,subendémique,TAXREF
+amphibien,Anura,Aromobatidae,913917,Anomaloglossus mitaraka,Anomaloglosse du Mitaraka,,,,subendémique,TAXREF
+amphibien,Anura,Aromobatidae,888502,Anomaloglossus dewynteri,Anomaloglosse de Dewynter,,,,endémique,TAXREF
+amphibien,Anura,Aromobatidae,436829,Anomaloglossus degranvillei,Anomaloglosse de Granville|Colostethe de de Granville,,Colostethus degranvillei,,endémique,TAXREF
+amphibien,Anura,Aromobatidae,888501,Anomaloglossus blanci,Anomaloglosse de Blanc,,,,endémique,TAXREF
+amphibien,Anura,Aromobatidae,436828,Anomaloglossus baeobatrachus,Anomaloglosse des Guyanes|Colostethe d’Edwards,,Colostethus baeobatrachus,,endémique,TAXREF
+amphibien,Anura,Aromobatidae,1027351,Allobates ripicolus,Allobate ripicole,,Allobates tapajos,,native,TAXREF
+amphibien,Anura,Aromobatidae,436827,Allobates granti,Allobate à flancs noirs|Allobate de Grant,,Colostethus beebei|Colostethus granti,,native,TAXREF
+amphibien,Anura,Aromobatidae,436826,Allobates femoralis,Allobate fémoral|Épipedobate fémoral,,Dendrobates femoralis|Epipedobates femoralis|Phyllobates femoralis|Prostherapis femoralis,,native,TAXREF
+amphibien,Anura,Allophrynidae,436844,Allophryne ruthveni,Allophryne de Ruthven|Allophryne arlequin,,Dryomelictes seabrai|Sphaenorhynchus scabrai|Sphaenorhynchus seabrai|Sphoenohyla seabrai,,native,TAXREF
+mammifère,Didelphimorphia,Didelphidae,443755,Philander opossum,Quatre-yeux gris,,Didelphis opossum|Metachirops opossum|Metachirus opossum,,présente,TAXREF
+mammifère,Didelphimorphia,Didelphidae,521599,Marmosops pinheiroi,Opossum-souris délicat de Pinheiro,,,,subendémique,TAXREF
+mammifère,Didelphimorphia,Didelphidae,443751,Marmosops parvidens,Opossum-souris délicat des Guyanes,,Marmosa parvidens,,subendémique,TAXREF
+mammifère,Didelphimorphia,Didelphidae,443748,Gracilinanus emiliae,Opossum-souris nain d'Emilie,,Gracilinanus longicaudis|Gracilinanus longicaudus|Marmosa emiliae,,présente,TAXREF
+mammifère,Didelphimorphia,Didelphidae,443747,Didelphis marsupialis,Pian à oreilles noires|Opossum commun|Grande Sarigue,Manicou,,,présente,TAXREF
+mammifère,Didelphimorphia,Didelphidae,459649,Didelphis imperfecta,Pian à oreilles blanches,,Didelphis albiventris,,subendémique,TAXREF
+mammifère,Didelphimorphia,Didelphidae,443745,Chironectes minimus,Opossum aquatique|Sarrigue aquatique|Sarigue d'eau,Yukeni|Yapok|Mucura-do-fundo|Cuíca-d’agua|Awaleimë,Lutra minima,,native,TAXREF
+mammifère,Didelphimorphia,Didelphidae,459552,Hyladelphys kalinowskii,Opossum-souris nain de Kalinowski,,Gracilinanus kalinowskii,,native,TAXREF
+mammifère,Didelphimorphia,Didelphidae,845977,Glironia venusta,Opossum à queue touffue,,,,native,TAXREF
+mammifère,Didelphimorphia,Didelphidae,626321,Metachirus nudicaudatus,Quatre-yeux brun,,Didelphis nudicaudata,,présente,TAXREF
+mammifère,Didelphimorphia,Didelphidae,811266,Monodelphis touan,Pian rouge à queue courte,,Monodelphis brevicaudata|Mustela touan|Viverra touan,,subendémique,TAXREF
+mammifère,Didelphimorphia,Didelphidae,521598,Marmosa lepida,Opossum-souris fauve,,Didelphys lepida,,native,TAXREF
+mammifère,Didelphimorphia,Didelphidae,726687,Marmosa demerarae,Petit Opossum laineux arboricole|Opossum-souris laineux,,Didelphis cinerea|Marmosa cinerea|Micoureus cinereus|Micoureus demerarae,,native,TAXREF
+mammifère,Didelphimorphia,Didelphidae,443750,Marmosa murina,Opossum-souris murin|Opossum-souris commun,,Didelphis murina,,native,TAXREF
+mammifère,Didelphimorphia,Didelphidae,443744,Caluromys philander,Grand Opossum laineux arboricole|Opossum laineux jaune,,Didelphis philander,,native,TAXREF
+mammifère,Pilosa,Myrmecophagidae,443808,Tamandua tetradactyla,Fourmilier à collier|Tamandou à quatre doigts,Weti wali|Walili|Warii|Walisi|Walilisĩ|Ti tamanwar|Tamanduá-mirim|Mambira|Mirafroiti|Mango osou,Myrmecophaga longicaudata|Myrmecophaga tamandua|Myrmecophaga tetradactyla,,présente,TAXREF
+mammifère,Pilosa,Myrmecophagidae,443807,Myrmecophaga tridactyla,Fourmilier géant|Grand tamanoir|Grand fourmilier,Walisimë|Tamãdua|Tamanwa|Tamanua|Tamanoi|Manjo fronmi|Tamanduá-bandeira|Mirafroiti,Myrmecophaga centralis|Tamandua tridactyla,,présente,TAXREF
+mammifère,Pilosa,Cyclopedidae,443806,Cyclopes didactylus,Myrmidon|Petit fourmilier|Lèche-main,Wariyan|Walisi psik|Tamanuwa-i|Tamandua-í|Tamandua-i|Louche-mains|Lèche-main|Likanu|Pikien mirafroiti|Iliguya|Walili yaou,Myrmecophaga didactyla|Myrmecophaga monodactyla|Myrmecophaga unicolor,,présente,TAXREF
+mammifère,Pilosa,Megalonychidae,443805,Choloepus didactylus,Paresseux à deux doigts|Unau|Parsou mouton,Preguiça real|Parsou moutou|Gan silau|Gaan soo|Chicapou soo|A’ɨu|A’ɨ uhu|A’ibaola|Alokole,Bradypus curi|Bradypus didactylus|Bradypus kouri|Bradypus unau|Choloepus brasiliensis|Choloepus braziliensis|Choloepus curi|Choloepus didaetylus|Choloepus florenciae|Choloepus guianensis|Choloepus napensis|Choloepus unau,,présente,TAXREF
+mammifère,Pilosa,Bradypodidae,443800,Bradypus tridactylus,Aï|Paresseux à trois doigts|Mouton paresseux|Dos boulé,Preguiça de bentino|Pikin silou|Piki silou|Parsou moutou|Dos boulé|Kubisili|Ili|Faya abaka soo|A’ɨkay|A’ɨkadj,Acheus ai|Arctopithecus blainvillii|Arctopithecus flaccidus|Bradypus cuculliger|Bradypus cummunis|Bradypus gularis,,subendémique,TAXREF
+mammifère,Cingulata,Dasypodidae,443803,Dasypus novemcinctus,Tatou à neuf bandes,Tatupele|Tatu-galinha|Tatu-liso|Tatu|Tatou|Kapasi|Kaluten kapasi|Kabachi,Tatusia novemcincta,,native,TAXREF
+mammifère,Cingulata,Dasypodidae,443802,Dasypus kappleri,Tatou blanc|Tatou de Kappler,Tatu e’e|Tatu canastra|Tata quinze quilos|Tatu|Tatou blanc|Maka-kapasi|Latawa|Kabasi|Poliyatï|Kadupelu|Gamba|Womo gamba,,,présente,TAXREF
+mammifère,Cingulata,Chlamyphoridae,443804,Priodontes maximus,Tatou géant|Cabassou géant,Tatuu|Tatu-canastra|Tatu açu|Tatu uhu|Mëlaïmë|Manuraimio|Malulaima|Gran tatou|Gran cabassou|Gaan kapasi|Gambeï|Askindi|Gan koko m’beti,Cheloniscus gigas|Dasypus gigans|Dasypus giganteus|Dasypus gigas|Dasypus maximus|Priodon maximus|Priodonta gigas|Priodontes giganteus|Prionodon gigas|Prionodontes gigas|Prionodos gigas|Tatus grandis,,présente,TAXREF
+mammifère,Cingulata,Chlamyphoridae,443801,Cabassous unicinctus,Tatou à queue nue|Petit Cabassou,,Cabassous lugubris|Dasypus multicinctus|Dasypus octodecimcinctus|Dasypus undecimcinctus|Dasypus unicinctus|Dasypus verrucosus|Lysiurus lugubris|Lysiurus unicinctus|Tatoua lugubris|Tatoua unicincta|Xenurus lugubris|Xenurus unicinctus|Xenurus verrucosus|Ziphila lugubris,,présente,TAXREF
+mammifère,Perissodactyla,Tapiridae,443756,Tapirus terrestris,Tapir terrestre|Tapir,Tapi’it|Baipuli|Tapi’i|Maipuli|Maipouri|Bofo|Audiki|Anta,Hippopotamus terrestris|Tapirus kabomani,,native,TAXREF
+mammifère,Cetartiodactyla,Tayassuidae,443616,Tayassu pecari,Pécari à lèvres blanches|Cochon-bois,Tayau|Tadzau|Queixada|Porco-do-mato|Pëinëkë|Pinjio|Pingo|Pakih|Cochon bwa,Dicotyliles pecari|Sus pecari|Sylvochoerus woodburnei,,native,TAXREF
+mammifère,Cetartiodactyla,Tayassuidae,443615,Pecari tajacu,Pécari à collier|Pakira,Taitetu|Pakira|Pakila|Kaßine|Caitetu,Dicotyles tajacu|Pecari maximus|Sus tajacu|Tayassu tajacu|Waldochoerus bassleri,,native,TAXREF
+mammifère,Cetartiodactyla,Cervidae,443613,Mazama americana,Biche rouge|Daguet rouge|Cariacou,Ɨuhu|Veado mateiro|Veado pardo|So’o|So’opilã|Kussali|Kapao|Djanga|Koussaïe|Dia|Redi dia|Biche rouge,Moschus americanus,,native,TAXREF
+mammifère,Cetartiodactyla,Cervidae,528748,Odocoileus cariacou,Biche des palétuviers|Cerf à queue blanche,Yakarawa|Veado-galeiro|Veado-de-cornamenta|Sabana dia|Biche-pativié,Cervus virginianus|Dama virginiana|Odocoileus cooki|Odocoileus sheridanus|Odocoileus virginianus,,native,TAXREF
+mammifère,Cetartiodactyla,Cervidae,1028364,Passalites nemorivagus,Daguet gris|Daguet brun amazonien|Cariancou,Veado catingueiro|Paadu|M’bata|Kuyaku|Kalidjaku|Kaliaku|Kaliagu|Kaleiak|Dia|Cariacou,Mazama gouazoubira|Mazama nemorivaga,,native,TAXREF
+mammifère,Carnivora,Felidae,443623,Panthera onca,Jaguar,Yawapini|Tzawapinim|Tu ede bubu|Tig|Gaan bubu|Tig mawké|Onça|Onça pintada|Istaino|Gan pende m’beti,Felis augustus|Felis listai|Felis onca|Felis veronis|Iemish listai|Panthera augusta|Uncia augusta,,native,TAXREF
+mammifère,Carnivora,Felidae,443624,Puma concolor,Puma|Tigre rouge,Yawapitã|Tzawapitãg|Tig rouj|Tabilin katiusi|Tamelawa|Kusali wala|Onça vermelha|Lebi bubu|Dia bubu|Redi tigri|Kapawikë|Bêpende m’beti,Felis aztecus|Felis bituminosa|Felis concolor|Felis coryi|Felis daggetti|Felis hawveri,,native,TAXREF
+mammifère,Carnivora,Felidae,443622,Leopardus wiedii,Margay|Chat margay,Pikin tigri-kati|Pakodzawat|Marakaya|Omoudanon|Malakayapuku|Malakaja|Mahakya|Gato-do-mato|Gato-maracajá-peludo|Chat tig|Amomo,Felis amnicola|Felis elegans|Felis macroura|Felis wiedii|Leopardus amnicola,,native,TAXREF
+mammifère,Carnivora,Felidae,443621,Leopardus tigrinus,Oncille|Chat tacheté|Oncilla|Chat-tigre,Pikin tigri-kati|Malakaya|Malakaja|Malakadza|Mahakya|Gato-do-mato|Chat tig|Amomo,Felis tigrina,,native,TAXREF
+mammifère,Carnivora,Felidae,443620,Leopardus pardalis,Ocelot,Uluyawa|Malakaja|Maakaïa|Kaukwine-pauye|Katiusi pelo|Jaguaritica|Gato-maracajá|Maracaja-açu|Gato-mourisco|E Tigri-kati|Palupende|Chat tig|Balakadza,Felis pardalis,,native,TAXREF
+mammifère,Carnivora,Felidae,443619,Herpailurus yagouaroundi,Jaguarondi|Juguarondi,Yawalũ|Tigalayin katiusi|Aïlaou|Tig nwe|Ayra|Maracajá-preto|Gato-mourisco|Maakkaï bubu|Dzawanũn|Busi-kati|Djaja bubu|Baka chati|Alatale,Felis darwini|Felis jaguarondi|Felis unicolor|Felis yagouaroundi|Felis yaguarondi|Felis yaguaroundi|Herpailurus yaguarondi|Leopardus yagouaroundi|Puma yagouaroundi,,native,TAXREF
+mammifère,Carnivora,Procyonidae,443631,Procyon cancrivorus,Raton crabier|Chien crabier,Wana’u|Pelo akuludanon|Pés-chato|Mão-pelada|Guaxinim|Peru-kawewutne|Krabdagu|Kaabu dagu|Chyen crabier,Ursus cancrivorus,,native,TAXREF
+mammifère,Carnivora,Procyonidae,443630,Potos flavus,Kinkajou|Singe de nuit,Yupala-i|Senj lan nouit|Neti keskesi|Neti mongi|Macao de noite|Kwassi kaanu|Kui kui|Kubala|Ka’ɨpia,Lemur flavus,,native,TAXREF
+mammifère,Carnivora,Procyonidae,443629,Nasua nasua,Coati roux|Coati brun|Coachi,Siyeu|Quati|Quatimundé|Kwasi kwasi|Kwasi kaanu|Kwasi|Kuwatsi|Kouachi|Couasi,Nasua fusca|Viverra nasua,,présente,TAXREF
+mammifère,Carnivora,Mustelidae,443626,Galictis vittata,Grison|Huron|Grand grison|Martre|Tayra,Yawasĩ|Weti aila|Sawu-washiwiune|Këlëpukë tïwëlën|Grison|Furão|Furax,,,native,TAXREF
+mammifère,Carnivora,Mustelidae,443628,Pteronura brasiliensis,Loutre géante|Loutre géante du Brésil|Loutre géante sud-américaine,Yawakaka|Tsalolo-uhu|Tig dilo|Lout|Sawu|Bigi watragu|Yundu|Awawa|Awali boya|Ariranha,Lutra brasiliana|Lutra brasiliensis|Lutra lupina|Lutra paraguensis|Lutra paranensis|Mustela brasilinensis|Pteronura sambachii|Pterura sanbachii,,native,TAXREF
+mammifère,Carnivora,Mustelidae,443627,Lontra longicaudis,Loutre à longue queue|Loutre d'Amérique du Sud|Petite Loutre,Watradagu|Yundu|Tsalolo pe|Sololo|Sawuiwagl|Iwagl|Saroro|Awali boya|Saro|Tig dilo|Lontra|Cachoro-d’agua|Jukini|Awapuya,Lutra longicaudis,,native,TAXREF
+mammifère,Carnivora,Mustelidae,443625,Eira barbara,Tayra|Martre à tête grise,Këlëpukë|Kaewuk|Irara|Eilat|Eila|Aïla|Ayra|Martre|Alya|Aira,Mustela barbara,,native,TAXREF
+mammifère,Carnivora,Canidae,443618,Speothos venaticus,Chien des buissons|Chien des bois|Chien bois,ãõ|Peru axawukune|Matu dagu|Chyen bwa|Cachorro-do-mato|Busi dagu|Bushi dagu|A’o|Pero ichudano|Awijowijo|Awawa,Cynogale venatica,,native,TAXREF
+mammifère,Carnivora,Canidae,443815,Cerdocyon thous,Renard crabier|Renard des savanes,Vos|Graxaim|Raposa,Canis thous|Dusicyon thous,,native,TAXREF
+mammifère,Rodentia,Sciuridae,655494,Guerlinguetus aestuans,Ecureuil des Guyanes|Grand Guerlingué,,Sciurus aestuans,,présente,TAXREF
+mammifère,Rodentia,Sciuridae,443797,Sciurillus pusillus,Ecureuil nain|Petit Guerlingué,,,,présente,TAXREF
+mammifère,Rodentia,Muridae,61587,Rattus rattus,Rat noir|Rat commun,Pouhou,Epimys chionogaster|Epimys kelaarti|Epimys rattus|Hapalotis arboricola|Mus alexandrinorattus|Mus alexandrinus|Mus arboreus|Mus asiaticus|Mus atratus|Mus atridorsum|Mus ceylonus|Mus crassipes|Mus erythronotus|Mus flavescens|Mus flaviventris|Mus galapagoensis|Mus griseocaeruleus|Mus infralineatus|Mus insularis|Mus jujensis|Mus kandianus|Mus kijabius|Mus latipes|Mus leucogaster|Mus muansae|Mus nemoralis|Mus novaezelandiae|Mus picteti|Mus rattus|Mus rufescens|Mus samharensis|Mus subcaeruleus|Mus sylvestris|Mus tectorum|Mus tetragonurus|Mus tompsoni|Mus variabilis|Musculus frugivorus|Myoxus siculae|Oryzomys flavescens|Rattus domesticus,,introduite envahissante,TAXREF
+mammifère,Rodentia,Muridae,61585,Rattus norvegicus,Rat surmulot|Surmulot|Rat d’égout,,Epimys norvegicus|Mus caraco|Mus caspius|Mus decumanoides|Mus decumanus|Mus griseipectus|Mus hibernicus|Mus humiliatus|Mus javanus|Mus magnirostris|Mus maniculatus|Mus maurus|Mus norvegicus|Mus plumbeus|Mus surmolottus|Rattus caraco|Rattus caspius|Rattus decimallus|Rattus decumanus,,introduite envahissante,TAXREF
+mammifère,Rodentia,Muridae,61568,Mus musculus,Souris grise|Souris domestique,Sourit|Chikouetse,Mus brevirostris|Mus domesticus|Mus molossinus|Mus muscularus|Mus nordmanni,,introduite envahissante,TAXREF
+mammifère,Rodentia,Cricetidae,443796,Zygodontomys brevicauda,Rat des cannes,,Oryzomys cherriei|Oryzomys microtinus|Oryzomys sanctaemartae|Zygodontomys fraterculus|Zygodontomys griseus|Zygodontomys reigi|Zygodontomys seorsus|Zygodontomys stellae|Zygodontomys thomasi,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,655553,Sigmodon alstoni,Rat des savanes d'Alston,,Reithrodon alstoni,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,443795,Rhipidomys nitela,Petite Souris grimpeuse,,Rhipidomys mastacalis,,subendémique,TAXREF
+mammifère,Rodentia,Cricetidae,443793,Rhipidomys leucodactylus,Grande Souris grimpeuse,,,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,821604,Oligoryzomys messorius,,,,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,829494,Oligoryzomys fulvescens,,,Oligoryzomys costaricensis|Oryzomys costaricensis|Oryzomys nicaraguae,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,443847,Oligoryzomys delicatus,Souris pygmée à longue queue,,Oligoryzomys fulvescens|Oryzomys delicatus,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,443787,Oecomys rutilus,Souris arboricole roussâtre,,,,subendémique,TAXREF
+mammifère,Rodentia,Cricetidae,443785,Oecomys rex,Grande Souris arboricole,,Oecomys regalis,,subendémique,TAXREF
+mammifère,Rodentia,Cricetidae,443782,Oecomys bicolor,Souris arboricole bicolore,,Hesperomys bicolor|Oecomys endersi|Oecomys florenciae|Oecomys milleri|Oecomys trabeatus|Oryzomys bicolor,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,655534,Oecomys auyantepui,Souris arboricole des Guyanes,,Oecomys concolor|Oecomys paricola|Oryzomys concolor,,subendémique,TAXREF
+mammifère,Rodentia,Cricetidae,443781,Neusticomys oyapocki,Souris aquatique de l'Oyapock,,Daptomys oyapocki,,subendémique,TAXREF
+mammifère,Rodentia,Cricetidae,459561,Nectomys rattus,Rat aquatique noirâtre,,Nectomys mattensis|Nectomys melanius|Nectomys parvipes|Nectomys squamipes,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,521607,Neacomys paracou,Souris épineuse de Paracou,,,,subendémique,TAXREF
+mammifère,Rodentia,Cricetidae,521608,Neacomys dubosti,Souris épineuse de Dubost,,Neacomys guianae,,subendémique,TAXREF
+mammifère,Rodentia,Cricetidae,459554,Hylaeamys yunganus,Souris terrestre des pinotières,,Oryzomys yunganus,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,459553,Hylaeamys megacephalus,Souris terrestre à grosse tête,,Mus megacephalus|Oryzomys capito|Oryzomys megacephalus,,présente,TAXREF
+mammifère,Rodentia,Cricetidae,459548,Euryoryzomys macconnelli,Souris terrestre de McConnell,,Oryzomys macconnelli,,présente,TAXREF
+mammifère,Rodentia,Erethizontidae,443843,Coendou melanurus,Coendou nain poilu,,Coendou insidiosus|Sphiggurus insidiosus|Sphiggurus melanurus,,subendémique,TAXREF
+mammifère,Rodentia,Erethizontidae,1017792,Coendou longicaudatus,Porc-épic arboricole|Coendou à queue préhensile|Coendou à queue prenante,Ouriço cacheiro|Muleyu|Kwanu|Kuii|Gan adjindja|Alu|Adjidja,Coendou prehensilis,,native,TAXREF
+mammifère,Rodentia,Echimyidae,443773,Proechimys guyannensis,Rat épineux terrestre des Guyanes,,Echimys cayennensis|Proechimys cayennensis|Proechimys warreni,,subendémique,TAXREF
+mammifère,Rodentia,Echimyidae,443772,Proechimys cuvieri,Rat épineux terrestre de Cuvier,,,,subendémique,TAXREF
+mammifère,Rodentia,Echimyidae,443771,Mesomys hispidus,Rat arboricole épineux,,Echimys hispidus|Mesomys ecaudatus|Mesomys ferrugineus,,présente,TAXREF
+mammifère,Rodentia,Echimyidae,459560,Makalata didelphoides,Rat arboricole au nez rouge,,Echimys armatus|Echimys braziliensis|Echimys didelphoides|Makalata armata|Mesomys didelphoides,,subendémique,TAXREF
+mammifère,Rodentia,Echimyidae,443769,Isothrix sinnamariensis,Rat à queue en brosse des Guyanes,,,,subendémique,TAXREF
+mammifère,Rodentia,Echimyidae,443768,Echimys chrysurus,Rat arboricole à front blanc,,Echimys cristatus|Myoxus chrysurus,,subendémique,TAXREF
+mammifère,Rodentia,Dasyproctidae,443767,Myoprocta acouchy,Acouchi,Pasi|Maboula|Cuitara|Akutsiwadj|Akusiwey|Akusiway|Akousouwé|Acouchi,Cavia acouchy|Dasyprocta acouchy|Dasyprocta exilis|Dasyprocta leptura|Myoprocta exilis,,subendémique,TAXREF
+mammifère,Rodentia,Dasyproctidae,443766,Dasyprocta leporina,Agouti doré|Agouti,Konkoni|Gouti|Cutia|Bukutru|Akutsi|Akusi|Akuli|Aguli|Agouti,Dasyprocta aguti|Dasyprocta noblei|Dasyprocta rubrata|Mus aguti|Mus leporinus,,subendémique,TAXREF
+mammifère,Rodentia,Cuniculidae,443838,Cuniculus paca,Pac|Paca,Wana|Uwan|Urana|Paca|Pac|Paa|Kulimau|Hé,Agouti paca|Coelogenys paca|Mus paca,,présente,TAXREF
+mammifère,Rodentia,Caviidae,459551,Hydrochoerus hydrochaeris,Cabiaï|Capybara|Capiai,Psuk|Kapua|Kapiyuwa|Kapiwala|Kapiwa|Kapiai|Kaliwa|Cochon d'eau|Kapiaye|Capivara,Capiguara americana|Cavia capybara|Hydrochaeris hydrochaeris|Hydrochaerus capybara|Hydrochoerus capybara|Hydrochoerus cololoi|Hydrochoerus hydrochoeris|Hydrochoerus irroratus|Hydrochoerus uruguayensis|Sus hydrochaeris,,présente,TAXREF
+primate,Primates,Hominidae,815096,Homo sapiens,Homme moderne|Homme de Cro-Magnon,,Homo americanus|Homo arabicus|Homo australasicus|Homo cafer|Homo capensis|Homo columbicus|Homo cro-magnonensis|Homo drennani|Homo grimaldii|Homo hottentotus|Homo hyperboreus|Homo indicus|Homo japeticus|Homo melaninus|Homo monstrosus|Homo neptunianus|Homo palestinus|Homo patagonus|Homo priscus|Homo scythicus|Homo sinicus|Homo spec|Homo spelaeus|Homo troglodytes|Homo wadjakensis,,native,TAXREF
+primate,Primates,Pitheciidae,443763,Pithecia pithecia,Saki à tête pâle|Saki à face blanche|Saki à face pâle,Yaliki|Parauacu|Maman guinan|Mamaguina wanaku|Witokaap|Makanku seine|Kwata suagiu|Kusili|Gondiu-labou|Dzaliki|Alilki|Wanuku,Pithecia adusta|Pithecia ochrocephala|Pithecia rufibarbata|Pithecia saki|Simia leucocephala|Simia pithecia|Simia rufiventer,,native,TAXREF
+primate,Primates,Pitheciidae,593742,Chiropotes chiropotes,Saki noir|Saki satan|Saki capucin,Makanku duwẽ|Macaque mon pé|Kësi’u|Kwata-i|Kusiu|Isoimë|Cuxiú|Bisa|Kwata swagri|Satan aap,Chiropotes sagulatus|Chiropotes satanas|Pithecia couxio|Pithecia sagulata|Simia chiropotes|Simia sagulata,,subendémique,TAXREF
+primate,Primates,Cebidae,443764,Saimiri sciureus,Saïmiri écureuil|Singe écureuil commun|Singe écureuil|Saïmiri,Weti mongi|Waka winta|Kessi kessi|Sapajou|Macao decheiro|Boca preta|Kutsili tsing|Kusilisi|Kuanan|Akalimin,Callithrix sciureus|Chrysothrix nigrivittata|Lemur leucopsis|Sapajou saimiri|Simia apedia|Simia morta|Simia sciurea,,native,TAXREF
+primate,Primates,Cebidae,785956,Sapajus apella,Sapaju|Capucin brun|Capucin noir|Sapajou brun,Mongi|Meku|Maka-kou|Macaque noir|Macaco prego|Keskesi|Ka’i,Cebus albulus|Cebus apella|Cebus azarae|Cebus capillatus|Cebus cirrifer|Cebus crassiceps|Cebus cristatus|Cebus frontatus|Cebus leucogenys|Cebus lunatus|Cebus macrocephalus|Cebus monachus|Cebus niger|Cebus subcristatus|Cebus versuta|Sapajus macrocephalus|Simia apella|Simia variegata,,native,TAXREF
+primate,Primates,Cebidae,443761,Cebus olivaceus,Capucin olive|Capucin à tête blanche|Sapajou brun|Singe musqué|Capucin blanc,Yalagalou|Weti mongi|Weti maka-kou|Wakëu|Macaque blanc|Ka’iwololo|Dagu mongi|Caiarara,Cebus annellatus|Cebus apiculatus|Cebus nigrivittatus,,subendémique,TAXREF
+primate,Primates,Callitrichidae,443757,Saguinus midas,Tamarin à mains dorées|Tamarin à mains jaunes,Sauim|Sagüi|Sapajou noir|Ouistiti|Makuï|Kutsili hun|Kussi|Kusilipiyu|Kuchili|Koussii,Cebus tamarin|Leontopithecus midas|Midas rufimanus|Simia lacepedii|Simia midas,,subendémique,TAXREF
+primate,Primates,Atelidae,443759,Ateles paniscus,Atèle noir|Singe araignée noir|Atèle,Macaco-aranha|Coatá|Kwata|Ap|Kwat|Alimi|Yaïme (mâles)|Wëlïï (femelles),Ateles ater|Ateles pentadactylus|Ateles subpentadactylus|Simia paniscus,,subendémique,TAXREF
+primate,Primates,Atelidae,528747,Alouatta macconnelli,Hurleur roux|Singe hurleur roux|Hurleur|Baboune,Guariba|Baboun|Alawata|Alawada|Akɨkɨ,Alouatta seniculus|Cercopithecus seniculus,,subendémique,TAXREF
+oiseau,Galliformes,Odontophoridae,441788,Colinus cristatus,Colin huppé,,Tetrao cristatus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Steatornithidae,720299,Steatornis caripensis,Guacharo des cavernes,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Caprimulgidae,441767,Chordeiles acutipennis,Engoulevent minime,,Caprimulgus acutipennis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Caprimulgidae,442151,Nyctiprogne leucopyga,Engoulevent leucopyge,,Caprimulgus leucopygus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Caprimulgidae,790963,Setopagis maculosa,Engoulevent de Guyane,,Caprimulgus maculosus|Nyctipolus maculosus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Caprimulgidae,441990,Hydropsalis climacocerca,Engoulevent trifide,,Caprimulgus climacocercus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,720229,Colibri delphinae,Colibri de Delphine,,Ornismya delphinae|Ornismya spec,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Opisthocomiformes,Opisthocomidae,442155,Opisthocomus hoazin,Hoazin huppé,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Cuculiformes,Cuculidae,441876,Dromococcyx pavoninus,Géocoucou pavonin,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,442075,Micropygia schomburgkii,Râle ocellé,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,442025,Laterallus melanophaius,Râle brunoir,,Rallus melanophaius,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Gruiformes,Aramidae,441659,Aramus guarauna,Courlan brun,,Aramus scolopaceus|Plegadis guarauna|Scolopax guarauna,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,442444,Tigrisoma fasciatum,Onoré fascié,,Ardea spec,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,441618,Agamia agami,Onoré agami|Héron agami,,Ardea agami,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,441687,Botaurus pinnatus,Butor mirasol,,Ardea pinnata,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,199325,Ixobrychus exilis,Petit Blongios,,Ardea exilis|Ardetta erythromelas,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Fregatidae,2468,Fregata magnificens,Frégate superbe,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Charadriidae,441755,Charadrius wilsonia,Pluvier de Wilson,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Charadriidae,441751,Charadrius collaris,Pluvier d'Azara,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2571,Numenius phaeopus,Courlis corlieu|Courlis hudsonien,,Scolopax phaeopus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,199356,Limosa haemastica,Barge hudsonienne,,Scolopax haemastica,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,3192,Calidris canutus,Bécasseau maubèche,,Tringa canutus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,441942,Gallinago undulata,Bécassine géante,,Scolopax undulata,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,199379,Anous stolidus,Noddi brun,,Sterna stolida,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,627332,Leucophaeus atricilla,Mouette atricille,,Larus atricilla,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,528760,Onychoprion fuscatus,Sterne fuligineuse,,Sterna fuscata,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3362,Thalasseus sandvicensis,Sterne caugek,,Sterna boysii|Sterna cantiaca|Sterna sandvicensis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3362,Thalasseus sandvicensis,Sterne de Cayenne,,Sterna boysii|Sterna cantiaca|Sterna sandvicensis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,528761,Thalasseus maximus,Sterne royale,,Sterna maxima,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441775,Circus buffoni,Busard de Buffon,,Falco buffoni,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,442328,Rostrhamus sociabilis,Milan des marais,,Herpetotheres sociabilis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,459487,Helicolestes hamatus,Milan à long bec,,Falco hamatus|Rostrhamus hamatus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,720201,Buteogallus schistaceus,Buse ardoisée,,Asturina schistacea|Leucopternis schistacea|Leucopternis schistaceus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,720247,Geranoaetus albicaudatus,Buse à queue blanche,,Buteo albicaudatus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441697,Buteo albonotatus,Buse à queue barrée,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Piciformes,Galbulidae,441688,Brachygalba lugubris,Jacamar brun,,Galbula lugubris,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Piciformes,Picidae,442228,Picumnus cirratus,Picumne frangé,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Piciformes,Picidae,459601,Colaptes rubiginosus,Pic or-olive,,Piculus rubiginosus|Picus rubiginosus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Piciformes,Picidae,442060,Melanerpes candidus,Pic dominicain,,Picus candidus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Piciformes,Ramphastidae,442310,Ramphastos toco,Toucan toco,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,441921,Falco deiroleucus,Faucon orangé,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Psittaciformes,Psittacidae,459501,Orthopsittaca manilatus,Ara macavouanne,,Ara manilata|Orthopsittaca manilata|Psittacus manilatus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Psittaciformes,Psittacidae,441652,Ara ararauna,Ara bleu,,Psittacus ararauna,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Psittaciformes,Psittacidae,459480,Diopsittaca nobilis,Ara noble,,Ara nobilis|Psittacus nobilis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Pipridae,442132,Neopelma chrysocephalum,Manakin à panache doré,,Heteropelma chrysocephalum,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Pipridae,442519,Xenopipo atronitens,Manakin noir,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cotingidae,442329,Rupicola rupicola,Coq-de-roche orange,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cotingidae,459519,Procnias albus,Araponga blanc,,Ampelis alba|Procnias alba,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441989,Hirundinea ferruginea,Moucherolle hirondelle,,Todus ferrugineus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441887,Elaenia ruficeps,Elénie tête-de-feu,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442257,Polystictus pectoralis,Tyranneau barbu,,Sylvia pectoralis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442325,Rhytipterna immunda,Tyran à ventre pâle|Aulia à ventre pâle,,Lipaugus immundus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,790967,Euchrepomis callinota,Grisin à croupion roux,,Formicivora callinota|Terenura callinota,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442434,Thamnophilus nigrocinereus,Batara demi-deuil,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,442127,Nasica longirostris,Grimpar nasican,,Dendrocopus longirostris,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,441685,Berlepschia rikeri,Anabate des palmiers,,Picolaptes rikeri,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,886199,Mazaria propinqua,Synallaxe à ventre blanc,,Synallaxis propinqua,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Corvidae,441840,Cyanocorax cayanus,Geai de Cayenne,,Corvus cayanus,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Motacillidae,441645,Anthus lutescens,Pipit jaunâtre,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Emberizidae,441634,Ammodramus humeralis,Bruant des savanes,,Myospiza humeralis|Tanagra humeralis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Passerellidae,442535,Zonotrichia capensis,Bruant chingolo,,Fringilla capensis,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cardinalidae,442244,Piranga flava,Piranga orangé|Tangara orangé,,Saltator spec,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442405,Tachyphonus phoenicius,Tangara à galons rouges,,,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,528775,Sporophila schistacea,Sporophile ardoisé,,Spermophila schistacea,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442373,Sporophila plumbea,Sporophile gris-de-plomb,,Fringilla plumbea,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,528770,Pygochelidon melanoleuca,Hirondelle des torrents,,Atticora melanoleuca|Hirundo melanoleuca,protégé (article 2),,arrêté du 25/03/2015
+oiseau,Anseriformes,Anhimidae,441641,Anhima cornuta,Kamichi cornu,,Palamedea cornuta,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Anseriformes,Anatidae,442135,Nomonyx dominicus,Erismature routoutou,,Anas dominica|Neomonyx dominicus|Nomonix dominicus|Oxyura dominica,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Anseriformes,Anatidae,418712,Sarkidiornis melanotos,Sarcidiome à bosse,,Anser melanotos|Sarkidiornis melanotus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Anseriformes,Anatidae,441709,Cairina moschata,Canard musqué,,Anas moschata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Galliformes,Cracidae,442237,Pipile cumanensis,Pénélope à gorge bleue|Pénélope siffleuse,,Aburria cumanensis|Aburria pipile|Crax cumanensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Phoenicopteriformes,Phoenicopteridae,2694,Phoenicopterus ruber,Flamant rose|Flamant des Caraïbes,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Phoenicopteriformes,Podicipedidae,982,Podilymbus podiceps,Grèbe à bec bigarré,,Colymbus podiceps,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Phoenicopteriformes,Podicipedidae,442400,Tachybaptus dominicus,Grèbe minime,,Colymbus dominicus|Podiceps dominicus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Columbiformes,Columbidae,442532,Zenaida auriculata,Tourterelle oreillarde,,Peristera auriculata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Columbiformes,Columbidae,441799,Columbina minuta,Colombe pygmée,,Columba minuta,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Columbiformes,Columbidae,441777,Claravis pretiosa,Colombe bleutée,,Peristera pretiosa,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Eurypygiformes,Eurypygidae,441920,Eurypyga helias,Caurale soleil,,Ardea helias,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Phaethontiformes,Phaethontidae,199319,Phaethon aethereus,Phaéton à bec rouge,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Nyctibiidae,442146,Nyctibius grandis,Grand Ibijau,,Caprimulgus grandis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Nyctibiidae,442144,Nyctibius aethereus,Ibijau à longue queue,,Caprimulgus aethereus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Nyctibiidae,442147,Nyctibius griseus,Ibijau gris,,Caprimulgus griseus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Nyctibiidae,442148,Nyctibius leucopterus,Ibijau à ailes blanches,,Caprimulgus leucopterus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Nyctibiidae,442145,Nyctibius bracteatus,Ibijau roux,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Caprimulgidae,720205,Chordeiles nacunda,Engoulevent nacunda,,Caprimulgus nacunda|Podager nacunda,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Caprimulgidae,720269,Hydropsalis cayennensis,Engoulevent coré,,Caprimulgus cayennensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Caprimulgidae,790970,Hydropsalis maculicaudus,Engoulevent à queue étoilée,,Caprimulgus maculicaudus|Stenopsis maculicaudus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Apodidae,720233,Cypseloides cryptus,Martinet à menton blanc,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Apodidae,442388,Streptoprocne zonaris,Martinet à collier blanc,,Hirundo zonaris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Apodidae,720204,Chaetura meridionalis,Martinet de Sick,,Chaetura andrei,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Apodidae,442181,Panyptila cayennensis,Martinet de Cayenne,,Hirundo cayennensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Apodidae,3561,Tachymarptis melba,Martinet à ventre blanc,,Apus melba|Cypselus alpinus|Hirundo melba,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,442465,Topaza pella,Colibri topaze,,Trochilus pella,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,442440,Threnetes niger,Ermite d'Antonie,,Trochilus niger,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,720278,Phaethornis augusti,Ermite d'Auguste,,Trochilus augusti,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,442258,Polytmus guainumbi,Colibri guaïnumbi,,Trochilus guainumbi,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441682,Avocettula recurvirostris,Mango avocette|Colibri avocette,,Anthracothorax recurvirostris|Trochilus recurvirostris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441770,Chrysolampis mosquitus,Colibri rubis-topaze,,Trochilus mosquitus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441644,Anthracothorax viridigula,Mango à cravate verte,,Trochilus viridigula,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,459481,Discosura longicaudus,Coquette à raquettes,,Discosura longicauda|Trochilus longicaudus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,442043,Lophornis ornatus,Coquette huppe-col,,Trochilus ornatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441629,Amazilia leucogaster,Ariane vert-doré,,Trochilus leucogaster,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,1047798,Chrysuronia brevirostris,Ariane à poitrine blanche,,Amazilia brevirostris|Amazilia chionopectus|Ornismya brevirostris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,782512,Amazilia viridigaster,Ariane à queue cuivrée,,Saucerottia viridigaster|Trochilus viridigaster,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441993,Hylocharis sapphirina,Saphir à gorge rousse,,Amazilia sapphirina|Trochilus sapphirinus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441992,Hylocharis cyanus,Saphir azuré,,Amazilia cyanus|Hylocharis pyropygia|Trochilus cyanus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441974,Heliomaster longirostris,Colibri corinne,,Trochilus longirostris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Caprimulgiformes,Trochilidae,441710,Calliphlox amethystina,Colibri améthyste,,Trochilus amethystinus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Cuculiformes,Cuculidae,3476,Coccyzus americanus,Coulicou à bec jaune,,Cuculus americanus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Cuculiformes,Cuculidae,720227,Coccyzus euleri,Coulicou d'Euler,,Coccyzus julieni,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Cuculiformes,Cuculidae,441783,Coccyzus minor,Coulicou manioc,,Cuculus minor,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Cuculiformes,Cuculidae,441782,Coccyzus melacoryphus,Coulicou de Vieillot,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,790974,Rufirallus viridis,Râle kiolo,,Anurolimnas viridis|Creciscus viridis|Laterallus viridis|Rallus viridis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,442024,Laterallus exilis,Râle grêle,,Laterallus guti|Porzana guti|Rallus exilis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,442309,Rallus longirostris,Râle gris,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,720199,Aramides mangle,Râle des palétuviers,,Eulabeornis mangle|Gallinula mangle,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,782428,Aramides cajaneus,Râle de Cayenne,,Aramides cajanea|Aramides cayennensis|Fulica cajanea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,441657,Aramides axillaris,Râle à cou roux,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,828635,Mustelirallus erythrops,Râle à bec peint,,Neocrex erythrops|Porzana erythrops,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,442182,Pardirallus maculatus,Râle tacheté,,Rallus maculatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,790977,Hapalocrex flaviventer,Marouette à sourcils blancs,,Laterallus flaviventer|Poliolimnas flaviventer|Porzana flaviventer|Rallus flaviventer,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,828633,Mustelirallus albicollis,Marouette plombée,,Porzana albicollis|Rallus albicollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,442262,Porphyrio martinicus,Talève violacée,,Fulica martinica|Ionornis martinica|Porphyrio martinica|Porphyrula martinica,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,442261,Porphyrio flavirostris,Talève favorite,,Fulica flavirostris|Porphyrula flavirostris|Porphyrula parva,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Rallidae,627293,Gallinula galeata,Gallinule d'Amérique|Gallinule poule d'eau,,Crex galeata|Fulica chloropus|Fulica spec|Gallinula brodkorbi|Gallinula chloropus|Gallinula ochropus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Gruiformes,Heliornithidae,441975,Heliornis fulica,Grébifoulque d'Amérique,,Colymbus fulica,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Oceanitidae,1039,Oceanites oceanicus,Océanite de Wilson,,Procellaria oceanica,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Diomedeidae,528806,Thalassarche chlororhynchos,Albatros à nez jaune,,Diomeda chlororhynchos|Diomedea chlororhynchos|Thalassarche chlororhynchus|Thalassarche chlororhyncos|Thalassogeron chlororhynchus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Hydrobatidae,790985,Hydrobates castro,Océanite de Castro|Pétrel de Castro,,Oceanodroma castro|Thalassidroma castro,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Hydrobatidae,790986,Hydrobates leucorhous,Océanite cul-blanc|Pétrel cul-blanc,,Oceanodroma leucorhoa|Procellaria leucorhoa|Thalassidroma leachii,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Procellariidae,599989,Pterodroma feae,Pétrel gongon,,Oestrelata feae,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Procellariidae,790987,Ardenna gravis,Puffin majeur,,Procellaria gravis|Procellaria spec|Puffinus cinereus|Puffinus gravis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Procellariidae,1009,Calonectris diomedea,Puffin cendré,,Procellaria diomedea|Procellaria kuhlii|Puffinus diomedea|Puffinus kuhli,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Procellariidae,1027,Puffinus puffinus,Puffin des Anglais,,Procellaria puffinus|Puffinus anglorum|Puffinus mcgalli,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Procellariidae,440196,Puffinus lherminieri,Puffin d'Audubon,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Procellariiformes,Procellariidae,1005,Bulweria bulwerii,Pétrel de Bulwer,,Bulweria bulweria|Procellaria bulwerii|Thalassidroma bulwerii,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ciconiidae,442089,Mycteria americana,Tantale d'Amérique,,Ciconia americana|Tantalus loculator,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ciconiidae,441772,Ciconia maguari,Cigogne maguari,,Ardea maguari|Ardea spec|Euxenura galeata|Euxenura maguari,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ciconiidae,442014,Jabiru mycteria,Jabiru d'Amérique,,Ciconia mycteria|Jabiru weillsi,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Pelecanidae,442189,Pelecanus occidentalis,Pélican brun,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,442445,Tigrisoma lineatum,Onoré rayé,,Ardea lineata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,441784,Cochlearius cochlearius,Savacou huppé,,Cancroma cochlearia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,442530,Zebrilus undulatus,Butor zigzag|Onoré zigzag,,Ardea undulata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,2481,Nycticorax nycticorax,Bihoreau gris,,Ardea nycticorax|Nycticorax gardeni,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,442143,Nyctanassa violacea,Bihoreau violacé,,Ardea violacea|Larus vero|Nycticorax violacea|Nycticorax violaceus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,459465,Butorides striata,Héron strié,,Ardea striata|Ardeola striata|Butorides striatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,2489,Bubulcus ibis,Héron garde-bœufs,,Ardea bubulcus|Ardea ibis|Ardeola ibis|Bulbucus ibis|Egretta ibis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,441666,Ardea cocoi,Héron cocoi,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,2504,Ardea alba,Grande Aigrette,,Casmerodius albus|Egretta alba,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,442232,Pilherodius pileatus,Héron coiffé,,Ardea pileata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,199331,Egretta tricolor,Aigrette tricolore,,Ardea tricolor|Hydranassa tricolor,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,199330,Egretta caerulea,Aigrette bleue,,Ardea caerulea|Florida caerulea|Hydranassa caerulea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,199332,Egretta thula,Aigrette neigeuse,,Ardea thula|Florida thula|Leucophoyx thula,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Ardeidae,2497,Egretta garzetta,Aigrette garzette,,Ardea garzetta,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Threskiornithidae,459514,Platalea ajaja,Spatule rosée,,Ajaia ajaja|Ajaja ajaja|Ajaja rosea|Platea rosea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Threskiornithidae,442068,Mesembrinibis cayennensis,Ibis vert,,Harpiprion cayennensis|Tantalus cayennensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Threskiornithidae,441899,Eudocimus albus,Ibis blanc,,Guara alba|Scolopax alba,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Threskiornithidae,441900,Eudocimus ruber,Ibis rouge,,Scolopax rubra,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Sulidae,440197,Sula sula,Fou à pied rouge,,Pelecanus sula,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Sulidae,199321,Sula leucogaster,Fou brun,,Pelecanus leucogaster,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Sulidae,199320,Sula dactylatra,Fou masqué,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Phalacrocoracidae,442206,Phalacrocorax brasilianus,Cormoran vigua,,Carbo brasilianus|Carbo brasiliensis|Carbo vigua|Nannopterum brasilianum|Pelecanus olivaceus|Phalacrocorax olivaceus|Phalacrocorax pampeanus|Phalacrocorax vigua|Procellaria brasiliana,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Pelecaniformes,Anhingidae,441642,Anhinga anhinga,Anhinga d'Amérique,,Plotus anhinga|Plotus spec,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Haematopodidae,441966,Haematopus palliatus,Huîtrier d'Amérique,,Haematopus sulcatus|Palostralegus sulcatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Recurvirostridae,3112,Himantopus himantopus,Echasse d'Amérique,,Charadrius himantopus|Himantopus atropterus|Himantopus candidus|Himantopus melanopterus|Himantopus mexicanus|Himantopus rubropterus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Charadriidae,3165,Pluvialis squatarola,Pluvier argenté,,Charadarius squatarola|Squatarola cinerea|Squatarola helvetica|Squatarola squatarola|Tringa squatarola|Vanellus melanogaster,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Charadriidae,3158,Pluvialis dominica,Pluvier bronzé,,Charadrius dominicius|Charadrius dominicus|Charadrius spec,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Charadriidae,199364,Charadrius semipalmatus,Pluvier semipalmé,,Aegialitis semipalmatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Charadriidae,3144,Charadrius vociferus,Pluvier kildir,,Aegialitis vocifera|Oxyechus vociferus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2568,Limosa lapponica,Barge rousse,,Limosa laponica|Limosa rufa|Scolopax lapponica,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,444423,Calidris himantopus,Bécasseau à échasses,,Calidris himantopis|Micropalama himantopus|Tringa himantopus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,3195,Calidris alba,Bécasseau sanderling,,Calidris arenaria|Calidris leucophaea|Crocethia alba|Tringa alba,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2911,Calidris alpina,Bécasseau variable,,Calidris variabilis|Erolia alpina|Pelidna alpina|Tringa alpina|Tringa variabilis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,3214,Calidris minutilla,Bécasseau minuscule,,Erolia minutilla|Pisobia minutilla|Tringa minutilla,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,3218,Calidris fuscicollis,Bécasseau à croupion blanc,,Calidris fusicollis|Erolia fuscicollis|Heteropygia fuscicollis|Tringa fuscicollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2929,Calidris subruficollis,Bécasseau roussâtre,,Tringa rufescens|Tringa subruficollis|Tryngites subruficollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,3226,Calidris melanotos,Bécasseau à poitrine cendrée,,Calidris maculata|Erolia maculata|Erolia melanotos|Heteropygia melanotos|Tringa maculata|Tringa melanotos,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,3199,Calidris pusilla,Bécasseau semipalmé,,Ereunetes pusillus|Tringa pusilla,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,3203,Calidris mauri,Bécasseau d'Alaska,,Ereunetes mauri|Ereunetes spec,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2557,Limnodromus griseus,Bécassin roux,,Limnogromus griseus|Scolopax grisea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2554,Limnodromus scolopaceus,Bécassin à long bec,,Limosa scolopacea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2610,Xenus cinereus,Chevalier bargette,,Scolopax cinerea|Scolopax terek|Terekia cinerea|Tringa cinerea|Tringa terek,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2605,Tringa solitaria,Chevalier solitaire,,Totanus chloropygius|Totanus solitarius,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2600,Tringa flavipes,Petit Chevalier,,Scolopax flavipes|Totanus flaviceps|Totanus flavipes,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Scolopacidae,2594,Tringa nebularia,Chevalier aboyeur,,Glottis nebularia|Scolopax glottis|Scolopax nebularia|Totanus glottis|Tringa canescens|Tringa glottis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Stercorariidae,3261,Stercorarius longicaudus,Labbe à longue queue,,Letris buffonii,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Stercorariidae,3258,Stercorarius parasiticus,Labbe parasite,,Larus parasiticus|Lestris richardsonii|Stercorarius crepidatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Stercorariidae,3255,Stercorarius pomarinus,Labbe pomarin,,Lestris pomarinus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Stercorariidae,3263,Stercorarius skua,Grand Labbe,,Catharacta skua|Lestris catarrhactes,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Stercorariidae,442378,Stercorarius maccormicki,Labbe de McCormick,,Catharacta maccormicki,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,442330,Rynchops niger,Bec-en-ciseaux noir,,Rynchops nigra,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3318,Rissa tridactyla,Mouette tridactyle,,Larus tridactyla|Larus tridactylus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,364251,Xema sabini,Mouette de Sabine,,Larus sabini|Xema sabinii,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,530157,Chroicocephalus ridibundus,Mouette rieuse,,Larus ridibundus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,627727,Chroicocephalus cirrocephalus,Mouette à tête grise,,Larus cirrocephalus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,627334,Leucophaeus pipixcan,Mouette de Franklin,,Larus pipixcan,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3293,Larus canus,Goéland cendré,,Larus heinei,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,442022,Larus dominicanus,Goéland dominicain,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3297,Larus fuscus,Goéland brun,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,534749,Larus smithsonianus,Goéland hudsonien|Goéland d'Amérique,,Larus argentatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3311,Larus marinus,Goéland marin,,Larus naevius,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,532691,Onychoprion anaethetus,Sterne bridée,,Sterna anaethetus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,532688,Sternula antillarum,Petite Sterne,,Sterna antillarum,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,625824,Sternula superciliaris,Sterne argentée,,Sterna superciliaris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,442204,Phaetusa simplex,Sterne à gros bec,,Sterna chloropoda|Sterna simplex,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3332,Gelochelidon nilotica,Sterne hansel,,Sterna anglica|Sterna nilotica,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3374,Chlidonias leucopterus,Guifette leucoptère,,Chilidonias leucopterus|Hydrochelidon leucoptera|Sterna leucoptera,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3371,Chlidonias niger,Guifette noire,,Childonias niger|Chilidonias niger|Chlidonias fissipes|Sterna niger|Sterna nigra,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3364,Sterna dougallii,Sterne de Dougall,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3343,Sterna hirundo,Sterne pierregarin,,Sterna fluviatilis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3345,Sterna paradisaea,Sterne arctique,,Sterna arctica|Sterna macrura,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Charadriiformes,Laridae,3356,Thalasseus elegans,Sterne élégante,,Sterna elegans,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Cathartidae,441730,Cathartes aura,Urubu à tête rouge,,Oenops aura|Vultur aura,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Cathartidae,441731,Cathartes burrovianus,Urubu à tête jaune,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Cathartidae,441732,Cathartes melambrotus,Grand Urubu,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Cathartidae,441816,Coragyps atratus,Urubu noir,,Catharista atrata|Coragyps urubu|Vultur atratus|Vultur urubu,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Cathartidae,442337,Sarcoramphus papa,Sarcoramphe roi,,Vultur papa,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Pandionidae,2660,Pandion haliaetus,Balbuzard pêcheur,,Falco haliaetus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441889,Elanus leucurus,Elanion à queue blanche,,Milvus leucurus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441944,Gampsonyx swainsonii,Elanion perle,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,442030,Leptodon cayanensis,Milan de Cayenne,,Falco cayanensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441766,Chondrohierax uncinatus,Milan bec-en-croc,,Falco uncinatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441888,Elanoides forficatus,Milan à queue fourchue,,Elanoides forticatus|Falco forficatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,442085,Morphnus guianensis,Harpie huppée,,Falco guianensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441972,Harpia harpyja,Harpie féroce,,Vultur harpyja,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,442362,Spizaetus tyrannus,Aigle tyran,,Falco tyrannus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,459528,Spizaetus melanoleucus,Aigle noir et blanc,,Buteo melanoleucus|Spizastur melanoleucos|Spizastur melanoleucus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,442361,Spizaetus ornatus,Aigle orné,,Falco ornatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441970,Harpagus bidentatus,Milan bidenté,,Falco bidentatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441607,Accipiter poliogaster,Autour à ventre gris,,Falco poliogaster,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441604,Accipiter bicolor,Epervier bicolore,,Sparvius bicolor,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441609,Accipiter superciliosus,Epervier nain,,Falco superciliosus|Microspizias superciliosus|Nisus malfini,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441950,Geranospiza caerulescens,Buse échasse,,Sparvius caerulescens,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441695,Busarellus nigricollis,Buse à tête blanche,,Falco nigricollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,442010,Ictinia plumbea,Milan bleuâtre,,Falco plumbeus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,720294,Rupornis magnirostris,Buse à gros bec,,Astur magnirostris|Buteo magnirostris|Falco magnirostris|Ruporni magnirostris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441702,Buteogallus aequinoctialis,Buse buson,,Buteogallus carthartoides|Falco aequinoctialis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441704,Buteogallus meridionalis,Buse roussâtre,,Falco meridionalis|Heterospizias meridianalis|Heterospizias meridionalis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441705,Buteogallus urubitinga,Buse urubu,,Falco urubitinga,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,720289,Pseudastur albicollis,Buse blanche,,Falco albicollis|Leucopternis albicollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,442035,Leucopternis melanops,Buse à face noire,,Falco melanops,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,626245,Buteo nitidus,Buse cendrée,,Asturina cinerea|Asturina nitida|Falco nitidus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441701,Buteo platypterus,Petite Buse,,Sparvius platypterus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Accipitriformes,Accipitridae,441698,Buteo brachyurus,Buse à queue courte,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Tytonidae,3482,Tyto alba,Effraie des clochers,,Strix alba|Strix ernesti|Strix flammea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,441954,Glaucidium hardyi,Chevêchette d'Amazonie,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,441672,Athene cunicularia,Chevêche des terriers,,Glaucidium dickinsoni|Otus providentiae|Speotyto cunicularia|Strix cunicularia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,528779,Asio stygius,Hibou maître-bois,,Nyctalops stygius,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,441670,Asio clamator,Hibou strié,,Bubo clamator|Bubo spec|Pseudoscops clamator|Rhinoptynx clamator,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,3525,Asio flammeus,Hibou des marais,,Asio accipitrinus|Asio brachyotos|Strix brachyotus|Strix flammea|Strix flammeus|Strix spec,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,459496,Megascops choliba,Petit-duc choliba,,Otus choliba|Strix choliba,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,459497,Megascops watsonii,Petit-duc de Watson,,Ephialtes watsonii|Otus watsonii,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,782457,Megascops guatemalae,Petit-duc du Roraima,,Otus guatemalae|Otus vermiculatus|Scops guatemalae,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,442299,Pulsatrix perspicillata,Chouette à lunettes,,Strix perspicillata|Syrnium perspicillatum,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,442044,Lophostrix cristata,Duc à aigrettes,,Strix cristata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,441691,Bubo virginianus,Grand-duc d'Amérique,,Strix virginiana,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,528763,Ciccaba virgata,Chouette mouchetée,,Strix virgata|Syrnium virgatum,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Strigiformes,Strigidae,528764,Ciccaba huhula,Chouette huhul,,Strix huhula,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Galbulidae,441938,Galbula leucogastra,Jacamar à ventre blanc,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Galbulidae,459493,Jacamerops aureus,Grand Jacamar,,Alcedo aurea|Jacamerops aurea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Bucconidae,442137,Notharchus macrorhynchos,Tamatia à gros bec,,Bucco macrorhynchos,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Bucconidae,442138,Notharchus tectus,Tamatia pie,,Bucco tectus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Bucconidae,441693,Bucco tamatia,Tamatia tacheté,,Nystactes tamatia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Bucconidae,441692,Bucco capensis,Tamatia à collier,,Bucco collaris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Bucconidae,442050,Malacoptila fusca,Tamatia brun,,Bucco fuscus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Bucconidae,442136,Nonnula rubecula,Barbacou rufalbin,,Bucco rubecula,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Piciformes,Ramphastidae,828780,Aulacorhynchus whitelianus,Toucanet de Whitely|Toucanet des tepuys|Toucanet de Derby,,Aulacorhamphus whitelianus|Aulacorhynchus derbianus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,441984,Herpetotheres cachinnans,Macagua rieur,,Falco cachinnans,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,442071,Micrastur ruficollis,Carnifex barré,,Sparvius ruficollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,442069,Micrastur gilvicollis,Carnifex à gorge cendrée,,Sparvius gilvicollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,442070,Micrastur mirandollei,Carnifex ardoisé,,Astur mirandollei,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,442072,Micrastur semitorquatus,Carnifex à collier,,Sparvius semi-torquatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,528759,Caracara cheriway,Caracara du Nord,,Falco brasiliensis|Falco cheriway|Polyborus plancus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,459492,Ibycter americanus,Caracara à gorge rouge,,Daptrius americanus|Falco americanus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,442077,Milvago chimachima,Caracara à tête jaune,,Polyborus chimachima,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,441852,Daptrius ater,Caracara noir,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,2669,Falco tinnunculus,Faucon crécerelle,,Cerchneis tinnunculus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,2676,Falco columbarius,Faucon émerillon,,Falco aesalon,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,441922,Falco rufigularis,Faucon des chauves-souris,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,720245,Falco femoralis,Faucon aplomado,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Falconiformes,Falconidae,2938,Falco peregrinus,Faucon pèlerin,,Falco brookei,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Psittaciformes,Psittacidae,3453,Ara macao,Ara rouge,,Psittacus macao,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Psittaciformes,Psittacidae,441653,Ara chloropterus,Ara chloroptère,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Psittaciformes,Psittacidae,459462,Ara severus,Ara vert,,Ara severa|Psittacus severus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Pipridae,441758,Chiroxiphia pareola,Manakin tijé,,Pipra pareola,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cotingidae,441964,Haematoderus militaris,Coracine rouge,,Coracias militaris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cotingidae,441960,Gymnoderus foetidus,Coracine à col nu,,Gracula foetida,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Oxyruncidae,442167,Oxyruncus cristatus,Oxyrhynque huppé,,Oxyrhyncus cristatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Onychorhynchidae,442154,Onychorhynchus coronatus,Moucherolle royal|Porte-éventail roi,,Muscicapa coronata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tityridae,442012,Iodopleura fusca,Iodopleure brun|Cotinga brun,,Ampelis fusca,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tityridae,442448,Tityra inquisitor,Tityre à tête noire,,Lanius inquisitor,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tityridae,442178,Pachyramphus rufus,Bécarde cendrée,,Muscicapa rufa,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tityridae,442179,Pachyramphus surinamus,Bécarde du Surinam,,Muscicapa surinama,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tityridae,782451,Laniocera hypopyrra,Aulia cendré,,Ampelis hypopyrra|Laniocera hypopyrrha,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442133,Neopipo cinnamomea,Moucherolle manakin|Manakin cannelle,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442250,Platyrinchus saturatus,Platyrhynque à cimier orange,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442247,Platyrinchus coronatus,Platyrhynque à tête d'or,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442249,Platyrinchus platyrhynchos,Platyrhynque à cimier blanc,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442243,Piprites chloris,Piprite verdin,,Pipra chloris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,459476,Corythopis torquatus,Corythopis à collier,,Corythopis torquata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442218,Phylloscartes virescens,Tyranneau verdâtre,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442031,Leptopogon amaurocephalus,Pipromorphe à tête brune,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442323,Rhynchocyclus olivaceus,Platyrhynque olivâtre,,Platyrhynchos olivaceus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442461,Tolmomyias assimilis,Platyrhynque à miroir,,Rhynchocyclus assimilis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442462,Tolmomyias flaviventris,Platyrhynque à poitrine jaune,,Muscipeta flaviventris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442105,Myiornis ecaudatus,Microtyran à queue courte,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442046,Lophotriccus vitiosus,Todirostre bifascié|Microtyran bifascié,,Cometornis vitiosus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441980,Hemitriccus josephinae,Todirostre de Joséphine,,Euscarthmus josephinae,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441982,Hemitriccus zosterops,Todirostre zostérops,,Euscarthmus spec,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,528769,Inezia caudata,Tyranneau frangé,,Capsiempis caudata|Inezia subflava,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442159,Ornithion inerme,Tyranneau minute,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441883,Elaenia cristata,Elénie huppée,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441886,Elaenia parvirostris,Elénie à bec court,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441882,Elaenia chiriquensis,Elénie menue,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442101,Myiopagis caniceps,Elénie grise,,Tyrannula caniceps,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442102,Myiopagis flavivertex,Elénie à couronne d'or,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,528771,Capsiempis flaveola,Tyranneau flavéole,,Capsiempsis flaveola|Muscicapa flaveola|Phylloscartes flaveola,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,528776,Phyllomyias griseiceps,Tyranneau nain,,Tyranniscus griseiceps,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,720291,Pseudocolopteryx sclateri,Doradite de Sclater,,Anaeretes sclateri,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442317,Ramphotrigon ruficauda,Tyran rougequeue|Tyran à queue fauve,,Platyrhynchus ruficauda,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,459513,Pitangus lictor,Tyran licteur,,Lanius lictor|Philohydor lictor,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442490,Tyrannopsis sulphurea,Tyran des palmiers,,Muscicapa sulphurea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442100,Myiodynastes maculatus,Tyran audacieux,,Muscicapa maculata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442108,Myiozetetes similis,Tyran sociable,,Muscicapa similis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442107,Myiozetetes luteiventris,Tyran à gorge rayée,,Elaenia luteiventris|Tyrannopsis luteiventris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441894,Empidonomus varius,Tyran tacheté,,Muscicapa varia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,720238,Griseotyrannus aurantioatrocristatus,Tyran oriflamme,,Empidonomus aurantioatrocristatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442496,Tyrannus tyrannus,Tyran tritri,,Lanius tyrannus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442493,Tyrannus dominicensis,Tyran gris,,Lanius dominicensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442495,Tyrannus savana,Tyran des savanes,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442326,Rhytipterna simplex,Tyran grisâtre|Aulia grisâtre,,Muscicapa simplex,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,828637,Sirystes subcanescens,Tyran siffleur,,Sirystes sibilator,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442096,Myiarchus tuberculifer,Tyran olivâtre,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441790,Colonia colonus,Moucherolle à longs brins,,Muscicapa colonus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442392,Sublegatus arenarum,Tyranneau des palétuviers,,Elainea arenarum,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442393,Sublegatus obscurior,Tyranneau ombré,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441780,Cnemotriccus fuscatus,Moucherolle fuligineux,,Muscipeta fuscata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,442026,Lathrotriccus euleri,Moucherolle d'Euler,,Empidochanes euleri|Empidonax euleri,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,720231,Contopus sordidulus,Pioui de l'Ouest,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441808,Contopus cinereus,Moucherolle cendré,,Platyrhynchus cinereus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,441807,Contopus albogularis,Moucherolle à bavette blanche,,Myiochanes albogularis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Tyrannidae,459531,Terenotriccus erythrurus,Moucherolle rougequeue,,Myiobius erythrurus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,828569,Euchrepomis spodioptila,Grisin spodioptile,,Terenura spodioptila,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442076,Microrhopias quixensis,Grisin étoilé,,Thamnophilus quixensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442417,Taraba major,Grand Batara,,Thamnophilus major,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,441931,Frederickena viridis,Batara à gorge noire,,Thamnophilus viridis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442331,Sakesphorus canadensis,Batara huppé,,Lanius canadensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,528768,Thamnophilus melanothorax,Batara de Cayenne,,Sakesphorus melanothorax,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,828561,Cercomacroides tyrannina,Grisin sombre,,Cercomacra tyrannina|Pyriglena tyrannina,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,828559,Cercomacroides nigrescens,Grisin noirâtre,,Cercomacra nigrescens|Percnostola nigrescens,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442004,Hypocnemoides melanopogon,Alapi à menton noir,,Hypocnemis melanopogon,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442112,Myrmoborus leucophrys,Alapi à sourcils blancs,,Pithys leucophrys,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442113,Myrmornis torquata,Palicour de Cayenne,,Formicarius torquatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thamnophilidae,442301,Pygiptila stellaris,Batara étoilé,,Thamnophilus stellaris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Conopophagidae,441806,Conopophaga aurita,Conopophage à oreilles blanches,,Turdus auritus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Grallariidae,441957,Grallaria varia,Grallaire roi,,Formicarius varius,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,442344,Sclerurus mexicanus,Sclérure à gorge rousse,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,442345,Sclerurus rufigularis,Sclérure à bec court,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,442343,Sclerurus caudacutus,Sclérure des ombres,,Thamnophilus caudacutus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,441856,Dendrocincla fuliginosa,Grimpar enfumé,,Dendrocopus fuliginosus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,441858,Dendrocolaptes certhia,Grimpar barré,,Picus certhia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,442527,Xiphorhynchus obsoletus,Grimpar strié,,Dendrocolaptes obsoletus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,442029,Lepidocolaptes albolineatus,Grimpar lancéolé,,Dendrocolaptes albo-lineatus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,442523,Xenops tenuirostris,Sittine des rameaux,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Furnariidae,720275,Microxenops milleri,Sittine à queue rousse,,Xenops milleri,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Vireonidae,442513,Vireo altiloquus,Viréo à moustaches,,Muscicapa altiloqua,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Vireonidae,441998,Hylophilus semicinereus,Viréon à gorge grise,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Vireonidae,828677,Tunchiornis ochraceiceps,Viréon à calotte rousse,,Hylophilus luteifrons|Hylophilus ochraceiceps,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Fringillidae,441915,Euphonia plumbea,Organiste plombé,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Fringillidae,441912,Euphonia finschi,Organiste de Finsch,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Fringillidae,441911,Euphonia cyanocephala,Organiste doré,,Chlorophonia cyanocephala|Pipra cyanocephala,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Fringillidae,441910,Euphonia chrysopasta,Organiste fardé,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Passerellidae,441667,Arremon taciturnus,Tohi silencieux,,Tanagra taciturna,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,626165,Parkesia noveboracensis,Paruline des ruisseaux,,Motacilla noveboracensis|Seiurus noveboracensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,442277,Protonotaria citrea,Paruline orangée,,Motacilla citrea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,4636,Setophaga ruticilla,Paruline flamboyante,,Motacilla ruticilla,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,627761,Setophaga pitiayumi,Paruline à joues noires,,Parula pitiayumi|Sylvia pitiayumi,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,627663,Setophaga fusca,Paruline à gorge orangée,,Dendroica fusca|Motacilla fusca,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,627668,Setophaga petechia,Paruline jaune,,Dendroica petechia|Motacilla petechia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,627671,Setophaga striata,Paruline rayée,,Dendroica striata|Muscicapa striata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Parulidae,627768,Myiothlypis rivularis,Paruline des rives,,Basileuterus rivularis|Muscicapa rivularis|Phaeothlypis rivularis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Icteridae,4694,Dolichonyx oryzivorus,Goglu des prés,,Fringilla oryzivora,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Icteridae,442391,Sturnella magna,Sturnelle des prés,,Alauda magna,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Icteridae,442008,Icterus nigrogularis,Oriole jaune,,Xanthornus nigrogularis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Icteridae,199554,Icterus galbula,Oriole de Baltimore,,Coracias galbula,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Icteridae,459470,Chrysomus icterocephalus,Carouge à capuchon,,Agelaius icterocephalus|Oriolus ictero-cephalus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Mitrospingidae,442019,Lamprospiza melanoleuca,Tangara noir et blanc,,Saltator melanoleucus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cardinalidae,4690,Pheucticus ludovicianus,Cardinal à poitrine rose,,Loxia ludoviciana|Loxia ludovicianus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cardinalidae,441958,Granatellus pelzelni,Granatelle de Pelzen|Paruline de Pelzeln,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cardinalidae,199534,Piranga olivacea,Piranga écarlate|Tangara écarlate,,Tanagra olivacea,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cardinalidae,199533,Piranga rubra,Piranga vermillon|Tangara vermillon,,Fringilla rubra,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Cardinalidae,886010,Caryothraustes erythromelas,Cardinal érythromèle,,Loxia erythromelas|Periporphyrus erythromelas,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441837,Cyanicterus cyanicterus,Tangara cyanictère,,Pyranga cyanicterus,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442128,Nemosia pileata,Tangara coiffe-noire,,Tanagra pileata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441979,Hemithraupis guira,Tangara guira,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441978,Hemithraupis flavicollis,Tangara à dos jaune,,Nemosia flavicollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441804,Conirostrum speciosum,Conirostre cul-roux,,Sylvia speciosa,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441803,Conirostrum bicolor,Conirostre bicolore,,Sylvia bicolor,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,720166,Conothraupis speculigera,Tangara à miroir blanc,,Schistochlamys speculigera,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442404,Tachyphonus luctuosus,Tangara à épaulettes blanches,,Islerothraupis luctuosa,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442403,Tachyphonus cristatus,Tangara à huppe ignée|Tangara à huppe rouge,,Islerothraupis cristata|Tanagra cristata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441819,Coryphospingus pileatus,Araguira gris,,Fringilla pileata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441850,Dacnis lineata,Dacnis à coiffe bleue,,Motacilla lineata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442368,Sporophila bouvronides,Sporophile faux-bouvron,,Pyrrhula bouvronides,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442372,Sporophila nigricollis,Sporophile à ventre jaune,,Pyrrhula spec|Sporophila melanops,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442334,Saltator coerulescens,Saltator gris,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,441890,Emberizoides herbicola,Grand Tardivole,,Sylvia herbicola,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442183,Paroaria gularis,Paroare rougecap,,Tanagra gularis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442341,Schistochlamys melanopis,Tangara à camail,,Tanagra melanopis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442411,Tangara gyrola,Calliste rouverdin,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442414,Tangara varia,Calliste tacheté,,Tanagra varia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442413,Tangara punctata,Calliste syacou,,Tanagra punctata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442410,Tangara guttata,Calliste tiqueté,,Callispiza guttata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Thraupidae,442408,Tangara cayana,Calliste passevert,,Tanagra cayana,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Donacobiidae,459482,Donacobius atricapilla,Donacobe à miroir,,Donacobius atricapillus|Turdus atricapilla,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,442197,Petrochelidon pyrrhonota,Hirondelle à front blanc,,Hirundo albifrons|Hirundo pyrrhonota|Petrochelidon albifrons,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,3696,Hirundo rustica,Hirondelle rustique,,Chelidon rustica,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,3688,Riparia riparia,Hirondelle de rivage,,Hirundo riparia,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,442275,Progne subis,Hirondelle noire,,Hirundo subis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,442273,Progne dominicensis,Hirondelle à ventre blanc,,Hirundo dominicensis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,442274,Progne elegans,Hirondelle gracieuse,,Progne ekegans,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,442374,Stelgidopteryx ruficollis,Hirondelle à gorge rousse,,Hirundo ruficollis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,459521,Pygochelidon cyanoleuca,Hirondelle bleu et blanc,,Hirundo cyanoleuca|Notiochelidon cyanoleuca,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,441673,Atticora fasciata,Hirondelle à ceinture blanche,,Hirundo fasciata,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Hirundinidae,720200,Atticora tibialis,Hirondelle à cuisses blanches,,Neochelidon tibialis|Petrochelidon tibialis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Troglodytidae,442074,Microcerculus bambla,Troglodyte bambla,,Formicarius bambla,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Troglodytidae,720202,Cantorchilus leucotis,Troglodyte à face pâle,,Thryothorus leucotis,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Troglodytidae,441983,Henicorhina leucosticta,Troglodyte à poitrine blanche,,Cyphorhinus leucosticta,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Polioptilidae,442073,Microbates collaris,Microbate à collier,,Rhamphocaenus collaris,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Polioptilidae,442313,Ramphocaenus melanurus,Microbate à long bec,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Polioptilidae,442255,Polioptila guianensis,Gobemoucheron guyanais,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Muscicapidae,4064,Oenanthe oenanthe,Traquet motteux,,Motacilla oeanthe|Motacilla oenanthe|Saxicola oenanthe,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Passeriformes,Turdidae,442481,Turdus fumigatus,Merle cacao,,,protégé (article 3),,arrêté du 25/03/2015
+oiseau,Tinamiformes,Tinamidae,442446,Tinamus major,Grand tinamou,,Tetrao major,chassé,,page de l'OFB
+oiseau,Tinamiformes,Tinamidae,441833,Crypturellus variegatus,Tinamou varié,,Tetrao variegatus|Tinamus variegatus,chassé,,page de l'OFB
+oiseau,Galliformes,Odontophoridae,442153,Odontophorus gujanensis,Tocro,,Tetrao gujanensis,chassé,,page de l'OFB
+oiseau,Galliformes,Cracidae,442160,Ortalis motmot,Ortalide motmot,,Phasianus motmot|Phasianus spec,chassé,,page de l'OFB
+oiseau,Galliformes,Cracidae,442190,Penelope marail,Marail,,,chassé,,page de l'OFB
+oiseau,Galliformes,Cracidae,441825,Crax alector,Hocco,,,chassé,,page de l'OFB
+oiseau,Gruiformes,Psophiidae,442283,Psophia crepitans,Agami,,,chassé,,page de l'OFB
+oiseau,Psittaciformes,Psittacidae,441630,Amazona amazonica,Amazone aourou,,Psittacus amazonicus,chassé,,page de l'OFB
+oiseau,Charadriiformes,Scolopacidae,459460,Actitis macularius,Chevalier grivelé,,Actites macularia|Actitis macularia|Tringa macularia,chassé,,page de l'OFB
+oiseau,Charadriiformes,Scolopacidae,626151,Tringa semipalmata,Chevalier semi-palmé,,Catoptrophorus semipalmatus|Scolopax semipalmata|Symphemia semipalmata,chassé,,page de l'OFB
+oiseau,Charadriiformes,Scolopacidae,2597,Tringa melanoleuca,Grand chevalier,,Scolopax melanoleuca|Totanus melanoleucas|Totanus melanoleucus,chassé,,page de l'OFB
+oiseau,Anseriformes,Anatidae,441862,Dendrocygna autumnalis,Dendrocygne à ventre noir,,Anas autumnalis,chassé,,page de l'OFB
+oiseau,Columbiformes,Columbidae,459506,Patagioenas speciosa,Pigeon ramiret,,Columba speciosa,chassé,,page de l'OFB
+oiseau,Anseriformes,Anatidae,836223,Spatula discors,Sarcelle à ailes bleues,,Anas discors|Querquedula discors,chassé,,page de l'OFB
+oiseau,Piciformes,Ramphastidae,442311,Ramphastos tucanus,Toucan à bec rouge,,,chassé,,page de l'OFB
+oiseau,Piciformes,Ramphastidae,442312,Ramphastos vitellinus,Toucan ariel,,,chassé,,page de l'OFB
+oiseau,Charadriiformes,Scolopacidae,3239,Arenaria interpres,Tournepierre à collier,,Strepsilas interpres|Tringa interpres,chassé,,page de l'OFB

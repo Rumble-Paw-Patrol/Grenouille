@@ -1,0 +1,42 @@
+decision,groupe,famille,nom,autre_nom,noms_francais,raison
+ecarter,primate,Hominidae,Homo sapiens,,,l'espèce humaine n'est pas une cible
+ajouter,amphibien,Strabomantidae,Pristimantis fouqueti,,,"décrite en juillet 2025, après la version de TAXREF lue ; partout en Guyane d'après Amphibian Species of the World (lu le 01/01/2027)"
+ajouter,amphibien,Strabomantidae,Pristimantis flavus,,,"décrite en juillet 2025, après la version de TAXREF lue ; deux lieux du sud de la Guyane d'après Amphibian Species of the World (lu le 01/01/2027)"
+separee_de,,,Pristimantis fouqueti,Pristimantis zimmermanae,,confusion signalée par Amphibian Species of the World (lu le 01/01/2027)
+separee_de,,,Boana courtoisae,Boana fasciata,,"décrite en 2021, confondue avant avec B. fasciata : Amphibian Species of the World (lu le 01/01/2027)"
+separee_de,,,Boana xerophylla,Boana crepitans,,séparée de B. crepitans par Orrico et al. 2017 : Amphibian Species of the World (lu le 01/01/2027)
+separee_de,,,Leptodactylus fremitus,Leptodactylus leptodactyloides,,confondue avant sa description avec L. leptodactyloides : Amphibian Species of the World (lu le 01/01/2027)
+pas_synonyme,,,Leptodactylus intermedius,Leptodactylus podicipinus,,"GBIF donne L. podicipinus comme synonyme ; Amphibian Species of the World ne le fait pas (lu le 01/01/2027)"
+separee_de,,,Leptodactylus intermedius,Leptodactylus petersii,,"rangée sous L. petersii de 1994 à 2021, retirée par Gazoni et al. 2021 : Amphibian Species of the World (lu le 01/01/2027)"
+separee_de,,,Amazophrynella teko,Amazophrynella minuta,,"décrite en 2018 (Rojas et al., PeerJ 6 : e4941) ; GBIF garde des signalements de Guyane sous A. minuta"
+synonyme,,,Scinax cruentommus,Scinax cruentomma,,même espèce : deux accords de l'épithète latine
+separee_de,,,Rhinella merianae,Rhinella granulosa,,"sous-espèce de R. granulosa jusqu'à Narvaes et Rodrigues 2009 : Amphibian Species of the World (lu le 01/01/2027)"
+separee_de,,,Atelopus hoogmoedi,Atelopus spumarius,,"rangée sous A. spumarius par Lescure et Gasc 1986, retirée par Lötters et al. 2005 : Amphibian Species of the World (lu le 01/01/2027)"
+separee_de,,,Rhinella martyi,Rhinella margaritifera,,"décrite en 2007, rangée sous R. margaritifera par Avila-Pires et al. 2010, retirée depuis : Amphibian Species of the World (lu le 01/01/2027)"
+separee_de,,,Dendropsophus amicorum,Dendropsophus minutus|Hyla minuta,,"Lescure et al. 2022 lui attribuent tous les signalements de D. minutus des Guyanes ; TAXREF garde les deux espèces : Amphibian Species of the World (lu le 01/01/2027)"
+separee_de,,,Odocoileus cariacou,Odocoileus virginianus,,"espèce à part pour TAXREF, notre référence ; la Mammal Diversity Database (lue le 01/01/2027) la garde dans O. virginianus, seul nom des listes de classes"
+separee_de,,,Larus smithsonianus,Larus argentatus,,"séparée de L. argentatus par eBird/Clements en 2024 ; Perch 2.0 et la préversion de BirdNET 3.0 ont une classe pour chacune des deux espèces : la classe de BirdNET 2.4 est celle de l'autre"
+separee_de,,,Aulacorhynchus whitelianus,Aulacorhynchus derbianus,,"Perch 2.0 et la préversion de BirdNET 3.0 ont une classe pour chacune des deux espèces : la classe de BirdNET 2.4 est celle de l'autre"
+separee_de,,,Sirystes subcanescens,Sirystes sibilator,,"Perch 2.0 et la préversion de BirdNET 3.0 ont une classe pour chacune des deux espèces : la classe de BirdNET 2.4 est celle de l'autre"
+synonyme,,,Anthus lutescens,Anthus chii,,"même espèce : A. chii est le nom le plus ancien (Smith et Clay 2021 ; proposition 910 du comité sud-américain de classification, lue le 01/01/2027)"
+separee_de,,,Chiropotes chiropotes,Chiropotes satanas,,"TAXREF tient C. satanas pour cité par erreur en Guyane ; BirdNET compte les deux espèces à part"
+synonyme,,,Tachyphonus cristatus,Loriotus cristatus,,"même espèce, genre changé : même cas que T. luctuosus, que BirdNET nomme Loriotus luctuosus"
+synonyme,,,Tangara guttata,Ixothraupis guttata,,"même espèce, genre changé ; nom des listes de classes"
+synonyme,,,Tangara punctata,Ixothraupis punctata,,"même espèce, genre changé ; nom des listes de classes"
+synonyme,,,Tangara varia,Ixothraupis varia,,"même espèce, genre changé ; nom des listes de classes"
+synonyme,,,Hylocharis cyanus,Chlorestes cyanus,,"même espèce, genre changé ; nom des listes de classes"
+synonyme,,,Caracara cheriway,Caracara plancus,,caracaras du Nord et du Sud réunis sous ce nom dans les listes de classes
+forme_de_guyane,,,Himantopus himantopus,Himantopus mexicanus,,"l'arrêté cite « Himantopus mexicanus », et la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) aussi ; H. himantopus est l'échasse de l'Ancien Monde"
+forme_de_guyane,,,Megascops guatemalae,Megascops roraimae,,"l'arrêté cite la sous-espèce roraimae, et la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) M. roraimae ; M. guatemalae vit du Mexique au Panama"
+forme_de_guyane,,,Tyto alba,Tyto furcata,,"la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) donne T. furcata, l'effraie d'Amérique ; T. alba vit en Europe, en Asie et en Afrique"
+forme_de_guyane,,,Numenius phaeopus,Numenius hudsonicus,,"l'arrêté cite aussi la sous-espèce hudsonicus, que BirdNET 3.0 compte à part (Clements 2025) ; GBIF a 790 signalements de N. hudsonicus en Guyane et 36 de N. phaeopus (lu le 01/01/2027) ; le SACC les réunit"
+forme_de_guyane,,,Setophaga petechia,Setophaga aestiva,,"BirdNET 3.0 compte à part la migratrice d'Amérique du Nord, S. aestiva (Clements 2025), et garde S. petechia pour la paruline sédentaire des mangroves ; GBIF a 628 signalements de S. aestiva en Guyane et 97 de S. petechia (lu le 01/01/2027) ; le SACC les réunit"
+forme_de_guyane,,,Sclerurus mexicanus,Sclerurus obscurior|Sclerurus macconnelli,,"la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) donne S. obscurior ; S. mexicanus vit du Mexique au Panama"
+forme_de_guyane,,,Saltator coerulescens,Saltator olivascens,,"la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) donne S. olivascens, séparée par l'IOC en 2021"
+forme_de_guyane,,,Sarkidiornis melanotos,Sarkidiornis sylvicola,,"la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) donne S. sylvicola ; S. melanotos vit en Afrique et en Asie"
+forme_de_guyane,,,Myiopagis caniceps,Myiopagis cinerea,,"fiches de BirdNET (lues le 01/01/2027) : M. cinerea vit dans tous les pays du continent sauf au sud, M. caniceps en Argentine, Bolivie, Brésil et Paraguay ; le SACC les réunit"
+forme_de_guyane,,,Tunchiornis ochraceiceps,Tunchiornis luteifrons|Hylophilus luteifrons,,"la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) donne T. luteifrons, du plateau des Guyanes ; T. ochraceiceps vit du Mexique à l'ouest de la Colombie"
+forme_de_guyane,,,Bubo virginianus,Bubo nacurutu,,"la liste du SACC pour la Guyane (Wikipedia, lue le 01/01/2027) donne B. nacurutu, qui a sa fiche chez BirdNET mais pas de classe"
+forme_de_guyane,,,Contopus cinereus,Contopus bogotensis,,"BirdNET 3.0 et Perch 2.0 séparent les deux : la sous-espèce surinamensis, des Guyanes, est rangée sous C. bogotensis (page Wikipedia de l'espèce, lue le 01/01/2027), et la fiche de BirdNET donne C. cinereus en Argentine, Bolivie, Brésil et Paraguay ; le SACC les réunit"
+forme_de_guyane,,,Amazilia viridigaster,Saucerottia cupreicauda|Amazilia cupreicauda,,"fiches de BirdNET (lues le 01/01/2027) : S. viridigaster vit en Colombie et au Venezuela, S. cupreicauda sur les tepuis et, rare, jusqu'en Guyane ; l'arrêté la nomme « Ariane à queue cuivrée » ; le SACC les réunit ; S. cupreicauda a sa fiche chez BirdNET mais pas de classe"
+forme_de_guyane,,,Dasypus novemcinctus,Dasypus guianensis,,"espèce décrite en 2024 sur un animal de Petit-Saut (Sinnamary), propre au plateau des Guyanes ; retenue par la Mammal Diversity Database (lue le 01/01/2027), pas encore par TAXREF ni par les listes de classes"

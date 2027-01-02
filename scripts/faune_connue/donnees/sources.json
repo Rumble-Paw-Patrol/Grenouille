@@ -1,0 +1,11 @@
+{
+ "lu_le": "2027-01-01",
+ "taxref": "Gargominy O (2025). TAXREF. UAR PatriNat (OFB-MNHN-CNRS-IRD), Paris. Checklist dataset https://doi.org/10.48580/d4f9 accessed via GBIF.org on 2027-01-01.",
+ "taxref_publie_le": "2025-03-10",
+ "taxref_licence": "http://creativecommons.org/licenses/by/4.0/legalcode",
+ "birdnet_taxonomie": [
+  "v0.6-Dec2026"
+ ],
+ "arrete": "https://aida.ineris.fr/reglementation/arrete-250315-fixant-liste-oiseaux-representes-departement-guyane-proteges-lensemble",
+ "oiseaux_sacc": "https://en.wikipedia.org/w/index.php?title=List_of_birds_of_French_Guiana&action=raw"
+}
