@@ -1,0 +1,51 @@
+espece,grandeur,moyenne_dessinee,min,max,statut,source
+A. surinamensis,frequence_hz,4890,4550,5350,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 20"
+A. surinamensis,note_s,0.032,0.028,0.037,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 20"
+A. surinamensis,silence_s,0.573,0.372,0.825,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 20"
+A. blanci,frequence_hz,4750,4480,5410,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 6"
+A. blanci,note_s,0.094,0.09,0.103,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 6"
+A. blanci,silence_s,1.414,1.2,1.906,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 6"
+A. degranvillei,frequence_hz,3610,3600,3620,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 2 ; rythme : Fouquet et al. 2015"
+A. degranvillei,note_s,0.158,0.157,0.16,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 2 ; rythme : Fouquet et al. 2015"
+A. degranvillei,silence_s,0.642,0.44,1.04,peu sur,"Fouquet et al. 2018, Zootaxa 4379(1), n = 2 ; rythme : Fouquet et al. 2015"
+A. dewynteri,frequence_hz,3520,3450,3590,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 3"
+A. dewynteri,note_s,0.228,0.221,0.237,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 3"
+A. dewynteri,silence_s,0.761,0.6,0.883,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 3"
+P. espedeus,frequence_hz,2700,2680,2840,publie,"Fouquet et al. 2013, Zootaxa 3750(5), 3 enregistrements"
+P. espedeus,note_s,0.02,0.019,0.025,publie,"Fouquet et al. 2013, Zootaxa 3750(5), 3 enregistrements"
+P. espedeus,silence_s,0.09,0.066,0.124,publie,"Fouquet et al. 2013, Zootaxa 3750(5), 3 enregistrements"
+P. espedeus,notes_par_chant,4,3,5,publie,"Fouquet et al. 2013, Zootaxa 3750(5), 3 enregistrements"
+P. espedeus,silence_entre_chants_s,3.21,1.58,5.29,publie,"Fouquet et al. 2013, Zootaxa 3750(5), 3 enregistrements"
+A. baeobatrachus,frequence_hz,5390,4960,5590,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 9"
+A. baeobatrachus,note_s,0.019,0.018,0.022,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 9"
+A. baeobatrachus,silence_s,0.045,0.043,0.046,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 9"
+A. baeobatrachus,notes_par_chant,18,13,28,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 9"
+A. baeobatrachus,silence_entre_chants_s,1.91,1.0,4.4,deduit de la cadence et de la duree,"Fouquet et al. 2019, Zootaxa 4576(3), n = 9"
+A. mitaraka,frequence_hz,4440,4130,4760,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 6"
+A. mitaraka,note_s,0.03,0.028,0.036,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 6"
+A. mitaraka,silence_s,0.06,0.051,0.068,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 6"
+A. mitaraka,notes_par_chant,12,8,16,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 6"
+A. mitaraka,silence_entre_chants_s,1.29,0.7,2.4,deduit de la cadence et de la duree,"Fouquet et al. 2019, Zootaxa 4576(3), n = 6"
+A. surinamensis,montee_hz,0.0,,,"non trouvee, dessinee plate",
+A. blanci,montee_hz,100.0,,,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 6"
+A. degranvillei,montee_hz,0.0,,,"non trouvee, dessinee plate",
+A. dewynteri,montee_hz,200.0,,,publie,"Fouquet et al. 2018, Zootaxa 4379(1), n = 3"
+P. espedeus,montee_hz,0.0,,,"non trouvee, dessinee plate",
+A. baeobatrachus,montee_hz,200.0,,,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 9"
+A. mitaraka,montee_hz,200.0,,,publie,"Fouquet et al. 2019, Zootaxa 4576(3), n = 6"
+A. stepheni,frequence_hz,4480,4300,4850,publie,guide [5]
+A. stepheni,chant_s,0.25,0.18,0.29,publie,guide [5]
+A. stepheni,par_s,1.4,1.1,1.89,publie,guide [5]
+Paroecanthus podagrosus,frequence_hz,3800,3600,4000,publie,guide [10]
+Paroecanthus podagrosus,impulsions,5,4,6,publie,guide [10]
+Paroecanthus podagrosus,par_s,205,188,222,publie,guide [10]
+cigales,frequence_hz,,2700,6500,publie,guide [11]
+toutes,pulsation_hz,150.0,,,suppose,
+toutes,cadence_degranvillei,75.0,,,suppose,
+toutes,grillon_ecart_s,0.5,,,suppose,
+toutes,grillon_impulsion_s,0.0035,,,suppose,
+toutes,q10,2.0,,,suppose,
+toutes,harmonique_db,-20.0,,,suppose,
+toutes,creux_pulsation,0.6,,,suppose,
+toutes,attaque_s,0.004,,,suppose,
+toutes,chant_sur_bruit_db,20.0,,,suppose,
