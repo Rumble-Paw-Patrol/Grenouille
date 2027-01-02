@@ -51,6 +51,9 @@ from kit.inputs.dataset import current_intervals, current_labels, load_spans, re
 from kit.inputs.labels import POSITIVE_LABELS, TARGET_CODES, target_of
 
 PREFIX = "jeu_gele_"
+# Colonnes lues en texte telles quelles : un identifiant en chiffres seuls ou de la forme 1234e5
+# serait lu comme un nombre, et un site nommé « NA » ou « nan » comme une case vide.
+_AS_TEXT = {"recording_id": str, "site": str}
 
 
 def frozen_directory(cfg: dict) -> Path:
@@ -63,7 +66,7 @@ def frozen_versions(cfg: dict) -> dict[str, pd.DataFrame]:
     if not directory.is_dir():
         return {}
     return {
-        path.stem.removeprefix(PREFIX): pd.read_csv(path)
+        path.stem.removeprefix(PREFIX): pd.read_csv(path, converters=_AS_TEXT)
         for path in sorted(directory.glob(f"{PREFIX}*.csv"))
     }
 
@@ -274,7 +277,7 @@ def freeze(
     target = frozen_directory(cfg) / f"{PREFIX}{version}.csv"
     if target.exists():
         raise FileExistsError(f"le jeu gelé {version} existe déjà ({target}) : jamais réécrit")
-    ids = pd.read_csv(source)["recording_id"].drop_duplicates()
+    ids = pd.read_csv(source, converters=_AS_TEXT)["recording_id"].drop_duplicates()
     recordings = recordings_table(con).set_index("recording_id")
     unknown = set(ids) - set(recordings.index)
     if unknown:

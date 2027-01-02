@@ -13,7 +13,7 @@ Mis à jour le 02/12/2026 (template de détecteurs, lot 1) : `config.py` réécr
 | [`detecteurs.py`](detecteurs.py) | 188 | les détecteurs du template : dossier, cibles, fichier local, dossier d'annotations, détecteur du processus |
 | [`db.py`](db.py) | 435 | schéma et migrations de la base, registre des modèles, identifiants des enregistrements et des fenêtres |
 | [`locate.py`](locate.py) | 293 | retrouver un enregistrement sur les disques branchés |
-| [`audio.py`](audio.py) | 119 | décoder un fichier en mono, rééchantillonner, découper en fenêtres |
+| [`audio.py`](audio.py) | 129 | décoder un fichier en mono, rééchantillonner, découper en fenêtres |
 | [`ahead.py`](ahead.py) | 33 | préparer les éléments suivants dans des fils à part pendant que le fil principal travaille |
 | [`reglages.py`](reglages.py) | 324 | écrire un choix dans un `detecteur.yaml` sans toucher au reste du fichier (application, n° 225) |
 | [`ports.py`](ports.py) | 175 | port d'une page Streamlit du kit : jamais celui d'une autre page, le même d'une ouverture à l'autre autant que possible (24/12/2026) |
@@ -208,7 +208,7 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 #### `model_params(con, model_id, kind=None)` — [db.py:319](db.py#L319)
 
-- Quand : pour relire ce qu'on a rangé sur un modèle ; appelée par `encoder_params` et par quatre fonctions de `service.py` : [`load_head`](../service.py#L877) (paramètres de la tête, dont le dossier où elle est sauvée), [`score_and_decide`](../service.py#L1152) (paramètres de la fusion), [`compute_tokens`](../service.py#L3077) (réglage `resample` du stock), `activity_curves`.
+- Quand : pour relire ce qu'on a rangé sur un modèle ; appelée par `encoder_params` et par quatre fonctions de `service.py` : [`load_head`](../service.py#L880) (paramètres de la tête, dont le dossier où elle est sauvée), [`score_and_decide`](../service.py#L1155) (paramètres de la fusion), [`compute_tokens`](../service.py#L3084) (réglage `resample` du stock), `activity_curves`.
 - Reçoit : l'identifiant du modèle, et au besoin sa sorte (`kind`). Renvoie : le dictionnaire relu de `params_json`.
 - Fait : une requête sur `models` ; aucune ligne lève `ValueError` (« inconnu dans la table models »).
 
@@ -221,7 +221,7 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 #### `register_model(con, model_id, kind, name, version, params, sha256=None)` — [db.py:343](db.py#L343)
 
-- Quand : à la fin d'un entraînement ou d'une adoption ; appelée par [`service.train_and_register`](../service.py#L405) (sortes `head` puis `threshold`), [`service.train_fusion`](../service.py#L2792) (`fusion`) et [`service.adopt_head`](../service.py#L3231) (`adoption`).
+- Quand : à la fin d'un entraînement ou d'une adoption ; appelée par [`service.train_and_register`](../service.py#L405) (sortes `head` puis `threshold`), [`service.train_fusion`](../service.py#L2799) (`fusion`) et [`service.adopt_head`](../service.py#L3238) (`adoption`).
 - Reçoit : l'identifiant, la sorte, le nom, la version, les paramètres. Écrit : une ligne de `models`, puis valide (`commit`).
 - Détail : si l'identifiant existe déjà, seuls `params_json` et `sha256` sont remplacés ; la sorte, le nom, la version et la date de création restent ceux de la première écriture.
 
@@ -233,7 +233,7 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 #### `recording_id_for(path, mode="name")` — [db.py:413](db.py#L413)
 
-- Quand : à l'inventaire, pour chaque fichier ([`inputs/ingest.describe_recording`](../inputs/ingest.py#L813)) ; à l'import d'annotations faites sur une autre machine (`service._import_set`), quand le fichier reçu ne donne pas l'identifiant.
+- Quand : à l'inventaire, pour chaque fichier ([`inputs/ingest.describe_recording`](../inputs/ingest.py#L837)) ; à l'import d'annotations faites sur une autre machine (`service._import_set`), quand le fichier reçu ne donne pas l'identifiant.
 - Reçoit : un chemin. Renvoie : 16 caractères hexadécimaux.
 - Fait : `recording_key` réduit le chemin au nom du fichier, sans dossier ni extension, en minuscules ; l'identifiant est le début du SHA-256 de ce nom.
 - Pourquoi (docstring de `recording_key`) : `<série>_<AAAAMMJJ>_<HHMMSS>` est unique pour un enregistreur et survit à la copie sur un autre disque, à une réorganisation des dossiers et au passage WAV ↔ FLAC. Conséquence : deux fichiers de même nom dans deux dossiers ont le même identifiant ; c'est l'inventaire qui tranche entre déplacement, doublon et conflit.
@@ -242,7 +242,7 @@ Définit le schéma de la base du détecteur (chemin `paths.db` : `data/db/detec
 
 #### `window_id_for(recording_id, offset_s, dur_s=3.0)` — [db.py:424](db.py#L424)
 
-- Quand : chaque fois qu'une fenêtre est créée ou retrouvée : à l'encodage ([`embed.embed_recordings`](../embedding/embed.py#L432)), au poste d'annotation (`workbench._window_ids`, position des candidats de la file), pour les baselines (`heads/baselines.evaluation_windows`), la calibration du contrôle qualité (`evaluation/qc_calibration._span_grid`) et l'exploration (`explore.py`).
+- Quand : chaque fois qu'une fenêtre est créée ou retrouvée : à l'encodage ([`embed.embed_recordings`](../embedding/embed.py#L448)), au poste d'annotation (`workbench._window_ids`, position des candidats de la file), pour les baselines (`heads/baselines.evaluation_windows`), la calibration du contrôle qualité (`evaluation/qc_calibration._span_grid`) et l'exploration (`explore.py`).
 - Reçoit : l'identifiant de l'enregistrement, le décalage et la durée en secondes. Renvoie : `<enregistrement>:<décalage>` pour une fenêtre de 3 s, `<enregistrement>:<décalage>/<durée>` pour toute autre durée (deux décimales).
 - Pourquoi (DECISIONS n° 65) : sans la durée, une fenêtre de 5 s et une annotation de 3 s au même décalage partageaient une ligne de `windows`, et la seconde héritait de la durée de la première. Les fenêtres de 3 s gardent la forme d'origine pour que les identifiants déjà en base ne changent pas ; c'est le rôle de la constante `LEGACY_WINDOW_S` ([db.py:421](db.py#L421)).
 
@@ -302,27 +302,29 @@ La base garde le chemin de chaque enregistrement relatif à la racine du disque 
 
 Lit des fichiers audio avec `soundfile`. N'écrit rien et ne calcule jamais de spectrogramme : chaque encodeur calcule le sien (docstring). Utilisé par l'encodage, les débuts de notes, les jetons, les baselines et l'exploration. Tests : [`tests/core/test_audio.py`](../../tests/core/test_audio.py) et `tests/inputs/test_flags_and_channel.py`.
 
-#### `load_audio(source, channel="mean")` et `pick_channel(wav, channel)` — [audio.py:44](audio.py#L44), [audio.py:21](audio.py#L21)
+#### `load_audio(source, channel="mean")` et `pick_channel(wav, channel)` — [audio.py:68](audio.py#L68), [audio.py:21](audio.py#L21)
 
-- Quand : pour lire un enregistrement entier avant un calcul : `prepare` dans [`embed.embed_recordings`](../embedding/embed.py#L432) (encodage), `prepare` dans [`signal_processing.compute_onsets`](../heads/signal_processing.py#L403) (débuts de notes), [`service.compute_tokens`](../service.py#L3077), `exploration/explore.read_recording`, `anuraset/encodage/jetons.py`.
+- Quand : pour lire un enregistrement entier avant un calcul : `prepare` dans [`embed.embed_recordings`](../embedding/embed.py#L448) (encodage), `prepare` dans [`signal_processing.compute_onsets`](../heads/signal_processing.py#L403) (débuts de notes), [`service.compute_tokens`](../service.py#L3084), `exploration/explore.read_recording`, `anuraset/encodage/jetons.py`.
 - Reçoit : un chemin ou un fichier déjà en mémoire, et le canal : `0`, `1`… ou `"mean"`. Renvoie : `(signal, fréquence d'échantillonnage)`, le signal en `float32` à une dimension, à la fréquence du fichier.
 - Fait : lit tout le fichier, puis `pick_channel` : `"mean"` renvoie la moyenne de **toutes** les pistes ; un fichier mono est renvoyé tel quel, quel que soit `channel` ; sinon la piste demandée (0, 1, 2…, aussi en texte « 2 »), ou `MissingTrack` (une `ValueError`) si le fichier ne l'a pas : `embed` la compte « piste absente », pas illisible (S67 de l'audit de portabilité).
 - `pick_channel` est la lecture partagée d'une piste (F60) : l'encodage, les baselines, les détecteurs sans encodeur et les portes (`heads/baselines.read_windows`), `qc-calibrate`, les extraits exportés (`annotation/workbench.read_clip`) la lisent tous ; avant, la moyenne était celle des pistes 0 et 1 hors de l'encodage, et les baselines sans `--channels` lisaient la piste 0.
 - Pourquoi (docstring, DECISIONS n° 50) : les Song Meter du projet enregistrent deux micros, à 6 et 18 dB de gain ; les moyenner « mélange deux points d'écoute » et hérite des saturations du micro le plus amplifié. La configuration lit donc le canal 0 (`audio.channel: 0`). Le n° 54 corrige le n° 50 sur un point : l'écart entre les deux micros est inconnu.
 - À savoir : la valeur par défaut de la fonction est `"mean"`, mais les commandes passent `cfg["audio"]["channel"]`, qui vaut `0`.
 - Lot 11a de l'audit de portabilité (21/12/2026) (B9) : un fichier à plusieurs pistes est lu par blocs de `BLOCK_FRAMES` trames (`sf.SoundFile.blocks`), dont seule la piste voulue est gardée : un hydrophone à 4 pistes à 96 kHz en fichiers d'1 h ne tient plus les 4 pistes en float32 (5,5 Go) pour n'en garder qu'une. Mêmes valeurs qu'une lecture entière ; un fichier mono est lu d'un bloc, comme avant ; une piste absente lève `MissingTrack` avant toute lecture.
-- `load_slice(source, start, stop, channel="mean")` ([audio.py:76](audio.py#L76)) : les trames `start` à `stop` d'une piste, sans lire le reste, mêmes valeurs que `load_audio(…)[0][start:stop]` ; pour l'encodage par tranches des très longs fichiers (`embed.sliced_windows`, B9). Fichier plus court que son en-tête : `SoundFileRuntimeError`.
+- `load_slice(source, start, stop, channel="mean")` ([audio.py:101](audio.py#L101)) : les trames `start` à `stop` d'une piste, sans lire le reste, mêmes valeurs que `load_audio(…)[0][start:stop]` ; pour l'encodage par tranches des très longs fichiers (`embed.sliced_windows`, B9). Fichier plus court que son en-tête : `SoundFileRuntimeError`.
+- Autres projets (01/01/2027) : `finite(wav)` ([audio.py:41](audio.py#L41)) remplace par 0 un échantillon NaN ou infini (WAV en virgule flottante abîmé ou mal exporté) ; `load_audio`, `load_slice` et le contrôle audio (`inputs/qc.py`) y passent tous. Avant, un seul NaN rendait toute la fenêtre NaN dans le stock et scikit-learn refusait d'apprendre sur le projet entier. Un son codé en entiers n'en a jamais : rien ne change pour lui.
+- `invalid_fraction(source, channel=0)` ([audio.py:54](audio.py#L54)) : part des échantillons d'une piste qui ne sont pas des nombres (« mean » : moyenne des parts de toutes les pistes), lue par blocs ; 0 sans rien lire pour un son qui n'est pas en virgule flottante. L'encodage s'en sert quand il fait lui-même le contrôle audio, car `load_audio` rend un son déjà corrigé. Remplacer ne veut pas dire accepter : un fichier qui en a trop est écarté par le contrôle audio (`INVALID_MAX`, fiche de `qc_indices` dans `inputs/FONCTIONS.md`).
 
-#### `resample(wav, sr, target_sr)` — [audio.py:99](audio.py#L99)
+#### `resample(wav, sr, target_sr)` — [audio.py:124](audio.py#L124)
 
-- Quand : pour amener le son à la fréquence qu'attend un calcul : [`embed.encoder_windows`](../embedding/embed.py#L291) (l'enregistrement entier, avant la découpe), [`BaseEncoder._prepare`](../embedding/encoders/base.py#L68) (un lot de fenêtres, si elles ne sont pas déjà à la fréquence de l'encodeur), `heads/baselines.window_features`, `heads/detectors/base.read_evaluation_audio`, `exploration/explore_plots.listen`.
+- Quand : pour amener le son à la fréquence qu'attend un calcul : [`embed.encoder_windows`](../embedding/embed.py#L307) (l'enregistrement entier, avant la découpe), [`BaseEncoder._prepare`](../embedding/encoders/base.py#L68) (un lot de fenêtres, si elles ne sont pas déjà à la fréquence de l'encodeur), `heads/baselines.window_features`, `heads/detectors/base.read_evaluation_audio`, `exploration/explore_plots.listen`.
 - Reçoit : un signal ou un lot de fenêtres, sa fréquence, la fréquence voulue. Renvoie : le signal rééchantillonné, en `float32`.
 - Fait : si les deux fréquences sont égales, rend le signal sans calcul ; sinon `scipy.signal.resample_poly` avec le rapport réduit par le PGCD (48 000 → 32 000 Hz : facteur 2/3), le long du dernier axe. Le filtre anti-repliement est celui de scipy.
 - Détail : dans un lot, chaque fenêtre est traitée comme si elle était seule (docstring, vérifié par un test de `test_audio.py`).
 
-#### `cut_windows(wav, sr, windows)` — [audio.py:108](audio.py#L108)
+#### `cut_windows(wav, sr, windows)` — [audio.py:133](audio.py#L133)
 
-- Quand : juste après la lecture, pour donner à l'encodeur un tableau de fenêtres : [`embed.encoder_windows`](../embedding/embed.py#L291), `embed.embed_recordings` (fenêtres à la fréquence d'origine pour les portes du traitement du signal), `anuraset/encodage/jetons.py`.
+- Quand : juste après la lecture, pour donner à l'encodeur un tableau de fenêtres : [`embed.encoder_windows`](../embedding/embed.py#L307), `embed.embed_recordings` (fenêtres à la fréquence d'origine pour les portes du traitement du signal), `anuraset/encodage/jetons.py`.
 - Reçoit : le signal, sa fréquence, une liste de `(décalage, durée)` en secondes. Renvoie : un tableau `(nombre de fenêtres, échantillons par fenêtre)`.
 - Fait : vérifie que toutes les fenêtres ont la même durée (sinon `ValueError`), puis copie chaque morceau dans un tableau de zéros : une fenêtre qui dépasse la fin du fichier est complétée par du silence.
 - Détail : une liste vide lève la même `ValueError`, avec le message « fenêtres de durées différentes : [] ».
@@ -333,7 +335,7 @@ Une seule fonction. Ne lit et n'écrit rien elle-même : elle fait tourner la fo
 
 #### `ahead(items, prepare, ahead=2, workers=1)` — [ahead.py:15](ahead.py#L15)
 
-- Quand : dans les boucles qui lisent beaucoup de fichiers. [`embed.embed_recordings`](../embedding/embed.py#L432) l'importe sous le nom `read_ahead` et garde les valeurs par défaut : un fil, deux enregistrements d'avance. [`inputs/qc._read_tracks`](../inputs/qc.py#L1011), [`signal_processing.compute_onsets`](../heads/signal_processing.py#L403) et `qc_deux_pistes.measure` passent `2 * workers` d'avance et `workers` fils (`kit <détecteur> qc` : 4 fils par défaut, donc 8 d'avance).
+- Quand : dans les boucles qui lisent beaucoup de fichiers. [`embed.embed_recordings`](../embedding/embed.py#L448) l'importe sous le nom `read_ahead` et garde les valeurs par défaut : un fil, deux enregistrements d'avance. [`inputs/qc._read_tracks`](../inputs/qc.py#L1042), [`signal_processing.compute_onsets`](../heads/signal_processing.py#L403) et `qc_deux_pistes.measure` passent `2 * workers` d'avance et `workers` fils (`kit <détecteur> qc` : 4 fils par défaut, donc 8 d'avance).
 - Reçoit : les éléments à traiter, la fonction `prepare` à appliquer à chacun, l'avance, le nombre de fils. Renvoie : un itérateur de `(élément, prepare(élément))`, dans l'ordre de départ.
 - Fait : 1. soumet chaque élément à un groupe de fils (nommés `blanci-lecture`) ; 2. dès qu'il y a plus de `ahead` éléments en attente, rend le plus ancien, en attendant son résultat s'il n'est pas prêt ; 3. à la fin, rend ceux qui restent ; 4. si la boucle de l'appelant s'arrête avant la fin, annule ce qui n'a pas commencé et attend ce qui tourne.
 - Détails : avec `ahead=0`, chaque élément est préparé à son tour. Une exception de `prepare` ne sort pas du fil : elle remonte dans la boucle de l'appelant au moment où son élément devait être rendu. Les `prepare` du projet attrapent eux-mêmes l'erreur de lecture et renvoient `None` ou un résultat marqué en échec.

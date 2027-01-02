@@ -32,7 +32,14 @@ import pandas as pd
 import soundfile as sf
 
 from kit.core.ahead import ahead as read_ahead
-from kit.core.audio import MissingTrack, cut_windows, load_audio, load_slice, resample
+from kit.core.audio import (
+    MissingTrack,
+    cut_windows,
+    invalid_fraction,
+    load_audio,
+    load_slice,
+    resample,
+)
 from kit.core.db import utc_now, window_id_for
 from kit.core.heures import in_hours, local_hours, row_offsets, whole_day  # noqa: F401
 from kit.core.locate import RecordingFinder
@@ -56,6 +63,7 @@ from kit.heads.signal_processing import (
 from kit.inputs.qc import (
     EXCLUDING_FLAGS,
     apply_audio_flags,
+    audio_qc,
     excluding_flags,
     is_excluded,
     merge_audio_flags,
@@ -215,15 +223,19 @@ AHEAD_BYTES_PER_SAMPLE = 16
 # B9 : au-delà (même coût par échantillon), l'enregistrement est lu, rééchantillonné et encodé
 # par tranches de `SLICE_SAMPLES` échantillons au plus (≈ 0,5 Gio) : 70 min à 48 kHz, 35 min à
 # 96 kHz. En dessous, lecture entière comme avant (tous les fichiers des détecteurs du dépôt).
+# La fréquence comptée est la plus haute des deux, fichier ou encodeur : 24 h à 1 kHz (hydrophone)
+# tiennent en 0,3 Gio et en demandent 31 une fois rééchantillonnées à 32 kHz et découpées.
 LONG_BYTES = AHEAD_BUDGET
 SLICE_SAMPLES = 1 << 25
 SLICE_MARGIN_S = 1  # de part et d'autre : le filtre du rééchantillonnage y tient largement
 
 
-def _is_long(rec: Any) -> bool:
-    """L'enregistrement (durée × f_e de l'inventaire) dépasse-t-il `LONG_BYTES` ?"""
+def _is_long(rec: Any, target: int = 0) -> bool:
+    """L'enregistrement (durée × la plus haute de sa f_e à l'inventaire et de `target`, celle de
+    l'encodeur) dépasse-t-il `LONG_BYTES` ?"""
     try:
-        size = float(rec.duration_s) * float(rec.sample_rate) * AHEAD_BYTES_PER_SAMPLE
+        rate = max(float(rec.sample_rate), target)
+        size = float(rec.duration_s) * rate * AHEAD_BYTES_PER_SAMPLE
     except (TypeError, ValueError, AttributeError):  # durée ou f_e inconnue : lecture entière
         return False
     return size > LONG_BYTES
@@ -236,11 +248,12 @@ def sliced_windows(
     long pour tenir en mémoire (B9 de l'audit de portabilité). Mêmes valeurs que
     `encoder_windows` sur l'enregistrement entier : chaque tranche commence à une seconde
     entière (le rééchantillonnage polyphase y retombe sur les mêmes instants) et déborde de
-    `SLICE_MARGIN_S` de chaque côté."""
+    `SLICE_MARGIN_S` de chaque côté. Tranche mesurée à la plus haute des deux fréquences, fichier
+    ou encodeur : sinon une tranche à 1 kHz grossit 32 fois au rééchantillonnage."""
     rate = target if mode == "recording" else sr
     dur = windows[0][1]
     n = round(dur * rate)
-    span = max(SLICE_SAMPLES / sr, dur)
+    span = max(SLICE_SAMPLES / max(sr, target), dur)
     first = 0
     while first < len(windows):
         last = first + 1
@@ -261,16 +274,19 @@ def sliced_windows(
         first = last
 
 
-def ahead_for(recordings: pd.DataFrame, ahead: int, budget: int = AHEAD_BUDGET) -> int:
+def ahead_for(
+    recordings: pd.DataFrame, ahead: int, budget: int = AHEAD_BUDGET, rate: int = 0
+) -> int:
     """Lecture d'avance (`ahead`) ramenée à ce que `budget` tient pour le plus long des
     enregistrements (durée × f_e, `AHEAD_BYTES_PER_SAMPLE` octets par échantillon) : 2 pour
     des fichiers d'une minute (A. blanci, inchangé), 0 pour un hydrophone à 96 kHz en fichiers
-    d'1 h (B9 de l'audit de portabilité : 3 enregistrements tenus à la fois)."""
+    d'1 h (B9 de l'audit de portabilité : 3 enregistrements tenus à la fois). `rate` : f_e de
+    l'encodeur, qui compte si elle dépasse celle du fichier (`_is_long`)."""
     if ahead <= 0 or recordings.empty or "sample_rate" not in recordings:
         return max(ahead, 0)
     samples = pd.to_numeric(recordings["duration_s"], errors="coerce") * pd.to_numeric(
         recordings["sample_rate"], errors="coerce"
-    )
+    ).clip(lower=rate)
     largest = float(samples.max()) if samples.notna().any() else 0.0
     if not largest:
         return ahead
@@ -614,11 +630,30 @@ def _embed(
         rate = getattr(rec, "sample_rate", None)
         if upstream is not None and pd.notna(rate) and upstream.beyond(int(rate)):
             return _Audio(failed=True, beyond=int(rate), channel=read)  # B37 : fichier pas relu
-        path = None
+        path, found = None, None
         try:
             path = find(rec)
-            if gates is None and _is_long(rec):
-                return read_long(rec, path, read, known)
+            if (
+                qc_thresholds is not None
+                and "indices" not in known
+                and read != 0
+                and invalid_fraction(path, read)
+            ):
+                # Piste lue (ou moyenne) abîmée et jamais mesurée : toutes les pistes le sont
+                # maintenant, comme par `kit … qc`, et la piste à lire se choisit à nouveau.
+                found = audio_qc(path, qc_thresholds)
+                found = {k: v for k, v in found.items() if not k.startswith("muffled_")}
+                known = known | found
+                read = recording_channel(
+                    known,
+                    channel,
+                    rec._asdict(),
+                    rules,
+                    thresholds=track_th,
+                    listened=listened.get(rec.recording_id),
+                )
+            if gates is None and _is_long(rec, int(encoder.sample_rate)):
+                return read_long(rec, path, read, known, found)
             wav, sr = load_audio(path, read)
         except MissingTrack:
             return _Audio(failed=True, missing=True, channel=read)
@@ -628,12 +663,16 @@ def _embed(
             return _Audio(failed=True, absent=not _on_disk(path))
         if upstream is not None and upstream.beyond(sr):  # B37 : la bande n'y tient pas
             return _Audio(failed=True, beyond=sr, channel=read)
-        audio = _Audio(wav, sr, channel=read)
+        audio = _Audio(wav, sr, channel=read, flags=found)
         # S68 : indices de la piste lue rangés sous `indices` (piste 0) seulement si c'est elle
         if qc_thresholds is not None and "indices" not in known and (read == 0 or width == 1):
             # `muffled_0` n'est qu'un candidat ici, sur la seule piste encodée : le son étouffé
             # est jugé par `kit … qc` (deux pistes, règle des suites), pas pendant l'encodage.
-            fresh = qc_flags(qc_indices(wav, sr, muffled_hf_hz(qc_thresholds)), qc_thresholds)
+            # `wav` a déjà ses échantillons impossibles à zéro : leur part se relit du fichier.
+            measured = qc_indices(
+                wav, sr, muffled_hf_hz(qc_thresholds), invalid=invalid_fraction(path)
+            )
+            fresh = qc_flags(measured, qc_thresholds)
             # Piste 0 muette d'un fichier à plusieurs pistes : `silent` gardé (S64, S68, reprise
             # du lot 5), ses autres pistes ne sont pas lues ici ; `kit … qc` les mesure (il
             # relit ces enregistrements) et ne le garde que si toutes sont muettes, puis le
@@ -645,18 +684,23 @@ def _embed(
         audio.cut, audio.rate = encoder_windows(encoder, wav, sr, audio.windows, mode)
         return audio
 
-    def read_long(rec: Any, path: Path, track: Any, known: dict[str, Any]) -> _Audio:
+    def read_long(
+        rec: Any, path: Path, track: Any, known: dict[str, Any], found: dict[str, Any] | None
+    ) -> _Audio:
         """B9 : enregistrement trop long pour la mémoire. Rien n'est lu d'avance que ses indices
         (contrôle audio, par blocs) ; ses fenêtres sont lues tranche par tranche à l'encodage
         (`sliced_windows`). Avec des portes (`gates`), qui demandent les débuts de notes de tout
-        l'enregistrement, il est lu en entier comme avant."""
+        l'enregistrement, il est lu en entier comme avant. `found` : drapeaux audio déjà
+        mesurés par `read`, à ranger."""
         info = sf.info(str(path))
         sr, width = info.samplerate, info.channels
         if width > 1 and track != "mean" and not 0 <= int(track) < width:
             raise MissingTrack(f"canal {track!r} absent : le fichier en a {width}")
         if upstream is not None and upstream.beyond(sr):
             return _Audio(failed=True, beyond=sr, channel=track)
-        audio = _Audio(None, sr, channel=track, path=path, duration_s=info.frames / sr)
+        audio = _Audio(
+            None, sr, channel=track, path=path, duration_s=info.frames / sr, flags=found
+        )
         if qc_thresholds is not None and "indices" not in known and (track == 0 or width == 1):
             measured = stream_indices(str(path), muffled_hf_hz(qc_thresholds), tracks=[0])
             fresh = qc_flags(measured[0], qc_thresholds)
@@ -689,7 +733,7 @@ def _embed(
     blank = recordings[["dataset", "site"]].isna().any(axis=1) | recordings["site"].eq("")
     report.no_site = int(blank.sum())
     report.no_site_examples = recordings.loc[blank, "path"].astype(str).head(5).tolist()
-    report.ahead = ahead_for(recordings, ahead)
+    report.ahead = ahead_for(recordings, ahead, rate=int(encoder.sample_rate))
     report.logits_missing = missing_logits(con, encoder, eid)
     placed = store.placed_recordings()  # S92 : partition de chaque enregistrement déjà fait
     for (dataset, site, month), group in recordings.groupby(["dataset", "site", "month"]):

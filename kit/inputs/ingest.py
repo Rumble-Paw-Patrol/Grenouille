@@ -767,6 +767,7 @@ def apply_clock_corrections(con: sqlite3.Connection, recorder: dict[str, Any]) -
     perd la remarque, pas l'heure corrigée (seul un réinventaire relit le GUANO). Renvoie le
     nombre d'enregistrements concernés."""
     corrections = recorder.get("clock_corrections") or []
+    patterns = recorder.get("filename_patterns")
     mics = sorted({str(c["mic_id"]) for c in corrections})
     if not mics:
         return 0
@@ -779,14 +780,14 @@ def apply_clock_corrections(con: sqlite3.Connection, recorder: dict[str, Any]) -
     for rid, path, mic, start, qc, dataset in rows:
         offset = filename_tz(recorder, dataset)  # celui de l'ingestion, jeu par jeu
         stem = Path(path).stem
-        if not clock_corrected(stem, mic, corrections):
+        if not clock_corrected(stem, mic, corrections, patterns):
             # Hors période (plage resserrée) : la remarque part, l'heure rangée reste.
             flags = parse_flags(qc)
             if flags.pop("clock_corrected", None) is not None:
                 updates.append((start, json.dumps(flags), rid))
             continue
         concerned += 1
-        new_start = start_utc({}, stem, offset, patterns=recorder.get("filename_patterns"))
+        new_start = start_utc({}, stem, offset, patterns=patterns)
         flags = parse_flags(qc)
         new_flags = flags | {"clock_corrected": True}
         if new_start != start or new_flags != flags:
@@ -810,6 +811,29 @@ def _sha256(path: Path, data: bytes | None) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def _sound_after_header(source: Path | BinaryIO) -> bool:
+    """Un WAV dont l'en-tête annonce zéro échantillon a-t-il quand même du son ? Oui si la taille
+    du bloc « data » y vaut 0 et que la suite n'est pas un autre bloc (nom en quatre caractères
+    ASCII, taille qui tient dans le fichier) : enregistreur coupé avant d'écrire la taille."""
+    if isinstance(source, Path):
+        with open(source, "rb") as f:
+            return _sound_after_header(f)
+    end = source.seek(0, 2)
+    source.seek(0)
+    header = source.read(12)
+    if len(header) < 12 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+        return False
+    in_data = False
+    while len(chunk := source.read(8)) == 8:
+        size = int.from_bytes(chunk[4:], "little")
+        name_ok = all(32 <= c < 127 for c in chunk[:4])
+        if in_data and not (name_ok and source.tell() + size <= end):
+            return True
+        in_data = in_data or (chunk[:4] == b"data" and size == 0)
+        source.seek(size + (size & 1), 1)
+    return False
+
+
 def describe_recording(
     path: Path,
     root: Path,
@@ -830,7 +854,8 @@ def describe_recording(
     (`recorder_serial`, AudioMoth sans GUANO compris) est rendue sous la clé `_serial` (retirée
     avant l'écriture : `ingest` y cherche les dossiers aux séries mêlées), et le fuseau écrit
     dans l'en-tête sous `_header_tz`, retirée aussi (S53). Fichier de 0 octet :
-    `ValueError` « fichier vide » (S75).
+    `ValueError` « fichier vide » (S75) ; en-tête sans aucun échantillon : `ValueError` aussi,
+    dont le message distingue un en-tête jamais refermé (`_sound_after_header`).
     Site : `site` s'il est donné, sinon le dossier sous <racine>/<jeu> (<jeu>/<site>/<micro>/).
     Identifiant : `recorder.recording_id` (`core.db.recording_key`, nom ou chemin).
 
@@ -855,6 +880,13 @@ def describe_recording(
         raise ValueError("fichier vide (0 octet) : copie interrompue ? le recopier")
     source: Path | BinaryIO = io.BytesIO(data) if data is not None else path
     info = sf.info(source)
+    if not info.frames and _sound_after_header(source):
+        raise ValueError(
+            "en-tête jamais refermé (durée de 0 s annoncée) : le son est peut-être récupérable, "
+            "en réparant l'en-tête ou en important le fichier comme données brutes (Audacity)"
+        )
+    if not info.frames:
+        raise ValueError("aucun son dans le fichier (en-tête seul) : pile ou carte en fin de vie ?")
     guano = read_guano(source)
     comment = read_wav_comment(source) if "Timestamp" not in guano else None
     patterns = cfg["recorder"].get("filename_patterns")

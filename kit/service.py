@@ -794,10 +794,13 @@ def estimate_prevalence(
         tuple(sources),
     ).fetchall()
     for rid, start, end, duration in spans:
+        # Clip plus court que la fenêtre, écouté jusqu'au bout (au centième, comme les extraits) :
+        # sa seule fenêtre compte, comme à l'apprentissage (`dataset.interval_labels`, S83).
+        short = duration is not None and duration < window_s and end >= duration - 0.011
         offsets = [
             offset
             for offset, _ in window_grid(duration or end, window_s, hop_s)
-            if offset >= start - 1e-6 and offset + window_s <= end + 1e-6
+            if offset >= start - 1e-6 and (offset + window_s <= end + 1e-6 or short)
         ]
         frames.append(pd.DataFrame({"recording_id": rid, "offset_s": offsets, "dur_s": window_s}))
     heard = pd.concat(frames, ignore_index=True)
@@ -2112,7 +2115,11 @@ def _import_set(
     touched: set[str] = set()
 
     if extracts_csv is not None:
-        extracts = pd.read_csv(extracts_csv).sort_values(["created_at", "span_id"])
+        # En texte tels quels : un identifiant en chiffres seuls ou de la forme 1234e5 serait lu
+        # comme un nombre, et un annotateur aux initiales « NA » comme une case vide.
+        as_text = {"recording_id": str, "annotator": str}
+        extracts = pd.read_csv(extracts_csv, converters=as_text)
+        extracts = extracts.sort_values(["created_at", "span_id"])
         report["annotators"] += [a for a in map(_text, extracts["annotator"]) if a]
         intervals = pd.read_csv(intervals_csv) if intervals_csv is not None else pd.DataFrame()
         by_span = dict(tuple(intervals.groupby("span_id"))) if len(intervals) else {}

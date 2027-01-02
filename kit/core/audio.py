@@ -38,7 +38,31 @@ def pick_channel(wav: np.ndarray, channel: int | str) -> np.ndarray:
     return wav[:, channel]
 
 
+def finite(wav: np.ndarray) -> np.ndarray:
+    """`wav`, ses échantillons qui ne sont pas des nombres (NaN, infinis : WAV en virgule
+    flottante abîmé ou mal exporté) remplacés par 0. Un seul rendait toute la fenêtre NaN dans le
+    stock, et plus aucune tête du projet n'apprenait. Rend le tableau reçu s'il n'y en a pas : un
+    son codé en entiers (WAV 16 ou 24 bits, FLAC) n'en a jamais. Le contrôle audio range leur
+    part et écarte un fichier qui en a trop (`inputs.qc.INVALID_MAX`)."""
+    good = np.isfinite(wav)
+    return wav if good.all() else np.where(good, wav, np.zeros((), dtype=wav.dtype))
+
+
 BLOCK_FRAMES = 1 << 20  # trames lues à la fois d'un fichier à plusieurs pistes (`load_audio`)
+
+
+def invalid_fraction(source: Path | BinaryIO, channel: int | str = 0) -> float:
+    """Part des échantillons d'une piste qui ne sont pas des nombres (« mean » : moyenne des parts
+    de toutes les pistes), lue par blocs : `load_audio` rend le son déjà corrigé (`finite`). 0
+    sans rien lire pour un son qui n'est pas codé en virgule flottante."""
+    with sf.SoundFile(source) as f:
+        if f.subtype not in ("FLOAT", "DOUBLE"):
+            return 0.0
+        bad, count = 0.0, 0
+        for block in f.blocks(blocksize=BLOCK_FRAMES, dtype="float32", always_2d=True):
+            bad += float(pick_channel(~np.isfinite(block), channel).sum())
+            count += len(block)
+    return bad / count if count else 0.0
 
 
 def load_audio(source: Path | BinaryIO, channel: int | str = "mean") -> tuple[np.ndarray, int]:
@@ -52,18 +76,19 @@ def load_audio(source: Path | BinaryIO, channel: int | str = "mean") -> tuple[np
     Un fichier à plusieurs pistes est lu par blocs de `BLOCK_FRAMES` trames, dont on ne garde
     que la piste voulue (B9 de l'audit de portabilité : un hydrophone à 4 pistes à 96 kHz en
     fichiers d'1 h tenait les 4 pistes en float32, 5,5 Go, pour n'en garder qu'une). Mêmes
-    valeurs qu'une lecture entière, à l'échantillon près.
+    valeurs qu'une lecture entière, à l'échantillon près. Un échantillon qui n'est pas un nombre
+    est lu comme un zéro (`finite`).
     """
     with sf.SoundFile(source) as f:
         sr, width = f.samplerate, f.channels
         if width == 1:
-            return f.read(dtype="float32", always_2d=True)[:, 0], sr
+            return finite(f.read(dtype="float32", always_2d=True)[:, 0]), sr
         pick_channel(np.zeros((1, width), dtype=np.float32), channel)  # MissingTrack d'abord
         out = np.empty(max(int(f.frames), 0), dtype=np.float32)
         extra: list[np.ndarray] = []  # trames au-delà de celles annoncées (formats compressés)
         pos = 0
         for block in f.blocks(blocksize=BLOCK_FRAMES, dtype="float32", always_2d=True):
-            part = pick_channel(block, channel)
+            part = pick_channel(finite(block), channel)
             room = min(len(part), len(out) - pos)
             out[pos : pos + room] = part[:room]
             pos += room
@@ -91,7 +116,7 @@ def load_slice(
                 raise sf.SoundFileRuntimeError(
                     f"fin de fichier à la trame {start + pos}, {stop} attendue"
                 )
-            out[pos : pos + len(block)] = pick_channel(block, channel)
+            out[pos : pos + len(block)] = pick_channel(finite(block), channel)
             pos += len(block)
     return out
 

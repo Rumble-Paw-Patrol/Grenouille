@@ -412,13 +412,13 @@ Forme de toute commande : `kit <détecteur> <commande> [options]`, le détecteur
 
 Les autres fonctions de `service.py` sont décrites dans les fiches des dossiers qui les appellent.
 
-#### `make_queue(…)` — [service.py:1425](service.py#L1425)
+#### `make_queue(…)` — [service.py:1428](service.py#L1428)
 
 - Quand : `kit <détecteur> select --method active`, et la même méthode au poste (`selection.select_candidates`).
 - Garde du jeu de test : les enregistrements des points d'écoute de test (`inputs/frozen.reserved_recordings`) sont retirés avant le choix, et la file garde sa taille ; `plan.hold_out_test: false` lève la garde ; si tous les enregistrements scorés sont réservés au test, une erreur le dit.
 - `quota_point` (défaut : aucun) : enregistrements au plus par point d'écoute parmi ceux qu'un score choisit ; `attrs["quota_short"]` si la file en est plus courte.
 
-#### `_refuse_stale_tracks(con, cfg, encoder_id, sources)` — [service.py:2774](service.py#L2774)
+#### `_refuse_stale_tracks(con, cfg, encoder_id, sources)` — [service.py:2781](service.py#L2781)
 
 - Quand : `train_fusion` et `score_and_decide(fusion=True)`, avant tout calcul.
 - Fait : refuse (`ValueError`) un stock dont des enregistrements sont encodés sur une autre piste que celle à lire (`pipeline.stale_tracks`, message de `pipeline.stale_text`), pour la fusion comme pour ses autres sources. Le stock entier est contrôlé, même avec `--site` ou `--dataset`, et quel que soit l'emplacement du traitement du signal (`downstream` compris), comme la chaîne (S59).

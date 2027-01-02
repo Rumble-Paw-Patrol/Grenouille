@@ -31,12 +31,14 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
+from kit.core.audio import BLOCK_FRAMES
 from kit.inputs.ingest import AUDIO_SUFFIXES, natural_key, read_wav_comment
 
 # Formats avec perte lus par libsndfile.
@@ -47,10 +49,12 @@ CONVERTIBLE_SUFFIXES = LOSSY_SUFFIXES + LOSSLESS_SUFFIXES
 # Formats audio courants que libsndfile ne lit pas : décodés par ffmpeg s'il est là.
 UNREADABLE_SUFFIXES = (".m4a", ".aac", ".wma", ".mp4", ".amr", ".3gp", ".webm")
 MANIFEST = "conversions.csv"
+WAV_MAX_BYTES = 2**32 - 2**16  # un WAV écrit sa taille sur 32 bits ; 64 Kio pour l'en-tête
 MARKER = "kit:converti"
 _FIELDS = re.compile(r"(\w+)=(\S+)")
 # Sous-types gardés tels quels pour un original sans perte ; les autres passent en 24 bits.
-_KEPT_SUBTYPES = ("PCM_16", "PCM_24", "PCM_32", "FLOAT", "DOUBLE")
+_SAMPLE_BYTES = {"PCM_16": 2, "PCM_24": 3, "PCM_32": 4, "FLOAT": 4, "DOUBLE": 8}
+_KEPT_SUBTYPES = tuple(_SAMPLE_BYTES)
 
 
 @dataclass
@@ -127,7 +131,9 @@ def convert_file(source: Path, target: Path, decoder: list[str] | None = None) -
     """Décode tout `source` et écrit `target` (WAV) : 16 bits depuis un format avec perte,
     le sous-type d'origine sinon (24 bits s'il n'existe pas en WAV). Un format que libsndfile ne
     lit pas (M4A…) passe par ffmpeg (`decode_external`). Écrit d'abord un fichier
-    temporaire, renommé à la fin : une conversion interrompue ne laisse pas de WAV tronqué."""
+    temporaire, renommé à la fin : une conversion interrompue ne laisse pas de WAV tronqué.
+    Décodé et écrit par blocs (24 h de MP3 : 31 Gio d'un seul tenant) ; au-delà de
+    `WAV_MAX_BYTES`, `ValueError` : couper l'original."""
     # Tout est lu depuis les octets : par son chemin, libsndfile prend le « ._a.mp3 » qu'un Mac
     # laisse à côté de « a.mp3 » pour le son lui-même (« bad data offset », 14/12/2026).
     data = source.read_bytes()
@@ -135,20 +141,50 @@ def convert_file(source: Path, target: Path, decoder: list[str] | None = None) -
     if suffix in UNREADABLE_SUFFIXES:
         kind, coding, subtype = suffix[1:].upper(), "ffmpeg", "PCM_16"
         audio, rate = decode_external(source, decoder)
+        _write_wav(target, [audio], rate, audio.shape[1], subtype, source, kind, coding, data)
     else:
         info = sf.info(io.BytesIO(data))
         kind, coding = info.format, info.subtype
         lossy = suffix in LOSSY_SUFFIXES
         subtype = "PCM_16" if lossy else (coding if coding in _KEPT_SUBTYPES else "PCM_24")
         dtype = "float32" if lossy else "float64"
-        audio, rate = sf.read(io.BytesIO(data), dtype=dtype, always_2d=True)
+        with sf.SoundFile(io.BytesIO(data)) as f:
+            blocks = f.blocks(blocksize=BLOCK_FRAMES, dtype=dtype, always_2d=True)
+            _write_wav(
+                target, blocks, f.samplerate, f.channels, subtype, source, kind, coding, data
+            )
+
+
+def _write_wav(
+    target: Path,
+    blocks: Iterable[np.ndarray],
+    rate: int,
+    channels: int,
+    subtype: str,
+    source: Path,
+    kind: str,
+    coding: str,
+    data: bytes,
+) -> None:
+    """Écrit `blocks` dans `target` avec le commentaire de conversion, par un fichier temporaire
+    effacé en cas d'échec."""
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".partiel")
-    with sf.SoundFile(partial, "w", rate, audio.shape[1], subtype, format="WAV") as out:
-        sha256 = hashlib.sha256(data).hexdigest()
-        out.comment = conversion_comment(source, kind, coding, sha256)
-        out.write(audio)
-    partial.replace(target)
+    frame_bytes = channels * _SAMPLE_BYTES[subtype]
+    written = 0
+    try:
+        with sf.SoundFile(partial, "w", rate, channels, subtype, format="WAV") as out:
+            sha256 = hashlib.sha256(data).hexdigest()
+            out.comment = conversion_comment(source, kind, coding, sha256)
+            for block in blocks:
+                written += len(block) * frame_bytes
+                if written > WAV_MAX_BYTES:
+                    raise ValueError("plus de 4 Gio une fois en WAV : couper l'original d'abord")
+                out.write(block)
+        partial.replace(target)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
 
 
 def _is_converted(wav: Path) -> bool:

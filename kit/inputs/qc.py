@@ -42,7 +42,7 @@ import soundfile as sf
 from scipy import fft
 from scipy.signal import get_window, welch
 
-from kit.core.audio import BLOCK_FRAMES
+from kit.core.audio import BLOCK_FRAMES, finite
 from kit.core.heures import local_datetimes, nfc_name, row_offsets
 from kit.inputs.labels import FLAG_NAMES, POSITIVE_LABELS
 
@@ -368,25 +368,43 @@ def _psd(power: np.ndarray, count: int, sr: int, window: np.ndarray) -> np.ndarr
     return psd
 
 
-def qc_indices(wav: np.ndarray, sr: int, hf_hz: float = MUFFLED_HF_HZ) -> dict[str, float]:
+# Part d'échantillons qui ne sont pas des nombres (NaN, infinis) au-delà de laquelle une piste n'a
+# plus de son utilisable. Lus comme des zéros (`core.audio.finite`), ils ajoutent une erreur dont
+# l'énergie, s'ils tombent au hasard, est en moyenne cette part de celle du son : à 1 %, 20 dB
+# sous lui. D'un seul tenant, 1 % de 2 min fait 1,2 s, moins qu'une fenêtre.
+INVALID_MAX = 0.01
+SILENCE_DBFS = -200.0  # niveau d'une piste nulle (`_indices`), sous tout `qc.silent_dbfs`
+
+
+def qc_indices(
+    wav: np.ndarray, sr: int, hf_hz: float = MUFFLED_HF_HZ, invalid: float | None = None
+) -> dict[str, float]:
     """Indices d'une piste : niveau (RMS en dBFS), crête, part saturée, `hf_ratio` (énergie
     au-dessus de `hf_hz` sur l'énergie au-dessus de 100 Hz, `qc.muffled_hf_hz`) et platitude du
     spectre entre 1 et 10 kHz. Une coupure autre que 2 kHz est rangée avec eux (`hf_hz`) :
     `kit … qc` remesure les enregistrements mesurés à une autre coupure que celle du
-    détecteur."""
+    détecteur. `invalid` : part d'échantillons impossibles du fichier, quand `wav` en a déjà été
+    débarrassé (`load_audio`) ; sinon comptée ici (`_indices`)."""
+    clean = finite(wav)
+    if invalid is None:
+        invalid = 0.0 if clean is wav else float(np.mean(~np.isfinite(wav)))
+    wav = clean
     x = wav - wav.mean()
     rms = float(np.sqrt(np.mean(x**2))) if len(x) else 0.0
     freqs, psd = _welch(x, sr)
     peak = float(np.abs(wav).max()) if len(wav) else 0.0
     clip = float(np.mean(np.abs(wav) >= 0.999)) if len(wav) else 0.0
-    return _indices(freqs, psd, sr, hf_hz, rms=rms, peak=peak, clip=clip)
+    return _indices(freqs, psd, sr, hf_hz, rms=rms, peak=peak, clip=clip, invalid=invalid)
 
 
 def _indices(
     freqs: np.ndarray, psd: np.ndarray, sr: int, hf_hz: float, *, rms: float, peak: float,
-    clip: float,
+    clip: float, invalid: float = 0.0,
 ) -> dict[str, float]:  # fmt: skip
-    """Indices de `qc_indices` d'après la densité spectrale et les sommes d'une piste."""
+    """Indices de `qc_indices` d'après la densité spectrale et les sommes d'une piste. Une piste
+    qui a des échantillons impossibles porte leur part (`invalid_fraction`) ; au-delà
+    d'`INVALID_MAX`, son niveau est celui du silence : elle est alors traitée partout comme une
+    piste muette (`silent`, carte du son étouffé, piste de repli)."""
     total = psd[freqs >= 100].sum()
     hf = psd[freqs >= hf_hz].sum()
     mid = psd[(freqs >= 1000) & (freqs <= min(10000, sr / 2))]
@@ -394,7 +412,9 @@ def _indices(
         float(np.exp(np.mean(np.log(mid + 1e-20))) / (mid.mean() + 1e-20)) if len(mid) else 0.0
     )
     return {
-        "rms_dbfs": 20 * float(np.log10(max(rms, 1e-10))),
+        "rms_dbfs": (
+            SILENCE_DBFS if invalid > INVALID_MAX else 20 * float(np.log10(max(rms, 1e-10)))
+        ),
         "peak": peak,
         "clip_fraction": clip,
         "hf_ratio": float(hf / total) if total > 0 else 0.0,
@@ -402,6 +422,8 @@ def _indices(
         "sr": float(sr),  # S82 : f_e de la piste mesurée (`hf_measurable`)
         # F61 : coupure du rapport, dite seulement hors du défaut (indices de Blanci inchangés)
         **({} if hf_hz == MUFFLED_HF_HZ else {"hf_hz": float(hf_hz)}),
+        # au moins 1e-6 : un seul échantillon ne s'arrondit pas à 0 (`qc_flags`)
+        **({"invalid_fraction": max(float(invalid), 1e-6)} if invalid else {}),
     }
 
 
@@ -447,10 +469,14 @@ def stream_indices(
         power = np.zeros((len(kept), nperseg // 2 + 1))
         total, squares = np.zeros(len(kept)), np.zeros(len(kept))
         peak, clipped = np.zeros(len(kept)), np.zeros(len(kept))
+        invalid = np.zeros(len(kept))
         carry = np.zeros((0, len(kept)), dtype=np.float32)
         count = n = 0
         for block in f.blocks(blocksize=BLOCK_FRAMES, dtype="float32", always_2d=True):
-            block = block[:, kept]
+            read = block[:, kept]
+            block = finite(read)
+            if block is not read:
+                invalid += np.count_nonzero(~np.isfinite(read), axis=0)
             n += len(block)
             total += block.sum(axis=0, dtype=np.float64)
             squares += np.square(block, dtype=np.float64).sum(axis=0)
@@ -470,7 +496,7 @@ def stream_indices(
     rms = np.sqrt(np.maximum(squares / n - (total / n) ** 2, 0.0))
     return [
         _indices(freqs, _psd(power[j], count, sr, window), sr, hf_hz, rms=float(rms[j]),
-                 peak=float(peak[j]), clip=float(clipped[j] / n))
+                 peak=float(peak[j]), clip=float(clipped[j] / n), invalid=float(invalid[j] / n))
         for j in range(len(kept))
     ]  # fmt: skip
 
@@ -548,7 +574,10 @@ def qc_flags(
 def audio_qc(source: Any, thresholds: dict[str, float]) -> dict[str, Any]:
     """`qc_flags` d'un fichier audio (chemin ou tampon), toutes ses pistes lues en une fois (les
     pistes 2 et au-delà d'un enregistreur multipiste comprises, S64), à la coupure
-    `qc.muffled_hf_hz`. Un fichier de plus de `LONG_QC_BYTES` est lu par blocs (B9)."""
+    `qc.muffled_hf_hz`. Un fichier de plus de `LONG_QC_BYTES` est lu par blocs (B9). Un
+    échantillon qui n'est pas un nombre compte comme un zéro, comme à l'encodage
+    (`core.audio.finite`) ; leur part est rangée avec les indices, et une piste qui en a plus
+    d'`INVALID_MAX` compte comme muette (`_indices`)."""
     hf_hz = muffled_hf_hz(thresholds)
     if is_long_file(source):
         first, *rest = stream_indices(source, hf_hz)
@@ -865,6 +894,8 @@ def _is_measured(flags: Mapping[str, Any], channels: Any, thresholds: dict[str, 
         return False
     muffled = "muffled" in _checks_of(thresholds)
     first = flags["indices"]
+    if any(i.get("rms_dbfs") != i.get("rms_dbfs") for i in (first, *track_values(flags).values())):
+        return False  # indices NaN, rangés avant que ces échantillons soient comptés : à refaire
     if muffled and first.get("hf_hz", MUFFLED_HF_HZ) != muffled_hf_hz(thresholds):
         return False  # F61 : mesuré à une autre coupure
     if not _missing_track(flags, channels):
@@ -1315,7 +1346,31 @@ def apply_audio_flags(con: sqlite3.Connection, thresholds: dict[str, Any]) -> di
         if removed or any(flags.get(k) != merged.get(k) for k in {*flags, *merged}):
             updates.append((json.dumps(merged), rid))
     _write_flags(con, updates)
+    _say_invalid({r[7]: audio_by_id[r[0]] for r in rows if r[0] in audio_by_id})
     return {k: counts[k] for k in audio_keys}
+
+
+def _say_invalid(audio: Mapping[str, Mapping[str, Any]]) -> None:
+    """Affiche les enregistrements ({chemin : drapeaux audio}) qui ont des échantillons
+    impossibles, les plus abîmés d'abord ; rien s'il n'y en a pas."""
+    worst = {}
+    for path, flags in audio.items():
+        tracks = (flags["indices"], *track_values(flags).values())
+        share = max(i.get("invalid_fraction", 0.0) for i in tracks)
+        if share:
+            worst[path] = share
+    if not worst:
+        return
+    over = sum(share > INVALID_MAX for share in worst.values())
+    first = sorted(worst, key=lambda p: (-worst[p], str(p)))[:5]
+    print(
+        f"Attention : {len(worst)} enregistrement(s) ont des échantillons qui ne sont pas des "
+        f"nombres (fichier abîmé ou mal exporté), lus comme des zéros ; {over} au-delà de "
+        f"{100 * INVALID_MAX:g} % sur une piste, traitée alors comme muette (mais encore dans la "
+        "moyenne si audio.channel vaut « mean ») : "
+        + " ; ".join(f"{p} ({100 * worst[p]:.2g} %)" for p in first),
+        flush=True,
+    )
 
 
 # Part d'un micro retenue étouffée au-delà de laquelle `kit … qc` avertit (S82) : un micro
