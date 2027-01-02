@@ -29,6 +29,8 @@ Une note pulsée de 0,228 s en moyenne (0,221 à 0,237 s), qui monte d'environ 0
 
 ### Où et quand la chercher
 
+**Plan de pose** : une [feuille d'une page](../../scripts/plan_suivi_grenouilles/feuilles/A_dewynteri.md) à emporter, et [l'étude](../../scripts/plan_suivi_grenouilles/RAPPORT.md) qui la justifie. Ses chances d'entendre l'espèce reposent sur des hypothèses : ce projet n'a encore aucun son de l'espèce.
+
 Connue seulement de deux criques rocheuses voisines du massif d'Itoupé, vers 600 m, dans le sud-est de la Guyane. Les mâles chantent le jour, depuis la litière ou les berges, et davantage après la pluie. Beaucoup d'individus avaient été vus en 2010, et quatre seulement en 2016, malgré huit jours de recherche par quatre spécialistes (même source). Les mois de chant ne sont pas publiés ; les spécimens datent de janvier et d'avril. Enregistrer de 5 h à 19 h, en saison des pluies. Passer par le gestionnaire du massif et le [plan national d'actions](https://www.consultations-publiques.developpement-durable.gouv.fr/IMG/pdf/pna_anomalo_et_harttiela_de_guyane_light.pdf) (document repéré, pas lu) : l'espèce est classée « en danger critique » par l'UICN depuis 2019 ([statut repris par GBIF](https://api.gbif.org/v1/species/9717423/iucnRedListCategory), année d'après [Wikipédia](https://en.wikipedia.org/wiki/Anomaloglossus_dewynteri) ; fiche de l'UICN non relue).
 
 ### Ce qu'il faut réunir

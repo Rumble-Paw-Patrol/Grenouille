@@ -30,8 +30,10 @@ tampons_s:
 # Sources (recherche du 02/12/2026, valeurs de départ à revoir sur les premières annotations) :
 # Fouquet A., Vacher J.-P., Courtois E.A. et al. 2018, Zootaxa 4379(1) : 1-23 (notes tonales
 # non pulsées, n = 20, individus ou notes : non dit) ; Fouquet et al. 2015, Zootaxa 3926(2) :
-# 191-210 (une seule note, 50-100 notes/min). Description originale (Ouboter & Jairam 2012) non
-# lue. Faux amis : A. blanci (même bande, note de 0,094 s pulsée, intervalle 1,41 s ; connue
+# 191-210, doi 10.11646/zootaxa.3926.2.2 (une seule note, 50-100 notes/min : chiffre non
+# retrouvé ; l'article décrit deux autres espèces, du Brésil).
+# Description originale (Ouboter & Jairam 2012) non lue.
+# Faux amis : A. blanci (même bande, note de 0,094 s pulsée, intervalle 1,41 s ; connue
 # d'aucun lieu commun avec elle), A. baeobatrachus (trilles), pluie (4,4-5,6 kHz, Metcalf et
 # al. 2020). Confiance moyenne.
 # Rythme : l'intervalle moyen de Fouquet 2018 (0,573 s, n = 20) plus la note (0,032 s) donne

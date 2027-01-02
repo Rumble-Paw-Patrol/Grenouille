@@ -46,11 +46,11 @@ Passos et al. 2026, *American Journal of Primatology*. Atèle de Geoffroy au Mex
 | Arbimon, corrélation | 1 template par type | 0,33 | 0,08 |
 | DAS, réseau appris de zéro | 170 + 139 cris | 0,31 | 0,28 |
 
-- **Limites.** Chaque minute du test contient un cri, donc la précision est optimiste : chez Lawson et al. 2023, elle tombait de 53 % à 5 % en vrai. Avec 71 cris, l'intervalle exact à 95 % du rappel de monitoR va de 0,47 à 0,71, et il est encore trop étroit, car les cris d'une même minute se ressemblent (calcul de nous).
+- **Limites.** Chaque minute du test contient un cri, donc la précision est optimiste : en usage réel, environ 5 % des alertes du détecteur de Lawson et al. 2023 étaient justes. Avec 71 cris, l'intervalle exact à 95 % du rappel de monitoR va de 0,47 à 0,71, et il est encore trop étroit, car les cris d'une même minute se ressemblent (calcul de nous).
 - **Pour nous.** Ajouter un témoin à plusieurs templates, comparé aux têtes sur les mêmes lieux tenus à l'écart. Viser la présence, pas le nombre d'animaux. Des exemples pris de près n'expliquent pas bien les échecs : d'après le résumé, l'écart acoustique entre apprentissage et test est une explication faible. Les auteurs l'évoquent seulement pour DAS ; Kaleidoscope, appris sur les mêmes sons, n'est pas significativement moins bon que monitoR, et les templates de monitoR viennent eux aussi de prises de près. Des exemples publics pris de près peuvent donc servir de templates ; c'est à mesurer sur nos lieux.
 - **Enregistrer aussi la nuit** : l'atèle de Geoffroy crie à toute heure (Spaan et al. 2025, 66 demi-nuits, un seul site).
 - **BirdNET+ V3.0** a la classe *Ateles paniscus*, apprise sur 2,0 h. Nos exemples publics en font sans doute partie : ils ne peuvent pas juger ce modèle.
-- **Pas trouvé** : une description acoustique du kwata, ni un détecteur d'atèle construit sur Perch ou BirdNET.
+- **Pas trouvé** : une description acoustique du kwata, ni un détecteur d'atèle construit sur Perch. Un classifieur BirdNET existe pour *A. fusciceps* au Chocó (figshare 31437241, déjà recensé) : ses fausses alertes étaient nombreuses et toutes ses détections ont été vérifiées ; la fiche ne donne ni rappel ni précision.
 
 ### Autres grenouilles
 
@@ -62,7 +62,7 @@ Passos et al. 2026, *American Journal of Primatology*. Atèle de Geoffroy au Mex
 | *P. espedeus* | oui | 0,046 h | 2 |
 
 - **Le template : un premier essai, pas une solution acquise pour une espèce rare.** Au Panama (Gratwicke et al. 2026, 19 enregistreurs), la part de détections justes va de 97 % à 35 % pour sept grenouilles diurnes du même grand groupe que les *Anomaloglossus* (les Dendrobatoidea). Pour les autres espèces cherchées, le résultat est mauvais : 6 % et 5 % pour deux d'entre elles, et aucune détection juste pour cinq autres, sur 9 079 détections toutes fausses. L'une de ces cinq, *Agalychnis lemur*, a pourtant été vue sur place. Les auteurs l'expliquent par des cris simples, d'une seule note non répétée, qui demandent selon eux un modèle appris. **Pour nous** : un chant à notes répétées est un cas plus favorable, mais il faut écouter les détections avant de conclure, et un silence du template ne prouve pas l'absence. L'article ne mesure pas les chants manqués.
-- **Plan de pose pour *P. espedeus*.** Courtois et al. 2016 : 35 points d'écoute, quatre sessions de trois jours. Détection d'environ 0,8 par session, 0,88 au crépuscule ; deux sessions suffisent pour 0,95. Présence presque nulle à 130 m d'altitude, presque certaine au-dessus de 280 m.
+- **Plan de pose pour *P. espedeus*.** Courtois et al. 2016 : 35 points d'écoute, quatre sessions de trois jours. De janvier à avril, détection d'environ 0,8 par passage de 2 h, un soir ou un matin, et 0,88 le soir ; deux soirs suffisent pour 0,95. En juin, presque aucune détection. Réserve : l'article ne dit pas clairement si 0,88 porte sur les 2 h du soir ou sur le quart d'heure le plus favorable. Présence presque nulle à 130 m d'altitude, presque certaine au-dessus de 280 m.
 - **Un seul passage silencieux hors saison ne prouve rien.** Entre mars et juillet, un passage d'écoute n'avait que 0,07 de chance de détecter *A. baeobatrachus* là où il était (Courtois et al. 2013, treize transects). En répétant, la chance monte : environ 0,73 à 0,80 sur les 18 à 22 passages de l'étude, si les passages sont indépendants (calcul de nous, 1 − 0,93 puissance n). Les auteurs pensent d'ailleurs avoir détecté les espèces dans la plupart des sites occupés. L'étendre aux trois autres *Anomaloglossus* est une supposition.
 - **Prudence sur les noms.** Le groupe *degranvillei* compte six espèces encore sans nom : garder le lieu et l'auteur de chaque identification.
 
@@ -94,7 +94,7 @@ Aucun jeu n'a été téléchargé. Un seul est conseillé ; l'autre en est un ex
 
 | Jeu | Adresse | Taille | Licence | Utilité |
 |---|---|---|---|---|
-| Gabon, Yoh et al. 2024 (déjà recensé) | <https://zenodo.org/records/11192704> | 8,4 Go ; prise partielle d'environ 3,84 Go avec le test, voir le recensement | CC BY-NC 4.0 | **Conseillé.** 426 tirs d'apprentissage, 138 de test et 9 274 faux positifs, 110 sites. Tirs, test et modèle Koogu viennent de la même campagne : ce modèle ne peut pas y être jugé hors de ses sites |
+| Gabon, Yoh et al. 2024 (déjà recensé) | <https://zenodo.org/records/11192704> | 8,4 Go ; prise partielle d'environ 3,84 Go avec le test, voir le recensement | CC BY-NC 4.0 | **Conseillé.** 426 tirs d'apprentissage, 138 de test et 9 274 extraits sans tir (8 614 annotations), 110 sites. Tirs, test et modèle Koogu viennent de la même campagne : ce modèle ne peut pas y être jugé hors de ses sites |
 | FASD13, partie « tirs » (`GS.zip`) | <https://zenodo.org/records/15843741> | 1,9 Go | CC BY-NC 4.0 | **Inutile si l'on prend le précédent** : 85 tirs et 38,33 h tirés de son test. Seuls les sites à sept tirs ou plus y sont gardés, et leurs enregistrements (environ 77 de 30 minutes) sont mis bout à bout. Ne jamais compter les deux jeux ensemble |
 
 - **À demander plutôt qu'à télécharger** : les sons d'atèles de Passos et al. (sur demande aux auteurs, d'après l'article) ; la base de tirs du Brésil, annoncée et pas encore trouvée.

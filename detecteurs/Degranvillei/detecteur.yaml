@@ -37,7 +37,8 @@ qc:
 aggregate:
   # Règle enregistrement : moins de 3 fenêtres positives, ou étalées sur moins de 10 s, et
   # l'enregistrement est « suspect ». Reprise d'A. blanci (chant en épisodes, H20), non sourcée
-  # pour cette espèce : à 50-100 notes/min (Fouquet et al. 2015), 10 s contiennent 8 à 16 notes.
+  # pour cette espèce : à 50-100 notes/min (chiffre attribué à Fouquet et al. 2015,
+  # non retrouvé), 10 s contiennent 8 à 16 notes.
   # À calibrer sur les enregistrements écoutés.
   min_positive_windows: 3
   min_span_s: 10.0

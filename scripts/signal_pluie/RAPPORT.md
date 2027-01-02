@@ -45,7 +45,7 @@ Trois jeux comptent, parce qu'ils ont les deux sortes de fichiers et ne viennent
 Les intervalles viennent de 5 000 tirages avec remise des points d'écoute dans chaque jeu. Comparaisons appariées, corrigées par la méthode de Holm :
 
 - hardRain contre la réponse « Rain » de Perch : écart de −0,03 [−0,16 ; +0,04], p = 0,34. On ne peut pas les départager ; cela ne prouve pas qu'ils se valent.
-- hardRain contre la logistique sur Perch : écart de −0,08 [−0,24 ; −0,02], p = 0,015. La logistique est meilleure.
+- hardRain contre la logistique sur Perch : écart de −0,08 [−0,24 ; −0,02], p = 0,015. La logistique est meilleure avec ce réglage ; sans passer le rapport signal sur bruit en décibels, hardRain monte à 0,71 en moyenne et l'écart se réduit à environ 0,02, sans test refait.
 
 Une moyenne de trois jeux reste fragile. ESC-50 vient du même site que des sons appris par Perch, ce qui peut l'avantager. À BE-Ambient, la pluie ne vient que de 7 points d'écoute, et une simple mesure de la forme du spectre, la fréquence de coupure, y fait aussi bien que hardRain (0,94 ; voir « Les raccourcis »). Le bon score de hardRain sur ce jeu ne prouve donc pas qu'il reconnaît la pluie.
 
@@ -62,6 +62,8 @@ Un seuil réglé pour garder 90 % de la pluie des autres jeux, puis appliqué te
 | niveau 4,4-5,6 kHz | 75 % / 4 % | 38 % / 8 % | 100 % / 95 % |
 | hardRain, règle ET | 100 % / 100 % | 100 % / 100 % | 98 % / 91 % |
 | Perch 2.0, réponse « Rain » | 96 % / 7 % | 23 % / 6 % | 95 % / 73 % |
+
+Pour hardRain, la pluie qui sert à régler le seuil est notée par une règle qui n'a pas appris son propre jeu ; les deux autres lignes n'apprennent rien, la question ne s'y pose pas. Si on réglait le seuil sur la pluie même qui a servi à l'apprentissage, hardRain paraîtrait meilleur (75 % / 3 %, 35 % / 8 % et 98 % / 89 %), mais ce réglage est optimiste : il ne garde pas 90 % de la pluie d'un jeu nouveau. La règle publiée, au seuil « min », écarte 96 à 100 % des sons sans pluie de ces trois jeux.
 
 Le classement est bon à l'intérieur d'un jeu, mais l'échelle change avec l'enregistreur, son gain et la distance. hardRain y est très sensible, et ce n'est pas la faute d'un fichier de pluie extrême : en remplaçant la valeur la plus basse par le 1er, le 5e ou le 10e centile des fichiers de pluie, toujours avec un réglage à 90 %, on écarte encore 97 à 99,6 % des sons sans pluie de BE-Ambient et 82 à 89 % de ceux d'ESC-50 ; à EDANSA, au 10e centile, on trouve 61 % de la pluie et on écarte 36 % des sons sans pluie (essai ajouté après les résultats). Régler hardRain sur les autres points d'écoute du même jeu aide à BE-Ambient (67 % des sons sans pluie gardés) et à ESC-50 (69 %), pas à EDANSA (0,3 %).
 
@@ -134,6 +136,7 @@ Ce qu'on devine avec un indice qui n'est pas fait pour reconnaître la pluie (AP
 - **Le lieu.** Dans quatre jeux sur cinq, savoir d'où vient le fichier suffit presque. Les validations croisées à l'intérieur de ces jeux sont donc trop optimistes. C'est vrai même par point d'écoute pour hardRain, dont les fichiers secs viennent de très peu d'enregistreurs : un seul à Java (B01, 500 fichiers) ; trois au Brésil (291, 190 et 19 fichiers), dont le premier n'a aucune pluie. La base range ces fichiers secs du Brésil sous un point « Clear », qui est leur classe et non un lieu : ici, l'enregistreur est relu dans le nom du fichier.
 - **La fréquence de coupure, à BE-Ambient.** Elle vaut 7 250 Hz en médiane pour la pluie et 1 130 Hz pour le reste. Seule, elle donne une AP de 0,94, autant que hardRain (0,94) et que le niveau à 4,4-5,6 kHz (0,93). Une pluie a réellement plus d'aigus que du vent, ce n'est donc pas un défaut d'enregistrement. Mais ce jeu oppose surtout la pluie à des sons graves : y réussir montre qu'on sépare l'aigu du grave, pas la pluie d'un autre bruit aigu comme un chœur d'insectes. Seuls Perch et BirdNET font nettement mieux (0,98 à 1,00).
 - **L'écrêtage et la coupure, chez hardRain.** Ces AP se lisent face à un hasard de 0,75 et 0,74, car la pluie y est majoritaire. L'écrêtage trahit environ la moitié de la pluie, presque sans erreur : 58 % des fichiers de pluie ont au moins un échantillon saturé à Java, contre aucun fichier sec ; 46 % contre 0,4 % au Brésil. Il ne suffit pas à bien classer, car l'autre moitié de la pluie n'a aucun échantillon saturé, comme les fichiers secs. La probabilité qu'un fichier de pluie dépasse un fichier sec (0,5 : hasard) est de 0,79 à Java et 0,72 au Brésil pour l'écrêtage, de 0,85 et 0,67 pour la coupure. Ce sont des indices partiels, et une raison de plus de tenir ces deux jeux à part.
+- **Dans un même point d'écoute, à EDANSA.** Contrôle fait après coup (1 368 fichiers, 34 points ayant les deux sortes de sons) : l'AUC de hardRain est de 0,60 [0,42 ; 0,74], celle de « Rain » de 0,81 [0,73 ; 0,86].
 
 ## Ce que je propose
 

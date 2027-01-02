@@ -22,13 +22,23 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 
 ## Traitement du signal : essayé, non retenu
 
-Étude du 01/01/2027 ([`scripts/signal_tirs/RAPPORT.md`](../../scripts/signal_tirs/RAPPORT.md), décision n° 299, à relire par Léonard). Méthode : 11 452 fichiers de quatre jeux publics, dont 1 088 avec un tir (une seule écoute par fichier, encore valable), 552 points, un jeu tenu à l'écart à la fois ; précision moyenne (AP) calculée dans chaque jeu puis moyennée.
+Étude du 01/01/2027 ([`scripts/signal_tirs/RAPPORT.md`](../../scripts/signal_tirs/RAPPORT.md), décision n° 299, à relire par Léonard). Méthode : 11 452 fichiers de quatre jeux publics, dont 1 088 avec un tir (une seule écoute par fichier, encore valable), 552 unités de tirage, dont 474 jours du Belize, un jeu tenu à l'écart à la fois ; précision moyenne (AP) calculée dans chaque jeu puis moyennée.
 
-- **La référence reste la sortie « coup de feu » de Perch 2.0, sans entraînement** : AP de 0,77, contre 0,58 pour une logistique sur ses embeddings, 0,47 pour sept mesures du son apprises ensemble et 0,14 au hasard.
+- **La référence reste la sortie « coup de feu » de Perch 2.0, sans entraînement** : AP de 0,77, contre 0,58 pour une logistique sur ses embeddings, 0,47 pour sept mesures du son apprises ensemble, 0,69 pour la meilleure mesure seule (la double fenêtre) et 0,14 au hasard.
 - **Ajouter ces mesures à Perch ne montre aucun gain**, dans aucune des trois fusions prévues d'avance.
 - **Pas de premier tri par le signal non plus** : en laissant passer la moitié des sons sans tir, il ne retrouve que 85 % des tirs du Belize et 70 % des extraits de tirs de la savane, contre 99 % et 100 % pour Perch.
 - **À rouvrir** si les écoutes de nos sites montrent que Perch rate des tirs forts et secs : à Albufera, une simple double fenêtre (20 ms comparées aux 500 ms d'avant) fait mieux que lui, 0,91 contre 0,55.
 - **Limites** : quatre jeux, aucun de Guyane ; au Belize, les sons sans tir ont été choisis par un détecteur d'énergie, ce qui défavorise le signal. La précision de Perch sur nos sites n'est pas connue : elle viendra de l'écoute de la file `coup_de_feu_perch_v1`, estimée par `scripts/tirs_pluie_kwata/estimer.py` (décision n° 302).
+
+## Autres études de janvier 2027
+
+Jeux publics ou simulations, faites en autonomie, à relire par Léonard.
+
+- [Quel seuil ?](../../scripts/seuils_projets/RAPPORT.md) Le réglage en service signale 96 extraits de 5 s sur 100 en Guyane ; proposition : partir du temps d'écoute qu'on accepte.
+- [Tirs ajoutés au fond de nos sites](../../scripts/injection_fond_guyane/RAPPORT.md) : à une fausse alarme par heure, Perch retrouve la moitié des tirs à 25 dB au-dessus du fond.
+- [Combien d'enregistreurs et de semaines](../../scripts/plan_suivi_tirs/RAPPORT.md) pour suivre la chasse (simulation).
+- [Détecter par templates](../../scripts/temoin_templates/RAPPORT.md) : moins bien que Perch sans entraînement.
+- [Banc encodeurs × têtes](../../scripts/banc_projets/PROTOCOLE.md) : le protocole, écrit avant tout résultat ; les résultats n'y sont pas encore.
 
 ## Ce qu'il faut déposer, et où
 
@@ -49,7 +59,7 @@ Le fichier audio se retrouve par son nom sans extension ; si plusieurs enregistr
 
 ## Jeux importés
 
-Sur le PC du stage, ce détecteur ne lit pas `audio/` ni `data/` de ce dossier : son `local.yaml` (non versionné) pose une `paths.root` absolue, `F:/data/detecteurs/Gunshot/`, sous laquelle sont l'audio, la base, les stocks, les rapports et les têtes. L'audio y est celui de jeux annotés publics (11 487 enregistrements), rangés par `scripts/tirs_pluie_kwata/preparer_jeux.py --projet Gunshot` (lien dur, nom refait, table `annotations_recues/<jeu>.csv`, provenance) ; jeux retenus, licences et règles : `documentation/tirs-pluie-kwata/jeux-importes.md`. Sur une autre machine : télécharger les jeux sous `data/external/` (le `SOURCE.md` de chacun), relancer ce script avec `--appliquer`, puis le clic 1. Comparaison des encodeurs et des concurrents : `documentation/tirs-pluie-kwata/comparaison/Gunshot.md`.
+Sur le PC du stage, ce détecteur ne lit pas `audio/` ni `data/` de ce dossier : son `local.yaml` (non versionné) pose une `paths.root` absolue, `F:/data/detecteurs/Gunshot/`, sous laquelle sont l'audio, la base, les stocks, les rapports et les têtes. L'audio y est celui de jeux annotés publics (11 487 enregistrements), rangés par `scripts/tirs_pluie_kwata/preparer_jeux.py --projet Gunshot` (lien dur, nom refait, table `annotations_recues/<jeu>.csv`, provenance) ; jeux retenus, licences et règles : `documentation/tirs-pluie-kwata/jeux-importes.md`. Au 01/01/2027, la base garde les anciens points de Savane, où le même tir peut être des deux côtés d'un pli : ne pas citer sa validation croisée par point (0,95 publié, 0,74 une fois les points corrigés). Sur une autre machine : télécharger les jeux sous `data/external/` (le `SOURCE.md` de chacun), relancer ce script avec `--appliquer`, puis le clic 1. Comparaison des encodeurs et des concurrents : `documentation/tirs-pluie-kwata/comparaison/Gunshot.md`.
 
 ## Les cinq clics
 
@@ -73,7 +83,7 @@ Ordre d'une première fois : déposer l'audio (et les bases annotées s'il y en 
 
 Contrôles calculés (`qc.checks` dans `detecteur.yaml`) : `silent` (fichier muet), `muffled` (son étouffé : énergie au-dessus de 2 kHz trop faible, suivie micro par micro), `duration_off` (durée anormale, seulement si `qc.expected_duration_s` donne la durée du programme : vide ici, programme inconnu), `off_campaign` (hors des dates d'un relevé, seulement si `qc.surveys` déclare les relevés ou si `qc.campaign_gap_days` est donné : vide ici, il n'écarte rien), `clock_off` (heure du nom de fichier contre heure de l'en-tête : une remarque). Un contrôle retiré de la liste ne pose plus son drapeau. Les drapeaux de `qc.exclude` écartent un enregistrement de l'encodage, de l'entraînement et des scores ; les autres sont des remarques du rapport.
 
-Retenus pour ce détecteur : `qc.checks: [silent, muffled, duration_off, off_campaign, clock_off]` ; `qc.exclude: [silent, duration_off, off_campaign]`. `muffled` (son étouffé) est **calculé mais n'écarte rien** (retiré de `qc.exclude`) : à distance, l'énergie d'un tir est sous 1,5–2 kHz (pics de 370 à 1 642 Hz à 200 m, Hedley et al. 2022 ; tous les détecteurs forestiers publiés coupent à 2 kHz), et un micro « étouffé » l'entend encore (demande de Léonard). Le drapeau reste dans le rapport d'inventaire, et un enregistreur à deux micros lit l'autre piste quand une seule est étouffée.
+Retenus pour ce détecteur : `qc.checks: [silent, muffled, duration_off, off_campaign, clock_off]` ; `qc.exclude: [silent, duration_off, off_campaign]`. `muffled` (son étouffé) est **calculé mais n'écarte rien** (retiré de `qc.exclude`) : à distance, l'énergie d'un tir est sous 1,5–2 kHz (pics de 370 à 1 642 Hz à 200 m, Hedley et al. 2022 ; les détecteurs forestiers publiés dont nous connaissons les réglages n'utilisent rien au-dessus de 2 kHz), et un micro « étouffé » l'entend encore (demande de Léonard). Le drapeau reste dans le rapport d'inventaire, et un enregistreur à deux micros lit l'autre piste quand une seule est étouffée.
 
 Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un nom mal écrit est refusé, avec la liste des noms possibles), puis relancer le clic 1 (drapeaux recalculés), puis le clic 2 (un enregistrement qui n'est plus écarté s'encode alors). Pour un essai sans toucher au fichier : `kit <dossier> qc --controles …` (contrôles de ce passage, à la place de `qc.checks`). Les seuils du son étouffé sont calibrés sur les Song Meter de l'ONF (A. blanci) : à revoir sur un autre enregistreur.
 

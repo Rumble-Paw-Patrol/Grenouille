@@ -10,7 +10,7 @@ Complète `documentation/biblio/notes/coups-de-feu-pluie-kwata/pluie_ecoacoustiq
 - Rappel : huit jeux, comparés à des pluviomètres. Sans apprentissage, l'écart du spectre à un fond « temps sec » est corrélé à l'intensité de la pluie (environ 0,7) en forêt tropicale dans la bande **0,2–0,5 kHz**, et dans la bande 3,2–3,5 kHz en forêt tempérée.
 - Le premier relecteur rappelle que l'enregistreur est sous les arbres : il entend l'eau qui traverse le feuillage et goutte, pas la pluie elle-même. Le début et la fin d'une averse sont donc flous.
 - Les auteurs l'acceptent : l'appareil est un « capteur à distance de la pluie dans son milieu », pas un pluviomètre. Ils ajoutent des erreurs sur le début et la fin des averses, et retirent la comparaison avec le satellite.
-- Lisser sur 15 minutes améliore l'accord avec le pluviomètre : de 0,59 à 0,77 en moyenne. L'outil de lecture présente ces deux chiffres comme des r², ce qui s'accorde mal avec une corrélation de 0,7 (r² de 0,49). **À relire dans l'original avant de les citer.**
+- Lisser sur 15 minutes améliore l'accord avec le pluviomètre : de 0,59 à 0,77 en moyenne. Ce sont bien des r² moyens (tableau 2 de la réponse aux relecteurs) : 0,59 sans lissage, 0,74 sur 10 minutes, 0,77 sur 15 minutes ; en Amazonie 0,64, 0,77 et 0,81. Ils s'accordent avec la corrélation moyenne de 0,76, calculée en écartant quelques cas particuliers.
 - Exposé voisin des mêmes auteurs (23-24/06/2026), <https://indico.kit.edu/event/5317/contributions/22369/> (résumé par l'outil) : Brésil, Côte d'Ivoire, France ; même paire de bandes ; erreur de détection d'environ 0,02, sans définition ni effectif.
 
 ### Milan et al. 2026, classes de pluie par forêt aléatoire

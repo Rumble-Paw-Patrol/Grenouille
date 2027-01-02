@@ -36,7 +36,8 @@ qc:
   exclude: [silent, duration_off, off_campaign]
 
 # Heures de pic : la valeur générique [[0, 24]] est gardée : aucun rythme journalier d'émission
-# n'est publié pour Ateles (le suivi d'Osa enregistrait de 05 h 00 à 09 h 30, de 14 h 00 à
+# n'est publié pour A. paniscus (A. geoffroyi crie à toute heure de la nuit sur un site, Spaan
+# et al. 2025 ; le suivi d'Osa enregistrait de 05 h 00 à 09 h 30, de 14 h 00 à
 # 18 h 30 et de 21 h 00 à 03 h 00 : un programme, pas des heures de pic ; Lawson et al. 2023).
 
 # Grille de CONTRÔLE, pas d'encodage : le cri dure jusqu'à 3,5 s (cibles.yaml), plus qu'une
@@ -56,8 +57,8 @@ aggregate:
   # Règle enregistrement : moins de 2 fenêtres positives et l'enregistrement est « suspect » ;
   # pas de durée minimale. Un hennissement de 1 à 3,5 s couvre 2 à 3 fenêtres au pas de 1,5 s ;
   # les cris se répondent (écart 1,87 ± 1,43 s, Ordóñez-Gómez et al. 2019). Non sourcée pour le
-  # kwata. À passer à 3 si les faux positifs pèsent : un détecteur d'A. geoffroyi a une
-  # précision de 53 % sur des sites de test et d'environ 5 % en déploiement (Lawson et al. 2023).
+  # kwata. À passer à 3 si les faux positifs pèsent : environ 5 % des alertes d'un
+  # détecteur d'A. geoffroyi étaient justes en déploiement (Lawson et al. 2023).
   min_positive_windows: 2
   min_span_s: 0.0
 

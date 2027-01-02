@@ -188,7 +188,7 @@ The only quantitative zero-shot evidence found on the three targets concerns gun
   - End-to-end with an onset detector: onsets found for 25.7% of gunshots; recall 0.242 and 0.246 with 76.8 and 46.4 false alarms per hour.
   - Clip-level false positives: fireworks 42.5% and thunderstorm 55.0% (LAION-CLAP).
   - Fine-grained firearm identity was near chance.
-  - The authors call it a measurement study, not a fielded system; peer-review status was not visible in the fetched text.
+  - The authors call it a measurement study, not a fielded system; peer-reviewed (received 9 October, accepted 4 November 2026).
   - Source: [MDPI](https://www.mdpi.com/1999-5903/18/11/612)
 - **Light head on CLAP embeddings** (same paper):
   - Logistic probe on frozen CLAP embeddings: balanced accuracy 0.823 for supersonic vs. subsonic.
@@ -225,7 +225,7 @@ The only quantitative zero-shot evidence found on the three targets concerns gun
   - Sources: [CLAP, arXiv 2206.04769](https://arxiv.org/pdf/2206.04769); [MAEB, arXiv 2602.16008](https://arxiv.org/pdf/2602.16008)
 
 ### Inferences
-- **Gunshots.** CLAP-type zero-shot is a credible first-pass gunshot screener in tropical forest. Discrimination from fireworks and thunder is the weak point, and AudioSet in pretraining matters a lot for LAION-CLAP. A light head on CLAP embeddings and site calibration are needed.
+- **Gunshots.** CLAP-type zero-shot is a credible first-pass gunshot screener in tropical forest. Discrimination from fireworks and thunder is the weak point, and AudioSet in pretraining is associated with much better zero-shot recall for LAION-CLAP (not a causal estimate). A light head on CLAP embeddings and site calibration are needed.
 - **Rain.** ESC-50 accuracy is aggregate. Rain-specific performance must be measured locally, although CLAP training includes AudioSet and ESC-style rain captions.
 - **Ateles.** Audio-LLMs (NatureLM-audio, Qwen2-audio, SALMONN) should not be expected to detect Ateles zero-shot: the only primate benchmark (gibbons) is at about 0.005–0.018 F1.
 

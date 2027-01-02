@@ -44,4 +44,4 @@ Complète `documentation/biblio/notes/coups-de-feu-pluie-kwata/kwata_ateles.md` 
 
 ## Pas trouvé
 
-Une description acoustique d'*A. paniscus* ; un détecteur d'*Ateles* évalué avec Perch ou BirdNET ; un jeu nouveau de cris d'atèles sous licence libre. Les données de Passos et al. sont « sur demande raisonnable » auprès des auteurs, d'après l'article.
+Une description acoustique d'*A. paniscus* ; un détecteur d'*Ateles* construit sur Perch, ou un classifieur BirdNET dont le rappel et la précision soient publiés (celui du Chocó, figshare 31437241, ne les donne pas sur sa fiche) ; un jeu nouveau de cris d'atèles sous licence libre. Les données de Passos et al. sont « sur demande raisonnable » auprès des auteurs, d'après l'article.

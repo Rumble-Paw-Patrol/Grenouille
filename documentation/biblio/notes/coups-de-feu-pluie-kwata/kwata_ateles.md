@@ -59,12 +59,12 @@ Quantitative acoustic work on Ateles is almost entirely about the whinny of A. g
   - Briseño-Jaramillo et al. on whinny propagation, not located;
   - acoustic parameters of the long call / whoop, trill, bark, squeak or scream for any Ateles species.
 - Never reported: detection distance of any Ateles call measured with an autonomous recorder.
-- No quantitative diel or seasonal calling pattern for Ateles was found. Lawson et al. recorded 05:00–09:30, 14:00–18:30 and 21:00–03:00 but did not publish detections by hour.
+- No quantitative diel or seasonal calling pattern was found for A. paniscus. For A. geoffroyi, Spaan et al. 2025 report calling at all hours of the night at one site (66 half-nights, abstract only). Lawson et al. recorded 05:00–09:30, 14:00–18:30 and 21:00–03:00 but did not publish detections by hour.
 
 ## Q2. Automated detectors and PAM studies of Ateles (neural, foundation-model, or non-neural)
 
 ### Takeaway
-One detector line exists for the genus: the Imperial College whinny detector for A. geoffroyi in the Osa Peninsula, Costa Rica (Rizos et al. 2021; Lawson et al. 2023).
+The most studied detector for the genus (others: Passos et al. 2026; a custom BirdNET classifier for A. fusciceps, figshare 31437241) is the Imperial College whinny detector for A. geoffroyi in the Osa Peninsula, Costa Rica (Rizos et al. 2021; Lawson et al. 2023).
 - It is a CNN trained from scratch on 591 whinnies.
 - On a 3-site test set it reached AU-PR 0.72–0.76 and AU-ROC about 0.93–0.94.
 - In deployment it returned 2,977 true positives against 52,248 false positives, every hit checked by ear. In other words, about 95% of what it flagged were false alarms.
@@ -98,10 +98,10 @@ Other leads:
   - Code: https://github.com/glam-imperial/Spider-Monkey-Whinny-Detection
 - Lawson, Rizos, Jasinghe, Whitworth, Schuller & Banks-Leite (2023), "Automated acoustic detection of Geoffroy's spider monkey highlights tipping points of human disturbance", Proc. R. Soc. B 290(1995): 20222473, doi:10.1098/rspb.2022.2473 — [PMC10015327](https://pmc.ncbi.nlm.nih.gov/articles/PMC10015327/)
   - Recorders: AudioMoth at 48 kHz. Schedule 05:00–09:30, 14:00–18:30 and 21:00–03:00 (about 15 h/day), for 7 days per site in the dry season.
-  - Effort: 341 sites at least 500 m apart, of which 26 failed, leaving 315; 35,805 h in total (105 h per site).
+  - Effort: 341 sites at least 500 m apart, of which 26 failed, leaving 315; 35,805 h is the planned total (341 sites x 105 h), not a measured one; Bevan et al. 2025 (same team) report 26,411 h.
   - Detector: Rizos-based residual CNN with squeeze-and-excitation blocks and multi-head attention pooling, log-mel input, TensorFlow 1.15, 0.5 threshold.
   - Training data: 591 whinnies from 13 sites; test set of 3 sites.
-  - Test-set performance at the 0.5 threshold: unweighted average recall 75%, precision 53%, F1 62%. Occupancy-model detection probability: 68%.
+  - Test-set performance at the 0.5 threshold: recall 75% and precision 53%, which the methods section describes as unweighted averages over the positive and negative classes (the discussion treats 53% as the model's precision), and F1 62%. Occupancy-model detection probability: 68%.
   - Workflow: every detection was verified by ear. Result: 2,977 true positives over 273 site-days at 64 sites, against 52,248 false positives, in about eight weeks of processing.
   - Occupancy: the text gives naive 18.7% and modelled 19.2% in one place, and 0.192 / 0.187 swapped in the methods.
   - Data: code and processed data on Zenodo (https://doi.org/10.5281/zenodo.6511837), without the raw audio. Supplement on figshare (https://doi.org/10.6084/m9.figshare.c.6432009).
@@ -110,7 +110,7 @@ Other leads:
 - van Kuijk, O'Brien, Clink, Blake & Di Fiore (2023), "Automated detection and detection range of primate duets: a case study of the red titi monkey (Plecturocebus discolor) using passive acoustic monitoring", Front. Ecol. Evol. 11, Tiputini, Ecuador — [Frontiers](https://www.frontiersin.org/journals/ecology-and-evolution/articles/10.3389/fevo.2023.1173722/full)
   - Relevance: not Ateles, but the closest non-neural analogue, from a site where A. belzebuth occurs.
   - Method: binary point matching template detector (R package monitoR), with Alouatta seniculus templates as off-target templates.
-  - Performance: recall 1.0 (10/10) for duets with SNR above 10 dB. The final pipeline had recall 0.71, precision 0.75, F1 0.72. Only 12.6% (9/71) of duets below 10 dB SNR were detected in the first pipeline.
+  - Performance: recall 1.0 (10/10) for duets with SNR above 10 dB. The final pipeline had recall 0.71, precision 0.75, F1 0.72, but only after excluding the 64 faintest of the 81 duets (12 of 17 found). Only 12.6% (9/71) of duets below 10 dB SNR were detected in the first pipeline.
   - Range: the manual detection radius was at least 125–200 m; the automated one about 125 m.
   - Mentions Ateles only by citing Lawson et al. 2023.
 - do Nascimento, Pérez-Granados & Beard (2021), "Passive Acoustic Monitoring and Automatic Detection of Diel Patterns and Acoustic Structure of Howler Monkey Roars", Diversity 13(11): 566 — [doi](https://doi.org/10.3390%2Fd13110566)
@@ -123,7 +123,7 @@ Other leads:
 - Searches for 2024–2026 Ateles detectors (Arbimon, BirdNET, CNN) returned none. The 2024 Sensors paper by Pinel-Ramos et al. on A. geoffroyi in Yucatán is about thermal-infrared drones, not acoustics — [LJMU record](https://researchonline.ljmu.ac.uk/id/eprint/24054/)
 
 ### Inferences
-- Deployment precision: from the Lawson et al. deployment counts, only about 5.4% of detector positives were true whinnies (2,977 / (2,977 + 52,248)), against the 53% test-set precision. That is my calculation. It illustrates how test precision collapses once positives become rare in 24-h data. Any kwata detector should plan for manual verification or calibration of the threshold on deployment data.
+- Deployment precision: from the Lawson et al. deployment counts, only about 5.4% of detector positives were true whinnies (2,977 / (2,977 + 52,248)), against a reported 53% test-set precision. That is my calculation. The size of the drop is uncertain because the article contradicts itself: its methods describe the 53% as an average over both classes, its discussion treats it as the model's precision. Rarer positives in 24-h data lower precision in either case. Any kwata detector should plan for manual verification or calibration of the threshold on deployment data.
 - Comparison set for the template: the only Ateles benchmark is a supervised CNN trained from scratch on 591 positives. A frozen-encoder plus light-head approach (Perch 2.0, bacpipe) would be new for Ateles. The Rizos split sizes (189 test positives, 3 test sites) give a reference point for evaluation.
 - Non-neural baselines: the titi work (binary point matching with off-target howler templates) and the Arbimon howler work (42% recall, 100% precision) are the nearest published methods for Guiana-Shield-like primates.
 

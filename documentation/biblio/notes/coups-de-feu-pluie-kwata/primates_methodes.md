@@ -146,7 +146,7 @@ Lemur loud calls (indri songs, ruffed-lemur roar-shrieks) are well suited to PAM
 ## 5. Neotropical primates (howlers, titis, tamarins/marmosets, uakaris, capuchins, sakis; Amazonia / Guiana Shield)
 
 ### Takeaway
-Neotropical work is sparse and mostly non-neural. Howler roars are reliably found by Kaleidoscope or ARBIMON recognisers (recall 81–89%) but poorly by template cross-correlation in one Guiana Shield site (recall 42%, precision 100%, Viruá). Titi duets reached F1 0.72 with monitoR binary point matching, with a detection radius of about 125–200 m. A pied tamarin detector built on Perch embeddings with a one-class SVM reached precision 0.86 but only 0.31 recall cross-site. Kaleidoscope clustering for red uakaris gave precision 0.0035. I found nothing automated for capuchins, squirrel monkeys or sakis in the wild.
+Neotropical work is sparse and mostly non-neural. Howler roars are reliably found by Kaleidoscope or ARBIMON recognisers (recall 81–89%) but poorly by template cross-correlation in one Guiana Shield site (recall 42%, precision 100%, Viruá). Titi duets reached F1 0.72 with monitoR binary point matching once the 64 faintest of 81 duets were excluded (the first pipeline found 19 of 81), with a detection radius of about 125–200 m. A pied tamarin detector built on Perch embeddings with a one-class SVM reached precision 0.86 but only 0.31 recall cross-site. Kaleidoscope clustering for red uakaris gave precision 0.0035. I found nothing automated for capuchins, squirrel monkeys or sakis in the wild.
 
 ### Cited Findings
 - Pérez-Granados & Schuchmann (2021), "Passive acoustic monitoring of the diel and annual vocal behavior of the Black and Gold Howler Monkey", *American Journal of Primatology* 83(3): e23241 — [PDF](https://www.wildlifeacoustics.com/uploads/backgrounds/Perez-Granados-2020-PAM-of-howler-monkey.pdf)
@@ -162,7 +162,7 @@ Neotropical work is sparse and mostly non-neural. Howler roars are reliably foun
 - Wood, Barceinas Cruz & Kahl (2023), "Pairing a user-friendly machine-learning animal sound detector with passive acoustic surveys for occupancy modeling of an endangered primate", *American Journal of Primatology* 85(8): e23507. BirdNET "accurately and efficiently" detected *Alouatta pigra* in SE Chiapas (Mexico), enough to fit a single-season occupancy model, and the same data yielded up to 286 bird species (abstract only; no precision/recall retrieved) — [UKY record](https://scholars.uky.edu/en/publications/pairing-a-user-friendly-machine-learning-animal-sound-detector-wi/)
 - van Kuijk, O'Brien, Clink, Blake & Di Fiore (2023), "Automated detection and detection range of primate duets: a case study of the red titi monkey (*Plecturocebus discolor*) using passive acoustic monitoring", *Frontiers in Ecology and Evolution* 11 — [Frontiers](https://www.frontiersin.org/journals/ecology-and-evolution/articles/10.3389/fevo.2023.1173722/full)
   - Setup: Tiputini (Ecuador, Yasuní). Method: monitoR binary point matching with 7 duet templates plus *Alouatta seniculus* templates to suppress false positives.
-  - Results: on 1 099 ten-minute test files (81 duets), the best pipeline reached precision 0.75, recall 0.71, F1 0.72. The Discussion gives precision 0.67, contradicting the Results. Recall was 1.0 for SNR > 10 dB but 12.6% (9 of 71) below 10 dB.
+  - Results: on 1 099 ten-minute test files (81 duets), the best pipeline reached precision 0.75, recall 0.71, F1 0.72, but only after excluding the 64 faintest duets (12 of 17 found); the first pipeline found 19 of all 81. The Discussion gives precision 0.67, contradicting the Results. Recall was 1.0 for SNR > 10 dB but 12.6% (9 of 71) below 10 dB.
   - Range: detection radius of at least 125 m (home-range data) and 200 m (playback). Source level about 105 dB re 20 µPa at 1 m; attenuation 8 dB per doubling of distance.
   - Code: github.com/SoundScience/Automated-detection-and-detection-range-of-titi-monkey-duets.
 - Colonna, Sobroza, Gordo, Nakamura & Frery (bioRxiv 2025.10.11.681843, v4 2026), "One-Class Bioacoustic Detector for Monitoring the Critically Endangered Pied Tamarin (*Saguinus bicolor*)" — [bioRxiv](https://www.biorxiv.org/content/10.1101/2025.10.11.681843.full)
@@ -191,7 +191,7 @@ Every generic tool family has at least one primate application. Template matchin
 
 ### Cited Findings
 - Template matching:
-  - monitoR binary point matching for red titi duets gave F1 0.72 — [van Kuijk et al. 2023](https://www.frontiersin.org/journals/ecology-and-evolution/articles/10.3389/fevo.2023.1173722/full)
+  - monitoR binary point matching for red titi duets gave F1 0.72, after excluding the 64 faintest of 81 duets — [van Kuijk et al. 2023](https://www.frontiersin.org/journals/ecology-and-evolution/articles/10.3389/fevo.2023.1173722/full)
   - monitoR cross-correlation for Guianan red howlers gave recall 42% and precision 100% — [do Nascimento et al. 2021](https://www.mdpi.com/1424-2818/13/11/566)
   - ARBIMON (Aide et al. 2013) detected 81.3% of mantled howler calls (secondary) — [Pérez-Granados & Schuchmann 2021](https://www.wildlifeacoustics.com/uploads/backgrounds/Perez-Granados-2020-PAM-of-howler-monkey.pdf)
 - Kaleidoscope Pro:

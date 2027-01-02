@@ -108,7 +108,7 @@ pipeline:
   #         exemplar_medoid, exemplar, knn, simple_prototype, prototype, logistic_to_prototype,
   #         lda_shrunk, gated, dann, multiclass]
   # Encodeurs : les quatre du générique. Aucun encodeur bioacoustique n'a été évalué sur des tirs ;
-  # la seule évaluation en forêt (CLAP en zéro-shot, Saripalli et al. 2026) montre l'apport
+  # la seule évaluation en forêt (CLAP en zéro-shot, Saripalli et al. 2026) suggère un apport
   # d'AudioSet : ajouter un encodeur généraliste (`beats`, appris sur AudioSet) est une option
   # de l'état de l'art (section 5), pas faite ici (coût d'un encodage de plus).
   heads: [toutes]

@@ -6,7 +6,7 @@
 
 - **On ne peut pas encore dire si un détecteur de kwata marchera chez nous.** Les 43 fichiers positifs n'en font que 39 différents et sûrs selon nos propres règles ; 7 seulement sont des *Ateles paniscus*, dont 3 enregistrés en forêt.
 - **Des sons déjà sur le disque étaient inutilisés.** Les 74 fichiers M4A se décodent avec Windows, sans rien installer : on passe à 85 positifs et 117 négatifs, 51 points positifs, et 12 *A. paniscus*, dont 8 de terrain (6 auteurs).
-- **Une tête apprise sur les atèles de zoo ne reconnaît pas le kwata de terrain** : chance de classer un *A. paniscus* au-dessus d'un autre primate, 0,53 (pile ou face : 0,50), contre 0,91 pour *A. geoffroyi*. Il n'y a que 8 sons, mais les deux intervalles ne se recouvrent pas.
+- **La régression logistique apprise sur les atèles de zoo, surtout des *A. geoffroyi* (11 sur 18), ne reconnaît pas le kwata de terrain** : chance de classer un *A. paniscus* au-dessus d'un autre primate, 0,53 (pile ou face : 0,50), contre 0,91 pour *A. geoffroyi*. Il n'y a que 8 sons, mais les deux intervalles ne se recouvrent pas. Une règle plus simple, essayée après coup, donne pour *A. paniscus* 0,68 [0,42 ; 0,89] au maximum des fenêtres et 0,77 [0,45 ; 0,94] en moyenne : 8 sons de 6 auteurs ne permettent pas de dire si une autre tête ferait mieux.
 - **On ne sait pas combien de fenêtres « positives » sont sans cri, seulement que c'est au moins une sur cinq environ.** C'est la part des fenêtres sans aucun son plausible. La vraie part peut être bien plus haute, car un son plausible n'est pas forcément un cri d'atèle. Écarter les fenêtres sans son fort change l'AP de +0,05 sur un jeu et de −0,02 sur l'autre : pas de gain établi, mais ce tri par l'énergie ne remplace pas des cris datés à l'écoute.
 - **Il faut 60 à 93 kwatas de points différents pour un rappel à ± 10 points, et environ 280 positifs de 160 points pour départager deux modèles à 0,05 d'AP.** Le nombre dépend du rappel lui-même : 60 s'il est de 0,8, 93 s'il est de 0,5. Comme il est inconnu pour le kwata, c'est 93 qu'il faut viser. Les jeux publics d'*A. paniscus* donneraient au plus 33 points, qui serviront d'abord à apprendre : la première étape est d'écouter la file déjà tirée.
 
@@ -115,7 +115,7 @@ Mieux vaut donc ajouter des points que des cris au même endroit. Avec 8 *A. pan
 
 Selon les deux modèles comparés, le besoin va sur le terrain de 40 points (variantes presque identiques) à 280. Ces nombres valent pour une seule comparaison ; en comparer plusieurs (Holm) en demande davantage. Le classement des encodeurs dans `comparaison/Kwata.md` ne départage donc pas des modèles à moins de 0,1 environ.
 
-**Apprendre.** Avec des positifs tirés par point, l'AP hors jeu passe de 0,56 (5 points) à 0,69 (10), 0,71 (20) et 0,82 (39 points) sur les zoos, sans palier visible ; sur le terrain, de 0,61 (1 point) à 0,80 (12, tous ceux du zoo). D'un tirage à l'autre elle varie encore de 0,54 à 0,90 à 20 points : on est loin de la saturation. Repère publié : 591 hennissements, tirés de 600 h d'écoute, pour le seul détecteur d'atèle existant, dont environ 5 % des alertes étaient justes en usage réel (Rizos et al. 2021 ; Lawson et al. 2023).
+**Apprendre.** Avec des positifs tirés par point, l'AP hors jeu passe de 0,56 (5 points) à 0,69 (10), 0,71 (20) et 0,82 (39 points) sur les zoos, sans palier visible ; sur le terrain, de 0,61 (1 point) à 0,80 (12, tous ceux du zoo). D'un tirage à l'autre elle varie encore de 0,54 à 0,90 à 20 points : on est loin de la saturation. Repère publié : 591 hennissements, tirés de 600 h d'écoute, pour le détecteur d'atèle le plus étudié, dont environ 5 % des alertes étaient justes en usage réel (Rizos et al. 2021 ; Lawson et al. 2023).
 
 ## 5. Plan de collecte
 
@@ -132,7 +132,7 @@ Selon les deux modèles comparés, le besoin va sur le terrain de 40 points (var
 
 | source | ce qu'elle apporte | limite |
 |---|---|---|
-| auteurs du jeu d'Osa (Rizos et al.) | 591 hennissements, seuls positifs d'atèle pris par des enregistreurs automatiques | *A. geoffroyi* ; 13 sites ; non publié |
+| auteurs du jeu d'Osa (Rizos et al.) | 591 hennissements pris par des enregistreurs automatiques ; Passos et al. 2026 en ont aussi (72 d'apprentissage et 71 de test, sur demande) | *A. geoffroyi* ; 13 sites ; non publié |
 | xeno-canto (compte et clé) | 12 *A. paniscus*, dont 10 de Guyane en 4 évènements seulement ; 9 sakis de Guyane | licences à lire une à une |
 | Macaulay Library (demande) | 19 *A. paniscus* du plateau des Guyanes et du Brésil ; capucins et saki | usage de recherche sur demande ; bandes anciennes |
 | sonothèque du MNHN (accord) | 2 *A. paniscus* de Guyane, 12 hurleurs | droits réservés |
@@ -146,6 +146,7 @@ Tout cela réuni donnerait au plus 33 points d'*A. paniscus* (6 actuels, 6 de xe
 - Deux jeux seulement ont les deux classes : chaque moyenne « jeu tenu à l'écart » repose sur deux valeurs. Une dizaine d'écarts ont été regardés sans correction : un intervalle qui frôle zéro ne prouve rien.
 - La régularisation retenue est souvent au bord de la grille du projet (0,001) : une valeur plus forte n'a pas été essayée. Son choix est aussi fragile : ramener le terrain de 72 à 67 points (mêmes auteurs mieux regroupés), sans changer un seul son ni une étiquette, a changé la valeur choisie pour certaines têtes et déplacé leur mesure sur les zoos (AP de 0,74 à 0,69 pour « le plus haut score Ateles de Perch du fichier »). Les intervalles donnés ici ne comptent pas cette source d'erreur.
 - Un faux MP3 d'iNaturalist (*A. fusciceps*) n'a pas été décodé. AudioProtoPNet n'a pas de stock pour ce détecteur et n'a pas été comparé.
+- Aucun protocole n'a été écrit avant les mesures : ces résultats sont exploratoires.
 
 ## Rejouer
 

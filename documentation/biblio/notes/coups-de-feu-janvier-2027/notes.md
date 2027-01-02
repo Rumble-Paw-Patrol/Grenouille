@@ -37,7 +37,7 @@ Complète `documentation/biblio/notes/coups-de-feu-pluie-kwata/tirs_conservation
 
 ### Yoh et al. : table de données publiée en 2026
 
-- Dryad, 22 puis 25/05/2026, <https://datadryad.org/dataset/doi:10.5061/dryad.4tmpg4frs> (page par l'outil) : une table de 196 Mo avec le nombre de tirs par site. Le nombre de sites diffère sur la page même : 110 dans la description des fichiers, 109 dans le résumé de l'article ; le journal des changements signale une ligne incomplète supprimée, ce qui peut expliquer l'écart. **Pas de son.** Licence non nommée sur la page lue. Les sons sont dans l'autre dépôt, déjà recensé (Zenodo 11192704).
+- Dryad, 22 puis 25/05/2026, <https://datadryad.org/dataset/doi:10.5061/dryad.4tmpg4frs> (page par l'outil) : une table de 196 Mo avec le nombre de tirs par site. Le nombre de sites diffère sur la page même : 110 dans la description des fichiers, 109 dans le résumé de l'article ; le journal des changements signale une ligne incomplète supprimée, ce qui peut expliquer l'écart. **Pas de son.** Licence CC0 1.0. Les sons sont dans l'autre dépôt, déjà recensé (Zenodo 11192704).
 
 ## Pas un jeu nouveau : la partie « tirs » de FASD13 vient de Yoh et al. 2024
 

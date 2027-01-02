@@ -30,8 +30,9 @@ tampons_s:
 # Taxon non biologique : les coups de feu (fusil, carabine), pour l'analyse de la chasse.
 # Sources : recherche du 02/12/2026 et documentation/biblio/etat-de-l-art-coups-de-feu-pluie-
 # kwata.md, section 1. Détonation de 0,3 à 2,5 ms (Maher, rapport NIJ 2017, banc de 9 armes) :
-# à distance, ce qui reste détectable est la queue réverbérée et l'énergie sous 2 kHz ; tous les
-# détecteurs forestiers publiés coupent à 2 kHz (Prince et al. 2019, Sensors 19(3) : 553 ; Katsis
+# à distance, ce qui reste détectable est la queue réverbérée et l'énergie sous 2 kHz ; les
+# détecteurs forestiers publiés dont nous connaissons les réglages n'utilisent rien au-dessus de
+# 2 kHz (Prince et al. 2019, Sensors 19(3) : 553 ; Katsis
 # et al. 2022, Ecol. Indic. 141 : 109128 ; Dobbins et al. 2020). Fréquence de pic à 200 m :
 # 370-1 642 Hz (Hedley et al. 2022, Wildl. Soc. Bull. 46 : e1370 ; fusils, .308, .22LR ; 30
 # tirs par distance de 500 à 900 m). Portée fiable ≈ 500 m, 0,8-1,5 km au mieux. Faux amis :

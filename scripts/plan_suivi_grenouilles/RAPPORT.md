@@ -127,7 +127,7 @@ Le vrai goulot est la relecture, pas l'enregistrement. Enregistrer la nuit ne g�
 
 ## Résultats pour *P. espedeus*
 
-[Courtois et al. 2016](https://www.cambridge.org/core/journals/oryx/article/taking-the-lead-on-climate-change-modelling-and-monitoring-the-fate-of-an-amazonian-frog/8BB9E432BCC20CCB82AEB546025F233C) ont enregistré 35 points, 24 fois chacun. De janvier à avril, la chance de l'entendre là où elle est présente était de 0,882 par soir et de 0,711 par matin. Le texte de l'article fait comprendre qu'il s'agit d'**un** enregistrement de deux heures, et non d'une session de trois jours.
+[Courtois et al. 2016](https://www.cambridge.org/core/journals/oryx/article/taking-the-lead-on-climate-change-modelling-and-monitoring-the-fate-of-an-amazonian-frog/8BB9E432BCC20CCB82AEB546025F233C) ont enregistré 35 points, 24 fois chacun. De janvier à avril, la chance de l'entendre là où elle est présente était de 0,882 par soir et de 0,711 par matin. Le texte de l'article fait comprendre qu'il s'agit d'**un** soir ou d'**un** matin, et non d'une session de trois jours ; il ne dit pas clairement si 0,882 porte sur les deux heures du soir ou sur le quart d'heure le plus favorable.
 
 | Chance, de janvier à avril, soirs et matins | 1 point, 1 jour | 1 point, 3 jours | 1 point, 7 jours | 5 points, 7 jours | 5 points, deux fois 7 jours |
 |---|---|---|---|---|---|

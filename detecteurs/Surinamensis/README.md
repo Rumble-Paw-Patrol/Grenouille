@@ -29,6 +29,8 @@ Une note brève et pure (« tonale »), de 0,032 s en moyenne (0,028 à 0,037 s)
 
 ### Où et quand la chercher
 
+**Plan de pose** : une [feuille d'une page](../../scripts/plan_suivi_grenouilles/feuilles/A_surinamensis.md) à emporter, et [l'étude](../../scripts/plan_suivi_grenouilles/RAPPORT.md) qui la justifie. Ses chances d'entendre l'espèce reposent sur des hypothèses : ce projet n'a encore aucun son de l'espèce.
+
 Têtes de criques en forêt, au Suriname et en Guyane à l'ouest de l'Approuague ; l'espèce n'est pas connue à l'est de ce fleuve (Fouquet, Vidal & Dewynter 2019). Aucune étude publiée trouvée ne donne ses heures ni sa saison de chant. Les quatre sons publics ont été pris entre 13 h et 16 h, en janvier, avril et mai : cela prouve qu'elle chante l'après-midi, pas qu'elle se tait le matin. Enregistrer donc toute la journée, de 5 h à 19 h.
 
 ### Ce qu'il faut réunir

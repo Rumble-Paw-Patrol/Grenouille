@@ -1,12 +1,12 @@
-# Coups de feu : le traitement du signal n'aide pas Perch
+# Coups de feu : aucun gain démontré en ajoutant le traitement du signal à Perch
 
 Écrit le 1er janvier 2027, en autonomie. Règles fixées avant les mesures : [PROTOCOLE.md](PROTOCOLE.md).
 
 ## En bref
 
-- **Un détecteur sans réseau de neurones fait moins bien que Perch 2.0 utilisé tel quel.** Les sept mesures du son, combinées par apprentissage, obtiennent une précision moyenne (AP) de 0,47, contre 0,77 pour la sortie « coup de feu » de Perch. Le hasard donnerait 0,14.
+- **Un détecteur sans réseau de neurones fait moins bien que Perch 2.0 utilisé tel quel.** Les sept mesures du son, combinées par apprentissage, obtiennent une précision moyenne (AP) de 0,47, contre 0,77 pour la sortie « coup de feu » de Perch ; la meilleure mesure seule, la double fenêtre, obtient 0,69. Le hasard donnerait 0,14.
 - **Ajouter ces mesures à Perch n'apporte aucun gain démontré.** Mélangées à sa sortie directe, elles la font baisser de 0,10. Avec une tête apprise sur ses embeddings, la fusion prévue perd 0,09 ; une partie de cette perte, d'un cinquième à plus de la moitié selon la correction essayée, vient de notre façon de réunir les scores, pas des mesures. Une troisième fusion ne montre pas d'écart.
-- **Le signal rate les tirs faibles au Belize et en savane.** Au Belize, il ne retrouve aucun des 244 tirs qui dépassent le fond de moins de 20 dB ; Perch en retrouve 63 %.
+- **Le signal rate les tirs faibles au Belize et en savane.** Au Belize, il ne retrouve aucun des 244 tirs qui dépassent le fond de moins de 20 dB ; Perch en retrouve 63 %. Ce classement par niveau utilise une des sept mesures jugées : il défavorise le signal par construction.
 - **Un raccourci explique une partie des scores du Belize**, pour Perch aussi : l'AP de sa sortie y passe de 0,62 à 0,52 quand on le neutralise.
 - **Décision proposée** : ne pas mettre le traitement du signal dans la chaîne de Gunshot, et garder la sortie « coup de feu » de Perch comme référence.
 
@@ -14,9 +14,11 @@ Ces chiffres viennent de quatre jeux publics, aucun de Guyane. Ils ne disent pas
 
 ## Ce qui a été comparé
 
-Les données sont 11 452 fichiers de 2 à 4 secondes, dont 1 088 avec un tir, sur 552 points : Albufera (226 fichiers, 55 tirs), Belize (8 216 et 746), savane sud-africaine (2 316 et 200 extraits de tirs) et Vietnam (694 et 87). Chaque fichier a une seule écoute, encore valable. Un jeu est tenu à l'écart à la fois : ce qui s'apprend vient des trois autres.
+Les données sont 11 452 fichiers de 2 à 4 secondes, dont 1 088 avec un tir, sur 552 unités de tirage (au Belize, 474 jours, car le jeu ne dit ni le site ni l'enregistreur ; au Vietnam, des enregistrements) : Albufera (226 fichiers, 55 tirs), Belize (8 216 et 746), savane sud-africaine (2 316 et 200 extraits de tirs) et Vietnam (694 et 87). Chaque fichier a une seule écoute, encore valable. Un jeu est tenu à l'écart à la fois : ce qui s'apprend vient des trois autres.
 
 **En savane, 200 extraits ne sont pas 200 tirs.** D'après les secondes inscrites dans les noms de fichiers, les mêmes tirs ont été enregistrés en même temps par deux appareils, à 10 et 50 m dans une séance, à 150 et 350 m dans une autre. Un décalage constant d'environ 240 secondes entre les deux premiers, et 125 entre les deux autres, fait correspondre à une seconde près 89 des 90 extraits de l'appareil le plus éloigné. En témoin, entre 10 et 150 m, le meilleur décalage n'en fait correspondre que 14 sur 39. Il reste donc environ 111 moments distincts, en six séances (trois armes, de près et de loin), et non douze points indépendants. Rien ne fuit vers l'apprentissage, puisque la savane est tenue à l'écart en entier, mais l'incertitude est un peu sous-estimée ; l'effet est chiffré plus bas.
+
+**Au Belize, 357 des 746 tirs viennent de trois jours d'avril 2017, sans aucun son sans tir ces jours-là**, et 746 fichiers ne font que 580 secondes distinctes. Sans ces trois jours, l'AP de la sortie de Perch y passe de 0,62 à 0,45 (hasard de 0,09 à 0,05) ; son AUC reste à 0,93. Calcul fait après coup, par une contre-expertise du même jour.
 
 L'AP résume le classement des fichiers : 1 si tous les tirs sont classés devant, la part de tirs si l'ordre est au hasard. Elle est calculée dans chaque jeu, puis moyennée à poids égal. L'intervalle à 95 % vient de 2 000 tirages avec remise des points, à l'intérieur de chaque jeu.
 
@@ -63,7 +65,7 @@ Aucune fusion ne remplit la règle fixée d'avance.
 
 **La perte de 0,09 de la première ligne n'est pas l'effet propre des mesures.** Pour apprendre cette fusion, les scores de la tête viennent de trois têtes différentes, une par jeu d'apprentissage, et leurs échelles ne se valent pas : quand la savane est notée, leur moyenne va de −4,6 au Vietnam à +1,9 au Belize. La fusion apprend alors mal le poids de la tête, jusqu'à l'utiliser à l'envers dans ce tour (coefficient de −0,29). Un calcul fait après coup, hors de la décision, centre et réduit ce score dans chaque jeu, sans regarder les étiquettes. Le coefficient devient positif dans les quatre tours (de 0,97 à 1,89), et l'écart à la tête passe à −0,04 [−0,09 ; 0,01] : la perte n'est plus démontrée, le gain non plus. Avec cette correction, le montage explique environ 0,05 de la perte [0,02 ; 0,08], soit 58 %. Avec des rangs à la place, il n'en explique que 0,02, soit 21 %, et l'écart reste une perte : −0,07 [−0,14 ; −0,01]. La part due au montage dépend donc de la correction choisie. En savane, corriger l'échelle ne change rien (−0,07 dans les deux cas). Limite : cette mise à l'échelle demande tous les fichiers du jeu noté à la fois, comme les deux fusions par rangs.
 
-Ajouter la seule double fenêtre à la sortie de Perch, essai décidé après coup, ne donne pas de gain démontré non plus (+0,01, de −0,02 à +0,05) : elle aide à Albufera (+0,26) et nuit au Belize (−0,10) et en savane (−0,11).
+Ajouter la seule double fenêtre à la sortie de Perch, essai décidé après coup, ne donne pas de gain démontré non plus (+0,01, de −0,02 à +0,05) : elle aide à Albufera (+0,26) et nuit au Belize (−0,10) et en savane (−0,11). Avec un poids de 0,1 au lieu de 1, choisi après coup, l'écart est de +0,02 [0,01 ; 0,04] (+0,03 [0,02 ; 0,05] sans les trois jours d'avril 2017 au Belize). Il disparaît quand le poids est choisi sur les autres jeux (−0,03 [−0,06 ; 0,01], et −0,01 [−0,03 ; 0,03] sans ces trois jours) : aucun gain qui se transporte n'est démontré.
 
 La tête apprise sur Perch est elle-même moins bonne que la sortie directe (−0,19, de −0,24 à −0,13), comme dans le rapport du 11 décembre. Son réglage tombe chaque fois sur la valeur la plus prudente de la grille (C = 0,001) : une grille plus large pourrait l'améliorer, ce qui n'a pas été essayé.
 
@@ -112,4 +114,4 @@ Deux de ces propriétés, les échantillons au maximum et la place du moment for
 
 Dans l'ordre, depuis la racine du dépôt, avec `uv run --no-sync python` : `scripts/signal_tirs/tirs_descripteurs.py` (environ 23 minutes sur une machine chargée), `tirs_perch.py` (environ 10 minutes), `tirs_etude.py`, `tirs_apres_coup.py` et `tirs_figures.py` (quelques minutes en tout). Les tableaux vont dans `rapports/swarm-janvier/signal-tirs/`, non versionné. Un fichier déjà calculé par les deux premiers n'est pas refait.
 
-Références : Maher 2007, Prince et al. 2019, Dobbins et al. 2020, Branch et al. 2022 et Katsis et al. 2022 sont résumés dans `documentation/biblio/etat-de-l-art-coups-de-feu-pluie-kwata.md`. Le principe de la double fenêtre vient d'Allen (1978, *Bulletin of the Seismological Society of America*), cité de mémoire et non relu.
+Références : Maher 2007, Prince et al. 2019, Dobbins et al. 2020, Branch et al. 2022 et Katsis et al. 2022 sont résumés dans `documentation/biblio/etat-de-l-art-coups-de-feu-pluie-kwata.md`. Le principe de la double fenêtre vient d'Allen (1978, *Bulletin of the Seismological Society of America* 68(5), 1521–1532, <https://doi.org/10.1785/bssa0680051521>) ; le résumé a été lu, pas l'article.
