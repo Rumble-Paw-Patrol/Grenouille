@@ -1,10 +1,10 @@
 # Retrouver un tir ou un cri d'atèle dans le fond sonore de nos sites
 
-Écrit le 1er janvier 2027, en autonomie. Règles fixées avant les mesures : [PROTOCOLE.md](PROTOCOLE.md), où les écarts sont notés à la fin.
+Écrit le 1er janvier 2027, en autonomie. Règles fixées avant les mesures : [PROTOCOLE.md](PROTOCOLE.md), où les écarts sont notés à la fin. Intervalles des tirs refaits le 2 janvier, avec deux séances de tir en savane au lieu de six : aucun niveau mesuré et aucune conclusion ne changent.
 
 ## En bref
 
-- **Un tir doit dépasser nettement le fond pour être retrouvé.** Avec la sortie « coup de feu » de Perch 2.0 et un seuil qui laisse une fausse alarme par heure, la moitié des tirs est retrouvée à partir de **25 dB** au-dessus du fond [21 ; 28]. À 10 dB, on n'en retrouve que 1 %.
+- **Un tir doit dépasser nettement le fond pour être retrouvé.** Avec la sortie « coup de feu » de Perch 2.0 et un seuil qui laisse une fausse alarme par heure, la moitié des tirs est retrouvée à partir de **25 dB** au-dessus du fond [21 ; 29]. À 10 dB, on n'en retrouve que 1 %.
 - **Accepter dix fausses alarmes par heure fait gagner environ 9 dB** : la moitié des tirs est alors retrouvée dès 16 dB [13 ; 19].
 - **Aucun coût de la tombée de la nuit n'a été démontré pour les tirs.** À 19 h, les sons de 2 000 à 7 000 Hz montent de 8 dB, mais pas ceux de la bande des tirs (+0,2 dB [−1,2 ; 1,1]). Les mêmes tirs demandent à peu près le même niveau qu'à midi, mais un coût de 5 dB n'est pas exclu. À 19 h, il fait nuit ou encore crépuscule selon la date ; nous n'avons aucun enregistrement entre 20 h et 5 h.
 - **Aucun autre détecteur ne fait mieux que Perch en moyenne.** La double fenêtre ne retrouve rien à une fausse alarme par heure.
@@ -15,10 +15,10 @@ Les tirs et les cris sont publics et ajoutés par calcul : ce n'est pas une mesu
 ## Comment on a mesuré
 
 - **Fonds.** 110 fenêtres de 5 secondes, prises dans 110 extraits déjà écoutés pour A. blanci, sur trois points d'écoute et treize mois, de 5 h à 20 h. Le lot de test et les points de test sont exclus. A. blanci sûr est présent dans 30 de ces extraits (dernière version de l'écoute, intervalle encore valable). S'y ajoutent 24 paires d'enregistrements non écoutés, à 19 h (crépuscule ou début de nuit) et à midi, du même point et du même mois. Personne n'a cherché de tir dans ces sons : il peut y en avoir un vrai.
-- **Cibles.** 195 tirs différents : 115 du Belize, 51 de savane, 29 du Vietnam, tous à 25 dB ou plus au-dessus du fond de leur propre clip. 42 sons d'atèles, dont 8 d'*Ateles paniscus* ; on en garde les 3 secondes les plus fortes, sans qu'une oreille ait vérifié que c'est un cri.
+- **Cibles.** 195 tirs différents : 115 du Belize, 51 de savane, 29 du Vietnam, tous à 25 dB ou plus au-dessus du fond de leur propre clip. 42 sons d'atèles, dont 8 d'*Ateles paniscus* (7 de terrain et 1 de zoo, sons M4A compris) ; on en garde les 3 secondes les plus fortes, sans qu'une oreille ait vérifié que c'est un cri.
 - **Niveau d'un tir** : ses 20 ms les plus fortes, entre 50 et 2 000 Hz, comparées au niveau médian du fond dans la même bande. Pour un cri : 500 ms, entre 300 et 5 300 Hz.
 - **Fausses alarmes** : comptées sur 30 heures de fond (900 enregistrements de 2 minutes, 300 par point), en fenêtres de 5 secondes. Une fausse alarme par heure correspond donc à 30 fenêtres en tout.
-- **Intervalles à 95 %** : 1 000 tirages avec remise des blocs point × mois et des points ou séances d'où viennent les cibles. Ils disent ce qui changerait avec d'autres jours, pas avec d'autres lieux.
+- **Intervalles à 95 %** : 1 000 tirages avec remise des blocs point × mois et des points ou séances d'où viennent les cibles. La savane n'a que deux séances de tir, une de près et une de loin : aucun intervalle n'est donné pour elle seule. Ils disent ce qui changerait avec d'autres jours, pas avec d'autres lieux.
 
 Contrôle : les fonds seuls, encodés ici, redonnent les scores déjà rangés pour tout le corpus (cosinus de 1,000000, écart de score inférieur à 0,00001).
 
@@ -53,7 +53,7 @@ Part des tirs retrouvée par Perch à 20 dB, entiers puis coupés à 1 000 Hz (1
 
 | Niveau où la moitié des tirs est retrouvée | 1 fausse alarme par heure | 10 par heure |
 |---|---|---|
-| Sortie de Perch 2.0 | 25 dB [21 ; 28] | 16 dB [13 ; 19] |
+| Sortie de Perch 2.0 | 25 dB [21 ; 29] | 16 dB [13 ; 19] |
 | Logistique sur Perch | 28 dB [24 ; jamais] | 22 dB [19 ; 25] |
 | Double fenêtre | jamais [29 ; jamais] | 24 dB [23 ; 27] |
 
@@ -61,7 +61,7 @@ Part des tirs retrouvée par Perch à 20 dB, entiers puis coupés à 1 000 Hz (1
 
 Les deux comparaisons prévues, à une fausse alarme par heure (intervalles à 97,5 %) :
 
-- **Logistique contre Perch** : elle demande 2,6 dB de plus, mais l'intervalle va de −1,6 dB à l'infini. L'écart n'est pas démontré. À dix fausses alarmes par heure, calcul descriptif, il est net : 6 dB [3 ; 9]. Au Belize, à l'inverse, la logistique fait mieux à une alarme par heure (22 dB ; Perch n'atteint pas la moitié).
+- **Logistique contre Perch** : elle demande 2,6 dB de plus, mais l'intervalle va de −1,4 dB à l'infini. L'écart n'est pas démontré. À dix fausses alarmes par heure, calcul descriptif, il est net : 6 dB [3 ; 9]. Au Belize, à l'inverse, la logistique fait mieux à une alarme par heure (22 dB ; Perch n'atteint pas la moitié).
 - **Double fenêtre contre Perch** : elle est moins bonne, d'au moins 3 dB.
 
 Le seuil de la double fenêtre est fixé par quelques sons brusques : ses 30 fausses alarmes viennent de 8 enregistrements seulement, et 22 tombent entre 7 h et 8 h. Il monte à 35 dB, plus que les niveaux essayés. Personne n'a écouté ces sons.
@@ -71,8 +71,8 @@ Le seuil de la double fenêtre est fixé par quelques sons brusques : ses 30 fau
 ![Nuit contre midi, et niveau du fond selon l'heure](figures/nuit.png)
 
 - **Niveau du fond.** À 19 h, il monte de 8,4 dB [6,4 ; 10,6] entre 2 000 et 7 000 Hz, de 3,8 dB [2,2 ; 6,2] dans la bande des cris d'atèles, et de 0,2 dB [−1,2 ; 1,1] dans la bande des tirs. Ces sons aigus sont sans doute surtout des insectes, mais personne ne les a écoutés.
-- **Niveau nécessaire.** Sur 24 paires, avec les mêmes tirs au même moment de la fenêtre, Perch demande à 19 h 1,0 dB de plus qu'à midi à une fausse alarme par heure, avec un intervalle de −3,8 dB à l'infini : cette mesure, prévue comme principale, ne conclut pas. À dix par heure, l'écart est de 0,3 dB [−2,4 ; 4,8].
-- **Crépuscule ou nuit.** Le groupe « 19 h » mêle les deux. D'après la hauteur du soleil, calculée pour Cayenne à l'heure inscrite dans le nom du fichier, 5 des 24 fonds du soir tombent pendant le crépuscule civil (soleil à moins de 6° sous l'horizon) ; tous ont commencé à 19 h 00. Les 16 fonds de 19 h 30 ont le soleil à 11° ou plus sous l'horizon. Les sons de 2 000 à 7 000 Hz sont déjà aussi forts à 19 h 00 (+8,6 dB [4,9 ; 12,2], 34 enregistrements) qu'à 19 h 30 (+8,4 dB [6,1 ; 10,9], 37 enregistrements), et la bande des tirs ne monte à aucune des deux heures (+0,4 et −0,1 dB). Avec les seules 16 paires de 19 h 30, l'écart de niveau nécessaire est de 0,4 dB [−5,7 ; 5,4] à une fausse alarme par heure et de −0,2 dB [−3,0 ; 5,3] à dix. Le mélange des deux ne change donc pas la conclusion. Ce calcul est descriptif, ajouté après les premiers résultats.
+- **Niveau nécessaire.** Sur 24 paires, avec les mêmes tirs au même moment de la fenêtre, Perch demande à 19 h 1,0 dB de plus qu'à midi à une fausse alarme par heure, avec un intervalle de −4,2 à 4,6 dB : cette mesure, prévue comme principale, ne conclut pas. Sa borne haute dépend de quelques tirages où la moitié n'est jamais atteinte ; au premier calcul, elle était infinie. À dix par heure, l'écart est de 0,3 dB [−2,4 ; 4,6].
+- **Crépuscule ou nuit.** Le groupe « 19 h » mêle les deux. D'après la hauteur du soleil, calculée pour Cayenne à l'heure inscrite dans le nom du fichier, 5 des 24 fonds du soir tombent pendant le crépuscule civil (soleil à moins de 6° sous l'horizon) ; tous ont commencé à 19 h 00. Les 16 fonds de 19 h 30 ont le soleil à 11° ou plus sous l'horizon. Les sons de 2 000 à 7 000 Hz sont déjà aussi forts à 19 h 00 (+8,6 dB [4,9 ; 12,2], 34 enregistrements) qu'à 19 h 30 (+8,4 dB [6,1 ; 10,9], 37 enregistrements), et la bande des tirs ne monte à aucune des deux heures (+0,4 et −0,1 dB). Avec les seules 16 paires de 19 h 30, l'écart de niveau nécessaire est de 0,4 dB à une fausse alarme par heure, avec un intervalle qui n'a plus de borne basse et monte à 4,4 dB, et de −0,2 dB [−2,9 ; 5,8] à dix. Le mélange des deux ne change donc pas la conclusion. Ce calcul est descriptif, ajouté après les premiers résultats.
 - **Total** : environ 1 dB, compatible avec zéro. Un coût de 5 dB n'est pas exclu.
 - **Fausses alarmes de Perch** : 2 sur 30 tombent à 19 h, contre 7 à 7 h et 6 à 10 h. Ces 30 alarmes viennent de 14 enregistrements seulement : c'est trop peu pour comparer les heures.
 
@@ -95,13 +95,13 @@ Les mélanges n'ont été faits que sur trois points, mais les scores de Perch e
 - **Trois points d'écoute seulement**, parce qu'un seul des disques audio est branché. Pour les tirs, ils se ressemblent (moitié retrouvée à 24, 26 et 26 dB), ce qui ne prouve rien pour les autres. Pour les atèles, ils diffèrent beaucoup (10, 15 et 25 dB).
 - **Un tir proche affaibli n'est pas un tir lointain** : il garde ses aigus, et l'écho de la forêt lui manque.
 - **Un tir à cheval sur deux fenêtres** n'a pas été essayé.
-- **Six séances seulement** pour les tirs de savane.
+- **Deux séances seulement** pour les tirs de savane.
 - **Le nombre de tirs réels** dans nos enregistrements reste inconnu.
 
 ## Ce qu'on en tire
 
 - Garder la sortie « coup de feu » de Perch pour trier les sons à écouter, et ne pas ajouter la double fenêtre.
-- Pour trouver des tirs, régler le seuil vers dix alarmes par heure plutôt qu'une, si l'on accepte d'écouter davantage.
+- Pour trouver des tirs, prévoir un **budget d'écoute large** : le nombre d'extraits à écouter règle le tri, pas un nombre d'alarmes par heure ([règle](../seuils_projets/RAPPORT.md)). Dix alarmes par heure est ici une échelle de mesure. Le prix serait lourd : 12 points d'écoute pendant 13 semaines feraient 262 000 alertes, soit environ 730 heures d'écoute à 10 secondes chacune, 4 500 heures à une minute.
 - Ne jamais conclure « pas de tir » d'un silence du détecteur : à 10 dB au-dessus du fond, il ne retrouve que 1 à 17 % des tirs, et rien à 0 dB.
 - Refaire la mesure quand les files d'écoute donneront de vrais tirs de nos sites.
 

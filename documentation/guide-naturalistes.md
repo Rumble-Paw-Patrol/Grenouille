@@ -182,7 +182,7 @@ Un projet neuf n'a pas encore de modèle : c'est vous qui allez lui apprendre le
 
 1. Ajoutez un dossier d'enregistrements, comme à l'étape 5. Le bouton s'appelle ici « Préparer les sons ».
 2. Cliquez sur « Écouter quelques enregistrements » et répondez, comme à l'étape 4. Sans modèle, l'application ne propose pas de zone verte : après « Entendu », **cliquez sur l'image là où vous entendez le son**.
-3. Continuez jusqu'à avoir entendu le son dans une dizaine d'enregistrements, à deux endroits au moins. Il faut aussi des enregistrements écoutés en entier où il n'est pas : le modèle apprend par comparaison.
+3. Continuez jusqu'à avoir entendu le son dans une dizaine d'enregistrements, à deux endroits au moins. Entre 5 et 30, le modèle aide seulement à trier ; à partir de 30, sur 5 points d'écoute au moins, on peut le juger. Il faut aussi des enregistrements écoutés en entier où il n'est pas : le modèle apprend par comparaison.
 4. Dans l'onglet « Modèles », cliquez sur « Entraîner le modèle » et attendez la fin du calcul.
 5. **Cliquez sur « Mettre en service »**, à côté du nouveau modèle. Sans ce clic, il ne sert à rien : la carte dit « Modèle 1 est prêt, mais pas encore en service. » et les points que personne n'a confirmés à l'oreille restent des carrés gris. Le modèle lit alors les sons déjà préparés. Quand il a fini, revenez à l'onglet « Carte » : les points préparés y ont pris un autre signe. Si le modèle a signalé des sons, « Écouter les détections » vous y mène.
 

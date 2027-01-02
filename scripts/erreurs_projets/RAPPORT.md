@@ -36,7 +36,7 @@ Détecteur : logistique sur Perch 2.0, sans avoir appris le jeu jugé. Le seuil 
 
 **Kwata** (127 fichiers : des indications, pas des mesures)
 
-- Les six *Ateles paniscus*, l'espèce de Guyane, sont tous manqués par la tête apprise ; Perch sans entraînement en manque quatre. Pour *A. geoffroyi*, la tête en manque 11 sur 23.
+- Les six fichiers dont le nom dit *Ateles paniscus*, l'espèce de Guyane (sans les M4A, que cette étude ne lit pas), sont tous manqués par la tête apprise ; Perch sans entraînement en manque quatre. Pour *A. geoffroyi*, la tête en manque 11 sur 23.
 - Les fausses alertes viennent des capucins (*Cebus* 5 sur 31, *Sapajus* 2 sur 18) et d'un hurleur sur 7 ; aucune des saïmiris, sakis et tamarins.
 
 ## 2. Les étiquettes douteuses

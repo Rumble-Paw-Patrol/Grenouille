@@ -10,7 +10,7 @@
 - **Ces chiffres valent après une écoute qui retire toutes les fausses détections.** Sans cette écoute, avec seulement 2 fausses détections par micro et par jour, la méthode rend 4 événements pour un tir audible. Elle ne remplace donc pas l'écoute.
 - **Sur de vrais tirs de savane, les sons communs s'alignent à 5 ou 8 millisecondes près, trajet du son compris.** Aux deux appareils les plus proches, pour 100 sons communs, 6 restent comptés deux fois et 12 réunions se font à tort ; aux deux plus éloignés, 0 et 3.
 - **Après l'écoute, le nombre d'épisodes de tir est plus sûr que le nombre de tirs.** Un épisode réunit les tirs séparés de moins de 10 minutes : même l'addition brute le compte alors juste à 1 % près. Sans écoute, il est faux lui aussi (6,4 fois trop au départ).
-- **Décision proposée** : écouter d'abord, puis donner les deux chiffres par semaine, les épisodes en premier, et ne jamais additionner les micros.
+- **Décision proposée** : écouter d'abord, puis donner les deux chiffres par semaine, les épisodes en premier, et ne jamais additionner les micros. **La semaine est une unité de calcul interne** : tout ce qui sort du projet se donne par grande zone et par mois, sans position ni date précise ([cadre légal](../../documentation/cadre-legal-des-sons.md)).
 
 ![Tirs comptés selon la méthode](figures/comptes.png)
 
@@ -127,6 +127,7 @@ Dans la simulation, les tirs sont tirés au hasard jusqu'à 500 m autour du carr
 
 - **La simulation ne vaut que par ses hypothèses.** La part d'échos, leur retard et leur niveau en forêt guyanaise ne sont pas connus, et le tri des échos en dépend : selon les cas essayés, le compte va de 0,98 à 1,45, bien au-delà de l'intervalle [1,02 ; 1,06]. L'écart réel des horloges n'est pas connu non plus. Dans la simulation, les retards d'écho diffèrent toujours d'un micro à l'autre ; un grand relief commun à deux micros proches pourrait donner le même retard, donc un faux second tir.
 - **Les épisodes simulés sont bien séparés**, avec au plus 2 minutes entre deux tirs : le bon résultat du compte d'épisodes en profite.
+- **L'écart de 10 minutes est la règle proposée pour tous nos comptes d'épisodes.** Les 3,7 tirs par groupe du [plan de suivi](../plan_suivi_tirs/RAPPORT.md) suivent une autre règle, celle d'une étude publiée au Congo (moins de 30 minutes) : ce nombre ne se compare ni à nos épisodes, ni aux 2 tirs par épisode supposés ici.
 - **La savane a servi à mettre la méthode au point** : la dérive permise est passée de 40 à 60 millionièmes et la marge d'un bon réglage a été resserrée après lecture des premiers résultats. Ses taux d'erreur sont donc un peu optimistes. De même, le tri des échos a été réécrit après un premier essai de la simulation sur 5 semaines par scénario ; les chiffres donnés ici viennent des 40 semaines recalculées ensuite, avec les mêmes hypothèses.
 - **Deux paires d'appareils seulement**, en savane, à 40 et 200 m l'un de l'autre et en ligne avec le tireur : rien sur des micros à plusieurs centaines de mètres en forêt.
 - **La dérive est supposée constante** sur la période réglée, et la fenêtre élargie l'est pour toute la semaine, y compris là où les sons communs sont nombreux. Régler semaine par semaine : avec la température, elle peut changer d'un mois à l'autre.

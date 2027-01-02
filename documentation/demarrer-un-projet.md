@@ -17,7 +17,7 @@ Avec le kit ou l'application ; exemple suivi : les tirs. **Les chiffres viennent
 
 **Horaire et saison dépendent du son.** « 2 minutes sur 10 » ne vaut que pour cette grenouille, et son plan tombe à environ 30 % d'août à octobre (calcul refait ici). Pour un tir, une minute sur dix réduit 13 semaines à environ 4. *A. dewynteri* a [son propre plan](../scripts/plan_suivi_grenouilles/feuilles/A_dewynteri.md). Pour la pluie, aucun plan n'existe.
 
-**Les tirs.** Le plan suppose une portée de 1,2 km ; à 500 m, 12 points ne montrent plus aucune baisse. Mesurez d'abord la portée par des tirs d'essai autorisés. Un Song Meter Mini 2 tient [12 jours sur piles](../scripts/plan_suivi_grenouilles/RAPPORT.md) : prévoyez huit jeux et environ 755 Go par point. Gardez [un seul modèle d'appareil et un seul gain](../scripts/robustesse_enregistreur/RAPPORT.md).
+**Les tirs.** Les chiffres du tableau valent pour une portée de 1,2 km. À 500 m, tout aussi plausible, 12 points ne montrent plus aucune baisse, et il en faut 64 ou plus pour suivre une évolution. Un [calcul](../scripts/portee_detecteurs/RAPPORT.md) non vérifié donne 360 à 735 m. Mesurez d'abord la portée par des tirs d'essai autorisés. Un Song Meter Mini 2 tient [12 jours sur piles](../scripts/plan_suivi_grenouilles/RAPPORT.md) : prévoyez huit jeux et environ 755 Go par point. Gardez [un seul modèle d'appareil et un seul gain](../scripts/robustesse_enregistreur/RAPPORT.md).
 
 ## 3. Quoi écouter d'abord
 

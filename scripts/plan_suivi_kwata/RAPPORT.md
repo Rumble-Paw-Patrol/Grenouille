@@ -5,7 +5,7 @@
 ## En bref
 
 - **Pour dire si le kwata est présent dans une parcelle de la taille d'un domaine : 4 points d'écoute étalés et 14 jours.** Avec les hypothèses centrales, la présence est confirmée dans plus de 99 % des cas. Avec les hypothèses défavorables, c'est 83 % en écoutant jusqu'à 560 extraits, et 64 % en s'arrêtant à 30. Ne rien trouver ne prouve donc pas l'absence.
-- **Pour estimer une part à ± 10 points : environ 100 lieux, 4 points en carré de 500 m, 14 jours et jusqu'à 140 extraits écoutés par lieu**, soit 14 000 au plus (58 h). Avec 50 lieux, on a ± 13 à 15 points.
+- **Pour estimer une part à ± 10 points : environ 100 lieux, 4 points en carré de 500 m, 14 jours et jusqu'à 140 extraits écoutés par lieu**, soit 14 000 au plus (58 h de travail à 15 s l'extrait, environ 240 h à une minute). Avec 50 lieux, on a ± 13 à 15 points.
 - **Cette part n'est pas celle du territoire occupé.** C'est la part des carrés de 700 m que traverse au moins un groupe. Elle est toujours plus grande : 35 % des carrés quand 20 % des domaines sont occupés, 71 % quand 50 % le sont.
 - **Dans le cas défavorable, aucun plan essayé ne marche.** Avec le plan ci-dessus (carré de 500 m, 100 lieux), l'estimation est trop basse de 20 à 33 points ; avec les autres dispositions et le même budget d'écoute, de 15 à 54 points, selon la part des domaines occupés (20, 50 ou 80 %). Ajouter des lieux n'y change rien. Un essai sur le terrain doit donc passer avant.
 - **Des points à 500 m l'un de l'autre ne comptent pas comme des lieux différents.** 36 points tous les 500 m en valent 5, et l'erreur vraie est trois fois l'erreur annoncée.
@@ -109,7 +109,7 @@ On classe les extraits de tout le lieu (4 points, 7 jours) du meilleur score au 
 | 100 | 100 | 100 | 100 | 63 |
 
 - **Pour dire seulement « présent » : 30 extraits par parcelle**, arrêt au premier kwata. Dans le cas « sosies », une parcelle occupée en demande 10 en moyenne et une parcelle vide toujours 30. Dans le cas défavorable, ce budget ne confirme que 51 % des présences en 7 jours et 64 % en 14 jours, contre 69 % et 83 % avec 10 extraits par point et par jour. Si rien n'est trouvé et que la réponse compte, il faut continuer : 100 extraits donnent 75 % en 14 jours.
-- **Pour estimer une part, ce budget ne suffit pas.** S'arrêter au premier cri ne donne pas le nombre de jours positifs, dont le modèle de MacKenzie a besoin, et la part brute est trop basse de 9 à 12 points avec des sosies. Il faut écouter jusqu'à 10 extraits par lieu et par jour (section 2) : 14 000 au plus pour 100 lieux, soit 58 h à 15 s l'extrait (durée posée, non mesurée).
+- **Pour estimer une part, ce budget ne suffit pas.** S'arrêter au premier cri ne donne pas le nombre de jours positifs, dont le modèle de MacKenzie a besoin, et la part brute est trop basse de 9 à 12 points avec des sosies. Il faut écouter jusqu'à 10 extraits par lieu et par jour (section 2) : 14 000 au plus pour 100 lieux, soit 58 h à 15 s l'extrait (durée posée, non mesurée) et 241 h à 62 s. Cette seconde durée est la seule mesurée, mais sur une autre espèce et des extraits plus longs : nos écoutes d'*A. blanci*, extraits de 30 s, 1 112 écarts entre deux réponses. Un extrait de 3 s ira sans doute plus vite ; chronométrer les premiers avant de fixer le nombre de lieux.
 - **L'oreille doit être sûre.** Une erreur sur 1 000 extraits invente un kwata dans 3 % des lieux vides après 30 écoutes ; une erreur sur 100, dans 26 %. Toute première confirmation d'un lieu mérite une seconde écoute par quelqu'un d'autre.
 
 ## Plan proposé

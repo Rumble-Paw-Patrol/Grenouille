@@ -3,7 +3,8 @@
     uv run --no-sync python scripts/injection_fond_guyane/inj_analyser.py   (3 minutes environ)
 
 Règles : PROTOCOLE.md. Intervalles : 1 000 tirages avec remise des blocs point × mois (fonds des
-mélanges et fond de référence ensemble) et des unités des cibles (point ou séance).
+mélanges et fond de référence ensemble) et des unités des cibles (point ou séance). La savane n'a
+que deux séances de tir : pas d'intervalle pour elle seule (`SANS_INTERVALLE`).
 
 Sorties (rapports/swarm-janvier/injection/) : `courbes.csv`, `niveaux.csv`, `ecarts.csv`,
 `nuit.csv`, `heures.csv`, `temoins.csv`, `points.csv`, `grand_fond.csv`, `debit_rare.csv`,
@@ -21,6 +22,7 @@ TIRAGES = 1000
 DEBITS = (1.0, 10.0)  # fausses alarmes par heure
 METHODES = {"tirs": ("perch", "logistique", "double_fenetre"), "kwata": ("perch", "logistique")}
 JEUX = {"tirs": I.JEUX_TIRS, "kwata": I.JEUX_KWATA}
+SANS_INTERVALLE = ("savane",)
 
 
 def charger_fond() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -90,6 +92,17 @@ def bornes(v: np.ndarray, part: float = 0.95) -> tuple[float, float]:
     return tuple(np.quantile(v, q, method="nearest").tolist()) if len(v) else (np.nan, np.nan)
 
 
+def bornes_du_jeu(jeu: str, v: np.ndarray) -> tuple[float, float]:
+    """Bornes des tirages (tout sauf la mesure, en tête) ; rien pour un jeu de deux séances."""
+    return (np.nan, np.nan) if jeu in SANS_INTERVALLE else bornes(v[1:])
+
+
+def unites_de_tirage(unite: pd.Series) -> pd.Series:
+    """Les unités à tirer avec remise : en savane, les trois armes ont été tirées dans le même
+    enregistrement, donc « seance/AR/proche » et « seance/shotgun/proche » n'en font qu'une."""
+    return unite.str.replace(r"^seance/.+/", "seance/", regex=True)
+
+
 def etudier(quoi: str, t: pd.DataFrame, m: pd.DataFrame, tables: dict) -> None:
     tete = pd.read_parquet(I.SORTIE / f"tete_{quoi}.parquet")
     plan = pd.read_parquet(I.SORTIE / f"plan_{quoi}.parquet")
@@ -102,7 +115,7 @@ def etudier(quoi: str, t: pd.DataFrame, m: pd.DataFrame, tables: dict) -> None:
     w_cible, mel = {}, {}
     for jeu in JEUX[quoi]:
         g = plan[plan["jeu"] == jeu]
-        codes = pd.factorize(cibles["unite"])[0][g["cible"]]
+        codes = pd.factorize(unites_de_tirage(cibles["unite"]))[0][g["cible"]]
         codes = pd.factorize(codes)[0]
         w_cible[jeu] = poids_tires(codes, TIRAGES, rng)[:, codes]
         mel[jeu] = {str(v): scores_melanges(quoi, jeu, str(v), tete) for v in I.NIVEAUX}
@@ -143,7 +156,7 @@ def etudier(quoi: str, t: pd.DataFrame, m: pd.DataFrame, tables: dict) -> None:
                                 "niveau": v,
                                 "part": p[0],
                                 "couples": int(oui.sum()),
-                                **dict(zip(("bas", "haut"), bornes(p[1:]), strict=True)),
+                                **dict(zip(("bas", "haut"), bornes_du_jeu(jeu, p), strict=True)),
                             }
                         )
                 moyenne = np.mean(list(par_jeu.values()), axis=0)
@@ -174,7 +187,7 @@ def etudier(quoi: str, t: pd.DataFrame, m: pd.DataFrame, tables: dict) -> None:
                                 "jeu": jeu,
                                 "part": but,
                                 "niveau": v[0],
-                                **dict(zip(("bas", "haut"), bornes(v[1:]), strict=True)),
+                                **dict(zip(("bas", "haut"), bornes_du_jeu(jeu, v), strict=True)),
                             }
                         )
             for jeu in JEUX[quoi]:
@@ -232,7 +245,7 @@ def etudier(quoi: str, t: pd.DataFrame, m: pd.DataFrame, tables: dict) -> None:
             )
         if groupe.startswith("nuit"):
             e = v - moitie[debit, methode, groupe.replace("nuit", "midi"), jeu, but]
-            a, b = bornes(e[1:])
+            a, b = bornes_du_jeu(jeu, e)
             tables["nuit"].append(
                 {
                     "debit": debit,

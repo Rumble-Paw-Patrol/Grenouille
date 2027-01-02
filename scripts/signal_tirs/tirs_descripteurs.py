@@ -204,6 +204,38 @@ def lire(chemin: Path, jeu: str) -> tuple[np.ndarray, np.ndarray, int]:
     return x, x[d : d + round(duree * sr)], sr
 
 
+def tirs_de_savane(f: pd.DataFrame) -> pd.DataFrame:
+    """Arme, distance et seconde de début des extraits de tirs, lues dans le nom du fichier : le
+    point et le site de la base ne donnent plus la distance une fois les séances corrigées."""
+    noms = f.loc[(f["jeu"] == "savane") & (f["y"] == 1), "path"]
+    out = noms.str.extract(
+        r"savane-(?P<arme>.+?)-?(?P<distance>\d+)m-.*from-(?P<debut>\d+)s-to-\d+s\.wav$"
+    )
+    if out.isna().any(axis=None):
+        raise ValueError("savane : nom de fichier sans arme, distance ou seconde")
+    return out.astype({"distance": int, "debut": int})
+
+
+def par_seance(f: pd.DataFrame) -> pd.Series:
+    """Les points, ceux de savane étant réunis par séance de tir (10 et 50 m ; 150 et 350 m) ou par
+    date d'orage : deux séances et trois dates, d'après les noms de fichiers."""
+    out = f["point"].copy()
+    tirs = tirs_de_savane(f)
+    out.loc[tirs.index] = np.where(tirs["distance"] < 100, "savane/tirs-pres", "savane/tirs-loin")
+    orages = f.loc[(f["jeu"] == "savane") & (f["y"] == 0), "path"]
+    jours = orages.str.extract(r"(\d+)oct")[0]
+    if jours.isna().any():
+        raise ValueError("savane : orage sans date dans le nom de fichier")
+    out.loc[orages.index] = "savane/orage-" + jours + "oct"
+    return out
+
+
+def fichiers_ranges() -> pd.DataFrame:
+    """`fichiers.parquet`, points de savane par séance même si la table date d'avant la règle."""
+    f = pd.read_parquet(SORTIE / "fichiers.parquet")
+    return f.assign(point=par_seance(f))
+
+
 def fichiers(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     """Une ligne par fichier jugé : vérité, jeu, point, chemin ; ceux du benchmark du kit."""
     from kit.evaluation.head_benchmark import benchmark_data
@@ -213,7 +245,8 @@ def fichiers(con: sqlite3.Connection, cfg: dict) -> pd.DataFrame:
     r = pd.read_sql_query(
         "SELECT recording_id, path, dataset AS jeu, site FROM recordings", con
     ).set_index("recording_id")
-    return f.join(r).sort_values("path").reset_index()
+    f = f.join(r).sort_values("path").reset_index()
+    return f.assign(point=par_seance(f))
 
 
 def choisir_templates(f: pd.DataFrame) -> pd.DataFrame:

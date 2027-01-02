@@ -82,7 +82,7 @@ def main() -> None:
     from kit.evaluation.head_benchmark import benchmark_data
 
     con = D.connecter(chemins["db"])
-    f = pd.read_parquet(D.SORTIE / "fichiers.parquet")
+    f = D.fichiers_ranges()
     lots = sorted((chemins["logits"] / D.ENCODEUR).glob("lot_*.parquet"))
     logits = pd.concat([pd.read_parquet(p, columns=["window_id", CLASSE]) for p in lots])
     for enc in (D.ENCODEUR, *AUTRES):
@@ -90,7 +90,8 @@ def main() -> None:
         if sortie.exists():
             continue
         d, X, _ = benchmark_data(con, cfg, enc, target="coup_de_feu")
-        d = d.merge(f[["recording_id", "jeu"]], on="recording_id", validate="many_to_one")
+        d = d.drop(columns="point").merge(
+            f[["recording_id", "jeu", "point"]], on="recording_id", validate="many_to_one")
         if enc == D.ENCODEUR:
             d = d.merge(logits, on="window_id", how="left", validate="one_to_one")
             stock = d.groupby("recording_id")[CLASSE].max().rename("logit_stock")

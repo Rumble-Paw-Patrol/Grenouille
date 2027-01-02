@@ -3,7 +3,8 @@
     uv run --no-sync python scripts/signal_tirs/tirs_etude.py                    (2 minutes environ)
 
 Protocole : PROTOCOLE.md. Un jeu tenu à l'écart à la fois ; AP par fichier, moyenne des quatre
-jeux à poids égal ; intervalle par tirage avec remise des points dans chaque jeu.
+jeux à poids égal ; intervalle par tirage avec remise des points dans chaque jeu (en savane, des
+deux séances de tir et des trois dates d'orage : trop peu pour un intervalle de ce jeu seul).
 
 Sorties (rapports/swarm-janvier/signal-tirs/) : `scores.parquet`, `ap.csv`, `jeux.csv`,
 `comparaisons.csv`, `descriptif.csv`, `rappels.csv`, `raccourcis.csv`, `egalise.csv`,
@@ -24,6 +25,7 @@ COMPARAISONS = (("fusion_tout", "tete"), ("fusion_rangs", "tete"), ("logit_signa
 REPERES = {"tete_birdnet24": "birdnet-bacpipe1.3.5", "tete_birdnet301": "birdnet_v3_0-3.0.1"}
 PERTE_PERMISE = 0.02
 FAUSSES_ALERTES = 0.10
+SANS_INTERVALLE = ("savane",)  # deux séances de tir : un intervalle de ce jeu seul ne vaut rien
 
 
 # --- Mesures --------------------------------------------------------------------------------------
@@ -109,7 +111,7 @@ def rangs(s: np.ndarray) -> np.ndarray:
 
 
 def charger() -> pd.DataFrame:
-    f = pd.read_parquet(D.SORTIE / "fichiers.parquet")
+    f = D.fichiers_ranges()
     d = pd.concat([pd.read_parquet(D.SORTIE / f"descripteurs_{j}.parquet") for j in D.JEUX])
     t = f.merge(d, on="recording_id", validate="one_to_one")
     t = t.merge(pd.read_parquet(D.SORTIE / "logit.parquet"), on="recording_id",
@@ -237,7 +239,7 @@ def main() -> None:
         egal[jeu == j] = poids_a_raccourci_egal(y[jeu == j], raccourci[jeu == j])
 
     resume_ap, jeux, egalise, rappels, tirees, par_jeu = [], [], [], [], {}, {}
-    distance = t["site"].str.extract(r"(\d+)m$")[0].where((t["jeu"] == "savane") & (t["y"] == 1))
+    distance = D.tirs_de_savane(t)["distance"].reindex(t.index)
     signales = {}
     for nom in noms:
         s = scores[nom].to_numpy(float)
@@ -246,7 +248,7 @@ def main() -> None:
         resume_ap.append({"methode": nom, "ap": par_jeu[nom].mean(), "bas": bas, "haut": haut})
         e = ap_des_jeux(t, s, egal[None])[0]
         for k, j in enumerate(D.JEUX):
-            b, h = bornes(tirees[nom][:, k])
+            b, h = (np.nan,) * 2 if j in SANS_INTERVALLE else bornes(tirees[nom][:, k])
             ici = jeu == j
             r, signale = rappel(y[ici], s[ici], FAUSSES_ALERTES)
             signales.setdefault(nom, np.zeros(len(t), bool))[ici] = signale
@@ -319,7 +321,7 @@ def main() -> None:
         }  # fmt: skip
     orages = {
         nom: pd.Series(signales[nom]).groupby(
-            t["site"].where((t["jeu"] == "savane") & (t["y"] == 0))).mean().to_dict()
+            t["path"].str.extract(r"savane-storm-(.+)-segment")[0]).mean().to_dict()
         for nom in ("signal_appris", "logit", "tete")
     }  # fmt: skip
     resume = {

@@ -76,7 +76,7 @@ Pour l'atèle, la force du cri domine : de 85 à 105 dB à 1 m, la portée effic
 
 ## Ce que cela change aux plans de suivi
 
-- **[Tirs](../plan_suivi_tirs/RAPPORT.md).** Le plan suppose 1,2 km, et 500 m comme cas défavorable. Le centre du modèle est entre les deux. À chasse égale, un point entendrait 0,4 fois ce que suppose le plan (de 0,14 à 1,2 fois sur la fourchette). Il faut donc lire aussi les lignes défavorables du plan. Au seuil d'une fausse alarme par heure, le centre (360 m) est même sous le cas défavorable.
+- **[Tirs](../plan_suivi_tirs/RAPPORT.md).** Le plan présente 1,2 km et 500 m à égalité. Le centre du modèle est entre les deux. À chasse égale, un point entendrait 0,4 fois ce que suppose le plan à 1,2 km (de 0,14 à 1,2 fois sur la fourchette). Il faut donc lire aussi les lignes défavorables du plan. Au seuil d'une fausse alarme par heure, le centre (360 m) est même sous les 500 m.
 - **[Kwata](../plan_suivi_kwata/RAPPORT.md).** Le plan suppose que tout cri est capté à moins de 100 m et aucun au-delà, avec des essais à 50 et 200 m. L'ordre de grandeur est le même, mais un cri sur deux serait déjà perdu à 30 m, et quelques-uns seraient retrouvés à 200 m.
 
 ## Mesurer la vraie portée sur place

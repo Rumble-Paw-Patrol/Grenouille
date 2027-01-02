@@ -12,8 +12,8 @@ une colonne de scores (--colonne) et, si possible, une colonne qui nomme l'enreg
 Budget : des extraits de longueur fixe, 15 s (--duree). Avec --enregistrement et --debut, chaque
 enregistrement est découpé en tranches de 15 s ; un passage va à la tranche qui contient son milieu,
 et la note d'un extrait est celle de son meilleur passage. 100 extraits font donc 25 minutes
-d'écoute au plus, et le programme affiche la durée à écouter. Sans ces deux colonnes, un passage =
-un extrait de 5 s.
+de son au plus. Écouter, regarder et répondre prend plus longtemps : le programme affiche les deux
+durées. Sans ces deux colonnes, un passage = un extrait de 5 s.
 
 Petit lot : si le budget couvre tous les extraits, rien n'est trié et le programme le dit.
 
@@ -50,6 +50,7 @@ if str(ICI) not in sys.path:
 import regles as R  # noqa: E402
 
 RARETES = (1e-1, 1e-2, 1e-3, 1e-4, 1e-5)
+SECONDES_PAR_EXTRAIT = 62  # 1 112 écarts entre deux réponses, A. blanci, extraits de 30 s
 
 
 def lire(chemin: Path, colonnes: list[str]) -> pd.DataFrame:
@@ -104,6 +105,12 @@ def extraits(t: pd.DataFrame, colonne: str, enr: str | None, debut: str | None,
         "fin_s": np.minimum(e["dernier"], (e["_t"] + 1) * duree),
         "meilleur_debut_s": e["meilleur_debut_s"], "passages": e["passages"], colonne: e["note"],
     }).sort_values(colonne, ascending=False, kind="stable").reset_index(drop=True)  # fmt: skip
+
+
+def travail(n: int) -> str:
+    """Temps d'écoute de `n` extraits à SECONDES_PAR_EXTRAIT, en clair."""
+    m = round(n * SECONDES_PAR_EXTRAIT / 60)
+    return f"{m} minutes" if m < 90 else f"{nombre(m / 60)} heures"
 
 
 def minutes(e: pd.DataFrame) -> float:
@@ -217,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"À écouter : {len(liste)} extraits sur {len(tous)}, {ecoute:.0f} minutes d'audio, "
           f"{nombre(100 * ecoute / total)} % du lot, {nombre(len(liste) / heures)} extraits "
           "par heure")  # fmt: skip
+    print(f"Temps de travail : environ {travail(len(liste))}, à {SECONDES_PAR_EXTRAIT} s par "
+          "extrait (mesuré sur A. blanci, extraits de 30 s ; à chronométrer ici)")  # fmt: skip
     if len(liste) == len(tous):
         print("ATTENTION : le budget couvre tout le lot. Rien n'est trié, ce seuil ne sert à "
               "rien : baisser --budget, ou tout écouter.")  # fmt: skip

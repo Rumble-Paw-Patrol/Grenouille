@@ -174,9 +174,9 @@ Aucun seuil n'est réglé. La sortie classe les sons, elle ne dit pas « présen
 
 ### Erreurs connues
 
-- Elle a surtout retenu ces quatre jeux. Dans l'étude sur les coups de feu, son écart avec la sortie directe est de −0,19, de −0,24 à −0,13. ([source](../../../scripts/signal_tirs/RAPPORT.md))
+- Elle a surtout retenu ces quatre jeux. Dans l'étude sur les coups de feu, son écart avec la sortie directe est de −0,19, de −0,23 à −0,14. ([source](../../../scripts/signal_tirs/RAPPORT.md))
 - Le Belize fait la plus grande part de ses exemples : ses sons s'arrêtent à 4 kHz, et leurs négatifs comprennent les fausses alarmes d'un autre détecteur. ([source](../../../documentation/tirs-pluie-kwata/jeux-importes.md))
-- Sa régularisation est la plus forte de la grille essayée : plus fort n'a pas été essayé.
+- Son réglage explique une grande part de son retard. Avec une régularisation plus forte, choisie en écartant des jeux entiers, la même recette passe de 0,57 à 0,74 d'AP, sans dépasser la sortie directe de Perch (0,77). La tête rangée garde le réglage du kit. ([source](../../../scripts/tete_partant_de_perch/RAPPORT.md))
 
 ### Identité
 

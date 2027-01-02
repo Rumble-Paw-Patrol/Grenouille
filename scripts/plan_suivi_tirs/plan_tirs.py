@@ -4,8 +4,9 @@
     uv run --no-sync python scripts/plan_suivi_tirs/plan_tirs.py --n 200    (essai rapide)
     uv run --no-sync python scripts/plan_suivi_tirs/plan_tirs.py --seulement zeros robustesse
 
-Écrit sept tableaux dans rapports/swarm-janvier/plan-suivi-tirs/ (ou --sortie) : `bioko.csv`,
-`zeros.csv`, `variantes.csv`, `budget.csv`, `robustesse.csv`, `methodes.csv`, `grille.csv`.
+Écrit neuf tableaux dans rapports/swarm-janvier/plan-suivi-tirs/ (ou --sortie) : `bioko.csv`,
+`zeros.csv`, `variantes.csv`, `budget.csv`, `robustesse.csv`, `methodes.csv`, `grille.csv`,
+`portee.csv` (les plans du rapport à 500 m et à 1,2 km) et `rappels.csv` (rappel sous 50 %).
 Aucune donnée du projet n'est lue.
 """
 
@@ -37,6 +38,9 @@ BIOKO = np.array([
 CONGO = (1,) * 65 + (2,) * 9 + (3,) * 2 + (6, 8, 8, 9, 13, 23, 32, 35, 40, 56)
 # Plans discutés dans le rapport : points, semaines, groupes de points écoutés à des dates
 # différentes (3 groupes de 8 points : 8 enregistreurs déplacés deux fois).
+PORTEE_KM = 1.2  # portée supposée des fréquences publiées
+PORTEES_KM = (0.5, 0.735, PORTEE_KM)  # 0,735 : centre calculé par scripts/portee_detecteurs
+RAPPELS = (0.8, 0.5, 0.3, 0.17, 0.1, 0.01)
 PLANS = ((4, 13, 1), (12, 13, 1), (24, 4, 1), (24, 4, 3), (24, 13, 1), (32, 26, 1))
 
 
@@ -207,6 +211,11 @@ def congo(c: Cas) -> Cas:
     return replace(c, tailles=CONGO, par_sortie=float(np.mean(CONGO)))
 
 
+def a_portee(c: Cas, km: float) -> Cas:
+    """Le même cas avec une autre portée : les tirs audibles suivent la surface écoutée."""
+    return replace(c, frequence=c.frequence * (km / PORTEE_KM) ** 2)
+
+
 def mondes(c: Cas) -> dict[str, Cas]:
     """Les hypothèses dont dépendent les conseils du rapport, pour un plan donné."""
     return {
@@ -244,7 +253,7 @@ def variantes() -> dict[str, Cas]:
         "0,1 fausse alarme par jour": replace(c, fausses_par_jour=0.1),
         "1 fausse alarme par jour": replace(c, fausses_par_jour=1),
         "10 fausses alarmes par jour": replace(c, fausses_par_jour=10),
-        "portée de 500 m": replace(c, frequence=c.frequence * (0.5 / 1.2) ** 2),
+        "portée de 500 m": a_portee(c, 0.5),
         "nuit, 2/3 des tirs": replace(c, methode="nuit"),
         "nuit, 1/2 des tirs": replace(c, methode="nuit", part_nuit=0.5),
         "nuit, 1/10 des tirs": replace(c, methode="nuit", part_nuit=0.1),
@@ -298,11 +307,23 @@ def table_budget(n: int) -> list[dict]:
             for p, s in ((4, 26), (8, 13), (13, 8), (26, 4), (52, 2))]  # fmt: skip
 
 
+def table_portee(n: int) -> list[dict]:
+    """Les plans du rapport, et de plus grands, selon la portée : même chasse, moins de tirs
+    audibles quand l'enregistreur entend moins loin. `frequence_monde` : à la portée de 1,2 km."""
+    plans = [(4, 4), (8, 13), *((p, s) for p, s, g in PLANS if g == 1)]
+    plans += [(48, 13), (64, 13), (96, 13), (48, 26), (32, 52)]
+    return [{"portee_km": km, "frequence_monde": f} | evaluer(a_portee(Cas(f, p, s), km), n)
+            for km in PORTEES_KM for f in (0.08, 0.6, 1.6) for p, s in plans]  # fmt: skip
+
+
 TABLES = {
     "bioko": lambda n: [{"grandeur": k, "valeur": v} for k, v in bioko().items()],
     "zeros": table_zeros,
     "variantes": lambda n: [{"variante": k} | evaluer(c, n) for k, c in variantes().items()],
     "budget": table_budget,
+    "portee": table_portee,
+    "rappels": lambda n: [{"rappel": r} | evaluer(Cas(f, rappel=r), n) for r in RAPPELS
+                          for f in (0.08, 0.6, 1.6)],
     "robustesse": lambda n: [{"hypothese": k, "groupes": g} | evaluer(c, n) for p, s, g in PLANS
                              for k, c in mondes(Cas(1.6, p, s, groupes=g)).items()],
     "methodes": lambda n: [evaluer(Cas(f, methode=m), n) for f in FREQUENCES.values()

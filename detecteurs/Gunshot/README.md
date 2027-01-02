@@ -22,9 +22,9 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 
 ## Traitement du signal : essayé, non retenu
 
-Étude du 01/01/2027 ([`scripts/signal_tirs/RAPPORT.md`](../../scripts/signal_tirs/RAPPORT.md), décision n° 299, à relire par Léonard). Méthode : 11 452 fichiers de quatre jeux publics, dont 1 088 avec un tir (une seule écoute par fichier, encore valable), 552 unités de tirage, dont 474 jours du Belize, un jeu tenu à l'écart à la fois ; précision moyenne (AP) calculée dans chaque jeu puis moyennée.
+Étude du 01/01/2027 ([`scripts/signal_tirs/RAPPORT.md`](../../scripts/signal_tirs/RAPPORT.md), décision n° 299, à relire par Léonard). Méthode : 11 452 fichiers de quatre jeux publics, dont 1 088 avec un tir (une seule écoute par fichier, encore valable), 539 unités de tirage, dont 474 jours du Belize et seulement deux séances de tir en savane, un jeu tenu à l'écart à la fois ; précision moyenne (AP) calculée dans chaque jeu puis moyennée.
 
-- **La référence reste la sortie « coup de feu » de Perch 2.0, sans entraînement** : AP de 0,77, contre 0,58 pour une logistique sur ses embeddings, 0,47 pour sept mesures du son apprises ensemble, 0,69 pour la meilleure mesure seule (la double fenêtre) et 0,14 au hasard.
+- **La référence reste la sortie « coup de feu » de Perch 2.0, sans entraînement** : AP de 0,77, contre 0,58 pour une logistique sur ses embeddings avec le réglage du kit (0,74 si la régularisation se choisit en écartant des jeux entiers, toujours sans dépasser Perch : [étude](../../scripts/tete_partant_de_perch/RAPPORT.md)), 0,47 pour sept mesures du son apprises ensemble, 0,69 pour la meilleure mesure seule (la double fenêtre) et 0,14 au hasard.
 - **Ajouter ces mesures à Perch ne montre aucun gain**, dans aucune des trois fusions prévues d'avance.
 - **Pas de premier tri par le signal non plus** : en laissant passer la moitié des sons sans tir, il ne retrouve que 85 % des tirs du Belize et 70 % des extraits de tirs de la savane, contre 99 % et 100 % pour Perch.
 - **À rouvrir** si les écoutes de nos sites montrent que Perch rate des tirs forts et secs : à Albufera, une simple double fenêtre (20 ms comparées aux 500 ms d'avant) fait mieux que lui, 0,91 contre 0,55.
@@ -34,9 +34,9 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 
 Jeux publics ou simulations, faites en autonomie, à relire par Léonard.
 
-- [Quel seuil ?](../../scripts/seuils_projets/RAPPORT.md) Le réglage en service signale 96 extraits de 5 s sur 100 en Guyane ; proposition : partir du temps d'écoute qu'on accepte.
-- [Tirs ajoutés au fond de nos sites](../../scripts/injection_fond_guyane/RAPPORT.md) : à une fausse alarme par heure, Perch retrouve la moitié des tirs à 25 dB au-dessus du fond.
-- [Combien d'enregistreurs et de semaines](../../scripts/plan_suivi_tirs/RAPPORT.md) pour suivre la chasse (simulation).
+- [Quel seuil ?](../../scripts/seuils_projets/RAPPORT.md) Le réglage en service signale 96 extraits de 5 s sur 100 en Guyane ; règle retenue (n° 311) : un budget d'écoute, les 100 extraits de 15 s les mieux notés de chaque lot, soit 25 minutes de son et environ 1 h 45 de travail à une minute par extrait. Le nombre 0,14 proposé pour `detecteur.yaml` n'est qu'un garde-fou contre un modèle qui signale tout.
+- [Tirs ajoutés au fond de nos sites](../../scripts/injection_fond_guyane/RAPPORT.md) : à une fausse alarme par heure, Perch retrouve la moitié des tirs à 25 dB au-dessus du fond, et à 16 dB si l'on accepte d'écouter dix fois plus.
+- [Combien d'enregistreurs et de semaines](../../scripts/plan_suivi_tirs/RAPPORT.md) pour suivre la chasse (simulation), à 500 m comme à 1,2 km de portée, avec les piles, les cartes et le temps d'écoute.
 - [Détecter par templates](../../scripts/temoin_templates/RAPPORT.md) : moins bien que Perch sans entraînement.
 - [Banc encodeurs × têtes](../../scripts/banc_projets/PROTOCOLE.md) : le protocole, écrit avant tout résultat ; les résultats n'y sont pas encore.
 
@@ -89,7 +89,7 @@ Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un no
 
 ## Limites
 
-- Les scores s'effondrent hors du site d'apprentissage : précision 0,85 en validation au Belize, 0,57 sur un site à plus de 60 km (35 alertes ; Katsis et al. 2022). Portée fiable d'environ 500 m, 0,8 à 1,5 km au mieux, et un tir est 20 dB plus fort dans l'axe du canon que derrière le tireur. Faux amis : branches qui cassent, chutes d'arbres, coups sourds, tambourinage de pics, gouttes, insectes contre le micro, voix, tonnerre, feux d'artifice. L'effet d'un tir proche sur le rapport « étouffé » n'est pas mesuré.
+- Les scores s'effondrent hors du site d'apprentissage : précision 0,85 en validation au Belize, 0,57 sur un site à plus de 60 km (35 alertes ; Katsis et al. 2022). Portée fiable d'environ 500 m, 0,8 à 1,5 km au mieux dans les études publiées, jamais mesurée pour nos enregistreurs, et un tir est 20 dB plus fort dans l'axe du canon que derrière le tireur. Faux amis : branches qui cassent, chutes d'arbres, coups sourds, tambourinage de pics, gouttes, insectes contre le micro, voix, tonnerre, feux d'artifice. L'effet d'un tir proche sur le rapport « étouffé » n'est pas mesuré.
 - Réglages de départ : bande, durées et agrégation sont à vérifier sur les premières annotations (`kit <dossier> onsets`, `check-grid`, notebooks d'exploration) ; le seuil des débuts de notes (`onset_k_mad`) n'est sourcé pour aucune cible.
 
 ## Ce qui n'est jamais committé

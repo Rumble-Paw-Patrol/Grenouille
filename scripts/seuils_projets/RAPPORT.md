@@ -6,7 +6,7 @@
 
 - **Le seuil actuel ne trie presque rien en Guyane.** Au réglage en service, les modèles signalent 96 extraits de 5 s sur 100 (coups de feu), 85 (pluie) et 99 (kwata). Personne n'a encore écouté ces extraits : on ne sait pas combien sont justes, mais un tri qui garde presque tout ne fait gagner aucun temps.
 - **Un seuil réglé sur des jeux publics ne tient pas sa promesse ailleurs.** Réglé pour 20 fausses alarmes par heure, le modèle des coups de feu en donne 317 au Belize et aucune au Vietnam.
-- **Règle proposée : partir du temps d'écoute.** On choisit combien d'extraits de 15 s on veut écouter, par exemple 100 par lot d'enregistrements, et on prend les mieux notés de ce lot. Le temps d'écoute est alors sûr : 25 minutes au plus. La part d'extraits justes reste inconnue jusqu'à l'écoute.
+- **Règle proposée : partir du temps d'écoute.** On choisit combien d'extraits de 15 s on veut écouter, par exemple 100 par lot d'enregistrements, et on prend les mieux notés de ce lot. Le volume est alors connu d'avance : 25 minutes de son au plus, soit environ 1 h 45 de travail si chaque extrait prend une minute, réponse comprise. C'est la seule règle retenue pour régler le tri. La part d'extraits justes reste inconnue jusqu'à l'écoute.
 
 ![En haut, 85 à 99 extraits de Guyane sur 100 sont signalés aujourd'hui. En bas, un seuil réglé pour 20 fausses alarmes par heure en donne de 0 à 317 selon le jeu.](figures/seuils.png)
 
@@ -67,17 +67,17 @@ Pour les coups de feu, Perch sans entraînement classe mieux dans les quatre jeu
 
 ## Proposition
 
-**1. Tout de suite, sans rien régler : écouter les mieux notés.** Le programme `seuil_budget.py` donne le seuil pour un budget, la liste à écouter et ce qu'on peut en attendre. Il affiche la durée à écouter, et dit quand le budget est trop petit, ou trop grand, pour la part de cibles retrouvées que l'on suppose :
+**1. Tout de suite, sans rien régler : écouter les mieux notés, plus 30 extraits tirés au hasard si l'on veut une fréquence.** Les mieux notés servent à trouver le son ; seuls, ils ne disent jamais dans quelle part des enregistrements il est. Les 30 au hasard le disent, avec un intervalle large ([documentation/nouvelle-cible.md](../../documentation/nouvelle-cible.md)). Les files d'écoute déjà tirées suivent une autre règle, des tranches de score, faite pour estimer ; on les écoute comme elles sont. Le programme `seuil_budget.py` donne le seuil pour un budget, la liste à écouter et ce qu'on peut en attendre. Il affiche la durée à écouter, et dit quand le budget est trop petit, ou trop grand, pour la part de cibles retrouvées que l'on suppose :
 
     uv run --no-sync python scripts/seuils_projets/seuil_budget.py scores.parquet --colonne score --enregistrement recording_id --debut offset_s --budget 100 --liste a_ecouter.csv
 
 Un passage sans score est laissé de côté, et compté. Un passage noté sans nom d'enregistrement ou sans début arrête le programme, qui en donne le nombre : il ne pourrait pas être retrouvé pour l'écoute, et le retirer fausserait le tri.
 
-Point de départ : 100 extraits par lot pour chaque cible. C'est un choix. Chaque enregistrement est découpé en extraits de 15 s, notés par leur meilleur passage : 100 extraits font donc 25 minutes d'écoute au plus, quelle que soit la taille du lot. Vérifié avec les modèles en service sur des lots de 30, 60, 100, 300 et 6 753 enregistrements de 2 minutes : 100 extraits et 25 minutes à chaque fois, pour les trois cibles.
+Point de départ : 100 extraits par lot pour chaque cible. C'est un choix. Chaque enregistrement est découpé en extraits de 15 s, notés par leur meilleur passage : 100 extraits font donc 25 minutes de son au plus, quelle que soit la taille du lot. **Le travail est plus long** : 62 secondes par extrait en moyenne entre deux réponses dans nos écoutes d'*A. blanci* (1 112 écarts), soit environ 1 h 45 pour 100. Cette mesure vient d'une autre espèce et d'extraits de 30 s : chronométrer les 20 premiers. Vérifié avec les modèles en service sur des lots de 30, 60, 100, 300 et 6 753 enregistrements de 2 minutes : 100 extraits et 25 minutes de son à chaque fois, pour les trois cibles.
 
 **Le lot doit être bien plus grand que le budget.** Une heure d'enregistrement ne compte que 240 extraits : en écouter 100, c'est déjà écouter 42 % du lot. Le tri devient utile à partir de quelques heures (5 % du lot pour 8 heures). Si le budget couvre tout le lot, le programme prévient que rien n'est trié. Un son coupé par le bord d'un extrait peut s'entendre mal : la liste donne aussi le début du meilleur passage. Si aucun n'est juste, la précision du haut du classement est au plus de 3,6 sur 100 (Clopper et Pearson, 1934).
 
-**2. Dans les `detecteur.yaml`, un garde-fou.** Le kit ne connaît pas encore la règle du budget. En attendant, la règle C s'écrit avec des réglages qui existent déjà. Elle ne garantit pas le nombre de fausses alarmes, mais elle évite de tout signaler. La section `decision` deviendrait :
+**2. Dans les `detecteur.yaml`, un garde-fou, pas une règle.** On ne règle pas le tri avec ce nombre : c'est le budget qui le règle. Le kit ne connaît pas encore la règle du budget. En attendant, la règle C s'écrit avec des réglages qui existent déjà. Elle ne garantit pas le nombre de fausses alarmes, mais elle évite de tout signaler. La section `decision` deviendrait :
 
     decision:
       min_precision: 0.1      # Rain : garder 0.8
@@ -86,7 +86,7 @@ Point de départ : 100 extraits par lot pour chaque cible. C'est un choix. Chaqu
       extract_s: 5
       max_false_positives: 0.14
 
-Les trois dernières lignes sont les mêmes pour Gunshot, Kwata et Rain. `max_false_positives` se lit « pour 100 extraits sans la cible » : avec 720 extraits de 5 s par heure, 0,14 promet 1 fausse alarme par heure. Avec `unit`, `min_precision` ne sert plus ; il reste écrit pour revenir en arrière. Le commentaire au-dessus de la section est à réécrire aussi.
+Les trois dernières lignes sont les mêmes pour Gunshot, Kwata et Rain. `max_false_positives` se lit « pour 100 extraits sans la cible » : avec 720 extraits de 5 s par heure, 0,14 correspond, sur le papier, à 1 fausse alarme par heure ; cette promesse ne tient presque jamais d'un jeu à l'autre (7 cas sur 78, plus haut). Avec `unit`, `min_precision` ne sert plus ; il reste écrit pour revenir en arrière. Le commentaire au-dessus de la section est à réécrire aussi.
 
 | Projet | Seuil actuel | Seuil proposé (estimé) | Extraits signalés par heure en Guyane, avant | Après | Part des extraits avec la cible trouvés, jeux publics mélangés |
 |---|---|---|---|---|---|

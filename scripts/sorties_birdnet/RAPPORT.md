@@ -73,7 +73,7 @@ Les 1 704 fichiers relus (205 avec un tir) :
 
 6 845 fichiers notés, dont 4 074 avec de la pluie, 111 points.
 
-| AP (hasard) | BE-Ambient | EDANSA | ESC-50 | hardRain Brésil | hardRain Java | moyenne |
+| AP (hasard) | BE-Ambient | EDANSA | ESC-50 | hardRain Brésil | hardRain Java | moyenne des cinq jeux |
 |---|---|---|---|---|---|---|
 | fichiers (positifs) | 1 196 (408) | 1 368 (705) | 360 (40) | 1 921 (1 421) | 2 000 (1 500) | |
 | Perch 2.0, `Rain` | 0,98 (0,34) | 0,75 (0,52) | 0,34 (0,13) | 1,00 (0,74) | 1,00 (0,75) | **0,81** [0,75 ; 0,86] |

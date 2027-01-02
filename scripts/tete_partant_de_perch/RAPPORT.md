@@ -87,8 +87,8 @@ Deux tiers des points d'écoute du jeu servent à écouter, un tiers à juger ; 
 
 ## Ce qui est proposé
 
-1. Garder la sortie de Perch pour classer les files d'écoute de tirs et de pluie tant qu'aucun son du lieu n'est écouté.
-2. Viser 50 tirs confirmés sur nos sites, avec 200 sons sans tir, pour apprendre la tête locale qui part de Perch. Un premier essai peut se faire dès 20 tirs et 80 sons sans tir, sans rien en promettre. Dans les deux cas, la juger sur des points d'écoute qui n'ont pas servi, et ne l'adopter que si elle y gagne.
+1. Garder la sortie de Perch pour classer les files d'écoute de tirs et de pluie tant qu'aucun son du lieu n'est écouté. Si l'on a des exemples, faire aussi une seconde liste tirée d'eux, surtout pour la pluie : en Alaska, les exemples en ont trouvé 17 et Perch 8 en 50 écoutes ([documentation/nouvelle-cible.md](../../documentation/nouvelle-cible.md)).
+2. Les paliers communs à tous les sons restent ceux de cette même page : moins de 5 sons confirmés, chercher d'autres exemples ; de 5 à 30, un modèle aide seulement à trier ; 30 et plus, sur 5 points d'écoute au moins, on peut le juger. Le nombre qui suit est plus élevé parce que le but l'est aussi : **battre Perch, qui a déjà une classe pour ce son**. Viser 50 tirs confirmés sur nos sites, avec 200 sons sans tir, pour apprendre la tête locale qui part de Perch. Un premier essai peut se faire dès 20 tirs et 80 sons sans tir, sans rien en promettre. Dans les deux cas, la juger sur des points d'écoute qui n'ont pas servi, et ne l'adopter que si elle y gagne.
 3. Pour toute tête destinée à un lieu nouveau, choisir C en écartant des jeux ou des sites entiers, avec une grille qui descend à 0,0000001. Cela touche `kit/heads` et `config/default.yaml`, aujourd'hui gelés : rien n'y a été changé. L'effet sur A. blanci n'a pas été mesuré.
 
 ## Refaire les calculs

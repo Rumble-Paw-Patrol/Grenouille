@@ -32,7 +32,7 @@ Trois jeux comptent, parce qu'ils ont les deux sortes de fichiers et ne viennent
 
 ![Précision moyenne](figures/ap.png)
 
-| Précision moyenne (AP) | BE-Ambient | EDANSA | ESC-50 | Moyenne [intervalle à 95 %] |
+| Précision moyenne (AP) | BE-Ambient | EDANSA | ESC-50 | Moyenne des trois jeux [intervalle à 95 %] |
 |---|---|---|---|---|
 | hasard | 0,35 | 0,52 | 0,13 | 0,33 |
 | niveau 0,6-1,2 kHz | 0,61 | 0,55 | 0,16 | 0,44 [0,26 ; 0,55] |
@@ -41,6 +41,8 @@ Trois jeux comptent, parce qu'ils ont les deux sortes de fichiers et ne viennent
 | Perch 2.0, réponse « Rain » | 0,98 | 0,75 | 0,34 | 0,69 [0,58 ; 0,77] |
 | logistique sur Perch 2.0 | 1,00 | 0,90 | 0,31 | 0,74 [0,66 ; 0,76] |
 | logistique sur BirdNET 3.0.1 | 0,99 | 0,88 | 0,54 | 0,80 [0,70 ; 0,87] |
+
+La réponse « Rain » de Perch a d'autres moyennes ailleurs, avec les mêmes valeurs par jeu : 0,81 sur cinq jeux, avec les deux de hardRain ([sorties directes](../sorties_birdnet/RAPPORT.md)), et 0,77 sur quatre publications, où ces deux jeux ne comptent qu'une fois ([têtes](../tete_partant_de_perch/RAPPORT.md)). Une moyenne ne se compare qu'à une autre faite sur les mêmes jeux.
 
 Les intervalles viennent de 5 000 tirages avec remise des points d'écoute dans chaque jeu. Comparaisons appariées, corrigées par la méthode de Holm :
 

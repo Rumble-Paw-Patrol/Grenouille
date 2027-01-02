@@ -62,7 +62,7 @@ projets:
         extrait: "Ils ont été recoupés à 3 secondes, et Perch a été recalculé dessus : son AP au Vietnam passe de 1,00 à 0,99."
       - texte: "En savane, 200 extraits ne sont pas 200 tirs : les mêmes tirs ont souvent été enregistrés par deux appareils. Voir aussi les corrections, plus bas."
         source: scripts/signal_tirs/RAPPORT.md
-        extrait: "En savane, 200 extraits ne sont pas 200 tirs."
+        extrait: "En savane, 200 extraits ne sont pas 200 tirs, et il n'y a que deux séances de tir."
     corrections:
       - texte: "En savane, les 18 points d'écoute du tableau n'en font que 5 : deux séances de tir et trois dates d'orage. Le même tir y est souvent enregistré deux fois."
         source: documentation/tirs-pluie-kwata/jeux-importes.md
@@ -127,13 +127,15 @@ projets:
           - "Chercher des tirs sur nos sites : la sortie directe de Perch fait mieux, sans apprentissage."
           - "Annoncer la performance mesurée à l'intérieur des jeux appris."
         erreurs:
-          - texte: "Elle a surtout retenu ces quatre jeux. Dans l'étude sur les coups de feu, son écart avec la sortie directe est de −0,19, de −0,24 à −0,13."
+          - texte: "Elle a surtout retenu ces quatre jeux. Dans l'étude sur les coups de feu, son écart avec la sortie directe est de −0,19, de −0,23 à −0,14."
             source: scripts/signal_tirs/RAPPORT.md
-            extrait: "La tête apprise sur Perch est elle-même moins bonne que la sortie directe (−0,19, de −0,24 à −0,13), comme dans le rapport du 11 décembre."
+            extrait: "La tête apprise sur Perch est elle-même moins bonne que la sortie directe (−0,19, de −0,23 à −0,14), comme dans le rapport du 11 décembre."
           - texte: "Le Belize fait la plus grande part de ses exemples : ses sons s'arrêtent à 4 kHz, et leurs négatifs comprennent les fausses alarmes d'un autre détecteur."
             source: documentation/tirs-pluie-kwata/jeux-importes.md
             extrait: "(Belize s'arrête à 4 kHz, Savane à 8 kHz)"
-          - "Sa régularisation est la plus forte de la grille essayée : plus fort n'a pas été essayé."
+          - texte: "Son réglage explique une grande part de son retard. Avec une régularisation plus forte, choisie en écartant des jeux entiers, la même recette passe de 0,57 à 0,74 d'AP, sans dépasser la sortie directe de Perch (0,77). La tête rangée garde le réglage du kit."
+            source: scripts/tete_partant_de_perch/RAPPORT.md
+            extrait: "passe de 0,57 à 0,74 quand la force de la régularisation est choisie en écartant des jeux entiers, avec une grille bien plus basse. Il faut les deux changements : un seul n'apporte presque rien. Perch est à 0,77."
       "birdnet-bacpipe1.3.5:head:v1":
         nom: "Tête sur BirdNET 2.4 (Gunshot, v1)"
         usage: non

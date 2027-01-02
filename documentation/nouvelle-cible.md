@@ -87,7 +87,7 @@ uv run python scripts/nouvelle_cible/chercher.py sifflet bilan --nom tour1
 - **La recherche** dit combien de sons vous avez trouvés. Ce n'est pas une fréquence, car ces extraits ont été choisis.
 - **Le hasard** donne une fréquence, avec son intervalle exact à 95 % (Clopper et Pearson). Par exemple, 5 sur 20 veut dire 25 %, et la vraie valeur est sans doute entre 9 et 49 %. La fréquence compte les enregistrements où vous avez entendu le son en écoutant l'extrait proposé : si le son est ailleurs dans l'enregistrement, elle est trop basse.
 - **Si des extraits du tirage au hasard sont dans une autre file et pas encore écoutés**, le programme ne donne pas de fréquence : elle serait trop basse. Il dit ce qui reste à écouter.
-- **Zéro sur 30 au hasard ne prouve pas l'absence** : le son peut encore être dans près d'un enregistrement sur dix.
+- **Zéro sur 30 au hasard ne prouve pas l'absence** : le son peut encore être dans un peu plus d'un enregistrement sur dix (11,6 %, Clopper et Pearson, à 95 %).
 
 ## 7. Décider de la suite
 
@@ -96,6 +96,8 @@ uv run python scripts/nouvelle_cible/chercher.py sifflet bilan --nom tour1
 | Moins de 5 | Chercher d'autres exemples. Ne rien conclure. |
 | De 5 à 30 | Refaire un tour, en visant de nouveaux points d'écoute. Un modèle entraîné à ce stade (`uv run kit sifflet train --encoder perch_v2-bacpipe1.3.5`) aide à trier, mais le kit déclare son seuil provisoire. |
 | 30 et plus, sur 5 points d'écoute au moins | Entraîner un modèle et le juger sur des points d'écoute qu'il n'a pas vus. |
+
+**Si Perch a déjà une classe pour le son** (étape 3), un modèle doit faire mieux qu'elle pour servir. Pour les tirs, il a fallu 50 sons confirmés et 200 sons sans tir, sur des jeux publics ([étude](../scripts/tete_partant_de_perch/RAPPORT.md)). Avant cela, gardez la liste de Perch.
 
 Ces paliers sont des repères, pas des lois. Sur un oiseau du Vietnam, 31 bons exemples et 390 extraits sans l'oiseau ont donné un modèle utile, alors que 5 à 30 exemples avec autant d'extraits sans l'oiseau n'ont pas suffi ([Nguyen Chi et al. 2025](https://doi.org/10.1098/rstb.2024.0056)).
 

@@ -9,12 +9,11 @@
 4. `fusion_tout` refaite avec le score de la tête mis à la même échelle dans chaque jeu. Les scores
    d'apprentissage y viennent de trois têtes différentes, dont les échelles ne se valent pas.
 5. Rappel si le premier tri laisse passer la moitié des négatifs, au lieu de 10 %.
-6. Savane : extraits qui sont une seconde prise du même tir, et intervalles refaits en tirant les
-   séances (arme, appareils proches ou éloignés) au lieu des points.
+6. Savane : extraits qui sont une seconde prise du même tir.
 
 Sorties (rapports/swarm-janvier/signal-tirs/) : `apres_coup.csv`, `apres_coup_jeux.csv`,
 `egalise_strict.csv`, `savane_distance.csv`, `echelle_tete.csv`, `coefficients_echelle.csv`,
-`premier_tri.csv`, `secondes_prises.csv`, `seances.csv`, `seances_ap.csv`.
+`premier_tri.csv`, `secondes_prises.csv`.
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ import tirs_etude as E
 
 STRICTS = ("fond", "nuls", "continu", "aigus")
 TRI_LARGE = 0.50
-PROCHES, ELOIGNES = ("10", "50"), ("150", "350")
+PROCHES, ELOIGNES = (10, 50), (150, 350)
 
 
 def tete_a_l_echelle(t: pd.DataFrame, tete: pd.DataFrame, par_rangs: bool = False) -> pd.DataFrame:
@@ -48,23 +47,13 @@ def meilleur_decalage(a: np.ndarray, b: np.ndarray, tolerance: int = 1) -> tuple
     return int(ecarts[k]), int(n[k])
 
 
-def tirs_de_savane(t: pd.DataFrame) -> pd.DataFrame:
-    """Arme, distance et seconde de début des extraits de tirs, lues dans leurs noms."""
-    g = t[(t["jeu"] == "savane") & (t["y"] == 1)]
-    out = g["site"].str.extract(r"^(?P<arme>.+?)-?(?P<distance>\d+)m$")
-    out["debut"] = g["path"].str.extract(r"from-(\d+)s-to")[0]
-    if out.isna().any(axis=None):
-        raise ValueError("savane : nom de fichier sans arme, distance ou seconde")
-    return out.astype({"debut": int})
-
-
 def secondes_prises(t: pd.DataFrame) -> pd.DataFrame:
     """Par arme, extraits de l'appareil le plus loin qui suivent ceux de l'autre à un décalage
     constant ; (10 m, 150 m) sert de témoin : deux séances différentes."""
-    g = tirs_de_savane(t)
+    g = D.tirs_de_savane(t)
     lignes = []
     for arme, h in g.groupby("arme"):
-        for pres, loin in (PROCHES, ELOIGNES, ("10", "150")):
+        for pres, loin in (PROCHES, ELOIGNES, (10, 150)):
             a, b = (h.loc[h["distance"] == d, "debut"].to_numpy() for d in (pres, loin))
             e, n = meilleur_decalage(a, b)
             lignes.append({"arme": arme, "pres": pres, "loin": loin, "decalage_s": e,
@@ -72,18 +61,7 @@ def secondes_prises(t: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(lignes)
 
 
-def points_par_seance(t: pd.DataFrame) -> pd.Series:
-    """Les points, ceux des tirs de savane étant réunis par séance."""
-    g = tirs_de_savane(t)
-    cote = np.where(g["distance"].isin(PROCHES), "proche", "eloigne")
-    out = t["point"].copy()
-    out.loc[g.index] = "seance/" + g["arme"] + "/" + cote
-    return out
-
-
 def main() -> None:
-    from kit.evaluation.evaluate import with_holm
-
     t = E.charger()
     s = pd.read_parquet(D.SORTIE / "scores.parquet")
     assert (s["recording_id"] == t["recording_id"]).all()
@@ -109,20 +87,6 @@ def main() -> None:
               ("fusion_tout", "tete"), ("fusion_reduite", "tete"), ("fusion_en_rangs", "tete"),
               ("fusion_reduite", "fusion_tout"), ("fusion_reduite", "logit")]  # fmt: skip
     ecarts = E.comparer(t, tirees, par_jeu, paires).drop(columns="p")
-    for m in ("fusion_rangs", "logit_signal"):
-        par_jeu[m] = E.ap_des_jeux(t, s[m].to_numpy(float), un)[0]
-    par_seance = t.assign(point=points_par_seance(t))
-    Ws = E.poids_des_tirages(par_seance)
-    tirees_s = {m: E.ap_des_jeux(t, s[m].to_numpy(float), Ws) for m in par_jeu}
-    prevues = with_holm(E.comparer(t, tirees_s, par_jeu, E.COMPARAISONS))
-    autres = E.comparer(t, tirees_s, par_jeu, [q for q in paires if q not in E.COMPARAISONS])
-    seances = pd.concat([prevues, autres.drop(columns="p")])
-    seances_ap = pd.DataFrame([
-        {"methode": m, "ap": par_jeu[m].mean(), **dict(zip(("bas", "haut"), E.bornes(
-            v.mean(axis=1)), strict=True)), **dict(zip(("savane_bas", "savane_haut"), E.bornes(
-                v[:, D.JEUX.index("savane")]), strict=True))} for m, v in tirees_s.items()
-    ])  # fmt: skip
-    del Ws, tirees_s
     detail = pd.DataFrame({m: par_jeu[m] for m in noms}, index=D.JEUX).T
     detail = detail.rename_axis("methode").reset_index()
 
@@ -140,8 +104,8 @@ def main() -> None:
                    for j, p, q in zip(D.JEUX, a, b, strict=True)]  # fmt: skip
 
     brut = pd.read_parquet(D.SORTIE / "descripteurs_savane.parquet")
-    g = brut.merge(t[["recording_id", "site", "y"]], on="recording_id")
-    g["distance"] = g["site"].str.extract(r"(\d+)m$")[0].where(g["y"] == 1, "orage")
+    distance = D.tirs_de_savane(t)["distance"].reindex(t.index).astype("Int64").astype("string")
+    g = brut.merge(t[["recording_id"]].assign(distance=distance.fillna("orage")), on="recording_id")
     savane = g.groupby("distance")[["energie", "rapport_fond", "fond", "double_fenetre",
                                     "queue", "satures", "place"]].median()  # fmt: skip
     savane.insert(0, "fichiers", g.groupby("distance").size())
@@ -156,8 +120,7 @@ def main() -> None:
                        ("savane_distance", savane.reset_index()),
                        ("echelle_tete", echelles.reset_index()),
                        ("coefficients_echelle", pd.concat(coefs)),
-                       ("premier_tri", tri), ("secondes_prises", secondes_prises(t)),
-                       ("seances", seances), ("seances_ap", seances_ap)):  # fmt: skip
+                       ("premier_tri", tri), ("secondes_prises", secondes_prises(t))):  # fmt: skip
         D.ecrire(D.SORTIE / f"{nom}.csv", table)
         print(f"\n== {nom}\n{table.round(3).to_string(index=False)}")
 

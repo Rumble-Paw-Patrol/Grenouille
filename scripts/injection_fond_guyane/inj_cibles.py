@@ -99,15 +99,23 @@ def ranger(quoi: str, lignes: list[dict], sons: list, calmes: list) -> None:
     )
 
 
-def tirs() -> None:
-    from tirs_apres_coup import points_par_seance
+def lots_de_tir(f: pd.DataFrame) -> pd.Series:
+    """Le lot où choisir un tir : le point, ou en savane l'arme et le côté (appareils proches ou
+    éloignés), pour varier les armes. Ce n'est pas l'unité des intervalles (`unites_de_tirage`)."""
+    g = I.D.tirs_de_savane(f)
+    out = f["point"].copy()
+    cote = np.where(g["distance"] < 100, "proche", "eloigne")
+    out.loc[g.index] = "seance/" + g["arme"] + "/" + cote
+    return out
 
+
+def tirs() -> None:
     D = I.D
     _, chemins = D.configuration()
     f = pd.read_parquet(D.SORTIE / "fichiers.parquet")
     d = pd.concat([pd.read_parquet(D.SORTIE / f"descripteurs_{j}.parquet") for j in D.JEUX])
     f = f.merge(d[["recording_id", "rapport_fond"]], on="recording_id", validate="one_to_one")
-    f["unite"] = points_par_seance(f)
+    f["unite"] = lots_de_tir(f)
     f = f[(f["y"] == 1) & f["jeu"].isin(I.JEUX_TIRS) & (f["rapport_fond"] >= MIN_DB["tirs"])]
     lignes, sons, calmes = [], [], []
     for r in f.itertuples():
