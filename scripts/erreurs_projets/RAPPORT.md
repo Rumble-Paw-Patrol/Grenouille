@@ -24,7 +24,7 @@ Détecteur : logistique sur Perch 2.0, sans avoir appris le jeu jugé. Le seuil 
 | vietnam | 12 sur 87 (14 %) | 8 sur 29 | 0 sur 29 | 0 |
 
 - Au Belize, les tirs manqués sont surtout dans les fichiers au niveau sonore faible, et les fausses alertes aussi : 20 % des fonds les plus faibles déclenchent, contre 4 % des plus forts. Le niveau mesuré est celui du fichier entier, pas celui du tir.
-- Dans la Savane, 9 tirs sur 22 sont manqués à 350 m (41 % [21 ; 64]), contre 10 à 18 % de 10 à 150 m. Les orages les plus forts donnent le plus de fausses alertes : 23 %, contre 2 % pour les plus faibles.
+- Dans la Savane, 9 tirs sur 22 sont manqués à 350 m (41 %, sans intervalle : ces 22 tirs viennent d'une seule séance), contre 10 à 18 % de 10 à 150 m. Les orages les plus forts donnent le plus de fausses alertes : 23 %, contre 2 % pour les plus faibles.
 - Perch sans entraînement manque moins de tirs que la tête apprise dans les quatre jeux. Dans vietnam, la durée sépare les classes : ce résultat n'y vaut pas grand-chose.
 
 **Pluie**

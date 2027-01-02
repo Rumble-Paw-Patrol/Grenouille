@@ -157,6 +157,8 @@ Trois sources moins une : 5,3 sons sur 50 [1,5 ; 9,1] (Student, 8 publications).
 
 ## Six exemples d'un même jeu : un point, ou trois (essai ajouté)
 
+Sans la savane comme jeu donneur : ses points ne sont pas des lieux.
+
 | Jeu donneur | un point | trois points | écart |
 |---|---|---|---|
 | beambient | 18,7 | 19,1 | 0,3 |
@@ -165,13 +167,12 @@ Trois sources moins une : 5,3 sons sur 50 [1,5 ; 9,1] (Student, 8 publications).
 | esc50 | 25,6 | 25,5 | -0,1 |
 | hardrain-bresil | 21,7 | 21,8 | 0,2 |
 | hardrain-java | 22,4 | 23,2 | 0,8 |
-| savane | 19,9 | 20,8 | 0,8 |
 
-Trois points moins un, tous les donneurs : 0,7 sons sur 50 [0,1 ; 1,3] (Student, 6 publications donneuses).
+Trois points moins un, tous les donneurs : 0,6 sons sur 50 [-0,2 ; 1,4] (Student, 5 publications donneuses).
 
-Trois points moins un, donneurs où le point est un vrai lieu : 0,6 sons sur 50 [0,2 ; 1,0] (Student, 4 publications donneuses).
+Trois points moins un, donneurs où le point est un vrai lieu : 0,5 sons sur 50 [-0,01 ; 1,1] (Student, 3 publications donneuses).
 
-24 couples (jeu donneur, jeu où l'on cherche), non indépendants.
+21 couples (jeu donneur, jeu où l'on cherche), non indépendants.
 
 ## 3. Varier les points d'écoute (5 exemples)
 

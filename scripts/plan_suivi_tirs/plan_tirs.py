@@ -4,9 +4,10 @@
     uv run --no-sync python scripts/plan_suivi_tirs/plan_tirs.py --n 200    (essai rapide)
     uv run --no-sync python scripts/plan_suivi_tirs/plan_tirs.py --seulement zeros robustesse
 
-Écrit neuf tableaux dans rapports/swarm-janvier/plan-suivi-tirs/ (ou --sortie) : `bioko.csv`,
+Écrit dix tableaux dans rapports/swarm-janvier/plan-suivi-tirs/ (ou --sortie) : `bioko.csv`,
 `zeros.csv`, `variantes.csv`, `budget.csv`, `robustesse.csv`, `methodes.csv`, `grille.csv`,
-`portee.csv` (les plans du rapport à 500 m et à 1,2 km) et `rappels.csv` (rappel sous 50 %).
+`portee.csv` (les plans du rapport à 500 m et à 1,2 km), `rappels.csv` (rappel sous 50 %) et
+`korup.csv` (les plans du rapport à la fréquence de Korup).
 Aucune donnée du projet n'est lue.
 """
 
@@ -38,6 +39,9 @@ BIOKO = np.array([
 CONGO = (1,) * 65 + (2,) * 9 + (3,) * 2 + (6, 8, 8, 9, 13, 23, 32, 35, 40, 56)
 # Plans discutés dans le rapport : points, semaines, groupes de points écoutés à des dates
 # différentes (3 groupes de 8 points : 8 enregistreurs déplacés deux fois).
+# Astaras et al. 2020 : 766 tirs, 12 enregistreurs. Période supposée : novembre à février, celle des
+# patrouilles ; l'article ne la donne pas pour les tirs (1,2 par semaine sur une année entière).
+KORUP = 766 / 12 / (120 / 7)
 PORTEE_KM = 1.2  # portée supposée des fréquences publiées
 PORTEES_KM = (0.5, 0.735, PORTEE_KM)  # 0,735 : centre calculé par scripts/portee_detecteurs
 RAPPELS = (0.8, 0.5, 0.3, 0.17, 0.1, 0.01)
@@ -316,12 +320,20 @@ def table_portee(n: int) -> list[dict]:
             for km in PORTEES_KM for f in (0.08, 0.6, 1.6) for p, s in plans]  # fmt: skip
 
 
+def table_korup(n: int) -> list[dict]:
+    """Les plans du rapport à la fréquence supposée de Korup (3,7), aux trois portées."""
+    return [{"portee_km": km, "frequence_monde": KORUP} | evaluer(a_portee(Cas(KORUP, p, s), km), n)
+            for km in PORTEES_KM
+            for p, s in ((4, 13), (8, 13), (12, 13), (24, 4), (24, 13), (32, 26))]  # fmt: skip
+
+
 TABLES = {
     "bioko": lambda n: [{"grandeur": k, "valeur": v} for k, v in bioko().items()],
     "zeros": table_zeros,
     "variantes": lambda n: [{"variante": k} | evaluer(c, n) for k, c in variantes().items()],
     "budget": table_budget,
     "portee": table_portee,
+    "korup": table_korup,
     "rappels": lambda n: [{"rappel": r} | evaluer(Cas(f, rappel=r), n) for r in RAPPELS
                           for f in (0.08, 0.6, 1.6)],
     "robustesse": lambda n: [{"hypothese": k, "groupes": g} | evaluer(c, n) for p, s, g in PLANS

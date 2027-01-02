@@ -11,7 +11,8 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "2")
 
 RACINE = Path(__file__).resolve().parents[2]
-for _d in (RACINE, RACINE / "scripts" / "etude_kwata", RACINE / "scripts" / "signal_tirs"):
+_ETUDES = [RACINE / "scripts" / d for d in ("etude_kwata", "signal_tirs", "seuils_projets")]
+for _d in (RACINE, *_ETUDES):
     if str(_d) not in sys.path:
         sys.path.insert(0, str(_d))
 
@@ -19,6 +20,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import temoin as T  # noqa: E402
 from commun import logistique  # noqa: E402
+from points_savane import vrais_points  # noqa: E402
 
 SORTIE = RACINE / "rapports" / "swarm-janvier" / "temoin-templates"
 GRAINE = 20270101
@@ -158,6 +160,8 @@ def charger(cible: str) -> dict[str, dict]:
     for f in sorted(SORTIE.glob(f"{cible}_scores_*.npz")):
         z = np.load(f)
         m = {(c.split("|")[0], int(c.split("|")[1])): z[c] for c in z.files if "|" in c}
-        jeux[f.stem.split("_scores_")[1]] = {"y": z["y"], "groupe": z["groupe"],
-                                                 "poids": z["poids"], "m": m}  # fmt: skip
+        jeu, groupe = f.stem.split("_scores_")[1], z["groupe"]
+        if jeu == "savane":  # deux séances de tir et trois dates d'orage seulement
+            groupe = vrais_points([f"savane/{g}" for g in groupe])
+        jeux[jeu] = {"y": z["y"], "groupe": groupe, "poids": z["poids"], "m": m}
     return jeux

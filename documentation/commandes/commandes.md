@@ -106,7 +106,7 @@ Deux variables d'environnement, lues au démarrage du kit, changent l'endroit o�
 
 ## Études des autres projets (janvier 2027)
 
-Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre grenouilles sans annotation. Certaines lisent aussi des données réelles de Blanci : `pluie_mesures.py --source Blanci`, `etiquettes_base.py`, `inj_fonds.py`, `fc_encoder.py`, `bruit_terrain.py`, `guyane.py` et `covariable.py --detecteur blanci` ; les étapes qui les suivent, comme `covariable_etude.py`, relisent les tables qu'ils ont écrites. Leurs sorties détaillées situent des enregistrements réels : elles restent dans `rapports/` et ne se publient pas. Toutes ces études lisent les bases et les stocks sans y écrire ; seul `chercher.py` ajoute une file d'écoute au projet qu'on lui donne. Les tableaux vont dans `rapports/swarm-janvier/` (non versionné) ou dans le dossier `resultats/` de l'étude. Les lancer dans l'ordre, par `uv run --no-sync python scripts/<dossier>/<script>`. Durées relevées les 01 et 02/01/2027 sur un seul ordinateur, souvent chargé.
+Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre grenouilles sans annotation. Certaines lisent aussi des données réelles de Blanci : `pluie_mesures.py --source Blanci`, `etiquettes_base.py`, `inj_fonds.py`, `fc_encoder.py`, `vol_encoder.py`, `bruit_terrain.py`, `guyane.py` et `covariable.py --detecteur blanci` ; les étapes qui les suivent, comme `covariable_etude.py`, relisent les tables qu'ils ont écrites. Leurs sorties détaillées situent des enregistrements réels : elles restent dans `rapports/` et ne se publient pas. Toutes ces études lisent les bases et les stocks sans y écrire ; seul `chercher.py` ajoute une file d'écoute au projet qu'on lui donne. Les tableaux vont dans `rapports/swarm-janvier/` (non versionné) ou dans le dossier `resultats/` de l'étude. Les lancer dans l'ordre, par `uv run --no-sync python scripts/<dossier>/<script>`. Durées relevées les 01 et 02/01/2027 sur un seul ordinateur, souvent chargé.
 
 - `scripts/signal_tirs/` : le traitement du signal aide-t-il Perch 2.0 à trouver les tirs ? (aucun gain démontré) ; `tirs_descripteurs.py` (environ 23 min), `tirs_perch.py` (environ 10 min), `tirs_etude.py`, `tirs_apres_coup.py`, `tirs_figures.py` (quelques minutes en tout) ; résultats dans `RAPPORT.md`
 - `scripts/signal_pluie/` : reconnaître la pluie sans réseau de neurones, et le prix d'un filtre ; `pluie_mesures.py --source Rain|Gunshot|Kwata|Blanci` (12, 9, 2 et 2 min), qui calcule aussi le niveau entre 0,6 et 1,2 kHz, puis `pluie_etude.py` (5 à 6 min) et `pluie_figures.py` ; résultats dans `RAPPORT.md`
@@ -117,7 +117,7 @@ Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre 
   - `banc_projets.py --projet Gunshot --etat` : ce qui est fait et ce qui reste ; sans `--etat`, calcule (`--projet Tous --processus 4`), très long, avec reprise
   - `analyser_projets.py --projet Gunshot [--tirages 2000]` : tableaux de ce qui est déjà calculé
   - `puissance_projets.py --projet Kwata` : le plus petit écart d'AP que les jeux permettent de voir, par simulation
-- `scripts/seuils_projets/` : quel seuil pour les tirs, la pluie et le kwata ; résultats dans `RAPPORT.md` ; `regles.py` est la partie commune
+- `scripts/seuils_projets/` : quel seuil pour les tirs, la pluie et le kwata ; résultats dans `RAPPORT.md` ; `regles.py` est la partie commune ; `points_savane.py` donne les cinq vrais points du jeu savane, à tirer entiers dans toute étude des tirs
   - `seuil_budget.py scores.parquet --colonne score --budget 100 [--liste a_ecouter.csv]` : **utile hors de l'étude** ; donne le seuil qui signale le nombre d'extraits qu'on veut bien écouter, et leur liste ; aucune étiquette nécessaire
   - `scores.py --projet Gunshot` : scores de chaque publication écartée à son tour
   - `guyane.py --donnees <dossier des bases> --base <base de Blanci>` : combien de passages un seuil signalerait dans notre corpus, sans dire s'ils sont justes
@@ -154,6 +154,9 @@ Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre 
 - `scripts/robustesse_enregistreur/` : de combien changent les notes quand l'enregistreur change ; résultats dans `RAPPORT.md` ; `rob_alterations.py` contient les altérations
   - `rob_encoder.py --projet Gunshot [--limite 5]` : altère et encode les sons, avec reprise
   - `rob_analyser.py noter --projet Gunshot`, puis `rob_analyser.py comparer` : notes, puis tableaux et figure
+- `scripts/volume_avant_perch/` : faut-il ramener les sons au même volume avant Perch ? (non, le kit ne change pas) ; résultats dans `RAPPORT.md` ; `vol_niveaux.py` contient les façons de régler le volume
+  - `vol_encoder.py --lot <lot> [--jumelles] [--minutes 9]` : encode les sons au volume réglé, avec reprise ; un des lots lit des enregistrements réels de Blanci
+  - `vol_analyser.py` : tableaux et figure
 - `scripts/sorties_birdnet/` : sorties directes de BirdNET comparées à celles de Perch pour un premier tri ; résultats dans `RAPPORT.md`
   - `extraire.py tetes`, puis `controle`, `stock` et `audio --projet Gunshot --minutes 9` : calcule les sorties de BirdNET
   - `comparer.py` : tableaux, sans rien apprendre
@@ -166,6 +169,9 @@ Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre 
   - `tete_perch_etude.py --projet Gunshot`, puis `--bilan` : les candidats, une publication tenue à l'écart à la fois
   - `tete_perch_courbe.py --projet Gunshot [--jeu savane]`, puis `--bilan` : combien de sons du lieu il faut, avec reprise
   - `tete_perch_figure.py` : la figure du rapport
+- `scripts/tete_et_effectif/` : pourquoi une tête baisse ailleurs quand on écoute davantage ; résultats dans `RAPPORT.md` ; `tete_effectif_modele.py` contient les réglages essayés
+  - `tete_effectif_etude.py --terrain <terrain> [--apres-coup|--echanges|--reserve] [--minutes 9]` : les essais, avec reprise
+  - `tete_effectif_bilan.py`, puis `tete_effectif_figure.py` : tableaux, puis figure
 - `scripts/plan_suivi_tirs/` : combien d'enregistreurs et de semaines pour suivre la chasse (simulation) ; résultats dans `RAPPORT.md`
   - `plan_tirs.py` (environ 15 min ; `--n 200` pour un essai rapide, `--seulement zeros` pour un seul tableau)
   - `plan_figure.py` : la figure du rapport

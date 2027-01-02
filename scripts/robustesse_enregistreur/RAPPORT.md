@@ -4,7 +4,7 @@
 
 ## En bref
 
-- **Le tri résiste mieux que le seuil.** Un enregistreur différent change souvent peu l'ordre des sons (la précision moyenne, AP), mais il déplace toutes les notes. Un seuil réglé sur un autre appareil laisse alors passer moins de vrais sons. Exemple : baisser le volume de 12 dB ne change pas l'AP des tirs de façon démontrée (−0,003), mais 11 des 57 tirs signalés (19 %) repassent sous le seuil de Perch.
+- **Le tri résiste souvent mieux que le seuil.** Un enregistreur différent change souvent peu l'ordre des sons (la précision moyenne, AP), mais il déplace toutes les notes. Un seuil réglé sur un autre appareil laisse alors passer moins de vrais sons. Exemple : baisser le volume de 12 dB ne change pas l'AP des tirs de façon démontrée (−0,003), mais 11 des 57 tirs signalés (19 %) repassent sous le seuil de Perch. Un seuil refait pour chaque appareil corrige une baisse de volume de 12 dB. Pour les tirs, il ne corrige pas le bruit d'un AudioMoth, un coupe-bas de 1 kHz ni une forte saturation ; pour la pluie, il corrige les deux premiers, mais pas la forte saturation ni la perte des aigus. Ce contrôle a été fait après coup, sur 120 tirs et 90 pluies, sans intervalle.
 - **La pluie craint surtout la perte des aigus et le bruit.** Un passage à 8 kHz, des aigus coupés à 2 kHz ou un bruit égal au fond font perdre 71 à 75 % de la pluie signalée par la sortie de Perch ; un passage à 16 kHz, 41 %. Une régression logistique apprise sur d'autres jeux en perd nettement moins : 36 à 57 %, et 13 % à 16 kHz.
 - **Les tirs craignent surtout la perte des graves, le bruit et la baisse du volume** : couper sous 1 kHz perd 49 % des tirs signalés, 20 dB de moins 30 %, le bruit attendu d'un AudioMoth 28 %. **La forte saturation ajoute des fausses alertes** : de 3 à 17 sons sans tir signalés, sur 120.
 - **Atèles : aucun changement d'AP démontré**, mais 43 sons positifs, dont 24 signalés. Cela ne prouve pas que le modèle est robuste.
@@ -23,7 +23,7 @@ Chaque son est comparé à lui-même après altération. Une fenêtre de 5 s par
 | pluie | 5 | 90 | 69 (77 %) | 90 | 18 (20 %) |
 | atèles | 2 | 43 | 24 (56 %) | 60 | 12 (20 %) |
 
-Les positifs sont comptés dans la dernière version de chaque étiquette, intervalle encore valable, douteux exclus. « Signalé » : au-dessus du seuil, qui laisse passer 5 % des fenêtres négatives des autres publications. Intervalles à 95 % : 10 000 tirages avec remise des points d'écoute. Correction de Holm sur les 20 ou 21 altérations d'une cible. Les classes sont équilibrées exprès : un tri au hasard aurait une AP d'environ 0,5, et ces AP ne se comparent pas à celles des autres rapports.
+Les positifs sont comptés dans la dernière version de chaque étiquette, intervalle encore valable, douteux exclus. « Signalé » : au-dessus du seuil, qui laisse passer 5 % des fenêtres négatives des autres publications. Intervalles à 95 % : 10 000 tirages avec remise des points d'écoute. Le jeu savane ne compte que pour cinq points, deux séances de tir et trois dates d'orage, tirés entiers ; il n'a donc pas d'intervalle à lui seul. Correction de Holm sur les 20 ou 21 altérations d'une cible. Les classes sont équilibrées exprès : un tri au hasard aurait une AP d'environ 0,5, et ces AP ne se comparent pas à celles des autres rapports.
 
 Contrôle : les 463 sons d'origine hors Vietnam (dont les tirs sont recoupés) redonnent les embeddings du stock (cosinus de 1,00000).
 
@@ -33,29 +33,29 @@ Le trait est l'intervalle à 95 %. En haut, chaque note est comparée à elle-m�
 
 ## Les résultats, sortie de Perch 2.0
 
-« Perdus » : parmi les sons avec la cible signalés à l'origine, jeux réunis, part qui repasse sous le seuil, et son intervalle. Un astérisque marque les changements d'AP démontrés (p corrigée < 0,05).
+« Perdus » : parmi les sons avec la cible signalés à l'origine, jeux réunis, part qui repasse sous le seuil, et son intervalle. Cette part ne compte pas les sons qui passent au-dessus du seuil : pour les tirs, 20 dB de saturation en font perdre 6 et gagner 10. Un astérisque marque les changements d'AP démontrés (p corrigée < 0,05).
 
 | Altération | Tirs : AP | perdus | Pluie : AP | perdus | Atèles : AP | perdus |
 |---|---|---|---|---|---|---|
-| niveau −12 dB | 0,00 | 19 % [7 ; 34] | −0,01 | 14 % [6 ; 24] | 0,00 | 8 % [0 ; 21] |
-| niveau −20 dB | −0,03 | 30 % [16 ; 45] | −0,03 | 22 % [13 ; 31] | 0,00 | 8 % [0 ; 21] |
+| niveau −12 dB | 0,00 | 19 % [4 ; 34] | −0,01 | 14 % [6 ; 24] | 0,00 | 8 % [0 ; 21] |
+| niveau −20 dB | −0,03 | 30 % [12 ; 47] | −0,03 | 22 % [13 ; 31] | 0,00 | 8 % [0 ; 21] |
 | niveau +12 dB, coupé à la pleine échelle | −0,01 | 0 % [0 ; 0] | +0,02 | 7 % [2 ; 14] | +0,01 | 0 % [0 ; 0] |
 | saturation 6 dB (volume remonté) | −0,01 | 2 % [0 ; 6] | −0,01 | 3 % [0 ; 7] | +0,01 | 0 % [0 ; 0] |
-| saturation 20 dB (volume remonté) | −0,12 * | 11 % [4 ; 19] | −0,06 | 29 % [19 ; 39] | +0,03 | 12 % [0 ; 32] |
+| saturation 20 dB (volume remonté) | −0,12 * | 11 % [4 ; 18] | −0,06 | 29 % [19 ; 39] | +0,03 | 12 % [0 ; 32] |
 | écrêtage 6 dB (volume non remonté) | −0,01 | 4 % [0 ; 9] | −0,01 | 1 % [0 ; 5] | +0,01 | 0 % [0 ; 0] |
-| écrêtage 20 dB (volume non remonté) | −0,10 * | 12 % [5 ; 21] | −0,09 * | 41 % [30 ; 51] | +0,03 | 8 % [0 ; 20] |
+| écrêtage 20 dB (volume non remonté) | −0,10 * | 12 % [5 ; 20] | −0,09 * | 41 % [30 ; 51] | +0,03 | 8 % [0 ; 20] |
 | témoin : retour de 32 kHz | 0,00 | 0 % [0 ; 0] | +0,01 | 0 % [0 ; 0] | −0,01 | 0 % [0 ; 0] |
 | retour de 24 kHz | sans objet |  | +0,01 | 16 % [7 ; 26] | +0,01 (un jeu) | 11 % [0 ; 29] |
 | retour de 16 kHz | −0,02 (un jeu) | aucun signalé | +0,01 | 41 % [32 ; 49] | +0,02 | 8 % [0 ; 20] |
-| retour de 8 kHz | −0,02 | 7 % [0 ; 16] | −0,12 * | 75 % [68 ; 82] | 0,00 | 29 % [10 ; 45] |
-| aigus coupés à 2 kHz | −0,03 * | 9 % [2 ; 17] | −0,11 * | 71 % [63 ; 80] | −0,03 | 33 % [16 ; 55] |
+| retour de 8 kHz | −0,02 | 7 % [0 ; 15] | −0,12 * | 75 % [68 ; 82] | 0,00 | 29 % [10 ; 45] |
+| aigus coupés à 2 kHz | −0,03 * | 9 % [4 ; 15] | −0,11 * | 71 % [63 ; 80] | −0,03 | 33 % [16 ; 55] |
 | graves coupés à 220 Hz | −0,01 | 4 % [0 ; 9] | −0,03 | 9 % [3 ; 15] | 0,00 | 8 % [0 ; 21] |
-| graves coupés à 1 kHz | −0,06 * | 49 % [37 ; 61] | −0,02 | 32 % [22 ; 43] | −0,01 | 8 % [0 ; 24] |
+| graves coupés à 1 kHz | −0,06 * | 49 % [35 ; 62] | −0,02 | 32 % [22 ; 43] | −0,01 | 8 % [0 ; 24] |
 | MP3 | 0,00 | 5 % [0 ; 12] | −0,01 | 19 % [10 ; 29] | −0,01 | 8 % [0 ; 20] |
 | Vorbis | −0,01 | 4 % [0 ; 9] | 0,00 | 9 % [3 ; 15] | 0,00 | 0 % [0 ; 0] |
-| bruit d'un Mini 2 | −0,02 | 18 % [5 ; 32] | +0,01 | 13 % [6 ; 21] | 0,00 | 0 % [0 ; 0] |
-| bruit d'un AudioMoth | −0,09 * | 28 % [14 ; 44] | −0,01 | 26 % [17 ; 35] | +0,01 | 4 % [0 ; 13] |
-| bruit égal au fond | −0,07 * | 28 % [18 ; 39] | −0,14 * | 74 % [67 ; 80] | +0,01 | 17 % [0 ; 33] |
+| bruit d'un Mini 2 | −0,02 | 18 % [2 ; 33] | +0,01 | 13 % [6 ; 21] | 0,00 | 0 % [0 ; 0] |
+| bruit d'un AudioMoth | −0,09 * | 28 % [10 ; 45] | −0,01 | 26 % [17 ; 35] | +0,01 | 4 % [0 ; 13] |
+| bruit égal au fond | −0,07 * | 28 % [18 ; 38] | −0,14 * | 74 % [67 ; 80] | +0,01 | 17 % [0 ; 33] |
 | décalage 0,5 s | −0,04 | 5 % [0 ; 12] | 0,00 | 4 % [0 ; 10] | −0,01 | 0 % [0 ; 0] |
 | décalage 1,25 s | −0,02 | 4 % [0 ; 9] | +0,01 | 3 % [0 ; 7] | 0,00 | 0 % [0 ; 0] |
 
@@ -82,8 +82,8 @@ La régression logistique signale à l'origine 70 tirs, 76 pluies et 19 atèles,
 | graves coupés à 1 kHz | pluie | 32 % | 7 % | −25 [−37 ; −15] |
 | retour de 24 kHz | pluie | 16 % | 0 % | −16 [−26 ; −7] |
 | aigus coupés à 2 kHz | pluie | 71 % | 57 % | −14 [−28 ; −1] |
-| graves coupés à 1 kHz | tirs | 49 % | 33 % | −16 [−30 ; −2] |
-| bruit d'un AudioMoth | tirs | 28 % | 14 % | −14 [−25 ; −3] |
+| graves coupés à 1 kHz | tirs | 49 % | 33 % | −16 [−31 ; −0,4] |
+| bruit d'un AudioMoth | tirs | 28 % | 14 % | −14 [−24 ; −3] |
 
 - **Aucune altération ne montre nettement l'inverse**, pour aucune cible. Pour les atèles, aucune différence nette, mais 19 et 24 sons signalés ne permettent pas d'en voir une.
 - **Le choix des sons n'explique pas ces écarts** : sur les seuls sons signalés par les deux (52 tirs, 66 pluies), les huit restent nets.
@@ -93,9 +93,9 @@ La régression logistique signale à l'origine 70 tirs, 76 pluies et 19 atèles,
 
 | Cible | Sons | AP, sortie de Perch | AP, logistique | Différence |
 |---|---|---|---|---|
-| tirs | d'origine | 0,946 | 0,859 | −0,087 [−0,125 ; −0,044] |
-| tirs | graves coupés à 1 kHz | 0,889 | 0,772 | −0,117 [−0,165 ; −0,057] |
-| tirs | bruit d'un AudioMoth | 0,859 | 0,794 | −0,065 [−0,118 ; −0,006] |
+| tirs | d'origine | 0,946 | 0,859 | −0,087 [−0,126 ; −0,044] |
+| tirs | graves coupés à 1 kHz | 0,889 | 0,772 | −0,117 [−0,166 ; −0,056] |
+| tirs | bruit d'un AudioMoth | 0,859 | 0,794 | −0,065 [−0,120 ; −0,004] |
 | pluie | d'origine | 0,912 | 0,952 | +0,041 [−0,005 ; +0,083] |
 | pluie | retour de 8 kHz | 0,794 | 0,888 | +0,094 [+0,025 ; +0,155] |
 | pluie | aigus coupés à 2 kHz | 0,803 | 0,880 | +0,076 [+0,009 ; +0,152] |
@@ -137,13 +137,14 @@ La régression logistique signale à l'origine 70 tirs, 76 pluies et 19 atèles,
 4. **Un gain qui évite la forte saturation.** Une saturation de 6 dB ne se voit presque pas ; 20 dB multiplient les fausses alertes de tir et font perdre de la pluie. Ces mesures ne départagent pas 6 et 18 dB de gain : +12 dB font signaler 4 tirs de plus sur 120, et 5 négatifs de plus sur 120.
 5. **Pour les tirs lointains, un appareil peu bruyant**, donc plutôt un Song Meter Mini 2 (18 % des tirs signalés perdus, 7 % avec la logistique) qu'un AudioMoth (28 % et 14 %). Le bruit de l'AudioMoth vient ici d'une fiche de micro, pas d'une mesure de l'appareil : à vérifier avant un achat.
 6. **WAV ou FLAC, pas de MP3**, au moins pour la pluie (19 % de perdus, 9 % avec la logistique).
-7. **Si deux appareils doivent cohabiter**, les poser côte à côte quelques jours et régler un seuil pour chacun.
+7. **Si deux appareils doivent cohabiter**, les poser côte à côte quelques jours et régler un seuil pour chacun. Ramener tous les sons au même volume avant Perch ne suffit pas à s'en passer : voir [l'essai fait ensuite](../volume_avant_perch/RAPPORT.md).
 
 ## Ce que l'étude ne dit pas
 
 - Rien sur le vent, une membrane mouillée ou un boîtier : ils ne se simulent pas ainsi.
 - Les sons ont déjà subi un premier enregistreur. Le Belize est à 8 kHz, la savane et le Vietnam à 16 : l'effet d'une fréquence basse sur les tirs n'est mesuré que sur trois jeux à 8 kHz et un seul à 16.
 - Les bruits d'appareil sont au niveau attendu pour 18 dB de gain ; le volume des fichiers publics n'étant pas calibré, leur poids relatif change d'un jeu à l'autre.
+- La savane n'a que deux séances de tir et trois dates d'orage, et elle fournit 27 des 57 tirs signalés. Les premiers intervalles y tiraient 12 points ; refaits le 2 janvier par séance, ils s'élargissent un peu (19 % [4 ; 34] à −12 dB au lieu de [7 ; 34]) et les six baisses d'AP des tirs restent démontrées. Deux séances disent pourtant peu d'une troisième.
 - Albufera n'a qu'un point d'écoute, le Vietnam trois points de négatifs, les deux jeux de hardRain un seul pour les négatifs : les tirages s'y font par fichier, et les intervalles sont trop étroits.
 - Les sons perdus réunissent tous les jeux : ceux où beaucoup de sons sont signalés pèsent plus. Albufera n'y compte pas.
 - Perch a appris sur les sources d'ESC-50 et des deux jeux d'atèles. Ses notes d'origine y sont sans doute trop bonnes.

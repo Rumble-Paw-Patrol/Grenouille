@@ -1,9 +1,9 @@
 change,vers,chance
 niveau_db,défavorable,0.973
-males_100m,défavorable,0.958
+males_100m,défavorable,0.959
 jour_pluie,défavorable,0.915
 activite,défavorable,0.996
-bruit_db,défavorable,0.938
+bruit_db,défavorable,0.939
 jours et heures,défavorable,0.914
 niveau et bruit,défavorable,0.518
 niveau_db,favorable,0.996

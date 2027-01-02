@@ -8,7 +8,9 @@ la correction des six tests est toujours refaite en entier.
 Lit les tables de covariable.py (<sortie>/Gunshot, Kwata, Blanci), les scores par fichier de
 comparer.py, ceux de scripts/erreurs_detecteur/ et les niveaux de scripts/signal_pluie/. Rien n'est
 lu de test_v1. « Groupe » : ce que la base range comme point d'écoute, un vrai lieu pour A. blanci
-seulement (Belize : un jour ; Savane : une séance ou un orage ; Vietnam : un enregistrement).
+seulement (Belize : un jour ; Vietnam : un enregistrement). La Savane fait exception : ses 18 noms
+de la base sont ramenés aux deux séances de tir et aux trois dates d'orage, et elle seule n'a pas
+d'intervalle.
 Écrit un CSV par tableau dans <sortie>/etude/, non versionné : A. blanci y est agrégé, ses campagnes
 n'y ont que des numéros.
 """
@@ -50,7 +52,9 @@ MOMENTS = ("tranche", "mois", "saison", "periode_heure", "point_heure")
 CLASSES = {0: "sans la cible", 1: "avec la cible"}
 PROJETS = ("Gunshot", "Kwata", "Blanci")
 # tableaux qui ne portent que sur Gunshot : aucun autre projet à y garder
-TABLES_GUNSHOT = ("savane", "tiers_savane", "moities_savane", "par_groupe")
+TABLES_GUNSHOT = ("par_groupe",)
+# trois dates d'orage, deux séances de tir : pas d'intervalle pour elle seule (décision n° 336)
+SANS_INTERVALLE = ("savane",)
 DIXIEMES_DES = 100  # sons au moins dans une strate pour la couper en dixièmes
 # Seul extrait sans lieu du Tierstimmenarchiv dont la bande d'origine n'est pas déjà dans le jeu.
 SANS_ORIGINAL = "TSA-1297-"
@@ -132,6 +136,14 @@ def regrouper_savane(t: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"groupes inconnus : {g[date.isna() & metres.isna()].unique()}")
     tirs = metres.lt(100).map({True: "tirs-pres", False: "tirs-loin"})
     t.loc[ici, "groupe"] = ("orage-" + date).where(date.notna(), tirs)
+    return t
+
+
+def sans_intervalle(t: pd.DataFrame) -> pd.DataFrame:
+    """Vide les bornes et la p des jeux trop pauvres en groupes pour en donner de croyables. Ils
+    gardent leur place dans la moyenne, tirés par groupe entier."""
+    vides = [c for c in ("bas", "haut", "p") if c in t]
+    t.loc[t["strate"].isin(SANS_INTERVALLE), vides] = np.nan
     return t
 
 
@@ -553,24 +565,18 @@ def main(argv: list[str] | None = None) -> int:
         t = charger_blanci() if projet == "Blanci" else charger_public(projet)
         print(f"{projet} : {len(t)} sons", flush=True)
         modeles = [m for m in (*MODELES.values(), "perch_direct") if m in t]
-        r = regrouper_savane(t) if projet == "Gunshot" else None
+        if projet == "Gunshot":
+            ranger("par_groupe", par_groupe(projet, t))  # fichier par fichier, sans intervalle
+            t = regrouper_savane(t)
         for nom, table in zip(("moities", "dixiemes"), courbe(projet, t, modeles), strict=True):
-            ranger(nom, table)
-        if r is not None:
-            ranger("moities_savane", courbe(projet, r, [TEST[0]])[0])
-            ranger("par_groupe", par_groupe(projet, t))
+            ranger(nom, sans_intervalle(table))
         if args.courbe:
             continue
         ranger("effectifs", t.groupby(["strate", "y"]).agg(
             sons=("n", "size"), groupes=("groupe", "nunique"), points=("point", "nunique"),
         ).reset_index().assign(projet=projet))  # fmt: skip
-        ranger("liens", liens(projet, t, modeles))
-        ranger("tiers", tiers(projet, t, modeles))
-        if r is not None:
-            s5 = [{"projet": projet, "classe": c, **simulation(r, y)} for y, c in CLASSES.items()]
-            ranger("savane", liens(projet, r, [TEST[0]]).merge(
-                pd.DataFrame(s5), on=["projet", "classe"]))  # fmt: skip
-            ranger("tiers_savane", tiers(projet, r, modeles))
+        ranger("liens", sans_intervalle(liens(projet, t, modeles)))
+        ranger("tiers", sans_intervalle(tiers(projet, t, modeles)))
         ranger("accord", accord(projet, t))
         ranger("sims", pd.DataFrame([{"projet": projet, "classe": classe, **simulation(t, y)}
                                      for y, classe in CLASSES.items()]))  # fmt: skip

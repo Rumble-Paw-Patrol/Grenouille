@@ -38,7 +38,7 @@
 
 **Un plancher, pas une fourchette.** Ce tableau compte les fenêtres sans son plausible. Si un cri dépasse toujours le fond de 6 dB, elles sont toutes sans cri : au moins 19 à 23 % des fenêtres positives, donc environ une sur cinq. Le seuil de 12 dB ne donne pas un plafond : il est trop dur pour dire « sans cri » (il ne trouve rien dans 38 fichiers positifs sur 85, alors que leur fiche y annonce un atèle, faible ou confondu avec le fond), et les fenêtres qui le passent peuvent contenir autre chose qu'un atèle.
 
-**Le haut n'est pas connu.** On peut seulement le borner par une hypothèse : les fenêtres sans cri d'un fichier positif ressemblent à celles des fichiers négatifs du même jeu. La part sans cri vaut alors au plus (1 − F+) / (1 − F−), où F+ et F− sont les parts de fenêtres positives et négatives qui passent le seuil (Blanchard, Lee et Scott 2010).
+**Le haut n'est pas connu.** On peut seulement le borner par une hypothèse : les fenêtres sans cri d'un fichier positif ressemblent à celles des fichiers négatifs du même jeu. La part sans cri vaut alors au plus (1 − F+) / (1 − F−), où F+ et F− sont les parts de fenêtres positives et négatives qui passent le seuil. Cette borne se démontre en une ligne : si une part q des fenêtres positives ressemble aux négatives, alors F+ vaut au plus (1 − q) + q × F−. Blanchard, Lee et Scott (2010) étudient ce problème général ; nous n'avons lu que leur résumé, qui ne donne pas la formule.
 
 | part de fenêtres positives sans cri, au plus | iNaturalist | zoos |
 |---|---|---|

@@ -9,7 +9,9 @@ Lecture seule : bases, têtes, scores hors pli et comparaison de chaque projet, 
 - AP hors site : dans chaque jeu noté (au moins MIN_FICHIERS fichiers des deux classes), moyenne des
   jeux d'une publication, puis des publications. Intervalle à 95 % : tirage avec remise des points
   d'écoute de chaque jeu, ceux qui ont un positif à part ; des fichiers quand une classe a moins de
-  MIN_POINTS points. Hasard : scores tirés au sort par fenêtre, maximum par fichier.
+  MIN_POINTS points. Exception : la savane n'a que deux séances de tir et trois dates d'orage ; ces
+  cinq vrais points sont toujours tirés entiers, et elle seule n'a pas d'intervalle (`ic` vide).
+  Hasard : scores tirés au sort par fenêtre, maximum par fichier.
 """
 
 from __future__ import annotations
@@ -18,10 +20,16 @@ import hashlib
 import json
 import math
 import sqlite3
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+_SEUILS = Path(__file__).resolve().parents[1] / "seuils_projets"
+if str(_SEUILS) not in sys.path:
+    sys.path.append(str(_SEUILS))
+from points_savane import en_savane, vrais_points  # noqa: E402
 
 PERCH = "perch_v2-bacpipe1.3.5"
 ENCODEURS = (PERCH, "birdnet-bacpipe1.3.5", "birdnet_v3_0-3.0.1")
@@ -30,6 +38,7 @@ CIBLES = {"Gunshot": "coup_de_feu", "Rain": "pluie", "Kwata": "kwata"}
 PUBLICATIONS = {"hardrain-bresil": "hardrain", "hardrain-java": "hardrain",
                 "beambient": "coarsesoundnet", "htsforest": "coarsesoundnet"}  # fmt: skip
 MIN_FICHIERS, MIN_POINTS, TIRAGES, HASARDS, GRAINE = 10, 5, 1000, 200, 20270101
+SANS_INTERVALLE = ("savane",)
 PARTS = (0.1, 0.01, 0.001)  # part de passages avec la cible : hypothèses de calcul
 
 
@@ -104,10 +113,12 @@ def ap(y: np.ndarray, s: np.ndarray) -> float:
 
 
 def poids(f: pd.DataFrame, rng: np.random.Generator, tirages: int = TIRAGES) -> np.ndarray:
-    """Poids (fichiers × tirages) d'un tirage avec remise des points d'écoute d'un jeu."""
+    """Poids (fichiers × tirages) d'un tirage avec remise des points d'écoute d'un jeu. En savane,
+    les vrais points sont tirés entiers, même à deux."""
+    f = f.assign(point=vrais_points(f["point"]))
     avec = f.groupby("point")["y"].transform("max").to_numpy().astype(int)
     n_points = [f.loc[f["y"] == c, "point"].nunique() for c in (0, 1)]
-    if min(n_points) < MIN_POINTS:
+    if min(n_points) < MIN_POINTS and not en_savane(f["point"]).all():
         unites, strates = np.arange(len(f)), f["y"].to_numpy().astype(int)
     else:
         unites, strates = pd.factorize(f["point"])[0], avec
@@ -156,7 +167,9 @@ def juger(f: pd.DataFrame, seuil: float | None = None) -> dict:
         tirees[jeu], hasards[jeu] = v, hasard(g, rng)
         jeux[jeu] = {
             "fichiers": len(g), "positifs": int(y.sum()), "ap": ap(y, s),
-            "ic": [float(x) for x in np.quantile(v, [0.025, 0.975])], "hasard": hasards[jeu],
+            "ic": None if jeu in SANS_INTERVALLE
+            else [float(x) for x in np.quantile(v, [0.025, 0.975])],
+            "hasard": hasards[jeu],
             "fausses_rappel_08": fausses(g, 0.8),
         }  # fmt: skip
         if seuil is not None:

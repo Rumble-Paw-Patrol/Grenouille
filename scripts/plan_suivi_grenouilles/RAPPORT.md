@@ -16,7 +16,7 @@ Ces pourcentages reposent sur des hypothèses, pas sur des animaux observés. Le
 
 On calcule la chance qu'un chant soit enregistré puis remarqué **si l'espèce est là**. Il faut qu'un mâle soit à portée d'un micro, que ce soit un jour de chant, que le mâle chante pendant une minute relue, et que le lecteur reconnaisse le chant.
 
-- **Portée.** Le son perd 6 dB quand la distance double, plus 0,019 dB par kHz et par mètre à cause de la forêt, valeur mesurée en Guyane ([Haupert et al. 2023](https://doi.org/10.1111/2041-210X.14020)). La portée est la distance où le chant descend au niveau du bruit.
+- **Portée.** Le son perd 6 dB quand la distance double, plus 0,018 dB par kHz et par mètre à cause de la forêt, valeur mesurée au sonomètre en Guyane ([Haupert et al. 2023](https://doi.org/10.1111/2041-210X.14020)), la même que dans l'[étude de portée](../portee_detecteurs/RAPPORT.md). La portée est la distance où le chant descend au niveau du bruit.
 - **Bruit.** Il est mesuré ici sur 1 243 enregistrements de Guyane : un par point d'écoute et par heure, pour 92 points, 20 secondes chacun. Seuls les points d'écoute d'entraînement du projet *A. blanci* ont été lus, sans aucune étiquette. Le niveau vient de la sensibilité écrite dans la notice du Song Meter Mini 2, à ± 4 dB. Une partie des appareils est du modèle précédent, supposé identique.
 - **Mâles.** Ils sont répartis au hasard le long de la berge (loi de Poisson), à 2 m de l'eau et du même côté que le micro. Sauf mention contraire, le micro est à 5 m de l'eau, donc à 3 m du mâle le plus proche. La berge entendue est le bout de berge à portée : 2 × racine carrée de (portée² − (distance à l'eau − 2)²), et zéro si la portée ne dépasse pas la distance à l'eau moins 2 m.
 - **Jours.** Les jours d'une même pose se ressemblent : on utilise une loi bêta-binomiale avec une corrélation de 0,3. Deux poses séparées de plusieurs semaines sont traitées comme indépendantes.
@@ -44,9 +44,9 @@ Le bruit médian est de 31 à 41 dB entre 6 h et 18 h pour les trois espèces au
 
 | Espèce | Portée, cas défavorable | Cas central | Cas favorable |
 |---|---|---|---|
-| *A. surinamensis* | 3 m | 19 m | 62 m |
-| *A. degranvillei* | 4 m | 44 m | 148 m |
-| *A. dewynteri* | 4 m | 42 m | 149 m |
+| *A. surinamensis* | 3 m | 19 m | 63 m |
+| *A. degranvillei* | 4 m | 44 m | 152 m |
+| *A. dewynteri* | 4 m | 43 m | 154 m |
 
 Ces portées sont celles d'une personne devant le spectrogramme. Le compteur automatique de notes du dépôt demande un chant plus fort que le bruit (10 dB dans ce calcul) : sa portée tombe à 7 m pour *A. surinamensis* et 16 à 17 m pour les deux autres au cas central. Un indice faible invite à la prudence. Courtois et al. 2016 estiment qu'un **observateur** qui compte les mâles à pied n'entend plus *P. espedeus* au-delà de 15 m ; ils ne donnent aucune portée pour leurs enregistreurs. Si l'oreille et le micro s'arrêtaient au même niveau de bruit, ce qui n'est pas vérifié, un chant d'environ 60 dB à un mètre suffirait à l'expliquer, soit notre cas défavorable. C'est une autre espèce et une autre façon d'écouter : cela ne mesure pas le niveau du chant des *Anomaloglossus*.
 
@@ -60,12 +60,12 @@ La figure suppose des mâles à 2 m de l'eau et un endroit calme par ailleurs. R
 |---|---|---|---|---|
 | *A. degranvillei*, 70 dB, médian | 96 % | 98 % | 99 % | 99 % |
 | *A. degranvillei*, 70 dB, quart le plus bruyant | 90 % | 91 % | 86 % | 0 % |
-| *A. degranvillei*, 60 dB, médian | 68 % | 72 % | 43 % | 0 % |
+| *A. degranvillei*, 60 dB, médian | 68 % | 72 % | 44 % | 0 % |
 | *A. degranvillei*, 60 dB, quart le plus bruyant | 52 % | 40 % | 0 % | 0 % |
 | *A. surinamensis*, 70 dB, médian | 99 % | 99 % | 99 % | 99 % |
-| *A. surinamensis*, 70 dB, quart le plus bruyant | 97 % | 97 % | 88 % | 0 % |
+| *A. surinamensis*, 70 dB, quart le plus bruyant | 97 % | 97 % | 89 % | 0 % |
 | *A. surinamensis*, 60 dB, médian | 84 % | 82 % | 0 % | 0 % |
-| *A. surinamensis*, 60 dB, quart le plus bruyant | 70 % | 11 % | 0 % | 0 % |
+| *A. surinamensis*, 60 dB, quart le plus bruyant | 70 % | 13 % | 0 % | 0 % |
 
 *A. dewynteri* donne presque les mêmes chiffres qu'*A. degranvillei*. Si le chant est fort et que l'endroit n'est pas bruyant, reculer de 5 à 15 m fait gagner environ un point pour ces deux espèces, et rien pour *A. surinamensis*. Si le chant est faible, ou si l'endroit est bruyant même avec un chant fort, ce recul fait tout perdre. D'où la règle des feuilles :
 
@@ -90,7 +90,7 @@ Chance d'entendre *A. degranvillei* en février, avec 8 points d'écoute (les de
 | Deux fois 10 jours | 19 % | 99,6 % | plus de 99,9 % |
 
 - **Deux poses de 10 jours valent mieux qu'une de 21 jours** (99,6 % contre 97 % au cas central), parce qu'une mauvaise semaine touche tous les jours à la fois.
-- **Un seul point plafonne** à 69 % au cas central, quel que soit le nombre de jours : il faut un mâle à portée (73 % de chances) et un appareil qui marche (95 %). Une pose de 10 jours donne déjà 64 %, et deux poses de 21 jours 69 %. Le plafond est de 68 % pour *A. dewynteri* et de 65 % pour *A. surinamensis*.
+- **Un seul point plafonne** à 70 % au cas central, quel que soit le nombre de jours : il faut un mâle à portée (73 % de chances) et un appareil qui marche (95 %). Une pose de 10 jours donne déjà 65 %, et deux poses de 21 jours 70 %. Le plafond est de 69 % pour *A. dewynteri* et de 65 % pour *A. surinamensis*.
 - **Ce qui pèse le plus.** À partir du cas central, avec deux poses de 10 jours et 8 points, rendre défavorables les jours et les heures de chant fait passer la chance de 99,6 à 91 %. Rendre défavorables le niveau du chant et le bruit la fait tomber à 52 %.
 - **La portée seule.** Le tableau garde tout au cas central et ne change que la portée, avec 8 points et deux poses de 10 jours. Entre parenthèses, trois poses de 14 jours : à courte portée, le temps n'aide pas.
 
@@ -101,7 +101,7 @@ Chance d'entendre *A. degranvillei* en février, avec 8 points d'écoute (les de
 | 20 m | 99,6 % (plus de 99,9 %) | 98 % (99 %) |
 | 30 m | 99,6 % (plus de 99,9 %) | 99,4 % (99,9 %) |
 
-- **L'écart entre les points.** Le modèle compte une berge différente à chaque point. À 50 m d'écart, avec une portée de 44 m, les huit points d'*A. degranvillei* n'entendent que 437 m de berge au lieu des 698 m comptés. Pour trouver l'espèce, cela ne change presque rien (99,4 % au lieu de 99,6 %, sur 20 000 tirages simulés). Pour conclure à une absence, cela compte : voir la condition 5.
+- **L'écart entre les points.** Le modèle compte une berge différente à chaque point. À 50 m d'écart, avec une portée de 44 m, les huit points d'*A. degranvillei* n'entendent que 438 m de berge au lieu des 707 m comptés. Pour trouver l'espèce, cela ne change presque rien (99,4 % au lieu de 99,6 %, sur 20 000 tirages simulés). Pour conclure à une absence, cela compte : voir la condition 5.
 
 ### La saison, la pluie et l'heure
 

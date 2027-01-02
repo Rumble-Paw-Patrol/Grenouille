@@ -59,7 +59,7 @@ Les fréquences sont des tirs par semaine audibles d'un enregistreur. L'interval
 | Nord du Congo ([Wrege et al. 2024](https://doi.org/10.1371/journal.pone.0306932)) | 0,04 à 0,08 en moyenne sur toute l'étude, calculé ici ; 98 % des tirs dans les deux premières années, soit environ 0,06 à 0,13 au début, puis moins de 0,01 | page de l'article et table publiée des tirs |
 | Belize ([Katsis et al. 2022](https://doi.org/10.1016/j.ecolind.2022.109128)) | environ 0,6, plancher calculé ici | notes du dépôt |
 | Bioko ([Branch et al. 2022](https://doi.org/10.3389/fcosc.2022.780162)) | au moins 1,62 ; de 0,06 à 4,07 selon le point. Tirs détectés et vérifiés, sans correction de ceux que le détecteur a ratés | tableau de l'article |
-| Cameroun, Korup ([Astaras et al. 2020](https://doi.org/10.1017/S0376892920000193)) | 1,2 ou 3,7 selon la durée couverte, non précisée ; calculé ici | page de l'article |
+| Cameroun, Korup ([Astaras et al. 2020](https://doi.org/10.1017/S0376892920000193)) | environ 3,7 si les 766 tirs de la saison 2015-2016 ont été comptés de novembre à février, environ 1,2 s'ils couvrent une année entière ; calculé ici pour 12 enregistreurs, sans compter de panne. L'article ne dit pas quelle période ils couvrent | page de l'article, relue le 2 janvier |
 | Vietnam ([Vu et al. 2024](https://doi.org/10.1016/j.ecolind.2024.112501)) | environ 6,5, sur deux jours par point | extrait du résumé |
 | Gabon ([Yoh et al. 2024](https://doi.org/10.1016/j.biocon.2024.110726)) | au moins 1,5, plancher calculé ici | fiches des jeux de données |
 | Costa Rica | aucune fréquence trouvée | recherches seulement |
@@ -67,6 +67,19 @@ Les fréquences sont des tirs par semaine audibles d'un enregistreur. L'interval
 Les pages ont été lues par un outil de synthèse, qui peut mal recopier un chiffre. Le tableau de Bioko a été contrôlé : ses dix lignes redonnent les 596 tirs, les 2 671 jours et la moyenne de 1,62 annoncés dans l'article.
 
 **La fréquence moyenne choisie, 1,6, est donc plutôt basse pour Bioko.** L'article ne donne pas le rappel de son détecteur. S'il valait 0,8 comme dans notre cas central, la vraie fréquence serait d'environ 2,0 tirs par semaine ; la baisse visible avec 12 points et 13 semaines passerait de 71 à 68 %. L'effet est petit.
+
+**Korup est un lieu de chasse moyenne ou fréquente : nous ne pouvons pas trancher.** Les micros ont été posés en mai 2013 et enregistraient en continu. L'article annonce 766 tirs pour 2015-2016, sans dire sur combien de semaines. Il compare les patrouilles de novembre à février : si les tirs ont été comptés sur ces mêmes mois, cela fait 3,7 tirs par semaine ; sur une année entière, 1,2. Ces mois contiennent aussi le pic de tirs de Noël et du Nouvel An, donc 3,7 ne vaudrait pas pour le reste de l'année. Notre cas moyen reste 1,6 (Bioko), entre ces deux valeurs : les conseils ne changent pas. Le tableau suivant, calculé le 2 janvier avec les mêmes hypothèses, montre ce que verrait un suivi à Korup **si la valeur de 3,7 est la bonne**. Avec 1,2, il verrait un peu moins bien que notre cas moyen :
+
+| Points × semaines, à 3,7 tirs par semaine | Baisse visible à 500 m | Baisse visible à 1,2 km | Hausse visible à 500 m | Hausse visible à 1,2 km |
+|---|---|---|---|---|
+| 4 × 13 | rien | rien | rien | rien |
+| 8 × 13 | rien | 74 % | × 4,6 | × 2,9 |
+| 12 × 13 | 84 % | 61 % | × 3,2 | × 2,3 |
+| 24 × 4 | 86 % | 58 % | × 3,0 | × 2,0 |
+| 24 × 13 | 66 % | 46 % | × 2,3 | × 1,8 |
+| 32 × 26 | 50 % | 37 % | × 1,9 | × 1,6 |
+
+À cette fréquence, la chance de ne rien détecter est de moins de 1 % pour tous ces plans, aux deux portées. Avec 24 points pendant 13 semaines, une baisse de moitié se verrait donc à 1,2 km, mais pas à 500 m.
 
 **Le Congo montre une forte baisse réelle.** Les auteurs la publient (corrélation de -0,70 avec l'année, p = 0,02). Le niveau « très rare » (0,08) ressemble au début de leur étude, pas à la fin, où il n'y a presque plus de tirs.
 
@@ -113,7 +126,7 @@ Ces rappels bas ne sont pas théoriques : dans le [fond sonore de nos sites](../
 
 **La réécoute n'est abordable qu'avec quelques fausses alarmes par jour.** Les heures sont données plus bas, dans « Piles, cartes et temps d'écoute ».
 
-**Une nuit ou un jour seuls sont risqués.** Les tirs tombent pour deux tiers la nuit à Korup, mais surtout de 10 h à 14 h au Vietnam. Si les chasseurs changent d'horaire, un suivi de nuit y verrait une baisse qui n'existe pas.
+**Une nuit ou un jour seuls sont risqués.** Les tirs tombent pour deux tiers la nuit à Korup (saisons 2013-2014 et 2014-2015), mais surtout de 10 h à 14 h au Vietnam. Si les chasseurs changent d'horaire, un suivi de nuit y verrait une baisse qui n'existe pas.
 
 ## Si les hypothèses sont fausses
 

@@ -40,8 +40,9 @@ PART = {"tel_quel": None, "rare": 0.05, "tres_rare": 0.01, "interne": None}
 JEUX_VARIETE = ("belize", "edansa", "beambient")
 JEUX_INTERNES = ("belize", "savane", "edansa", "beambient", "vietnam")
 QUOTAS = (2, 5, 10, 15, 25, 50)  # extraits au plus par point ; 50 : aucune limite
-# Jeux où `point` est un vrai lieu ou un enregistreur (ailleurs : une date, un pli de découpage)
-JEUX_LIEUX = ("savane", "beambient", "edansa", "hardrain-bresil", "hardrain-java")
+# Jeux où `point` est un vrai lieu ou un enregistreur (ailleurs : une date, un pli de découpage ;
+# en savane, une arme à une distance, dans deux séances de tir seulement)
+JEUX_LIEUX = ("beambient", "edansa", "hardrain-bresil", "hardrain-java")
 MIN_SECOND = 500  # fichiers d'un jeu, pour rejouer un second tour
 
 

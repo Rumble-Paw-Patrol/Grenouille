@@ -31,6 +31,7 @@ MESURES = ("perch", "logistique")
 # Repères comparés entre jeux : (classe, quantile) des notes.
 PARTS = {"positifs": (1, 0.5), "negatifs": (0, 0.95)}
 TEMOIN = E.A.TEMOIN
+SANS_INTERVALLE = ("savane",)  # deux séances de tir, trois dates d'orage : aucun intervalle seul
 
 
 # --- Notes ----------------------------------------------------------------------------------------
@@ -376,6 +377,10 @@ def comparer_projet(
               "pertes_ecart": comparer_pertes(vus, noms, poids),
               "ap_ecart": comparer_ap(tries)}  # fmt: skip
     tables = {k: pd.DataFrame(v) for k, v in tables.items()}
+    for v in tables.values():
+        if "jeu" in v:
+            bornes = [c for c in v if c in ("bas", "haut") or c.endswith(("_bas", "_haut"))]
+            v.loc[v["jeu"].isin(SANS_INTERVALLE), bornes] = np.nan
     a = tables["ap"]
     testes = (a["mesure"] == "perch") & a["p"].notna()
     a.loc[testes, "p_holm"] = holm(a.loc[testes, "p"].to_numpy())

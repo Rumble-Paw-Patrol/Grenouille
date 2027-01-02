@@ -20,6 +20,9 @@ RESULTATS = Path(__file__).resolve().parent / "resultats"
 # Publication de chaque jeu noté : les deux hardRain n'en font qu'une.
 PUBLICATION = {"hardrain-bresil": "hardrain", "hardrain-java": "hardrain"}
 K_DECISION = (3, 5, 10)
+# Ses « points » sont des morceaux d'une même séance de tir ou d'une même date d'orage : en prendre
+# trois ne varie pas le lieu (scripts/seuils_projets/points_savane.py).
+SANS_POINTS = ("savane",)
 
 
 def lire(dossier: Path) -> pd.DataFrame:
@@ -81,6 +84,11 @@ def student(ecarts: np.ndarray, niveau: float = 0.95) -> tuple[float, float, flo
 
 def fr(x: float, d: int = 1) -> str:
     return f"{x:.{d}f}".replace(".", ",")
+
+
+def borne(x: float) -> str:
+    """Deux décimales près de zéro : « -0,0 » cacherait de quel côté est la borne."""
+    return fr(x, 2 if 0 < abs(x) < 0.05 else 1)
 
 
 def tableau(t: pd.DataFrame, d: int = 1) -> str:
@@ -157,10 +165,12 @@ def rediger(
                   f"{len(ecarts)} publications).", ""]  # fmt: skip
 
     if points is not None:
+        points = points[~points["donneur"].isin(SANS_POINTS)]
         g = ecarts_points(points).rename_axis("Jeu donneur")
         t = g.rename(columns={"un": "un point", "trois": "trois points", "ecart": "écart"})
         titre = "## Six exemples d'un même jeu : un point, ou trois (essai ajouté)"
-        texte += [titre, "", tableau(t), ""]
+        note = "Sans la savane comme jeu donneur : ses points ne sont pas des lieux."
+        texte += [titre, "", note, "", tableau(t), ""]
         groupes = {
             "tous les donneurs": g,
             "donneurs où le point est un vrai lieu": g[g.index.isin(JEUX_LIEUX)],
@@ -170,7 +180,8 @@ def rediger(
             if len(par_pub) < 2:
                 continue
             e, b, s = student(par_pub.to_numpy())
-            phrase = f"Trois points moins un, {quoi} : {fr(e)} sons sur 50 [{fr(b)} ; {fr(s)}]"
+            ic = f"[{borne(b)} ; {borne(s)}]"
+            phrase = f"Trois points moins un, {quoi} : {fr(e)} sons sur 50 {ic}"
             texte += [f"{phrase} (Student, {len(par_pub)} publications donneuses).", ""]
         couples = len(points[["donneur", "jeu"]].drop_duplicates())
         texte += [f"{couples} couples (jeu donneur, jeu où l'on cherche), non indépendants.", ""]

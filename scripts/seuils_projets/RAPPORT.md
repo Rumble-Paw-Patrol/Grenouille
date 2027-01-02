@@ -10,7 +10,7 @@
 
 ![En haut, 85 à 99 extraits de Guyane sur 100 sont signalés aujourd'hui. En bas, un seuil réglé pour 20 fausses alarmes par heure en donne de 0 à 317 selon le jeu.](figures/seuils.png)
 
-*En bas : chaque point est un jeu que le modèle et le seuil n'avaient jamais vu. Le trait est l'intervalle à 95 %, par tirage avec remise des points d'écoute.*
+*En bas : chaque point est un jeu que le modèle et le seuil n'avaient jamais vu. Le trait est l'intervalle à 95 %, par tirage avec remise des points d'écoute. La savane n'a pas de trait : deux séances de tir et trois dates d'orage ne suffisent pas à en calculer un.*
 
 ## Pourquoi « 10 justes sur 100 » ne veut rien dire quand la cible est rare
 
@@ -45,7 +45,7 @@ Quatre règles, deux scores (la logistique de l'application, et la sortie de Per
 | C'. Idem, réglée sur le pire jeu | au plus ce nombre | dépasse encore le double dans 15 cas sur 78 |
 | D. Budget d'écoute, sur le lot lui-même | un nombre d'extraits | tient toujours, par construction |
 
-Les cas sous la moitié ne sont pas tous des échecs : plusieurs jeux sont trop petits pour mesurer 1 fausse alarme par heure. Albufera n'a que 171 passages sans tir, soit 14 minutes. Les dépassements, eux, sont nets : pour 1 fausse alarme par heure promise, le modèle des coups de feu en donne 218 au Belize (intervalle de 34 à 255).
+Les cas sous la moitié ne sont pas tous des échecs : plusieurs jeux sont trop petits pour mesurer 1 fausse alarme par heure. Albufera n'a que 171 passages sans tir, soit 14 minutes. Les dépassements, eux, sont nets : pour 1 fausse alarme par heure promise, le modèle des coups de feu en donne 218 au Belize (intervalle de 43 à 232, dont la borne basse varie de plusieurs unités d'une série de tirages à l'autre).
 
 Les jeux qui dépassent contiennent des sons choisis difficiles : au Belize, des fausses alarmes d'un autre détecteur ; dans ESC-50, des sons proches de la pluie. Une forêt ordinaire peut être plus facile, ou non. Trois ou quatre publications par projet ne permettent pas de prédire l'écart dans un lieu nouveau.
 

@@ -2,15 +2,15 @@
 
 Cette page s'adresse à un naturaliste qui veut chercher une autre espèce ou un autre bruit, et qui n'en a que quelques exemples. Elle donne une décision par étape. Le programme propose des extraits, et c'est votre oreille qui décide. Les commandes se tapent dans le dossier du dépôt. Elles ont toutes été essayées sur un projet inventé, nommé ici `sifflet` : remplacez ce nom par le vôtre.
 
-**En bref.** Prenez vos exemples dans plusieurs collectes indépendantes, même s'ils sont peu nombreux. Écoutez 50 extraits proposés et 30 extraits tirés au hasard. Recommencez une fois avec ce que vous avez trouvé. Les 50 servent à trouver, les 30 servent à estimer. Quand Perch a déjà une classe pour le son et que le but est d'entraîner un modèle, une [simulation](../scripts/ecoute_guidee/RAPPORT.md) conseille plutôt 50 et 50.
+**En bref.** Prenez vos exemples dans plusieurs collectes indépendantes, même s'ils sont peu nombreux : cela protège surtout contre une collecte qui ressemble mal à vos sons. Écoutez 50 extraits proposés et 30 extraits tirés au hasard. Recommencez une fois avec ce que vous avez trouvé. Les 50 servent à trouver, les 30 servent à estimer. Quand Perch a déjà une classe pour le son et que le but est d'entraîner un modèle, une [simulation](../scripts/ecoute_guidee/RAPPORT.md) conseille plutôt 50 et 50.
 
 ## 1. Réunir les exemples : variez les collectes plutôt que d'en ajouter
 
 Visez deux exemples de chacune de trois collectes indépendantes, plutôt que six de la même. Une collecte indépendante, c'est une autre étude : d'autres auteurs, une autre région, un autre matériel (par exemple une sonothèque, un collègue et vos propres enregistrements). Si vous n'avez qu'une collecte, commencez quand même avec elle. Coupez chaque exemple autour du son : tout le fichier sera tenu pour un exemple. N'en gardez aucun dont vous doutez.
 
-Dans nos essais (méthode plus bas), passer de 1 à 5 exemples fait monter le nombre de sons trouvés en 50 écoutes de 16 à 18. Passer de 5 à 30 n'ajoute presque rien (19). Prendre six exemples dans trois études publiées au lieu d'une le fait monter de 18 à 23, et les recherches presque ratées (deux sons ou moins) tombent de 12 % à 1 %.
+Dans nos essais (méthode plus bas), passer de 1 à 5 exemples fait monter le nombre de sons trouvés en 50 écoutes de 16 à 18. Passer de 5 à 30 n'ajoute presque rien (19). Prendre six exemples dans trois études publiées au lieu d'une le fait monter de 18 à 23, et les recherches presque ratées (deux sons ou moins) tombent de 12 % à 1 %. L'essentiel de ce gain est une assurance : il vient de deux jeux sur neuf, dont les exemples marchent mal ailleurs. Sans eux, une seule étude trouve déjà 23 sons, et en mélanger deux ou trois en ajoute encore environ 1,5. On ne sait pas d'avance quelle collecte est mauvaise.
 
-**Changer seulement de point d'écoute dans une même collecte ne suffit pas.** Nous l'avons mesuré à part : six exemples pris à trois points d'écoute au lieu d'un seul, dans la même étude, n'ajoutent que 0,6 son en 50 écoutes (intervalle à 95 % : de 0,2 à 1,0, quatre publications). Cela ne nuit pas, mais ne remplace pas une autre collecte.
+**Changer seulement de point d'écoute dans une même collecte ne suffit pas.** Nous l'avons mesuré à part : six exemples pris à trois points d'écoute au lieu d'un seul, dans la même étude, n'ajoutent que 0,5 son en 50 écoutes (intervalle à 95 % : de −0,01 à 1,1, trois publications) : aucun gain n'est démontré. Cela ne remplace donc pas une autre collecte.
 
 ## 2. Créer le projet et y ranger les sons
 
@@ -97,7 +97,7 @@ uv run python scripts/nouvelle_cible/chercher.py sifflet bilan --nom tour1
 | De 5 à 30 | Refaire un tour, en visant de nouveaux points d'écoute. Un modèle entraîné à ce stade (`uv run kit sifflet train --encoder perch_v2-bacpipe1.3.5`) aide à trier, mais le kit déclare son seuil provisoire. |
 | 30 et plus, sur 5 points d'écoute au moins | Entraîner un modèle et le juger sur des points d'écoute qu'il n'a pas vus. |
 
-**Si Perch a déjà une classe pour le son** (étape 3), un modèle doit faire mieux qu'elle pour servir. Pour les tirs, il a fallu 50 sons confirmés et 200 sons sans tir, sur des jeux publics ([étude](../scripts/tete_partant_de_perch/RAPPORT.md)). Avant cela, gardez la liste de Perch.
+**Si Perch a déjà une classe pour le son** (étape 3), un modèle doit faire mieux qu'elle pour servir. Pour les tirs, il a fallu 50 sons confirmés et 200 sons sans tir, sur des jeux publics ([étude](../scripts/tete_partant_de_perch/RAPPORT.md)) ; ce gain moyen vient surtout du jeu du Belize, où Perch classe mal. Avant cela, gardez la liste de Perch.
 
 Ces paliers sont des repères, pas des lois. Sur un oiseau du Vietnam, 31 bons exemples et 390 extraits sans l'oiseau ont donné un modèle utile, alors que 5 à 30 exemples avec autant d'extraits sans l'oiseau n'ont pas suffi ([Nguyen Chi et al. 2025](https://doi.org/10.1098/rstb.2024.0056)).
 

@@ -1,10 +1,10 @@
 espece,scenario,bruit_db,portee_m,portee_compteur_m,berge_m,male_a_portee
 surinamensis,défavorable,49.3,3.3,1.1,2.9,0.029
-surinamensis,central,42.6,19.3,7.0,38.2,0.682
-surinamensis,favorable,38.5,61.8,28.0,123.4,1.0
+surinamensis,central,42.6,19.5,7.0,38.5,0.685
+surinamensis,favorable,38.5,63.1,28.4,126.1,1.0
 degranvillei,défavorable,46.9,4.4,1.4,6.5,0.032
-degranvillei,central,34.3,43.7,17.0,87.2,0.729
-degranvillei,favorable,26.5,148.2,80.2,296.3,1.0
-dewynteri,défavorable,47.1,4.3,1.4,6.2,0.031
-dewynteri,central,34.7,42.2,16.3,84.2,0.717
-dewynteri,favorable,26.6,149.4,80.4,298.8,1.0
+degranvillei,central,34.3,44.3,17.1,88.3,0.734
+degranvillei,favorable,26.5,152.5,81.8,304.9,1.0
+dewynteri,défavorable,47.1,4.3,1.4,6.3,0.031
+dewynteri,central,34.7,42.7,16.4,85.2,0.722
+dewynteri,favorable,26.6,153.8,82.0,307.5,1.0

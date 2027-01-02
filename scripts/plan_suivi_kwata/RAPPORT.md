@@ -57,7 +57,7 @@ Des lieux tirés au hasard ne tombent pas sur les limites des domaines : chacun 
 - **Plus le lieu est grand, plus sa part s'éloigne de celle du territoire.** Avec 4 points étalés, l'estimation ne correspond à aucune des deux. Cette disposition sert à la question 1, pas ici.
 - **Le carré de 500 m est le meilleur compromis si l'on ne sait rien.** Il mesure bien sa propre part dans les scénarios central et sosies, et il rate moins de lieux qu'un point seul dans le cas défavorable.
 - **Un seul point par lieu suffirait si le groupe va partout** : il donne presque la part du territoire (± 9 à 12 points avec 100 lieux) avec quatre fois moins d'enregistreurs. Mais il s'effondre dans le cas défavorable. L'essai de terrain dira lequel choisir.
-- **Cas défavorable** : le groupe n'utilise qu'un tiers de son domaine, et le modèle prend pour vides les lieux traversés où il ne passe jamais (défaut décrit par Royle, 2006). Plus de lieux ne corrige rien.
+- **Cas défavorable** : le groupe n'utilise qu'un tiers de son domaine, et le modèle prend pour vides les lieux traversés où il ne passe jamais. Royle (2006) décrit un défaut plus large : quand la chance de détecter change d'un lieu à l'autre, la part occupée est mal estimée ; le cas des lieux jamais visités est notre application. Plus de lieux ne corrige rien.
 
 Erreur à 95 % (1,96 fois l'erreur quadratique moyenne, biais compris) sur la part des lieux traversés, avec 4 points à 500 m et 14 jours, selon le budget d'écoute :
 
@@ -132,7 +132,7 @@ Avec 20 enregistreurs, on fait 5 lieux par quinzaine : 50 lieux (± 13 à 15 poi
 ## Sources
 
 - MacKenzie et al. 2002, *Ecology* 83 : 2248–2255 (notice) ; MacKenzie et Royle 2005, *Journal of Applied Ecology* 42 : 1105–1114 (résumé ; la formule de variance du code est écrite de mémoire, puis vérifiée par simulation) ; Royle et Link 2006, *Ecology* 87 : 835–841 (résumé) ; Royle 2006, modèles à détection inégale (titre et notice).
-- Lawson et al. 2023, <https://doi.org/10.1098/rspb.2022.2473> (texte) ; Passos et al. 2026, <https://doi.org/10.1002/ajp.70234> (texte) ; Briseño-Jaramillo et al. 2022, <https://doi.org/10.1101/2022.05.25.492876> (texte de la prépublication) ; Hutschenreiter et al. 2023, <https://doi.org/10.1080/09524622.2023.2246413> (résumé) ; Spaan et al., <https://doi.org/10.1007/s10329-025-01227-y> (titre ; résumé dans nos notes).
+- Lawson et al. 2023, <https://doi.org/10.1098/rspb.2022.2473> (texte) ; Passos et al. 2026, <https://doi.org/10.1002/ajp.70234> (texte) ; Briseño-Jaramillo et al. 2022, <https://doi.org/10.1098/rstb.2021.0309> (texte publié) et <https://doi.org/10.1101/2022.05.25.492876> (prépublication) ; Hutschenreiter et al. 2023, <https://doi.org/10.1080/09524622.2023.2246413> (résumé) ; Spaan et al., <https://doi.org/10.1007/s10329-025-01227-y> (titre ; résumé dans nos notes).
 - Symington 1988, <https://doi.org/10.1002/ajp.1350150106> (résumé) ; notice *Ateles paniscus* du Handbook of the Mammals of the World, <https://zenodo.org/records/5727286> (texte) ; Animal Diversity Web, *Ateles paniscus* (extrait de recherche).
 
 ## Refaire

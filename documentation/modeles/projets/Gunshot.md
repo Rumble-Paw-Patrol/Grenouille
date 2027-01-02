@@ -8,8 +8,8 @@ Page générée par `scripts/modeles/fiches_projets.py` depuis [fiches.yaml](fic
 | --- | --- | --- | --- | --- |
 | [Sortie « coup de feu » de Perch 2.0](#sortie--coup-de-feu--de-perch-20) | choisir quoi écouter | 0,77 [0,72 ; 0,82] | 0,15 | 0,55 (albufera) à 1,00 (vietnam) |
 | [Plus haute des sorties « coup de feu » et « explosion » de Perch 2.0](#plus-haute-des-sorties--coup-de-feu--et--explosion--de-perch-20) | aucun (pas mieux que la précédente) | 0,76 [0,71 ; 0,81] | 0,15 | 0,58 (albufera) à 0,99 (vietnam) |
-| [Tête sur BirdNET 2.4 (Gunshot, v1)](#tête-sur-birdnet-24-gunshot-v1) | non | 0,62 [0,57 ; 0,68] | 0,16 | 0,39 (belize) à 0,90 (vietnam) |
-| [Tête sur Perch 2.0 (Gunshot, v1)](#tête-sur-perch-20-gunshot-v1) | non | 0,56 [0,49 ; 0,62] | 0,15 | 0,37 (albufera) à 0,86 (vietnam) |
+| [Tête sur BirdNET 2.4 (Gunshot, v1)](#tête-sur-birdnet-24-gunshot-v1) | non | 0,62 [0,57 ; 0,69] | 0,16 | 0,39 (belize) à 0,90 (vietnam) |
+| [Tête sur Perch 2.0 (Gunshot, v1)](#tête-sur-perch-20-gunshot-v1) | non | 0,56 [0,50 ; 0,61] | 0,15 | 0,37 (albufera) à 0,86 (vietnam) |
 | [Tête sur BirdNET 3.0.1 (Gunshot, v1)](#tête-sur-birdnet-301-gunshot-v1) | non | 0,53 [0,48 ; 0,58] | 0,16 | 0,22 (albufera) à 0,73 (belize) |
 
 L'AP (précision moyenne) résume le classement : 1 si tous les sons avec la cible passent devant, le hasard si l'ordre ne vaut rien. « Hors site » : mesurée sur des jeux publics que nos têtes n'avaient pas appris ; Perch 2.0, lui, a sans doute déjà entendu ceux que marque la dernière colonne des données, et y est avantagé ; ce qu'on sait de BirdNET est écrit sous ce tableau. Aucun de ces sons ne vient de nos sites. L'intervalle dit ce que donneraient d'autres points d'écoute des mêmes jeux, pas ce qui se passerait dans un lieu nouveau ; pour cela, regarder la dernière colonne.
@@ -37,8 +37,8 @@ Un fichier est positif si son étiquette dit un coup de feu et n'est pas rangée
 Le tableau et toutes les mesures de cette page décrivent la base avec laquelle les têtes ont appris, le 11/12/2026. Une relecture des jeux a montré depuis des étiquettes et des points d'écoute à corriger. Ces corrections ne sont pas encore passées dans la base :
 
 - En savane, les 18 points d'écoute du tableau n'en font que 5 : deux séances de tir et trois dates d'orage. Le même tir y est souvent enregistré deux fois. ([source](../../../documentation/tirs-pluie-kwata/jeux-importes.md))
-- Conséquence : avec deux séances de tir seulement, l'intervalle affiché pour la savane est trop étroit et ne doit pas être cru. ([source](../../../documentation/tirs-pluie-kwata/jeux-importes.md))
-- Réunir ces points d'écoute ne répare pas l'intervalle : avec si peu de séances, le tirage se fait fichier par fichier. Les intervalles « après corrections » du tableau ci-dessous restent donc trop étroits.
+- Conséquence : avec deux séances de tir seulement, aucun intervalle n'est donné pour la savane seule. ([source](../../../documentation/tirs-pluie-kwata/jeux-importes.md))
+- Pour l'intervalle des moyennes, ces cinq points d'écoute sont tirés entiers, séance par séance et date par date. Deux séances disent pourtant très peu d'une troisième.
 - Au Belize, 1 fond passe en douteux. ([source](../../../documentation/tirs-pluie-kwata/jeux-importes.md))
 - En validation croisée à l'intérieur des jeux, l'AP de la tête de Perch 2.0 passe de 0,75 à 0,69 : les chiffres « dans les jeux appris » et la précision du seuil, plus bas, sont donc trop beaux. Ceux des deux têtes BirdNET sont touchés aussi, mais n'ont pas été recalculés. ([source](../../../documentation/tirs-pluie-kwata/jeux-importes.md))
 
@@ -46,10 +46,10 @@ Le tableau et toutes les mesures de cette page décrivent la base avec laquelle 
 
 | Modèle | AP hors site, base d'origine | AP hors site, après corrections | albufera | belize | savane | vietnam |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sortie « coup de feu » de Perch 2.0 | 0,77 [0,72 ; 0,82] | 0,77 [0,72 ; 0,82] | 0,55 puis 0,55 | 0,62 puis 0,62 | 0,91 puis 0,91 | 1,00 puis 1,00 |
-| Plus haute des sorties « coup de feu » et « explosion » de Perch 2.0 | 0,76 [0,71 ; 0,81] | 0,76 [0,72 ; 0,80] | 0,58 puis 0,58 | 0,64 puis 0,64 | 0,84 puis 0,84 | 0,99 puis 0,99 |
-| Tête sur Perch 2.0 (Gunshot, v1) | 0,56 [0,49 ; 0,62] | 0,56 [0,50 ; 0,61] | 0,37 puis 0,37 | 0,43 puis 0,43 | 0,57 puis 0,57 | 0,86 puis 0,86 |
-| Tête sur BirdNET 2.4 (Gunshot, v1) | 0,62 [0,57 ; 0,68] | 0,62 [0,58 ; 0,67] | 0,40 puis 0,40 | 0,39 puis 0,39 | 0,80 puis 0,80 | 0,90 puis 0,90 |
+| Sortie « coup de feu » de Perch 2.0 | 0,77 [0,72 ; 0,82] | 0,77 [0,71 ; 0,82] | 0,55 puis 0,55 | 0,62 puis 0,62 | 0,91 puis 0,91 | 1,00 puis 1,00 |
+| Plus haute des sorties « coup de feu » et « explosion » de Perch 2.0 | 0,76 [0,71 ; 0,81] | 0,76 [0,71 ; 0,80] | 0,58 puis 0,58 | 0,64 puis 0,64 | 0,84 puis 0,84 | 0,99 puis 0,99 |
+| Tête sur Perch 2.0 (Gunshot, v1) | 0,56 [0,50 ; 0,61] | 0,56 [0,50 ; 0,61] | 0,37 puis 0,37 | 0,43 puis 0,43 | 0,57 puis 0,57 | 0,86 puis 0,86 |
+| Tête sur BirdNET 2.4 (Gunshot, v1) | 0,62 [0,57 ; 0,69] | 0,62 [0,57 ; 0,68] | 0,40 puis 0,40 | 0,39 puis 0,39 | 0,80 puis 0,80 | 0,90 puis 0,90 |
 | Tête sur BirdNET 3.0.1 (Gunshot, v1) | 0,53 [0,48 ; 0,58] | 0,53 [0,48 ; 0,58] | 0,22 puis 0,22 | 0,73 puis 0,73 | 0,61 puis 0,61 | 0,57 puis 0,57 |
 
 Les têtes sont réapprises avec la même régularisation ; en choisir une autre sur les données corrigées n'est pas essayé. Les seuils et les fausses alarmes des fiches, plus bas, ne sont pas recalculés.
@@ -77,7 +77,7 @@ Les têtes sont réapprises avec la même régularisation ; en choisir une autre
 | --- | --- | --- | --- | --- |
 | albufera | 226 (55) | 0,55 [0,44 ; 0,68] | 0,26 | 44 % |
 | belize | 8 216 (746) | 0,62 [0,44 ; 0,74] | 0,09 | 10 % |
-| savane | 2 316 (200) | 0,91 [0,84 ; 0,97] | 0,09 | 0,6 % |
+| savane | 2 316 (200) | 0,91 (sans intervalle) | 0,09 | 0,6 % |
 | vietnam | 694 (87) | 1,00 [0,99 ; 1,00] | 0,14 | 0 % |
 
 ### Seuil et fausses alarmes
@@ -120,7 +120,7 @@ Aucun seuil n'est réglé. La sortie classe les sons, elle ne dit pas « présen
 | --- | --- | --- | --- | --- |
 | albufera | 226 (55) | 0,58 [0,47 ; 0,71] | 0,26 | 33 % |
 | belize | 8 216 (746) | 0,64 [0,51 ; 0,73] | 0,09 | 12 % |
-| savane | 2 316 (200) | 0,84 [0,74 ; 0,92] | 0,09 | 4 % |
+| savane | 2 316 (200) | 0,84 (sans intervalle) | 0,09 | 4 % |
 | vietnam | 694 (87) | 0,99 [0,97 ; 1,00] | 0,14 | 0 % |
 
 ### Seuil et fausses alarmes
@@ -155,14 +155,14 @@ Aucun seuil n'est réglé. La sortie classe les sons, elle ne dit pas « présen
 
 ### Mesure hors site
 
-**Moyenne des 4 publications : AP de 0,56 [0,49 ; 0,62], hasard 0,15.** À l'intérieur des jeux appris, l'AP monte à 0,86 : ce chiffre, tous jeux mélangés, est optimiste et ne s'annonce pas.
+**Moyenne des 4 publications : AP de 0,56 [0,50 ; 0,61], hasard 0,15.** À l'intérieur des jeux appris, l'AP monte à 0,86 : ce chiffre, tous jeux mélangés, est optimiste et ne s'annonce pas.
 
 | Jeu jamais appris | Fichiers (positifs) | AP [95 %] | Hasard | Sons sans la cible signalés pour trouver 80 % des positifs | Au seuil rangé : positifs trouvés | Au seuil rangé : sons sans la cible signalés |
 | --- | --- | --- | --- | --- | --- | --- |
 | albufera | 226 (55) | 0,37 [0,28 ; 0,49] | 0,26 | 68 % | 64 % | 53 % |
 | belize | 8 216 (746) | 0,43 [0,25 ; 0,57] | 0,09 | 20 % | 100 % | 98 % |
-| savane | 2 316 (200) | 0,57 [0,42 ; 0,74] | 0,09 | 22 % | 100 % | 99 % |
-| vietnam | 694 (87) | 0,86 [0,80 ; 0,91] | 0,14 | 3 % | 83 % | 9 % |
+| savane | 2 316 (200) | 0,57 (sans intervalle) | 0,09 | 22 % | 100 % | 99 % |
+| vietnam | 694 (87) | 0,86 [0,80 ; 0,92] | 0,14 | 3 % | 83 % | 9 % |
 
 ### Seuil et fausses alarmes
 
@@ -207,13 +207,13 @@ Aucun seuil n'est réglé. La sortie classe les sons, elle ne dit pas « présen
 
 ### Mesure hors site
 
-**Moyenne des 4 publications : AP de 0,62 [0,57 ; 0,68], hasard 0,16.** À l'intérieur des jeux appris, l'AP monte à 0,81 : ce chiffre, tous jeux mélangés, est optimiste et ne s'annonce pas.
+**Moyenne des 4 publications : AP de 0,62 [0,57 ; 0,69], hasard 0,16.** À l'intérieur des jeux appris, l'AP monte à 0,81 : ce chiffre, tous jeux mélangés, est optimiste et ne s'annonce pas.
 
 | Jeu jamais appris | Fichiers (positifs) | AP [95 %] | Hasard | Sons sans la cible signalés pour trouver 80 % des positifs | Au seuil rangé : positifs trouvés | Au seuil rangé : sons sans la cible signalés |
 | --- | --- | --- | --- | --- | --- | --- |
 | albufera | 226 (55) | 0,40 [0,32 ; 0,52] | 0,26 | 53 % | 9 % | 2 % |
 | belize | 8 216 (746) | 0,39 [0,23 ; 0,52] | 0,09 | 22 % | 100 % | 99 % |
-| savane | 2 316 (200) | 0,80 [0,70 ; 0,90] | 0,09 | 6 % | 100 % | 98 % |
+| savane | 2 316 (200) | 0,80 (sans intervalle) | 0,09 | 6 % | 100 % | 98 % |
 | vietnam | 694 (87) | 0,90 [0,84 ; 0,94] | 0,22 | 1 % | 97 % | 35 % |
 
 ### Seuil et fausses alarmes
@@ -264,8 +264,8 @@ Aucun seuil n'est réglé. La sortie classe les sons, elle ne dit pas « présen
 | --- | --- | --- | --- | --- | --- | --- |
 | albufera | 226 (55) | 0,22 [0,19 ; 0,29] | 0,26 | 92 % | 65 % | 68 % |
 | belize | 8 216 (746) | 0,73 [0,53 ; 0,84] | 0,09 | 6 % | 100 % | 99 % |
-| savane | 2 316 (200) | 0,61 [0,52 ; 0,70] | 0,09 | 43 % | 94 % | 77 % |
-| vietnam | 694 (87) | 0,57 [0,49 ; 0,66] | 0,22 | 33 % | 89 % | 45 % |
+| savane | 2 316 (200) | 0,61 (sans intervalle) | 0,09 | 43 % | 94 % | 77 % |
+| vietnam | 694 (87) | 0,57 [0,48 ; 0,67] | 0,22 | 33 % | 89 % | 45 % |
 
 ### Seuil et fausses alarmes
 

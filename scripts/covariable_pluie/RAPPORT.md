@@ -5,10 +5,10 @@
 ## En bref
 
 - **L'outil existe.** `covariable.py` note à côté de chaque son d'un projet la réponse « Rain » de Perch 2.0, ou le niveau entre 0,6 et 1,2 kHz. Il n'écrit rien dans la base.
-- **Coups de feu, sons sans tir : le score de BirdNET 2.4 va plutôt dans le même sens que ce nombre, mais pas jusqu'au bout.** Au Belize, le jeu le plus fourni, il monte quand le nombre passe de bas à moyen, puis baisse un peu quand il passe de moyen à élevé. Cette forme ne se voit qu'au Belize : avec six fichiers d'orage en Savane et trois enregistrements au Vietnam, les deux autres jeux ne permettent ni de la confirmer ni de la contredire. Sur tout le classement, le lien est positif et démontré, mais ce seul chiffre cache la courbe. Il ne faut donc pas lire « plus le nombre est élevé, plus le score est haut ».
+- **Coups de feu, sons sans tir : le score de BirdNET 2.4 va plutôt dans le même sens que ce nombre, mais pas jusqu'au bout.** Au Belize, le jeu le plus fourni, il monte quand le nombre passe de bas à moyen, puis baisse un peu quand il passe de moyen à élevé. Cette forme ne se voit qu'au Belize : avec trois dates d'orage en Savane et trois enregistrements au Vietnam, les deux autres jeux ne permettent ni de la confirmer ni de la contredire. Sur tout le classement, le lien est positif et démontré, mais ce seul chiffre cache la courbe. Il ne faut donc pas lire « plus le nombre est élevé, plus le score est haut ».
 - **Au Belize, une partie du lien vient de l'heure et de la saison** : d'un quart à près de la moitié pour BirdNET 2.4, et tout le lien pour la tête sur Perch 2.0 dans le calcul le plus strict.
 - **Une partie du lien oppose des groupes de sons entre eux.** À l'intérieur d'un même jour, d'un même orage ou d'un même enregistrement, le lien moyen passe de +0,27 à +0,16. Il ne bouge presque pas au Belize, baisse en Savane et disparaît au Vietnam.
-- **Ce que cela fait aux fausses alertes de BirdNET 2.4 dépend du jeu.** Quand le nombre est élevé, il y en a moins au Belize (−4 points) et peut-être plus en Savane (+9 points, non démontré). La moyenne des jeux, proche de zéro, cache ces deux sens contraires.
+- **Ce que cela fait aux fausses alertes de BirdNET 2.4 dépend du jeu.** Quand le nombre est élevé, il y en a moins au Belize (−4 points) et peut-être plus en Savane (+9 points, sur trois dates d'orage : rien n'est démontré). La moyenne des jeux, proche de zéro, cache ces deux sens contraires.
 - **La sortie « coup de feu » de Perch sans entraînement est la plus touchée.** Dans le tiers des sons où le nombre est le plus élevé, 21 % des sons sans tir dépassent le seuil, contre 5 % dans les autres. L'écart va dans le même sens dans les trois jeux, et c'est la seule sortie qui continue de monter quand le nombre est élevé, dans les trois jeux et pour les sons sans tir.
 - **Coups de feu, sons avec tir : au Belize, le score monte seulement dans le bas.** Il monte entre un nombre bas et un nombre moyen, puis il ne monte presque plus. Ailleurs, rien n'est assuré : la Savane n'a que deux séances de tir, et au Vietnam rien ne se voit. Au seuil étudié, on ne voit pas plus de tirs manqués quand le nombre est élevé. Mais un tir fait peut-être monter lui-même ce nombre.
 - **Kwata : on ne peut rien conclure.** Il y a trop peu de sons, et les deux jeux disent le contraire l'un de l'autre.
@@ -19,7 +19,7 @@ Personne n'a écouté ces sons pour la pluie. « Le nombre est élevé » ne veu
 
 Le score vient toujours d'un modèle qui n'a pas appris le jeu noté. Dans chaque jeu, on classe les sons par score et par nombre « pluie », puis on mesure si les deux classements vont ensemble. Le résultat va de −1 (l'un monte, l'autre baisse) à +1 (ils montent ensemble) ; 0,1 est un lien faible, 0,3 un lien moyen, 0,5 un lien fort (Spearman 1904 pour la mesure, Cohen 1988 pour les repères). L'effet de la longueur du son est retiré. Chaque jeu pèse autant.
 
-**Ce qu'on tire au hasard.** Entre crochets : l'intervalle à 95 %, par 5 000 tirages avec remise des groupes de sons que l'import range comme « points d'écoute ». Dans ces jeux publics, ce ne sont pas toujours des lieux. Au Belize, c'est un jour : le jeu ne dit ni le site ni l'enregistreur. En Savane, c'est une séance de tir ou un orage ; au Vietnam, un enregistrement d'origine ; pour Kwata, un auteur ou une bande d'archive. On écrit donc « groupe » ci-dessous.
+**Ce qu'on tire au hasard.** Entre crochets : l'intervalle à 95 %, par 5 000 tirages avec remise des groupes de sons que l'import range comme « points d'écoute ». Dans ces jeux publics, ce ne sont pas toujours des lieux. Au Belize, c'est un jour : le jeu ne dit ni le site ni l'enregistreur. En Savane, c'est une séance de tir ou une date d'orage : ces groupes sont trop peu nombreux pour donner un intervalle à ce jeu seul, mais ils sont tirés entiers dans la moyenne des jeux ; au Vietnam, un enregistrement d'origine ; pour Kwata, un auteur ou une bande d'archive. On écrit donc « groupe » ci-dessous.
 
 **Quand on écrit « démontré ».** Un seul couple porte un test, BirdNET 2.4 contre la réponse « Rain » de Perch, parce qu'il compare deux réseaux différents. Les six tests, qui comprennent ceux d'A. blanci, sont corrigés ensemble (Holm, 5 %). Comme l'intervalle est un peu étroit, chaque test est refait par une simulation : 10 000 scores inventés sans aucun lien, sur les vrais nombres et les vrais groupes. « Démontré » demande que les deux calculs passent ; si un seul passe, on écrit « à la limite ». Cette seconde condition a été ajoutée après les premiers résultats et ne peut que durcir le verdict.
 
@@ -27,18 +27,18 @@ Le score vient toujours d'un modèle qui n'a pas appris le jeu noté. Dans chaqu
 
 ## Coups de feu
 
-Trois jeux sur quatre comptent pour les sons sans tir : Belize (471 jours), Savane (6 fichiers d'orage) et Vietnam (3 enregistrements). Albufera n'a qu'un point d'écoute. En Savane, tous les sons sans tir sont des orages, choisis par les auteurs du jeu parce qu'ils ressemblent à des tirs : ce n'est pas un fond ordinaire.
+Trois jeux sur quatre comptent pour les sons sans tir : Belize (471 jours), Savane (3 dates d'orage) et Vietnam (3 enregistrements). Albufera n'a qu'un point d'écoute. Pour les sons avec tir, il en reste deux, Belize et Vietnam : la Savane n'a que deux séances de tir. En Savane, tous les sons sans tir sont des orages, choisis par les auteurs du jeu parce qu'ils ressemblent à des tirs : ce n'est pas un fond ordinaire.
 
-| Lien avec la réponse « Rain » de Perch | 10 193 sons sans tir | 1 033 sons avec tir |
+| Lien avec la réponse « Rain » de Perch | 10 193 sons sans tir | 833 sons avec tir |
 |---|---|---|
-| **BirdNET 2.4 + logistique (testé)** | **+0,27 [0,05 ; 0,33], démontré** | **+0,17 [0,08 ; 0,27], démontré** |
-| BirdNET 3.0.1 + logistique | +0,31 [0,11 ; 0,38] | +0,28 [0,19 ; 0,37] |
-| Perch 2.0 + logistique | +0,16 [−0,07 ; 0,24] | +0,17 [0,07 ; 0,27] |
-| Perch 2.0, sortie « coup de feu » sans entraînement | +0,53 [0,47 ; 0,61] | +0,39 [0,30 ; 0,49] |
+| **BirdNET 2.4 + logistique (testé)** | **+0,27 [0,06 ; 0,35], démontré** | **+0,19 [0,08 ; 0,32], démontré** |
+| BirdNET 3.0.1 + logistique | +0,31 [0,10 ; 0,40] | +0,19 [0,08 ; 0,30] |
+| Perch 2.0 + logistique | +0,16 [−0,04 ; 0,22] | +0,11 [−0,01 ; 0,23] |
+| Perch 2.0, sortie « coup de feu » sans entraînement | +0,53 [0,46 ; 0,61] | +0,37 [0,27 ; 0,49] |
 
-Pour BirdNET 2.4 sans tir, le lien est de +0,32 [0,28 ; 0,35] au Belize, +0,22 [0,02 ; 0,43] en Savane et +0,26 [−0,31 ; 0,32] au Vietnam. Avec 6 et 3 groupes, les deux derniers intervalles sont peu sûrs et probablement trop étroits. Les deux liens testés passent aussi la simulation (p corrigée 0,0006 sans tir, 0,0035 avec tir).
+Pour BirdNET 2.4 sans tir, le lien est de +0,32 [0,28 ; 0,35] au Belize, +0,22 en Savane (trois dates, sans intervalle) et +0,26 [−0,31 ; 0,32] au Vietnam, où trois groupes donnent un intervalle peu sûr et probablement trop étroit. Les deux liens testés passent aussi la simulation (p corrigée 0,0006 sans tir, 0,004 avec tir).
 
-**Les groupes de la Savane sont trop fins.** La base y garde 18 groupes, alors que les mêmes tirs y ont été enregistrés à deux distances : il n'y a que deux séances de tir et trois dates d'orage ([jeux-importes.md](../../documentation/tirs-pluie-kwata/jeux-importes.md)). Refait avec ces cinq groupes, le lien sans tir reste à +0,27 [0,06 ; 0,35]. Avec tir, la Savane ne compte plus (deux groupes seulement) et le lien est de +0,19 [0,08 ; 0,32] sur 833 sons. Les conclusions ne changent pas.
+**La Savane ne compte que pour cinq groupes, et deux résultats publiés d'abord sont retirés.** La base y garde 18 noms, alors que les mêmes tirs y ont été enregistrés à deux distances : il n'y a que deux séances de tir et trois dates d'orage ([jeux-importes.md](../../documentation/tirs-pluie-kwata/jeux-importes.md)). Une première version tirait ces 18 noms au hasard. Refaits le 2 janvier, les deux tests gardent leur verdict. Mais le lien de la tête sur Perch avec tir n'est plus assuré (+0,11 [−0,01 ; 0,23], au lieu de +0,17 [0,07 ; 0,27]), et la hausse dans la moitié haute en Savane ne l'est plus non plus (plus bas).
 
 ### Le score monte-t-il jusqu'au bout ? Non
 
@@ -49,13 +49,13 @@ On coupe les sons de chaque jeu en deux moitiés, nombre « Rain » bas et nombr
 | **Sans tir**, Belize | 3 735 (455 et 458) | +0,36 [0,33 ; 0,40] | **−0,11 [−0,14 ; −0,07]** |
 | Belize, même mois et même tranche de trois heures | 3 735 (455 et 458) | +0,29 [0,26 ; 0,33] | **−0,12 [−0,16 ; −0,08]** |
 | Belize, dans le même jour | 3 735 (455 et 458) | +0,34 [0,31 ; 0,38] | **−0,06 [−0,10 ; −0,02]** |
-| Savane | 1 058 (6) | +0,06 [−0,12 ; 0,23] | +0,30 [0,05 ; 0,43] |
-| Savane, dans le même fichier d'orage | 1 058 (6) | +0,07 [−0,08 ; 0,19] | +0,06 [−0,05 ; 0,20] |
+| Savane (trois dates d'orage : pas d'intervalle) | 1 058 | +0,06 | +0,30 |
+| Savane, dans le même fichier d'orage | 1 058 | +0,07 | +0,06 |
 | Vietnam | 303 et 304 (3) | +0,13 [−0,36 ; 0,18] | +0,12 [0,06 ; 0,24] |
 | Vietnam, dans le même enregistrement | 303 et 304 (3) | −0,18 [−0,36 ; −0,07] | +0,10 [0,06 ; 0,16] |
 | **Avec tir**, Belize | 373 (62) | +0,16 [0,07 ; 0,36] | +0,02 [−0,11 ; 0,10] |
 | Savane (deux séances de tir : intervalle non calculable) | 100 | +0,37 | −0,23 |
-| Vietnam | 43 et 44 (35 et 32) | +0,01 [−0,30 ; 0,35] | −0,13 [−0,47 ; 0,22] |
+| Vietnam | 43 et 44 (35 et 32) | +0,01 [−0,30 ; 0,35] | −0,13 [−0,45 ; 0,22] |
 | Avec tir, moyenne du Belize et du Vietnam | 416 et 417 (97 et 94) | +0,08 [−0,08 ; 0,29] | −0,06 [−0,23 ; 0,12] |
 
 Le même résultat au Belize, sans tir, en coupant les 7 470 sons en dix parts égales, du nombre le plus bas au plus haut. Le rang moyen du score va de 0 (le plus bas du jeu) à 1 (le plus haut) ; 0,5 est le milieu.
@@ -67,7 +67,7 @@ Le même résultat au Belize, sans tir, en coupant les 7 470 sons en dix parts �
 
 **Lecture.** Au Belize, le score moyen monte nettement jusqu'au sixième dixième, puis redescend un peu. Les scores très hauts, eux, deviennent bien plus rares tout en haut. L'heure et la saison n'expliquent pas ce retournement. Les deux autres modèles entraînés font de même au Belize (moitié haute : −0,12 [−0,16 ; −0,08] pour BirdNET 3.0.1, −0,18 [−0,22 ; −0,14] pour la tête sur Perch). La sortie de Perch sans entraînement continue de monter (+0,23 [0,19 ; 0,26]).
 
-**En Savane, la hausse de la moitié haute oppose des fichiers d'orage entre eux.** Elle est de +0,30 quand on compare tous les sons, et de +0,06 [−0,05 ; 0,20] quand on ne compare que des sons du même fichier. Dans cette moitié, un seul des six fichiers monte nettement (+0,33, 228 sons), et c'est celui qui fournit l'essentiel des fausses alertes vues plus bas ; les cinq autres vont de −0,15 à +0,06 (68 à 301 sons). On ne peut donc pas dire que le score y monte avec le nombre dans le haut, ni que la Savane contredit le Belize.
+**En Savane, la hausse de la moitié haute oppose des fichiers d'orage entre eux.** Elle est de +0,30 quand on compare tous les sons, et de +0,06 quand on ne compare que des sons du même fichier. Trois dates ne suffisent pas à donner un intervalle ; en les tirant entières, la hausse de +0,30 n'est pas assurée. Dans cette moitié, un seul des six fichiers monte nettement (+0,33, 228 sons), et c'est celui qui fournit l'essentiel des fausses alertes vues plus bas ; les cinq autres vont de −0,15 à +0,06 (68 à 301 sons). On ne peut donc pas dire que le score y monte avec le nombre dans le haut, ni que la Savane contredit le Belize.
 
 **Avec tir, la hausse du bas n'est assurée qu'au Belize.** La base range les tirs de la Savane en 12 groupes, mais il n'y a que deux séances : on ne peut pas y calculer d'intervalle honnête. Une version précédente de ce tableau comptait ces 12 groupes ; la moyenne des trois jeux donnait alors +0,18 [0,05 ; 0,33] dans le bas et −0,11 [−0,26 ; 0,02] dans le haut. Sans la Savane, la moyenne du bas n'exclut plus zéro, et la différence entre les deux moitiés non plus (−0,14 [−0,40 ; 0,08]).
 
@@ -96,36 +96,36 @@ Ce qu'on ne peut pas vérifier : la part du **lieu** au Belize, puisque le jeu n
 
 | | Belize (même jour) | Savane (même fichier) | Vietnam (même enregistrement) | Moyenne |
 |---|---|---|---|---|
-| Sans tir, tous les sons | +0,32 [0,28 ; 0,35] | +0,22 [0,02 ; 0,43] | +0,26 [−0,31 ; 0,32] | +0,27 [0,05 ; 0,33] |
-| Sans tir, dans le même groupe | +0,31 [0,27 ; 0,34] | +0,14 [0,01 ; 0,31] | +0,02 [−0,31 ; 0,11] | +0,16 [0,04 ; 0,23] |
+| Sans tir, tous les sons | +0,32 [0,28 ; 0,35] | +0,22 | +0,26 [−0,31 ; 0,32] | +0,27 [0,06 ; 0,35] |
+| Sans tir, dans le même groupe | +0,31 [0,27 ; 0,34] | +0,14 | +0,02 [−0,31 ; 0,11] | +0,16 [0,04 ; 0,27] |
 | Avec tir, tous les sons | +0,17 [0,10 ; 0,29] | non compté | +0,21 [0,00 ; 0,44] | +0,19 [0,08 ; 0,32] |
 | Avec tir, dans le même groupe | +0,22 [0,16 ; 0,31] | non compté | +0,13 [−0,14 ; 0,59] | +0,18 [0,04 ; 0,41] |
 
-Sans tir, le lien tient donc surtout par le Belize. En Savane il baisse, et avec les trois dates d'orage il n'est plus assuré (+0,14 [−0,01 ; 0,57]) ; au Vietnam il tombe à presque zéro. Avec tir, la Savane n'est pas comptée, puisqu'elle n'a que deux séances. Le test prévu porte sur tous les sons ensemble : « démontré » ne veut pas dire que le lien se retrouve à l'intérieur de chaque groupe.
+Sans tir, le lien tient donc surtout par le Belize. En Savane il baisse (+0,14), et trois dates d'orage ne permettent pas de dire s'il est assuré ; au Vietnam il tombe à presque zéro. Avec tir, la Savane n'est pas comptée, puisqu'elle n'a que deux séances. Le test prévu porte sur tous les sons ensemble : « démontré » ne veut pas dire que le lien se retrouve à l'intérieur de chaque groupe.
 
 ### Ce que cela fait aux alertes
 
-On se place au seuil qui laisse 10 sons sans tir sur 100 au-dessus (seuil lu sur les sons jugés, il sert à comparer et n'annonce pas une performance). Moyenne des trois jeux à poids égal :
+On se place au seuil qui laisse 10 sons sans tir sur 100 au-dessus (seuil lu sur les sons jugés, il sert à comparer et n'annonce pas une performance). Moyenne des jeux à poids égal, trois sans tir et deux avec tir (sans la Savane) :
 
 | Part au-dessus du seuil | Sans tir : tiers où « Rain » est le plus haut / les autres | Écart | Avec tir : tiers haut / les autres | Écart |
 |---|---|---|---|---|
-| BirdNET 2.4 | 10 % / 10 % | 0 point [−4 ; +8] | 83 % / 74 % | +10 points [+3 ; +16] |
-| BirdNET 3.0.1 | 14 % / 8 % | +6 [0 ; +7] | 82 % / 61 % | +21 [+12 ; +30] |
-| Perch 2.0 + logistique | 11 % / 10 % | +1 [−4 ; +10] | 77 % / 68 % | +9 [+1 ; +18] |
-| Perch 2.0 sans entraînement | 21 % / 5 % | +16 [+6 ; +34] | 96 % / 87 % | +9 [+7 ; +12] |
+| BirdNET 2.4 | 10 % / 10 % | 0 point [−4 ; +9] | 79 % / 68 % | +11 points [+4 ; +19] |
+| BirdNET 3.0.1 | 14 % / 8 % | +6 [+1 ; +7] | 78 % / 65 % | +13 [+3 ; +24] |
+| Perch 2.0 + logistique | 11 % / 10 % | +1 [−2 ; +9] | 75 % / 71 % | +4 [−5 ; +13] |
+| Perch 2.0 sans entraînement | 21 % / 5 % | +16 [+2 ; +36] | 95 % / 86 % | +9 [+7 ; +12] |
 
 **Cette moyenne cache des jeux de sens contraire.** Écart entre le tiers haut et les autres, sons sans tir, en points :
 
-| Modèle | Belize (471 groupes) | Savane (6) | Vietnam (3) |
+| Modèle | Belize (471 groupes) | Savane (3 dates, sans intervalle) | Vietnam (3) |
 |---|---|---|---|
-| BirdNET 2.4 | −4 [−6 ; −2] | +9 [−2 ; +25] | −5 [−7 ; +15] |
-| BirdNET 3.0.1 | 0 [−2 ; +2] | +4 [−1 ; +9] | +13 [0 ; +15] |
-| Perch 2.0 + logistique | −8 [−9 ; −6] | +12 [−1 ; +28] | −2 [−7 ; +20] |
-| Perch 2.0 sans entraînement | +8 [+6 ; +10] | +27 [+3 ; +53] | +14 [−8 ; +62] |
+| BirdNET 2.4 | −4 [−6 ; −2] | +9 | −5 [−7 ; +15] |
+| BirdNET 3.0.1 | 0 [−2 ; +2] | +4 | +13 [0 ; +15] |
+| Perch 2.0 + logistique | −8 [−9 ; −6] | +12 | −2 [−7 ; +20] |
+| Perch 2.0 sans entraînement | +8 [+6 ; +10] | +27 | +14 [−8 ; +62] |
 
-Pour BirdNET 2.4, le « 0 point » de la moyenne ne veut donc pas dire « aucun effet ». Au Belize, les fausses alertes sont moins nombreuses quand le nombre est élevé (7 % contre 11 %), ce qui s'accorde avec la courbe ci-dessus : passé le milieu, le score y redescend. En Savane, elles sont plus de deux fois plus nombreuses (16 % contre 7 %), mais ce n'est pas démontré : 79 des 115 alertes du tiers haut viennent d'un seul fichier d'orage. On ne sait donc pas dire si un nombre élevé annoncera plus ou moins de fausses alertes en Guyane.
+Pour BirdNET 2.4, le « 0 point » de la moyenne ne veut donc pas dire « aucun effet ». Au Belize, les fausses alertes sont moins nombreuses quand le nombre est élevé (7 % contre 11 %), ce qui s'accorde avec la courbe ci-dessus : passé le milieu, le score y redescend. En Savane, elles sont plus de deux fois plus nombreuses (16 % contre 7 %), mais trois dates d'orage ne démontrent rien : 79 des 115 alertes du tiers haut viennent d'un seul fichier d'orage. On ne sait donc pas dire si un nombre élevé annoncera plus ou moins de fausses alertes en Guyane.
 
-Avec tir, la Savane entre dans la moyenne du premier tableau avec ses 12 groupes trop fins. Sans elle, l'écart est de +11 points [+4 ; +19] pour BirdNET 2.4, baisse à +13 [+3 ; +24] pour BirdNET 3.0.1, n'est plus assuré pour la tête sur Perch (+4 [−5 ; +13]) et reste de +9 [+7 ; +12] pour Perch sans entraînement.
+Avec tir, une première version comptait la Savane avec 12 groupes trop fins. Sans elle, l'écart de BirdNET 3.0.1 descend de +21 à +13 points, et celui de la tête sur Perch, de +9 à +4, n'est plus assuré. Les deux autres ne changent presque pas.
 
 La sortie de Perch sans entraînement est la seule dont l'écart va dans le même sens partout. Une partie de ce lien vient sans doute de la parenté des deux réponses, qui sortent du même réseau : on ne sait pas séparer cette parenté d'un effet du son. L'étude des tirs avait déjà vu des orages parmi les erreurs de Perch en savane.
 
@@ -167,7 +167,7 @@ Le mot « pluie » ne pourra s'écrire sans précaution qu'après l'écoute de l
 - Un lien n'est pas une cause. Pour savoir si la pluie elle-même fait monter le score, il faudrait ajouter de la pluie enregistrée à des sons connus et les encoder de nouveau.
 - Une corrélation de rang résume une courbe par un seul chiffre. La forme n'a été regardée qu'après coup, par moitiés et par dixièmes.
 - Les jeux publics ne viennent pas de nos sites, et leurs étiquettes n'ont pas été réécoutées.
-- L'intervalle est un peu étroit : sur des scores inventés sans lien, avec les vrais nombres et les vrais groupes, il contient zéro 93 fois sur 100 au lieu de 95. C'est pourquoi un verdict demande aussi la simulation. Celle-ci a sa propre limite : avec 6 ou 3 groupes, la ressemblance entre sons d'un même groupe est mal mesurée.
+- L'intervalle est un peu étroit : sur des scores inventés sans lien, avec les vrais nombres et les vrais groupes, il contient zéro 93 fois sur 100 au lieu de 95. C'est pourquoi un verdict demande aussi la simulation. Celle-ci a sa propre limite : avec trois groupes, la ressemblance entre sons d'un même groupe est mal mesurée.
 - L'heure et la saison ne sont vérifiées qu'au Belize, le lieu nulle part de façon sûre.
 - La réponse « Rain » est la moyenne des fenêtres de 5 secondes du son. Une averse courte dans un long fichier s'y voit peu.
 
@@ -182,4 +182,4 @@ uv run --no-sync python scripts/covariable_pluie/covariable_etude.py
 
 La dernière commande a pris 16 minutes sur une machine chargée, surtout pour la simulation. Avec `--projets Kwata`, elle ne refait que ce projet et garde les lignes des autres ; avec `--courbe`, elle ne refait que la forme du lien, en moins de deux minutes.
 
-Il faut aussi les niveaux de `scripts/signal_pluie/pluie_mesures.py`, les scores de `scripts/tirs_pluie_kwata/comparer.py` et ceux de `scripts/erreurs_detecteur/`. Les tableaux (`tests.csv`, `liens.csv`, `tiers.csv`, `accord.csv`, `effectifs.csv`, `moities.csv`, `dixiemes.csv` et `par_groupe.csv` pour la forme du lien, et `savane.csv`, `tiers_savane.csv` et `moities_savane.csv` pour la Savane en cinq groupes) sont écrits dans `rapports/swarm-janvier/covariable-pluie/etude/`, non versionné.
+Il faut aussi les niveaux de `scripts/signal_pluie/pluie_mesures.py`, les scores de `scripts/tirs_pluie_kwata/comparer.py` et ceux de `scripts/erreurs_detecteur/`. Les tableaux (`tests.csv`, `liens.csv`, `tiers.csv`, `accord.csv`, `effectifs.csv`, `moities.csv`, `dixiemes.csv` et `par_groupe.csv` pour la forme du lien ; `par_groupe.csv` garde les noms de la base et n'a pas d'intervalle) sont écrits dans `rapports/swarm-janvier/covariable-pluie/etude/`, non versionné.

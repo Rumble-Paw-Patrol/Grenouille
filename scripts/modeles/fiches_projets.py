@@ -73,8 +73,8 @@ def pct(x: float) -> str:
     return "plus de 99 %" if 0.995 <= x < 1 else f"{100 * x:.0f} %"
 
 
-def ic(v: list[float]) -> str:
-    return f"[{dec(v[0])} ; {dec(v[1])}]"
+def ic(v: list[float] | None) -> str:
+    return f"[{dec(v[0])} ; {dec(v[1])}]" if v else "(sans intervalle)"
 
 
 # --- Contrôles ------------------------------------------------------------------------------------

@@ -63,14 +63,14 @@ De plus, le script actuel refuse de compléter un dossier fait à un autre pas :
 ## La décision proposée
 
 1. **Ne rien relancer** : garder le pas de 5 s des sorties de Perch, et le pas de 2,5 s des embeddings.
-2. **Si un jour chaque tir compte** (recherche d'un tir précis, zone sensible), la seconde passe est le bon choix : elle garde environ 83 % du gain du chevauchement [56 % ; plus de 100 %] pour 8 % de fenêtres en plus et 13 à 19 heures de calcul. Mais baisser le seuil rapporte beaucoup plus : de une à dix alarmes par heure, la part des tirs retrouvés passe de 25 à 69 %.
+2. **Si un jour chaque tir compte** (recherche d'un tir précis, zone sensible), la seconde passe est le bon choix : elle garde environ 83 % du gain du chevauchement [56 % ; plus de 100 %] pour 8 % de fenêtres en plus et 13 à 19 heures de calcul. Pour comparer : sans chevauchement, accepter 12 alarmes par heure au lieu de 10 rapporte autant (de 68,7 à 71,5 %), sans aucun calcul, mais avec un cinquième d'écoute en plus.
 3. **Compter les alarmes par passage** de 5 secondes, et non par fenêtre, dès que des fenêtres se chevauchent.
 
 ## Ce que l'étude ne dit pas
 
 - **Une seule cible par passage.** Une salve ou une suite de cris donne plusieurs chances : le gain du chevauchement y serait sans doute encore plus petit.
 - **Trois points d'écoute seulement**, et un fond qui peut contenir de vrais tirs ou de vrais cris.
-- **Le gain des tirs n'est pas nul**, et la borne haute (4,8) touche presque les 5 points. Ce seuil de 5 points est un choix, pas une loi.
+- **Le gain des tirs n'est pas nul**, et la borne haute (4,8) touche presque les 5 points. Ce seuil de 5 points est un choix, pas une loi. À 15 dB au-dessus du fond, où le gain est le plus fort, il est de 4,3 points [0,5 ; 7,3] : plus de 5 points n'y est pas exclu.
 - **À une alarme par heure**, le seuil tient à trente alarmes : un gain de 4 points n'est pas exclu.
 - **Les sons d'atèles** n'ont été vérifiés par aucune oreille, et Perch en a peut-être appris une partie. Un cri plus long que 3 secondes n'a pas été essayé.
 - **Les têtes apprises sur les embeddings** n'ont pas été mesurées ici.

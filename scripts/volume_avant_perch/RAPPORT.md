@@ -35,7 +35,7 @@ Mêmes 523 sons, mêmes fenêtres et mêmes altérations que `scripts/robustesse
 | valeur efficace | le niveau moyen, à −26 dB |
 | niveau du fond | le niveau médian des blocs de 50 ms (quantile à 50 %), à −40 dB |
 
-Le seuil de chaque jeu est réglé sur les sons sans la cible des autres publications (5 % laissés passer), refait pour chaque façon. Intervalles à 95 % : 10 000 tirages avec remise des points d'écoute, les mêmes pour toutes les façons, et correction de Holm sur les quatre façons. Le seuil reste fixe pendant les tirages : son propre hasard n'est pas dans les intervalles.
+Le seuil de chaque jeu est réglé sur les sons sans la cible des autres publications (5 % laissés passer), refait pour chaque façon. Intervalles à 95 % : 10 000 tirages avec remise des points d'écoute, les mêmes pour toutes les façons, et correction de Holm sur les quatre façons. Le jeu savane ne compte que pour cinq points, deux séances de tir et trois dates d'orage, tirés entiers. Le seuil reste fixe pendant les tirages : son propre hasard n'est pas dans les intervalles.
 
 Contrôles : 55 sons réencodés sans rien changer redonnent exactement les notes de l'étude précédente. Le niveau −12 dB et les deux écrêtages n'entrent pas dans les moyennes, parce qu'une fois la crête ramenée sans plafond ils redonnent le son d'origine ou le son saturé : l'écart est sous −44 dB dans 95 % des cas pour les écrêtages et sous −24 dB pour le niveau −12 dB (au pire −17 dB, pour des sons très faibles que l'arrondi sur 16 bits abîme). Ce raisonnement ne vaut pas pour la crête plafonnée : ces trois altérations ont donc été encodées à part pour la crête, avec et sans plafond (voir « Le plafond de 20 dB »).
 
@@ -50,10 +50,10 @@ Part des sons qui changent de côté du seuil, moyenne des classes, des jeux et 
 | | Tirs | Écart avec « rien » | Pluie | Écart avec « rien » |
 |---|---|---|---|---|
 | rien (aujourd'hui) | 8,8 % | | 6,7 % | |
-| crête (auteurs) | 4,0 % | −4,8 points [−6,9 ; −2,7] | 3,9 % | −2,8 points [−4,5 ; −1,0] |
-| crête, 20 dB au plus | 5,1 % | −3,6 [−5,6 ; −1,8] | 3,9 % | −2,8 [−4,5 ; −1,0] |
-| valeur efficace | 3,6 % | −5,1 [−7,4 ; −2,8] | 4,3 % | −2,4 [−4,1 ; −0,6] |
-| niveau du fond | 2,9 % | −5,8 [−8,3 ; −3,4] | 1,9 % | −4,7 [−7,1 ; −2,5] |
+| crête (auteurs) | 4,0 % | −4,8 points [−6,8 ; −2,3] | 3,9 % | −2,8 points [−4,5 ; −1,0] |
+| crête, 20 dB au plus | 5,1 % | −3,6 [−5,3 ; −1,5] | 3,9 % | −2,8 [−4,5 ; −1,0] |
+| valeur efficace | 3,6 % | −5,1 [−7,4 ; −2,3] | 4,3 % | −2,4 [−4,1 ; −0,6] |
+| niveau du fond | 2,9 % | −5,8 [−8,3 ; −2,9] | 1,9 % | −4,7 [−7,1 ; −2,5] |
 
 Les huit écarts sont démontrés (p corrigée de 0,01 au plus). Pour les atèles, la part passe de 3,7 % à 1,9 % avec trois façons et ne bouge pas avec le niveau du fond ; rien n'est démontré (p corrigée de 0,11 au mieux, 43 positifs).
 
@@ -84,7 +84,7 @@ AP moyenne des jeux, sons d'origine, classes équilibrées exprès (ces AP ne se
 | crête (auteurs) | 0,940 | −0,006 [−0,017 ; +0,003] | 0,897 | −0,014 [−0,025 ; −0,003] |
 | crête, 20 dB au plus | 0,940 | −0,007 [−0,017 ; +0,003] | 0,898 | −0,013 [−0,024 ; −0,002] |
 | valeur efficace | 0,935 | −0,011 [−0,024 ; +0,000] | 0,904 | −0,008 [−0,020 ; +0,007] |
-| niveau du fond | 0,944 | −0,003 [−0,010 ; +0,004] | 0,899 | −0,012 [−0,027 ; +0,007] |
+| niveau du fond | 0,944 | −0,003 [−0,009 ; +0,004] | 0,899 | −0,012 [−0,027 ; +0,007] |
 
 | AP par jeu | rien | crête | crête, 20 dB | efficace | fond |
 |---|---|---|---|---|---|
@@ -187,6 +187,7 @@ Les règles écrites d'avance retiennent donc deux façons pour le kit, la valeu
 - Rien sur la régression logistique ni sur une autre tête entraînée : ses sons d'apprentissage seraient à réencoder.
 - Rien sur A. blanci ni sur BirdNET.
 - Les seuils sont réglés sur 54 à 90 sons sans la cible (30 pour les atèles) : ils sont moins précis que ceux du rapport précédent, et les deux ne se comparent pas.
+- La savane n'a que deux séances de tir et trois dates d'orage : même tirées entières, elles disent peu d'une troisième séance.
 - Albufera n'a qu'un point d'écoute, le Vietnam trois points pour les sons sans tir et hardRain un seul par jeu pour les sons sans pluie : les intervalles y sont trop étroits.
 - Le niveau est mesuré sur toutes les fréquences. Une mesure limitée à une bande (sans les graves du vent, par exemple) n'a pas été essayée.
 - Nous ne remplissons pas les zéros d'un fichier court avec la moyenne retirée, ce que le code des auteurs fait ; l'effet de cette différence n'a pas été mesuré.

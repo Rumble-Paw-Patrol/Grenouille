@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from points_savane import en_savane, vrais_points
 from scipy.stats import t as student
 
 PASSAGES_PAR_HEURE = 720  # passages de 5 s qui ne se recouvrent pas
@@ -133,13 +134,16 @@ def poids_tirage(
 ) -> np.ndarray:  # fmt: skip
     """(n, passages) : combien de fois chaque passage revient dans `n` tirages avec remise des
     points d'écoute. `classe` : groupe tiré à part (jeu et classe). Moins de `minimum` points
-    dans un groupe : ses fichiers sont tirés."""
-    points, fichiers = np.asarray(points).astype(str), np.asarray(fichiers).astype(str)
+    dans un groupe : ses fichiers sont tirés, sauf en savane, dont les vrais points (deux séances
+    de tir, trois dates d'orage) sont toujours tirés entiers."""
+    entiers = en_savane(points)
+    points, fichiers = vrais_points(points), np.asarray(fichiers).astype(str)
     classe = np.asarray(classe).astype(str)
     poids = np.zeros((n, len(points)), dtype=np.float32)
     for c in np.unique(classe):
         ici = np.flatnonzero(classe == c)
-        unites = points[ici] if len(np.unique(points[ici])) >= minimum else fichiers[ici]
+        par_point = entiers[ici].all() or len(np.unique(points[ici])) >= minimum
+        unites = points[ici] if par_point else fichiers[ici]
         noms, code = np.unique(unites, return_inverse=True)
         fois = rng.multinomial(len(noms), np.full(len(noms), 1 / len(noms)), size=n)
         poids[:, ici] = fois[:, code]

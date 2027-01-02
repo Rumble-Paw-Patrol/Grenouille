@@ -26,6 +26,7 @@ for _d in (ICI.parents[1], ICI):  # le kit, puis regles.py
         sys.path.insert(0, str(_d))
 
 import regles as R  # noqa: E402
+from points_savane import vrais_points  # noqa: E402
 
 SORTIE = ICI.parents[1] / "rapports" / "swarm-janvier" / "seuils"
 SCORES = ("logistique", "perch")
@@ -36,6 +37,7 @@ PI_TABLE = (None, 1e-1, 1e-2, 1e-3, 1e-4)  # None : la part du jeu annoté
 TIRAGES = 1000
 PAQUET = 100
 MIN_FICHIERS = 10
+SANS_INTERVALLE = ("savane",)  # deux séances de tir, trois dates d'orage (points_savane.py)
 STOCK = "perch_v2-bacpipe1.3.5"
 
 
@@ -110,6 +112,8 @@ def transfert(projet: str, t: pd.DataFrame, score: str, tirages: int) -> list[di
             obtenu, r, f = (float(v[0]) for v in _obtenu(regle, seuils[nom], y, s, pi))
             tous = np.concatenate(sur[nom], axis=1)
             (bas, haut), (r_bas, r_haut) = _bornes(tous[0]), _bornes(tous[1])
+            if jeu in SANS_INTERVALLE:
+                bas = haut = r_bas = r_haut = np.nan
             k = float(seuils[nom][0])
             lignes.append({
                 "projet": projet, "score": score, "publication": g["source"].iloc[0], "jeu": jeu,
@@ -165,7 +169,7 @@ def moities(projet: str, t: pd.DataFrame, score: str, partages: int = 200) -> li
     l'autre : fausses alarmes obtenues sur promises."""
     rng, lignes = np.random.default_rng(1), []
     for jeu, g in t[(t["role"] == "juge") & (t["y"] == 0)].groupby("jeu"):
-        code, noms = pd.factorize(g["point"])
+        code, noms = pd.factorize(vrais_points(g["point"]))
         if len(noms) < 5:
             continue
         s = g[score].to_numpy()

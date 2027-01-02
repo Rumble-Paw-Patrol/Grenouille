@@ -15,7 +15,7 @@ Les résultats de l'étude précédente, la portée publiée ailleurs, et un cal
 Niveau reçu, fréquence par fréquence = niveau à 1 m − 20 log10(distance) − absorption de l'air − perte de la forêt − perte fixe.
 
 - **Absorption de l'air** : formule de la norme ISO 9613-1, selon la température et l'humidité.
-- **Perte de la forêt** : a0 × fréquence × distance (Haupert, Sèbe et Sueur 2023, Guyane et Jura). Leur valeur est 0,018 dB par kHz et par mètre, mesurée sur 100 m. L'appliquer à 1 km est une extrapolation. Variante : table du feuillage de la norme ISO 9613-2, qui ne compte plus rien après 200 m.
+- **Perte de la forêt** : a0 × fréquence × distance (Haupert, Sèbe et Sueur 2023). Leur valeur est 0,018 dB par kHz et par mètre, mesurée sur 100 m (écrit d'abord « Guyane et Jura » ; c'est une mesure au sonomètre en Guyane, voir les changements à la fin). L'appliquer à 1 km est une extrapolation. Variante : table du feuillage de la norme ISO 9613-2, qui ne compte plus rien après 200 m.
 - **Perte fixe** : effet du sol (4,8 dB au plus dans la norme ISO 9613-2), et échos qui étalent le son au-delà de la durée mesurée (3 dB, posé).
 - **Source, tir** : onde de Friedlander (un pic puis une détente), dont on calcule l'énergie dans 50-2 000 Hz et le niveau moyen sur 20 ms, comme dans l'étude précédente.
 - **Source, atèle** : spectre moyen des sons publics, niveau moyen sur 500 ms, 300-5 300 Hz. **Aucun niveau mesuré sur un atèle n'a été trouvé** : on prend celui d'autres singes.
@@ -72,3 +72,5 @@ Le texte au-dessus est resté tel qu'il était avant les mesures ; ce qui s'est 
 - 2 janvier 2027, après relecture : **le critère 1 ne peut pas être vérifié.** L'article du Belize ne dit pas ce que mesurent ses 60 dB : ni appareil, ni pondération, ni crête ou moyenne. On calcule la distance selon trois lectures et on ne compte plus ce critère comme rempli. Seul le critère 2 reste.
 - 2 janvier 2027, après relecture : **la perte en forêt de 0,018 dB par kHz et par mètre n'est pas celle de « Guyane et Jura »**, mais d'une mesure au sonomètre en Guyane. Les mêmes auteurs retiennent 0,011 en Guyane avec un enregistreur autonome. Le centre reste 0,018, fixé d'avance ; 0,011 et 0,020 sont ajoutés comme cas descriptifs. Les deux sont dans les bornes.
 - 2 janvier 2027, après relecture : **une portée d'enregistreur existe pour un autre primate**, le titi roux (125 à 200 m). Elle est ajoutée comme comparaison indirecte. Elle ne valide rien pour l'atèle, et la règle « pas de conclusion » reste.
+- 2 janvier 2027, après contre-expertise : l'explication de l'écart à 300 m par les 145 fausses alarmes par heure est retirée, car le modèle mis à ce débit annonce deux fois trop de tirs de loin. Une portée sans modèle, tirée des seuls tirs d'essai du Belize, est ajoutée. Aucun calcul du modèle n'a changé.
+- 2 janvier 2027 : 0,018 est désormais la seule valeur centrale du dépôt pour la perte en forêt ; le plan des grenouilles, qui prenait 0,019, a été refait.

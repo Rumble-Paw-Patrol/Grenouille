@@ -13,7 +13,7 @@ from scipy.special import betaln, gammaln
 from scipy.stats import binom
 
 CENTRES = {"espedeus": 2.75, "dewynteri": 3.52, "degranvillei": 3.61, "surinamensis": 4.89}  # kHz
-PERTE_FORET = 0.019  # dB par kHz et par mètre (Haupert et al. 2023, sonomètre, Guyane)
+PERTE_FORET = 0.018  # dB par kHz et par mètre (Haupert et al. 2023, sonomètre, Guyane)
 EAU = {"calme": 35.0, "vive": 50.0, "chute": 65.0}  # dB à 1 m, dans la bande du chant (supposé)
 BERGE_M = 2.0  # distance des mâles à l'eau
 PLUIE = {1: .75, 2: .75, 3: .75, 4: .75, 5: .75, 6: .75, 7: .5, 8: .35, 9: .35, 10: .35, 11: .5,
