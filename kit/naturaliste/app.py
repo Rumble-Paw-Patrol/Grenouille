@@ -236,10 +236,12 @@ def choix_projet(page: str) -> None:
 
 def premier_chargement() -> None:
     """Les bibliothèques et la première lecture du projet prennent quelques secondes : on le dit
-    au lieu d'une page blanche. Une erreur sera montrée par la page elle-même."""
+    au lieu d'une page blanche. Une erreur sera montrée par la page elle-même. La place de ce
+    message reste ensuite, vide : sans elle, tout remontait d'un rang au premier clic, et la table
+    de la carte restait affichée au-dessus de la fiche qu'elle venait d'ouvrir."""
+    place = st.empty()
     if "kit.naturaliste.ecrans.carte" in sys.modules:
         return
-    place = st.empty()
     with place:
         ouverture(Path(os.environ[detecteurs.ENV_VAR]))
     with contextlib.suppress(Exception):

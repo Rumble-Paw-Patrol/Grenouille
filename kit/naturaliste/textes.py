@@ -182,6 +182,20 @@ def jour(date: Any) -> str:
     return f"{'1er' if d.day == 1 else d.day} {MOIS[d.month - 1]} {d.year}"
 
 
+def importee(personne: str) -> bool:
+    """Une annotation reçue sans nom : l'import la signe « externe », qui n'est pas quelqu'un."""
+    from kit.inputs.externes import DEFAULT_ANNOTATOR
+
+    return personne == DEFAULT_ANNOTATOR
+
+
+def auteur(personne: str) -> str:
+    """« , par Léa », après une réponse."""
+    if importee(personne):
+        return ", annotation importée"
+    return f", par {personne}" if personne else ""
+
+
 def date_locale(instant: str) -> str:
     """« 2026-03-12 » : le jour, à l'heure de cet ordinateur, d'un instant que le kit a écrit en
     UTC. Une réponse donnée le soir porte déjà la date du lendemain en UTC."""
@@ -520,6 +534,13 @@ def sans_modele(vue: Any) -> str:
     if len(vue.projet.cibles) > 1:
         return f"Pas encore de modèle pour {vue.nom_cible}."
     return "Ce projet n'a pas encore de modèle."
+
+
+def modeles_prets(connus: list[Any]) -> str:
+    """Il y a des modèles, mais aucun n'est en service."""
+    if len(connus) == 1:
+        return f"{connus[0].nom} est prêt, mais pas encore en service."
+    return "Des modèles sont prêts, mais aucun n'est en service."
 
 
 def protocole(p: dict[str, Any] | None) -> str | None:

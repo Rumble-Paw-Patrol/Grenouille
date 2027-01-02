@@ -169,9 +169,20 @@ def _choisir(projet: Projet) -> None:
         if dossiers.encodeur_du_projet(projet) is None:
             composants.erreur(ErreurClaire(*dossiers.SANS_ENCODEUR))
             return
-        composants.texte("Ce projet n'a pas encore de modèle. L'application prépare les sons ; "
-                         "vous les écoutez, puis le modèle s'apprend sur vos "
-                         "réponses.")  # fmt: skip
+        if connus := [m for c in projet.cibles for m in modeles.lister(projet, c.code)]:
+            composants.texte(f"{textes.modeles_prets(connus)} L'application préparerait les sons "
+                             "sans rien y chercher : mettez d'abord un modèle en service, dans "
+                             "l'onglet Modèles.")  # fmt: skip
+        else:
+            composants.texte("Ce projet n'a pas encore de modèle. L'application prépare les sons ; "
+                             "vous les écoutez, puis le modèle s'apprend sur vos "
+                             "réponses.")  # fmt: skip
+    try:
+        analyse.moteurs_presents(projet)
+    except ErreurClaire as e:
+        composants.erreur(e)
+        _precedentes(projet, analyse.a_rappeler(projet))
+        return
     _bouton_choisir("Choisir un dossier", principal=True)
     _saisie(projet)
     _en_retard(projet)
@@ -739,7 +750,7 @@ def _fini(projet: Projet, a: analyse.Analyse) -> None:
             c = trouves.get(cible.code)
             composants.texte(
                 f"{textes.majuscule(cible.nom)} : "
-                + (_trouve(c, True) if c else "pas encore de modèle, rien n'a été cherché.")
+                + (_trouve(c, True) if c else "aucun modèle en service, rien n'a été cherché.")
             )
     _de_cote(a)
     a_passer = _depasses(projet, r["cibles"])

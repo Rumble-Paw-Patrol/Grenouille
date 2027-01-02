@@ -9,9 +9,9 @@ que l'autre et reste fragile (`retenir`) ; la page nomme celle qu'elle montre, e
 2. **croisée** : faite à l'entraînement, sur des points d'écoute que ni le modèle, ni son seuil
    n'avaient vus. L'application la compte par enregistrement
    (`entrainement.mesurer_a_l_entrainement`) ; pour un modèle entraîné sans elle, `croisee` lit
-   celle du kit (`decision["crossfit_*"]`), parfois comptée par passage et sans fausses alertes. Le
-   rappel des écoutes qui ont choisi le seuil (`decision["recall"]`) est flatteur : il n'est jamais
-   lu ici.
+   celle du kit (`decision["crossfit_*"]`), parfois comptée par passage ; ses fausses alertes se
+   lisent alors dans la précision rangée (`_alertes_du_kit`). Le rappel des écoutes qui ont choisi
+   le seuil (`decision["recall"]`) est flatteur : il n'est jamais lu ici.
 
 Un intervalle est l'union du tirage avec remise des points d'écoute et de l'intervalle de Wilson.
 Le premier seul est trop étroit avec peu de points, et nul quand tout est juste (100 % de réussite
@@ -50,8 +50,8 @@ class Groupe:
 
 @dataclass(frozen=True)
 class Qualite:
-    """Parts de 0 à 1. `erreurs` None : pas mesurées (seuil choisi passage par passage par le kit,
-    ou aucun enregistrement écouté en entier sans la cible)."""
+    """Parts de 0 à 1. `erreurs` None : pas mesurées (le kit n'a pas rangé de quoi les retrouver, ou
+    aucun enregistrement écouté en entier sans la cible)."""
 
     source: str
     unite: str | None  # recording, extract, None : passage
@@ -153,6 +153,32 @@ def _connu(valeur: float | None) -> bool:
     return valeur is not None
 
 
+def _alertes_du_kit(parametres: dict[str, Any]) -> tuple[float | None, float | None]:
+    """(part des passages sans la cible signalés à tort, borne haute) d'un seuil choisi passage par
+    passage. Le kit range la précision p à la part de positifs π, pas les fausses alertes f ; or
+    p = πr / (πr + (1 − π)f), r étant la part des présences signalées : f s'en déduit. Borne haute :
+    la précision la plus basse avec la plus grande part de présences, ou l'intervalle de Wilson s'il
+    va plus haut, sur les enregistrements sans la cible (`metrics`), à défaut les passages. None si
+    une valeur manque."""
+    d, compte = parametres.get("decision") or {}, parametres.get("metrics") or {}
+    part = _fini(d.get("prevalence"))
+
+    def alertes(presences: str, precision: str) -> float | None:
+        r, p = _fini(d.get(presences)), _fini(d.get(precision))
+        if r is None or not p or part is None or not 0 < part < 1:
+            return None
+        return min(1.0, part * r * (1 - p) / (p * (1 - part)))
+
+    erreurs = alertes("crossfit_recall", "crossfit_precision")
+    haut = alertes("crossfit_recall_hi", "crossfit_precision_lo")
+    if erreurs is None:
+        return None, None
+    n = compte.get("n_neg") if compte.get("level") == "recording" else None
+    n = int(n or d.get("n_neg_windows") or 0)
+    bornes = [erreurs, haut, _wilson(erreurs * n, n)[1] if n else None]
+    return erreurs, max(filter(_connu, bornes)) if n or haut is not None else None
+
+
 def croisee(modele: Modele, parametres: dict[str, Any], fenetre_s: float | None) -> Qualite | None:
     """La mesure du kit à l'entraînement ; None s'il n'y en a pas, ou si le modèle ne signale
     jamais rien. `parametres` : ceux rangés avec le modèle."""
@@ -170,12 +196,16 @@ def croisee(modele: Modele, parametres: dict[str, Any], fenetre_s: float | None)
     # borne ce qu'on sait, pas celui des passages.
     n = int(d.get("n_pos_recordings") or avec) if par_passage else avec
     bas, haut = _wilson(trouves * n, n)
-    erreurs = _fini(d.get("crossfit_false_positives"))
+    if par_passage:
+        erreurs, erreurs_haut = _alertes_du_kit(parametres)
+    else:
+        erreurs, erreurs_haut = _fini(d.get("crossfit_false_positives")), modele.fausses_alertes
+        erreurs = None if erreurs is None else erreurs / 100
     return Qualite(
         CROISEE, modele.unite, fenetre_s if par_passage else modele.extrait_s, trouves,
         min(filter(_connu, (bas, _fini(d.get("crossfit_recall_lo"))))),
         max(filter(_connu, (haut, _fini(d.get("crossfit_recall_hi"))))),
-        None if erreurs is None else erreurs / 100, modele.fausses_alertes, avec, sans,
+        erreurs, erreurs_haut, avec, sans,
         int(d.get("n_pos_recordings") or avec), int(d.get("n_pos_units") or 0), modele.cree_le,
         un_seul_lieu=d.get("unit") is not None,
     )  # fmt: skip

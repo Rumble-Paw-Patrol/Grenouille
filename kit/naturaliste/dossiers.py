@@ -73,7 +73,7 @@ SANS_NOM = re.compile(
     r"(data|dcim|\d{3}[a-z_]{5}|(19|20)\d\d[-_. ]?[01]\d([-_. ]?[0-3]\d)?)?", re.I
 )
 SANS_ENCODEUR = (
-    "Ce projet n'a pas de modèle, et ce qui sert à en créer un n'est pas sur cet ordinateur.",
+    "Aucun modèle n'est en service, et ce qui prépare les sons n'est pas sur cet ordinateur.",
     "Demandez à la personne qui gère le projet de l'installer.",
 )
 CHEMIN_TROP_LONG = "chemin trop long pour Windows"

@@ -198,9 +198,9 @@ Si le son est rare, commencez par des enregistrements où vous savez qu'il se tr
 
 ![L'onglet Modèles](guide-naturalistes/16-modeles.png)
 
-Deux nombres disent ce que vaut le modèle. Le premier compte, sur 100 enregistrements où le son est présent, ceux que le modèle signale : plus il est grand, mieux c'est. Le second compte, sur 100 enregistrements sans ce son, ceux qu'il signale à tort : plus il est petit, mieux c'est. Entre parenthèses, l'application donne la marge d'incertitude. Quand la mesure est dite fragile, c'est que ces nombres reposent sur trop peu d'écoutes, moins de 30 enregistrements avec le son ou moins de 10 endroits.
+Deux nombres disent ce que vaut le modèle. Le premier compte, sur 100 enregistrements où le son est présent, ceux que le modèle signale : plus il est grand, mieux c'est. Le second compte, sur 100 enregistrements sans ce son, ceux qu'il signale à tort : plus il est petit, mieux c'est. Entre parenthèses, l'application donne la marge d'incertitude. Quand la mesure est dite fragile, c'est que ces nombres reposent sur trop peu d'écoutes, moins de 30 enregistrements avec le son ou moins de 10 endroits. Un modèle entraîné en dehors de l'application compte en passages de quelques secondes et non en enregistrements : ses nombres ne se comparent pas à ceux des autres. Un long enregistrement contient beaucoup de passages, et un seul signalé à tort suffit à le signaler : la part d'enregistrements que vous aurez à écouter pour rien est donc plus grande que le nombre affiché.
 
-**Pour l'améliorer**, suivez le conseil écrit sous « Améliorer le modèle » et cliquez sur le bouton vert. Les écoutes les plus utiles sont celles faites à de nouveaux endroits : dix réponses à dix endroits apprennent plus au modèle que dix réponses au même endroit. Cliquez ensuite sur « Entraîner un nouveau modèle ». Ce bouton n'apparaît que s'il y a de nouvelles écoutes, car sans elles le nouveau modèle serait le même que l'ancien. L'apprentissage dure quelques minutes, et le modèle en service ne change pas pendant ce temps.
+**Pour l'améliorer**, suivez le conseil écrit sous « Améliorer le modèle » et cliquez sur le bouton vert. Les écoutes les plus utiles sont celles faites à de nouveaux endroits : dix réponses à dix endroits apprennent plus au modèle que dix réponses au même endroit. Quand tout est déjà écouté en entier, le bouton propose d'analyser un nouveau dossier, sauf s'il reste une réponse « Pas sûr » à réécouter pour confirmer une présence. Il le propose aussi quand aucun enregistrement ne peut être écouté, parce que tous sont réservés à l'évaluation du modèle ou inutilisables. Cliquez ensuite sur « Entraîner un nouveau modèle ». Ce bouton n'apparaît que s'il y a de nouvelles écoutes, car sans elles le nouveau modèle serait le même que l'ancien. L'apprentissage dure quelques minutes, et le modèle en service ne change pas pendant ce temps.
 
 **Pour le comparer**, cliquez sur « Comparer », à côté du nouveau modèle.
 
@@ -213,6 +213,7 @@ L'image met face à face le modèle en service et un modèle plus ancien ; l'éc
 - Si elle cite un défaut puis un avantage, le choix vous revient : préférez-vous manquer moins de sons, ou écouter moins d'erreurs ?
 - « Pas de différence démontrée. » : gardez l'ancien, rien ne justifie d'en changer.
 - « Trop peu d'emplacements pour les départager. » : gardez l'ancien et écoutez ailleurs. Il faut le son entendu à 6 emplacements, et des enregistrements sans lui à 6 emplacements.
+- « Il manque à l'un de ces modèles, ou aux deux, la mesure que l'application fait à l'entraînement » : c'est le cas des modèles entraînés en dehors de l'application, et écouter davantage ne les départagera pas. La personne qui gère le projet peut mettre des enregistrements de côté avant les prochains entraînements ; sinon, comparez entre eux des modèles entraînés dans l'application.
 
 Changer de modèle change les résultats de la carte, mais jamais vos réponses. Vous pouvez revenir au modèle précédent dans « Historique ».
 
@@ -221,6 +222,7 @@ Changer de modèle change les résultats de la carte, mais jamais vos réponses.
 | Ce que vous lisez | Ce qu'il faut faire |
 |---|---|
 | « Ce dossier est introuvable. » | Vérifiez que le disque est branché, puis choisissez à nouveau le dossier. |
+| « Une partie du modèle n'est pas sur cet ordinateur. » | Demandez à la personne qui gère le projet de l'installer. Vous pouvez consulter et écouter le reste en attendant. |
 | « Ce son est introuvable : le disque est peut-être débranché. » | Branchez le disque où sont les sons. Si vous avez déplacé leur dossier, choisissez-le à nouveau dans l'onglet « Analyser ». |
 | « Le dossier des sons n'est plus accessible. » | Rebranchez le disque, puis cliquez sur « Reprendre ». |
 | « Le disque qui contient ce projet n'est pas branché. » | Branchez-le, puis cliquez sur « Réessayer ». |
@@ -233,7 +235,7 @@ Changer de modèle change les résultats de la carte, mais jamais vos réponses.
 | « Il manque des colonnes », dans les positions | Remettez les noms de la première ligne : site, enregistreur, latitude, longitude. |
 | « La table des positions est ouverte dans un autre programme. » | Fermez Excel, puis enregistrez à nouveau. |
 | « Le plan en ligne ne répond pas. » | La carte reste utilisable sans lui. Vérifiez votre connexion à internet. |
-| « Ce projet n'a pas de modèle, et ce qui sert à en créer un n'est pas sur cet ordinateur. » | Demandez à la personne qui gère le projet de l'installer. |
+| « Aucun modèle n'est en service, et ce qui prépare les sons n'est pas sur cet ordinateur. » | Demandez à la personne qui gère le projet de l'installer. |
 
 **La page ne répond plus, ou ne s'ouvre pas.** Regardez si la fenêtre noire est encore ouverte. Sinon, double-cliquez à nouveau sur `Ouvrir.cmd`. Une analyse interrompue se reprend avec « Reprendre ».
 

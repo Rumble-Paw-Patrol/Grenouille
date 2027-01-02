@@ -87,8 +87,9 @@ def _atelier(vue: Vue, connus: list[Modele]) -> None:
             "comparaison départage deux modèles.", 2,
         )  # fmt: skip
         if nouveau is not None and not assez:
-            composants.texte(f"{nouveau.nom} est prêt, mais on ne peut pas encore le départager de "
-                             f"{vue.modele.nom}. {_pour_trancher()}")  # fmt: skip
+            encore = "" if entrainement.sans_recours(vue.projet, vue.modele, nouveau) else "encore "
+            composants.texte(f"{nouveau.nom} est prêt, mais on ne peut pas {encore}le départager "
+                             f"de {vue.modele.nom}. {_pour_trancher(vue, nouveau)}")  # fmt: skip
         for m in autres:
             _ligne(vue, m)
     if faits:
@@ -153,6 +154,22 @@ def _conditions(f: Fiche, q: qualite.Qualite) -> list[str]:
         lignes.append(
             f"Réglage demandé : signaler au moins {textes.nombre(100 * f.presences_min)} {nom} "
             "où ce son est présent, sur 100."
+        )
+    elif f.precision_min is not None:
+        lignes.append(
+            f"Réglage demandé : au moins {textes.nombre(100 * f.precision_min)} {nom} avec ce son "
+            "sur 100 signalés."
+        )
+        if f.precision_tenue and f.rapport_min:
+            tenue = textes.nombre(round(100 * f.precision_tenue, 1))
+            lignes.append(
+                f"Ce réglage a été relevé à {tenue} sur 100, pour qu'un passage avec ce son soit "
+                f"signalé au moins {textes.nombre(f.rapport_min)} fois plus souvent qu'un autre."
+            )
+    if q.unite is None:
+        lignes.append(
+            "Ces nombres comptent des passages : sur de longs enregistrements, la part "
+            "d'enregistrements signalés à tort est plus grande."
         )
     if f.modele.seuil_etat == "provisional":
         lignes.append("Réglage provisoire : trop peu d'écoutes pour le vérifier.")
@@ -267,7 +284,7 @@ def _conseiller(vue: Vue, connus: list[Modele], a_comparer: bool, e: entrainemen
     with st.container(gap="xsmall"):
         composants.texte(c.raison)
         # Avant la première écoute, le conseil suffit.
-        if refus is not None and (connus or e.avec or e.sans or e.commences):
+        if refus not in (None, c.raison) and (connus or e.avec or e.sans or e.commences):
             composants.texte(refus, "second")
     # Un seul bouton vert par page : ce qu'on conseille, sauf s'il y a d'abord un modèle à choisir.
     choisir_d_abord = a_comparer or (vue.modele is None and bool(connus))
@@ -310,7 +327,23 @@ def _entrainer(vue: Vue, connus: list[Modele], principal: bool) -> None:
         st.rerun()
 
 
-def _pour_trancher() -> str:
+def _pour_trancher(vue: Vue, nouveau: Modele) -> str:
+    if entrainement.sans_recours(vue.projet, vue.modele, nouveau):
+        return SANS_RECOURS
+    if (m := entrainement.a_mesurer_d_abord(vue.projet, vue.modele, nouveau)) is not None:
+        return (f"Le calcul s'est arrêté avant de mesurer la qualité de {m.nom} : mesurez-la "
+                "d'abord, dans l'onglet Modèles.")  # fmt: skip
+    return _il_faut()
+
+
+SANS_RECOURS = (
+    "Il manque à l'un de ces modèles, ou aux deux, la mesure que l'application fait à "
+    "l'entraînement : sans enregistrements réservés, écouter davantage n'y changera rien. Deux "
+    "modèles entraînés et mesurés dans l'application, eux, se comparent."
+)
+
+
+def _il_faut() -> str:
     n = entrainement.lieux_necessaires()
     return (f"Pour trancher, il faut ce son entendu à {n} emplacements, et des enregistrements "
             f"sans lui à {n} emplacements : écoutez à des endroits nouveaux.")  # fmt: skip
@@ -509,7 +542,7 @@ def _sans_comparaison(vue: Vue, servi: Modele, m: Modele) -> None:
         "modèles." if all(f.qualite for f in fiches) else
         f"Rien ne dit que {m.nom} fasse mieux que {servi.nom}."
     )  # fmt: skip
-    composants.texte(_pour_trancher())
+    composants.texte(_pour_trancher(vue, m))
 
 
 # (écart, sens) : ce qu'on en dit, du plus grave au plus favorable.
@@ -539,7 +572,7 @@ def _titre_du_verdict(c: entrainement.Comparaison) -> tuple[str, str | None]:
     if c.verdict == entrainement.TROP_PEU:
         return ("Trop peu d'emplacements pour les départager.",
                 f"{textes.majuscule(textes.emplacements(c.lieux_avec))} avec ce son, "
-                f"{textes.nombre(c.lieux_sans)} sans. {_pour_trancher()}")  # fmt: skip
+                f"{textes.nombre(c.lieux_sans)} sans. {_il_faut()}")  # fmt: skip
     constats = _constats(c)
     if not constats:
         return ("Pas de différence démontrée.", "Des écoutes à d'autres emplacements rendraient la "

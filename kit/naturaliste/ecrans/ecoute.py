@@ -660,7 +660,7 @@ def _exemple(etat: dict[str, Any], p: dict[str, Any]) -> None:
             continue
         r = vue.enregistrements.set_index("id").loc[x.enregistrement]
         ralenti = f" Joué {son.ralenti} fois plus lentement." if son.ralenti > 1 else ""
-        par = f" par {x.personne}" if x.personne else ""
+        par = f" par {x.personne}" if x.personne and not textes.importee(x.personne) else ""
         composants.titre(nom, f"Entendu{par} à {textes.nom_point(r)}, "
                               f"{textes.moment(r['debut_local'])}.{ralenti}", 3)  # fmt: skip
         lecteur.afficher(
@@ -978,7 +978,7 @@ def _corriger(etat: dict[str, Any], i: int, extrait: int, actuelle: dict[str, st
 
 
 def _deja(etat: dict[str, Any], p: dict[str, Any], r: ecoute.Reponse) -> None:
-    qui = f", par {r.personne}" if r.personne else ""
+    qui = textes.auteur(r.personne)
     with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
         _mot(f"{_mots(r.reponses)}{qui} le {textes.jour(r.quand)}.")
         if not contexte.projet().lecture_seule and st.button(
@@ -1006,7 +1006,7 @@ def _deja_en_partie(p: dict[str, Any]) -> None:
     if not dites:
         return
     mots = [f"{_minutes(r.debut_s)} à {_minutes(r.fin_s)} : {_mots(r.reponses)}"
-            + (f", par {r.personne}" if r.personne else "")
+            + textes.auteur(r.personne)
             for r in sorted(dites, key=lambda r: r.debut_s)[:2]]  # fmt: skip
     suite = f" ; {textes.nombre(len(dites) - 2)} de plus" if len(dites) > 2 else ""
     _mot("Déjà écouté en partie. " + " ; ".join(mots) + suite + ".")

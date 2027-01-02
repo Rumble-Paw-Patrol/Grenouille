@@ -351,6 +351,13 @@ def _moteurs(projet: Projet, demande: dict[str, Any]) -> dict[str, str | None]:
     return {_nom_encodeur(projet, m): m.encodeur for m in _modeles(projet, demande)}
 
 
+def moteurs_presents(projet: Projet) -> None:
+    """Lève l'`ErreurClaire` de `_nom_encodeur` s'il manque une partie d'un modèle en service : elle
+    se dit avant de choisir un dossier, pas après l'avoir lu et avoir nommé chaque lieu."""
+    for modele in dossiers.modeles_en_service(projet):
+        _nom_encodeur(projet, modele)
+
+
 def _stock(projet: Projet, nom: str) -> str | None:
     """Le stock d'un encodeur ; None tant qu'il n'a rien encodé."""
     from kit.pipeline import stock_of

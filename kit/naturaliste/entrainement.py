@@ -230,6 +230,64 @@ class Conseil:
 
 
 def conseil(vue: Vue, e: Ecoutes) -> Conseil:
+    """Ce qu'il y a de plus utile à faire maintenant : une écoute (`_ecoute_conseillee`), ou, quand
+    tout est déjà écouté en entier, d'autres enregistrements. Jamais une écoute dont la file serait
+    vide : elle menait à un écran « Rien à écouter »."""
+    from kit.naturaliste.ecoute import file
+
+    rec = vue.enregistrements
+    libres = rec[~rec["ecarte"].astype(bool) & ~rec["reserve"].astype(bool)]
+    if len(rec) and libres.empty:
+        return _rien_d_ecoutable(vue, e)
+    c = _ecoute_conseillee(vue, e)
+    if c.page == "analyser":
+        return c
+    restent = libres[~libres["ecoute_entiere"].astype(bool)]
+    if c.objectif in ("confirmer", "aider", None):  # elles ne prennent que ce que le modèle a noté
+        notes = restent["analyse"].fillna(False).astype(bool) & restent["score_max"].notna()
+        if (notes & (restent["ecoute"] != "entendu")).any():
+            return c
+        # Un « Pas sûr » se réécoute, même dans un enregistrement écouté en entier.
+        if c.objectif == "confirmer" and len(file(vue, "confirmer", c.point, 1)):
+            return c
+        if len(restent):
+            return Conseil(
+                "Le plus utile maintenant : écouter d'autres enregistrements en entier, avec et "
+                "sans ce son.", "Écouter quelques enregistrements", "parcourir",
+            )  # fmt: skip
+    if len(restent):
+        return c
+    if c.entrainer:
+        raison = c.raison
+    elif vue.modele is None and e.dernier:
+        raison = ("Mettez d'abord un modèle en service, plus haut. Tout ce que contient le projet "
+                  "est déjà écouté : il servira sur d'autres enregistrements.")  # fmt: skip
+    else:
+        raison = ("Tout ce que contient le projet est déjà écouté. Le plus utile maintenant : "
+                  "ajouter des enregistrements, si possible d'autres lieux.")  # fmt: skip
+    return Conseil(raison, "Analyser un dossier", None, page="analyser", entrainer=c.entrainer)
+
+
+def _rien_d_ecoutable(vue: Vue, e: Ecoutes) -> Conseil:
+    """Aucun enregistrement ne peut être écouté : on dit pourquoi, et rien sur les présences."""
+    if vue.garde.scores_masques:  # analyser serait refusé aussi
+        return Conseil(vue.garde.raison or "", "Voir la carte", None)
+    rec = vue.enregistrements
+    if rec["reserve"].all():
+        pourquoi = "tous sont réservés à l'évaluation du modèle"
+    elif rec["ecarte"].all():
+        pourquoi = "tous sont inutilisables"
+    else:
+        pourquoi = "les uns sont réservés à l'évaluation du modèle, les autres inutilisables"
+    debut = ("Mettez d'abord un modèle en service, plus haut. " if vue.modele is None and e.dernier
+             else "")  # fmt: skip
+    return Conseil(
+        f"{debut}Aucun enregistrement du projet ne peut être écouté : {pourquoi}. Le plus utile "
+        "maintenant : en ajouter d'autres.", "Analyser un dossier", None, page="analyser",
+    )  # fmt: skip
+
+
+def _ecoute_conseillee(vue: Vue, e: Ecoutes) -> Conseil:
     """L'écoute la plus utile maintenant. D'abord des présences, à des endroits variés : une mesure
     avec moins de 30 présences ou de 10 endroits est fragile, quel que soit le modèle. Les
     enregistrements où le modèle hésite viennent ensuite. Jamais une écoute que ce modèle ne permet
@@ -292,9 +350,10 @@ def conseil(vue: Vue, e: Ecoutes) -> Conseil:
         if (ouverts["etat"] == "confirmee").all():  # plus aucun point d'écoute à confirmer
             if e.lieux >= qualite.MIN_LIEUX:
                 return Conseil(raison, action_ecoute(vue.points), "confirmer")
+            tous = "du projet" if len(ouverts) == len(vue.points) else "où l'on peut écouter"
             return Conseil(
                 "Le plus utile maintenant : ajouter des enregistrements d'autres lieux. La "
-                "présence est déjà confirmée à tous ceux du projet.", "Analyser un dossier", None,
+                f"présence est déjà confirmée à tous ceux {tous}.", "Analyser un dossier", None,
                 page="analyser",
             )  # fmt: skip
         if a_voir.empty:
@@ -331,6 +390,9 @@ class Fiche:
     autre: Qualite | None  # l'autre mesure, s'il y en a deux
     fausses_alertes_max: float | None  # tolérance demandée, pour 100
     presences_min: float | None  # part de présences demandée
+    precision_min: float | None  # part demandée de passages justes, parmi ceux qui sont signalés
+    precision_tenue: float | None  # celle qui a fixé le seuil, si le kit l'a relevée
+    rapport_min: float | None  # … pour signaler au moins tant de fois plus avec ce son que sans
     reglages_changes: bool
 
 
@@ -348,6 +410,8 @@ def fiche(projet: Projet, modele: Modele) -> Fiche:
     d = parametres.get("decision") or {}
     return Fiche(
         modele, q, autre, d.get("max_false_positives"), d.get("min_recall"),
+        d.get("min_precision"), *((d.get("floor"), d.get("min_likelihood_ratio"))
+                                  if d.get("raised") else (None, None)),
         reglages_changes(projet, modele),
     )  # fmt: skip
 
@@ -698,6 +762,31 @@ def _sur_quoi(
     if impossible is not None:
         raise impossible
     return jeu, ids, etat, None, assez
+
+
+def sans_recours(projet: Projet, ancien: Modele, nouveau: Modele) -> bool:
+    """Aucune écoute de plus ne permettra-t-elle de départager ces deux modèles ? C'est le cas d'un
+    projet sans enregistrements réservés, quand l'un des deux, ou les deux, n'ont pas la mesure que
+    l'application fait à l'entraînement : on ne sait pas ce qu'ils ont répondu aux emplacements
+    qu'ils n'avaient pas appris. Une mesure coupée qui peut se refaire est un recours
+    (`a_mesurer_d_abord`)."""
+    from kit.inputs.frozen import frozen_versions
+
+    return not frozen_versions(projet.cfg) and bool(_sans_mesure(projet, ancien, nouveau)) \
+        and a_mesurer_d_abord(projet, ancien, nouveau) is None  # fmt: skip
+
+
+def _sans_mesure(projet: Projet, *deux: Modele) -> list[Modele]:
+    return [m for m in deux if not _fichier_apprises(projet, m).is_file()]
+
+
+def a_mesurer_d_abord(projet: Projet, ancien: Modele, nouveau: Modele) -> Modele | None:
+    """Le seul des deux sans mesure, quand elle a été coupée et que la page propose de la
+    refaire : ensuite, les deux pourront se comparer."""
+    manquent = _sans_mesure(projet, ancien, nouveau)
+    dernier = travail(projet)
+    laisse = dernier.a_mesurer if dernier is not None and not dernier.en_cours else None
+    return laisse if laisse is not None and [m.id for m in manquent] == [laisse.id] else None
 
 
 def departageables(projet: Projet, ancien: Modele, nouveau: Modele) -> bool:

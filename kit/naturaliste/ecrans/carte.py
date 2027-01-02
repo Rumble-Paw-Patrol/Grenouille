@@ -405,13 +405,13 @@ def _reponse(vue: Vue, points: pd.DataFrame) -> None:
 
 
 def _sans_modele(vue: Vue) -> None:
+    connus = modeles.lister(vue.projet, vue.cible)
     if vue.projet.lecture_seule:
-        composants.texte(textes.sans_modele(vue), "second")
+        composants.texte(textes.modeles_prets(connus) if connus else textes.sans_modele(vue),
+                         "second")  # fmt: skip
         return
-    if connus := modeles.lister(vue.projet, vue.cible):
-        composants.texte(f"{connus[0].nom} est prêt, mais pas encore en service."
-                         if len(connus) == 1 else
-                         "Des modèles sont prêts, mais aucun n'est en service.")  # fmt: skip
+    if connus:
+        composants.texte(textes.modeles_prets(connus))
         if st.button("Voir le modèle" if len(connus) == 1 else "Voir les modèles",
                      type="primary", key="nat_voir_modele"):  # fmt: skip
             contexte.aller("modeles", modele=connus[0].id if len(connus) == 1 else None)

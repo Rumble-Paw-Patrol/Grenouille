@@ -31,6 +31,7 @@ OUVERTS, CLIC = "nat_ouverts", "nat_clic"
 # Ce qui entoure la table dans la page : elle s'arrête avant le bas de la fenêtre.
 AUTOUR = 392
 LIGNES_D_UN_JOUR = 24
+POINTS_D_UN_SITE = 100  # lignes montrées d'un coup : neuf cents prenaient cinq secondes par clic
 
 
 def afficher() -> None:
@@ -190,9 +191,24 @@ def arborescence(vue: donnees.Vue, points: pd.DataFrame | None = None) -> str | 
                 suite += (f", {textes.nombre(gris)} pas encore "
                           f"{'analysé' if gris < 2 else 'analysés'}")  # fmt: skip
             if _ligne(f"s|{site}", site, suite, 0):
-                for _, p in siens.iterrows():
+                cle = f"nat_arbre_suite|{site}"
+                montres = st.session_state.get(cle, POINTS_D_UN_SITE)
+                for _, p in siens.iloc[:montres].iterrows():
                     choisi = _point(vue, p) or choisi
+                if (reste := len(siens) - montres) > 0:
+                    _suite_du_site(cle, montres, reste)
     return choisi
+
+
+def _suite_du_site(cle: str, montres: int, reste: int) -> None:
+    n = min(reste, POINTS_D_UN_SITE)
+    combien = f"Voir {textes.nombre(n)} points de plus" if n > 1 else "Voir un point de plus"
+    with st.container(horizontal=True, gap=None):
+        st.space(36)
+        if st.button(f"{combien} sur les {textes.nombre(reste)} qui restent" if reste > n else
+                     combien, key=f"{cle}|suite", type="tertiary"):  # fmt: skip
+            st.session_state[cle] = montres + n
+            st.rerun()
 
 
 def _point(vue: donnees.Vue, p: pd.Series) -> str | None:
@@ -281,7 +297,8 @@ def tableau(vue: donnees.Vue, points: pd.DataFrame | None = None) -> str | None:
         unite = "Enregistrements avec détection, sur enregistrements analysés."
         if colonnes == "heures" and any(courbes.decoupes(vue, i) for i in points["id"]):
             unite += " Un long fichier compte à chacune de ses heures."
-        composants.texte(f"{unite} {textes.AVEC_DETECTION} Une case vide : aucun enregistrement.",
+        composants.texte(f"{unite} {textes.AVEC_DETECTION} Une case vide : aucun enregistrement."
+                         + ("" if t["analyses"].all() else " Un tiret : pas encore analysé."),
                          "second")  # fmt: skip
         rendu = _composant_tableau()(key="nat_croise_table", data=_table(t, colonnes),
                                      on_site_change=lambda: None)  # fmt: skip
