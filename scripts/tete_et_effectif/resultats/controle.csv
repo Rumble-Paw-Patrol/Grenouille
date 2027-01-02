@@ -1,0 +1,13 @@
+terrain,jeu,essais,ecart_max
+belize,meme,288,0.0002
+coarsesoundnet,meme,284,0.0005
+edansa,meme,128,0.0006
+belize,chez_albufera,288,0.0015
+belize,chez_savane,288,0.0005
+belize,chez_vietnam,288,0.0008
+coarsesoundnet,chez_edansa,284,0.0001
+coarsesoundnet,chez_esc50,284,0.0086
+edansa,chez_esc50,128,0.0003
+coarsesoundnet,chez_hardrain,284,0.0
+edansa,chez_hardrain,128,0.0005
+edansa,chez_coarsesoundnet,128,0.0005

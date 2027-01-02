@@ -23,12 +23,15 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-SORTIE = ROOT / "rapports" / "swarm-janvier" / "tete-partant-de-perch"  # non versionné
+SORTIE = Path(
+    os.environ.get("TETE_PERCH_SORTIE")  # pour refaire une étape sans toucher aux résultats rangés
+    or ROOT / "rapports" / "swarm-janvier" / "tete-partant-de-perch"  # non versionné
+)
 SIGNAL_TIRS = ROOT / "rapports" / "swarm-janvier" / "signal-tirs"
 CONTROLES = 24  # sons relus par projet
 
 os.environ.setdefault("KIT_DETECTEUR", "Gunshot")
-for d in ("", "scripts/banc_projets", "scripts/encodage"):
+for d in ("", "scripts/banc_projets", "scripts/encodage", "scripts/injection_fond_guyane"):
     if str(ROOT / d) not in sys.path:
         sys.path.append(str(ROOT / d))
 

@@ -1,0 +1,265 @@
+terrain,part,chemin,mesure,frein,essai,contre,hypothese,perte,gain,part_expliquee,gagne,repetitions
+belize,0.01,melange,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0967,0.06,0.6201,12,12
+belize,0.01,melange,ailleurs,fixe,sous100,complet,"H1, second essai",0.0967,-0.0024,-0.025,6,12
+belize,0.01,melange,ailleurs,fixe,sous100_part,sous100,H2,0.0967,0.035,0.3614,8,12
+belize,0.01,melange,ailleurs,fixe,points_egaux,complet,H3,0.0967,0.026,0.2689,10,12
+belize,0.01,melange,ailleurs,fixe,neg_varies,neg_moitie,H4,0.0967,0.0418,0.4321,12,12
+belize,0.01,melange,ailleurs,fixe,neg_hasard,complet,H5,0.0967,0.1278,1.3213,12,12
+belize,0.01,suite_kit,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0645,0.0462,0.7155,12,12
+belize,0.01,suite_kit,ailleurs,fixe,sous100,complet,"H1, second essai",0.0645,-0.0414,-0.6415,2,12
+belize,0.01,suite_kit,ailleurs,fixe,sous100_part,sous100,H2,0.0645,0.0094,0.1457,6,12
+belize,0.01,suite_kit,ailleurs,fixe,points_egaux,complet,H3,0.0645,0.0363,0.5621,10,12
+belize,0.01,suite_kit,ailleurs,fixe,neg_varies,neg_moitie,H4,0.0645,0.0121,0.1881,8,12
+belize,0.01,suite_kit,ailleurs,fixe,neg_hasard,complet,H5,0.0645,0.0865,1.3403,12,12
+belize,0.05,melange,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0691,0.0539,0.78,12,12
+belize,0.05,melange,ailleurs,fixe,sous100,complet,"H1, second essai",0.0691,0.032,0.4628,12,12
+belize,0.05,melange,ailleurs,fixe,sous100_part,sous100,H2,0.0691,0.0011,0.0158,5,12
+belize,0.05,melange,ailleurs,fixe,points_egaux,complet,H3,0.0691,0.0088,0.1268,7,12
+belize,0.05,melange,ailleurs,fixe,neg_varies,neg_moitie,H4,0.0691,0.0252,0.3643,12,12
+belize,0.05,melange,ailleurs,fixe,neg_hasard,complet,H5,0.0691,0.092,1.3309,12,12
+belize,0.05,suite_kit,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.1014,0.0594,0.5852,12,12
+belize,0.05,suite_kit,ailleurs,fixe,sous100,complet,"H1, second essai",0.1014,0.0106,0.1048,7,12
+belize,0.05,suite_kit,ailleurs,fixe,sous100_part,sous100,H2,0.1014,-0.0087,-0.0856,6,12
+belize,0.05,suite_kit,ailleurs,fixe,points_egaux,complet,H3,0.1014,0.0118,0.1168,7,12
+belize,0.05,suite_kit,ailleurs,fixe,neg_varies,neg_moitie,H4,0.1014,0.041,0.4041,11,12
+belize,0.05,suite_kit,ailleurs,fixe,neg_hasard,complet,H5,0.1014,0.1036,1.021,12,12
+coarsesoundnet,0.01,melange,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.016,0.0088,,9,11
+coarsesoundnet,0.01,melange,ailleurs,fixe,sous100,complet,"H1, second essai",0.016,-0.0049,,6,12
+coarsesoundnet,0.01,melange,ailleurs,fixe,sous100_part,sous100,H2,0.016,0.0085,,9,12
+coarsesoundnet,0.01,melange,ailleurs,fixe,points_egaux,complet,H3,0.016,-0.0134,,3,12
+coarsesoundnet,0.01,melange,ailleurs,fixe,neg_varies,neg_moitie,H4,0.016,0.0014,,8,12
+coarsesoundnet,0.01,melange,ailleurs,fixe,neg_hasard,complet,H5,0.016,-0.0044,,3,12
+coarsesoundnet,0.01,suite_kit,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0107,0.0089,,9,11
+coarsesoundnet,0.01,suite_kit,ailleurs,fixe,sous100,complet,"H1, second essai",0.0107,-0.0022,,6,12
+coarsesoundnet,0.01,suite_kit,ailleurs,fixe,sous100_part,sous100,H2,0.0107,0.0053,,6,12
+coarsesoundnet,0.01,suite_kit,ailleurs,fixe,points_egaux,complet,H3,0.0107,-0.0185,,1,12
+coarsesoundnet,0.01,suite_kit,ailleurs,fixe,neg_varies,neg_moitie,H4,0.0107,0.0047,,9,12
+coarsesoundnet,0.01,suite_kit,ailleurs,fixe,neg_hasard,complet,H5,0.0107,-0.0073,,1,12
+coarsesoundnet,0.05,melange,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.046,0.0158,0.343,12,12
+coarsesoundnet,0.05,melange,ailleurs,fixe,sous100,complet,"H1, second essai",0.046,0.017,0.3688,11,12
+coarsesoundnet,0.05,melange,ailleurs,fixe,sous100_part,sous100,H2,0.046,-0.0044,-0.0962,4,12
+coarsesoundnet,0.05,melange,ailleurs,fixe,points_egaux,complet,H3,0.046,-0.0309,-0.6722,1,12
+coarsesoundnet,0.05,melange,ailleurs,fixe,neg_varies,neg_moitie,H4,0.046,0.0076,0.1663,11,12
+coarsesoundnet,0.05,melange,ailleurs,fixe,neg_hasard,complet,H5,0.046,-0.0061,-0.1335,3,12
+coarsesoundnet,0.05,suite_kit,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0431,0.0187,0.4327,12,12
+coarsesoundnet,0.05,suite_kit,ailleurs,fixe,sous100,complet,"H1, second essai",0.0431,0.0168,0.3906,8,12
+coarsesoundnet,0.05,suite_kit,ailleurs,fixe,sous100_part,sous100,H2,0.0431,-0.0019,-0.0439,5,12
+coarsesoundnet,0.05,suite_kit,ailleurs,fixe,points_egaux,complet,H3,0.0431,-0.0344,-0.7985,0,12
+coarsesoundnet,0.05,suite_kit,ailleurs,fixe,neg_varies,neg_moitie,H4,0.0431,0.0122,0.2831,12,12
+coarsesoundnet,0.05,suite_kit,ailleurs,fixe,neg_hasard,complet,H5,0.0431,-0.0097,-0.2245,1,12
+edansa,0.01,melange,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",-0.0095,-0.0015,,3,8
+edansa,0.01,melange,ailleurs,fixe,sous100,complet,"H1, second essai",-0.0095,-0.0117,,2,8
+edansa,0.01,melange,ailleurs,fixe,sous100_part,sous100,H2,-0.0095,-0.0447,,3,8
+edansa,0.01,melange,ailleurs,fixe,points_egaux,complet,H3,-0.0095,0.0012,,4,8
+edansa,0.01,melange,ailleurs,fixe,neg_varies,neg_moitie,H4,-0.0095,0.0058,,7,8
+edansa,0.01,melange,ailleurs,fixe,neg_hasard,complet,H5,-0.0095,0.0051,,7,8
+edansa,0.01,suite_kit,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",-0.0099,-0.0003,,3,8
+edansa,0.01,suite_kit,ailleurs,fixe,sous100,complet,"H1, second essai",-0.0099,-0.0269,,2,8
+edansa,0.01,suite_kit,ailleurs,fixe,sous100_part,sous100,H2,-0.0099,0.0153,,7,8
+edansa,0.01,suite_kit,ailleurs,fixe,points_egaux,complet,H3,-0.0099,-0.0038,,3,8
+edansa,0.01,suite_kit,ailleurs,fixe,neg_varies,neg_moitie,H4,-0.0099,-0.0142,,3,8
+edansa,0.01,suite_kit,ailleurs,fixe,neg_hasard,complet,H5,-0.0099,-0.0059,,3,8
+edansa,0.05,melange,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0077,-0.0003,,4,8
+edansa,0.05,melange,ailleurs,fixe,sous100,complet,"H1, second essai",0.0077,-0.0094,,1,8
+edansa,0.05,melange,ailleurs,fixe,sous100_part,sous100,H2,0.0077,0.0084,,6,8
+edansa,0.05,melange,ailleurs,fixe,points_egaux,complet,H3,0.0077,0.0042,,4,8
+edansa,0.05,melange,ailleurs,fixe,neg_varies,neg_moitie,H4,0.0077,0.0044,,7,8
+edansa,0.05,melange,ailleurs,fixe,neg_hasard,complet,H5,0.0077,0.0037,,6,8
+edansa,0.05,suite_kit,ailleurs,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0125,0.0007,,6,8
+edansa,0.05,suite_kit,ailleurs,fixe,sous100,complet,"H1, second essai",0.0125,-0.0044,,3,8
+edansa,0.05,suite_kit,ailleurs,fixe,sous100_part,sous100,H2,0.0125,0.0031,,6,8
+edansa,0.05,suite_kit,ailleurs,fixe,points_egaux,complet,H3,0.0125,-0.0014,,4,8
+edansa,0.05,suite_kit,ailleurs,fixe,neg_varies,neg_moitie,H4,0.0125,0.0072,,7,8
+edansa,0.05,suite_kit,ailleurs,fixe,neg_hasard,complet,H5,0.0125,-0.0075,,0,8
+belize,0.01,melange,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0967,0.06,0.6201,12,12
+belize,0.01,melange,ailleurs,n,sous100_part,sous100,H2,0.0967,0.035,0.3614,8,12
+belize,0.01,melange,ailleurs,n,points_egaux,complet,H3,0.0967,0.0163,0.1683,10,12
+belize,0.01,melange,ailleurs,n,neg_varies,neg_moitie,H4,0.0967,0.0318,0.3286,12,12
+belize,0.01,melange,ailleurs,n,neg_hasard,complet,H5,0.0967,0.094,0.9719,12,12
+belize,0.01,suite_kit,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0645,0.0462,0.7155,12,12
+belize,0.01,suite_kit,ailleurs,n,sous100_part,sous100,H2,0.0645,0.0094,0.1457,6,12
+belize,0.01,suite_kit,ailleurs,n,points_egaux,complet,H3,0.0645,0.0302,0.468,11,12
+belize,0.01,suite_kit,ailleurs,n,neg_varies,neg_moitie,H4,0.0645,0.008,0.1236,8,12
+belize,0.01,suite_kit,ailleurs,n,neg_hasard,complet,H5,0.0645,0.0667,1.0343,12,12
+belize,0.05,melange,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0691,0.0539,0.78,12,12
+belize,0.05,melange,ailleurs,n,sous100_part,sous100,H2,0.0691,0.0011,0.0158,5,12
+belize,0.05,melange,ailleurs,n,points_egaux,complet,H3,0.0691,0.0068,0.0989,8,12
+belize,0.05,melange,ailleurs,n,neg_varies,neg_moitie,H4,0.0691,0.0096,0.1393,9,12
+belize,0.05,melange,ailleurs,n,neg_hasard,complet,H5,0.0691,0.0581,0.8408,12,12
+belize,0.05,suite_kit,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.1014,0.0594,0.5852,12,12
+belize,0.05,suite_kit,ailleurs,n,sous100_part,sous100,H2,0.1014,-0.0087,-0.0856,6,12
+belize,0.05,suite_kit,ailleurs,n,points_egaux,complet,H3,0.1014,0.0251,0.2472,8,12
+belize,0.05,suite_kit,ailleurs,n,neg_varies,neg_moitie,H4,0.1014,0.0108,0.1066,9,12
+belize,0.05,suite_kit,ailleurs,n,neg_hasard,complet,H5,0.1014,0.0652,0.6426,12,12
+coarsesoundnet,0.01,melange,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.016,0.0088,,9,11
+coarsesoundnet,0.01,melange,ailleurs,n,sous100_part,sous100,H2,0.016,0.0085,,9,12
+coarsesoundnet,0.01,melange,ailleurs,n,points_egaux,complet,H3,0.016,-0.0184,,3,12
+coarsesoundnet,0.01,melange,ailleurs,n,neg_varies,neg_moitie,H4,0.016,0.003,,8,12
+coarsesoundnet,0.01,melange,ailleurs,n,neg_hasard,complet,H5,0.016,-0.0093,,1,12
+coarsesoundnet,0.01,suite_kit,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0107,0.0089,,9,11
+coarsesoundnet,0.01,suite_kit,ailleurs,n,sous100_part,sous100,H2,0.0107,0.0053,,6,12
+coarsesoundnet,0.01,suite_kit,ailleurs,n,points_egaux,complet,H3,0.0107,-0.0241,,1,12
+coarsesoundnet,0.01,suite_kit,ailleurs,n,neg_varies,neg_moitie,H4,0.0107,0.0066,,10,12
+coarsesoundnet,0.01,suite_kit,ailleurs,n,neg_hasard,complet,H5,0.0107,-0.0127,,0,12
+coarsesoundnet,0.05,melange,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.046,0.0158,0.343,12,12
+coarsesoundnet,0.05,melange,ailleurs,n,sous100_part,sous100,H2,0.046,-0.0044,-0.0962,4,12
+coarsesoundnet,0.05,melange,ailleurs,n,points_egaux,complet,H3,0.046,-0.0418,-0.9078,1,12
+coarsesoundnet,0.05,melange,ailleurs,n,neg_varies,neg_moitie,H4,0.046,0.0079,0.1709,11,12
+coarsesoundnet,0.05,melange,ailleurs,n,neg_hasard,complet,H5,0.046,-0.0114,-0.2477,0,12
+coarsesoundnet,0.05,suite_kit,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0431,0.0187,0.4327,12,12
+coarsesoundnet,0.05,suite_kit,ailleurs,n,sous100_part,sous100,H2,0.0431,-0.0019,-0.0439,5,12
+coarsesoundnet,0.05,suite_kit,ailleurs,n,points_egaux,complet,H3,0.0431,-0.0474,-1.1006,0,12
+coarsesoundnet,0.05,suite_kit,ailleurs,n,neg_varies,neg_moitie,H4,0.0431,0.0141,0.3261,12,12
+coarsesoundnet,0.05,suite_kit,ailleurs,n,neg_hasard,complet,H5,0.0431,-0.0168,-0.3903,0,12
+edansa,0.01,melange,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",-0.0095,-0.0015,,3,8
+edansa,0.01,melange,ailleurs,n,sous100_part,sous100,H2,-0.0095,-0.0447,,3,8
+edansa,0.01,melange,ailleurs,n,points_egaux,complet,H3,-0.0095,0.0015,,5,8
+edansa,0.01,melange,ailleurs,n,neg_varies,neg_moitie,H4,-0.0095,0.0058,,7,8
+edansa,0.01,melange,ailleurs,n,neg_hasard,complet,H5,-0.0095,0.0055,,7,8
+edansa,0.01,suite_kit,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",-0.0099,-0.0003,,3,8
+edansa,0.01,suite_kit,ailleurs,n,sous100_part,sous100,H2,-0.0099,0.0153,,7,8
+edansa,0.01,suite_kit,ailleurs,n,points_egaux,complet,H3,-0.0099,-0.0037,,3,8
+edansa,0.01,suite_kit,ailleurs,n,neg_varies,neg_moitie,H4,-0.0099,-0.0141,,3,8
+edansa,0.01,suite_kit,ailleurs,n,neg_hasard,complet,H5,-0.0099,-0.0057,,3,8
+edansa,0.05,melange,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0077,-0.0003,,4,8
+edansa,0.05,melange,ailleurs,n,sous100_part,sous100,H2,0.0077,0.0084,,6,8
+edansa,0.05,melange,ailleurs,n,points_egaux,complet,H3,0.0077,0.0042,,4,8
+edansa,0.05,melange,ailleurs,n,neg_varies,neg_moitie,H4,0.0077,0.0044,,7,8
+edansa,0.05,melange,ailleurs,n,neg_hasard,complet,H5,0.0077,0.0038,,6,8
+edansa,0.05,suite_kit,ailleurs,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0125,0.0007,,6,8
+edansa,0.05,suite_kit,ailleurs,n,sous100_part,sous100,H2,0.0125,0.0031,,6,8
+edansa,0.05,suite_kit,ailleurs,n,points_egaux,complet,H3,0.0125,-0.0018,,3,8
+edansa,0.05,suite_kit,ailleurs,n,neg_varies,neg_moitie,H4,0.0125,0.0071,,7,8
+edansa,0.05,suite_kit,ailleurs,n,neg_hasard,complet,H5,0.0125,-0.006,,0,8
+belize,0.01,melange,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0451,0.036,0.7982,12,12
+belize,0.01,melange,sans_savane,fixe,sous100,complet,"H1, second essai",0.0451,-0.0201,-0.4447,4,12
+belize,0.01,melange,sans_savane,fixe,sous100_part,sous100,H2,0.0451,0.0243,0.5378,9,12
+belize,0.01,melange,sans_savane,fixe,points_egaux,complet,H3,0.0451,0.0337,0.7472,11,12
+belize,0.01,melange,sans_savane,fixe,neg_varies,neg_moitie,H4,0.0451,0.0158,0.3491,11,12
+belize,0.01,melange,sans_savane,fixe,neg_hasard,complet,H5,0.0451,0.0903,2.0005,12,12
+belize,0.01,suite_kit,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0312,0.0259,0.829,12,12
+belize,0.01,suite_kit,sans_savane,fixe,sous100,complet,"H1, second essai",0.0312,-0.0632,-2.0277,2,12
+belize,0.01,suite_kit,sans_savane,fixe,sous100_part,sous100,H2,0.0312,0.0185,0.5917,7,12
+belize,0.01,suite_kit,sans_savane,fixe,points_egaux,complet,H3,0.0312,0.048,1.5386,11,12
+belize,0.01,suite_kit,sans_savane,fixe,neg_varies,neg_moitie,H4,0.0312,-0.0139,-0.4469,2,12
+belize,0.01,suite_kit,sans_savane,fixe,neg_hasard,complet,H5,0.0312,0.0601,1.9273,12,12
+belize,0.05,melange,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.011,0.0335,,12,12
+belize,0.05,melange,sans_savane,fixe,sous100,complet,"H1, second essai",0.011,0.0088,,8,12
+belize,0.05,melange,sans_savane,fixe,sous100_part,sous100,H2,0.011,0.0002,,7,12
+belize,0.05,melange,sans_savane,fixe,points_egaux,complet,H3,0.011,0.057,,12,12
+belize,0.05,melange,sans_savane,fixe,neg_varies,neg_moitie,H4,0.011,0.0051,,7,12
+belize,0.05,melange,sans_savane,fixe,neg_hasard,complet,H5,0.011,0.0686,,12,12
+belize,0.05,suite_kit,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0417,0.0271,0.6499,11,12
+belize,0.05,suite_kit,sans_savane,fixe,sous100,complet,"H1, second essai",0.0417,-0.0222,-0.533,3,12
+belize,0.05,suite_kit,sans_savane,fixe,sous100_part,sous100,H2,0.0417,-0.0111,-0.2656,2,12
+belize,0.05,suite_kit,sans_savane,fixe,points_egaux,complet,H3,0.0417,0.0666,1.5957,11,12
+belize,0.05,suite_kit,sans_savane,fixe,neg_varies,neg_moitie,H4,0.0417,0.01,0.2399,7,12
+belize,0.05,suite_kit,sans_savane,fixe,neg_hasard,complet,H5,0.0417,0.0712,1.7052,12,12
+coarsesoundnet,0.01,melange,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.016,0.0088,,9,11
+coarsesoundnet,0.01,melange,sans_savane,fixe,sous100,complet,"H1, second essai",0.016,-0.0049,,6,12
+coarsesoundnet,0.01,melange,sans_savane,fixe,sous100_part,sous100,H2,0.016,0.0085,,9,12
+coarsesoundnet,0.01,melange,sans_savane,fixe,points_egaux,complet,H3,0.016,-0.0134,,3,12
+coarsesoundnet,0.01,melange,sans_savane,fixe,neg_varies,neg_moitie,H4,0.016,0.0014,,8,12
+coarsesoundnet,0.01,melange,sans_savane,fixe,neg_hasard,complet,H5,0.016,-0.0044,,3,12
+coarsesoundnet,0.01,suite_kit,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0107,0.0089,,9,11
+coarsesoundnet,0.01,suite_kit,sans_savane,fixe,sous100,complet,"H1, second essai",0.0107,-0.0022,,6,12
+coarsesoundnet,0.01,suite_kit,sans_savane,fixe,sous100_part,sous100,H2,0.0107,0.0053,,6,12
+coarsesoundnet,0.01,suite_kit,sans_savane,fixe,points_egaux,complet,H3,0.0107,-0.0185,,1,12
+coarsesoundnet,0.01,suite_kit,sans_savane,fixe,neg_varies,neg_moitie,H4,0.0107,0.0047,,9,12
+coarsesoundnet,0.01,suite_kit,sans_savane,fixe,neg_hasard,complet,H5,0.0107,-0.0073,,1,12
+coarsesoundnet,0.05,melange,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.046,0.0158,0.343,12,12
+coarsesoundnet,0.05,melange,sans_savane,fixe,sous100,complet,"H1, second essai",0.046,0.017,0.3688,11,12
+coarsesoundnet,0.05,melange,sans_savane,fixe,sous100_part,sous100,H2,0.046,-0.0044,-0.0962,4,12
+coarsesoundnet,0.05,melange,sans_savane,fixe,points_egaux,complet,H3,0.046,-0.0309,-0.6722,1,12
+coarsesoundnet,0.05,melange,sans_savane,fixe,neg_varies,neg_moitie,H4,0.046,0.0076,0.1663,11,12
+coarsesoundnet,0.05,melange,sans_savane,fixe,neg_hasard,complet,H5,0.046,-0.0061,-0.1335,3,12
+coarsesoundnet,0.05,suite_kit,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0431,0.0187,0.4327,12,12
+coarsesoundnet,0.05,suite_kit,sans_savane,fixe,sous100,complet,"H1, second essai",0.0431,0.0168,0.3906,8,12
+coarsesoundnet,0.05,suite_kit,sans_savane,fixe,sous100_part,sous100,H2,0.0431,-0.0019,-0.0439,5,12
+coarsesoundnet,0.05,suite_kit,sans_savane,fixe,points_egaux,complet,H3,0.0431,-0.0344,-0.7985,0,12
+coarsesoundnet,0.05,suite_kit,sans_savane,fixe,neg_varies,neg_moitie,H4,0.0431,0.0122,0.2831,12,12
+coarsesoundnet,0.05,suite_kit,sans_savane,fixe,neg_hasard,complet,H5,0.0431,-0.0097,-0.2245,1,12
+edansa,0.01,melange,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",-0.0095,-0.0015,,3,8
+edansa,0.01,melange,sans_savane,fixe,sous100,complet,"H1, second essai",-0.0095,-0.0117,,2,8
+edansa,0.01,melange,sans_savane,fixe,sous100_part,sous100,H2,-0.0095,-0.0447,,3,8
+edansa,0.01,melange,sans_savane,fixe,points_egaux,complet,H3,-0.0095,0.0012,,4,8
+edansa,0.01,melange,sans_savane,fixe,neg_varies,neg_moitie,H4,-0.0095,0.0058,,7,8
+edansa,0.01,melange,sans_savane,fixe,neg_hasard,complet,H5,-0.0095,0.0051,,7,8
+edansa,0.01,suite_kit,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",-0.0099,-0.0003,,3,8
+edansa,0.01,suite_kit,sans_savane,fixe,sous100,complet,"H1, second essai",-0.0099,-0.0269,,2,8
+edansa,0.01,suite_kit,sans_savane,fixe,sous100_part,sous100,H2,-0.0099,0.0153,,7,8
+edansa,0.01,suite_kit,sans_savane,fixe,points_egaux,complet,H3,-0.0099,-0.0038,,3,8
+edansa,0.01,suite_kit,sans_savane,fixe,neg_varies,neg_moitie,H4,-0.0099,-0.0142,,3,8
+edansa,0.01,suite_kit,sans_savane,fixe,neg_hasard,complet,H5,-0.0099,-0.0059,,3,8
+edansa,0.05,melange,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0077,-0.0003,,4,8
+edansa,0.05,melange,sans_savane,fixe,sous100,complet,"H1, second essai",0.0077,-0.0094,,1,8
+edansa,0.05,melange,sans_savane,fixe,sous100_part,sous100,H2,0.0077,0.0084,,6,8
+edansa,0.05,melange,sans_savane,fixe,points_egaux,complet,H3,0.0077,0.0042,,4,8
+edansa,0.05,melange,sans_savane,fixe,neg_varies,neg_moitie,H4,0.0077,0.0044,,7,8
+edansa,0.05,melange,sans_savane,fixe,neg_hasard,complet,H5,0.0077,0.0037,,6,8
+edansa,0.05,suite_kit,sans_savane,fixe,c_par_effectif,zero_fixe,"H1, premier essai",0.0125,0.0007,,6,8
+edansa,0.05,suite_kit,sans_savane,fixe,sous100,complet,"H1, second essai",0.0125,-0.0044,,3,8
+edansa,0.05,suite_kit,sans_savane,fixe,sous100_part,sous100,H2,0.0125,0.0031,,6,8
+edansa,0.05,suite_kit,sans_savane,fixe,points_egaux,complet,H3,0.0125,-0.0014,,4,8
+edansa,0.05,suite_kit,sans_savane,fixe,neg_varies,neg_moitie,H4,0.0125,0.0072,,7,8
+edansa,0.05,suite_kit,sans_savane,fixe,neg_hasard,complet,H5,0.0125,-0.0075,,0,8
+belize,0.01,melange,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0451,0.036,0.7982,12,12
+belize,0.01,melange,sans_savane,n,sous100_part,sous100,H2,0.0451,0.0243,0.5378,9,12
+belize,0.01,melange,sans_savane,n,points_egaux,complet,H3,0.0451,0.0338,0.7489,11,12
+belize,0.01,melange,sans_savane,n,neg_varies,neg_moitie,H4,0.0451,0.0167,0.3697,12,12
+belize,0.01,melange,sans_savane,n,neg_hasard,complet,H5,0.0451,0.0803,1.779,12,12
+belize,0.01,suite_kit,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0312,0.0259,0.829,12,12
+belize,0.01,suite_kit,sans_savane,n,sous100_part,sous100,H2,0.0312,0.0185,0.5917,7,12
+belize,0.01,suite_kit,sans_savane,n,points_egaux,complet,H3,0.0312,0.0522,1.6745,12,12
+belize,0.01,suite_kit,sans_savane,n,neg_varies,neg_moitie,H4,0.0312,-0.0051,-0.165,4,12
+belize,0.01,suite_kit,sans_savane,n,neg_hasard,complet,H5,0.0312,0.0589,1.8892,12,12
+belize,0.05,melange,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.011,0.0335,,12,12
+belize,0.05,melange,sans_savane,n,sous100_part,sous100,H2,0.011,0.0002,,7,12
+belize,0.05,melange,sans_savane,n,points_egaux,complet,H3,0.011,0.0573,,12,12
+belize,0.05,melange,sans_savane,n,neg_varies,neg_moitie,H4,0.011,0.0007,,8,12
+belize,0.05,melange,sans_savane,n,neg_hasard,complet,H5,0.011,0.0545,,12,12
+belize,0.05,suite_kit,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0417,0.0271,0.6499,11,12
+belize,0.05,suite_kit,sans_savane,n,sous100_part,sous100,H2,0.0417,-0.0111,-0.2656,2,12
+belize,0.05,suite_kit,sans_savane,n,points_egaux,complet,H3,0.0417,0.086,2.0614,12,12
+belize,0.05,suite_kit,sans_savane,n,neg_varies,neg_moitie,H4,0.0417,0.0009,0.0211,6,12
+belize,0.05,suite_kit,sans_savane,n,neg_hasard,complet,H5,0.0417,0.0599,1.4343,12,12
+coarsesoundnet,0.01,melange,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.016,0.0088,,9,11
+coarsesoundnet,0.01,melange,sans_savane,n,sous100_part,sous100,H2,0.016,0.0085,,9,12
+coarsesoundnet,0.01,melange,sans_savane,n,points_egaux,complet,H3,0.016,-0.0184,,3,12
+coarsesoundnet,0.01,melange,sans_savane,n,neg_varies,neg_moitie,H4,0.016,0.003,,8,12
+coarsesoundnet,0.01,melange,sans_savane,n,neg_hasard,complet,H5,0.016,-0.0093,,1,12
+coarsesoundnet,0.01,suite_kit,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0107,0.0089,,9,11
+coarsesoundnet,0.01,suite_kit,sans_savane,n,sous100_part,sous100,H2,0.0107,0.0053,,6,12
+coarsesoundnet,0.01,suite_kit,sans_savane,n,points_egaux,complet,H3,0.0107,-0.0241,,1,12
+coarsesoundnet,0.01,suite_kit,sans_savane,n,neg_varies,neg_moitie,H4,0.0107,0.0066,,10,12
+coarsesoundnet,0.01,suite_kit,sans_savane,n,neg_hasard,complet,H5,0.0107,-0.0127,,0,12
+coarsesoundnet,0.05,melange,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.046,0.0158,0.343,12,12
+coarsesoundnet,0.05,melange,sans_savane,n,sous100_part,sous100,H2,0.046,-0.0044,-0.0962,4,12
+coarsesoundnet,0.05,melange,sans_savane,n,points_egaux,complet,H3,0.046,-0.0418,-0.9078,1,12
+coarsesoundnet,0.05,melange,sans_savane,n,neg_varies,neg_moitie,H4,0.046,0.0079,0.1709,11,12
+coarsesoundnet,0.05,melange,sans_savane,n,neg_hasard,complet,H5,0.046,-0.0114,-0.2477,0,12
+coarsesoundnet,0.05,suite_kit,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0431,0.0187,0.4327,12,12
+coarsesoundnet,0.05,suite_kit,sans_savane,n,sous100_part,sous100,H2,0.0431,-0.0019,-0.0439,5,12
+coarsesoundnet,0.05,suite_kit,sans_savane,n,points_egaux,complet,H3,0.0431,-0.0474,-1.1006,0,12
+coarsesoundnet,0.05,suite_kit,sans_savane,n,neg_varies,neg_moitie,H4,0.0431,0.0141,0.3261,12,12
+coarsesoundnet,0.05,suite_kit,sans_savane,n,neg_hasard,complet,H5,0.0431,-0.0168,-0.3903,0,12
+edansa,0.01,melange,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",-0.0095,-0.0015,,3,8
+edansa,0.01,melange,sans_savane,n,sous100_part,sous100,H2,-0.0095,-0.0447,,3,8
+edansa,0.01,melange,sans_savane,n,points_egaux,complet,H3,-0.0095,0.0015,,5,8
+edansa,0.01,melange,sans_savane,n,neg_varies,neg_moitie,H4,-0.0095,0.0058,,7,8
+edansa,0.01,melange,sans_savane,n,neg_hasard,complet,H5,-0.0095,0.0055,,7,8
+edansa,0.01,suite_kit,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",-0.0099,-0.0003,,3,8
+edansa,0.01,suite_kit,sans_savane,n,sous100_part,sous100,H2,-0.0099,0.0153,,7,8
+edansa,0.01,suite_kit,sans_savane,n,points_egaux,complet,H3,-0.0099,-0.0037,,3,8
+edansa,0.01,suite_kit,sans_savane,n,neg_varies,neg_moitie,H4,-0.0099,-0.0141,,3,8
+edansa,0.01,suite_kit,sans_savane,n,neg_hasard,complet,H5,-0.0099,-0.0057,,3,8
+edansa,0.05,melange,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0077,-0.0003,,4,8
+edansa,0.05,melange,sans_savane,n,sous100_part,sous100,H2,0.0077,0.0084,,6,8
+edansa,0.05,melange,sans_savane,n,points_egaux,complet,H3,0.0077,0.0042,,4,8
+edansa,0.05,melange,sans_savane,n,neg_varies,neg_moitie,H4,0.0077,0.0044,,7,8
+edansa,0.05,melange,sans_savane,n,neg_hasard,complet,H5,0.0077,0.0038,,6,8
+edansa,0.05,suite_kit,sans_savane,n,c_par_effectif,zero_fixe,"H1, premier essai",0.0125,0.0007,,6,8
+edansa,0.05,suite_kit,sans_savane,n,sous100_part,sous100,H2,0.0125,0.0031,,6,8
+edansa,0.05,suite_kit,sans_savane,n,points_egaux,complet,H3,0.0125,-0.0018,,3,8
+edansa,0.05,suite_kit,sans_savane,n,neg_varies,neg_moitie,H4,0.0125,0.0071,,7,8
+edansa,0.05,suite_kit,sans_savane,n,neg_hasard,complet,H5,0.0125,-0.006,,0,8

@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 import tete_perch_donnees as D
 import tete_perch_modele as M
+from inj_analyser import unites_de_tirage
 
 P = D.P
 CANDIDATS = ("logistique", "direction", "decalage", "melange")
@@ -30,21 +31,26 @@ LIBRES = {"logistique": None, "direction": "g", "decalage": "z"}
 TIRAGES = 10_000
 C_KIT = (1e-3, 1e-2, 1e-1, 1.0, 10.0)  # head.C_grid de config/default.yaml
 PERTE_TOLEREE = 0.02
+ENTIERS = ("savane",)  # moins de cinq points, mais jamais partagés ni tirés fichier par fichier
 
 
 # --- Petits outils --------------------------------------------------------------------------------
 
 
 def unites(e: pd.DataFrame) -> pd.Series:
-    """Point d'écoute de chaque fichier ; en savane, les appareils qui ont enregistré les mêmes
-    tirs (10 et 50 m, 150 et 350 m) forment un seul groupe par arme. Encore trop
-    fin : les trois armes sont d'une même séance (`seances_de_savane` de tete_perch_courbe.py)."""
+    """Point d'écoute de chaque fichier. La savane n'en a que cinq : deux séances de tir (appareils
+    à 10 et 50 m, puis à 150 et 350 m), toutes armes réunies, et trois dates d'orage
+    (`scripts/signal_tirs/PROTOCOLE.md`, 2 janvier 2027)."""
     out = e["point"].copy()
-    s = out[(e["jeu"] == "savane") & (e["y"] == 1)].str.split("/").str[1]
-    m = s.str.extract(r"^(.*?)-?(\d+)m$")
-    if m.isna().any(axis=None):
-        raise ValueError("savane : distance illisible dans le nom d'un point")
-    out.loc[s.index] = "savane/seance/" + m[0] + np.where(m[1].astype(int) < 100, "/pres", "/loin")
+    noms = out[e["jeu"] == "savane"].str.split("/").str[1]
+    tirs = e["y"].loc[noms.index] == 1
+    m = noms[tirs].str.extract(r"^(.*?)-?(\d+)m$")
+    date = noms[~tirs].str.extract(r"(\d+oct)")[0]
+    if m.isna().any(axis=None) or date.isna().any():
+        raise ValueError("savane : distance ou date illisible dans le nom d'un point")
+    lots = "seance/" + m[0] + np.where(m[1].astype(int) < 100, "/pres", "/loin")
+    out.loc[lots.index] = "savane/" + unites_de_tirage(lots)
+    out.loc[date.index] = "savane/orage/" + date
     return out
 
 
@@ -86,8 +92,9 @@ class Donnees:
 
 def charger(projet: str) -> Donnees:
     f, X, z, e = D.charger(projet)
-    return Donnees(f, X, {"z": z, "g": D.classe_sur_moyenne(D.tete_de_perch(projet)[1], X)}, e,
-                   M.rotation(X))
+    return Donnees(
+        f, X, {"z": z, "g": D.classe_sur_moyenne(D.tete_de_perch(projet)[1], X)}, e, M.rotation(X)
+    )
 
 
 def scores_grille(
@@ -242,7 +249,9 @@ def controler(projet: str, d: Donnees, externes: dict) -> None:
     from kit.evaluation.evaluate import fold_assignment
 
     lignes = []
-    src, jeu, point = (d.f[c].to_numpy() for c in ("source", "jeu", "point"))
+    src, jeu = d.f["source"].to_numpy(), d.f["jeu"].to_numpy()
+    vrais = unites(d.e)
+    point = d.f["recording_id"].map(vrais).to_numpy()
     tous = np.arange(len(d.f))
 
     def apprendre(a, n, C, poids) -> np.ndarray:
@@ -307,7 +316,7 @@ def controler(projet: str, d: Donnees, externes: dict) -> None:
     directions = {}
     for j in sorted(d.e.loc[d.e["note"], "jeu"].unique()):
         ici = tous[jeu == j]
-        groupe = d.f["recording_id"].to_numpy() if d.e.loc[d.e["jeu"] == j, "point"].nunique() < 5 \
+        groupe = d.f["recording_id"].to_numpy() if vrais[d.e["jeu"] == j].nunique() < 5 \
             else point  # fmt: skip
         paquet = fold_assignment(groupe[ici], d.y[ici], 5, P.SEED)
         k = pd.Series(groupe[ici]).map(paquet).to_numpy()
@@ -375,10 +384,24 @@ def ecrire(t: pd.DataFrame, nom: str) -> None:
 
 
 def tirages(e: pd.DataFrame, n: int, graine: int = P.SEED):
-    """`tirer` du banc, sur les unités de cette étude."""
+    """`tirer` du banc, sur les unités de cette étude. Sous cinq points, `tirer` tire les fichiers
+    un à un ; pour un jeu de `ENTIERS`, on tire à la place ses points, même s'il y en a deux."""
     import analyser_projets as A
 
-    return A.tirer(e.assign(point=unites(e)), n, graine)
+    u = unites(e)
+    t = A.tirer(e.assign(point=u), n, graine)
+    fois, unite, debut = [t.fois], t.unite.copy(), t.fois.shape[1]
+    rng = np.random.default_rng([graine, 1])
+    for j in ENTIERS:
+        for c in (0, 1):
+            ici = np.flatnonzero((e["jeu"] == j) & (e["y"] == c))
+            if len(ici):
+                code, noms = pd.factorize(u.iloc[ici], sort=True)
+                k = len(noms)
+                unite[ici] = debut + code
+                fois.append(rng.multinomial(k, np.full(k, 1 / k), size=n).astype(np.uint8))
+                debut += k
+    return A.Tirages(np.hstack(fois), unite)
 
 
 def bilan(projets: tuple[str, ...] = P.PROJETS, n: int = TIRAGES) -> None:

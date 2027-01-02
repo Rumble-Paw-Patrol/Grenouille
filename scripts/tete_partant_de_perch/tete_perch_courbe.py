@@ -11,9 +11,11 @@ Reprise : un fichier par jeu et par répétition dans `courbe/<Projet>/` ; ce qu
 `courbe_sans_une_publication.csv` (le gain tient-il à une seule ?) et `unites_jugees.csv` (ce qui
 est tiré avec remise). Ensuite, `--apres-coup` écrit `meme_point.csv` (même comparaison à
 l'intérieur de chaque point) et `--doubles <Projet>` écrit `quasi_doubles_<Projet>.csv` (effet des
-quasi-doubles d'un même point ; un projet par processus). `--savane` écrit
-`savane_seances.csv` (le gain en savane quand une séance de tir et une date d'orage sont jugées
-entières).
+quasi-doubles d'un même point ; un projet par processus).
+
+La savane n'a que deux séances de tir et trois dates d'orage (`E.unites`) : une séance et une date
+entières y sont jugées, les autres écoutées. `savane_seances.csv` donne le gain de chacune des six
+combinaisons.
 """
 
 from __future__ import annotations
@@ -40,16 +42,23 @@ MIN_POINTS = 5  # comme `tirer` du banc : en dessous, on partage les fichiers
 def unites_du_partage(e: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     """(unité, strate) de chaque fichier d'un jeu. Strates : points avec positifs, points sans.
     Moins de cinq points portent les négatifs, ou les positifs : ces fichiers se partagent un à
-    un."""
+    un, sauf dans un jeu de `E.ENTIERS`."""
     unite = E.unites(e)
     avec = unite.isin(set(unite[e["y"] == 1]))
     strate = pd.Series(np.where(avec, "avec", "sans"), index=e.index)
     for c in (0, 1):
-        ici = e["y"] == c
+        ici = (e["y"] == c) & ~e["jeu"].isin(E.ENTIERS)
         if unite[ici].nunique() < MIN_POINTS:
             unite = unite.mask(ici, "fichier/" + e.index.to_series())
             strate = strate.mask(ici, f"fichiers {c}")
     return unite, strate
+
+
+def juges_entiers(unite: pd.Series, y: pd.Series, graine: int) -> set[str]:
+    """Un point de chaque classe, à tour de rôle : deux séances et trois dates donnent les six
+    combinaisons en six répétitions."""
+    noms = (sorted(set(unite[y == c])) for c in (0, 1))
+    return {n[graine % len(n)] for n in noms}
 
 
 def partager(e: pd.DataFrame, paires: pd.DataFrame, graine: int) -> tuple[pd.Index, pd.Index]:
@@ -60,6 +69,8 @@ def partager(e: pd.DataFrame, paires: pd.DataFrame, graine: int) -> tuple[pd.Ind
     rng = np.random.default_rng([P.SEED, graine])
     unite, strate = unites_du_partage(e)
     ecoutes: set[str] = set()
+    if e["jeu"].isin(E.ENTIERS).all():
+        ecoutes, strate = set(unite) - juges_entiers(unite, e["y"], graine), strate.iloc[:0]
     for s in sorted(set(strate)):
         noms = rng.permutation(np.unique(unite[strate == s].to_numpy(dtype=str)))
         k = round(PART_ECOUTEE * len(noms))
@@ -181,7 +192,7 @@ def bilan(projets: tuple[str, ...] = ("Gunshot", "Rain")) -> None:
 
     from kit.evaluation.evaluate import bootstrap_p, with_holm
 
-    sortie, detail, sans, unites_jugees = [], [], [], []
+    sortie, detail, sans, unites_jugees, seances = [], [], [], [], []
     for projet in projets:
         e = P.fichiers(projet)
         jeux = sorted(e.loc[e["note"], "jeu"].unique())
@@ -197,6 +208,9 @@ def bilan(projets: tuple[str, ...] = ("Gunshot", "Rain")) -> None:
             u = pd.DataFrame([compter_unites(e.loc[t.index], tir[j, r])
                               for r, t in enumerate(lus[j])])  # fmt: skip
             unites_jugees.append({"projet": projet, "jeu": j, **u.mean().to_dict()})
+
+        juges_de = {j: [" + ".join(sorted(set(E.unites(e.loc[t.index])))) for t in lus[j]]
+                    for j in jeux if j in E.ENTIERS}  # fmt: skip
 
         def tirees(j: str, r: int, colonne: str, lus=lus, tir=tir, e=e) -> np.ndarray:
             t = lus[j][r]
@@ -217,6 +231,11 @@ def bilan(projets: tuple[str, ...] = ("Gunshot", "Rain")) -> None:
                     gains[j] = float(g.mean())
                     tires[j] = np.concatenate([tirees(j, r, c) - base[j, r]
                                                for r in range(REPETITIONS)])  # fmt: skip
+                    if j in E.ENTIERS:
+                        seances += [{"jeu": j, "tete": tete, "n": n, "juges": juges, "gain": x,
+                                     "ap_perch": b}
+                                    for juges, x, b in zip(juges_de[j], g, ap[j]["perch"],
+                                                           strict=True)]  # fmt: skip
                     detail.append({"projet": projet, "jeu": j, "tete": tete, "n": n,
                                    "C": c.split("|")[2], "ap_perch": ap[j]["perch"].mean(),
                                    "ap": ap[j][c].mean(), "gain": gains[j],
@@ -241,6 +260,10 @@ def bilan(projets: tuple[str, ...] = ("Gunshot", "Rain")) -> None:
     E.ecrire(pd.DataFrame(detail), "courbe_jeux.csv")
     E.ecrire(pd.DataFrame(sans), "courbe_sans_une_publication.csv")
     E.ecrire(pd.DataFrame(unites_jugees), "unites_jugees.csv")
+    if seances:
+        g = pd.DataFrame(seances).groupby(["jeu", "tete", "n", "juges"])
+        g = g.mean().assign(repetitions=g.size()).reset_index()
+        E.ecrire(g, "savane_seances.csv")
     print(t.round(3).to_string())
 
 
@@ -395,47 +418,6 @@ def quasi_doubles(projet: str) -> None:
     print(t.round(3).to_string())
 
 
-def seances_de_savane(e: pd.DataFrame) -> pd.Series:
-    """Les cinq vrais points de la savane : deux séances de tir (près, loin), toutes armes
-    réunies, et trois dates d'orage (`jeux-importes.md`, corrections du 01/01/2027)."""
-    u = E.unites(e)
-    date = u.str.extract(r"(\d+oct)")[0]
-    if date[e["y"] == 0].isna().any():
-        raise ValueError("savane : date d'orage illisible dans le nom d'un point")
-    return ("orage/" + date).where(e["y"] == 0, "tirs/" + u.str.split("/").str[-1])
-
-
-def savane_par_seance(ordres: int = REPETITIONS) -> None:
-    """Décidé après les résultats. En savane, l'étude laisse d'autres tirs de la séance jugée, et
-    d'autres orages de la date jugée, parmi les sons écoutés. Ici une séance de tir et une date
-    d'orage entières sont jugées (six combinaisons), les têtes locales réapprises au C publié."""
-    publies = pd.read_csv(D.SORTIE / "courbe_jeux.csv")
-    publies = publies[(publies["jeu"] == "savane") & publies["tete"].str.startswith("local")]
-    d = E.charger("Gunshot")
-    e = d.e[d.e["jeu"] == "savane"]
-    seance = seances_de_savane(e)
-    lignes = []
-    for tirs in sorted(set(seance[e["y"] == 1])):
-        for orage in sorted(set(seance[e["y"] == 0])):
-            juge = seance.isin([tirs, orage])
-            notes = lignes_de(d.f, e.index[juge])
-            m, s = M.moments(d.X[lignes_de(d.f, e.index[~juge])])
-            perch = E.par_fichier(d.f, notes, d.libres["z"][notes])
-            nu = P.C.ap(e["y"].loc[perch.index].to_numpy(), perch.to_numpy())
-            for r in range(ordres):
-                pos, neg = ecouter(e, e.index[~juge], r)
-                for q in publies.itertuples():
-                    ap = ap_locale(d, pos, neg, q.n, float(q.C), notes, m, s, q.tete)
-                    lignes.append({"tete": q.tete, "n": q.n, "tirs": tirs, "orage": orage,
-                                   "ap_perch": nu, "gain": ap - nu,
-                                   "gain_etude": q.gain})  # fmt: skip
-    t = pd.DataFrame(lignes)
-    t = t.groupby(["tete", "n", "tirs", "orage"]).mean().reset_index()
-    E.ecrire(t, "savane_seances.csv")
-    print(t.round(3).to_string())
-    print(t.groupby(["tete", "n"])[["ap_perch", "gain", "gain_etude"]].mean().round(3).to_string())
-
-
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--projet", choices=("Gunshot", "Rain"))
@@ -443,7 +425,6 @@ def main() -> None:
     a.add_argument("--bilan", action="store_true")
     a.add_argument("--apres-coup", action="store_true")
     a.add_argument("--doubles", choices=("Gunshot", "Rain"))
-    a.add_argument("--savane", action="store_true")
     o = a.parse_args()
     P.console_utf8()
     if o.projet:
@@ -454,9 +435,6 @@ def main() -> None:
         apres_coup()
     if o.doubles:
         quasi_doubles(P.choisir(o.doubles))
-    if o.savane:
-        P.choisir("Gunshot")
-        savane_par_seance()
 
 
 if __name__ == "__main__":

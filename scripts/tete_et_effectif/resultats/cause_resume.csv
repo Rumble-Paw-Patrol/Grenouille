@@ -1,0 +1,23 @@
+mesure,frein,essai,hypothese,part_min,part_moyenne,part_max,conclusion
+ailleurs,fixe,c_par_effectif,"H1, premier essai",0.5852,0.6752,0.78,retenue
+ailleurs,fixe,neg_hasard,H5,1.021,1.2534,1.3403,retenue
+ailleurs,fixe,neg_varies,H4,0.1881,0.3472,0.4321,contribue
+ailleurs,fixe,points_egaux,H3,0.1168,0.2686,0.5621,non retenue
+ailleurs,fixe,sous100,"H1, second essai",-0.6415,-0.0247,0.4628,non retenue
+ailleurs,fixe,sous100_part,H2,-0.0856,0.1093,0.3614,non retenue
+ailleurs,n,c_par_effectif,"H1, premier essai",0.5852,0.6752,0.78,retenue
+ailleurs,n,neg_hasard,H5,0.6426,0.8724,1.0343,retenue
+ailleurs,n,neg_varies,H4,0.1066,0.1745,0.3286,non retenue
+ailleurs,n,points_egaux,H3,0.0989,0.2456,0.468,non retenue
+ailleurs,n,sous100_part,H2,-0.0856,0.1093,0.3614,non retenue
+sans_savane,fixe,c_par_effectif,"H1, premier essai",0.6499,0.759,0.829,retenue
+sans_savane,fixe,neg_hasard,H5,1.7052,1.8777,2.0005,retenue
+sans_savane,fixe,neg_varies,H4,-0.4469,0.0474,0.3491,non retenue
+sans_savane,fixe,points_egaux,H3,0.7472,1.2939,1.5957,retenue
+sans_savane,fixe,sous100,"H1, second essai",-2.0277,-1.0018,-0.4447,non retenue
+sans_savane,fixe,sous100_part,H2,-0.2656,0.288,0.5917,non retenue
+sans_savane,n,c_par_effectif,"H1, premier essai",0.6499,0.759,0.829,retenue
+sans_savane,n,neg_hasard,H5,1.4343,1.7008,1.8892,retenue
+sans_savane,n,neg_varies,H4,-0.165,0.0752,0.3697,non retenue
+sans_savane,n,points_egaux,H3,0.7489,1.4949,2.0614,retenue
+sans_savane,n,sous100_part,H2,-0.2656,0.288,0.5917,non retenue
