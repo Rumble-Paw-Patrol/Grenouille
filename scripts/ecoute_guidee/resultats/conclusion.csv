@@ -1,0 +1,12 @@
+regle,cas,fois_moyen,cas_deux_fois_plus,gain_ap_moyen,cas_ap_gagne,cas_ap_perdu,gain_ap_meme_moyen,rapport_naif_moyen,rapport_moyen,erreur_moyenne,cas_frequence,couverture,sans_exemple,trouve_plus,meilleur_modele,donne_la_frequence,garde,cas_frequence_rejouee
+hasard,6,1.0,0,0.0,0,0,0.0,1.0295,1.0295,0.6097,1,1.0,0.15,False,False,False,False,6.0
+perch,6,10.6055,6,0.0352,3,1,0.1124,10.1744,,,0,,0.0,True,False,False,False,
+perch_quota,6,6.6,6,0.0166,3,1,0.0964,6.4508,,,0,,0.0,True,False,False,False,
+melange,6,8.2247,4,0.1073,5,0,0.1374,7.9011,0.986,0.668,3,0.9833,0.0083,False,True,False,False,6.0
+recette,6,5.0747,4,0.0936,4,0,0.1453,4.9568,0.9884,0.7501,2,0.9833,0.0,False,False,False,False,6.0
+etale,6,1.981,2,0.0295,3,2,0.0421,2.0994,1.0477,0.7784,4,,0.0667,False,False,False,False,6.0
+varie,6,1.3731,1,0.067,4,0,0.0772,1.386,0.9956,0.3721,6,,0.025,False,False,True,False,6.0
+strates,6,7.1158,4,0.0761,4,0,0.1463,6.9629,0.9821,0.5639,4,,0.0167,False,False,False,False,6.0
+incertains,6,9.5925,6,0.071,3,1,0.1614,9.1344,,,0,,0.0083,True,False,False,False,
+tete,6,13.6788,6,0.0812,3,1,0.1606,12.8656,,,0,,0.0083,True,False,False,False,
+file_kit,6,11.8212,6,0.0894,3,0,0.1695,11.0857,1.4167,1.0094,1,,0.0083,True,False,False,False,4.0

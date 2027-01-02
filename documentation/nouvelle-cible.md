@@ -2,7 +2,7 @@
 
 Cette page s'adresse à un naturaliste qui veut chercher une autre espèce ou un autre bruit, et qui n'en a que quelques exemples. Elle donne une décision par étape. Le programme propose des extraits, et c'est votre oreille qui décide. Les commandes se tapent dans le dossier du dépôt. Elles ont toutes été essayées sur un projet inventé, nommé ici `sifflet` : remplacez ce nom par le vôtre.
 
-**En bref.** Prenez vos exemples dans plusieurs collectes indépendantes, même s'ils sont peu nombreux. Écoutez 50 extraits proposés et 30 extraits tirés au hasard. Recommencez une fois avec ce que vous avez trouvé. Les 50 servent à trouver, les 30 servent à estimer.
+**En bref.** Prenez vos exemples dans plusieurs collectes indépendantes, même s'ils sont peu nombreux. Écoutez 50 extraits proposés et 30 extraits tirés au hasard. Recommencez une fois avec ce que vous avez trouvé. Les 50 servent à trouver, les 30 servent à estimer. Quand Perch a déjà une classe pour le son et que le but est d'entraîner un modèle, une [simulation](../scripts/ecoute_guidee/RAPPORT.md) conseille plutôt 50 et 50.
 
 ## 1. Réunir les exemples : variez les collectes plutôt que d'en ajouter
 

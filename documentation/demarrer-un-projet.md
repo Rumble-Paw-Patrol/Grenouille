@@ -23,7 +23,7 @@ Avec le kit ou l'application ; exemple suivi : les tirs. **Les chiffres viennent
 
 1. **Faites votre oreille** avec le guide [des tirs](guides-ecoute/tirs/guide.md), [de la pluie](guides-ecoute/pluie/guide.md) ou [du kwata](guides-ecoute/kwata/guide.md).
 2. **Regardez si Perch, modèle public d'environ 15 000 sons, connaît le vôtre.** Si oui, faites [deux listes](nouvelle-cible.md), la sienne et celle de vos exemples, car il ne trouve pas toujours plus. Sinon, cherchez [ce qui ressemble à vos exemples](../scripts/temoin_templates/RAPPORT.md), pris si possible dans trois collectes.
-3. **Écoutez 50 extraits bien classés par liste, pour trouver, et 30 au hasard en tout, pour estimer.** Comptez 1 h 20, ou 2 h 10 pour deux listes (une minute par extrait, mesurée sur une grenouille).
+3. **Écoutez 50 extraits bien classés par liste, pour trouver, et 30 au hasard en tout, pour estimer.** Comptez 1 h 20, ou 2 h 10 pour deux listes (une minute par extrait, mesurée sur une grenouille). Si Perch connaît le son et que vous voulez ensuite entraîner un modèle, prenez [50 extraits au hasard au lieu de 30](../scripts/ecoute_guidee/RAPPORT.md).
 4. **Choisissez un nombre d'extraits à écouter, pas un seuil.** Réglé pour 20 fausses alarmes par heure, un seuil en a donné [317 au Belize et aucune au Vietnam](../scripts/seuils_projets/RAPPORT.md).
 
 **Les tirs.** Commencez par la liste de Perch : dans quatre jeux publics où 5 % des fichiers ont un tir, 50 écoutes en trouvent [de 5 à 50](nouvelle-cible.md), contre 5 à 27 avec cinq exemples et 2 ou 3 au hasard. **Dans l'application**, un projet neuf commence aussi par l'écoute ([partie 8](guide-naturalistes.md)).
