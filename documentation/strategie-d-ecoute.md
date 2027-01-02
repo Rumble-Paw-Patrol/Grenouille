@@ -2,6 +2,8 @@
 
 Écrit le 25/12/2026 pour la reprise du 04/01/2027. C'est une proposition : aucune file n'a été ajoutée à `detecteurs/`, et rien n'a changé dans la base.
 
+Cette étude porte sur A. blanci. Pour un projet qui commence, sans aucune écoute, voir [les cent premières écoutes d'un nouveau projet](../scripts/ecoute_guidee/RAPPORT.md) (simulation sur des jeux publics, janvier 2027).
+
 ## La réponse
 
 **Pour la prochaine file d'entraînement, prendre les meilleurs scores, avec 2 enregistrements au plus par point d'écoute, et garder un quart de la file tiré par plan, sans score.**

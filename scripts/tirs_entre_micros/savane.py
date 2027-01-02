@@ -1,6 +1,6 @@
 """Savane (Wirén et Nordenram 2025, CC BY 4.0) : instants des tirs, deux appareils réunis.
 
-    uv run --no-sync python scripts/tirs_entre_micros/savane.py        (environ une minute)
+    uv run --no-sync python scripts/tirs_entre_micros/savane.py        (1 à 3 minutes)
 
 Les extraits de 2 s portent dans leur nom leur seconde de début dans l'enregistrement d'origine, et
 se recouvrent de 1 s : remis bout à bout, ils donnent des morceaux continus à l'horloge de chaque

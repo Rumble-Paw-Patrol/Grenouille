@@ -60,6 +60,15 @@ Jeux publics ou simulations, faites en autonomie, à relire par Léonard.
 - [Cris ajoutés au fond de nos sites](../../scripts/injection_fond_guyane/RAPPORT.md) : Perch retrouve la moitié des sons d'atèles vers 16 dB au-dessus du fond, avec une très grande incertitude.
 - [Détecter par templates](../../scripts/temoin_templates/RAPPORT.md) : moins bien que Perch sans entraînement.
 - [Banc encodeurs × têtes](../../scripts/banc_projets/PROTOCOLE.md) : le protocole, écrit avant tout résultat ; les résultats n'y sont pas encore.
+- [Guide d'écoute du kwata](../../documentation/guides-ecoute/kwata/guide.md), à lire avant la file `kwata_perch_v1`, avec [ce qui trompe Perch dans nos forêts](../../documentation/guides-ecoute/pieges/guide.md).
+- [Plan de suivi](../../scripts/plan_suivi_kwata/RAPPORT.md) (simulation) : combien de points d'écoute, de jours et d'écoutes humaines.
+- [À quelle distance un cri serait retrouvé](../../scripts/portee_detecteurs/RAPPORT.md) : un ordre de grandeur, sans conclusion pour l'atèle.
+- [Fiche des modèles du kwata](../../documentation/modeles/projets/Kwata.md) : à quoi chacun peut servir, et ses limites.
+- [Perch ou BirdNET pour un premier tri](../../scripts/sorties_birdnet/RAPPORT.md).
+- [Fenêtres qui se chevauchent](../../scripts/fenetres_chevauchantes/RAPPORT.md) : aucun gain montré pour les atèles.
+- [Notes et enregistreurs](../../scripts/robustesse_enregistreur/RAPPORT.md) : ce que changent un autre appareil, un autre volume ou des aigus coupés.
+- [Étiquettes douteuses](../../scripts/erreurs_projets/RAPPORT.md) des jeux publics, à réécouter.
+- [Les cent premières écoutes](../../scripts/ecoute_guidee/RAPPORT.md) d'un projet neuf : lesquelles choisir.
 
 ## Les cinq clics
 

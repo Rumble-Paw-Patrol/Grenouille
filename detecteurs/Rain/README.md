@@ -36,6 +36,13 @@ Réglages propres à ce détecteur (`detecteur.yaml`, par-dessus `config/default
 - [Guide d'écoute de la pluie](../../documentation/guides-ecoute/pluie/guide.md), deux pages à lire avant la file `pluie_perch_v1`.
 - [Quel seuil ?](../../scripts/seuils_projets/RAPPORT.md) Le réglage en service signale 85 extraits de 5 s sur 100 en Guyane ; proposition : partir du temps d'écoute qu'on accepte, en attendant la file.
 - [Banc encodeurs × têtes](../../scripts/banc_projets/PROTOCOLE.md) : le protocole, écrit avant tout résultat ; les résultats n'y sont pas encore.
+- [Fiche des modèles de pluie](../../documentation/modeles/projets/Rain.md) : à quoi chacun peut servir, et ses limites.
+- [Un nombre « pluie » à côté de chaque son](../../scripts/covariable_pluie/README.md), et [ce qu'il dit des scores](../../scripts/covariable_pluie/RAPPORT.md) des détecteurs.
+- [Une tête qui part de Perch](../../scripts/tete_partant_de_perch/RAPPORT.md) : ce que gagnent quelques sons du lieu.
+- [Perch ou BirdNET pour un premier tri](../../scripts/sorties_birdnet/RAPPORT.md).
+- [Notes et enregistreurs](../../scripts/robustesse_enregistreur/RAPPORT.md) : ce que changent un autre appareil, un autre volume ou des aigus coupés.
+- [Étiquettes douteuses](../../scripts/erreurs_projets/RAPPORT.md) des jeux publics, à réécouter.
+- [Les cent premières écoutes](../../scripts/ecoute_guidee/RAPPORT.md) d'un projet neuf : lesquelles choisir.
 
 ## Ce qu'il faut déposer, et où
 

@@ -2,7 +2,7 @@
 
     uv run --no-sync python scripts/plan_suivi_grenouilles/calculer.py
 
-Écrit dans resultats/ (CSV) et figures/ (PNG). Dure quelques secondes.
+Écrit dans resultats/ (CSV) et figures/ (PNG). Dure environ une minute.
 """
 
 from __future__ import annotations

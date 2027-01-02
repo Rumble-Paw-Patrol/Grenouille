@@ -86,22 +86,99 @@ Deux variables d'environnement, lues au démarrage du kit, changent l'endroit o�
 - `scripts/lancer.py <détecteur> <encodeur> [logit|<tête>]` : un encodeur, ses logits ou une tête par la chaîne ; `--config <fichier>` remplace le `local.yaml` du détecteur (autre base, autre chevauchement), passé à la chaîne et à l'extracteur des logits
 - `scripts/tirs_pluie_kwata/preparer_jeux.py` : range des jeux publics annotés (lien dur, empreinte, nom refait, `annotations_recues/<jeu>.csv`, provenance) ; `--projet Gunshot|Rain|Kwata` (recettes), ou `--manifeste <csv> --detecteur <d>` pour une autre cible (colonnes `fichier, jeu, site, micro, label`, et `debut, fin, base`) ; `--ecrire-manifeste <dossier>` écrit celui d'une recette ; `--duree-fixe <jeu>=<secondes>` recoupe à cette durée les clips plus longs d'un jeu dont la durée seule sépare la cible du fond (vietnam : 3) ; M4A, AAC et WMA décodés si ffmpeg est là, sinon `--decodes <dossier>` prend les WAV du même nom déjà décodés (`scripts/etude_kwata/decoder_m4a.ps1`) ; doublons aux étiquettes contraires écartés, noms en collision suffixés, rien d'effacé à blanc
 - `scripts/tirs_pluie_kwata/corriger_bases.py` : corrige les points et les étiquettes d'une base de jeux publics déjà importée, sans réencoder ; `produire --projet Gunshot|Rain|Kwata --sortie <dossier>` écrit la table des corrections, `appliquer --projet <Nom> --corrections <table> --copie <base à créer>` les pose sur une copie, jamais sur la base d'origine ; la mise en place se fait à la main, dans l'ordre donné par `documentation/tirs-pluie-kwata/jeux-importes.md`
+- `scripts/tirs_pluie_kwata/mesurer_ecart.py --projet <Nom> --copie <base corrigée> --sortie <dossier>` : ce que les corrections de `corriger_bases.py` changent aux mesures de Perch 2.0 ; bases lues seulement
 - `scripts/tirs_pluie_kwata/comparer.py --detecteur <d>` : concurrents sur les jeux importés ; plusieurs cibles : un rapport par cible (`<nom>_<code>.md`), ou celle de `--cible` ; une cible en échec est dite, les autres sont faites, code 1 ; `--sortie` (défaut : `<rapports>/comparaison/<nom>.md`, `documentation/tirs-pluie-kwata/comparaison/` pour Gunshot, Rain, Kwata) ; provenance des jeux déclarée dans `annotations.provenances` du `detecteur.yaml`
 - `scripts/tirs_pluie_kwata/tirer_files.py --detecteur <d> --plans <json>` : files tirées sur les logits Perch du détecteur (base, stock du manifeste des logits, dossier de l'extracteur, files et plans du détecteur ; `--stock`, `--logits`, `--db`, `--dossier`, `--tirages`, `--exclure` pour les changer)
 - `scripts/tirs_pluie_kwata/explorer_logits.py --detecteur <d>` : premier regard sur ces logits (dossier de l'extracteur par défaut)
 - `scripts/tirs_pluie_kwata/estimer.py [--cible coup_de_feu|pluie|kwata] [--palier 50|100]` : une fois les files écoutées, prévalence, précision et rappel du score de Perch 2.0, corrigés du tirage, avec intervalles à 95 % (Clopper–Pearson par strate, combinés par simulation) ; base ouverte en lecture seule ; ne conclut rien s'il manque une écoute et dit lesquelles ; `--annotateur`, `--sans-qualite egout` (pluie sans l'égouttement), `--nom`, `--db`, `--tirages`, `--sortie` (défaut : `rapports/tirs-pluie-kwata/estimations/`)
 - `scripts/tirs_pluie_kwata/simuler_estimateurs.py` : contrôle du précédent sur des corpus inventés, dont la vérité est connue : combien de fois l'intervalle la contient (`--tirages`, `--n-sim`, `--graine` ; moins d'une minute)
+- `scripts/faune_connue/croiser.py cherche "singe hurleur"` : un encodeur a-t-il déjà une classe pour cette espèce de Guyane ? Sans réseau ni poids ; `bilan` : les totaux ; `table --poids <dossier des encodeurs>` : refait la table ; explications dans `documentation/faune-connue-des-encodeurs.md`
+- `scripts/faune_connue/recolter.py --sortie <dossier>` : relit les listes publiques d'espèces de Guyane (réseau nécessaire, 20 min)
+- `scripts/guides_ecoute/` : images, planches et PDF des guides d'écoute (`documentation/guides-ecoute/`) ; les sons sont lus et jamais copiés ; le PDF demande Edge ; `pieges.py` (formes que Perch note haut) lit les enregistrements et les sorties de Perch de Blanci, en lecture seule
+  - `tirs.py choisir|figures|pdf`, et `tirs.py ecouter E3` pour entendre un extrait
+  - `pluie.py images|reponses|pdf`, `pluie.py ecouter planche 3`, et `pluie.py choisir --scores <table> --mesures <table>` pour refaire le choix des exemples
+  - `kwata.py --sons <dossier des sons>`, puis `kwata.py --pdf`
+  - `grenouilles.py textes|images|pdf|marges`, et `grenouilles.py ecouter planche 3` ; chants de synthèse, aucun son réel
+- `scripts/modeles/fiches_projets.py --donnees <dossier des bases> [--verifier]` : fiches des modèles de Gunshot, Rain et Kwata (`documentation/modeles/projets/`) ; `--verifier` n'écrit rien et sort en code 1 au premier écart ; `--sans-donnees` : sans le disque des données ; `mesures_projets.py` fait ses calculs
+- `scripts/modeles/hors_publication.py --donnees <dossier des bases> [--corrections <dossier>]` : ce que valent ces modèles dans une publication jamais apprise ; à lancer avant le précédent
 - `scripts/verification/tirage_verification.py <nom> --n <n> --detecteur <d>` : extraits déjà écoutés à faire vérifier ; hors Blanci, toutes les sources sauf `flag` et tous les annotateurs par défaut
 - `scripts/modeles/comparer.py` : propre à Blanci (registre, test_v1, BlanciNet), refusé ailleurs
 
 ## Études des autres projets (janvier 2027)
 
-Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre grenouilles sans annotation. Deux d'entre elles lisent aussi des données réelles de Blanci : `pluie_mesures.py --source Blanci` (des sons) et `etiquettes_base.py` (la base ; sa sortie situe des enregistrements réels et ne se publie pas). Toutes lisent les bases et les stocks sans y écrire, et rangent leurs tableaux dans `rapports/swarm-janvier/` (non versionné). Les lancer dans l'ordre, par `uv run --no-sync python`. Durées relevées le 01/01/2027 sur un seul ordinateur, souvent chargé.
+Elles portent sur Gunshot, Rain, Kwata et leurs jeux publics, et sur les quatre grenouilles sans annotation. Certaines lisent aussi des données réelles de Blanci : `pluie_mesures.py --source Blanci`, `etiquettes_base.py`, `inj_fonds.py`, `fc_encoder.py`, `bruit_terrain.py`, `guyane.py` et `covariable.py --detecteur blanci` ; les étapes qui les suivent, comme `covariable_etude.py`, relisent les tables qu'ils ont écrites. Leurs sorties détaillées situent des enregistrements réels : elles restent dans `rapports/` et ne se publient pas. Toutes ces études lisent les bases et les stocks sans y écrire ; seul `chercher.py` ajoute une file d'écoute au projet qu'on lui donne. Les tableaux vont dans `rapports/swarm-janvier/` (non versionné) ou dans le dossier `resultats/` de l'étude. Les lancer dans l'ordre, par `uv run --no-sync python scripts/<dossier>/<script>`. Durées relevées les 01 et 02/01/2027 sur un seul ordinateur, souvent chargé.
 
 - `scripts/signal_tirs/` : le traitement du signal aide-t-il Perch 2.0 à trouver les tirs ? (aucun gain démontré) ; `tirs_descripteurs.py` (environ 23 min), `tirs_perch.py` (environ 10 min), `tirs_etude.py`, `tirs_apres_coup.py`, `tirs_figures.py` (quelques minutes en tout) ; résultats dans `RAPPORT.md`
 - `scripts/signal_pluie/` : reconnaître la pluie sans réseau de neurones, et le prix d'un filtre ; `pluie_mesures.py --source Rain|Gunshot|Kwata|Blanci` (12, 9, 2 et 2 min), qui calcule aussi le niveau entre 0,6 et 1,2 kHz, puis `pluie_etude.py` (5 à 6 min) et `pluie_figures.py` ; résultats dans `RAPPORT.md`
 - `scripts/etude_kwata/` : ce que les sons publics d'atèles permettent de conclure ; `decoder_m4a.ps1 -Source <dossier> -Sortie <dossier>` (M4A en WAV avec Windows seul, sans ffmpeg), `audit.py`, `encoder.py perch|birdnet`, `etiquettes.py`, `confusions.py instants|especes|stocks`, `effectifs.py` ; résultats dans `RAPPORT.md`
-- `scripts/grenouilles_sans_annotation/` : réglages des quatre grenouilles sans son, essayés sur des chants de synthèse ; `essai_reglages.py confusion|bruit|temperature|reverberation|pulsation|lecture` (1 à 4 min), `classes_encodeurs.py --poids <dossier>` (les espèces que nomment les encodeurs), `etiquettes_base.py --base <base.sqlite>` ; un essai de réglage, pas une mesure de détection
+- `scripts/grenouilles_sans_annotation/` : réglages des quatre grenouilles sans son, essayés sur des chants de synthèse ; `chants.py` fabrique ces chants d'après les mesures publiées (partie commune, sans commande, reprise par `temoin_templates/` et `guides_ecoute/`) ; `essai_reglages.py confusion|bruit|temperature|reverberation|pulsation|lecture` (1 à 4 min), `classes_encodeurs.py --poids <dossier>` (les espèces que nomment les encodeurs), `etiquettes_base.py --base <base.sqlite>` ; un essai de réglage, pas une mesure de détection
+- `scripts/banc_projets/` : encodeurs × têtes sur les jeux publics des trois projets ; règles dans `PROTOCOLE.md`, pas encore de résultats rédigés ; `projets.py` est leur partie commune
+  - `extraire_projets.py --projet Gunshot [--bandes]` : range sur le PC les fenêtres étiquetées, les embeddings et les logits ; **à lancer avant la plupart des études qui suivent**
+  - `banc_projets.py --projet Gunshot --etat` : ce qui est fait et ce qui reste ; sans `--etat`, calcule (`--projet Tous --processus 4`), très long, avec reprise
+  - `analyser_projets.py --projet Gunshot [--tirages 2000]` : tableaux de ce qui est déjà calculé
+  - `puissance_projets.py --projet Kwata` : le plus petit écart d'AP que les jeux permettent de voir, par simulation
+- `scripts/seuils_projets/` : quel seuil pour les tirs, la pluie et le kwata ; résultats dans `RAPPORT.md` ; `regles.py` est la partie commune
+  - `seuil_budget.py scores.parquet --colonne score --budget 100 [--liste a_ecouter.csv]` : **utile hors de l'étude** ; donne le seuil qui signale le nombre d'extraits qu'on veut bien écouter, et leur liste ; aucune étiquette nécessaire
+  - `scores.py --projet Gunshot` : scores de chaque publication écartée à son tour
+  - `guyane.py --donnees <dossier des bases> --base <base de Blanci>` : combien de passages un seuil signalerait dans notre corpus, sans dire s'ils sont justes
+  - `mesurer.py --projet Gunshot [--donnees <dossier des bases>]` : ce que chaque règle promet et ce qu'elle tient
+  - `figure.py` : la figure du rapport
+- `scripts/ecoute_guidee/` : comment choisir les cent premières écoutes d'un projet neuf (simulation) ; résultats dans `RAPPORT.md` ; `regles.py` contient les onze façons de choisir
+  - `simuler.py --terrain belize [--controle] [--minutes 8]` : rejoue les premières écoutes, avec reprise
+  - `resumer.py` : tableaux et figure ; refuse de conclure s'il manque un essai
+- `scripts/nouvelle_cible/` : chercher un son nouveau à partir de quelques exemples ; mode d'emploi dans `documentation/nouvelle-cible.md` ; `recherche.py` est la partie commune
+  - `chercher.py <projet> --nom tour1` : **utile hors de l'étude** ; écrit une file d'écoute dans le projet, une part cherchée et une part au hasard ; `chercher.py <projet> bilan --nom tour1` dit ce que l'écoute a donné
+  - `rejouer.py premier --projet Gunshot`, puis `rejouer.py second --projet Gunshot --methode <méthode>` : juge la recherche sur des jeux dont on connaît les réponses
+  - `resumer.py` : tableaux et décisions, dans `resultats/`
+- `scripts/erreurs_projets/` : étiquettes douteuses des jeux publics ; résultats dans `RAPPORT.md` ; aucune étiquette n'est changée
+  - `scores_hors_jeu.py --projet Kwata` : scores de dix modèles qui n'ont pas appris le jeu jugé
+  - `etiquettes_douteuses.py --projet Kwata` : les étiquettes que tous les modèles contredisent
+  - `page_reecoute.py --projet Kwata` : page locale de 40 extraits au plus à réécouter, à ouvrir dans Edge
+  - `bilan_reecoute.py --reponses <fichier.json>` : ce que disent les réponses téléchargées de la page ; n'écrit rien
+  - `essai_page.py --page <index.html> --images <dossier>` : contrôle automatique de la page ; demande Playwright, qui n'est pas une dépendance du dépôt (`uv run --no-sync --with playwright python …`)
+- `scripts/covariable_pluie/` : un nombre « pluie » à côté de chaque son, sans rien écarter ; mode d'emploi dans `README.md`, résultats dans `RAPPORT.md`
+  - `covariable.py --detecteur <nom ou dossier> --sortie <dossier> [--source auto|rain|niveau|deux]` : **utile hors de l'étude** ; écrit la table, rien dans la base
+  - `covariable_etude.py [--projets Kwata]` : le score des détecteurs bouge-t-il avec ce nombre ?
+- `scripts/injection_fond_guyane/` : tirs et cris publics ajoutés par calcul au fond sonore de nos sites ; résultats dans `RAPPORT.md` ; `inj_commun.py` est la partie commune ; dans l'ordre :
+  - `inj_fonds.py choisir`, puis `stock`, puis `audio --minutes 8` : choisit et lit les fonds, points d'écoute de test écartés d'abord
+  - `inj_cibles.py tirs|kwata` : découpe les sons publics
+  - `inj_melanger.py tirs|kwata` : mélange à chaque niveau et encode avec Perch 2.0, avec reprise
+  - `inj_tetes.py tirs|kwata` : note les mélanges avec la régression logistique
+  - `inj_analyser.py` (3 min) et `inj_figures.py` (20 s) : tableaux et figures
+- `scripts/portee_detecteurs/` : à quelle distance un tir ou un cri d'atèle serait retrouvé, en ordre de grandeur ; résultats dans `RAPPORT.md` ; demande les sorties de l'étude précédente ; `portee_modele.py` contient la physique
+  - `portee_mesurer.py kwata|tirs` (3 et 13 min) : filtre les sons comme le ferait la forêt et les note, avec reprise
+  - `portee_calculer.py` (5 min) : distances, poids de chaque hypothèse, fourchette et figure
+- `scripts/fenetres_chevauchantes/` : faut-il des fenêtres qui se chevauchent pour les sorties directes de Perch ? (non) ; résultats dans `RAPPORT.md` ; `fc_commun.py` est la partie commune
+  - `fc_encoder.py preparer`, puis `tirs`, `kwata`, `fond` et `fond_1s` (`--minutes 8`) : encode à toutes les positions, avec reprise ; `preparer`, `fond` et `fond_1s` relisent le son d'enregistrements réels de Blanci, et les fichiers écrits portent leurs numéros et leurs points d'écoute
+  - `fc_analyser.py` et `fc_figure.py` : tableaux, puis figure
+- `scripts/robustesse_enregistreur/` : de combien changent les notes quand l'enregistreur change ; résultats dans `RAPPORT.md` ; `rob_alterations.py` contient les altérations
+  - `rob_encoder.py --projet Gunshot [--limite 5]` : altère et encode les sons, avec reprise
+  - `rob_analyser.py noter --projet Gunshot`, puis `rob_analyser.py comparer` : notes, puis tableaux et figure
+- `scripts/sorties_birdnet/` : sorties directes de BirdNET comparées à celles de Perch pour un premier tri ; résultats dans `RAPPORT.md`
+  - `extraire.py tetes`, puis `controle`, `stock` et `audio --projet Gunshot --minutes 9` : calcule les sorties de BirdNET
+  - `comparer.py` : tableaux, sans rien apprendre
+- `scripts/temoin_templates/` : détecter en cherchant la ressemblance avec quelques exemples ; résultats dans `RAPPORT.md` ; `mesure.py` est la partie commune
+  - `temoin.py --exemples exemples.csv --sons sons.csv --bande 300 5300 --sortie scores.csv` : **utile hors de l'étude** ; note des sons d'après leurs ressemblances avec les exemples
+  - `ateles.py`, `tirs.py correlations` puis `tirs.py scores`, `chants_synthese.py` : les trois essais, avec reprise
+  - `analyser.py` : tableaux, verdict et figure
+- `scripts/tete_partant_de_perch/` : une tête qui part de la réponse de Perch ; résultats dans `RAPPORT.md` ; `tete_perch_modele.py` contient le calcul ; dans l'ordre :
+  - `tete_perch_donnees.py --projet Gunshot` : prépare les données et contrôle Perch
+  - `tete_perch_etude.py --projet Gunshot`, puis `--bilan` : les candidats, une publication tenue à l'écart à la fois
+  - `tete_perch_courbe.py --projet Gunshot [--jeu savane]`, puis `--bilan` : combien de sons du lieu il faut, avec reprise
+  - `tete_perch_figure.py` : la figure du rapport
+- `scripts/plan_suivi_tirs/` : combien d'enregistreurs et de semaines pour suivre la chasse (simulation) ; résultats dans `RAPPORT.md`
+  - `plan_tirs.py` (environ 15 min ; `--n 200` pour un essai rapide, `--seulement zeros` pour un seul tableau)
+  - `plan_figure.py` : la figure du rapport
+- `scripts/plan_suivi_kwata/` : combien de points d'écoute, de jours et d'écoutes pour le kwata (simulation) ; résultats dans `RAPPORT.md` ; `modele.py` et `occupation.py` contiennent les calculs
+  - `simuler.py` (environ 20 min ; `--etape` refait un seul tableau)
+  - `figure.py` : la figure du rapport
+- `scripts/plan_suivi_grenouilles/` : où, quand et combien enregistrer pour les quatre grenouilles sans son ; résultats dans `RAPPORT.md`, une feuille de terrain par espèce dans `feuilles/` ; `modele.py` contient les calculs
+  - `bruit_terrain.py --base <base.sqlite> --partition <partition_v1.csv> --audio <racine> --detail <dossier>` : bruit de la forêt dans la bande de chaque chant ; la variable d'environnement `KIT_DETECTEUR=blanci` doit être posée ; `--detail` situe des enregistrements réels et ne se publie pas
+  - `calculer.py` (environ une minute) : tableaux et figures
+- `scripts/tirs_entre_micros/` : ne compter qu'une fois un tir entendu par plusieurs micros ; résultats dans `RAPPORT.md` ; `regrouper.py` contient la méthode
+  - `savane.py` (1 à 3 min) : essai sur de vrais tirs publics
+  - `simuler.py [--semaines 5]` (environ 20 min sans l'option) : semaines inventées dont la vérité est connue, avec reprise
+  - `figure.py` : la figure du rapport
 
 ## AnuraSet (archivé)
 

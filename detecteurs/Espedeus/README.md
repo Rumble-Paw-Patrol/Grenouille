@@ -32,6 +32,8 @@ Une grappe de 0,33 s (0,24 à 0,5 s) de 4 notes le plus souvent (3 à 5), chaque
 
 **Plan de pose** : une [feuille d'une page](../../scripts/plan_suivi_grenouilles/feuilles/P_espedeus.md) à emporter, et [l'étude](../../scripts/plan_suivi_grenouilles/RAPPORT.md) qui la justifie. Ses chances d'entendre l'espèce reposent sur un suivi publié : ce projet n'a encore aucun son de l'espèce.
 
+**À lire aussi** : le [guide d'écoute des grenouilles voisines](../../documentation/guides-ecoute/grenouilles/guide.md) (dessins de synthèse, aucun son réel), [ouvrir un projet, le premier jour](../../documentation/demarrer-un-projet.md), [chercher un son avec quelques exemples](../../documentation/nouvelle-cible.md), [les espèces que les encodeurs connaissent déjà](../../documentation/faune-connue-des-encodeurs.md) et [l'essai des templates](../../scripts/temoin_templates/RAPPORT.md), dont une partie sur des chants de synthèse.
+
 Forêt entre 200 et 700 m, sur les massifs qui dépassent 400 m ; neuf populations connues à la description, séparées par les basses terres. Les mâles chantent la tête en bas sur les troncs, entre 0,5 et 2 m de haut, seulement au crépuscule et à l'aube : vers 18 h–19 h et 5 h 30–6 h 30. Le chant est le plus intense de janvier à mars, puis décline et semble cesser en juin (même source).
 
 **Deux écarts avec les sons publics** : sur cinq, un est daté de novembre et deux de décembre, hors de la saison forte ; et l'un des deux de décembre commence à 17 h 58. Le chant reprend donc avant janvier. Ne pas traiter novembre comme un mois sans chant, et enregistrer dès 17 h 30.

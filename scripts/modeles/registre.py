@@ -130,6 +130,8 @@ def main() -> None:
         "",
         "Fichier généré par `uv run python scripts/modeles/registre.py` depuis [registre.yaml](registre.yaml) : ne pas l'éditer à la main. Une fiche par version, jamais effacée ; une évaluation non valide (le modèle avait vu le jeu) reste notée avec sa raison.",  # noqa: E501
         "",
+        "Les modèles des tirs, de la pluie et du kwata ont leurs propres fiches : [projets/README.md](projets/README.md).",  # noqa: E501
+        "",
         "## Comparaison sur le jeu de test",
         "",
         "Comparaison détaillée (fenêtres de 3 s, extraits de 30 s, enregistrements de 2 min, fenêtres natives, fausses alarmes à RNRT à rappel égal) : [comparaison.md](comparaison.md), générée par `uv run python scripts/modeles/comparer.py`. Résumé ci-dessous.",  # noqa: E501

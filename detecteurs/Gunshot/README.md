@@ -87,6 +87,17 @@ Retenus pour ce détecteur : `qc.checks: [silent, muffled, duration_off, off_cam
 
 Pour changer : modifier `qc.checks` ou `qc.exclude` dans `detecteur.yaml` (un nom mal écrit est refusé, avec la liste des noms possibles), puis relancer le clic 1 (drapeaux recalculés), puis le clic 2 (un enregistrement qui n'est plus écarté s'encode alors). Pour un essai sans toucher au fichier : `kit <dossier> qc --controles …` (contrôles de ce passage, à la place de `qc.checks`). Les seuils du son étouffé sont calibrés sur les Song Meter de l'ONF (A. blanci) : à revoir sur un autre enregistreur.
 
+## Guides et études
+
+- [Guide d'écoute des tirs](../../documentation/guides-ecoute/tirs/guide.md), puis [ce qui trompe Perch dans nos forêts](../../documentation/guides-ecoute/pieges/guide.md), à lire avant la file d'écoute.
+- [Plan de suivi](../../scripts/plan_suivi_tirs/RAPPORT.md) (simulation) : combien de points d'écoute et de semaines, selon la portée.
+- [Portée des détecteurs](../../scripts/portee_detecteurs/RAPPORT.md) : un ordre de grandeur calculé, à mesurer sur le terrain.
+- [Fiche des modèles de tirs](../../documentation/modeles/projets/Gunshot.md) : à quoi chacun peut servir, et ses limites.
+- [Budget d'écoute plutôt qu'un seuil](../../scripts/seuils_projets/RAPPORT.md).
+- [Compter les tirs entre plusieurs micros](../../scripts/tirs_entre_micros/RAPPORT.md).
+- [Notes et enregistreurs](../../scripts/robustesse_enregistreur/RAPPORT.md) et [fenêtres qui se chevauchent](../../scripts/fenetres_chevauchantes/RAPPORT.md).
+- [Les cent premières écoutes](../../scripts/ecoute_guidee/RAPPORT.md) d'un projet neuf : lesquelles choisir.
+
 ## Limites
 
 - Les scores s'effondrent hors du site d'apprentissage : précision 0,85 en validation au Belize, 0,57 sur un site à plus de 60 km (35 alertes ; Katsis et al. 2022). Portée fiable d'environ 500 m, 0,8 à 1,5 km au mieux dans les études publiées, jamais mesurée pour nos enregistreurs, et un tir est 20 dB plus fort dans l'axe du canon que derrière le tireur. Faux amis : branches qui cassent, chutes d'arbres, coups sourds, tambourinage de pics, gouttes, insectes contre le micro, voix, tonnerre, feux d'artifice. L'effet d'un tir proche sur le rapport « étouffé » n'est pas mesuré.
