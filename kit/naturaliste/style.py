@@ -66,8 +66,9 @@ def onglet(page: str, origine: str | None) -> str:
         return "<style></style>"
     modeles = page == "ecoute" and origine == "modeles"
     lequel = '[href$="/modeles"]' if modeles else ':not([href$="/modeles"], [href$="/analyser"])'
-    return (f'<style>[data-testid="stTopNavLink"]{lequel} {{background:rgba(164,164,182,.25)}}'
-            f'[data-testid="stTopNavLink"]{lequel} span {{font-weight:600}}</style>')  # fmt: skip
+    ici = f'[data-testid="stTopNavLink"]{lequel}, [data-testid="stSidebarNavLink"]{lequel}'
+    return (f"<style>:is({ici}) {{background:rgba(164,164,182,.25)}}"
+            f":is({ici}) span {{font-weight:600}}</style>")  # fmt: skip
 
 
 def fond(signe: str, rang: int) -> str:
@@ -254,5 +255,38 @@ html body h1, html body h2, html body h3 {{margin:0}}
 .nat-ligne {{border-bottom:1px solid {FILET};padding:0 0 12px;margin:0}}
 .nat-erreur {{color:{ERREUR}!important;margin:0}}
 .nat-filet {{border:0;border-top:1px solid {FILET};margin:8px 0}}
+/* Demi-fenêtre : deux colonnes passent l'une sous l'autre. Côte à côte, les nombres de la carte et
+   la légende des courbes étaient coupés. */
+@media (max-width:900px) {{
+  :is(.st-key-nat_deux, .st-key-nat_fiche_courbes)>[data-testid="stLayoutWrapper"]
+    >[data-testid="stHorizontalBlock"] {{flex-wrap:wrap;gap:24px}}
+  :is(.st-key-nat_deux, .st-key-nat_fiche_courbes)>[data-testid="stLayoutWrapper"]
+    >[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]
+    {{flex:1 1 100%;width:100%;min-width:100%}}
+  .st-key-nat_fiche_entete>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]
+    >[data-testid="stColumn"]:last-child {{flex:0 0 256px;min-width:256px}}
+}}
+/* Plus étroit encore, Streamlit range les onglets dans un volet fermé, derrière « » » que rien ne
+   nomme. On laisse ce volet fermé à sa place dans la page, et on pose ses trois liens en haut. */
+@media (max-width:767.98px) {{
+  [data-testid="stSidebar"] {{position:fixed!important;top:0;left:0;height:60px!important;
+    width:auto!important;min-width:0!important;transform:none!important;margin:0!important;
+    visibility:visible!important;background:none!important;border:0!important;z-index:999999}}
+  [data-testid="stSidebarHeader"], [data-testid="stSidebarUserContent"],
+  [data-testid="stExpandSidebarButton"],
+  [data-testid="stSidebar"]>div:not([data-testid="stSidebarContent"]) {{display:none!important}}
+  [data-testid="stSidebarContent"] {{overflow:visible!important;padding:0!important}}
+  [data-testid="stSidebarNav"] {{margin:0!important;padding:0 0 0 20px!important}}
+  [data-testid="stSidebarNavItems"] {{display:flex!important;align-items:center;gap:2px;
+    height:60px;margin:0!important;padding:0!important;max-height:none!important;
+    overflow:visible!important}}
+  [data-testid="stSidebarNavLink"] {{padding:8px 12px!important;margin:0!important;
+    border-radius:10px;height:40px}}
+  [data-testid="stSidebarNavLink"] p {{font-size:16px}}
+  .st-key-nat_projet {{max-width:calc(100vw - 340px);gap:16px!important}}
+  .st-key-nat_projet>div:last-child {{flex:0 1 auto!important;min-width:0}}
+  .st-key-nat_projet>div:last-child button {{max-width:100%}}
+  .st-key-nat_projet>div:last-child button p {{overflow:hidden;text-overflow:ellipsis}}
+}}
 .nat-attente {{text-align:center;font-size:20px;margin-top:28vh}}
 </style>"""

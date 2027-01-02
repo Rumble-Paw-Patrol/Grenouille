@@ -54,3 +54,45 @@ def morceau(run_every: float) -> Callable[[Callable[..., None]], Callable[..., N
         return st.fragment(corps, run_every=run_every)
 
     return entourer
+
+
+def script(code: str, cle: str = "haut") -> None:
+    """Un script de la page. Son conteneur vide ne prend pas de place : il décalait les titres.
+    Entre accolades : rejoué, il redéclarerait ses constantes."""
+    with st.container(key=f"nat_script_{cle}"):
+        st.html(f"<script>{{{code}\n}}</script>", unsafe_allow_javascript=True)
+
+
+def acces() -> None:
+    """Ce que Streamlit laisse de côté pour qui n'a pas de souris, ou n'y voit pas. Un menu ouvert
+    au clavier donne la main à son premier élément : son contenu est à la fin de la page, et Tab
+    n'y menait pas. Une icône est un mot anglais (« chevron_right ») que le lecteur d'écran lisait.
+    La croix des fenêtres se nomme « Close », la flèche des listes « Open »."""
+    script(
+        """if (!window.natAcces) { window.natAcces = true;
+  const nommer = () => {
+    document.querySelectorAll('[data-testid="stIconMaterial"]:not([aria-hidden])').forEach(
+      i => i.setAttribute('aria-hidden', 'true'));
+    document.querySelectorAll('[role="dialog"] button[aria-label="Close"]').forEach(
+      b => b.setAttribute('aria-label', 'Fermer'));
+    document.querySelectorAll('[data-testid="stSelectbox"] button[aria-label="Open"]').forEach(
+      b => b.setAttribute('aria-label', 'Ouvrir la liste'));
+  };
+  new MutationObserver(nommer).observe(document.body, { childList: true, subtree: true });
+  nommer();
+  const VERS = 'button:not(:disabled), a[href], input:not(:disabled), summary, [tabindex="0"]';
+  const entrer = (menu, k) => {
+    if (menu.getAttribute('aria-expanded') !== 'true')
+      return k && setTimeout(entrer, 50, menu, k - 1);
+    const corps = [...document.querySelectorAll('[data-testid="stPopoverBody"]')].find(
+      c => !c.closest('[inert]') && c.getBoundingClientRect().height);
+    const premier = corps && [...corps.querySelectorAll(VERS)].find(e => e.offsetParent);
+    if (premier) premier.focus(); else if (k) setTimeout(entrer, 50, menu, k - 1);
+  };
+  document.addEventListener('click', e => {  // `detail` nul : Entrée ou Espace, pas la souris
+    const menu = e.target.closest?.('[data-testid="stPopover"] button[aria-expanded]');
+    if (menu && !e.detail) setTimeout(entrer, 50, menu, 20);
+  });
+}""",
+        "acces",
+    )

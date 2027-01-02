@@ -40,6 +40,11 @@ body:has(.st-key-nat_avis) {--nat-avis:48px}
 body:has(.nat-ligne) {--nat-lecture:52px}
 .st-key-nat_fond_carte {min-height:340px;flex:none!important;
   height:calc(100vh - 252px - var(--nat-avis) - var(--nat-lecture))!important}
+/* Jamais plus étroite que `figures.PLUS_ETROITE` : des points en sortaient. */
+.st-key-nat_fond_carte {max-height:calc((100vw - 128px)*.7/ETROITE)}
+@media (max-width:900px) {  /* la réponse est alors sous la carte : `style.CSS` */
+  .st-key-nat_fond_carte {min-height:0;max-height:min(52vh,calc((100vw - 64px)/ETROITE))}
+}
 .st-key-nat_fond_carte>div, .st-key-nat_fond_carte [data-testid="stFullScreenFrame"],
 .st-key-nat_fond_carte [data-testid="stFullScreenFrame"]>div,
 .st-key-nat_fond_carte [data-testid="stPlotlyChart"],
@@ -59,7 +64,7 @@ body:has(.nat-ligne) {--nat-lecture:52px}
 .st-key-nat_cases_sites {max-height:168px;overflow-y:auto;flex-wrap:nowrap}
 /* Streamlit donne le même rang au volet et aux listes qu'il contient, qui passaient dessous. */
 [data-testid="stPopoverBody"] {z-index:1000050!important}
-</style>"""
+</style>""".replace("ETROITE", str(figures.PLUS_ETROITE))
 
 
 # --- Choix d'un point -----------------------------------------------------------------------------
@@ -649,7 +654,8 @@ def afficher() -> None:
         if (site := st.session_state.pop(exploration.SITE_VOULU, None)) is not None:
             _voir_le_site(site)
         return
-    principal, cote = st.columns([7, 3], gap="large")
+    with st.container(key="nat_deux"):
+        principal, cote = st.columns([7, 3], gap="large")
     with principal:
         if points["latitude"].isna().all():  # le cas d'un lieu tout juste analysé
             _sans_positions(vue, points)

@@ -36,7 +36,7 @@ L'application s'adresse à un naturaliste qui ne connaît ni l'apprentissage aut
 | [`entrainement.py`](entrainement.py) | entraîner, comparer, mettre en service, revenir |
 | [`contexte.py`](contexte.py) | ce que les écrans partagent pendant une session ; la navigation |
 | [`composants.py`](composants.py) | les éléments communs à l'écran |
-| [`morceaux.py`](morceaux.py) | dire une erreur, et les morceaux de page qui se relisent seuls, sans import de cible |
+| [`morceaux.py`](morceaux.py) | dire une erreur, les scripts de la page, et ses morceaux qui se relisent seuls, sans import de cible |
 | [`figures.py`](figures.py) | la carte sans réseau, la carte sur plan en ligne, les courbes |
 | [`style.py`](style.py) | couleurs, signes, feuille de style, thème |
 | [`textes.py`](textes.py) | les mots communs, les nombres, les dates, les phrases d'état |
@@ -133,11 +133,11 @@ Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.p
 
 - À droite du bandeau : le calcul en cours ou fini (`_bandeau_calcul`, relu toutes les 5 s par `morceaux.morceau` : une panne s'y dit et laisse le menu) et le menu des projets.
 
-#### `premier_chargement()` — [app.py:237](app.py#L237)
+#### `premier_chargement()` — [app.py:234](app.py#L234)
 
 - Les bibliothèques et la première lecture du projet prennent quelques secondes : on le dit au lieu d'une page blanche. Une erreur sera montrée par la page elle-même.
 
-#### `avec_projet()` — [app.py:255](app.py#L255)
+#### `avec_projet()` — [app.py:252](app.py#L252)
 
 - La navigation d'un projet ouvert : trois onglets, plus la fiche et l'écoute, sans onglet.
 
@@ -149,19 +149,19 @@ La carte n'appelle pas le réseau. Le plan en ligne se choisit à chaque ouvertu
 
 Tests : [`tests/naturaliste/test_carte_et_fiche.py`](../../tests/naturaliste/test_carte_et_fiche.py), [`tests/naturaliste/test_assemblage.py`](../../tests/naturaliste/test_assemblage.py).
 
-#### `choisir(ids)` — [ecrans/carte.py:68](ecrans/carte.py#L68)
+#### `choisir(ids)` — [ecrans/carte.py:73](ecrans/carte.py#L73)
 
 - Le point choisi, montré dans le panneau de droite.
 
-#### `filtrer(points, filtres)` — [ecrans/carte.py:91](ecrans/carte.py#L91)
+#### `filtrer(points, filtres)` — [ecrans/carte.py:96](ecrans/carte.py#L96)
 
 - Les points gardés. `etats` (des `textes.NOMS`), `sites` : listes, vides = tout ; `periode` : (début, fin), un point reste s'il a enregistré pendant une partie de ces dates ; `analyse` : (nom, points).
 
-#### `limiter(nom, points, tous)` — [ecrans/carte.py:108](ecrans/carte.py#L108)
+#### `limiter(nom, points, tous)` — [ecrans/carte.py:113](ecrans/carte.py#L113)
 
 - Ne montrer que les points d'une analyse ; appelé par l'écran « Analyser ». Quand aucun d'eux n'a de position et que d'autres en ont (`tous` : la table des points), la carte reste entière et ils s'ouvrent à côté : limitée à eux, elle serait vide. Importer des positions, ou donner la sienne à un point, lève aussi ce filtre.
 
-#### `afficher()` — [ecrans/carte.py:616](ecrans/carte.py#L616)
+#### `afficher()` — [ecrans/carte.py:621](ecrans/carte.py#L621)
 
 - L'écran. Sans aucune position, la carte s'ouvre sur la liste ; si les points affichés n'en ont pas, elle montre la liste à la place d'un fond vide (`_sans_positions`). Quand des sons attendent, un seul bouton : « Mettre la carte à jour » s'ils sont préparés, « Reprendre l'analyse » si une analyse arrêtée s'en charge, sinon « Analyser un dossier ».
 
@@ -199,7 +199,7 @@ Tests : [`tests/naturaliste/test_carte_et_fiche.py`](../../tests/naturaliste/tes
 
 - L'écran. Un point réservé n'a ni nombre, ni courbe, ni score, et le dit ; un point pas encore analysé dit pourquoi il n'a pas de courbe (`courbes.empechement`).
 
-#### `donner_la_position(vue, p)` — [ecrans/point.py:126](ecrans/point.py#L126)
+#### `donner_la_position(vue, p)` — [ecrans/point.py:127](ecrans/point.py#L127)
 
 - La fenêtre « Donner sa position » d'un point : latitude et longitude écrites à la main, rangées par `positions.poser`. Une première position lève le filtre d'une analyse (`carte.limiter`) ; en corriger une le laisse. Ouverte par la carte et par la fiche.
 
@@ -849,17 +849,17 @@ Le lecteur de l'écoute : le spectrogramme, une ligne qui avance avec le son, et
 
 Tests : [`tests/naturaliste/test_ecoute.py`](../../tests/naturaliste/test_ecoute.py).
 
-#### `joue(marque)` — [lecteur.py:362](lecteur.py#L362)
+#### `joue(marque)` — [lecteur.py:367](lecteur.py#L367)
 
 - Ce son a-t-il été lancé pendant cette séance ? Lancé, et non joué jusqu'au bout : son image montre tout le passage.
 
-#### `tout_joue(marque)` — [lecteur.py:367](lecteur.py#L367)
+#### `tout_joue(marque)` — [lecteur.py:372](lecteur.py#L372)
 
 - Ce son a-t-il été joué du début à la fin (à une demi-seconde ou 2 % près, sauts exclus) ? « Rien » attend ce moment : il vaut une absence sur toute la durée, et l'entraînement l'apprend.
 
-#### `afficher(son, cle, etape=None, propose=None, reperes=(), signale=False, demarrer=True, aide='', vue='', marque='', attend=False)` — [lecteur.py:372](lecteur.py#L372)
+#### `afficher(son, cle, etape=None, propose=None, reperes=(), signale=False, demarrer=True, aide='', vue='', marque='', attend=False, lancer='', consigne='')` — [lecteur.py:377](lecteur.py#L377)
 
-- Montre et joue `son`. `cle` change avec le passage. `etape` : on demande le moment, et ce nom change à chaque demande ; rend alors la zone choisie, en secondes de l'enregistrement (`propose` tant qu'on n'y a pas touché). `reperes` : en trait vert, là où une oreille a entendu la cible ; en tirets gris (`signale`), là où le modèle la signale. `vue` : les cibles dont on montre la hauteur ; en changer refait l'image sans relancer le son.
+- Montre et joue `son`. `cle` change avec le passage. `etape` : on demande le moment, et ce nom change à chaque demande ; rend alors la zone choisie, en secondes de l'enregistrement (`propose` tant qu'on n'y a pas touché). `reperes` : en trait vert, là où une oreille a entendu la cible ; en tirets gris (`signale`), là où le modèle la signale. `vue` : les cibles dont on montre la hauteur ; en changer refait l'image sans relancer le son. `lancer` et `consigne` : ce qui se dit avant le premier son, puis jusqu'à ce que tout ait été joué ; la page les efface elle-même, sans attendre le serveur.
 
 ## `dossiers.py` : un dossier de sons
 
@@ -1480,99 +1480,91 @@ Les éléments communs à l'écran. Un écran ne pose pas de style lui-même : i
 
 Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.py), [`tests/naturaliste/test_assemblage.py`](../../tests/naturaliste/test_assemblage.py).
 
-#### `titre(texte, sous=None, niveau=1)` — [composants.py:29](composants.py#L29)
+#### `titre(texte, sous=None, niveau=1)` — [composants.py:35](composants.py#L35)
 
 - Un titre, et la phrase grise qui le suit.
 
-#### `texte(contenu, genre='texte')` — [composants.py:35](composants.py#L35)
+#### `texte(contenu, genre='texte')` — [composants.py:41](composants.py#L41)
 
 - Un paragraphe. `genre` : `texte`, `second` (gris), `petit` (gris, 13 px), `erreur`.
 
-#### `filet()` — [composants.py:40](composants.py#L40)
+#### `filet()` — [composants.py:46](composants.py#L46)
 
 - Un trait gris entre deux parties.
 
-#### `etat(ligne, phrase=None)` — [composants.py:44](composants.py#L44)
+#### `etat(ligne, phrase=None)` — [composants.py:50](composants.py#L50)
 
 - La phrase d'état d'un point, avec son signe.
 
-#### `signes(cles)` — [composants.py:56](composants.py#L56)
+#### `signes(cles)` — [composants.py:62](composants.py#L62)
 
 - Met le signe de l'état devant le texte de boutons : Streamlit n'accepte pas d'image dans leur libellé. `cles` : clé du bouton → ligne de `Vue.points`.
 
-#### `legende(points)` — [composants.py:67](composants.py#L67)
+#### `legende(points)` — [composants.py:73](composants.py#L73)
 
 - Signe, nom et nombre de points de chaque état. Un état vide ne s'affiche pas, sauf la présence confirmée : zéro est alors une réponse.
 
-#### `nombres(valeurs)` — [composants.py:85](composants.py#L85)
+#### `nombres(valeurs)` — [composants.py:91](composants.py#L91)
 
 - Une rangée de grands nombres : (« 1 240 », « enregistrements analysés »).
 
-#### `remonter(cle)` — [composants.py:91](composants.py#L91)
+#### `remonter(cle)` — [composants.py:97](composants.py#L97)
 
 - Remet la page en haut quand `cle` change : une nouvelle vue à la même adresse s'ouvrait à mi-hauteur.
 
-#### `script(code, cle='haut')` — [composants.py:98](composants.py#L98)
-
-- Un script de la page. Son conteneur vide ne prend pas de place : il décalait les titres. Entre accolades : rejoué, il redéclarerait ses constantes.
-
-#### `donner_la_main(cle, vers=BOUTON_VERT)` — [composants.py:108](composants.py#L108)
+#### `donner_la_main(cle, vers=BOUTON_VERT)` — [composants.py:107](composants.py#L107)
 
 - Le bouton vert de la page, ou l'élément `vers` (sélecteur CSS), prend la main : après une réponse au clavier, Entrée continue.
 
-#### `retour_du_navigateur()` — [composants.py:150](composants.py#L150)
+#### `retour_du_navigateur()` — [composants.py:149](composants.py#L149)
 
 - Le bouton Retour du navigateur, là où Streamlit s'arrête en chemin. Il refait la page avec les paramètres d'avant (`?modele=`, `?point=`) : on lui rend ceux de l'adresse. Et pour ouvrir un autre écran il ajoute deux étapes à l'historique, dont une fausse (l'ancien écran, les nouveaux paramètres) : la seconde prend la place de la première.
 
-#### `acces()` — [composants.py:161](composants.py#L161)
-
-- Ce que Streamlit laisse de côté pour qui n'a pas de souris ou n'y voit pas : un menu ouvert au clavier donne la main à son premier élément, les icônes sont tues au lecteur d'écran, la croix des fenêtres et la flèche des listes portent un nom français.
-
-#### `clavier_des_tables()` — [composants.py:196](composants.py#L196)
+#### `clavier_des_tables()` — [composants.py:160](composants.py#L160)
 
 - Dans une table, Tab changeait de case, donc ouvrait une ligne. Tab en sort désormais, les flèches haut et bas choisissent la ligne depuis la marge, et Entrée l'ouvre.
 
-#### `proposer_noms(noms, *cles)` — [composants.py:213](composants.py#L213)
+#### `proposer_noms(noms, *cles)` — [composants.py:177](composants.py#L177)
 
 - Ces noms se proposent pendant la frappe dans les champs de clé `cles`, par la liste du navigateur : celle de Streamlit écrirait « Add: » devant un nom nouveau.
 
-#### `ecoutes(p)` — [composants.py:233](composants.py#L233)
+#### `ecoutes(p)` — [composants.py:197](composants.py#L197)
 
 - Ce qu'on a déjà écouté d'un point analysé, en une phrase ; vide si la phrase d'état l'a dit.
 
-#### `colonne()` — [composants.py:244](composants.py#L244)
+#### `colonne()` — [composants.py:208](composants.py#L208)
 
 - La colonne centrée de 640 px (Analyser, messages).
 
-#### `page_large()` — [composants.py:249](composants.py#L249)
+#### `page_large()` — [composants.py:213](composants.py#L213)
 
 - La page centrée de 1 100 px (fiche d'un point, Modèles).
 
-#### `retour(vers, libelle, **parametres)` — [composants.py:254](composants.py#L254)
+#### `retour(vers, libelle, **parametres)` — [composants.py:218](composants.py#L218)
 
 - « ‹ Carte », en haut à gauche d'un écran de second niveau.
 
-#### `choix_cible()` — [composants.py:261](composants.py#L261)
+#### `choix_cible()` — [composants.py:225](composants.py#L225)
 
 - Le sélecteur de cible, seulement si le projet en a plusieurs : boutons accolés jusqu'à trois, liste au-delà.
 
-#### `bandeau_lecture_seule()` — [composants.py:283](composants.py#L283)
+#### `bandeau_lecture_seule()` — [composants.py:247](composants.py#L247)
 
 - La phrase en tête des écrans d'un projet en lecture seule.
 
-#### `protegee(afficher)` — [composants.py:288](composants.py#L288)
+#### `protegee(afficher)` — [composants.py:252](composants.py#L252)
 
 - L'écran, entouré : une erreur prévue se dit, une erreur imprévue aussi, sans trace Python, avec « Réessayer ». Dans son propre conteneur (`nat_erreur`) : l'écran a pu ouvrir déjà sa colonne.
 
-#### `avec_marge(table)` — [composants.py:314](composants.py#L314)
+#### `avec_marge(table)` — [composants.py:278](composants.py#L278)
 
 - La table, avec une colonne vide en tête (`MARGE`). La grille choisit d'elle-même la case du coin au premier clic sur un titre et à l'arrivée du clavier : sans cette marge, trier ouvrait la première ligne.
 
-#### `ligne_choisie(cases)` — [composants.py:319](composants.py#L319)
+#### `ligne_choisie(cases)` — [composants.py:283](composants.py#L283)
 
 - Le rang de la ligne cliquée ; None pour la marge.
 
-## `morceaux.py` : dire une erreur, et les morceaux de page qui se relisent seuls
+## `morceaux.py` : dire une erreur, les scripts de la page, et ses morceaux qui se relisent seuls
 
 À part de `composants.py`, qui les reprend : aucun import de cible, pour que les pages sans projet (`app.py`, `exemple.py`) s'en servent aussi. Aucun autre fichier n'appelle `st.fragment` ; un test le vérifie.
 
@@ -1589,6 +1581,14 @@ Tests : [`tests/naturaliste/test_retours_10.py`](../../tests/naturaliste/test_re
 #### `morceau(run_every)` — [morceaux.py:42](morceaux.py#L42)
 
 - `st.fragment` pour un écran : relancé seul, il n'est plus sous `composants.protegee`, et son erreur s'afficherait en trace Python. Elle se dit à sa place, jusqu'au prochain passage.
+
+#### `script(code, cle='haut')` — [morceaux.py:59](morceaux.py#L59)
+
+- Un script de la page. Son conteneur vide ne prend pas de place : il décalait les titres. Entre accolades : rejoué, il redéclarerait ses constantes.
+
+#### `acces()` — [morceaux.py:66](morceaux.py#L66)
+
+- Ce que Streamlit laisse de côté pour qui n'a pas de souris ou n'y voit pas : un menu ouvert au clavier donne la main à son premier élément, les icônes sont tues au lecteur d'écran, la croix des fenêtres et la flèche des listes portent un nom français.
 
 ## `figures.py` : la carte sans réseau, la carte sur plan en ligne, les courbes
 
@@ -1675,19 +1675,19 @@ Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.p
 
 - Sur une page sans onglet (`point`, `ecoute`), marque « Modèles » ou « Carte » comme Streamlit marque celui de la page. Une feuille vide ailleurs : elle garde sa place.
 
-#### `fond(signe, rang)` — [style.py:73](style.py#L73)
+#### `fond(signe, rang)` — [style.py:74](style.py#L74)
 
 - La couleur d'un signe ; `rang` : la `teinte` du point.
 
-#### `image(signe, rang=-1)` — [style.py:78](style.py#L78)
+#### `image(signe, rang=-1)` — [style.py:79](style.py#L79)
 
 - L'adresse `data:` d'un signe, pour une table ou une feuille de style.
 
-#### `svg(etat, rang=-1, cote=20)` — [style.py:83](style.py#L83)
+#### `svg(etat, rang=-1, cote=20)` — [style.py:84](style.py#L84)
 
 - Le signe d'un état, à mettre dans une phrase ou une légende. Une image dans la page : Streamlit retire les balises `<svg>` de `st.html`.
 
-#### `theme()` — [style.py:121](style.py#L121)
+#### `theme()` — [style.py:122](style.py#L122)
 
 - Le thème, en variables d'environnement de Streamlit : clair seulement dans le prototype.
 
@@ -1867,37 +1867,37 @@ La page sans projet et le menu des projets y mènent. Le dossier est celui que f
 
 Tests : [`tests/naturaliste/test_retours_3.py`](../../tests/naturaliste/test_retours_3.py), [`tests/naturaliste/test_retours_4.py`](../../tests/naturaliste/test_retours_4.py).
 
-#### `SonCherche` — [creation.py:35](creation.py#L35)
+#### `SonCherche` — [creation.py:36](creation.py#L36)
 
 - Un son à reconnaître, et sa hauteur du plus grave au plus aigu.
 
-#### `nom_de_dossier(nom)` — [creation.py:41](creation.py#L41)
+#### `nom_de_dossier(nom)` — [creation.py:42](creation.py#L42)
 
 - Le nom donné, sans accent, avec un tiret bas entre les mots : c'est aussi un dossier.
 
-#### `creer(nom, sons, decalage_h, parent=None)` — [creation.py:93](creation.py#L93)
+#### `creer(nom, sons, decalage_h, parent=None)` — [creation.py:94](creation.py#L94)
 
 - Crée le projet et rend son dossier ; `ErreurClaire` si une réponse ne convient pas, et rien n'est alors laissé. `parent` : `detecteurs/` par défaut. Le nom écrit est gardé dans `application.json` (`preferences.FICHE`), celui du dossier n'en est que la version sans accent ni espace. Deux espèces au même nom abrégé gardent leur nom entier. Si un autre projet de l'ordinateur a plus d'encodeurs installés, son dossier de poids va dans `local.yaml`.
 
-#### `decalage_d_ici()` — [creation.py:191](creation.py#L191)
+#### `decalage_d_ici()` — [creation.py:192](creation.py#L192)
 
 - Le décalage de cet ordinateur par rapport à l'heure universelle, proposé pour le lieu.
 
-#### `corriger(projet, nom, sons, decalage_h=None)` — [creation.py:199](creation.py#L199)
+#### `corriger(projet, nom, sons, decalage_h=None)` — [creation.py:200](creation.py#L200)
 
 - Change ce qui a été répondu à la création : le nom affiché, le nom et la hauteur de chaque son. Ni le dossier ni le code des cibles ne bougent. L'heure du lieu est refusée dès qu'un enregistrement est daté, car il l'a été avec elle ; tout est refusé pendant un calcul et pour un projet que l'application n'a pas créé.
 
-#### `proposer(ouvrir)` — [creation.py:319](creation.py#L319)
+#### `proposer(ouvrir)` — [creation.py:347](creation.py#L347)
 
 - Ouvre la fenêtre « Nouveau projet » avec un seul son : ceux d'une fenêtre refermée ne reviennent pas.
 
-#### `demander(ouvrir)` — [creation.py:327](creation.py#L327)
+#### `demander(ouvrir)` — [creation.py:355](creation.py#L355)
 
-- La fenêtre « Nouveau projet » : le nom, un à six sons cherchés avec leur hauteur, le décalage horaire du lieu. `ouvrir` reçoit le dossier créé. Un refus s'affiche au-dessus du bouton et garde ce qui est écrit ; un son laissé sans nom est ignoré s'il y en a un autre.
+- La fenêtre « Nouveau projet » : le nom, un à six sons cherchés avec leur hauteur, le décalage horaire du lieu. `ouvrir` reçoit le dossier créé. Un refus s'affiche au-dessus du bouton et garde ce qui est écrit ; un son laissé sans nom est ignoré s'il y en a un autre. Le nom du projet, ou le son qu'on vient d'ajouter, prend la main au clavier, une seule fois : reprise au milieu d'un mot, elle en écrivait la fin dans un autre champ.
 
-#### `regler(projet, ouvrir)` — [creation.py:354](creation.py#L354)
+#### `regler(projet, ouvrir)` — [creation.py:383](creation.py#L383)
 
-- La fenêtre « Réglages du projet » : les mêmes questions, déjà remplies (`corriger`). Le serveur est relancé ensuite, car les cibles sont lues à son démarrage.
+- La fenêtre « Réglages du projet » : les mêmes questions, déjà remplies (`corriger`). Le serveur est relancé ensuite, car les cibles sont lues à son démarrage. Comme « Nouveau projet », elle ferme le menu des projets, d'où elle s'ouvre, et donne la main au nom : sans cela, Échap ne la fermait pas quand on l'ouvrait au clavier.
 
 ## `preferences.py` : le dossier personnel, les projets connus, le dernier ouvert, la relance
 
@@ -1913,67 +1913,67 @@ Ces préférences ne sont pas celles de l'application de travail (`~/.kit/applic
 
 Tests : [`tests/naturaliste/test_socle.py`](../../tests/naturaliste/test_socle.py).
 
-#### `ProjetConnu` — [preferences.py:49](preferences.py#L49)
+#### `ProjetConnu` — [preferences.py:51](preferences.py#L51)
 
 - Une ligne du menu des projets, lue sans ouvrir la base. `probleme` : pourquoi il ne peut pas s'ouvrir, None sinon.
 
-#### `maison()` — [preferences.py:60](preferences.py#L60)
+#### `maison()` — [preferences.py:62](preferences.py#L62)
 
 - `~/.kit/naturaliste/`, ou `KIT_NATURALISTE_MAISON`.
 
-#### `dossier_demo()` — [preferences.py:65](preferences.py#L65)
+#### `dossier_demo()` — [preferences.py:67](preferences.py#L67)
 
 - Où sont les exemples.
 
-#### `en_demo()` — [preferences.py:69](preferences.py#L69)
+#### `en_demo()` — [preferences.py:71](preferences.py#L71)
 
 - Lancé avec `--demo` ?
 
-#### `dernier()` — [preferences.py:96](preferences.py#L96)
+#### `dernier()` — [preferences.py:98](preferences.py#L98)
 
 - Dossier du dernier projet ouvert, s'il existe encore et si le menu le propose.
 
-#### `retenir(dossier)` — [preferences.py:106](preferences.py#L106)
+#### `retenir(dossier)` — [preferences.py:108](preferences.py#L108)
 
 - Retient `dossier` comme dernier projet ; hors de `detecteurs/`, l'ajoute au menu.
 
-#### `oublier(dossier)` — [preferences.py:126](preferences.py#L126)
+#### `oublier(dossier)` — [preferences.py:128](preferences.py#L128)
 
 - Retire du menu un projet ouvert hors de `detecteurs/`. Rien n'est effacé : le rouvrir l'y remet.
 
-#### `personnes()` — [preferences.py:132](preferences.py#L132)
+#### `personnes()` — [preferences.py:134](preferences.py#L134)
 
 - Les noms de qui a écouté sur cet ordinateur, le dernier d'abord.
 
-#### `retenir_personne(nom)` — [preferences.py:142](preferences.py#L142)
+#### `retenir_personne(nom)` — [preferences.py:144](preferences.py#L144)
 
 - Met ce nom en tête de ceux que « Qui écoute ? » propose ; cinq au plus, sans doublon de casse.
 
-#### `est_projet(dossier)` — [preferences.py:150](preferences.py#L150)
+#### `est_projet(dossier)` — [preferences.py:152](preferences.py#L152)
 
 - A-t-il un `cibles.yaml` ?
 
-#### `nom_affiche(dossier)` — [preferences.py:154](preferences.py#L154)
+#### `nom_affiche(dossier)` — [preferences.py:156](preferences.py#L156)
 
 - Le nom donné au projet dans l'application (`application.json`) ; à défaut, celui de son dossier.
 
-#### `decrire(dossier)` — [preferences.py:160](preferences.py#L160)
+#### `decrire(dossier)` — [preferences.py:162](preferences.py#L162)
 
 - Nom et cibles du projet, lus dans son `cibles.yaml` ; une faute est dite, jamais levée : un projet abîmé n'empêche pas d'ouvrir les autres.
 
-#### `projets()` — [preferences.py:180](preferences.py#L180)
+#### `projets()` — [preferences.py:182](preferences.py#L182)
 
-- Les projets du menu : ceux de `detecteurs/`, ceux ouverts ailleurs, puis les exemples déjà fabriqués ; avec `--demo`, les exemples seulement.
+- Les projets du menu : ceux de `detecteurs/`, ceux ouverts ailleurs, puis les exemples déjà fabriqués ; avec `--demo`, les exemples seulement. Un exemple en cours de fabrication n'y est pas.
 
-#### `supervise()` — [preferences.py:191](preferences.py#L191)
+#### `supervise()` — [preferences.py:200](preferences.py#L200)
 
 - Le serveur sera-t-il relancé s'il sort ? Faux quand Streamlit a été lancé à la main.
 
-#### `a_ouvrir()` — [preferences.py:200](preferences.py#L200)
+#### `a_ouvrir()` — [preferences.py:209](preferences.py#L209)
 
 - Le projet demandé par `demander_ouverture`, sinon le dernier ouvert. La demande est à part et ne sert qu'une fois : une autre page encore ouverte ne peut pas l'écraser.
 
-#### `demander_ouverture(dossier, sortir=os._exit)` — [preferences.py:211](preferences.py#L211)
+#### `demander_ouverture(dossier, sortir=os._exit)` — [preferences.py:220](preferences.py#L220)
 
 - Retient `dossier` et arrête le serveur, que le superviseur relance sur ce projet : les cibles sont lues à l'import, un même processus ne peut pas en servir deux. `os._exit`, car un `SystemExit` levé dans un fil de Streamlit n'arrêterait que la page.
 

@@ -54,7 +54,8 @@ def afficher() -> None:
 def _entete(vue: Vue, p: pd.Series) -> None:
     protocole = textes.protocole(points.protocole(vue.du_point(p["id"])))
     periode = textes.majuscule(textes.periode(p["debut"], p["fin"]))
-    gauche, droite = st.columns([3, 1], gap="large", vertical_alignment="top")
+    with st.container(key="nat_fiche_entete"):
+        gauche, droite = st.columns([3, 1], gap="large", vertical_alignment="top")
     with gauche:
         with st.container(gap="xxsmall"):
             if len(vue.projet.cibles) == 1:  # à plusieurs, le sélecteur le dit

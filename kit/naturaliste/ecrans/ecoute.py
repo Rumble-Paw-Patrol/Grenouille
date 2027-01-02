@@ -429,8 +429,9 @@ def _ecouter(etat: dict[str, Any]) -> None:
     question = not (sans_question or deja or a_dater)
     attend = question and not joue and not demarrer
     aides = []
-    if question and not attend and not lecteur.tout_joue(marque):
-        aides.append("Écoutez jusqu'au bout pour répondre « Rien ».")
+    consigne = "Écoutez jusqu'au bout pour répondre « Rien »."
+    if not question or lecteur.tout_joue(marque):
+        consigne = ""
     if son.ralenti > 1:
         aides.append(f"Trop aigu pour l'oreille : joué {son.ralenti} fois plus lentement.")
     elif confirmes and reperes:
@@ -440,12 +441,13 @@ def _ecouter(etat: dict[str, Any]) -> None:
     elif p["sans"] and not sans_question:
         noms = ", ".join(projet.cible(c).nom for c in p["sans"])
         aides.append(f"{textes.majuscule(noms)} : trop aigu pour cet enregistreur.")
-    aide = "Lancez le son pour pouvoir répondre." if attend else " ".join(aides)
     passage = f"{p['id']}-{p['debut_s']}-{p['fin_s']}-{etat['i']}-{etat['corrige'] or 0}"
     moment = lecteur.afficher(
         son, passage, etape=f"{a_dater}-{etat['tour']}" if a_dater else None, propose=propose,
-        reperes=reperes, signale=not confirmes, demarrer=demarrer, aide=textes.typo(aide),
-        vue="|".join(cherchees), marque="" if sans_question else marque, attend=attend,
+        reperes=reperes, signale=not confirmes, demarrer=demarrer,
+        aide=textes.typo(" ".join(aides)), vue="|".join(cherchees),
+        marque="" if sans_question else marque, attend=attend,
+        lancer=textes.typo("Lancez le son pour pouvoir répondre."), consigne=textes.typo(consigne),
     )  # fmt: skip
     joue = joue or lecteur.joue(marque)
     if etat["vu"] != (montre := f"{passage}-{etat['groupe']}"):
@@ -1028,10 +1030,13 @@ def _pied(etat: dict[str, Any]) -> None:
         elif etat["objectif"] == "libre" and etat["i"] < len(etat["file"]):
             _deja_en_partie(etat["file"][etat["i"]])
         st.space("stretch")
-        _mot(f"Écoute : {st.session_state[PERSONNE]}")
-        if st.button("Changer", key="nat_changer", type="tertiary"):
-            st.session_state.pop(PERSONNE)
-            st.rerun()
+        # Ensemble : en fenêtre étroite, « Changer » passait seul à la ligne, sous la réponse.
+        with st.container(horizontal=True, vertical_alignment="center", gap="medium",
+                          width="content", key="nat_qui_ecoute"):  # fmt: skip
+            _mot(f"Écoute : {st.session_state[PERSONNE]}")
+            if st.button("Changer", key="nat_changer", type="tertiary"):
+                st.session_state.pop(PERSONNE)
+                st.rerun()
 
 
 # --- Pauses et fins -------------------------------------------------------------------------------

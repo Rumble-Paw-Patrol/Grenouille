@@ -48,7 +48,7 @@ from kit.naturaliste.fichiers import ecrire_json, lire_json
 # À changer avec le contenu : les anciens exemples sont alors refaits, et ceux où quelqu'un a
 # travaillé gardés à côté.
 VERSION = 4
-MARQUE = "exemple.json"
+MARQUE = preferences.MARQUE_EXEMPLE
 AVANCEMENT = "fabrication.json"
 CARTES = "Sons à analyser"
 ENCODEUR = "essai"

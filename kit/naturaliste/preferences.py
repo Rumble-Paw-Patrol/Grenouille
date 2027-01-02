@@ -42,6 +42,8 @@ RELANCE = 75
 FICHE = "application.json"
 # Le temps que la page affiche « Ouverture de … » dans le navigateur avant la coupure.
 DELAI_RELANCE_S = 0.8
+# Dans un projet d'exemple, écrite en dernier par `demo` : sans elle, il est encore en fabrication.
+MARQUE_EXEMPLE = "exemple.json"
 PERSONNES = 5  # noms retenus pour « Qui écoute ? »
 
 
@@ -179,13 +181,20 @@ def decrire(dossier: Path) -> ProjetConnu:
 
 def projets() -> list[ProjetConnu]:
     """Les projets du menu : ceux de `detecteurs/`, ceux ouverts ailleurs, puis les exemples déjà
-    fabriqués ; avec `--demo`, les exemples seulement."""
+    fabriqués ; avec `--demo`, les exemples seulement. Un exemple dont la fabrication n'est pas
+    finie n'y est pas : ouvert à ce moment-là, il montrait une moitié de projet."""
     racine = dossier_demo()
-    dossiers = sorted(p for p in racine.iterdir() if est_projet(p)) if racine.is_dir() else []
+    dossiers = sorted(p for p in racine.iterdir() if est_projet(p) and _fini(p)) \
+        if racine.is_dir() else []  # fmt: skip
     if not en_demo():
         ici = [detecteurs.DETECTORS_DIR / nom for nom in detecteurs.list_detectors()]
         dossiers = [d for d in ici if est_projet(d)] + _autres(_lire()) + dossiers
     return [decrire(d) for d in dossiers]
+
+
+def _fini(exemple: Path) -> bool:
+    """Un ancien exemple mis de côté s'ouvre toujours : quelqu'un y a travaillé."""
+    return (exemple / MARQUE_EXEMPLE).is_file() or "(ancien" in exemple.name
 
 
 def supervise() -> bool:

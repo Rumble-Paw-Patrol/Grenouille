@@ -21,6 +21,7 @@ import streamlit as st
 from kit.naturaliste import machine, positions, preferences, textes
 from kit.naturaliste.erreurs import ErreurClaire
 from kit.naturaliste.fichiers import ecrire, ecrire_json
+from kit.naturaliste.morceaux import script
 
 if TYPE_CHECKING:
     from kit.naturaliste.projet import Projet
@@ -309,11 +310,38 @@ def _demander_heure(cle: str, defaut: float) -> float:
 
 
 def _main_au_champ(cle: str) -> None:
-    """La fenêtre s'ouvre prête à écrire dans son premier champ."""
+    """La fenêtre s'ouvre prête à écrire dans ce champ. Une seule fois par champ et par ouverture :
+    Streamlit rejoue ce script quand la fenêtre change, et la main reprise au milieu d'un mot en
+    écrivait la fin dans un autre champ."""
     st.html(f"<script>{{ const champ = k => {{ const c = document.querySelector('.st-key-{cle} "
-            "input'); if (c) c.focus(); else if (k) setTimeout(() => champ(k - 1), 60); }; "
+            "input'); if (!c) return k && setTimeout(() => champ(k - 1), 60); "
+            "const f = c.closest('[role=\"dialog\"]') || c, deja = f.natMains ??= new Set(); "
+            f"if (!deja.has('{cle}')) {{ deja.add('{cle}'); c.focus(); }} }}; "
             "setTimeout(() => champ(20), 120); }</script>",
             unsafe_allow_javascript=True)  # fmt: skip
+
+
+def _fermer_le_menu() -> None:
+    """La fenêtre remplace le menu des projets, au lieu de s'ouvrir à côté. Ce script est dans la
+    fenêtre, pas dans le menu : il y restait une fois la fenêtre fermée, et refermait le menu à
+    chaque ouverture. Fenêtre fermée, la main revient au menu : plus rien de la page ne l'avait, et
+    qui travaille au clavier repartait du début."""
+    script(
+        """const menu = () => document.querySelector(
+    '.st-key-nat_menu_projets button[aria-expanded]');
+  if (menu()?.getAttribute('aria-expanded') === 'true') menu().click();
+  const f = document.querySelector('.st-key-nat_script_menu')?.closest('[role="dialog"]');
+  if (f && !f.natRetour) {
+    f.natRetour = true;
+    const suivi = new MutationObserver(() => {
+      if (f.isConnected) return;
+      suivi.disconnect();
+      setTimeout(() => { if (document.activeElement === document.body) menu()?.focus(); }, 100);
+    });
+    suivi.observe(document.body, { childList: true, subtree: true });
+  }""",
+        "menu",
+    )
 
 
 def proposer(ouvrir: Callable[[Path], None]) -> None:
@@ -325,6 +353,7 @@ def proposer(ouvrir: Callable[[Path], None]) -> None:
 
 @st.dialog("Nouveau projet")
 def demander(ouvrir: Callable[[Path], None]) -> None:
+    _fermer_le_menu()
     n = st.session_state.setdefault("nat_projet_sons", 1)
     nom = st.text_input("Nom du projet", key="nat_projet_nom", max_chars=40)
     sons = [
@@ -345,15 +374,16 @@ def demander(ouvrir: Callable[[Path], None]) -> None:
                 projet = creer(nom, sons, decalage)
         except ErreurClaire as e:
             _dire(place, e)
-            return
-        ouvrir(projet)
-    _main_au_champ("nat_projet_nom")
+        else:
+            ouvrir(projet)
+    _main_au_champ("nat_projet_nom" if n == 1 else f"nat_projet_{n - 1}_nom")
 
 
 @st.dialog("Réglages du projet")
 def regler(projet: Projet, ouvrir: Callable[[Path], None]) -> None:
     from kit.application.donnees import site_offset
 
+    _fermer_le_menu()
     nom = st.text_input("Nom du projet", projet.nom, key="nat_regler_nom", max_chars=40)
     seul = len(projet.cibles) == 1
     sons = [
@@ -369,6 +399,7 @@ def regler(projet: Projet, ouvrir: Callable[[Path], None]) -> None:
                "enregistrements ont été datés avec elle.")  # fmt: skip
     else:
         decalage = _demander_heure("nat_regler_heure", ici)
+    _main_au_champ("nat_regler_nom")  # sans elle, Échap ne fermait pas la fenêtre
     place = st.empty()
     if st.button("Enregistrer", key="nat_regler_ok", type="primary"):
         try:

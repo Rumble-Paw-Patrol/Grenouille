@@ -16,7 +16,7 @@ from kit.application.etapes import RELOAD_WHEN_BACK
 from kit.core import detecteurs
 from kit.naturaliste import creation, machine, preferences, style, textes
 from kit.naturaliste.erreurs import ErreurClaire
-from kit.naturaliste.morceaux import morceau
+from kit.naturaliste.morceaux import acces, morceau
 
 st.set_page_config(page_title="Points d'écoute", layout="wide", initial_sidebar_state="collapsed")
 st.html(style.CSS)
@@ -204,7 +204,7 @@ def _bandeau_calcul(page: str) -> None:
 
 
 def choix_projet(page: str) -> None:
-    from kit.naturaliste import composants, contexte
+    from kit.naturaliste import contexte
 
     projet = contexte.projet()
     if not contexte.carte_en_retard():
@@ -225,9 +225,6 @@ def choix_projet(page: str) -> None:
                                   icon=":material/add:")  # fmt: skip
                 with st.expander(textes.typo("Ouvrir un autre dossier de projet")):
                     autre_dossier()
-                if regler or creer:  # la fenêtre remplace le menu, au lieu de s'ouvrir à côté
-                    composants.script("document.querySelector('.st-key-nat_menu_projets "
-                                      "button[aria-expanded=true]')?.click()", "menu")  # fmt: skip
                 if regler:
                     creation.regler(projet, ouvrir_projet)
                 if creer:
@@ -256,7 +253,6 @@ def avec_projet() -> None:
     premier_chargement()
     from kit.naturaliste import contexte
     from kit.naturaliste.composants import (
-        acces,
         clavier_des_tables,
         erreur,
         protegee,
@@ -310,3 +306,4 @@ elif os.environ.get(detecteurs.ENV_VAR):
     avec_projet()
 else:
     sans_projet()
+    acces()

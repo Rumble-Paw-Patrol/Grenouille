@@ -116,7 +116,8 @@ export default function ({ data, parentElement, setStateValue }) {
         bord.setAttribute("aria-valuetext", moi.zone[k].toFixed(1).replace(".", ",") + " s");
       });
     }
-    q(".aide").textContent = !data.etape ? data.aide
+    q(".aide").textContent = data.attend && !moi.lance ? data.lancer : !data.etape
+      ? [moi.entier ? "" : data.consigne, data.aide].filter(Boolean).join(" ")
       : moi.zone ? "Déplacez les deux bords si besoin."
       : "Cliquez sur l\\u2019image là où vous l\\u2019entendez, "
         + "ou appuyez sur Entrée à ce moment-là.";
@@ -127,6 +128,9 @@ export default function ({ data, parentElement, setStateValue }) {
     // Sans zone, l'image prend la main : Entrée y pose le moment, à l'endroit de lecture.
     if (data.etape && !moi.zone) image.tabIndex = 0; else image.removeAttribute("tabindex");
   };
+
+  // La boucle qui suit le son garde les données d'un affichage précédent : elle passe par ici.
+  moi.montrer = montrerZone;
 
   if (moi.vue !== data.vue) {  // un autre passage, ou la hauteur d'une autre cible
     moi.vue = data.vue;
@@ -229,6 +233,7 @@ export default function ({ data, parentElement, setStateValue }) {
     for (let k = Math.floor(avant * 10); k < t * 10; k++) moi.joues.add(k);
     if (moi.joues.size < 10 * (d - Math.max(0.5, 0.02 * d))) return;
     moi.entier = true;
+    moi.montrer();
     setStateValue("entier", data.marque);
   };
   audio.onseeking = () => { moi.lu = null; };
@@ -381,6 +386,8 @@ def afficher(
     vue: str = "",
     marque: str = "",
     attend: bool = False,
+    lancer: str = "",
+    consigne: str = "",
 ) -> tuple[float, float] | None:
     """Montre et joue `son`. `cle` change avec le passage. `etape` : on demande le moment, et ce
     nom change à chaque demande ; rend alors la zone choisie, en secondes de l'enregistrement
@@ -388,7 +395,9 @@ def afficher(
     la cible ; en tirets gris (`signale`), là où le modèle la signale. `vue` : les cibles dont on
     montre la hauteur ; en changer refait l'image sans relancer le son. `marque` : ce que `joue`
     retient une fois le son lancé, et `tout_joue` une fois tout entendu ; `attend` : le bouton de
-    lecture est alors le premier geste, en vert."""
+    lecture est alors le premier geste, en vert. `lancer` : dit alors à la
+    place du reste, jusqu'au premier son ; `consigne` : dite avant `aide`, jusqu'à ce que tout ait
+    été joué. Ces deux-là s'effacent dans la page, qui le sait avant le serveur."""
     rendu = _composant()(
         key=f"nat_lecteur_{cle}",
         data={
@@ -402,6 +411,7 @@ def afficher(
             "largeur": min(3.0, (son.fin_s - son.debut_s) / 3),
             "reperes": [list(r) for r in reperes], "signale": signale,
             "demarrer": demarrer, "aide": aide, "marque": marque, "attend": attend,
+            "lancer": lancer, "consigne": consigne,
         },
         on_moment_change=lambda: None, on_joue_change=lambda: None, on_entier_change=lambda: None,
     )  # fmt: skip
