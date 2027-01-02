@@ -1,0 +1,114 @@
+{
+ "combinaisons": 181,
+ "choix_croise": {
+  "gagnant": "logits:perch | variante",
+  "ap_affichee": 0.7953358394903809,
+  "ap_honnete": 0.5909838578108894,
+  "choisis": {
+   "inaturalist": "logits:perch | variante",
+   "tierstimmenarchiv": "perch_v2-bacpipe1.3.5 | prototype|centre-jeu"
+  }
+ },
+ "choix_par_tirage": {
+  "tirages_valides": 31995,
+  "ap_affichee": 0.7989979386329651,
+  "ap_honnete": 0.727262020111084,
+  "optimisme": 0.07173588126897812,
+  "intervalle_ap_honnete": [
+   0.413664510846138,
+   0.9236111044883728
+  ]
+ },
+ "retenue_par_la_regle": "logits:perch | variante",
+ "jeux_marques": {},
+ "fuites_du_plan_point": {
+  "inaturalist": {
+   "fichiers": 55,
+   "fuite": 6,
+   "positifs": 21,
+   "fuite_positifs": 1
+  },
+  "tierstimmenarchiv": {
+   "fichiers": 62,
+   "fuite": 9,
+   "positifs": 18,
+   "fuite_positifs": 2
+  }
+ },
+ "deja_entendus": {
+  "effectifs": {
+   "possible": 11,
+   "neuf": 10,
+   "negatif": 34
+  },
+  "apres": 6,
+  "points": {
+   "possible": 9,
+   "neuf": 10,
+   "negatif": 13
+  },
+  "lignes": [
+   {
+    "combinaison": "logits:perch | variante",
+    "possible": 0.8983957219251337,
+    "possible_bas": 0.7117111267111267,
+    "possible_haut": 0.9965277777777778,
+    "neuf": 0.8735294117647059,
+    "neuf_bas": 0.7053564431258397,
+    "neuf_haut": 0.9597909902597402,
+    "ecart": 0.02486631016042784,
+    "bas": -0.1594295995670995,
+    "haut": 0.20555871212121188
+   },
+   {
+    "combinaison": "logits:perch | classe",
+    "possible": 0.6096256684491979,
+    "possible_bas": 0.3392857142857143,
+    "possible_haut": 0.8836038961038956,
+    "neuf": 0.8058823529411765,
+    "neuf_bas": 0.6470588235294118,
+    "neuf_haut": 0.9473684210526315,
+    "ecart": -0.19625668449197864,
+    "bas": -0.4918063333672742,
+    "haut": 0.0576956233421748
+   },
+   {
+    "combinaison": "birdnet-bacpipe1.3.5 | logistic",
+    "possible": 0.6443850267379679,
+    "possible_bas": 0.3972222222222222,
+    "possible_haut": 0.8928571428571429,
+    "neuf": 0.5911764705882353,
+    "neuf_bas": 0.3359375,
+    "neuf_haut": 0.8465608465608465,
+    "ecart": 0.05320855614973263,
+    "bas": -0.23570200125078172,
+    "haut": 0.37051716141001817
+   },
+   {
+    "combinaison": "perch_v2-bacpipe1.3.5 | logistic",
+    "possible": 0.7941176470588235,
+    "possible_bas": 0.592738201911589,
+    "possible_haut": 0.9636363636363636,
+    "neuf": 0.7,
+    "neuf_bas": 0.46022521409749667,
+    "neuf_haut": 0.9037037037037037,
+    "ecart": 0.09411764705882353,
+    "bas": -0.18182000291375297,
+    "haut": 0.3800022624434387
+   },
+   {
+    "combinaison": "birdnet_v3_0-3.0.1 | logistic",
+    "possible": 0.7994652406417112,
+    "possible_bas": 0.5946725571725572,
+    "possible_haut": 0.9777777777777777,
+    "neuf": 0.6588235294117647,
+    "neuf_bas": 0.41590698653198654,
+    "neuf_haut": 0.8903232880588569,
+    "ecart": 0.1406417112299465,
+    "bas": -0.11201145224171535,
+    "haut": 0.42457931588613407
+   }
+  ]
+ },
+ "tirages": 32000
+}

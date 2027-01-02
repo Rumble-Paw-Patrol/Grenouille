@@ -1,22 +1,30 @@
 """Étape 3 du banc des projets : tableaux de ce qui est déjà calculé, à tout moment.
 
-    uv run --no-sync python scripts/banc_projets/analyser_projets.py --projet Gunshot
+    uv run --no-sync python scripts/banc_projets/analyser_projets.py --projet Gunshot --publier
     uv run --no-sync python scripts/banc_projets/analyser_projets.py --projet Gunshot --tirages 2000
 
-Mesures, comparaisons et règle du choix : PROTOCOLE.md, écrit avant tout résultat de ce banc.
-Sorties dans rapports/swarm-janvier/banc-projets/<Projet>/analyse/ : tableau.csv (une ligne par
-combinaison), jeux.csv (par jeu), comparaisons.csv, optimisme.json et RESUME.md.
+Mesures, comparaisons et règle du choix : PROTOCOLE.md, écrit avant tout résultat de ce banc ; ses
+notes du 2 janvier 2027 disent ce qui a changé depuis. Les résultats partiels se lisent : ce qui
+manque est nommé, et seules des combinaisons notées sur les mêmes fichiers sont comparées.
+
+Sorties dans rapports/swarm-janvier/banc-projets-analyse/<Projet>/ : tableau.csv (une ligne par
+combinaison), jeux.csv (par jeu), comparaisons.csv, encodeurs.csv, manques.csv, optimisme.json et
+RESUME.md. Avec `--publier`, les mêmes tables vont aussi dans resultats/<Projet>/, et le résumé
+remplace la partie du projet dans RAPPORT.md. Le dossier du calcul n'est que lu.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import banc_projets as R
+import lecture_projets as L
 import numpy as np
 import pandas as pd
 import projets as P
@@ -24,6 +32,7 @@ import projets as P
 B, C = P.B, P.C
 
 TIRAGES = 32_000  # Holm sur 79 comparaisons : dix fois le minimum 2M/α
+ENTIERS = ("savane",)  # points toujours tirés entiers, même à deux : séances de tir, dates d'orage
 MIN_POINTS = 5  # sous ce nombre de points dans une strate, on tire ses fichiers
 PERMUTATIONS = 200  # niveau du hasard
 MARQUE = 0.9  # AUC d'un indice (durée, fréquence d'échantillonnage) qui « marque » un jeu
@@ -31,6 +40,8 @@ PAQUET = 1000
 FAMILLES = ("sans entraînement", "similarité", "discriminante", "linéaire", "bayésienne", "arbres",
             "noyau", "réseau", "torch")  # fmt: skip
 LOGITS = "logits:perch"
+ANALYSE = P.ROOT / "rapports" / "swarm-janvier" / "banc-projets-analyse"  # non versionné
+ICI = Path(__file__).resolve().parent
 
 
 def _outils_blanci():
@@ -44,6 +55,12 @@ def _outils_blanci():
 
 
 A = _outils_blanci()
+
+
+def fr(x, chiffres: int = 2) -> str:
+    """Nombre à la française, avec un vrai signe moins et sans « −0,00 »."""
+    texte = A.fr(x, chiffres)
+    return texte[1:] if re.fullmatch(r"-0,0+", texte) else texte.replace("-", "−")
 
 
 # --- Tirage avec remise ---------------------------------------------------------------------------
@@ -65,12 +82,13 @@ def negatifs_un_a_un(e: pd.DataFrame) -> list[str]:
     return sorted(n.index[n < MIN_POINTS])
 
 
-def tirer(e: pd.DataFrame, n: int, seed: int = P.SEED) -> Tirages:
+def tirer(e: pd.DataFrame, n: int, seed: int = P.SEED, entiers: tuple[str, ...] = ()) -> Tirages:
     """Dans chaque jeu, les points d'écoute sont tirés avec remise, ceux qui ont des positifs à
     part de ceux qui n'en ont pas. Les négatifs d'un jeu de `negatifs_un_a_un` forment une strate
     à eux, même sur un point qui a aussi des positifs : sinon un tirage sur trois de hardrain-java
     n'en aurait aucun. Une strate de moins de `MIN_POINTS` points : ses fichiers sont tirés un à
-    un, ce qui donne un intervalle trop étroit, à dire."""
+    un, ce qui donne un intervalle trop étroit, à dire. Les jeux de `entiers` font exception : leurs
+    points sont tirés entiers dès qu'il y en a deux (l'intervalle reste trop étroit, mais moins)."""
     rng = np.random.default_rng(seed)
     positif = e.groupby("point")["y"].transform("max").astype(str)
     a_part = (e["y"] == 0) & e["jeu"].isin(negatifs_un_a_un(e))
@@ -80,7 +98,8 @@ def tirer(e: pd.DataFrame, n: int, seed: int = P.SEED) -> Tirages:
     fois, debut = [], 0
     for s in sorted(set(strate)):
         ici = np.flatnonzero(strate == s)
-        noms = point[ici] if len(set(point[ici])) >= MIN_POINTS else rec[ici]
+        assez = 2 if s.partition("|")[0] in entiers else MIN_POINTS
+        noms = point[ici] if len(set(point[ici])) >= assez else rec[ici]
         uniques, code = np.unique(noms, return_inverse=True)
         k = len(uniques)
         unite[ici] = debut + code
@@ -137,6 +156,34 @@ def principale(valeurs: np.ndarray, jeux: list[str]) -> np.ndarray:
     return par_source(valeurs, jeux)[0].mean(axis=-1)
 
 
+def tirages_gardes(
+    y: np.ndarray, s: np.ndarray, jeu: np.ndarray, jeux: list[str], t: Tirages,
+    dossier: Path | None,
+) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """(AP principale sur les fichiers tirés, sur les fichiers laissés), relues dans `dossier` si
+    elles y sont. Le nom du fichier est l'empreinte de tout ce qui les décide : scores, vérité,
+    jeux et tirages. Une analyse arrêtée reprend, et une combinaison refaite est recalculée."""
+    h = hashlib.sha256(np.asarray(s, dtype=float).tobytes() + np.asarray(y, dtype=int).tobytes())
+    h.update("|".join([*jeu, *jeux]).encode())
+    h.update(t.unite.astype(int).tobytes() + t.fois.tobytes())
+    chemin = dossier / f"{h.hexdigest()[:20]}.npy" if dossier else None
+    if chemin and chemin.exists():
+        dans, dehors = np.load(chemin)
+        return dans, dehors
+    dans, dehors = (
+        principale(ap_tirees(y, s, jeu, jeux, t, hors), jeux).astype(np.float32)
+        for hors in (False, True)
+    )
+    if chemin:
+
+        def garder(tmp: Path) -> None:
+            with tmp.open("wb") as flux:
+                np.save(flux, np.stack([dans, dehors]))
+
+        C.ecrire_atomique(chemin, garder)
+    return dans, dehors
+
+
 # --- Témoins --------------------------------------------------------------------------------------
 
 
@@ -171,7 +218,7 @@ def jeux_marques(e: pd.DataFrame, jeux: list[str]) -> dict[str, str]:
                        ("fréquence d'échantillonnage", g["frequence_hz"])):  # fmt: skip
             a = X.auc(g["y"].to_numpy(), s.to_numpy())
             if a >= MARQUE:
-                out[j] = (out[j] + " ; " if j in out else "") + f"{nom} (AUC {A.fr(a)})"
+                out[j] = (out[j] + " ; " if j in out else "") + f"{nom} (AUC {fr(a)})"
     return out
 
 
@@ -192,6 +239,22 @@ def aligner(r: pd.DataFrame, e: pd.DataFrame) -> pd.DataFrame:
     return r.loc[e.index]
 
 
+def memes_sons(r: pd.DataFrame, e: pd.DataFrame) -> bool:
+    """Vrai si ce résultat note une fois, et une seule, chaque fichier de `e` ; plan imbriqué :
+    chaque fichier des deux publications écartées, à chaque tour. Des fichiers en plus (passés en
+    douteux depuis) ne gênent pas. Sans cela, deux AP ne se comparent pas."""
+    if r["recording_id"].isin(e.index).sum() == 0:
+        return False
+    for tour, g in r.groupby("tour") if r["plan"].eq("imbrique").all() else [("", r)]:
+        attendus = e.index
+        if tour:
+            attendus = e.index[e["source"].isin(tour.removeprefix("ecarte=").split(",")).to_numpy()]
+        vus = g.loc[g["recording_id"].isin(e.index), "recording_id"]
+        if vus.duplicated().any() or len(vus) != len(attendus):
+            return False
+    return True
+
+
 def logits_par_fichier(projet: str, sortie: Path) -> dict[str, pd.DataFrame]:
     lg = pd.read_parquet(P.dossier(projet, sortie) / "donnees" / "logits.parquet")
     g = lg.groupby("recording_id")
@@ -199,6 +262,101 @@ def logits_par_fichier(projet: str, sortie: Path) -> dict[str, pd.DataFrame]:
         c: pd.DataFrame({"score": g[c].max(), "score_moyen": g[c].mean()}).reset_index()
         for c in ("classe", "variante") if c in lg
     }  # fmt: skip
+
+
+def holm_prevu(g: pd.DataFrame, prevues: int, with_holm) -> pd.DataFrame:
+    """Correction de Holm sur toute la famille annoncée, même si elle n'est pas finie : chaque
+    comparaison qui manque compte comme p = 1. Un écart significatif aujourd'hui le reste donc quand
+    les autres arrivent."""
+    famille = np.append(g["p"].to_numpy(dtype=float), np.ones(max(0, prevues - len(g))))
+    h = with_holm(pd.DataFrame({"p": famille})).iloc[: len(g)]
+    # seules ces deux colonnes reviennent : allonger `g` ferait des décimaux de ses entiers
+    return g.assign(**{c: h[c].to_numpy() for c in ("p_holm", "significant_holm")})
+
+
+def au_seuil(k: pd.DataFrame) -> pd.Series:
+    """Vrai si le verdict de Holm peut changer avec la graine du tirage. Une p de n tirages repose
+    sur c = p (n + 1) / 2 tirages défavorables, un compte dont l'écart type est √c (Poisson) : le
+    verdict est au seuil si α = 0,05 tombe à moins de deux écarts types de la p corrigée."""
+    c = k["p"] * (k["tirages_valides"] + 1) / 2
+    return (k["p_holm"] - 0.05).abs() < 2 * k["p_holm"] / np.sqrt(c)
+
+
+def encodeurs_a_egalite(table: pd.DataFrame, tirees: dict[str, np.ndarray]) -> dict:
+    """Les trois encodeurs sur les seules têtes de la première vague finies pour les trois : AP
+    moyenne, et écarts appariés. Descriptif : ces écarts n'étaient pas prévus au protocole."""
+    t = table[(table["vague"] == 1) & table["encodeur"].isin(P.ENCODEURS)]
+    large = t.pivot(index="tete", columns="encodeur", values="ap").reindex(columns=P.ENCODEURS)
+    large = large.dropna()
+    if not len(large):
+        return {"tetes": 0, "lignes": []}
+    moyenne = {
+        x: np.mean([tirees[f"{x} | {h}"] for h in large.index], axis=0, dtype=float)
+        for x in P.ENCODEURS
+    }
+    lignes = []
+    for x in P.ENCODEURS:
+        bas, haut, _ = A.intervalle(moyenne[x])
+        lignes.append(
+            {
+                "encodeur": x,
+                "moins": "",
+                "valeur": float(large[x].mean()),
+                "bas": bas,
+                "haut": haut,
+                "tetes_premieres": int((large.idxmax(axis=1) == x).sum()),
+            }
+        )
+    for i, x in enumerate(P.ENCODEURS):
+        for z in P.ENCODEURS[i + 1 :]:
+            bas, haut, _ = A.intervalle(moyenne[z] - moyenne[x])
+            lignes.append(
+                {
+                    "encodeur": z,
+                    "moins": x,
+                    "bas": bas,
+                    "haut": haut,
+                    "valeur": float((large[z] - large[x]).mean()),
+                    "tetes_premieres": int((large[z] > large[x]).sum()),
+                }
+            )
+    return {"tetes": len(large), "lignes": lignes}
+
+
+def deja_entendus(
+    e: pd.DataFrame, statut: pd.Series, scores: dict[str, np.ndarray], tirages: int
+) -> dict:
+    """Sur iNaturalist, AUC des positifs que Perch a pu apprendre et de ceux qu'il n'a sans doute
+    pas appris, chacun contre les mêmes négatifs, et leur écart ; tirage avec remise des points."""
+    ici = np.flatnonzero((e["jeu"] == "inaturalist").to_numpy())
+    g = e.iloc[ici]
+    y, neuf = g["y"].to_numpy(), (statut.reindex(g.index) != "possible").to_numpy()
+    t = tirer(g, tirages)
+    W = t.fois[:, t.unite].astype(float)
+    groupes = {"possible": (y == 1) & ~neuf, "neuf": (y == 1) & neuf, "negatif": y == 0}
+    out = {
+        "effectifs": {k: int(v.sum()) for k, v in groupes.items()},
+        "apres": int((statut.reindex(g.index)[y == 1] == "après").sum()),
+        "points": {k: int(g["point"][v].nunique()) for k, v in groupes.items()},
+        "lignes": [],
+    }
+    if not all(out["effectifs"].values()):
+        return out
+    for nom, s in scores.items():
+        s = s[ici]
+        gagne = (s[:, None] > s[None, :]) + 0.5 * (s[:, None] == s[None, :])
+        ligne, tire = {"combinaison": nom}, {}
+        for k in ("possible", "neuf"):
+            bloc = gagne[np.ix_(groupes[k], groupes["negatif"])]
+            wp, wn = W[:, groupes[k]], W[:, groupes["negatif"]]
+            with np.errstate(invalid="ignore", divide="ignore"):
+                tire[k] = ((wp @ bloc) * wn).sum(axis=1) / (wp.sum(axis=1) * wn.sum(axis=1))
+            ligne[k] = float(bloc.mean())
+            ligne[f"{k}_bas"], ligne[f"{k}_haut"], _ = A.intervalle(tire[k])
+        ligne["ecart"] = ligne["possible"] - ligne["neuf"]
+        ligne["bas"], ligne["haut"], _ = A.intervalle(tire["possible"] - tire["neuf"])
+        out["lignes"].append(ligne)
+    return out
 
 
 # --- Règle du choix -------------------------------------------------------------------------------
@@ -229,22 +387,27 @@ def retenir(table: pd.DataFrame, familles: dict[str, str]) -> str:
 
 def analyser(
     projet: str, sortie: Path = P.SORTIE, tirages: int = TIRAGES,
-    taches: list[R.Tache] | None = None,
+    taches: list[R.Tache] | None = None, corrections: pd.DataFrame | None = None,
+    fiches: Path | None = None, reprise: Path | None = None,
 ) -> dict:  # fmt: skip
-    """Toutes les tables, pour ce qui est fini."""
+    """Toutes les tables, pour ce qui est fini. `corrections` : vrais points d'écoute et fichiers
+    passés en douteux (`lecture_projets.corriger`) ; `fiches` : table des sons d'iNaturalist ;
+    `reprise` : dossier où garder les tirages de chaque combinaison."""
     P.choisir(projet)
     from kit.evaluation.evaluate import bootstrap_p, with_holm
     from kit.heads.registre import REGISTRY
 
-    tous = P.fichiers(projet, sortie)
-    e = tous[tous["note"]]
+    tous = L.corriger(P.fichiers(projet, sortie), corrections)
+    e = tous[tous["note"] & ~tous["ecarte"]]
     jeux = sorted(set(e["jeu"]))
     y, jeu = e["y"].to_numpy(), e["jeu"].to_numpy()
-    t = tirer(e, tirages)
+    t = tirer(e, tirages, entiers=ENTIERS)
     marques = jeux_marques(e, jeux)
     surs = [j for j in jeux if j not in marques]
     niveaux = {enc: hasard(projet, enc, e, jeux, sortie) for enc in P.ENCODEURS}
-    lignes, detail, tirees, dehors = [], [], {}, {}
+    lignes, detail, tirees, dehors, scores = [], [], {}, {}, {}
+    fuites: dict[str, dict[str, int]] = {}
+    autres_sons: list[str] = []  # combinaisons qui n'ont pas noté les mêmes fichiers
     sources: dict[str, np.ndarray] = {}
     internes: dict[str, dict[str, dict[str, float]]] = {}
     noms_sources = par_source(np.zeros(len(jeux)), jeux)[1]
@@ -257,12 +420,12 @@ def analyser(
         nom = f"{enc} | {tete}"
         r = aligner(lus["jeu"], e)
         s = r["score"].to_numpy(dtype=float)
+        scores[nom] = s
         aps = ap_jeux(s)
         base = [x for x in B.composants(enc) if x in niveaux] or [P.PERCH]
         niveau = np.mean([niveaux[x] for x in base], axis=0)
-        tire = principale(ap_tirees(y, s, jeu, jeux, t), jeux)
-        tirees[nom] = tire.astype(np.float32)
-        dehors[nom] = principale(ap_tirees(y, s, jeu, jeux, t, True), jeux).astype(np.float32)
+        tirees[nom], dehors[nom] = tirages_gardes(y, s, jeu, jeux, t, reprise)
+        tire = tirees[nom].astype(float)
         sources[nom] = par_source(aps, jeux)[0]
         bas, haut, valides = A.intervalle(tire)
         garde = [jeux.index(j) for j in surs]
@@ -282,10 +445,15 @@ def analyser(
         }  # fmt: skip
         if lus.get("point") is not None:
             sp = aligner(lus["point"], e)["score"].to_numpy(dtype=float)
-            ligne["ap_point"] = float(principale(ap_jeux(sp), jeux))
+            fuites.update(L.fuites(tous, lus["point"]))  # les mêmes paquets pour toutes
+            sains = [j for j in jeux if not fuites[j]["fuite"]]
+            if sains:
+                v = ap_jeux(sp)[[jeux.index(j) for j in sains]]
+                ligne["ap_point"] = float(principale(v, sains))
         if lus.get("imbrique") is not None:
             for tour, g in lus["imbrique"].groupby("tour"):
                 a, b = tour.removeprefix("ecarte=").split(",")
+                g = g[g["recording_id"].isin(e.index)]
                 g = g.assign(y=g["recording_id"].map(e["y"]), jeu=g["recording_id"].map(e["jeu"]))
                 par_jeu = {j: C.ap(h["y"], h["score"]) for j, h in g.groupby("jeu")}
                 v, qui = par_source(np.array(list(par_jeu.values())), list(par_jeu))
@@ -306,6 +474,10 @@ def analyser(
     combos = sorted({(x.vague, x.encodeur, x.tete) for x in taches})
     for vague, enc, tete in combos:
         lus = {p: lire(projet, R.Tache(vague, enc, tete, p), sortie) for p in P.PLANS}
+        for p, r in lus.items():
+            if r is not None and not memes_sons(r, e):
+                autres_sons.append(f"{enc} | {tete} | {p}")
+                lus[p] = None
         if lus["jeu"] is not None:
             ajouter(vague, enc, tete, lus)
     table = pd.DataFrame(lignes).set_index("combinaison").sort_values("ap", ascending=False)
@@ -313,7 +485,7 @@ def analyser(
     # Écarts appariés. Première vague : à la sortie de Perch sans entraînement. Seconde : à la même
     # tête sans l'ajout (ou, pour plusieurs encodeurs, au meilleur d'entre eux seul).
     reference = f"{LOGITS} | {P.REFERENCES[projet]}"
-    comparaisons = []
+    comparaisons, sans_base = [], []
     for nom in tirees:
         x = table.loc[nom]
         corps = x["tete"].partition("|")[0]
@@ -321,12 +493,16 @@ def analyser(
             bases = [reference]
         elif len(B.composants(x["encodeur"])) > 1:
             bases = [f"{c} | {x['tete']}" for c in B.composants(x["encodeur"])]
-            bases = sorted((b for b in bases if b in tirees), key=lambda b: -table.at[b, "ap"])
+            # le meilleur encodeur seul ne se connaît que si tous sont finis
+            finis = all(b in tirees for b in bases)
+            bases = sorted(bases, key=lambda b: -table.at[b, "ap"]) if finis else []
         else:
             nue = corps if "|" in x["tete"] else corps.split("+")[0].split(":")[0]
             bases = [f"{x['encodeur']} | {nue}"]
         face = next((b for b in bases if b in tirees and b != nom), None)
         if face is None:
+            if nom != reference:
+                sans_base.append(nom)
             continue
         d = tirees[nom].astype(float) - tirees[face].astype(float)
         bas, haut, n = A.intervalle(d)
@@ -338,11 +514,14 @@ def analyser(
             "p": bootstrap_p(d) if n else np.nan, "tirages_valides": n,
         })  # fmt: skip
     comparaisons = pd.DataFrame(comparaisons)
+    # vague 1 : les têtes prévues et l'autre sortie de Perch ; vague 2 : ses combinaisons
+    prevues = {v: sum(c[0] == v for c in combos) + (v == 1) for v in (1, 2)}
     if len(comparaisons):
         comparaisons = pd.concat(
-            [with_holm(g.reset_index(drop=True)) for _, g in comparaisons.groupby("vague")],
+            [holm_prevu(g, prevues[v], with_holm) for v, g in comparaisons.groupby("vague")],
             ignore_index=True,
         )
+        comparaisons["au_seuil"] = au_seuil(comparaisons)
 
     optimisme: dict = {"combinaisons": len(table)}
     noms = list(tirees)
@@ -365,13 +544,22 @@ def analyser(
         if "frequence_de_choix" in c:
             table["frequence_de_choix"] = pd.Series(c.pop("frequence_de_choix"), index=noms)
         optimisme["choix_par_tirage"] = c
+    statut = L.lire_fiches(fiches, e) if fiches else None
+    temoins = [f"{LOGITS} | {c}" for c in ("variante", "classe")]
+    temoins += [f"{x} | logistic" for x in P.ENCODEURS]
+    entendus = None
+    if statut is not None:
+        entendus = deja_entendus(e, statut, {n: scores[n] for n in temoins if n in scores}, tirages)
     familles = {k: v.family for k, v in REGISTRY.items()}
     optimisme["retenue_par_la_regle"] = retenir(table, familles)
     return {
         "projet": projet, "fichiers": e, "table": table, "jeux": pd.DataFrame(detail),
         "comparaisons": comparaisons, "optimisme": optimisme, "marques": marques,
         "reference": reference, "tirages": tirages, "attendues": len(combos) + 2,
-        "sources": noms_sources,
+        "sources": noms_sources, "ecartes": tous[tous["note"] & tous["ecarte"]], "fuites": fuites,
+        "etats": L.etats(projet, taches, sortie), "prevues": prevues, "sans_base": sans_base,
+        "autres_sons": autres_sons, "encodeurs": encodeurs_a_egalite(table, tirees),
+        "entendus": entendus,
     }  # fmt: skip
 
 
@@ -391,8 +579,8 @@ def _honnete(o: dict) -> list[str]:
         "autres)",
     }
     lignes = [
-        f"- {texte} : AP affichée {A.fr(o[cle]['ap_affichee'])}, AP honnête "
-        f"{A.fr(o[cle]['ap_honnete'])}."
+        f"- {texte} : AP affichée {fr(o[cle]['ap_affichee'])}, AP honnête "
+        f"{fr(o[cle]['ap_honnete'])}."
         for cle, texte in textes.items()
         if "ap_honnete" in o.get(cle, {})
     ]
@@ -402,9 +590,168 @@ def _honnete(o: dict) -> list[str]:
     return lignes
 
 
+def _manques(a: dict, reste: pd.DataFrame) -> list[str]:
+    """Ce qui n'est pas calculé, nommé."""
+    if not len(reste) and not a["autres_sons"]:
+        return ["**Rien ne manque** : tous les plans de toutes les combinaisons sont finis.", ""]
+    total = a["etats"].groupby("plan").size()
+    lignes = [
+        "**Résultats partiels.** Il manque "
+        + ", ".join(
+            f"{n} combinaisons sur {total[p]} au plan « {p} »"
+            for p, n in reste.groupby("plan").size().items()
+        )
+        + ". Liste complète : `manques.csv`. Le classement ne porte que sur les combinaisons "
+        "finies au plan « jeu » ; toutes ont noté les mêmes fichiers.",
+        "",
+    ]
+    for p, g in reste.groupby("plan"):
+        noms = [
+            f"{t} ({', '.join(nommer(x) for x in h['encodeur'])})" for t, h in g.groupby("tete")
+        ]
+        lignes.append(f"- Plan « {p} » : " + " ; ".join(noms).replace("|", "·") + ".")
+    for x in reste[reste["etat"] == "erreur"].itertuples():
+        lignes.append(
+            f"- En erreur : {nommer(x.encodeur)} · {x.tete}, plan « {x.plan} » : `{x.detail}`"
+        )
+    if a["autres_sons"]:
+        lignes.append(
+            "- Laissées de côté, car elles n'ont pas noté les mêmes fichiers : "
+            + " ; ".join(nommer(x).replace("|", "·") for x in a["autres_sons"])
+            + "."
+        )
+    return [*lignes, ""]
+
+
+def _corrections(a: dict) -> list[str]:
+    """Fichiers retirés, points tirés entiers, et ce que vaut le plan « point »."""
+    lignes, x, e = [], a["ecartes"], a["fichiers"]
+    if len(x):
+        lignes += [
+            f"**Fichiers retirés de la mesure** : {len(x)}, dont {int(x['y'].sum())} "
+            "positifs, passés en douteux par la correction des jeux. Les modèles les ont "
+            "appris quand leur publication n'était pas écartée.",
+            "",
+        ]
+    for j in (j for j in ENTIERS if j in set(e["jeu"])):
+        g = e[e["jeu"] == j]
+        pos, neg = (g.loc[g["y"] == c, "point"].nunique() for c in (1, 0))
+        lignes += [
+            f"**{j}** : {pos} points d'écoute avec positifs et {neg} sans, tirés entiers. "
+            "Avec si peu de points, l'intervalle reste trop étroit et aucun n'est donné "
+            "pour ce jeu seul.",
+            "",
+        ]
+    mauvais = {j: f for j, f in a["fuites"].items() if f["fuite"]}
+    if mauvais:
+        d = " ; ".join(
+            f"{j}, {f['fuite']} fichiers sur {f['fichiers']}, dont "
+            f"{f['fuite_positifs']} positifs sur {f['positifs']}"
+            for j, f in mauvais.items()
+        )
+        sains = [j for j in a["fuites"] if j not in mauvais]
+        lignes += [
+            "**Plan « point » non valable** là où un vrai point d'écoute était à la fois "
+            f"appris et noté : {d}. L'AP par point d'écoute "
+            + ("ne porte que sur " + ", ".join(sains) if sains else "n'est donc pas donnée")
+            + ".",
+            "",
+        ]
+    return lignes
+
+
+def _tetes(a: dict) -> list[str]:
+    """AP de chaque tête de la première vague, par encodeur ; ce qui se départage de Perch."""
+    t, k = a["table"], a["comparaisons"]
+    t = t[(t["vague"] == 1) & (t["encodeur"] != LOGITS)]
+    if not len(t):
+        return []
+    signe = {}
+    for r in k[k["significant_holm"]].itertuples():
+        signe[r.combinaison] = (" +" if r.ecart > 0 else " −") + ("?" if r.au_seuil else "")
+    lignes = [
+        "",
+        "### Chaque tête, par encodeur",
+        "",
+        f"AP de la première vague. « − » : moins bonne que {nommer(a['reference'])}".replace(
+            "|", "·"
+        )
+        + ", « + » : meilleure, après correction de Holm ; « ? » : verdict au seuil, qui peut "
+        "changer avec le hasard du tirage ; sans signe : "
+        "l'écart n'est pas démontré. « — » : pas encore calculée.",
+        "",
+        "| Tête | " + " | ".join(nommer(x) for x in P.ENCODEURS) + " |",
+        "|---|---|---|---|",
+    ]
+    ordre = t.groupby("tete")["ap"].max().sort_values(ascending=False).index
+    for h in ordre:
+        cases = [f"{x} | {h}" for x in P.ENCODEURS]
+        lignes.append(
+            f"| {h} | "
+            + " | ".join(
+                fr(float(t.at[c, "ap"])) + signe.get(c, "") if c in t.index else "—" for c in cases
+            )
+            + " |"
+        )
+    return lignes
+
+
+def _encodeurs(a: dict) -> list[str]:
+    x = a["encodeurs"]
+    if not x["tetes"]:
+        return []
+    lignes = [
+        "",
+        "### Les encodeurs, à têtes égales",
+        "",
+        f"Moyenne des {x['tetes']} têtes de la première vague finies pour les trois "
+        "encodeurs. Lecture ajoutée après les résultats, sans correction pour le nombre de "
+        "comparaisons : elle décrit, elle ne démontre pas.",
+        "",
+        "| | AP ou écart | Intervalle | Têtes en sa faveur |",
+        "|---|---|---|---|",
+    ]
+    for r in x["lignes"]:
+        nom = nommer(r["encodeur"]) + (f" moins {nommer(r['moins'])}" if r["moins"] else "")
+        lignes.append(
+            f"| {nom} | {fr(r['valeur'])} | [{fr(r['bas'])} ; {fr(r['haut'])}] | "
+            f"{r['tetes_premieres']} sur {x['tetes']} |"
+        )
+    return lignes
+
+
+def _entendus(a: dict) -> list[str]:
+    x = a["entendus"]
+    if not x or not x["lignes"]:
+        return []
+    n, p = x["effectifs"], x["points"]
+    lignes = [
+        "",
+        "### Perch a-t-il déjà entendu ces sons ?",
+        "",
+        f"Sur iNaturalist, {n['possible']} positifs ({p['possible']} points d'écoute) ont pu "
+        f"être appris par Perch 2.0, et {n['neuf']} ({p['neuf']} points) ne l'ont sans doute "
+        f"pas été : {x['apres']} mis en ligne après sa copie de mars 2025, d'autres sans "
+        "la qualité « recherche », seule prise. AUC : chance qu'un positif passe devant un des "
+        f"{n['negatif']} négatifs du jeu ; 0,5 = hasard.",
+        "",
+        "| Score | Positifs peut-être appris | Positifs sans doute jamais appris | Écart |",
+        "|---|---|---|---|",
+    ]
+    for r in x["lignes"]:
+        lignes.append(
+            f"| {nommer(r['combinaison']).replace('|', '·')} | {fr(r['possible'])} "
+            f"[{fr(r['possible_bas'])} ; {fr(r['possible_haut'])}] | {fr(r['neuf'])} "
+            f"[{fr(r['neuf_bas'])} ; {fr(r['neuf_haut'])}] | {fr(r['ecart'])} "
+            f"[{fr(r['bas'])} ; {fr(r['haut'])}] |"
+        )
+    return lignes
+
+
 def resume(a: dict) -> str:
     """RESUME.md : ce que les chiffres disent, avec la méthode et les limites."""
-    e, t, o, fr = a["fichiers"], a["table"], a["optimisme"], A.fr
+    e, t, o = a["fichiers"], a["table"], a["optimisme"]
+    reste = a["etats"][a["etats"]["etat"] != "fini"]
     n_points = e.loc[e["y"] == 1, "point"].nunique()
     lignes = [
         f"# Banc encodeurs × têtes de {a['projet']} : état des résultats", "",
@@ -419,10 +766,11 @@ def resume(a: dict) -> str:
         "modèle qui n'a rien appris de la publication de ce jeu ; moyenne des publications, à "
         f"poids égal. Un score au hasard donnerait {fr(float(t['hasard'].iloc[0]))}. Intervalle à "
         f"95 % : {a['tirages']} tirages avec remise des points d'écoute dans chaque jeu.", "",
+        *_manques(a, reste), *_corrections(a),
         f"**Limite** : {len(a['sources'])} publications seulement ; l'intervalle ne dit pas ce que "
         "donnerait une autre, ni une forêt de Guyane.", "",
     ]  # fmt: skip
-    if un_a_un := negatifs_un_a_un(e):
+    if un_a_un := [j for j in negatifs_un_a_un(e) if j not in ENTIERS]:
         lignes += [f"**Intervalle trop étroit** pour {', '.join(un_a_un)} : les négatifs y "
                    f"tiennent sur moins de {MIN_POINTS} points d'écoute ; ils sont donc tirés un à "
                    "un, comme s'ils venaient de lieux différents.", ""]  # fmt: skip
@@ -463,43 +811,103 @@ def resume(a: dict) -> str:
                       "grandeur.")  # fmt: skip
     lignes += ["", "Combinaison retenue par la règle écrite d'avance (la plus simple à moins d'une "
                f"erreur type de la meilleure) : **{nommer(o['retenue_par_la_regle'])}**. "
-               "Provisoire tant que toutes ne sont pas finies.",
+               + ("Provisoire : toutes ne sont pas finies." if len(reste) else
+                  "Toutes les combinaisons prévues sont finies."),
                "", "## Écarts appariés", ""]  # fmt: skip
     k = a["comparaisons"]
     for vague, g in k.groupby("vague") if len(k) else []:
         sig = g[g["significant_holm"]].sort_values("ecart", ascending=False)
         face = f"à {nommer(a['reference'])}" if vague == 1 else "à la même tête sans l'ajout"
         mieux, moins = sig[sig["ecart"] > 0], sig[sig["ecart"] < 0]
-        texte = (f"- Vague {vague} : {len(g)} comparaisons {face} ; après correction de Holm "
-                 f"(α = 0,05), {len(mieux)} meilleures et {len(moins)} moins bonnes")  # fmt: skip
+        texte = (f"- Vague {int(vague)} : {len(g)} comparaisons {face}, sur "
+                 f"{a['prevues'][int(vague)]} prévues ; après correction de Holm sur toutes celles "
+                 "prévues (α = 0,05), "
+                 f"{len(mieux)} meilleures et {len(moins)} moins bonnes")  # fmt: skip
+        if n := int(sig["au_seuil"].sum()):
+            texte += f", dont {n} au seuil"
         if len(mieux):
             texte += " ; meilleures : " + "; ".join(
                 f"{nommer(r.combinaison)} (+{fr(r.ecart)}, {r.publications_gagnees} "
                 f"publications sur {r.publications})" for r in mieux.head(10).itertuples()
             )  # fmt: skip
         lignes.append(texte + ".")
+        if (seuil := g[g["au_seuil"]].sort_values("p_holm")).shape[0]:
+            lignes.append(
+                "  - Verdict au seuil, qui peut changer avec le hasard du tirage ; à ne pas "
+                "compter comme démontré : "
+                + " ; ".join(
+                    f"{nommer(r.combinaison).replace('|', '·')} ({fr(r.ecart)}, p corrigée "
+                    f"{fr(r.p_holm, 3)})" for r in seuil.itertuples()
+                )
+                + "."
+            )  # fmt: skip
+    if a["sans_base"]:
+        lignes.append("- Sans comparaison, car la tête seule, ou l'un des encodeurs seuls, n'est "
+                      f"pas finie ({len(a['sans_base'])}) : "
+                      + " ; ".join(nommer(x).replace("|", "·") for x in a["sans_base"])
+                      + ".")  # fmt: skip
+    lignes += [*_tetes(a), *_encodeurs(a), *_entendus(a)]
     return "\n".join(lignes) + "\n"
 
 
-def ecrire(a: dict, dossier: Path) -> None:
-    for cle, nom in (("table", "tableau"), ("jeux", "jeux"), ("comparaisons", "comparaisons")):
+def ecrire(a: dict, dossier: Path, texte: bool = True) -> None:
+    dossier.mkdir(parents=True, exist_ok=True)
+    tables = {
+        "tableau": a["table"].reset_index(), "jeux": a["jeux"], "comparaisons": a["comparaisons"],
+        "encodeurs": pd.DataFrame(a["encodeurs"]["lignes"]),
+        "manques": a["etats"][a["etats"]["etat"] != "fini"],
+    }  # fmt: skip
+    for nom, d in tables.items():
         C.ecrire_atomique(dossier / f"{nom}.csv",
-                          lambda p, d=a[cle], i=cle == "table": d.to_csv(p, index=i))  # fmt: skip
-    C.ecrire_json(dossier / "optimisme.json", a["optimisme"] | {"jeux_marques": a["marques"]})
-    C.ecrire_atomique(dossier / "RESUME.md", lambda p: p.write_text(resume(a), encoding="utf-8"))
+                          lambda p, d=d: d.to_csv(p, index=False, float_format="%.5g"))  # fmt: skip
+    C.ecrire_json(dossier / "optimisme.json", a["optimisme"] | {
+        "jeux_marques": a["marques"], "fuites_du_plan_point": a["fuites"],
+        "deja_entendus": a["entendus"], "tirages": a["tirages"],
+    })  # fmt: skip
+    if texte:
+        C.ecrire_atomique(dossier / "RESUME.md",
+                          lambda p: p.write_text(resume(a), encoding="utf-8"))  # fmt: skip
+
+
+def publier(a: dict, rapport: Path, tables: Path) -> None:
+    """Tables dans `tables`/<Projet>/, et résumé à la place de la partie calculée du projet dans
+    `rapport`, entre ses deux repères ; le reste du rapport, écrit à la main, n'est pas touché."""
+    texte = rapport.read_text("utf-8")
+    debut, fin = (f"<!-- {m} {a['projet']} : calculé, ne pas éditer -->" for m in ("début", "fin"))
+    if texte.count(debut) != 1 or texte.count(fin) != 1:
+        raise SystemExit(f"{rapport} : repères de {a['projet']} absents ou en double")
+    avant, suite = texte.split(debut)
+    apres = suite.split(fin)[1]
+    bloc = "\n".join("#" + x if x.startswith("#") else x for x in resume(a).splitlines()[2:])
+    ecrire(a, tables / a["projet"], texte=False)
+    neuf = f"{avant}{debut}\n\n{bloc}\n\n{fin}{apres}"
+    C.ecrire_atomique(rapport, lambda p: p.write_text(neuf, encoding="utf-8"))
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--projet", required=True, choices=P.PROJETS)
     ap.add_argument("--tirages", type=int, default=TIRAGES)
-    ap.add_argument("--sortie", type=Path, default=P.SORTIE)
+    ap.add_argument("--sortie", type=Path, default=P.SORTIE, help="dossier du calcul, lu")
+    ap.add_argument("--analyse", type=Path, default=ANALYSE, help="dossier des tables, écrit")
+    ap.add_argument("--corrections", type=Path, default=L.CORRECTIONS,
+                    help="dossier des corrections_<Projet>.csv")  # fmt: skip
+    ap.add_argument("--fiches", type=Path, default=L.FICHES, help="fiches des sons d'iNaturalist")
+    ap.add_argument(
+        "--publier",
+        action="store_true",
+        help="écrire aussi resultats/<Projet>/ et la partie du projet de RAPPORT.md",
+    )
     args = ap.parse_args()
     P.console_utf8()
     t0 = time.time()
-    a = analyser(args.projet, args.sortie, args.tirages)
-    d = P.dossier(args.projet, args.sortie) / "analyse"
+    corrections = L.lire_corrections(args.corrections, args.projet)
+    a = analyser(args.projet, args.sortie, args.tirages, corrections=corrections,
+                 fiches=args.fiches, reprise=args.analyse / args.projet / "tirages")  # fmt: skip
+    d = args.analyse / args.projet
     ecrire(a, d)
+    if args.publier:
+        publier(a, ICI / "RAPPORT.md", ICI / "resultats")
     print(f"{len(a['table'])} combinaisons, {time.time() - t0:.0f} s : {d}")
 
 

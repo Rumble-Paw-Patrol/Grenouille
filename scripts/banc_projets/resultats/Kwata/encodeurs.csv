@@ -1,0 +1,7 @@
+encodeur,moins,valeur,bas,haut,tetes_premieres
+birdnet-bacpipe1.3.5,,0.47571,0.37233,0.63799,0
+perch_v2-bacpipe1.3.5,,0.59002,0.48527,0.72171,20
+birdnet_v3_0-3.0.1,,0.52916,0.41999,0.6747,4
+perch_v2-bacpipe1.3.5,birdnet-bacpipe1.3.5,0.11431,0.039146,0.16657,24
+birdnet_v3_0-3.0.1,birdnet-bacpipe1.3.5,0.053445,-0.0023128,0.089721,21
+birdnet_v3_0-3.0.1,perch_v2-bacpipe1.3.5,-0.060867,-0.10704,-0.0099198,4

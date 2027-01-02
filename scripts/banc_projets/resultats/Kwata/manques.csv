@@ -1,0 +1,11 @@
+vague,encodeur,tete,plan,etat,detail
+1,birdnet-bacpipe1.3.5,logistic_l1,point,manque,
+1,birdnet-bacpipe1.3.5,logistic_elasticnet,jeu,manque,
+1,birdnet-bacpipe1.3.5,logistic_elasticnet,point,manque,
+1,perch_v2-bacpipe1.3.5,logistic_l1,jeu,manque,
+1,perch_v2-bacpipe1.3.5,logistic_l1,point,manque,
+1,perch_v2-bacpipe1.3.5,logistic_elasticnet,jeu,manque,
+1,perch_v2-bacpipe1.3.5,logistic_elasticnet,point,manque,
+1,birdnet_v3_0-3.0.1,logistic_l1,point,manque,
+1,birdnet_v3_0-3.0.1,logistic_elasticnet,jeu,manque,
+1,birdnet_v3_0-3.0.1,logistic_elasticnet,point,manque,
