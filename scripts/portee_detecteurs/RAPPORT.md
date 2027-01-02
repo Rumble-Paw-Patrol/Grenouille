@@ -103,7 +103,7 @@ L'écart entre lignes n'est mesuré nulle part. Il faut donc commencer par 4 lig
 
 ## Limites
 
-- **La perte de la forêt a été mesurée sur 100 m** et prolongée ici plus de dix fois plus loin. Nous n'avons lu que le résumé, des extraits et la page des programmes, pas l'article entier : 0,018 et 0,020 viennent d'extraits, et l'incertitude publiée n'est pas reprise.
+- **La perte de la forêt a été mesurée sur 100 m** et prolongée ici plus de dix fois plus loin. Nous n'avons lu que le résumé, des extraits et la page des programmes, pas l'article entier : 0,018 et 0,020 viennent d'extraits, un autre extrait dit 0,019 ± 0,001 au sonomètre en Guyane, et cette incertitude n'est pas reprise.
 - **Force et durée du tir** : valeurs tirées de tableaux et d'extraits, mesurées sur le côté du canon et pas toujours dans les mêmes conditions. Derrière le tireur, le son est plus faible d'environ 15 dB. Près du canon, l'onde perd un peu plus que 6 dB par doublement, ce que le modèle ignore.
 - **Étalonnage** : la sensibilité est celle du Song Meter Mini 2 ; nos appareils sont de la première version.
 - **Ni relief, ni vent, ni température selon la hauteur, ni vraie réverbération.**

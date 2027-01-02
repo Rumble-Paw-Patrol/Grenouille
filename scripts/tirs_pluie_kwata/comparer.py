@@ -61,6 +61,11 @@ import numpy as np
 import pandas as pd
 
 RACINE = Path(__file__).resolve().parents[2]
+_SEUILS = RACINE / "scripts" / "seuils_projets"
+if str(_SEUILS) not in sys.path:
+    sys.path.append(str(_SEUILS))
+from points_savane import vrais_points  # noqa: E402
+
 SORTIES = RACINE / "documentation" / "tirs-pluie-kwata" / "comparaison"
 PUBLIES = ("Gunshot", "Rain", "Kwata")  # comparaisons publiées dans SORTIES (F45)
 RAPPELS = (0.5, 0.8, 0.9, 0.95, 1.0)
@@ -151,6 +156,17 @@ def ap(y: np.ndarray, s: np.ndarray) -> float:
     if not len(y) or y.min() == y.max():
         return float("nan")
     return float(average_precision_score(y, s))
+
+
+def points_de_tirage(points: pd.Series, savane: np.ndarray) -> np.ndarray:
+    """Points tirés avec remise pour l'intervalle. `savane` : lignes du jeu Savane (Gunshot
+    publié seulement), dont les 18 noms « site/micro » de la base sont ramenés à cinq vrais
+    points (`seuils_projets/points_savane.py`, n° 336), car les mêmes tirs y portent plusieurs
+    noms ; ailleurs, et dans un autre détecteur, rien ne change."""
+    out = points.astype(str).to_numpy(dtype=object)
+    if savane.any():
+        out[savane] = vrais_points("savane/" + points[savane].astype(str))
+    return out
 
 
 def ap_ic(t: pd.DataFrame, rng: np.random.Generator) -> tuple[float, float, float, int]:
@@ -296,6 +312,11 @@ def main(argv: list[str] | None = None) -> list[Path]:
         help="rapport Markdown écrit ; défaut : documentation/tirs-pluie-kwata/comparaison/"
         "<nom>.md pour Gunshot, Rain et Kwata, <rapports du détecteur>/comparaison/<nom>.md sinon "
         "(<nom>_<code>.md à plusieurs cibles, comme pour --sortie sans --cible)",
+    )  # fmt: skip
+    p.add_argument(
+        "--scores", type=Path,
+        help="dossier du score de chaque fichier (fichiers.parquet) ; défaut : <rapports du "
+        "détecteur>/comparaison, à changer quand ce disque est en lecture seule",
     )  # fmt: skip
     a = p.parse_args(argv)
     sys.path.insert(0, str(RACINE))
@@ -544,10 +565,12 @@ def comparer(
         print(f"{c} : {n} fichiers notés écartés, faute d'être notés par tous les concurrents")
     fichiers = {c: f.loc[sorted(communs)].reset_index() for c, f in fichiers.items()}
     ref = next(iter(fichiers.values()))
+    savane = (ref["jeu"] == "savane").to_numpy() & (publie and nom == "Gunshot")
+    unites = points_de_tirage(ref["point"], savane)
     rng = np.random.default_rng(20261207)
     resume, hasard = [], {}
-    for c, f in fichiers.items():
-        est, lo, hi, valides = ap_ic(f, rng)
+    for c, f in fichiers.items():  # mêmes fichiers, même ordre : `unites` va avec chacun
+        est, lo, hi, valides = ap_ic(f.assign(point=unites), rng)
         moy, mlo, mhi, n_eval = moyenne_par_jeu(f, rng)
         nf = fenetres[c]
         hasard[c] = niveau_hasard(nf[nf["recording_id"].isin(communs)], rng)
@@ -571,14 +594,22 @@ def comparer(
             + ", ".join(f"{c} {milliers(n)}" for c, n in hors_communs.items())
             + "."
         )
-    n_points = ref["point"].nunique()
+    n_points = pd.Series(unites).nunique()
+    detail = ""
+    if savane.any():
+        noms_savane = ref.loc[savane, "point"].nunique()
+        vrais = pd.Series(unites[savane]).nunique()
+        detail = (
+            f" (les {noms_savane} noms de la savane ramenés à ses {vrais} vrais points : "
+            "deux séances de tir et trois dates d'orage)"
+        )
     evaluables = sum(np.isfinite(v) for v in ap_par_jeu(ref.assign(score=0.0)).values())
     cv = any("CV par point" in c for c in fenetres)
     jeu_ecarte = any("jeu tenu à l'écart" in c for c in fenetres)
     lignes = [
         f"# Comparaison des concurrents de {nom} sur ses jeux annotés",
         "",
-        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}{f' --cible {code}' if suffixe else ''}` (ne pas éditer).{ecartes} Vérité : les annotations des {jeux_txt} importées dans la base de {nom} (cible `{code}`), jamais celles {des_sites}. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
+        f"Généré le {date.today():%d/%m/%Y} par `uv run python scripts/tirs_pluie_kwata/comparer.py --detecteur {appel}{f' --cible {code}' if suffixe else ''}` (ne pas éditer).{ecartes} Vérité : les annotations des {jeux_txt} importées dans la base de {nom} (cible `{code}`), jamais celles {des_sites}. AP = précision moyenne (aire sous la courbe précision-rappel) : aucune notion de seuil, elle résume le classement des scores ; une AP se compare au niveau du hasard (colonne « hasard » : l'AP du même concurrent quand ses scores de fenêtres sont permutés), qui s'écarte de la part de positifs quand positifs et négatifs n'ont pas le même nombre de fenêtres par fichier (plus haut si les positifs en ont plus, plus bas sinon). Unité commune : le fichier (score = maximum de ses fenêtres), {len(ref)} fichiers notés par tous les concurrents, dont {n_pos} positifs ({pourcent(n_pos / max(len(ref), 1), 0)}), {n_points} points{detail}, {ref['jeu'].nunique()} jeux, dont {evaluables} évaluables seuls (les deux classes).",
         "",
         f"**Réserve générale** : ces jeux ne sont pas {sites}. "
         + (
@@ -688,6 +719,14 @@ def comparer(
         "- Perch 2.0 a appris sur xeno-canto, iNaturalist, le Tierstimmenarchiv et FSD50K (`protocole.md`) : " + perch,
         "- Doublons entre jeux : ceux aux mêmes octets, ou aux mêmes échantillons une fois décodés (WAV et FLAC), sont retirés à la préparation (`preparer_jeux.py`, voir `documentation/tirs-pluie-kwata/jeux-importes.md`), comme les fuites connues ; un même son réencodé avec perte (MP3 republié d'un site à l'autre) n'est pas détecté, et peut être appris dans un jeu et noté dans un autre.",
     ]
+    if savane.any():
+        lignes += [
+            "- Savane : trois armes tirées dans le même enregistrement, pris à deux distances à la fois ; la base compte donc plusieurs fois les mêmes coups. L'intervalle tire ses vrais points entiers. Deux séances de tir disent pourtant très peu d'une troisième : aucun intervalle n'est donné pour la savane seule.",
+        ]
+        if cv:
+            lignes.append(
+                "- Les lignes « CV par point » viennent de plis faits avec les anciens noms : le même tir de savane y est des deux côtés d'un pli, et leur AP y est trop belle. Pour la logistique sur Perch 2.0, elle passe de 0,95 à 0,74 en savane quand les points sont corrigés (`documentation/tirs-pluie-kwata/jeux-importes.md`) ; les deux têtes BirdNET n'ont pas été recalculées. Les lignes « jeu tenu à l'écart » et « sans entraînement » ne dépendent pas de ces plis."
+            )
     if non_montrees:
         lignes.append(
             f"- Têtes du clic 2 non montrées ({'; '.join(non_montrees)}) : seules la logistique et la tête que le benchmark du clic 2 dit meilleure qu'elle après correction de Holm, s'il y en a une, sont montrées. Garder la meilleure AP sur les scores mêmes qu'on publie serait optimiste : 12 têtes au hasard sur 30 fichiers en donnent une à 0,58 pour un hasard à 0,33."
@@ -698,7 +737,7 @@ def comparer(
         lignes.append("- Logits de Perch absents : pas de concurrent sans entraînement.")
     sortie.parent.mkdir(parents=True, exist_ok=True)
     sortie.write_text("\n".join(lignes) + "\n", encoding="utf-8")
-    scores = config_path(cfg, "reports") / "comparaison"
+    scores = a.scores or config_path(cfg, "reports") / "comparaison"
     scores.mkdir(parents=True, exist_ok=True)
     pd.concat([f.assign(concurrent=c) for c, f in fichiers.items()]).to_parquet(
         scores / f"fichiers{suffixe}.parquet", index=False

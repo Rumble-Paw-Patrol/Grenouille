@@ -1,6 +1,6 @@
 # Reconnaître un kwata à l'oreille
 
-Le kwata (*Ateles paniscus*, atèle noir) est le seul atèle de Guyane. Ce guide prépare l'oreille avant d'écouter nos enregistrements. **Regarder les images ne suffit pas** : ouvrez chaque son par les liens de [la page des sources](sources.md), au moment indiqué, puis essayez [la planche de dix extraits](planche.md).
+Le kwata (*Ateles paniscus*, atèle noir) est le seul atèle de Guyane. Ce guide prépare l'oreille avant d'écouter nos enregistrements. **Regarder les images ne suffit pas** : ouvrez chaque son par les liens de [la page des sources](sources.md), au moment indiqué, puis essayez [la planche de dix extraits](planche.md). Avant d'ouvrir la file, lisez [les formes qui trompent Perch dans nos forêts](../pieges/guide.md).
 
 **La règle.** Le premier cri qu'on croit être d'un kwata est réécouté et validé par une personne qui connaît l'espèce sur le terrain, nommée avant de commencer. Tant qu'elle n'a pas dit oui, le cri est noté « kwata douteux », et aucune présence n'est annoncée. Un score d'ordinateur ne remplace pas cette écoute.
 

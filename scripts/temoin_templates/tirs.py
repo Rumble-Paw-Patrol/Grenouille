@@ -28,6 +28,7 @@ from mesure import (
     connecter,
     decision,
     enregistrer,
+    points_justes,
     scores_templates,
     tete,
     unitaires,
@@ -67,7 +68,9 @@ def echantillon(f: pd.DataFrame) -> pd.DataFrame:
 
 
 def reserve(f: pd.DataFrame) -> pd.DataFrame:
-    """40 tirs par jeu, tirés d'avance, un par point tant qu'il en reste."""
+    """40 tirs par jeu, tirés d'avance, un par point tant qu'il en reste. Les noms de la base
+    suffisent ici : en savane, ils donnent 21 tirs d'une séance et 19 de l'autre. Les changer
+    changerait les templates, donc toutes les corrélations."""
     rng, out = np.random.default_rng(GRAINE), []
     for j in D.JEUX:
         g = f[(f["jeu"] == j) & (f["y"] == 1)]
@@ -120,6 +123,7 @@ def embeddings(cfg: dict, base, f: pd.DataFrame) -> np.ndarray:
 def noter(f: pd.DataFrame, X: np.ndarray, jeux: list[str]) -> None:
     nu, repere = f["logit"].to_numpy(), f["tete"].to_numpy()
     res = reserve(f)
+    justes = points_justes(res["jeu"], res["point"])  # exemples : un par séance, puis un deuxième
     src_f = pd.Series(f.index, index=f["recording_id"])[res["recording_id"]].to_numpy()
     lots = [np.load(SORTIE / f"tirs_correlations_{j}.npz") for j in D.JEUX]
     c = {v: np.concatenate([a[v] for a in lots]) for v in REGLAGES}  # `f` est rangé par jeu
@@ -143,7 +147,7 @@ def noter(f: pd.DataFrame, X: np.ndarray, jeux: list[str]) -> None:
         regles.append((juge, "Perch nu", 0, *decision(nu[la], nu[app], poids, y)))
         for k in TAILLES:
             for _ in range(TIRAGES):
-                choix = src[T.choisir(res["point"].to_numpy()[src], k, rng,
+                choix = src[T.choisir(justes[src], k, rng,
                                       res["jeu"].to_numpy()[src])]  # fmt: skip
                 for v in c:
                     a, b = scores_templates(c[v][la], c[v][app], poids, choix)

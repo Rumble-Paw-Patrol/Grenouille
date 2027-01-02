@@ -79,6 +79,16 @@ def decision(s: np.ndarray, fonds: np.ndarray, poids: np.ndarray, y: np.ndarray)
     return float(haut[y == 1].mean()), float(haut[y == 0].mean())
 
 
+def points_justes(jeu, points) -> np.ndarray:
+    """Points d'écoute, ceux de la savane ramenés à ses deux séances de tir et trois dates d'orage
+    (`points_savane`). `jeu` : un nom, ou un par point ; un point s'écrit avec ou sans ce nom."""
+    p = pd.Series(np.asarray(points)).astype(str)
+    ici = np.broadcast_to(np.asarray(jeu) == "savane", len(p))
+    nus = p[ici].str.removeprefix("savane/")
+    p[ici] = vrais_points("savane/" + nus)
+    return p.to_numpy()
+
+
 # --- Résumé ---------------------------------------------------------------------------------------
 
 
@@ -160,8 +170,7 @@ def charger(cible: str) -> dict[str, dict]:
     for f in sorted(SORTIE.glob(f"{cible}_scores_*.npz")):
         z = np.load(f)
         m = {(c.split("|")[0], int(c.split("|")[1])): z[c] for c in z.files if "|" in c}
-        jeu, groupe = f.stem.split("_scores_")[1], z["groupe"]
-        if jeu == "savane":  # deux séances de tir et trois dates d'orage seulement
-            groupe = vrais_points([f"savane/{g}" for g in groupe])
-        jeux[jeu] = {"y": z["y"], "groupe": groupe, "poids": z["poids"], "m": m}
+        jeu = f.stem.split("_scores_")[1]
+        jeux[jeu] = {"y": z["y"], "groupe": points_justes(jeu, z["groupe"]),
+                     "poids": z["poids"], "m": m}  # fmt: skip
     return jeux

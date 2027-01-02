@@ -5,10 +5,10 @@
 ## En bref
 
 - **Le témoin par templates fait moins bien que Perch 2.0 utilisé sans aucun exemple.** À huit templates, sa précision moyenne (AP) est de 0,49 contre 0,78 sur les atèles, et de 0,42 contre 0,77 sur les tirs. Il n'est donc pas proposé comme détecteur.
-- **À huit exemples, les mêmes pour les deux, la logistique sur Perch est devant (+0,16 dans les deux cas), mais l'écart n'est pas démontré** après correction (p = 0,15). À vingt exemples, l'écart est du même ordre ou plus grand (+0,19 sur les atèles, +0,15 sur les tirs) et son intervalle exclut zéro. Ce second résultat décrit seulement : il ne fait pas partie des comparaisons prévues pour décider, et il n'est pas corrigé.
-- **Ajouter des templates n'aide presque pas** : de 1 à 20, l'AP passe de 0,48 à 0,53 sur les atèles et de 0,42 à 0,44 sur les tirs. La logistique, elle, passe de 0,57 à 0,72 et de 0,38 à 0,59.
+- **À huit exemples, les mêmes pour les deux, la logistique sur Perch est devant (+0,16 dans les deux cas), mais l'écart n'est pas démontré** après correction (p = 0,15). À vingt exemples, l'écart est du même ordre ou plus grand (+0,19 sur les atèles, +0,16 sur les tirs) et son intervalle exclut zéro. Ce second résultat décrit seulement : il ne fait pas partie des comparaisons prévues pour décider, et il n'est pas corrigé.
+- **Ajouter des templates n'aide presque pas** : de 1 à 20, l'AP passe de 0,48 à 0,53 sur les atèles et de 0,42 à 0,44 sur les tirs. La logistique, elle, passe de 0,57 à 0,72 et de 0,38 à 0,60.
 - **Le choix des exemples compte beaucoup quand on en a peu** : avec un seul template, huit tirages sur dix donnent une AP entre 0,38 et 0,56 sur les atèles, entre 0,29 et 0,55 sur les tirs.
-- **Le seuil ne se transporte pas d'un jeu à l'autre.** Un réglage prévu pour 10 % de fausses alarmes en donne de 1 à 39 % avec huit templates, et de 0 à 73 % avec Perch.
+- **Le seuil ne se transporte pas d'un jeu à l'autre.** Un réglage prévu pour 10 % de fausses alarmes en donne de 1 à 38 % avec huit templates, et de 0 à 73 % avec Perch.
 
 Les jeux sont publics, aucun ne vient de nos sites. Rien ici ne donne un nombre de fausses alarmes par jour en Guyane.
 
@@ -33,7 +33,7 @@ Les barres montrent l'étendue de huit tirages d'exemples sur dix.
 |---|---|---|---|---|---|---|---|---|
 | Templates | 0,48 | 0,49 | 0,49 | 0,53 | 0,42 | 0,43 | 0,42 | 0,44 |
 | Ressemblance selon Perch, mêmes exemples | 0,57 | 0,59 | 0,59 | 0,62 | 0,41 | 0,55 | 0,58 | 0,57 |
-| Logistique sur Perch, mêmes exemples | 0,57 | 0,62 | 0,65 | 0,72 | 0,38 | 0,54 | 0,58 | 0,59 |
+| Logistique sur Perch, mêmes exemples | 0,57 | 0,62 | 0,65 | 0,72 | 0,38 | 0,54 | 0,58 | 0,60 |
 | Perch sans exemple | 0,78 | | | | 0,77 | | | |
 | Logistique, tous les exemples | 0,80 | | | | 0,57 | | | |
 
@@ -44,18 +44,18 @@ Les zoos n'ont que 18 positifs : « 20 » y veut dire 18, en un seul tirage.
 | Templates contre | Cible | Écart d'AP [95 %] | p corrigée (Holm) | Verdict |
 |---|---|---|---|---|
 | Perch sans exemple | atèles | −0,29 [−0,43 ; −0,11] | 0,012 | moins bien |
-| Perch sans exemple | tirs | −0,34 [−0,41 ; −0,21] | 0,008 | moins bien |
+| Perch sans exemple | tirs | −0,35 [−0,41 ; −0,22] | 0,008 | moins bien |
 | logistique, mêmes exemples | atèles | −0,16 [−0,30 ; 0,02] | 0,15 | pas d'écart démontré |
-| logistique, mêmes exemples | tirs | −0,16 [−0,27 ; 0,02] | 0,15 | pas d'écart démontré |
+| logistique, mêmes exemples | tirs | −0,16 [−0,26 ; 0,01] | 0,15 | pas d'écart démontré |
 
-- **À vingt exemples, la logistique se détache davantage.** L'écart des templates est de −0,19 [−0,30 ; −0,07] sur les atèles (p = 0,006) et de −0,15 [−0,24 ; −0,04] sur les tirs (p = 0,006). Ces p ne sont pas corrigées et ces comparaisons ne décidaient pas : elles décrivent. Sur les atèles, « vingt » vaut 18 exemples et un seul tirage quand ils viennent des zoos.
+- **À vingt exemples, la logistique se détache davantage.** L'écart des templates est de −0,19 [−0,30 ; −0,07] sur les atèles (p = 0,006) et de −0,16 [−0,25 ; −0,03] sur les tirs (p = 0,017). Ces p ne sont pas corrigées et ces comparaisons ne décidaient pas : elles décrivent. Sur les atèles, « vingt » vaut 18 exemples et un seul tirage quand ils viennent des zoos.
 - **Atèles : les templates dépassent à peine le hasard.** À trois templates, l'écart au hasard est de +0,08 [−0,02 ; 0,22] ; il n'est net qu'à vingt (+0,12 [0,05 ; 0,23]). Sur les huit *A. paniscus* de terrain, aucune méthode à trois exemples de zoo ne s'écarte nettement du hasard (chance de les classer devant un autre primate : 0,56 pour les templates, 0,63 pour la ressemblance selon Perch, 0,56 pour la logistique). Perch sans exemple fait 0,90.
 - **Ce chiffre de Perch est optimiste sur les atèles** : il a sans doute appris ces enregistrements mêmes, avec leur nom d'espèce.
 - **Tirs : ils dépassent nettement le hasard** (+0,30 [0,12 ; 0,43] à trois templates), surtout grâce au Vietnam (0,87). Albufera reste proche du hasard (0,29 pour 0,24).
 
 **Variantes, décrites seulement.** Elles ont été regardées sur les mêmes données, donc leur gain est optimiste.
 
-- Garder le fond de l'enregistreur aide les tirs : 0,59 au lieu de 0,42 à huit templates (+0,17 [0,07 ; 0,28]), autant que la logistique avec les mêmes exemples. Cela reste sous Perch sans exemple (−0,17 [−0,25 ; −0,07]). Sur les atèles, rien ne change. Notre choix de retirer le fond était donc mauvais pour les tirs.
+- Garder le fond de l'enregistreur aide les tirs : 0,59 au lieu de 0,42 à huit templates (+0,17 [0,08 ; 0,28]), autant que la logistique avec les mêmes exemples. Cela reste sous Perch sans exemple (−0,17 [−0,25 ; −0,06]). Sur les atèles, rien ne change. Notre choix de retirer le fond était donc mauvais pour les tirs.
 - Un template de 2 s semble mieux convenir aux atèles que 1 s (0,57 contre 0,49 à huit templates), sans que l'écart soit démontré (+0,08 [−0,05 ; 0,19]).
 - Prendre la moyenne des templates, ou ne garder que les sources fortes, ne change rien de net.
 
@@ -101,7 +101,7 @@ Les températures sont essayées à 20 dB ; les niveaux, à 0 °C d'écart. L'ef
 3. **Garder les templates comme second tri**, surtout pour un chant simple et répété, à bande étroite. Écouter le haut des deux listes : deux méthodes qui se trompent différemment donnent plus de chances de trouver. C'est un raisonnement, pas une mesure.
 4. **Dater les cris à l'oreille avant tout**, et prendre les trois exemples dans trois collectes différentes si possible (d'autres auteurs, une autre région, un autre matériel), sinon dans trois lieux : changer seulement de lieu dans une même collecte n'apporte aucun gain démontré ([mesure](../../documentation/nouvelle-cible.md)). Régler l'écart de hauteur permis sur ce que l'on sait de l'espèce : environ 500 Hz (`--tolerance 5`) si les chanteurs diffèrent de plusieurs centaines de hertz, comme chez *A. blanci* ; aucun (`--tolerance 0`) si la hauteur est connue pour être fixe, car la tolérance fait alors manquer des chants faibles. Si l'on ne sait pas, ce qui est le cas avec trois enregistrements, faire les deux listes et écouter le haut de chacune. Cette dernière consigne est un raisonnement, pas une mesure.
 5. **Ne rien décider par un seuil.** Un silence ne prouve pas l'absence, un score haut ne prouve pas la présence. Un seuil se règle sur des fonds de nos lieux.
-6. **De 5 à 30 positifs écoutés, la logistique peut aider à trier, sans la croire meilleure d'avance ; à partir de 30, sur 5 points d'écoute au moins, on peut la juger.** Ce sont les paliers de [documentation/nouvelle-cible.md](../../documentation/nouvelle-cible.md). Elle profite des nouveaux exemples ; les templates, presque pas. Mais si Perch a une classe pour l'espèce (point 1), cette classe reste devant avec vingt exemples (0,78 contre 0,72 pour les atèles, 0,77 contre 0,59 pour les tirs), et même avec tous les exemples pour les tirs (0,57 avec le réglage du kit ; 0,74 avec une régularisation choisie en écartant des jeux entiers, [étude](../tete_partant_de_perch/RAPPORT.md)). Sans classe, la logistique dépasse la ressemblance selon Perch sur les atèles (0,72 contre 0,62) et fait presque pareil sur les tirs (0,59 contre 0,57) ; ces deux écarts n'ont pas été testés. Comparer donc les deux sur des écoutes de nos lieux avant de changer.
+6. **De 5 à 30 positifs écoutés, la logistique peut aider à trier, sans la croire meilleure d'avance ; à partir de 30, sur 5 points d'écoute au moins, on peut la juger.** Ce sont les paliers de [documentation/nouvelle-cible.md](../../documentation/nouvelle-cible.md). Elle profite des nouveaux exemples ; les templates, presque pas. Mais si Perch a une classe pour l'espèce (point 1), cette classe reste devant avec vingt exemples (0,78 contre 0,72 pour les atèles, 0,77 contre 0,60 pour les tirs), et même avec tous les exemples pour les tirs (0,57 avec le réglage du kit ; 0,74 avec une régularisation choisie en écartant des jeux entiers, [étude](../tete_partant_de_perch/RAPPORT.md)). Sans classe, la logistique dépasse la ressemblance selon Perch sur les atèles (0,72 contre 0,62) et fait presque pareil sur les tirs (0,60 contre 0,57) ; ces deux écarts n'ont pas été testés. Comparer donc les deux sur des écoutes de nos lieux avant de changer.
 
 Commande, à partir d'extraits annotés (`chemin, debut_s, fin_s, point`) :
 
@@ -115,7 +115,7 @@ uv run --no-sync python scripts/temoin_templates/temoin.py --exemples exemples.c
 
 ## Limites
 
-- Deux jeux d'atèles et quatre de tirs : les intervalles valent pour ces jeux, pas pour un nouveau lieu. Albufera n'a qu'un point d'écoute : tirer les points n'y change rien, et son incertitude n'est pas comptée. En tirant ses sons un par un, calcul fait après coup, l'écart des tirs devient [−0,42 ; −0,21] contre Perch sans exemple et [−0,27 ; 0,00] contre la logistique (p = 0,06 avant correction, 0,07 dans le calcul prévu) : les deux verdicts restent les mêmes. En savane, il n'y a que deux séances de tir et trois dates d'orage : elles sont tirées entières depuis le 2 janvier, ce qui élargit un peu les intervalles des tirs sans changer un verdict. Les exemples y sont encore choisis selon les noms de la base.
+- Deux jeux d'atèles et quatre de tirs : les intervalles valent pour ces jeux, pas pour un nouveau lieu. Albufera n'a qu'un point d'écoute : tirer les points n'y change rien, et son incertitude n'est pas comptée. En tirant ses sons un par un, calcul fait après coup, l'écart des tirs devient [−0,42 ; −0,21] contre Perch sans exemple et [−0,27 ; 0,01] contre la logistique (p = 0,07 avant correction, comme dans le calcul prévu) : les deux verdicts restent les mêmes. En savane, il n'y a que deux séances de tir et trois dates d'orage : elles sont tirées entières depuis le 2 janvier, ce qui élargit un peu les intervalles des tirs sans changer un verdict. Les exemples pris en savane alternent aussi entre les deux séances, au lieu de suivre les douze noms de la base. Cela ne change rien à un et à trois exemples, où la savane n'en donne qu'un au plus ; à huit et à vingt, l'AP moyenne bouge de 0,006 au plus et aucun verdict ne change. Deux séances disent pourtant très peu d'une troisième.
 - Les exemples sont tirés au hasard. Un humain qui les choisit à l'oreille ferait sans doute mieux, pour toutes les méthodes.
 - C est fixé à 0,01 pour la logistique, faute d'exemples pour le choisir.
 - Trois quarts des négatifs de tirs n'ont pas été lus (3 866 fichiers sur 11 452 l'ont été) ; l'AP en tient compte par des poids, pas son intervalle.

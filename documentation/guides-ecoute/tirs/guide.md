@@ -1,6 +1,6 @@
 # Reconnaître un coup de feu à l'écoute
 
-Pour les 160 extraits de la file des tirs. Ce guide résume le protocole d'écoute (`protocole.md`, dépôt interne), qui fait foi. Ensuite, [dix extraits pour s'entraîner](planche.md). **La file peut ne contenir aucun tir** : ne rien trouver est un résultat.
+Pour les 160 extraits de la file des tirs. Ce guide résume le protocole d'écoute (`protocole.md`, dépôt interne), qui fait foi. Ensuite, [dix extraits pour s'entraîner](planche.md) (fichier `planche.md`), puis, avant d'ouvrir la file, [les formes qui trompent Perch dans nos forêts](../pieges/guide.md) (fichier `../pieges/guide.md`). **La file peut ne contenir aucun tir** : ne rien trouver est un résultat.
 
 ## À quoi ressemble un tir
 
