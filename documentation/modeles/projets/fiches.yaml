@@ -1,0 +1,360 @@
+# Phrases des fiches de Gunshot, Rain et Kwata. Lu par scripts/modeles/fiches_projets.py, qui y joint
+# les chiffres de mesures.json et écrit README.md et une page par projet.
+#
+# Règle : aucun chiffre dans une phrase libre, sauf dans un nom de modèle ou de licence, l'année d'une
+# référence (champ provenance) et la liste commun.admis. Un chiffre venu d'un autre rapport s'écrit en
+# citation : `texte` (ce qui est affiché), `source` (fichier du dépôt) et `extrait` (le passage exact
+# de cette source, qui contient chaque nombre du texte). Le programme refuse le reste, dans tous les
+# champs. Il ne voit pas un nombre écrit en lettres : ne pas s'en servir pour donner une mesure.
+# {TIRAGES}, {MIN_POINTS} et {MIN_FICHIERS} sont remplacés par les réglages de mesures_projets.py.
+
+commun:
+  admis:  # chiffres qui ne sont pas des mesures : définitions, dates, référence, option
+    - "(2019, *Model Cards for Model Reporting*, FAT* '19, [doi 10.1145/3287560.3287596](https://doi.org/10.1145/3287560.3287596))"
+    - "rapport du 11 décembre"
+    - "intervalle à 95 %"
+    - "« pour trouver 80 % des positifs »"
+    - "code 1 au premier écart"
+    - "Elle vaut 1 quand"
+    - "https://zenodo.org/records/24362980/files/ACCEPTABLE_USE.txt"
+  reponse: >-
+    Aucun de ces modèles ne peut aujourd'hui affirmer qu'un tir, une averse ou un kwata est présent,
+    ni qu'il est absent : aucun n'a été jugé sur des sons de nos sites écoutés par quelqu'un. Les
+    sorties directes de Perch 2.0 servent déjà à choisir quoi écouter en premier. Les seuils rangés avec les têtes ne se
+    transportent pas : dans un jeu jamais appris, ils signalent souvent presque tout, ou au contraire
+    ratent la plus grande part de la cible. Un silence du modèle n'est donc jamais une absence.
+  lire:
+    - "**AP (précision moyenne)** : elle résume le classement des sons. Elle vaut 1 quand tous les sons avec la cible passent devant les autres, et le niveau du hasard quand l'ordre ne vaut rien. Elle se lit donc toujours à côté du hasard."
+    - "**Hors site** : mesurée sur un jeu de sons que nos têtes n'avaient pas appris, ni aucun autre jeu de la même publication. Les encodeurs (Perch, BirdNET) ont pu, eux, entendre certains de ces sons : chaque page dit ce qu'on en sait, et ce qu'on ignore. C'est la mesure qui compte. Une mesure à l'intérieur des jeux appris est optimiste."
+    - "**Seuil** : le score à partir duquel un passage est signalé. **Fausse alarme** : un passage signalé sans la cible."
+    - "**Publication** : un ou plusieurs jeux réunis par les mêmes auteurs, avec le même tri."
+    - "**Point d'écoute** : ce que le jeu permet de reconstituer, par exemple un jour au Belize, une arme à une distance en savane, un auteur sur iNaturalist, une bande d'archive dans un zoo."
+  methode:
+    - "Le plan suit les « model cards » de Mitchell et al. (2019, *Model Cards for Model Reporting*, FAT* '19, [doi 10.1145/3287560.3287596](https://doi.org/10.1145/3287560.3287596)), vérifié dans le texte : identité du modèle, usage prévu, facteurs, mesures, données d'évaluation, données d'apprentissage, résultats détaillés, considérations éthiques, réserves. Ici, les facteurs sont les jeux, et les résultats sont donnés jeu par jeu."
+    - "Une tête rangée a appris tous les jeux : il n'en reste aucun pour la juger elle-même. La mesure hors site juge donc sa recette : mêmes embeddings, même calcul, même régularisation, apprise sans la publication jugée. Limite : cette régularisation a été choisie avec tous les jeux."
+    - "Le rapport du 11 décembre (`documentation/tirs-pluie-kwata/comparaison/`) écarte un jeu à la fois. Pour la pluie, hardRain Brésil et Java viennent des mêmes auteurs, comme BE-Ambient et HTS-Forest : ces fiches écartent toute la publication, et chaque publication compte autant. Leurs moyennes diffèrent donc un peu de celles du rapport."
+    - "L'intervalle à 95 % vient de {TIRAGES} tirages avec remise des points d'écoute dans chaque jeu (des fichiers, quand une classe a moins de {MIN_POINTS} points d'écoute : il est alors trop étroit). Le hasard est calculé avec le vrai nombre de fenêtres de chaque fichier, car un fichier long a plus de chances d'avoir un score haut."
+    - "La colonne « pour trouver 80 % des positifs » lit le seuil sur le jeu jugé lui-même : elle compare les modèles, elle ne promet rien. Les colonnes « au seuil rangé » appliquent le seuil de la tête rangée à la tête apprise sans ce jeu : c'est un ordre de grandeur, car ce seuil a été choisi avec lui. Les règles de seuil pour un lieu nouveau sont étudiées à part, dans `scripts/seuils_projets/`."
+    - "Ces fiches décrivent les bases avec lesquelles les têtes ont appris. Des étiquettes et des points d'écoute ont été corrigés depuis dans `documentation/tirs-pluie-kwata/jeux-importes.md`, mais pas encore dans les bases : chaque page dit lesquels. L'effet sur l'AP hors site est calculé pour chaque modèle, têtes BirdNET comprises, en réapprenant les têtes sans les fichiers devenus douteux."
+  refaire:
+    - "Les mesures se refont depuis les bases, les têtes et les rapports rangés sur le disque des données, lus seulement. `--verifier` n'écrit rien et sort en code 1 au premier écart : mesure différente, page retouchée, base et tête en désaccord, citation disparue de sa source, licence changée."
+    - "La mesure hors site, elle, est relue dans les tables de `hors_publication.py`, trop longues à refaire chaque fois. Chaque table porte l'empreinte de la tête et des données dont elle vient. Le contrôle signale une table d'une autre tête, d'autres fichiers, d'autres étiquettes ou d'un autre découpage en fenêtres, un fichier qui a changé de point d'écoute ou de jeu dans la base, et une base annotée après l'apprentissage. L'effet des corrections vient d'un second passage du même programme, avec `--corrections` ; ses tables portent aussi l'empreinte de la liste des corrections. Après un nouvel import ou un réentraînement : refaire l'extraction, puis `hors_publication.py`, puis les fiches. Limite : des embeddings refaits sans réapprendre la tête ne sont pas vus."
+    - "Sans le disque des données, `--sans-donnees` refait les pages depuis [mesures.json](mesures.json) et contrôle les citations."
+    - "Le premier programme a besoin des données extraites par `scripts/banc_projets/extraire_projets.py`."
+  encodeurs:
+    perch_v2-bacpipe1.3.5: {licence: Apache 2.0}
+    birdnet-bacpipe1.3.5: {licence: "CC BY-NC-SA 4.0 d'après sa documentation, CC BY-NC 4.0 d'après probeBench ; non commerciale dans les deux cas"}
+    birdnet_v3_0-3.0.1: {licence: "Apache 2.0, avec des règles d'usage qui excluent le braconnage et la surveillance de personnes à leur insu, et demandent de respecter la vie privée ([texte des règles](https://zenodo.org/records/24362980/files/ACCEPTABLE_USE.txt))"}
+
+projets:
+  Gunshot:
+    titre: les coups de feu
+    cible: un coup de feu
+    reponse: >-
+      Non pour dire qu'on a chassé quelque part, ni qu'on n'y a pas chassé. Oui, avec la sortie
+      directe de Perch 2.0, pour choisir quels passages écouter en premier.
+    ethique:
+      - "**Sensible.** Un tir relié à un lieu et à une date peut mettre en cause quelqu'un. Une alerte du modèle n'est pas une preuve : on n'en parle qu'après une écoute, et jamais dans un document public avec le lieu."
+      - "À notre connaissance, Perch 2.0 n'a appris aucun de ces quatre jeux. Pour BirdNET 2.4 et BirdNET 3.0.1, nous ne savons pas : ce n'est pas vérifié."
+      - "Albufera n'a pas de licence : ses sons ne se redistribuent pas. L'accord de ses auteurs reste à demander avant de diffuser une tête qui les a appris."
+      - texte: "**Le jeu Vietnam se lit à part** : la durée seule y sépare les tirs des bruits. Recoupé à 3 secondes, il donne presque la même AP à la sortie de Perch (1,00 puis 0,99) ; les têtes n'ont pas été rejugées ainsi."
+        source: scripts/signal_tirs/RAPPORT.md
+        extrait: "Ils ont été recoupés à 3 secondes, et Perch a été recalculé dessus : son AP au Vietnam passe de 1,00 à 0,99."
+      - texte: "En savane, 200 extraits ne sont pas 200 tirs : les mêmes tirs ont souvent été enregistrés par deux appareils. Voir aussi les corrections, plus bas."
+        source: scripts/signal_tirs/RAPPORT.md
+        extrait: "En savane, 200 extraits ne sont pas 200 tirs."
+    corrections:
+      - texte: "En savane, les 18 points d'écoute du tableau n'en font que 5 : deux séances de tir et trois dates d'orage. Le même tir y est souvent enregistré deux fois."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "18 → 5 : deux séances de tir, trois dates d'orage"
+      - texte: "Conséquence : avec deux séances de tir seulement, l'intervalle affiché pour la savane est trop étroit et ne doit pas être cru."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "avec deux points de tir, l'intervalle de confiance de Savane seule ne vaut plus rien"
+      - "Réunir ces points d'écoute ne répare pas l'intervalle : avec si peu de séances, le tirage se fait fichier par fichier. Les intervalles « après corrections » du tableau ci-dessous restent donc trop étroits."
+      - texte: "Au Belize, 1 fond passe en douteux."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "points de Savane (2 316), 1 fond du Belize passé en douteux"
+      - texte: "En validation croisée à l'intérieur des jeux, l'AP de la tête de Perch 2.0 passe de 0,75 à 0,69 : les chiffres « dans les jeux appris » et la précision du seuil, plus bas, sont donc trop beaux. Ceux des deux têtes BirdNET sont touchés aussi, mais n'ont pas été recalculés."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "| Gunshot | logistique, CV par point | 0,75 [0,71 ; 0,81] | 0,69 [0,65 ; 0,79] |"
+    jeux:
+      albufera: {provenance: "García-de-la-Puente et al., EUSIPCO 2023 (lagune, Espagne)", licence: "aucune : usage interne", licence_lue: "aucune", sources: [coups_de_feu/albufera]}
+      belize: {provenance: "Katsis et al. 2022 (forêt, Belize)", licence: CC BY 4.0, licence_lue: CC BY 4.0, sources: [coups_de_feu/belize]}
+      savane: {provenance: "Wirén et Nordenram 2025 (savane, Afrique du Sud)", licence: CC BY 4.0, licence_lue: CC BY 4.0, sources: [coups_de_feu/savane]}
+      vietnam: {provenance: "Vu et al. 2024 (forêt, Vietnam)", licence: CC BY 4.0, licence_lue: CC BY 4.0, sources: [coups_de_feu/vietnam]}
+    modeles:
+      "perch:classe":
+        nom: "Sortie « coup de feu » de Perch 2.0"
+        usage: choisir quoi écouter
+        reponse: "C'est la référence du projet : on s'en sert pour trier les sons avant de les écouter, pas pour conclure."
+        sert:
+          - "Classer les passages d'un enregistrement, du plus au moins semblable à un tir, puis écouter les premiers."
+          - "Tirer une file d'écoute par tranches de score, scores bas compris, pour estimer ensuite combien de tirs elle rate."
+        ne_sert_pas:
+          - "Compter des tirs ou comparer la pression de chasse entre deux sites."
+          - "Conclure à l'absence de chasse quand rien ne dépasse."
+          - "Identifier l'arme ou la distance."
+        erreurs:
+          - texte: "Tirs faibles : au Belize, elle retrouve 63 % des 244 tirs qui dépassent le fond de moins de 20 dB, quand on laisse passer un négatif sur dix."
+            source: scripts/signal_tirs/RAPPORT.md
+            extrait: "il ne retrouve aucun des 244 tirs qui dépassent le fond de moins de 20 dB ; Perch en retrouve 63 %"
+          - texte: "Distance : en savane, avec la même règle, 97 % des 71 extraits à 10 m sont retrouvés, et 73 % des 22 extraits à 350 m."
+            source: scripts/signal_tirs/RAPPORT.md
+            extrait: "Perch retrouve 97 % des 71 extraits à 10 m et 73 % des 22 extraits à 350 m"
+          - texte: "Orage et pluie forte : en savane, les orages de deux nuits la trompent (21 et 24 % de leurs extraits signalés)."
+            source: scripts/signal_tirs/RAPPORT.md
+            extrait: "(21 et 24 % de leurs extraits)"
+          - texte: "Une part de son score au Belize vient d'une propriété des fichiers et non des tirs : son AP y passe de 0,62 à 0,52 quand on neutralise ce raccourci."
+            source: scripts/signal_tirs/RAPPORT.md
+            extrait: "l'AP de sa sortie y passe de 0,62 à 0,52 quand on le neutralise"
+      "perch:variante":
+        nom: "Plus haute des sorties « coup de feu » et « explosion » de Perch 2.0"
+        usage: aucun (pas mieux que la précédente)
+        reponse: "Ne pas l'utiliser à la place de la précédente : rien ne montre qu'elle fasse mieux."
+        sert:
+          - "Comparer : voir si des tirs sortent sous le nom « explosion »."
+        ne_sert_pas:
+          - "Tout ce que la sortie « coup de feu » ne sait pas faire non plus."
+        erreurs:
+          - "Mêmes erreurs que la sortie « coup de feu ». La classe « explosion » ajoute des fausses alarmes en savane, où les négatifs sont des orages."
+      "perch_v2-bacpipe1.3.5:head:v1":
+        nom: "Tête sur Perch 2.0 (Gunshot, v1)"
+        usage: non
+        reponse: "Non : sur des jeux jamais appris, elle classe moins bien que la sortie directe de Perch."
+        sert:
+          - "Point de comparaison, et point de départ quand des tirs et des fonds de nos sites auront été écoutés."
+        ne_sert_pas:
+          - "Chercher des tirs sur nos sites : la sortie directe de Perch fait mieux, sans apprentissage."
+          - "Annoncer la performance mesurée à l'intérieur des jeux appris."
+        erreurs:
+          - texte: "Elle a surtout retenu ces quatre jeux. Dans l'étude sur les coups de feu, son écart avec la sortie directe est de −0,19, de −0,24 à −0,13."
+            source: scripts/signal_tirs/RAPPORT.md
+            extrait: "La tête apprise sur Perch est elle-même moins bonne que la sortie directe (−0,19, de −0,24 à −0,13), comme dans le rapport du 11 décembre."
+          - texte: "Le Belize fait la plus grande part de ses exemples : ses sons s'arrêtent à 4 kHz, et leurs négatifs comprennent les fausses alarmes d'un autre détecteur."
+            source: documentation/tirs-pluie-kwata/jeux-importes.md
+            extrait: "(Belize s'arrête à 4 kHz, Savane à 8 kHz)"
+          - "Sa régularisation est la plus forte de la grille essayée : plus fort n'a pas été essayé."
+      "birdnet-bacpipe1.3.5:head:v1":
+        nom: "Tête sur BirdNET 2.4 (Gunshot, v1)"
+        usage: non
+        reponse: "Non : elle ne fait pas mieux que la sortie directe de Perch, et son résultat change beaucoup d'un jeu à l'autre."
+        sert:
+          - "Point de comparaison entre encodeurs."
+        ne_sert_pas:
+          - "Chercher ou compter des tirs sur nos sites."
+          - "Un usage commercial : la licence de BirdNET 2.4 l'interdit."
+        erreurs:
+          - "Au Belize, jeu le plus proche de notre cas (forêt tropicale), elle est nettement sous la sortie directe de Perch."
+          - "Les erreurs n'ont pas été étudiées son par son pour cet encodeur."
+      "birdnet_v3_0-3.0.1:head:v1":
+        nom: "Tête sur BirdNET 3.0.1 (Gunshot, v1)"
+        usage: non
+        reponse: "Non : son résultat change beaucoup d'un jeu à l'autre, et elle ne fait pas mieux que le hasard à Albufera."
+        sert:
+          - "Point de comparaison entre encodeurs. Son résultat au Belize mérite un nouvel essai quand nos sons seront écoutés."
+        ne_sert_pas:
+          - "Chercher ou compter des tirs sur nos sites."
+          - "Surveiller des personnes à leur insu : les règles d'usage de BirdNET 3.0.1 l'excluent, et demandent de respecter la vie privée. Un détecteur de tirs est directement concerné : l'emploi prévu est à faire valider avant toute mise en service ([texte des règles](https://zenodo.org/records/24362980/files/ACCEPTABLE_USE.txt))."
+        erreurs:
+          - "À Albufera, elle ne classe pas mieux que le hasard : elle ne se transporte pas partout."
+          - "Les erreurs n'ont pas été étudiées son par son pour cet encodeur."
+
+  Rain:
+    titre: la pluie
+    cible: de la pluie
+    reponse: >-
+      Oui pour noter à côté de chaque son une réponse « pluie » à comparer entre sons d'un même
+      enregistreur. Non pour jeter des sons, ni pour dire combien il a plu.
+    ethique:
+      - "Peu sensible : la pluie ne met personne en cause. Le risque est scientifique : écarter des sons « de pluie » pourrait faire disparaître des soirs où les grenouilles chantent."
+      - "ESC-50, BE-Ambient et HTS-Forest interdisent l'usage commercial ; les deux derniers demandent aussi le partage aux mêmes conditions. Une tête les a appris : son statut reste à éclaircir avant toute diffusion."
+      - "Perch 2.0 a pu entendre les sons d'ESC-50, qui viennent de Freesound. Pour BirdNET 2.4 et BirdNET 3.0.1, nous ne savons pas s'ils ont entendu certains de ces jeux : une fuite par Freesound est possible pour BirdNET 3.0.1, et n'a pas été vérifiée."
+      - texte: "Dans hardRain, la cible est la pluie forte. La pluie faible n'y est ni positive ni négative : ces mesures ne disent rien d'elle."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "la pluie faible n'y est ni positive ni négative"
+    corrections:
+      - texte: "Dans hardrain-bresil, les 14 points d'écoute n'en font que 13 : deux noms désignent le même enregistreur, et les sons sans pluie étaient rangés sous un faux lieu."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "14 → 13 enregistreurs"
+      - texte: "Dans htsforest, les 5 points d'écoute sont des lots d'étiquetage et non des lieux : ils n'en font que 1."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "5 paquets → 1 point"
+      - "Aucune étiquette ne change. La validation croisée à l'intérieur des jeux et la précision du seuil dépendent des anciens points d'écoute : elles n'ont pas été recalculées."
+    jeux:
+      beambient: {provenance: "CoarseSoundNet, Gebhard et al. 2026 (forêt tempérée)", licence: CC BY-NC-SA 4.0, licence_lue: CC BY-NC-SA 4.0, sources: [pluie/coarsesoundnet]}
+      edansa: {provenance: "EDANSA, Çoban et al. 2022 (toundra, Alaska)", licence: CC BY 4.0, licence_lue: CC BY 4.0, sources: [pluie/edansa]}
+      esc50: {provenance: "ESC-50, Piczak 2015 (sons de Freesound)", licence: CC BY-NC 3.0, licence_lue: CC BY-NC 3.0, sources: [pluie/esc50], connu_de_perch: true}
+      hardrain-bresil: {provenance: "hardRain, Metcalf et al. 2020 (forêt amazonienne, Brésil)", licence: CC BY 4.0, licence_lue: CC BY 4.0, sources: [pluie/hardrain]}
+      hardrain-java: {provenance: "hardRain, Metcalf et al. 2020 (Java)", licence: CC BY 4.0, licence_lue: CC BY 4.0, sources: [pluie/hardrain]}
+      htsforest: {provenance: "CoarseSoundNet, Gebhard et al. 2026", licence: CC BY-NC-SA 4.0, licence_lue: CC BY-NC-SA 4.0, sources: [pluie/coarsesoundnet]}
+      xavier2024: {provenance: "Xavier et al. 2024 (Amazonie, Brésil)", licence: CC BY 4.0, licence_lue: CC BY 4.0, sources: [pluie/xavier2024]}
+    modeles:
+      "perch:classe":
+        nom: "Sortie « pluie » de Perch 2.0"
+        usage: noter la pluie à côté du son
+        reponse: "Oui comme nombre noté à côté de chaque son, à comparer entre sons d'un même enregistreur ; non comme réponse « il pleut »."
+        sert:
+          - "Ajouter la pluie aux analyses de l'activité des grenouilles, comme une mesure parmi d'autres."
+          - "Choisir des sons à écouter pour régler un seuil sur place."
+        ne_sert_pas:
+          - "Écarter des enregistrements."
+          - "Donner des millimètres de pluie."
+          - "Comparer deux enregistreurs différents sans réglage."
+        erreurs:
+          - "Un cours d'eau ressemble à de la pluie et fait monter cette sortie."
+          - texte: "Un seuil de pluie réglé ailleurs ne se transporte pas d'un enregistreur à l'autre."
+            source: scripts/signal_pluie/RAPPORT.md
+            extrait: "Un seuil de pluie réglé ailleurs ne se transporte pas d'un enregistreur à l'autre"
+          - "ESC-50, le jeu où elle est la plus faible, oppose la pluie à des sosies (gouttes, eau versée, vagues, feu qui crépite) ; et Perch a pu entendre ces sons, ce qui l'avantage encore."
+          - texte: "À BE-Ambient, la pluie ne vient que de 7 points d'écoute : ce bon score est fragile."
+            source: scripts/signal_pluie/RAPPORT.md
+            extrait: "À BE-Ambient, la pluie ne vient que de 7 points d'écoute"
+      "perch:variante":
+        nom: "Sortie « pluie » moins sortie « ruisseau » de Perch 2.0"
+        usage: non (à abandonner)
+        reponse: "Non : elle ne classe pas les sons mieux que le hasard."
+        sert:
+          - "Rien. Elle est gardée pour qu'on ne la réessaie pas : l'idée était de retirer l'effet des cours d'eau."
+        ne_sert_pas:
+          - "Remplacer la sortie « pluie » seule."
+        erreurs:
+          - "Explication probable, non vérifiée : la pluie fait aussi monter la sortie « ruisseau », et la différence efface ce qu'on cherche."
+      "perch_v2-bacpipe1.3.5:head:v1":
+        nom: "Tête sur Perch 2.0 (Rain, v1)"
+        usage: non, tant qu'aucun son de Guyane n'est écouté
+        reponse: "Pas encore : elle classe bien la pluie forte de plusieurs jeux, mais son seuil n'a jamais été essayé chez nous."
+        sert:
+          - "Candidate à comparer à la sortie « pluie » de Perch quand la file de pluie aura été écoutée."
+        ne_sert_pas:
+          - "Écarter des enregistrements."
+          - "Dire « il pleut » avec le seuil rangé : il a été réglé dans des jeux où la pluie fait plus de la moitié des sons."
+        erreurs:
+          - "Devant des sosies (ESC-50), elle tombe beaucoup plus bas que dans les autres jeux."
+          - "Dans les deux jeux hardRain, toutes les têtes et la sortie « pluie » de Perch sont presque parfaites : les sons sans pluie y sont trop faciles. Ces jeux gonflent la moyenne."
+      "birdnet-bacpipe1.3.5:head:v1":
+        nom: "Tête sur BirdNET 2.4 (Rain, v1)"
+        usage: non
+        reponse: "Non : aucune raison de la préférer à la sortie « pluie » de Perch."
+        sert:
+          - "Point de comparaison entre encodeurs."
+        ne_sert_pas:
+          - "Écarter des enregistrements ou dire « il pleut »."
+          - "Un usage commercial : la licence de BirdNET 2.4 l'interdit."
+        erreurs:
+          - "C'est la tête la plus faible devant les sosies d'ESC-50."
+          - "Les erreurs n'ont pas été étudiées son par son pour cet encodeur."
+      "birdnet_v3_0-3.0.1:head:v1":
+        nom: "Tête sur BirdNET 3.0.1 (Rain, v1)"
+        usage: non, tant qu'aucun son de Guyane n'est écouté
+        reponse: "Pas encore : c'est la plus prometteuse devant les sosies de la pluie, mais rien ne dit qu'elle tienne en Guyane."
+        sert:
+          - "Candidate à comparer à la sortie « pluie » de Perch quand la file de pluie aura été écoutée."
+        ne_sert_pas:
+          - "Écarter des enregistrements."
+          - "Dire « il pleut » avec le seuil rangé."
+        erreurs:
+          - "Devant des sosies (ESC-50), une bonne part de ses réponses hautes sont fausses, même si elle y fait mieux que les autres têtes. Cette avance est à lire avec prudence : nous ne savons pas si BirdNET 3.0.1 a déjà entendu ces sons."
+          - "Les erreurs n'ont pas été étudiées son par son pour cet encodeur."
+
+  Kwata:
+    titre: le kwata (singe-araignée, Ateles paniscus)
+    cible: un singe-araignée (genre Ateles)
+    reponse: >-
+      Non : aucun modèle ne peut dire qu'il y a des kwatas, ni qu'il n'y en a plus. Perch 2.0 peut
+      seulement aider à choisir quels passages écouter en premier.
+    ethique:
+      - "**Sensible.** Le kwata est protégé et pourtant chassé. Un lieu et une date d'écoute peuvent guider un chasseur : ils ne figurent dans aucun document public."
+      - "Une absence de signal ne doit jamais servir à dire que l'espèce a disparu d'un site : le rappel n'est pas connu."
+      - texte: "Les 43 fichiers positifs n'en font que 39 différents et sûrs ; 7 seulement sont des *Ateles paniscus*, dont 3 enregistrés en forêt. Les autres sont d'autres singes-araignées, ou des animaux de zoo."
+        source: scripts/etude_kwata/RAPPORT.md
+        extrait: "Les 43 fichiers positifs n'en font que 39 différents et sûrs selon nos propres règles ; 7 seulement sont des *Ateles paniscus*, dont 3 enregistrés en forêt."
+      - "Perch 2.0 a appris sur iNaturalist et sur les archives de Berlin, d'où viennent les deux jeux qui servent à mesurer : il a sans doute déjà entendu ces sons. Toutes les mesures de Perch ci-dessous sont donc optimistes, avec ou sans tête. C'est sans doute vrai aussi de BirdNET 3.0.1, appris en partie sur iNaturalist. Pour BirdNET 2.4, nous ne savons pas."
+      - "La plupart des sons d'iNaturalist interdisent l'usage commercial ; ceux d'observation.org interdisent aussi de partager une version modifiée, et ceux de Berlin demandent le partage aux mêmes conditions. Les trois têtes ont appris ces sons : leur statut reste à éclaircir avant toute diffusion."
+      - "L'étiquette couvre le fichier entier, silences compris : on ne mesure que le score par fichier."
+    corrections:
+      - texte: "Les 43 positifs du tableau n'en font plus que 39 : les autres sont des extraits de bandes déjà présentes dans le jeu, ou d'espèce douteuse, et passent en « douteux »."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "| **total** | **147** | **7,9 h** | **43 → 39** |"
+      - texte: "Des points d'écoute changent aussi : 30 au lieu de 32 pour iNaturalist, et 3 lieux au lieu de 1 pour Sauim."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "pays / auteur (32 → 30) | sons de terrain, Guyane comprise pour les sosies | | tierstimmenarchiv | 78 | 2,7 h | 22 → 18, et 6 → 16 en `kwata_uncertain` (6 de Dresde, 10 extraits de bandes) | 50 → 44 (`cebus` 29, `saimiri` 10, `pithecia` 5) | zoo / bande (50) | zoos, prises proches | | observation-org | 3 | 2 min | 0 | 3 (`alouatta`) | pays / auteur | sosie de Guyane | | sauim | 11 | 3,1 h | 0 | 11 (`saguinus` 10, `fond` 1) | 1 → 3 lieux"
+      - texte: "En validation croisée à l'intérieur des jeux, l'AP de la tête de Perch 2.0 passe de 0,79 à 0,82, bien moins que la largeur des intervalles. Pour les deux têtes BirdNET, cette validation croisée n'a pas été recalculée."
+        source: documentation/tirs-pluie-kwata/jeux-importes.md
+        extrait: "| Kwata | logistique, CV par point | 0,79 [0,65 ; 0,91] | 0,82 [0,65 ; 0,92] |"
+    jeux:
+      inaturalist: {provenance: "iNaturalist, sons de terrain de nombreux auteurs", licence: "propre à chaque son, en majorité non commerciale", licence_lue: "propre à chaque son", sources: [kwata/inat_ateles, kwata/inat_ateles_paniscus, kwata/inat_confusions], connu_de_perch: true}
+      observation-org: {provenance: "observation.org (hurleurs)", licence: CC BY-NC-ND 4.0, licence_lue: CC BY-NC-ND 4.0, sources: [kwata/obsorg_alouatta_macconnelli]}
+      sauim: {provenance: "Sauim, Colonna et al. 2025 (tamarins, Manaus)", licence: "MIT pour le dépôt, rien de propre aux sons", licence_lue: MIT, sources: [kwata/sauim]}
+      tierstimmenarchiv: {provenance: "Tierstimmenarchiv de Berlin (surtout des zoos)", licence: "CC BY-SA 3.0, sauf deux fiches CC BY-NC-SA 3.0", licence_lue: CC BY-SA 3.0, sources: [kwata/tierstimmenarchiv], connu_de_perch: true}
+    modeles:
+      "perch:classe":
+        nom: "Sortie « Ateles paniscus » de Perch 2.0"
+        usage: choisir quoi écouter
+        reponse: "C'est elle qui a servi à tirer la file d'écoute du kwata. Elle trie, elle ne conclut pas."
+        sert:
+          - "Classer les passages de nos sites avant de les écouter, quand la cible est bien le kwata."
+        ne_sert_pas:
+          - "Dire qu'un kwata est présent ou absent."
+          - "Trouver d'autres singes-araignées : la sortie des six espèces y est plus adaptée."
+        erreurs:
+          - texte: "Sa moyenne est basse parce que la plupart des positifs sont d'autres espèces. Sur 8 sons de terrain d'*A. paniscus*, elle fait mieux que la plus haute des six : chance de classer un kwata devant un autre primate de 0,97 [0,84 ; 1,00], contre 0,90 [0,69 ; 1,00]. Ces sons ont sans doute été appris par Perch."
+            source: scripts/etude_kwata/RAPPORT.md
+            extrait: "AUC 0,97 [0,84 ; 1,00] seule, 0,90 [0,69 ; 1,00] avec le maximum des six, 0,60 [0,29 ; 0,88] avec les cinq autres sans elle. La file déjà tirée, triée sur cette seule classe, est donc bien conçue. Face à cette classe, le primate le moins bien séparé est le hurleur (0,92 [0,70 ; 1,00], contre 0,98 à 1,00 pour les autres), sur 8 sons d'*A. paniscus* seulement"
+          - texte: "Sur ces 8 sons, 5 ne sont pas dans la base décrite plus haut : ils viennent des 74 fichiers M4A que l'import avait sautés et que l'étude du kwata a décodés."
+            source: documentation/tirs-pluie-kwata/jeux-importes.md
+            extrait: "**74 fichiers M4A sautés** (dont 5 des 8 *A. paniscus* et 37 des 49 *A. geoffroyi*)"
+          - "Le primate le moins bien séparé est le singe hurleur : il faut s'attendre à en entendre dans la file."
+      "perch:variante":
+        nom: "Plus haute des sorties des six singes-araignées de Perch 2.0"
+        usage: choisir quoi écouter, hors de Guyane
+        reponse: "Utile pour trier des sons où n'importe quel singe-araignée compte ; en Guyane, la sortie « Ateles paniscus » seule est préférable."
+        sert:
+          - "Trier des sons quand la cible est le genre entier."
+        ne_sert_pas:
+          - "Dire qu'un kwata est présent ou absent."
+        erreurs:
+          - "Sa moyenne est la plus haute du tableau, mais sur des sons que Perch a sans doute appris et surtout pour d'autres espèces que le kwata."
+          - "Ce qu'elle confond, primate par primate, n'a pas été mesuré."
+      "perch_v2-bacpipe1.3.5:head:v1":
+        nom: "Tête sur Perch 2.0 (Kwata, v1)"
+        usage: non
+        reponse: "Non : elle a appris surtout d'autres singes-araignées et des animaux de zoo."
+        sert:
+          - "Point de comparaison, à réapprendre quand des kwatas de nos sites auront été écoutés."
+        ne_sert_pas:
+          - "Chercher le kwata sur nos sites."
+          - "Annoncer un rappel ou une précision pour le kwata."
+        erreurs:
+          - texte: "Ce que l'étude du kwata montre de la même recette, avec d'autres têtes que celle-ci : apprise sans les sons de terrain d'iNaturalist, donc surtout sur des zoos, sa chance de classer un *A. paniscus* devant un autre primate est de 0,53 [0,25 ; 0,78], et pile ou face vaudrait un demi ; apprise avec d'autres auteurs de terrain, 0,81 [0,59 ; 1,00]. La tête rangée, qui a appris les deux sortes de sons, est plus proche du second cas."
+            source: scripts/etude_kwata/RAPPORT.md
+            extrait: "| Perch, tête apprise sans iNaturalist (zoos) | 0,53 [0,25 ; 0,78] | 0,91 [0,83 ; 0,96] | | BirdNET 3.0.1, idem | 0,55 [0,35 ; 0,76] | 0,90 [0,84 ; 0,96] | | Perch, tête apprise avec d'autres auteurs de terrain | 0,81 [0,59 ; 1,00]"
+          - texte: "Ces deux mesures ne portent que sur 8 sons de terrain, 6 auteurs, en partie absents de la base décrite plus haut (l'étude en a ajouté). Le chiffre propre au kwata de la tête rangée n'est pas connu."
+            source: scripts/etude_kwata/RAPPORT.md
+            extrait: "12 *A. paniscus*, dont 8 de terrain (6 auteurs)"
+          - "La même recette, apprise sans le jeu jugé, confond les singes-araignées avec les capucins, le saki et le hurleur."
+      "birdnet-bacpipe1.3.5:head:v1":
+        nom: "Tête sur BirdNET 2.4 (Kwata, v1)"
+        usage: non
+        reponse: "Non : c'est la plus faible des têtes de ce projet."
+        sert:
+          - "Point de comparaison entre encodeurs."
+        ne_sert_pas:
+          - "Chercher le kwata sur nos sites."
+          - "Un usage commercial : la licence de BirdNET 2.4 l'interdit."
+        erreurs:
+          - texte: "La même recette, apprise sans le jeu jugé, sépare mal les capucins et le saki des singes-araignées (0,51 sur *Sapajus*, 0,60 sur *Cebus*, 0,62 sur *Pithecia* ; pile ou face vaudrait un demi)."
+            source: scripts/etude_kwata/RAPPORT.md
+            extrait: "(sons de la base seule : 0,51 sur *Sapajus*, 0,60 sur *Cebus*, 0,62 sur *Pithecia*), et le hurleur un peu moins (0,70)"
+      "birdnet_v3_0-3.0.1:head:v1":
+        nom: "Tête sur BirdNET 3.0.1 (Kwata, v1)"
+        usage: non
+        reponse: "Non : même défaut d'apprentissage que les autres, et un seuil que le kit lui-même dit provisoire."
+        sert:
+          - "Point de comparaison entre encodeurs."
+        ne_sert_pas:
+          - "Chercher le kwata sur nos sites."
+        erreurs:
+          - texte: "Dans l'étude du kwata, la même recette apprise sans les sons de terrain d'iNaturalist ne reconnaît pas mieux *A. paniscus* que celle de Perch 2.0 : 0,55 [0,35 ; 0,76], quand pile ou face vaudrait un demi. La tête rangée, elle, a aussi appris ces sons de terrain : ce chiffre n'est pas le sien. Avec d'autres auteurs de terrain, l'étude n'a essayé que Perch 2.0."
+            source: scripts/etude_kwata/RAPPORT.md
+            extrait: "| Perch, tête apprise sans iNaturalist (zoos) | 0,53 [0,25 ; 0,78] | 0,91 [0,83 ; 0,96] | | BirdNET 3.0.1, idem | 0,55 [0,35 ; 0,76] | 0,90 [0,84 ; 0,96] | | Perch, tête apprise avec d'autres auteurs de terrain | 0,81 [0,59 ; 1,00]"
+          - "Apprise sans le jeu jugé, elle confond moins le hurleur que celle de Perch, mais pas les capucins ni le saki."

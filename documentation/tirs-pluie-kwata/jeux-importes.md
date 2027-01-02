@@ -126,7 +126,7 @@ Mesuré le 01/01/2027 par `scripts/tirs_pluie_kwata/mesurer_ecart.py`, avec Perc
 
 Effectifs : Gunshot 11 452 puis 11 451 fichiers, 1 088 tirs, 552 puis 539 points ; Kwata 140 puis 130 fichiers, 43 puis 39 positifs, 83 points (les points qui fusionnent et ceux qui se séparent se compensent).
 
-- **La mesure qui compte, « jeu tenu à l'écart », ne bouge pas** (0,01 au plus), ni la sortie de Perch sans entraînement. Le classement entre ces deux-là tient.
+- **La mesure qui compte, « jeu tenu à l'écart », ne bouge pas pour Perch** (0,01 au plus), ni sa sortie sans entraînement. Pour le kwata, les têtes sur BirdNET perdent 0,04 à 0,05 ([fiches](../modeles/projets/Kwata.md)). Le classement entre ces deux-là tient.
 - **Un seul chiffre publié change vraiment : Savane en validation croisée par point, de 0,95 à 0,74.** Deux causes, que cette mesure ne sépare pas : le même tir n'est plus des deux côtés d'un pli, et la tête jugée sur une séance n'a plus appris les distances de cette séance. Toutes les têtes en « CV par point » de `comparaison/Gunshot.md` sont touchées, BirdNET compris ; elles ne sont pas recalculées ici.
 - **Kwata** : les écarts sont très inférieurs à la largeur des intervalles. Avec 39 positifs, aucun ne veut dire qu'une méthode est meilleure.
 - **Rain**, non recalculé : la CV par point et les intervalles de `comparaison/Rain.md` dépendent des anciens points. hardRain Brésil est déjà à 1,00 pour tous les concurrents entraînés, jeu tenu à l'écart compris, et HTS-Forest n'a pas de positif : un grand changement est peu probable, mais ce n'est pas mesuré.

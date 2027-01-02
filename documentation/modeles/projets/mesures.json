@@ -1,0 +1,2040 @@
+{
+ "Gunshot": {
+  "cible": "coup_de_feu",
+  "corrections": {
+   "etiquettes": 1,
+   "points_changes": 2316
+  },
+  "jeux": {
+   "albufera": {
+    "douteux": 0,
+    "fichiers": 226,
+    "heures": 0.19,
+    "points": 1,
+    "points_positifs": 1,
+    "positifs": 55
+   },
+   "belize": {
+    "douteux": 0,
+    "fichiers": 8216,
+    "heures": 9.13,
+    "points": 474,
+    "points_positifs": 94,
+    "positifs": 746
+   },
+   "savane": {
+    "douteux": 0,
+    "fichiers": 2316,
+    "heures": 1.29,
+    "points": 18,
+    "points_positifs": 12,
+    "positifs": 200
+   },
+   "vietnam": {
+    "douteux": 0,
+    "fichiers": 729,
+    "heures": 0.63,
+    "points": 59,
+    "points_positifs": 59,
+    "positifs": 87
+   }
+  },
+  "modeles": {
+   "birdnet-bacpipe1.3.5:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.6222429200411408,
+     "hasard": 0.16434549714079882,
+     "ic": [
+      0.5751756784423842,
+      0.672593198667689
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.39968006062868716,
+       "fichiers": 226,
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.38932317155873075,
+       "fichiers": 8215,
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.8038125541259099,
+       "fichiers": 2316,
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.8961558938512357,
+       "fichiers": 694,
+       "positifs": 87
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.8093477469426238,
+     "au_seuil": {
+      "albufera": {
+       "fausses": 0.017543859649122806,
+       "rappel": 0.03636363636363636
+      },
+      "belize": {
+       "fausses": 0.5518072289156627,
+       "rappel": 0.9946380697050938
+      },
+      "savane": {
+       "fausses": 0.6039697542533081,
+       "rappel": 1.0
+      },
+      "vietnam": {
+       "fausses": 0.8599670510708401,
+       "rappel": 0.9885057471264368
+      }
+     }
+    },
+    "dimension": 1024,
+    "echantillonnage_hz": 48000,
+    "encodeur": "birdnet-bacpipe1.3.5",
+    "encodeur_sha256": "6894e1a23e4f0c0e7a5e26e1ee32c0b5d2fab00638151fd4b2d553afc7a2c073",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 3.0,
+    "fenetres_negatives": 17834,
+    "fenetres_positives": 1938,
+    "fichiers_negatifs": 10364,
+    "fichiers_positifs": 1088,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.6224417712167871,
+     "hasard": 0.16459547028662902,
+     "ic": [
+      0.5709125952647139,
+      0.6750086029652873
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.4003519053689298,
+       "au_seuil": {
+        "fausses": 0.023391812865497075,
+        "rappel": 0.09090909090909091
+       },
+       "fausses_rappel_08": 0.5321637426900585,
+       "fichiers": 226,
+       "hasard": 0.2602184128008538,
+       "ic": [
+        0.31549352728507735,
+        0.5249494714764031
+       ],
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.3892982814800611,
+       "au_seuil": {
+        "fausses": 0.9870147255689424,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.221285140562249,
+       "fichiers": 8216,
+       "hasard": 0.09209292946386437,
+       "ic": [
+        0.2327719164075607,
+        0.5206413620712205
+       ],
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.8039610041669217,
+       "au_seuil": {
+        "fausses": 0.9844045368620038,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.06285444234404537,
+       "fichiers": 2316,
+       "hasard": 0.08923176057575369,
+       "ic": [
+        0.7024019252085738,
+        0.9012563968512085
+       ],
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.8961558938512357,
+       "au_seuil": {
+        "fausses": 0.35090609555189456,
+        "rappel": 0.9655172413793104
+       },
+       "fausses_rappel_08": 0.014827018121911038,
+       "fichiers": 694,
+       "hasard": 0.2168387783060442,
+       "ic": [
+        0.8443454012531658,
+        0.9411737088071203
+       ],
+       "positifs": 87
+      }
+     },
+     "publications": 4
+    },
+    "pas_s": 1.5,
+    "seuil": {
+     "fausses_passages": 0.47886060334193115,
+     "part_du_jeu": 0.09801739834108841,
+     "plancher": 0.17853523721787196,
+     "precision_croisee": 0.1826573701266817,
+     "precision_croisee_ic": [
+      0.16781806458767307,
+      0.19638927465504236
+     ],
+     "precision_demandee": 0.1,
+     "precision_si_rare": {
+      "0.001": 0.0020043794562392995,
+      "0.01": 0.019864055380931667,
+      "0.1": 0.18229368971025878
+     },
+     "rappel_croise": 0.9597523219814241,
+     "rappel_passages": 0.9607843137254902,
+     "statut": "ok",
+     "valeur": -2.751000165939331
+    },
+    "sha256_manifeste": "eb1f1acd11f4cd1ab18927deef32a539ae508cc5863661f3375624b1fc1bb51b",
+    "sha256_poids": "53e0721c5088c210794963cb826b1a10be42152b4256eedd31c2a7bcd9f04497"
+   },
+   "birdnet_v3_0-3.0.1:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.5338532025763317,
+     "hasard": 0.16434549714079882,
+     "ic": [
+      0.4764012976542768,
+      0.5760864437571634
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.22055485521352552,
+       "fichiers": 226,
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.7299386206565394,
+       "fichiers": 8215,
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.6122569210185089,
+       "fichiers": 2316,
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.5726624134167532,
+       "fichiers": 694,
+       "positifs": 87
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.8677622436587898,
+     "au_seuil": {
+      "albufera": {
+       "fausses": 0.5146198830409356,
+       "rappel": 0.5272727272727272
+      },
+      "belize": {
+       "fausses": 0.5710843373493976,
+       "rappel": 0.9946380697050938
+      },
+      "savane": {
+       "fausses": 0.5085066162570888,
+       "rappel": 1.0
+      },
+      "vietnam": {
+       "fausses": 0.9686985172981878,
+       "rappel": 0.9885057471264368
+      }
+     }
+    },
+    "dimension": 1280,
+    "echantillonnage_hz": 32000,
+    "encodeur": "birdnet_v3_0-3.0.1",
+    "encodeur_sha256": "1486452fd754cbddca267f1ef6f15bd244178f117fd1461a4fbc0b14a8dca223",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 3.0,
+    "fenetres_negatives": 17834,
+    "fenetres_positives": 1938,
+    "fichiers_negatifs": 10364,
+    "fichiers_positifs": 1088,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.5339626133791114,
+     "hasard": 0.16459547028662902,
+     "ic": [
+      0.4761490245616362,
+      0.5804355142825474
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.22028902881821608,
+       "au_seuil": {
+        "fausses": 0.6842105263157895,
+        "rappel": 0.6545454545454545
+       },
+       "fausses_rappel_08": 0.9239766081871345,
+       "fichiers": 226,
+       "hasard": 0.2602184128008538,
+       "ic": [
+        0.18888911168006334,
+        0.29261915770443997
+       ],
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.7299380558732801,
+       "au_seuil": {
+        "fausses": 0.9925033467202142,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.055957161981258365,
+       "fichiers": 8216,
+       "hasard": 0.09209292946386437,
+       "ic": [
+        0.5314423593812755,
+        0.8357462623887064
+       ],
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.6127214389496901,
+       "au_seuil": {
+        "fausses": 0.7745746691871456,
+        "rappel": 0.945
+       },
+       "fausses_rappel_08": 0.42722117202268434,
+       "fichiers": 2316,
+       "hasard": 0.08923176057575369,
+       "ic": [
+        0.5219971451634814,
+        0.7037370577503329
+       ],
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.5729019298752593,
+       "au_seuil": {
+        "fausses": 0.4514003294892916,
+        "rappel": 0.8850574712643678
+       },
+       "fausses_rappel_08": 0.3311367380560132,
+       "fichiers": 694,
+       "hasard": 0.2168387783060442,
+       "ic": [
+        0.48933884556266083,
+        0.6618314288642215
+       ],
+       "positifs": 87
+      }
+     },
+     "publications": 4
+    },
+    "pas_s": 1.5,
+    "seuil": {
+     "fausses_passages": 0.4793652573735561,
+     "part_du_jeu": 0.09801739834108841,
+     "plancher": 0.17853523721787196,
+     "precision_croisee": 0.18181818181818182,
+     "precision_croisee_ic": [
+      0.1706875316586807,
+      0.1919179072085414
+     ],
+     "precision_demandee": 0.1,
+     "precision_si_rare": {
+      "0.001": 0.0020097857772334456,
+      "0.01": 0.019916672434012978,
+      "0.1": 0.1826963610040953
+     },
+     "rappel_croise": 0.9638802889576883,
+     "rappel_passages": 0.9643962848297214,
+     "statut": "ok",
+     "valeur": -2.746304750442505
+    },
+    "sha256_manifeste": "549f03c00dfab03d3e01f219dfd3c32cdf89cdd1bdfdb3b146c76748697fdb81",
+    "sha256_poids": "0f7f078a2e67992acd97b8f5f989a2ec0f54f563073697884089e97f03231cf5"
+   },
+   "perch:classe": {
+    "corrige": {
+     "ap": 0.77158639712779,
+     "hasard": 0.14536433183079478,
+     "ic": [
+      0.718303213450295,
+      0.8165001923464293
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.5519593882544044,
+       "fichiers": 226,
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.6242275515110843,
+       "fichiers": 8215,
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.9142961360681532,
+       "fichiers": 2316,
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.9958625126775181,
+       "fichiers": 694,
+       "positifs": 87
+      }
+     }
+    },
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "genre": "sortie",
+    "hors_site": {
+     "ap": 0.7715826333858624,
+     "hasard": 0.14544349023932984,
+     "ic": [
+      0.7189905556596821,
+      0.818559738985002
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.5519593882544044,
+       "fausses_rappel_08": 0.43859649122807015,
+       "fichiers": 226,
+       "hasard": 0.2602184128008538,
+       "ic": [
+        0.44156799125400453,
+        0.6849797086417675
+       ],
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.6242124965433739,
+       "fausses_rappel_08": 0.10481927710843374,
+       "fichiers": 8216,
+       "hasard": 0.09209292946386437,
+       "ic": [
+        0.4417696238035255,
+        0.7350479908209409
+       ],
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.9142961360681532,
+       "fausses_rappel_08": 0.005671077504725898,
+       "fichiers": 2316,
+       "hasard": 0.08923176057575369,
+       "ic": [
+        0.8374716265268247,
+        0.9713207089575112
+       ],
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.9958625126775181,
+       "fausses_rappel_08": 0.0,
+       "fichiers": 694,
+       "hasard": 0.1402308581168475,
+       "ic": [
+        0.9897977574460808,
+        0.99948054284885
+       ],
+       "positifs": 87
+      }
+     },
+     "publications": 4
+    },
+    "sortie": "logit Gunshot_and_gunfire"
+   },
+   "perch:variante": {
+    "corrige": {
+     "ap": 0.7615394275383706,
+     "hasard": 0.14536433183079478,
+     "ic": [
+      0.7169579428362938,
+      0.8048501358806688
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.5800607949223912,
+       "fichiers": 226,
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.641434664591168,
+       "fichiers": 8215,
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.8376786658828768,
+       "fichiers": 2316,
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.9869835847570463,
+       "fichiers": 694,
+       "positifs": 87
+      }
+     }
+    },
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "genre": "sortie",
+    "hors_site": {
+     "ap": 0.7615302743569118,
+     "hasard": 0.14544349023932984,
+     "ic": [
+      0.7133557972406159,
+      0.8064887555892947
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.5800607949223912,
+       "fausses_rappel_08": 0.32748538011695905,
+       "fichiers": 226,
+       "hasard": 0.2602184128008538,
+       "ic": [
+        0.4687584739788012,
+        0.7106395789709958
+       ],
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.6413980518653327,
+       "fausses_rappel_08": 0.11967871485943775,
+       "fichiers": 8216,
+       "hasard": 0.09209292946386437,
+       "ic": [
+        0.5130645324905413,
+        0.730635933871042
+       ],
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.8376786658828768,
+       "fausses_rappel_08": 0.04253308128544423,
+       "fichiers": 2316,
+       "hasard": 0.08923176057575369,
+       "ic": [
+        0.7397536430780584,
+        0.9183343667972145
+       ],
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.9869835847570463,
+       "fausses_rappel_08": 0.0,
+       "fichiers": 694,
+       "hasard": 0.1402308581168475,
+       "ic": [
+        0.9668656980597425,
+        0.9992320049596929
+       ],
+       "positifs": 87
+      }
+     },
+     "publications": 4
+    },
+    "sortie": "max de Gunshot_and_gunfire, Explosion"
+   },
+   "perch_v2-bacpipe1.3.5:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.5570246793656366,
+     "hasard": 0.14536433183079478,
+     "ic": [
+      0.5043962710670338,
+      0.6056306524663424
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.36614308740782425,
+       "fichiers": 226,
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.4275073198240078,
+       "fichiers": 8215,
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.57245520300919,
+       "fichiers": 2316,
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.8619931072215248,
+       "fichiers": 694,
+       "positifs": 87
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.8552482491829744,
+     "au_seuil": {
+      "albufera": {
+       "fausses": 0.5789473684210527,
+       "rappel": 0.6363636363636364
+      },
+      "belize": {
+       "fausses": 0.39718875502008033,
+       "rappel": 0.9906166219839142
+      },
+      "savane": {
+       "fausses": 0.6540642722117203,
+       "rappel": 1.0
+      },
+      "vietnam": {
+       "fausses": 0.8879736408566722,
+       "rappel": 0.9885057471264368
+      }
+     }
+    },
+    "dimension": 1536,
+    "echantillonnage_hz": 32000,
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 5.0,
+    "fenetres_negatives": 10364,
+    "fenetres_positives": 1096,
+    "fichiers_negatifs": 10364,
+    "fichiers_positifs": 1088,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.557046563517561,
+     "hasard": 0.14544349023932984,
+     "ic": [
+      0.49302422037614757,
+      0.6228169065775302
+     ],
+     "jeux": {
+      "albufera": {
+       "ap": 0.36633650293994074,
+       "au_seuil": {
+        "fausses": 0.5263157894736842,
+        "rappel": 0.6363636363636364
+       },
+       "fausses_rappel_08": 0.6783625730994152,
+       "fichiers": 226,
+       "hasard": 0.2602184128008538,
+       "ic": [
+        0.27983265346424147,
+        0.4860929185626181
+       ],
+       "positifs": 55
+      },
+      "belize": {
+       "ap": 0.42743190440934276,
+       "au_seuil": {
+        "fausses": 0.9812583668005355,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.19732262382864793,
+       "fichiers": 8216,
+       "hasard": 0.09209292946386437,
+       "ic": [
+        0.2524798290181086,
+        0.5654511612616409
+       ],
+       "positifs": 746
+      },
+      "savane": {
+       "ap": 0.5724607016663277,
+       "au_seuil": {
+        "fausses": 0.9886578449905482,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.22400756143667297,
+       "fichiers": 2316,
+       "hasard": 0.08923176057575369,
+       "ic": [
+        0.41774960385026216,
+        0.7412387752630402
+       ],
+       "positifs": 200
+      },
+      "vietnam": {
+       "ap": 0.8619571450546328,
+       "au_seuil": {
+        "fausses": 0.08896210873146623,
+        "rappel": 0.8275862068965517
+       },
+       "fausses_rappel_08": 0.032948929159802305,
+       "fichiers": 694,
+       "hasard": 0.1402308581168475,
+       "ic": [
+        0.8031197009586739,
+        0.9125268647811193
+       ],
+       "positifs": 87
+      }
+     },
+     "publications": 4
+    },
+    "pas_s": 2.5,
+    "seuil": {
+     "fausses_passages": 0.48137784639135467,
+     "part_du_jeu": 0.09563699825479931,
+     "plancher": 0.1745778910481045,
+     "precision_croisee": 0.1780821917808219,
+     "precision_croisee_ic": [
+      0.15948628188889372,
+      0.2008841301876791
+     ],
+     "precision_demandee": 0.1,
+     "precision_si_rare": {
+      "0.001": 0.0020222273477732713,
+      "0.01": 0.02003774080531126,
+      "0.1": 0.18362154050859247
+     },
+     "rappel_croise": 0.9726277372262774,
+     "rappel_passages": 0.9744525547445255,
+     "statut": "ok",
+     "valeur": -3.149123191833496
+    },
+    "sha256_manifeste": "212bdb1ede9b9fb4318b3e2428e6bc53bec32b32b514fae4c01ce52db5009bea",
+    "sha256_poids": "e246b389beeb1af12a8e67015209bae0ddda1f89e68a2cd31803ab0654dc3083"
+   }
+  },
+  "sha256_perch_des_sorties": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017"
+ },
+ "Kwata": {
+  "cible": "kwata",
+  "corrections": {
+   "etiquettes": 10,
+   "points_changes": 19
+  },
+  "jeux": {
+   "inaturalist": {
+    "douteux": 0,
+    "fichiers": 55,
+    "heures": 2.04,
+    "points": 32,
+    "points_positifs": 18,
+    "positifs": 21
+   },
+   "observation-org": {
+    "douteux": 0,
+    "fichiers": 3,
+    "heures": 0.03,
+    "points": 2,
+    "points_positifs": 0,
+    "positifs": 0
+   },
+   "sauim": {
+    "douteux": 0,
+    "fichiers": 11,
+    "heures": 3.06,
+    "points": 1,
+    "points_positifs": 0,
+    "positifs": 0
+   },
+   "tierstimmenarchiv": {
+    "douteux": 6,
+    "fichiers": 78,
+    "heures": 2.73,
+    "points": 50,
+    "points_positifs": 12,
+    "positifs": 22
+   }
+  },
+  "modeles": {
+   "birdnet-bacpipe1.3.5:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.45018437003116585,
+     "hasard": 0.3077233878847209,
+     "ic": [
+      0.33905911287695484,
+      0.6457012704268775
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.5028000994970867,
+       "fichiers": 55,
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.39756864056524494,
+       "fichiers": 62,
+       "positifs": 18
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.6562362613795283,
+     "au_seuil": {
+      "inaturalist": {
+       "fausses": 0.7941176470588235,
+       "rappel": 0.8571428571428571
+      },
+      "tierstimmenarchiv": {
+       "fausses": 0.96,
+       "rappel": 1.0
+      }
+     }
+    },
+    "dimension": 1024,
+    "echantillonnage_hz": 48000,
+    "encodeur": "birdnet-bacpipe1.3.5",
+    "encodeur_sha256": "6894e1a23e4f0c0e7a5e26e1ee32c0b5d2fab00638151fd4b2d553afc7a2c073",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 3.0,
+    "fenetres_negatives": 15921,
+    "fenetres_positives": 2135,
+    "fichiers_negatifs": 97,
+    "fichiers_positifs": 43,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.4956525046731324,
+     "hasard": 0.31086244345342817,
+     "ic": [
+      0.3712982656147928,
+      0.6992654579621035
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.5161092278313875,
+       "au_seuil": {
+        "fausses": 0.5882352941176471,
+        "rappel": 0.5714285714285714
+       },
+       "fausses_rappel_08": 0.8235294117647058,
+       "fichiers": 55,
+       "hasard": 0.29940328395010896,
+       "ic": [
+        0.3248153248429298,
+        0.8091784502250756
+       ],
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.47519578151487724,
+       "au_seuil": {
+        "fausses": 0.98,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.62,
+       "fichiers": 72,
+       "hasard": 0.32232160295674744,
+       "ic": [
+        0.283825819739613,
+        0.7320284856702031
+       ],
+       "positifs": 22
+      }
+     },
+     "publications": 2
+    },
+    "pas_s": 1.5,
+    "seuil": {
+     "fausses_passages": 0.37780290182777465,
+     "part_du_jeu": 0.11824324324324324,
+     "plancher": 0.21148036253776437,
+     "precision_croisee": 0.13655610444601268,
+     "precision_croisee_ic": [
+      0.09196165926650562,
+      0.2950554451636872
+     ],
+     "precision_demandee": 0.1,
+     "precision_si_rare": {
+      "0.001": 0.0020039122455386563,
+      "0.01": 0.01985950801139545,
+      "0.1": 0.18225887270001204
+     },
+     "rappel_croise": 0.7250585480093676,
+     "rappel_passages": 0.7578454332552693,
+     "statut": "ok",
+     "valeur": -0.7020243406295776
+    },
+    "sha256_manifeste": "ef02ed8b8235fcee54b84c531b15ad75fd339f8ad799cc889bcf5c319ca3de63",
+    "sha256_poids": "503022a4f98b5f466adfe780204ac77f102ca8f14e91f6d3dfc57c0d3d5a4a29"
+   },
+   "birdnet_v3_0-3.0.1:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.609802485801724,
+     "hasard": 0.3077233878847209,
+     "ic": [
+      0.4837071397106464,
+      0.7665937381893838
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.7710020662949907,
+       "fichiers": 55,
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.4486029053084574,
+       "fichiers": 62,
+       "positifs": 18
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.6902205883852406,
+     "au_seuil": {
+      "inaturalist": {
+       "fausses": 0.8823529411764706,
+       "rappel": 0.9523809523809523
+      },
+      "tierstimmenarchiv": {
+       "fausses": 0.98,
+       "rappel": 1.0
+      }
+     }
+    },
+    "dimension": 1280,
+    "echantillonnage_hz": 32000,
+    "encodeur": "birdnet_v3_0-3.0.1",
+    "encodeur_sha256": "1486452fd754cbddca267f1ef6f15bd244178f117fd1461a4fbc0b14a8dca223",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 3.0,
+    "fenetres_negatives": 15921,
+    "fenetres_positives": 2135,
+    "fichiers_negatifs": 97,
+    "fichiers_positifs": 43,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.6536331829840178,
+     "hasard": 0.31086244345342817,
+     "ic": [
+      0.5053654035420067,
+      0.8054052952236166
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.7784668539875758,
+       "au_seuil": {
+        "fausses": 0.47058823529411764,
+        "rappel": 0.8571428571428571
+       },
+       "fausses_rappel_08": 0.4411764705882353,
+       "fichiers": 55,
+       "hasard": 0.29940328395010896,
+       "ic": [
+        0.5719684651434271,
+        0.93461468941287
+       ],
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.5287995119804599,
+       "au_seuil": {
+        "fausses": 0.98,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.54,
+       "fichiers": 72,
+       "hasard": 0.32232160295674744,
+       "ic": [
+        0.30424597281305227,
+        0.7488697975452827
+       ],
+       "positifs": 22
+      }
+     },
+     "publications": 2
+    },
+    "pas_s": 1.5,
+    "seuil": {
+     "fausses_passages": 0.4170592299478676,
+     "part_du_jeu": 0.11824324324324324,
+     "plancher": 0.21148036253776437,
+     "precision_croisee": 0.13518143591340911,
+     "precision_croisee_ic": [
+      0.11306683977948538,
+      0.18111534311172475
+     ],
+     "precision_demandee": 0.1,
+     "precision_si_rare": {
+      "0.001": 0.002004896042563545,
+      "0.01": 0.019869083280072298,
+      "0.1": 0.18233218282827218
+     },
+     "rappel_croise": 0.8131147540983606,
+     "rappel_passages": 0.8370023419203747,
+     "statut": "provisional",
+     "valeur": -1.537011981010437
+    },
+    "sha256_manifeste": "4109e927c73c2b0435c4dce92896325007a2de51e47e3fb911488170e67a81f9",
+    "sha256_poids": "3d694f393ead429e6f15a36c72ef67cd075c1a7550d24480ff022c52ba254357"
+   },
+   "perch:classe": {
+    "corrige": {
+     "ap": 0.48601853114004845,
+     "hasard": 0.3078697853446887,
+     "ic": [
+      0.374396065148574,
+      0.6406582759681407
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.6694033566265938,
+       "fichiers": 55,
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.3026337056535031,
+       "fichiers": 62,
+       "positifs": 18
+      }
+     }
+    },
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "genre": "sortie",
+    "hors_site": {
+     "ap": 0.5103249583242042,
+     "hasard": 0.3110583082498112,
+     "ic": [
+      0.39960582557585983,
+      0.6615043739786418
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.6694033566265938,
+       "fausses_rappel_08": 0.5588235294117647,
+       "fichiers": 55,
+       "hasard": 0.29937411485943377,
+       "ic": [
+        0.47379400562715857,
+        0.865369808978655
+       ],
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.35124656002181465,
+       "fausses_rappel_08": 0.54,
+       "fichiers": 72,
+       "hasard": 0.32274250164018864,
+       "ic": [
+        0.24284107990562917,
+        0.5563572411583699
+       ],
+       "positifs": 22
+      }
+     },
+     "publications": 2
+    },
+    "sortie": "logit Ateles paniscus"
+   },
+   "perch:variante": {
+    "corrige": {
+     "ap": 0.7953358394903809,
+     "hasard": 0.3078697853446887,
+     "ic": [
+      0.6491889610888324,
+      0.9024002399844967
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.8501316399638709,
+       "fichiers": 55,
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.740540039016891,
+       "fichiers": 62,
+       "positifs": 18
+      }
+     }
+    },
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "genre": "sortie",
+    "hors_site": {
+     "ap": 0.8066410718701271,
+     "hasard": 0.3110583082498112,
+     "ic": [
+      0.6872121206780705,
+      0.8957595324354612
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.8501316399638709,
+       "fausses_rappel_08": 0.20588235294117646,
+       "fichiers": 55,
+       "hasard": 0.29937411485943377,
+       "ic": [
+        0.7165086779416653,
+        0.9413326993017741
+       ],
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.7631505037763834,
+       "fausses_rappel_08": 0.54,
+       "fichiers": 72,
+       "hasard": 0.32274250164018864,
+       "ic": [
+        0.5463937351521518,
+        0.9043975884177182
+       ],
+       "positifs": 22
+      }
+     },
+     "publications": 2
+    },
+    "sortie": "max de Ateles paniscus, Ateles belzebuth, Ateles chamek, Ateles fusciceps, Ateles geoffroyi, Ateles marginatus"
+   },
+   "perch_v2-bacpipe1.3.5:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.6719030792440512,
+     "hasard": 0.3078697853446887,
+     "ic": [
+      0.530242298791806,
+      0.8005580653590232
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.7210296138760599,
+       "fichiers": 55,
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.6227765446120427,
+       "fichiers": 62,
+       "positifs": 18
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.7375550530017244,
+     "au_seuil": {
+      "inaturalist": {
+       "fausses": 0.8235294117647058,
+       "rappel": 1.0
+      },
+      "tierstimmenarchiv": {
+       "fausses": 0.94,
+       "rappel": 1.0
+      }
+     }
+    },
+    "dimension": 1536,
+    "echantillonnage_hz": 32000,
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 5.0,
+    "fenetres_negatives": 9533,
+    "fenetres_positives": 1274,
+    "fichiers_negatifs": 97,
+    "fichiers_positifs": 43,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.6808973002359127,
+     "hasard": 0.3110583082498112,
+     "ic": [
+      0.5442765052048933,
+      0.8086425634544521
+     ],
+     "jeux": {
+      "inaturalist": {
+       "ap": 0.7149267037476034,
+       "au_seuil": {
+        "fausses": 0.5294117647058824,
+        "rappel": 0.7619047619047619
+       },
+       "fausses_rappel_08": 0.5588235294117647,
+       "fichiers": 55,
+       "hasard": 0.29937411485943377,
+       "ic": [
+        0.5327509081505594,
+        0.872127415097895
+       ],
+       "positifs": 21
+      },
+      "tierstimmenarchiv": {
+       "ap": 0.646867896724222,
+       "au_seuil": {
+        "fausses": 1.0,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.48,
+       "fichiers": 72,
+       "hasard": 0.32274250164018864,
+       "ic": [
+        0.4421846368324523,
+        0.8260118788656066
+       ],
+       "positifs": 22
+      }
+     },
+     "publications": 2
+    },
+    "pas_s": 2.5,
+    "seuil": {
+     "fausses_passages": 0.48589111507395366,
+     "part_du_jeu": 0.11788655501064126,
+     "plancher": 0.21090969290621636,
+     "precision_croisee": 0.16859090276811797,
+     "precision_croisee_ic": [
+      0.12525774877383633,
+      0.354796212392313
+     ],
+     "precision_demandee": 0.1,
+     "precision_si_rare": {
+      "0.001": 0.0020027523552119727,
+      "0.01": 0.01984821861551192,
+      "0.1": 0.18217242383139826
+     },
+     "rappel_croise": 0.9513343799058085,
+     "rappel_passages": 0.9740973312401884,
+     "statut": "ok",
+     "valeur": -2.792747735977173
+    },
+    "sha256_manifeste": "d7c7238d28506027eec2748bc0f45f65c73e04c8ce6a9c8cbb2d04476ea5a658",
+    "sha256_poids": "8f5e288773854178f347bcb5c831698b5c7cf0b3acefedf4e72a6256465eda5f"
+   }
+  },
+  "sha256_perch_des_sorties": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017"
+ },
+ "Rain": {
+  "cible": "pluie",
+  "corrections": {
+   "etiquettes": 0,
+   "points_changes": 1667
+  },
+  "jeux": {
+   "beambient": {
+    "douteux": 0,
+    "fichiers": 1418,
+    "heures": 1.97,
+    "points": 23,
+    "points_positifs": 7,
+    "positifs": 408
+   },
+   "edansa": {
+    "douteux": 87,
+    "fichiers": 1397,
+    "heures": 3.88,
+    "points": 61,
+    "points_positifs": 40,
+    "positifs": 705
+   },
+   "esc50": {
+    "douteux": 0,
+    "fichiers": 360,
+    "heures": 0.5,
+    "points": 5,
+    "points_positifs": 5,
+    "positifs": 40
+   },
+   "hardrain-bresil": {
+    "douteux": 0,
+    "fichiers": 1921,
+    "heures": 8.0,
+    "points": 14,
+    "points_positifs": 13,
+    "positifs": 1421
+   },
+   "hardrain-java": {
+    "douteux": 0,
+    "fichiers": 2000,
+    "heures": 8.33,
+    "points": 10,
+    "points_positifs": 10,
+    "positifs": 1500
+   },
+   "htsforest": {
+    "douteux": 0,
+    "fichiers": 951,
+    "heures": 1.32,
+    "points": 5,
+    "points_positifs": 0,
+    "positifs": 0
+   },
+   "xavier2024": {
+    "douteux": 0,
+    "fichiers": 3,
+    "heures": 0.05,
+    "points": 1,
+    "points_positifs": 1,
+    "positifs": 2
+   }
+  },
+  "modeles": {
+   "birdnet-bacpipe1.3.5:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.7602748279088092,
+     "hasard": 0.4336675423636278,
+     "ic": [
+      0.6712167692704462,
+      0.8050670435329905
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9870121972981045,
+       "fichiers": 1196,
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.8190310876813065,
+       "fichiers": 1368,
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.2351437318787212,
+       "fichiers": 360,
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9999935391589975,
+       "fichiers": 1921,
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9998310503952115,
+       "fichiers": 2000,
+       "positifs": 1500
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.993986827120818,
+     "au_seuil": {
+      "beambient": {
+       "fausses": 0.3210659898477157,
+       "rappel": 0.9975490196078431
+      },
+      "edansa": {
+       "fausses": 0.8350515463917526,
+       "rappel": 0.9943262411347518
+      },
+      "esc50": {
+       "fausses": 0.515625,
+       "rappel": 0.975
+      },
+      "hardrain-bresil": {
+       "fausses": 0.664,
+       "rappel": 1.0
+      },
+      "hardrain-java": {
+       "fausses": 0.978,
+       "rappel": 1.0
+      }
+     }
+    },
+    "dimension": 1024,
+    "echantillonnage_hz": 48000,
+    "encodeur": "birdnet-bacpipe1.3.5",
+    "encodeur_sha256": "6894e1a23e4f0c0e7a5e26e1ee32c0b5d2fab00638151fd4b2d553afc7a2c073",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 3.0,
+    "fenetres_negatives": 19032,
+    "fenetres_positives": 31676,
+    "fichiers_negatifs": 3739,
+    "fichiers_positifs": 4076,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.7602748279088092,
+     "hasard": 0.4336675423636278,
+     "ic": [
+      0.6712167692704462,
+      0.8050670435329905
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9870121972981045,
+       "au_seuil": {
+        "fausses": 0.6091370558375635,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0,
+       "fichiers": 1196,
+       "hasard": 0.3468513483011782,
+       "ic": [
+        0.8885872406703602,
+        0.9987380788473293
+       ],
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.8190310876813065,
+       "au_seuil": {
+        "fausses": 0.021116138763197588,
+        "rappel": 0.2695035460992908
+       },
+       "fausses_rappel_08": 0.45701357466063347,
+       "fichiers": 1368,
+       "hasard": 0.5140851409433642,
+       "ic": [
+        0.4929962435549593,
+        0.9301643755266867
+       ],
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.2351437318787212,
+       "au_seuil": {
+        "fausses": 0.703125,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.390625,
+       "fichiers": 360,
+       "hasard": 0.12713034814929217,
+       "ic": [
+        0.18063847015611828,
+        0.37916178479790685
+       ],
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9999935391589975,
+       "au_seuil": {
+        "fausses": 0.79,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0,
+       "fichiers": 1921,
+       "hasard": 0.741321834599577,
+       "ic": [
+        0.9999741961499237,
+        1.0
+       ],
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9998310503952115,
+       "au_seuil": {
+        "fausses": 0.992,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0,
+       "fichiers": 2000,
+       "hasard": 0.7518848295217768,
+       "ic": [
+        0.9997038878748815,
+        0.9999265044162672
+       ],
+       "positifs": 1500
+      }
+     },
+     "publications": 4
+    },
+    "pas_s": 1.5,
+    "seuil": {
+     "fausses_passages": 0.41335645229087853,
+     "part_du_jeu": 0.624674607556993,
+     "plancher": 0.8,
+     "precision_croisee": 0.784324971323126,
+     "precision_croisee_ic": [
+      0.7245668363385037,
+      0.8493452927334205
+     ],
+     "precision_demandee": 0.8,
+     "precision_si_rare": {
+      "0.001": 0.002399965801243942,
+      "0.01": 0.023700737098901265,
+      "0.1": 0.2107571177037308
+     },
+     "rappel_croise": 0.992959969693143,
+     "rappel_passages": 0.9934335143326177,
+     "statut": "ok",
+     "valeur": -3.603177547454834
+    },
+    "sha256_manifeste": "3fad444dc9c8950b17ece0fa55e4702f44ab73368b036d9c8a951dbfc367b356",
+    "sha256_poids": "551a8ddde2cb88f647133ccf99caafd98e977f51281358649a9d97f93a1733c1"
+   },
+   "birdnet_v3_0-3.0.1:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.8522325282798042,
+     "hasard": 0.4336675423636278,
+     "ic": [
+      0.784668562998751,
+      0.9058404095110215
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9900361084464592,
+       "fichiers": 1196,
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.881674247533593,
+       "fichiers": 1368,
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.5388203278436053,
+       "fichiers": 360,
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9979134382212717,
+       "fichiers": 1921,
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9988854203698463,
+       "fichiers": 2000,
+       "positifs": 1500
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.9859439214872094,
+     "au_seuil": {
+      "beambient": {
+       "fausses": 0.18908629441624367,
+       "rappel": 0.9926470588235294
+      },
+      "edansa": {
+       "fausses": 0.45949926362297494,
+       "rappel": 0.9730496453900709
+      },
+      "esc50": {
+       "fausses": 0.246875,
+       "rappel": 1.0
+      },
+      "hardrain-bresil": {
+       "fausses": 1.0,
+       "rappel": 1.0
+      },
+      "hardrain-java": {
+       "fausses": 0.934,
+       "rappel": 1.0
+      }
+     }
+    },
+    "dimension": 1280,
+    "echantillonnage_hz": 32000,
+    "encodeur": "birdnet_v3_0-3.0.1",
+    "encodeur_sha256": "1486452fd754cbddca267f1ef6f15bd244178f117fd1461a4fbc0b14a8dca223",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 3.0,
+    "fenetres_negatives": 19032,
+    "fenetres_positives": 31676,
+    "fichiers_negatifs": 3739,
+    "fichiers_positifs": 4076,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.8522325282798042,
+     "hasard": 0.4336675423636278,
+     "ic": [
+      0.784668562998751,
+      0.9058404095110215
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9900361084464592,
+       "au_seuil": {
+        "fausses": 0.7677664974619289,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0012690355329949238,
+       "fichiers": 1196,
+       "hasard": 0.3468513483011782,
+       "ic": [
+        0.9248630849116792,
+        0.9983454714041381
+       ],
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.881674247533593,
+       "au_seuil": {
+        "fausses": 0.02865761689291101,
+        "rappel": 0.451063829787234
+       },
+       "fausses_rappel_08": 0.24132730015082957,
+       "fichiers": 1368,
+       "hasard": 0.5140851409433642,
+       "ic": [
+        0.7009423246180834,
+        0.9464409684603953
+       ],
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.5388203278436053,
+       "au_seuil": {
+        "fausses": 0.6375,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.20625,
+       "fichiers": 360,
+       "hasard": 0.12713034814929217,
+       "ic": [
+        0.3601993702352047,
+        0.7673136968165636
+       ],
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9979134382212717,
+       "au_seuil": {
+        "fausses": 0.494,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0,
+       "fichiers": 1921,
+       "hasard": 0.741321834599577,
+       "ic": [
+        0.9971669894217774,
+        0.9985845819010776
+       ],
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9988854203698463,
+       "au_seuil": {
+        "fausses": 0.974,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0,
+       "fichiers": 2000,
+       "hasard": 0.7518848295217768,
+       "ic": [
+        0.9983493364423512,
+        0.9993383967886369
+       ],
+       "positifs": 1500
+      }
+     },
+     "publications": 4
+    },
+    "pas_s": 1.5,
+    "seuil": {
+     "fausses_passages": 0.4094682639764607,
+     "part_du_jeu": 0.624674607556993,
+     "plancher": 0.8,
+     "precision_croisee": 0.776237722490901,
+     "precision_croisee_ic": [
+      0.7118118214554962,
+      0.926416718123988
+     ],
+     "precision_demandee": 0.8,
+     "precision_si_rare": {
+      "0.001": 0.0024034988785043704,
+      "0.01": 0.023734881758650017,
+      "0.1": 0.21100250441456334
+     },
+     "rappel_croise": 0.9830155322641748,
+     "rappel_passages": 0.9855411036747064,
+     "statut": "ok",
+     "valeur": -2.050597906112671
+    },
+    "sha256_manifeste": "09ac20ba12af335fed2270ec3b34979b6b843311d2a1ef4e8867689f1cbf8bd0",
+    "sha256_poids": "f41356b584db86aa51721072da3ab4686a5608f763c7167f491029a7c58fb6f7"
+   },
+   "perch:classe": {
+    "corrige": {
+     "ap": 0.7680576698108925,
+     "hasard": 0.4354507805093023,
+     "ic": [
+      0.6899690661659081,
+      0.8231106799960982
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9826369682886151,
+       "fichiers": 1196,
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.7529082378340712,
+       "fichiers": 1368,
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.3368072054381875,
+       "fichiers": 360,
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9998320426872548,
+       "fichiers": 1921,
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9999244926781375,
+       "fichiers": 2000,
+       "positifs": 1500
+      }
+     }
+    },
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "genre": "sortie",
+    "hors_site": {
+     "ap": 0.7680576698108925,
+     "hasard": 0.4354507805093023,
+     "ic": [
+      0.6899690661659081,
+      0.8231106799960982
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9826369682886151,
+       "fausses_rappel_08": 0.005076142131979695,
+       "fichiers": 1196,
+       "hasard": 0.3468513483011782,
+       "ic": [
+        0.8531317685874036,
+        0.9973077958417247
+       ],
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.7529082378340712,
+       "fausses_rappel_08": 0.3695324283559578,
+       "fichiers": 1368,
+       "hasard": 0.5212180935260621,
+       "ic": [
+        0.4727730003404884,
+        0.8841139907821238
+       ],
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.3368072054381875,
+       "fausses_rappel_08": 0.359375,
+       "fichiers": 360,
+       "hasard": 0.12713034814929217,
+       "ic": [
+        0.24505416862666607,
+        0.5349903710186481
+       ],
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9998320426872548,
+       "fausses_rappel_08": 0.0,
+       "fichiers": 1921,
+       "hasard": 0.741321834599577,
+       "ic": [
+        0.9996331528164735,
+        0.9999688592848855
+       ],
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9999244926781375,
+       "fausses_rappel_08": 0.0,
+       "fichiers": 2000,
+       "hasard": 0.7518848295217768,
+       "ic": [
+        0.9998384613990784,
+        0.999982239356637
+       ],
+       "positifs": 1500
+      }
+     },
+     "publications": 4
+    },
+    "sortie": "logit Rain"
+   },
+   "perch:variante": {
+    "corrige": {
+     "ap": 0.40062524622698087,
+     "hasard": 0.4354507805093023,
+     "ic": [
+      0.32932421060811656,
+      0.46966495888915893
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.31353761699762045,
+       "fichiers": 1196,
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.4842542699587211,
+       "fichiers": 1368,
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.1206238719518562,
+       "fichiers": 360,
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.6661249190147306,
+       "fichiers": 1921,
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.7020455329847206,
+       "fichiers": 2000,
+       "positifs": 1500
+      }
+     }
+    },
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "genre": "sortie",
+    "hors_site": {
+     "ap": 0.40062524622698087,
+     "hasard": 0.4354507805093023,
+     "ic": [
+      0.32932421060811656,
+      0.46966495888915893
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.31353761699762045,
+       "fausses_rappel_08": 0.8540609137055838,
+       "fichiers": 1196,
+       "hasard": 0.3468513483011782,
+       "ic": [
+        0.13586775968433357,
+        0.5297500653559446
+       ],
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.4842542699587211,
+       "fausses_rappel_08": 0.722473604826546,
+       "fichiers": 1368,
+       "hasard": 0.5212180935260621,
+       "ic": [
+        0.25477491564714494,
+        0.678934593574673
+       ],
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.1206238719518562,
+       "fausses_rappel_08": 0.603125,
+       "fichiers": 360,
+       "hasard": 0.12713034814929217,
+       "ic": [
+        0.09870420088991523,
+        0.18184594066813578
+       ],
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.6661249190147306,
+       "fausses_rappel_08": 0.978,
+       "fichiers": 1921,
+       "hasard": 0.741321834599577,
+       "ic": [
+        0.6521250118595207,
+        0.6841878260843021
+       ],
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.7020455329847206,
+       "fausses_rappel_08": 0.91,
+       "fichiers": 2000,
+       "hasard": 0.7518848295217768,
+       "ic": [
+        0.6848823254033923,
+        0.7196334844569365
+       ],
+       "positifs": 1500
+      }
+     },
+     "publications": 4
+    },
+    "sortie": "différence de Rain, Stream"
+   },
+   "perch_v2-bacpipe1.3.5:head:v1": {
+    "C": 0.001,
+    "corrige": {
+     "ap": 0.8029540687877126,
+     "hasard": 0.4354507805093023,
+     "ic": [
+      0.7496134367403634,
+      0.8232120363156343
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9961758698456064,
+       "fichiers": 1196,
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.9030507063757963,
+       "fichiers": 1368,
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.31273210865960044,
+       "fichiers": 360,
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9997957426017373,
+       "fichiers": 1921,
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9999194379379572,
+       "fichiers": 2000,
+       "positifs": 1500
+      }
+     }
+    },
+    "dans_les_jeux": {
+     "ap_fichiers": 0.9960299580522813,
+     "au_seuil": {
+      "beambient": {
+       "fausses": 0.19035532994923857,
+       "rappel": 1.0
+      },
+      "edansa": {
+       "fausses": 0.6817496229260935,
+       "rappel": 0.9971631205673759
+      },
+      "esc50": {
+       "fausses": 0.321875,
+       "rappel": 0.95
+      },
+      "hardrain-bresil": {
+       "fausses": 0.712,
+       "rappel": 0.9992962702322308
+      },
+      "hardrain-java": {
+       "fausses": 0.872,
+       "rappel": 1.0
+      }
+     }
+    },
+    "dimension": 1536,
+    "echantillonnage_hz": 32000,
+    "encodeur": "perch_v2-bacpipe1.3.5",
+    "encodeur_sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
+    "entraine_le": "2026-12-11",
+    "fenetre_s": 5.0,
+    "fenetres_negatives": 8968,
+    "fenetres_positives": 17135,
+    "fichiers_negatifs": 3723,
+    "fichiers_positifs": 4076,
+    "genre": "tete",
+    "graine": 0,
+    "hors_site": {
+     "ap": 0.8029540687877126,
+     "hasard": 0.4354507805093023,
+     "ic": [
+      0.7496134367403634,
+      0.8232120363156343
+     ],
+     "jeux": {
+      "beambient": {
+       "ap": 0.9961758698456064,
+       "au_seuil": {
+        "fausses": 0.6941624365482234,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0012690355329949238,
+       "fichiers": 1196,
+       "hasard": 0.3468513483011782,
+       "ic": [
+        0.9635399020090699,
+        0.9996507455140046
+       ],
+       "positifs": 408
+      },
+      "edansa": {
+       "ap": 0.9030507063757963,
+       "au_seuil": {
+        "fausses": 0.20361990950226244,
+        "rappel": 0.7730496453900709
+       },
+       "fausses_rappel_08": 0.25188536953242835,
+       "fichiers": 1368,
+       "hasard": 0.5212180935260621,
+       "ic": [
+        0.6931478407854881,
+        0.9614591488199079
+       ],
+       "positifs": 705
+      },
+      "esc50": {
+       "ap": 0.31273210865960044,
+       "au_seuil": {
+        "fausses": 0.625,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.2,
+       "fichiers": 360,
+       "hasard": 0.12713034814929217,
+       "ic": [
+        0.28433477013837544,
+        0.3656528444215655
+       ],
+       "positifs": 40
+      },
+      "hardrain-bresil": {
+       "ap": 0.9997957426017373,
+       "au_seuil": {
+        "fausses": 0.102,
+        "rappel": 0.9985925404644617
+       },
+       "fausses_rappel_08": 0.0,
+       "fichiers": 1921,
+       "hasard": 0.741321834599577,
+       "ic": [
+        0.9993653341173538,
+        1.0
+       ],
+       "positifs": 1421
+      },
+      "hardrain-java": {
+       "ap": 0.9999194379379572,
+       "au_seuil": {
+        "fausses": 0.748,
+        "rappel": 1.0
+       },
+       "fausses_rappel_08": 0.0,
+       "fichiers": 2000,
+       "hasard": 0.7518848295217768,
+       "ic": [
+        0.9998305416593949,
+        0.9999830269396305
+       ],
+       "positifs": 1500
+      }
+     },
+     "publications": 4
+    },
+    "pas_s": 2.5,
+    "seuil": {
+     "fausses_passages": 0.4750223015165031,
+     "part_du_jeu": 0.6564379573229131,
+     "plancher": 0.8,
+     "precision_croisee": 0.774256349889075,
+     "precision_croisee_ic": [
+      0.7425329604577338,
+      0.864555410674907
+     ],
+     "precision_demandee": 0.8,
+     "precision_si_rare": {
+      "0.001": 0.0020991664055410825,
+      "0.01": 0.02078583440773405,
+      "0.1": 0.18929718009253096
+     },
+     "rappel_croise": 0.9980157572220602,
+     "rappel_passages": 0.9982491975488765,
+     "statut": "ok",
+     "valeur": -3.4445855617523193
+    },
+    "sha256_manifeste": "e96801baec7347f00448f72b37eb1708b5ac0a3bfb7d9fd39d251b4c39e40656",
+    "sha256_poids": "1f06edab98590a91a785a299342bda6e2b2b43abe5eba569f473a60385794a8c"
+   }
+  },
+  "sha256_perch_des_sorties": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017"
+ }
+}
